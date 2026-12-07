@@ -7,7 +7,9 @@
 
     <!-- A join that couldn't happen (ContentView.swift:198-205, :691, :711). -->
     <string name="join_failed_title">Couldn\'t Join List</string>
-    <string name="join_sign_in_message">Sign in to join this shared list — open Settings → Account to sign in, and you\'ll join automatically.</string>
+    <!-- The notice while signed out, before confirmation (IncomingLink.swift:15). -->
+    <string name="join_sign_in_message">Sign in to join this shared list — open Settings → Account to sign in. You\'ll be asked to confirm before you join.</string>
+    <!-- OK, and a recipe import that failed (ContentView.swift:244). -->
     <string name="ok">OK</string>
     <string name="recipe_import_failed_title">Couldn\'t Import Recipe</string>
     <!-- A watch's tick the phone refused, with its reason (ContentView.swift:206-212). -->

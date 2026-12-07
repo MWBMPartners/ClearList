@@ -114,11 +114,17 @@ class AppShortcutsFlowTest {
     private fun open(
         link: String,
         fromBrowser: Boolean = false,
+        confirm: Boolean = false,
     ) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)
         if (fromBrowser) intent.addCategory(Intent.CATEGORY_BROWSABLE)
         scenario!!.onActivity { it.onNewIntent(intent) }
         compose.waitForIdle()
+        if (confirm) {
+            compose.waitUntil(5_000) { shows("Confirm") }
+            compose.onNodeWithText("Confirm").performClick()
+            compose.waitForIdle()
+        }
     }
 
     private fun aiOn() = runBlocking { ai.set(AiSettings.MASTER, true) }
@@ -131,7 +137,7 @@ class AppShortcutsFlowTest {
     fun `add to grocery list adds the items said to Groceries, and the reply shows under the intent's title`() {
         aiOn()
         val groceries = launch()
-        open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk and eggs")))
+        open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk and eggs")), confirm = true)
         waitFor { names(groceries) == listOf("milk", "eggs") }
         // As a shared item arrives: the catalog's aisle.
         assertEquals(AisleCategory.DAIRY, runBlocking { items.items("", groceries.id) }.first().toDomain().category)
@@ -148,10 +154,10 @@ class AppShortcutsFlowTest {
     fun `read grocery list says what's left, joined as the phone's language joins a list`() {
         aiOn()
         launch()
-        open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk, eggs, bread")))
+        open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk, eggs, bread")), confirm = true)
         waitFor { shows("Added 3 items to 🛒 Groceries.") }
         compose.onNodeWithText("OK").performClick()
-        open(AppIntent.READ_GROCERY_LIST.link())
+        open(AppIntent.READ_GROCERY_LIST.link(), confirm = true)
         waitFor { shows("You have 3 items: milk, eggs, and bread.") }
         compose.onNodeWithText("Read Grocery List").assertIsDisplayed()
     }
@@ -160,10 +166,10 @@ class AppShortcutsFlowTest {
     fun `check off item ticks the best match and says so`() {
         aiOn()
         val groceries = launch()
-        open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "Oat milk")))
+        open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "Oat milk")), confirm = true)
         waitFor { names(groceries) == listOf("Oat milk") }
         compose.onNodeWithText("OK").performClick()
-        open(AppIntent.CHECK_OFF_ITEM.link(mapOf("itemName" to "oat")))
+        open(AppIntent.CHECK_OFF_ITEM.link(mapOf("itemName" to "oat")), confirm = true)
         waitFor { runBlocking { items.items("", groceries.id) }.single().isChecked }
         waitFor { shows("Checked off  Oat milk.") }
     }
@@ -172,7 +178,7 @@ class AppShortcutsFlowTest {
     fun `create list and generate packing list make their lists`() {
         aiOn()
         launch()
-        open(AppIntent.CREATE_LIST.link(mapOf("listName" to "Chores", "listType" to "To-do", "items" to "hoover and bins")))
+        open(AppIntent.CREATE_LIST.link(mapOf("listName" to "Chores", "listType" to "To-do", "items" to "hoover and bins")), confirm = true)
         waitFor { homeLists().any { it.name == "Chores" } }
         val chores = homeLists().single { it.name == "Chores" }
         assertEquals(ListType.TODO, chores.listType)
@@ -180,7 +186,7 @@ class AppShortcutsFlowTest {
         assertEquals(listOf("hoover", "bins"), names(chores))
         waitFor { shows("Creating Chores with 2 items. Open ClearList to see it.") }
         compose.onNodeWithText("OK").performClick()
-        open(AppIntent.GENERATE_PACKING_LIST.link(mapOf("destination" to "Lisbon", "days" to "3", "tripType" to "Beach")))
+        open(AppIntent.GENERATE_PACKING_LIST.link(mapOf("destination" to "Lisbon", "days" to "3", "tripType" to "Beach")), confirm = true)
         waitFor { homeLists().any { it.name == "Trip to Lisbon" } }
         val trip = homeLists().single { it.name == "Trip to Lisbon" }
         assertEquals(ListType.PACKING, trip.listType)
@@ -195,7 +201,7 @@ class AppShortcutsFlowTest {
     fun `start shopping opens the grocery list with a toast, with AI and Automation off`() {
         launch()
         waitFor { homeShows("Groceries") }
-        open(AppIntent.START_SHOPPING.link())
+        open(AppIntent.START_SHOPPING.link(), confirm = true)
         // Home opened it and cleared the request.
         waitFor { settings[AppSetting.OPEN_LIST_ID].isEmpty() && !homeShows("Groceries") }
         waitFor { ShadowToast.getTextOfLatestToast() == "Opening 🛒 Groceries. Tap Start Shopping to begin!" }
@@ -207,13 +213,17 @@ class AppShortcutsFlowTest {
     fun `with AI and Automation off an intent is refused in iOS's words and changes nothing`() {
         val groceries = launch()
         open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk")))
+        compose.waitUntil(5_000) { shows("Confirm") }
+        assertTrue(names(groceries).isEmpty())
+        assertFalse(shows("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."))
+        compose.onNodeWithText("Confirm").performClick()
         waitFor { shows("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.") }
         compose.onNodeWithText("Add to Grocery List").assertIsDisplayed()
         assertTrue(names(groceries).isEmpty())
         compose.onNodeWithText("OK").performClick()
         aiOn()
         runBlocking { ai.set(AppSetting.AI_READING_LISTS, false) }
-        open(AppIntent.READ_LIST.link(mapOf("listName" to "Groceries")))
+        open(AppIntent.READ_LIST.link(mapOf("listName" to "Groceries")), confirm = true)
         waitFor { shows("Reading lists is turned off. Enable it in ClearList Settings → AI & Automation.") }
     }
 
@@ -239,7 +249,7 @@ class AppShortcutsFlowTest {
     fun `export analytics data hands the AI export to the share sheet`() {
         aiOn()
         launch()
-        open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link())
+        open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link(), confirm = true)
         var chooser: Intent? = null
         waitFor {
             scenario!!.onActivity { chooser = chooser ?: shadowOf(it).nextStartedActivity }

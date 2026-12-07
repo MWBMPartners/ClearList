@@ -40,6 +40,9 @@ class AppLinkFiltersTest {
             "https://clearl1st.mwbm.io/get",
             "clearlist://joinList?token=abc123",
             "clearlist://list?id=0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E",
+            "clearlist://addItems?listId=L1&items=Milk",
+            "clearlist://recipe?code=XYZ",
+            "clearlist://shortcut/StartShopping",
         )) {
             assertTrue(link, opens(link))
         }
@@ -51,6 +54,8 @@ class AppLinkFiltersTest {
             "https://example.com/join?token=abc123",
             // App Links are https only; iOS's universal links are too.
             "http://clearl1st.mwbm.io/join?token=abc123",
+            "clearlist://settings",
+            "clearlist://shortcut",
         )) {
             assertTrue(link, !opens(link))
         }
@@ -64,8 +69,9 @@ class AppLinkFiltersTest {
         val appLinks = web.single()
         assertEquals(listOf("clearl1st.mwbm.io"), (0 until appLinks.countDataAuthorities()).map { appLinks.getDataAuthority(it).host })
         assertTrue("autoVerify on the https filter", appLinks.autoVerifies())
-        val scheme = filters.single { it.hasDataScheme("clearlist") }
-        assertTrue("no autoVerify on the custom scheme", !scheme.autoVerifies())
+        val schemes = filters.filter { it.hasDataScheme("clearlist") }
+        assertEquals(2, schemes.size)
+        assertTrue("no autoVerify on the custom scheme", schemes.none { it.autoVerifies() })
     }
 
     /** `IntentFilter.getAutoVerify()` is hidden from apps; Robolectric's framework classes have it. */

@@ -45,7 +45,10 @@ public object ShareLinks {
     /** The most lists a group's invite link names: the group's own cap. */
     private const val MAX_GROUP_LISTS: Int = 50
 
-    /** The invite token from `clearlist://joinList?token=…` or `https://clearl1st.mwbm.io/join[/…]?token=…`, else null (iOS `joinToken(from:)`). */
+    /**
+     * The invite token from `clearlist://joinList?token=…` or `https://clearl1st.mwbm.io/join[/…]?token=…`, else null
+     * (iOS `joinToken(from:)`). http is not accepted.
+     */
     public fun joinToken(link: String): String? {
         val uri =
             try {
@@ -67,7 +70,7 @@ public object ShareLinks {
                 ?: return null
         if (scheme == "clearlist" && host == "joinlist") return token
         val path = uri.path.orEmpty().lowercase()
-        if ((scheme == "https" || scheme == "http") && host == "clearl1st.mwbm.io" && (path == "/join" || path.startsWith("/join/"))) {
+        if (scheme == "https" && host == "clearl1st.mwbm.io" && (path == "/join" || path.startsWith("/join/"))) {
             return token
         }
         return null

@@ -28,7 +28,8 @@ class ShareLinksTest {
     @Test
     fun `join links are matched loosely by case and path, strictly by host`() {
         assertEquals("abc", ShareLinks.joinToken("CLEARLIST://JOINLIST?token=abc"))
-        assertEquals("abc", ShareLinks.joinToken("http://Clearl1st.mwbm.io/join/extra?x=1&token=abc"))
+        assertEquals("abc", ShareLinks.joinToken("https://Clearl1st.mwbm.io/join/extra?x=1&token=abc"))
+        assertNull(ShareLinks.joinToken("http://Clearl1st.mwbm.io/join/extra?x=1&token=abc"))
         assertEquals("a+b c", ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token=a+b%20c"))
         assertNull(ShareLinks.joinToken("https://clearlist.mwbm.io/join?token=abc"))
         assertNull(ShareLinks.joinToken("https://clearl1st.mwbm.io/joiner?token=abc"))

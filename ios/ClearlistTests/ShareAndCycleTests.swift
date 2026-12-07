@@ -37,6 +37,8 @@ import SwiftData
         #expect(ClearlistApp.joinToken(from: web) == "abc123")
         #expect(ClearlistApp.joinToken(from: app) == "abc123")
         #expect(ClearlistApp.joinToken(from: other) == nil)
+        let insecure = URL(string: "http://clearl1st.mwbm.io/join?token=abc123")!
+        #expect(ClearlistApp.joinToken(from: insecure) == nil)
     }
 
     @Test func budgetRatioNeedsBothNumbers() {

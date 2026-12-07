@@ -151,7 +151,7 @@ struct ClearlistApp: App {
     @AppStorage("clearlist.skippedAuth") private var hasSkippedAuth = false
 
     /// A shared-list invite token captured while signed out (cold launch via an
-    /// invite link → AuthView). ContentView redeems it once the user signs in.
+    /// invite link → AuthView). ContentView asks to confirm it once the user signs in.
     @AppStorage("clearlist.pendingInviteToken") private var pendingInviteToken = ""
 
     /// Observing the singleton lets the WindowGroup re-evaluate when session changes,
@@ -243,7 +243,7 @@ struct ClearlistApp: App {
     private let watchService = WatchConnectivityService.shared
 
     /// Invite token from `clearlist://joinList?token=…` or
-    /// `https://clearl1st.mwbm.io/join?token=…`, else nil.
+    /// `https://clearl1st.mwbm.io/join?token=…`, else nil. http is not a join.
     static func joinToken(from url: URL) -> String? {
         guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let token = comps.queryItems?.first(where: { $0.name == "token" })?.value,
@@ -255,7 +255,7 @@ struct ClearlistApp: App {
         if scheme == "clearlist", host == "joinlist" { return token }
 
         let path = url.path.lowercased()
-        if (scheme == "https" || scheme == "http"), host == "clearl1st.mwbm.io",
+        if scheme == "https", host == "clearl1st.mwbm.io",
            path == "/join" || path.hasPrefix("/join/") {
             return token
         }
@@ -271,16 +271,16 @@ struct ClearlistApp: App {
                 } else {
                     AuthView(isAppGate: true)
                         // Capture an invite opened while signed out (the join
-                        // deep link arrives before ContentView exists); redeemed
-                        // after sign-in.
+                        // deep link arrives before ContentView exists). It is
+                        // confirmed after sign-in, not joined on its own.
                         .onOpenURL { url in
-                            if let token = OutgoingShare.incomingToken(from: url) {
+                            if case .pending(.join(let token, _)) = LinkIntake.parse(url) {
                                 pendingInviteToken = token
                             }
                         }
                         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                             guard let url = activity.webpageURL,
-                                  let token = OutgoingShare.incomingToken(from: url) else { return }
+                                  case .pending(.join(let token, _)) = LinkIntake.parse(url) else { return }
                             pendingInviteToken = token
                         }
                 }

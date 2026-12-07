@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -105,6 +110,7 @@ import com.mwbm.clearlist.feature.trip.AddToTripSheet
 import com.mwbm.clearlist.feature.trip.BookingAddedToast
 import com.mwbm.clearlist.feature.trip.BookingImportRoute
 import com.mwbm.clearlist.feature.trip.BookingImportTarget
+import com.mwbm.clearlist.core.data.LinkConfirmationCopy
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
 import java.util.UUID
@@ -137,6 +143,7 @@ fun ClearlistAppShell(
                         val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
                         val recipeNotice by viewModel.recipeNotice.collectAsStateWithLifecycle()
                         val watchRefusal by viewModel.watchRefusal.collectAsStateWithLifecycle()
+                        val pendingLink by viewModel.pendingLink.collectAsStateWithLifecycle()
                         // The New List sheet while it shows: a new presentation each time it opens (iOS
                         // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                         var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -461,6 +468,13 @@ fun ClearlistAppShell(
                         grocerySplit?.let { request -> key(request) { GrocerySplitSheet(request, onClosed = splitShowing::closed) } }
                         export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                         notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
+                        pendingLink?.let { pending ->
+                            LinkConfirmationDialog(
+                                pending.summary,
+                                onConfirm = viewModel::confirmPendingLink,
+                                onCancel = viewModel::cancelPendingLink,
+                            )
+                        }
                         recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }
                         watchRefusal?.let { WatchRefusalDialog(it, onDismiss = viewModel::watchRefusalSeen) }
                         ShortcutReplies(viewModel)
@@ -746,6 +760,35 @@ fun WatchRefusalDialog(
     message: String,
     onDismiss: () -> Unit,
 ) = OkAlert(stringResource(R.string.watch_refused_title), message, onDismiss)
+
+/**
+ * What a link will do, with Confirm and Cancel. Back and a tap outside cancel, and nothing is written. The title
+ * uses the theme's scalable type. TalkBack reads the sentence and each button.
+ */
+@Composable
+fun LinkConfirmationDialog(
+    summary: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = {
+            Text(summary, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        },
+        confirmButton = {
+            TextButton(onConfirm, Modifier.semantics { contentDescription = LinkConfirmationCopy.CONFIRM }) {
+                Text(LinkConfirmationCopy.CONFIRM)
+            }
+        },
+        dismissButton = {
+            TextButton(onCancel, Modifier.semantics { contentDescription = LinkConfirmationCopy.CANCEL }) {
+                Text(LinkConfirmationCopy.CANCEL)
+            }
+        },
+        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true),
+    )
+}
 
 /** "Couldn't Join List" with its reason and OK (ContentView.swift:240-247). */
 @Composable

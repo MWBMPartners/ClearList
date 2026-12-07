@@ -117,7 +117,14 @@ class AppLinksTest {
             app.router.open("clearlist://list?id=ABC")
             assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID])
             app.router.open("clearlist://addItems?listId=L1&items=Milk,Eggs")
+            assertTrue(imported.isEmpty())
+            app.router.cancel()
+            assertTrue(imported.isEmpty())
+            app.router.open("clearlist://addItems?listId=L1&items=Milk,Eggs")
+            app.router.confirm()
             app.router.open("clearlist://recipe?code=XYZ")
+            assertEquals(listOf<DeepLink>(DeepLink.AddItems("L1", listOf("Milk", "Eggs"), null)), imported)
+            app.router.confirm()
             app.router.open("clearlist://settings")
             assertEquals(listOf(DeepLink.AddItems("L1", listOf("Milk", "Eggs"), null), DeepLink.Recipe("XYZ")), imported)
         }
@@ -155,10 +162,13 @@ class AppLinksTest {
         runTest {
             val app = app(signedIn = false)
             app.router.open("clearlist://shortcut/ReadGroceryList")
+            assertEquals(emptyList(), shortcuts)
+            app.router.confirm()
             app.router.open("clearlist://shortcut/CheckOffItems?listName=Groceries&itemNames=milk", fromBrowser = true)
             app.router.openOnSignIn("clearlist://shortcut/StartShopping")
             // The other routes are links iOS opens from anywhere, a page too.
             app.router.open("clearlist://list?id=ABC", fromBrowser = true)
+            assertNull(app.router.pending.value)
             assertEquals(listOf(DeepLink.Shortcut("ReadGroceryList", emptyMap())), shortcuts)
             assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID])
         }
@@ -172,6 +182,11 @@ class AppLinksTest {
             backend.remoteLists[listId] = RemoteList(listId.toString(), "user-b", "Holiday", "🧳", "packing", "#FF9500", updatedAt = "t")
             backend.members = listOf(ListShareMember("row-a", listId.toString(), "user-a", "editor"))
             app.router.open("clearlist://joinList?token=t1")
+            assertTrue(backend.calls.isEmpty())
+            app.router.cancel()
+            assertTrue(backend.calls.isEmpty())
+            app.router.open("clearlist://joinList?token=t1")
+            app.router.confirm()
             runCurrent()
             assertEquals(listId.toString(), settings[AppSetting.OPEN_LIST_ID])
             assertTrue(store.lists.getValue(listId).isSharedRemotely)
@@ -184,22 +199,28 @@ class AppLinksTest {
             val app = app(signedIn = true)
             backend.acceptResult = AcceptInviteResult(error = "This invite has expired")
             app.router.open(invite)
+            assertTrue(backend.calls.isEmpty())
+            app.router.confirm()
             runCurrent()
             assertEquals(JoinNotice.Failed("This invite has expired"), app.invites.notice.value)
             assertEquals("", settings[AppSetting.OPEN_LIST_ID])
         }
 
     @Test
-    fun `an invite kept from before sign-in is redeemed once, at the next launch`() =
+    fun `an invite kept from before sign-in is confirmed once, and is not joined before that`() =
         runTest {
             val app = app(signedIn = true)
             settings.set(AppSetting.PENDING_INVITE_TOKEN, "t1")
             backend.acceptResult = AcceptInviteResult(error = "This invite has expired")
-            app.invites.redeemPendingIfPossible()
+            app.router.presentStoredInvite()
+            assertEquals("t1", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertTrue(backend.calls.isEmpty())
+            app.router.confirm()
             runCurrent()
             assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
             assertEquals(1, backend.calls.count { it == "accept" })
-            app.invites.redeemPendingIfPossible()
+            app.router.presentStoredInvite()
+            app.router.confirm()
             runCurrent()
             assertEquals(1, backend.calls.count { it == "accept" })
         }
@@ -284,6 +305,7 @@ class AppLinksTest {
             val app = app(signedIn = true)
             backend.failAt = "accept"
             app.router.open(invite)
+            app.router.confirm()
             runCurrent()
             // The fake's "accept failed" never shows: the alert reads as iOS's for a dropped connection (`ErrorText`).
             assertEquals(JoinNotice.Failed(ErrorText.CONNECTION), app.invites.notice.value)

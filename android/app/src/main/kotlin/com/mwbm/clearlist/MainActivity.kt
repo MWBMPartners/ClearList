@@ -16,17 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.lifecycleScope
-import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.AppLocales
-import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.shell.ClearlistAppShell
 import com.mwbm.clearlist.shell.ShellViewModel
-import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -46,9 +43,6 @@ class MainActivity : ComponentActivity() {
 
     /** Whether the app has asked to post notifications: screens that ask read it (a shared list's, as on iOS). */
     @Inject lateinit var notificationPrompt: NotificationPrompt
-
-    /** The launcher ranks its shortcuts by how often they're used. */
-    @Inject lateinit var launcherShortcuts: LauncherShortcuts
 
     /** English with the person's region, as iOS runs the app (AppLocales, M14b). */
     override fun attachBaseContext(newBase: Context) {
@@ -106,18 +100,15 @@ class MainActivity : ComponentActivity() {
         pushedList(intent)?.let(shell::openLink)
         // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
         pushedInbox(intent)?.let(shell::openInbox)
-        // The share target started the app with a shared booking's id: its Import Booking screen opens (M9b design §1.12).
-        intent?.getStringExtra(BookingInboxStore.EXTRA_ID)?.let(shell::openSharedBooking)
-        if (intent?.action != Intent.ACTION_VIEW) return
-        val link = intent.dataString ?: return
-        // A browser marks what a web page opens, which may not run a shortcut (AppLinkRouter).
-        val fromBrowser = intent.hasCategory(Intent.CATEGORY_BROWSABLE)
-        if (!fromBrowser) shortcutIntent(link)?.let(launcherShortcuts::reportUsed)
-        shell.openLink(link, fromBrowser)
+        if (intent == null) return
+        // The share target's extra is validated with the link. A value that isn't a booking id is ignored.
+        val bookingPresent = intent.hasExtra(BookingInboxStore.EXTRA_ID)
+        val bookingRaw = if (bookingPresent) intent.getStringExtra(BookingInboxStore.EXTRA_ID) else null
+        val link = if (intent.action == Intent.ACTION_VIEW) intent.dataString else null
+        if (link == null && !bookingPresent) return
+        // CATEGORY_BROWSABLE marks a page. It is an input to the parser, not the decision to write.
+        shell.receive(link, bookingRaw, bookingPresent, intent.hasCategory(Intent.CATEGORY_BROWSABLE))
     }
-
-    /** The intent a launcher shortcut's or App Action's link runs. */
-    private fun shortcutIntent(link: String): AppIntent? = (DeepLink.parse(link) as? DeepLink.Shortcut)?.let { AppIntent.of(it.name) }
 
     /**
      * A shared-list alert FCM showed while the app was in the background opens the app with the message's data as

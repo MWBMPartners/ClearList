@@ -12,7 +12,7 @@
             "?": {
               "token": "?*"
             },
-            "comment": "Shared-list invitation; native app confirms joining."
+            "comment": "Shared-list invitation. The app asks before joining, and nothing is written until the person confirms."
           },
           {
             "/": "/join/",

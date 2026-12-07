@@ -2,6 +2,7 @@ package com.mwbm.clearlist.shell
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -22,7 +23,9 @@ import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.data.PendingLinkAction
 import com.mwbm.clearlist.startup.AppSession
+import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -94,6 +97,8 @@ class ShellViewModel
         private val watch: WatchCompanion,
         /** A booking another app shared waits here for review (M9b design §1.12). */
         private val bookingInbox: BookingInboxStore,
+        /** Ranks a shortcut after the person confirms it. */
+        private val launcherShortcuts: LauncherShortcuts,
     ) : ViewModel() {
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
@@ -196,16 +201,50 @@ class ShellViewModel
 
         fun watchRefusalSeen() = watch.refusalSeen()
 
+        /** The write a link is waiting to confirm. */
+        val pendingLink: StateFlow<PendingLinkAction?> get() = router.pending
+
         /**
-         * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`), routed by what is showing.
-         * [fromBrowser]: a web page opened it, so it may not run a shortcut.
+         * A link, and a booking extra, that opened the app. Writes wait in [pendingLink]. A list opens at once. A
+         * booking id is opened only when the parser accepts it.
          */
+        fun receive(
+            link: String?,
+            bookingRaw: String?,
+            bookingPresent: Boolean,
+            fromBrowser: Boolean,
+        ) {
+            saving {
+                router
+                    .receive(link, bookingRaw, bookingPresent, fromBrowser, gate.value == Gate.SignIn)
+                    ?.let(::openSharedBooking)
+            }
+        }
+
+        /** A link with no booking extra (a notification tap, a widget, a test). */
         fun openLink(
             link: String,
             fromBrowser: Boolean = false,
         ) {
-            val onSignIn = gate.value == Gate.SignIn
-            saving { if (onSignIn) router.openOnSignIn(link) else router.open(link, fromBrowser) }
+            receive(link, null, false, fromBrowser)
+        }
+
+        /** Confirm the waiting link. A shortcut is ranked only after this. */
+        fun confirmPendingLink() {
+            val shortcut = (router.pending.value as? PendingLinkAction.Shortcut)?.link
+            saving {
+                router.confirm()
+                shortcut?.let { AppIntent.of(it.name) }?.let(launcherShortcuts::reportUsed)
+                router.presentStoredInvite()
+            }
+        }
+
+        /** Cancel the waiting link. Nothing is written. */
+        fun cancelPendingLink() {
+            saving {
+                router.cancel()
+                router.presentStoredInvite()
+            }
         }
 
         /** "Continue without signing in" (ViewsAuthView.swift:153-155). */

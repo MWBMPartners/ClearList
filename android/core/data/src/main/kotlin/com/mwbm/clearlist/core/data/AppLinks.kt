@@ -11,15 +11,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Why a join didn't happen, for the app to show as "Couldn't Join List" (ContentView.swift:240-247). */
 public sealed interface JoinNotice {
-    /** Signed out: the invite waits for sign-in (ContentView.swift:555-560). */
+    /** Signed out: the invite waits for sign-in (ContentView.swift:554-559). */
     public data object SignInToJoin : JoinNotice
 
     /**
-     * The join failed (ContentView.swift:578-580): [message] is iOS's `error.localizedDescription`, the server's or
+     * The join failed (ContentView.swift:577-579): [message] is iOS's `error.localizedDescription`, the server's or
      * the engine's wording, or for a request that got no reply `NSURLError`'s ([SharedListError.describe]).
      */
     public data class Failed(
@@ -41,9 +42,10 @@ public fun interface DisplayNameGate {
 }
 
 /**
- * Joining a shared list from an invite (iOS ContentView `handleJoinToken`, `redeemInvite`, `join(token:)` and
- * `redeemPendingInviteIfPossible`, ContentView.swift:548-591). Signed out, the token waits in
- * [AppSetting.PENDING_INVITE_TOKEN] until the user signs in. Use from the main thread.
+ * Joining a shared list from an invite (iOS ContentView `handleJoinToken`, `redeemInvite`, `join(token:)`).
+ * Signed out, the token waits in [AppSetting.PENDING_INVITE_TOKEN]. After sign-in it is shown for confirmation;
+ * nothing is joined until Confirm. [DisplayNamePrompt] runs after that confirmation, and is not itself the
+ * confirmation. Use from the main thread.
  */
 public class InviteRedemption(
     private val auth: AuthClient,
@@ -57,11 +59,14 @@ public class InviteRedemption(
     /** The alert to show, until [dismissNotice]. */
     public val notice: StateFlow<JoinNotice?> get() = mutableNotice.asStateFlow()
 
+    /** Signed in to an account. A skipped sign-in is not this. */
+    public val signedIn: Boolean get() = auth.isAuthenticated
+
     public fun dismissNotice() {
         mutableNotice.value = null
     }
 
-    /** An invite opened in the app (ContentView.swift:550-563). */
+    /** An invite opened in the app (ContentView.swift:549-562). */
     public suspend fun handleJoinToken(token: String) {
         // A link can arrive before the launch pipeline has run: configure is idempotent.
         engine.configure()
@@ -73,16 +78,13 @@ public class InviteRedemption(
         redeem(token)
     }
 
-    /** At launch, an invite captured before sign-in (ContentView.swift:584-591). */
-    public suspend fun redeemPendingIfPossible() {
-        if (!auth.isAuthenticated) return
-        val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return
-        settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
-        engine.configure()
-        redeem(token)
-    }
+    /**
+     * Does not join. An invite kept before sign-in is presented by [AppLinkRouter.presentStoredInvite], and only
+     * Confirm calls [handleJoinToken].
+     */
+    public suspend fun redeemPendingIfPossible(): Unit = Unit
 
-    /** The name prompt (when needed), then the join; the list opens on success (ContentView.swift:565-582). */
+    /** The name prompt (when needed), then the join; the list opens on success (ContentView.swift:564-581). */
     private fun redeem(token: String) {
         val lease = auth.accountLease
         scope.launch {
@@ -125,49 +127,142 @@ public interface LinkedItemImports {
 }
 
 /**
- * Routes a link that opened the app. While the sign-in screen is showing only an invite is kept, for after sign-in
- * (ClearlistApp.swift:244-258); in the app every route is handled (ContentView.swift:529-546). An invite this device
- * is sending ([OutgoingShare]) is never taken as a join. A shortcut ([DeepLink.Shortcut], a launcher shortcut or an
- * App Action) runs one of iOS's App Intents through [shortcuts], unless a web page opened it: iOS's intents can't be
- * run from a page, so one that asks to read or change the lists that way does nothing.
+ * Routes a link that opened the app. While the sign-in screen is showing only an invite is kept, for confirmation
+ * after sign-in (ClearlistApp.swift). In the app, opening a list is immediate. A join, added items, a recipe or a
+ * shortcut is held in [pending] until [confirm]; [cancel] writes nothing. An invite this device is sending
+ * ([OutgoingShare]) is never taken as a join. A shortcut a web page opened is ignored. The AI & Automation switches
+ * are not consulted here. Widget links navigate, and a web page cannot open them.
  */
 public class AppLinkRouter(
     private val settings: AppSettings,
     private val outgoingShare: OutgoingShare,
     private val invites: InviteRedemption,
     private val imports: LinkedItemImports = LinkedItemImports.NOT_YET,
-    private val widgetLinks: WidgetLinks = WidgetLinks.NONE,
+    private val listNames: LinkListNames = LinkListNames.UNKNOWN,
     private val shortcuts: ShortcutLinks = ShortcutLinks.NONE,
+    private val widgetLinks: WidgetLinks = WidgetLinks.NONE,
 ) {
-    /** On the sign-in screen (signed out, not skipped). */
+    private val mutablePending = MutableStateFlow<PendingLinkAction?>(null)
+
+    /** The write waiting for Confirm, if any. */
+    public val pending: StateFlow<PendingLinkAction?> = mutablePending.asStateFlow()
+
+    /** On the sign-in screen (signed out, not skipped). The token is kept and not joined. */
     public suspend fun openOnSignIn(link: String) {
         val token = outgoingShare.incomingToken(link) ?: return
         settings.set(AppSetting.PENDING_INVITE_TOKEN, token)
     }
 
-    /** In the app; [fromBrowser] when a web page opened it (Android's `CATEGORY_BROWSABLE`). */
+    /**
+     * In the app. [fromBrowser] when a web page opened it (Android's `CATEGORY_BROWSABLE`). Returns a validated
+     * booking id when [receive] is given one; [open] never has one.
+     */
     public suspend fun open(
         link: String,
         fromBrowser: Boolean = false,
-    ) {
-        when (val route = DeepLink.parse(link) ?: return) {
-            is DeepLink.Join -> outgoingShare.incomingToken(link)?.let { invites.handleJoinToken(it) }
-            // Home opens it once it's there, on the Lists tab (ContentView.swift:230-233, :608-616); a bill alert's bill is
-            // stored first, for the list's screen (ClearlistApp.swift `AlertRoute`).
-            is DeepLink.OpenList -> {
-                route.billId?.let { settings.set(AppSetting.OPEN_BILL_ID, it) }
-                // A Now and next tap also names the trip day, which the trip's screen opens once (ContentView.swift, M9a §2.8).
-                route.tripDay?.let { settings.set(AppSetting.OPEN_TRIP_DAY, it) }
-                // A payment alert's payment, stored before the list too (holiday plan M8 §9.10; ClearlistApp.swift AlertRoute.store).
-                route.settlementId?.let { settings.set(AppSetting.OPEN_SETTLEMENT_ID, it) }
-                settings.set(AppSetting.OPEN_LIST_ID, route.listId)
-            }
-            // The widget links (docs/widgets/DESIGN.md W21). A web page can't ask for any of them, as with shortcuts.
-            is DeepLink.Widget -> if (!fromBrowser) openWidgetLink(route)
-            is DeepLink.AddItems -> imports.addItems(route)
-            is DeepLink.Recipe -> imports.importRecipe(route)
-            is DeepLink.Shortcut -> if (!fromBrowser) shortcuts.run(route)
+    ): String? = receive(link, null, false, fromBrowser, onSignIn = false)
+
+    /**
+     * The link and [BookingInboxStore.EXTRA_ID] together. [onSignIn] keeps a join token and does not show a write.
+     * A booking id is returned only when [LinkIntake.booking] accepts it. Navigation (a list, a booking) is applied
+     * by the caller for the booking id, and here for a list. Writes are only stored in [pending].
+     */
+    public suspend fun receive(
+        link: String?,
+        bookingRaw: String?,
+        bookingExtraPresent: Boolean,
+        fromBrowser: Boolean,
+        onSignIn: Boolean,
+    ): String? {
+        val bookingId = (LinkIntake.booking(bookingRaw, bookingExtraPresent) as? BookingIntake.Open)?.id
+        if (onSignIn) {
+            if (!link.isNullOrEmpty()) openOnSignIn(link)
+            return bookingId
         }
+        if (!link.isNullOrEmpty()) {
+            when (val decision = LinkIntake.decide(link, fromBrowser, outgoingShare::isSuppressed)) {
+                null -> Unit
+                is LinkDecision.OpenList -> applyOpenList(decision.link)
+                is LinkDecision.Widget -> if (!fromBrowser) openWidgetLink(decision.route)
+                is LinkDecision.Pending -> hold(decision.action)
+            }
+        }
+        return bookingId
+    }
+
+    /** After sign-in, a stored invite becomes a confirmation. It is not joined. */
+    public suspend fun presentStoredInvite() {
+        if (!invites.signedIn || mutablePending.value != null) return
+        val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return
+        mutablePending.value = PendingLinkAction.Join(token, LinkConfirmationCopy.join())
+    }
+
+    /** Performs [pending]. Does nothing when nothing is waiting. */
+    public suspend fun confirm() {
+        val action = mutablePending.value ?: return
+        mutablePending.value = null
+        when (action) {
+            is PendingLinkAction.Join -> {
+                settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+                invites.handleJoinToken(action.token)
+            }
+            is PendingLinkAction.AddItems -> imports.addItems(action.link)
+            is PendingLinkAction.Recipe -> imports.importRecipe(action.link)
+            is PendingLinkAction.Shortcut -> shortcuts.run(action.link)
+        }
+    }
+
+    /** Drops [pending]. A waiting join token is forgotten. Nothing is written. */
+    public suspend fun cancel() {
+        if (mutablePending.value is PendingLinkAction.Join) {
+            settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+        }
+        mutablePending.value = null
+    }
+
+    private suspend fun hold(action: PendingLinkAction) {
+        when (action) {
+            is PendingLinkAction.Join -> {
+                if (!invites.signedIn) {
+                    invites.handleJoinToken(action.token)
+                    return
+                }
+                settings.set(AppSetting.PENDING_INVITE_TOKEN, action.token)
+                mutablePending.value = action
+            }
+            is PendingLinkAction.AddItems -> {
+                forgetReplacedJoin()
+                mutablePending.value = action.copy(summary = described(action))
+            }
+            else -> {
+                forgetReplacedJoin()
+                mutablePending.value = action
+            }
+        }
+    }
+
+    private suspend fun described(action: PendingLinkAction.AddItems): String {
+        val name =
+            try {
+                listNames.name(action.link.listId)
+            } catch (_: IOException) {
+                null
+            }
+        return LinkConfirmationCopy.addItems(action.link.items.size, name, action.link.recipe)
+    }
+
+    private suspend fun forgetReplacedJoin() {
+        if (mutablePending.value is PendingLinkAction.Join) {
+            settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+        }
+    }
+
+    /** Home opens it, on the Lists tab. A bill, a trip day and a payment are stored first. */
+    private suspend fun applyOpenList(route: DeepLink.OpenList) {
+        route.billId?.let { settings.set(AppSetting.OPEN_BILL_ID, it) }
+        route.tripDay?.let { settings.set(AppSetting.OPEN_TRIP_DAY, it) }
+        route.settlementId?.let { settings.set(AppSetting.OPEN_SETTLEMENT_ID, it) }
+        settings.set(AppSetting.OPEN_LIST_ID, route.listId)
     }
 
     /**

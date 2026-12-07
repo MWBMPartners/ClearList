@@ -188,7 +188,7 @@ class AppShellTest {
         waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "abc123" }
         compose.onNodeWithText("Couldn't Join List").assertIsDisplayed()
         compose
-            .onNodeWithText("Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically.")
+            .onNodeWithText("Sign in to join this shared list — open Settings → Account to sign in. You'll be asked to confirm before you join.")
             .assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
         compose.waitForIdle()
@@ -577,6 +577,9 @@ class AppShellTest {
         waitFor { homeLists().isNotEmpty() }
         val groceries = homeLists().single()
         open("clearlist://addItems?listId=${groceries.id.toString().uppercase()}&items=Milk,%20Eggs%20,,Bread&recipe=Pancakes")
+        waitFor { compose.onAllNodesWithText("Confirm").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, runBlocking { items.items("", groceries.id) }.size)
+        compose.onNodeWithText("Confirm").performClick()
         waitFor { runBlocking { items.items("", groceries.id) }.size == 3 }
         val added = runBlocking { items.items("", groceries.id) }
         assertEquals(listOf("Milk", "Eggs", "Bread"), added.map { it.name })

@@ -1,7 +1,7 @@
 # ClearList team status
 
 Team work queue; verdicts and owner steps live in [VERIFICATION.md](../VERIFICATION.md).
-Last updated: 2026-12-07 (PR #14 web dependency bump in progress; #13 stays off the release-blocker queue).
+Last updated: 2026-12-07 (PR #12 and #14 merged; deep-link write gate in progress; #13 stays off the release-blocker queue).
 
 ## Rules
 - Work happens on feature branches and goes in through PRs. Every PR needs QA, Lean and Compliance sign-off (and UX for UI changes) before Xavier reviews it.
@@ -16,6 +16,8 @@ Last updated: 2026-12-07 (PR #14 web dependency bump in progress; #13 stays off 
 - 2026-11-28: PR #9 merged (591e5a7).
 - 2026-11-28: PR #10 merged (ffd70a3).
 - 2026-11-28: PR #6 merged (d7d9770).
+- 2026-12-07: PR #12 merged (f5f8d2b). Web deploy safety. Not deployed.
+- 2026-12-07: PR #14 merged (592d49d). Web dependency bump: react-router 7.18.7, vite 7.3.8, vitest 4.1.12.
 
 Decision (Xavier, 28 Nov): clearlist_api_usage kept 90 days, confirmed 28 Nov (relayed by Eng Lead). The Eng Lead reports the migration `supabase/migrations/20261128180000_clearlist_api_usage_retention.sql` was applied live on 28 Nov 2026 at about 18:40 UK time. Live history originally recorded it as `20261128183504` because the tool stamped its own time. The Eng Lead also reports he changed the live history row to `20261128180000` to match the file. The Eng Lead also reports the jobs are unchanged: `cleanup-api-usage` (03:00 UTC) and `cleanup-cron-run-details` (03:30 UTC) are active.
 Decision (Xavier, 28 Nov): Background location: keep it, disclose it and complete the Play declaration (industry standard).
@@ -24,27 +26,24 @@ Known failures: Supabase suite 46 cancelledByParent cancellations (same on main)
 Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Compliance (and UX for UI) have signed off (Xavier, 28 Nov).
 
 ## In review
-| Item | Owner | State |
-|---|---|---|
-| [PR #12](https://github.com/MWBMPartners/ClearList/pull/12) Web deploy safety: no placeholder App Store link, real HTTP 404s, SFTP preflight, draft policy hidden | Engineer | Draft. Rebased onto d7d9770. Not deployed. |
+None.
 
 ## In progress
 | Item | Owner | State |
 |---|---|---|
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
-| [PR #14](https://github.com/MWBMPartners/ClearList/pull/14) Web dependency bump: react-router 7.18.7, vite 7.3.8, vitest 4.1.12 | Engineer | In progress |
+| Deep-link write gate (M14h), Android and iOS | Engineer | In progress. Confirmation before any link write. |
 
-## Engineer queue (release blockers, in order, from main d7d9770)
+## Engineer queue (release blockers, in order, from main 592d49d)
 Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) is not scheduled and must not jump this release-blocker queue.
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: merged (d7d9770).
-3. **Web PR**: in review as draft [PR #12](https://github.com/MWBMPartners/ClearList/pull/12), rebased onto d7d9770. Not deployed. Draft wording stays hidden until Xavier approves it.
-4. **Deep-link write gate (M14h), Android and iOS**: confirmation before any link write on both platforms. Android: MainActivity exported only for verified https App Links; a non-exported ShortcutActivity; a confirmation trampoline; Android BookingInboxStore.EXTRA_ID behind the same parser. iOS: one parser and a confirmation sheet before addItems, recipe?code, joinList, or https /join writes; the gate applies regardless of the AI setting.
+3. **Web deploy safety**: merged ([PR #12](https://github.com/MWBMPartners/ClearList/pull/12), f5f8d2b). Not deployed. Policy wording stays hidden until Xavier approves it.
 5. **AI consent before first receipt scan or booking import (both platforms, pre-launch)**: confirmed open High, App Store 5.1.2(i). Receipt scans on iOS (ClaudeReceiptService) and Android (ReceiptScannerViewModel). The sheet names Anthropic and says what's sent (image and OCR text), and is shown before the first send in receipt, bill and booking modes on both platforms. Bills (Android BillScanner, iOS BillScanService) share the same AI allowance and must be covered by the consent sheet too. Both scans and booking import store a revocable consent record, with a settings toggle to withdraw. The existing booking footnote stays as an extra reminder. Required tests: no upload before consent, a decline sends nothing, withdrawing re-gates.
 6. **iOS recipe-import SSRF** (residual Medium): port Android RecipePageFetcher/PublicAddress logic. Check the resolved IP, not just the hostname (to stop DNS rebinding or a public name resolving to a private IP), on every redirect. Enforce the 5 MB cap while streaming, not after buffering. Send the AsyncImage preview URL in the recipe import sheet through isPublicHost. Blocks iOS launch while Import Recipe ships.
 
 ## UX backlog (not to be built)
-After queue items 4 to 6. Spec is in UX's re-check. Do not build these here.
+After queue items 5 and 6. Spec is in UX's re-check. Do not build these here.
 - The share sheet opens automatically, 4 to 3 taps.
 - Receipt scan opens the camera first and remembers the last source, 8 to 7 taps.
 - A signed-out join after a skipped sign-in opens sign-in in place, 6 to 3 taps.

@@ -38,15 +38,32 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <!--
-                The app's own links (iOS CFBundleURLSchemes "clearlist", Info.plist): joinList, list, addItems, recipe
-                and the widget links (add, shop, review, scan, inbox, group, directions). Android matches hosts case-sensitively, so every host comes here and the app reads it as iOS
-                does, ignoring case (DeepLink.parse).
+                The hosts the app opens, and no others (iOS CFBundleURLSchemes "clearlist"): joinList, list, addItems,
+                recipe, shortcut, and the widget links add, shop, review, scan, inbox, group and directions.
+                shortcut is its own filter: a path on one data element would apply to every host in the same filter.
+                clearlist://settings and any other host are not delivered. The parser still checks what arrives.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="clearlist" />
+                <data android:scheme="clearlist" android:host="joinlist" />
+                <data android:scheme="clearlist" android:host="list" />
+                <data android:scheme="clearlist" android:host="additems" />
+                <data android:scheme="clearlist" android:host="recipe" />
+                <data android:scheme="clearlist" android:host="add" />
+                <data android:scheme="clearlist" android:host="shop" />
+                <data android:scheme="clearlist" android:host="review" />
+                <data android:scheme="clearlist" android:host="scan" />
+                <data android:scheme="clearlist" android:host="inbox" />
+                <data android:scheme="clearlist" android:host="group" />
+                <data android:scheme="clearlist" android:host="directions" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="clearlist" android:host="shortcut" android:pathPrefix="/" />
             </intent-filter>
             <!--
                 The website's links as App Links (iOS applinks:clearl1st.mwbm.io, Clearlist.entitlements, and the paths
