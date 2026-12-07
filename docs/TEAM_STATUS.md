@@ -83,4 +83,4 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Lifetime supporter: undecided
 
 ## Open PRs
-[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls). [#2](https://github.com/MWBMPartners/ClearList/pull/2), [#11](https://github.com/MWBMPartners/ClearList/pull/11) (draft, parked: config approved by QA, parked as draft while Actions has no runners), [#12](https://github.com/MWBMPartners/ClearList/pull/12) (draft). PR #6 is merged (d7d9770).
+[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls). [#2](https://github.com/MWBMPartners/ClearList/pull/2), [#11](https://github.com/MWBMPartners/ClearList/pull/11) (draft, parked: config approved by QA, parked as draft while Actions has no runners), [#12](https://github.com/MWBMPartners/ClearList/pull/12) (draft). [#13](https://github.com/MWBMPartners/ClearList/pull/13) is a draft, F2 fewer taps in itineraries, opened 4 Dec 2026, head `88998b5`, no reviews. It is not scheduled and must not jump the release-blocker queue. PR #6 is merged (d7d9770).
