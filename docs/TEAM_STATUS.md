@@ -32,7 +32,7 @@ None.
 | Item | Owner | State |
 |---|---|---|
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
-| Deep-link write gate (M14h), Android and iOS | Engineer | In progress. Confirmation before any link write. |
+| [PR #15](https://github.com/MWBMPartners/ClearList/pull/15) Deep-link write gate (M14h), Android and iOS | Engineer | Draft. Confirmation before any link write. |
 
 ## Engineer queue (release blockers, in order, from main 592d49d)
 Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) is not scheduled and must not jump this release-blocker queue.
