@@ -139,9 +139,10 @@ at 03:00 UTC (delete `clearlist_api_usage` rows older than 90 days) and
 `cleanup-cron-run-details` at 03:30 UTC. The Eng Lead reports
 `20261128180000_clearlist_api_usage_retention.sql` was applied to the live
 project on 28 Nov 2026 at about 18:40 UK time. Live history originally
-recorded it as `20261128183504` because the tool stamped its own time. He
-changed the live history row to `20261128180000` to match the file. The jobs
-are unchanged and both are active.
+recorded it as `20261128183504` because the tool stamped its own time. The
+Eng Lead also reports he changed the live history row to `20261128180000` to
+match the file. The Eng Lead also reports the jobs are unchanged and both
+are active.
 
 Then immediately deploy the Edge functions ("Configure Apple and deploy"
 below): step A drops `reserve_receipt_scan`, which the currently deployed

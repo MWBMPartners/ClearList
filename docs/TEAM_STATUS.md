@@ -1,7 +1,7 @@
 # ClearList team status
 
 Team work queue; verdicts and owner steps live in [VERIFICATION.md](../VERIFICATION.md).
-Last updated: 2026-11-28 (web deploy safety, rebased onto d7d9770).
+Last updated: 2026-12-07 (Open PRs link; #13 stays off the release-blocker queue).
 
 ## Rules
 - Work happens on feature branches and goes in through PRs. Every PR needs QA, Lean and Compliance sign-off (and UX for UI changes) before Xavier reviews it.
@@ -17,7 +17,7 @@ Last updated: 2026-11-28 (web deploy safety, rebased onto d7d9770).
 - 2026-11-28: PR #10 merged (ffd70a3).
 - 2026-11-28: PR #6 merged (d7d9770).
 
-Decision (Xavier, 28 Nov): clearlist_api_usage kept 90 days, confirmed 28 Nov (relayed by Eng Lead). The Eng Lead reports the migration `supabase/migrations/20261128180000_clearlist_api_usage_retention.sql` was applied live on 28 Nov 2026 at about 18:40 UK time. Live history originally recorded it as `20261128183504` because the tool stamped its own time. He changed the live history row to `20261128180000` to match the file. The jobs are unchanged: `cleanup-api-usage` (03:00 UTC) and `cleanup-cron-run-details` (03:30 UTC) are active.
+Decision (Xavier, 28 Nov): clearlist_api_usage kept 90 days, confirmed 28 Nov (relayed by Eng Lead). The Eng Lead reports the migration `supabase/migrations/20261128180000_clearlist_api_usage_retention.sql` was applied live on 28 Nov 2026 at about 18:40 UK time. Live history originally recorded it as `20261128183504` because the tool stamped its own time. The Eng Lead also reports he changed the live history row to `20261128180000` to match the file. The Eng Lead also reports the jobs are unchanged: `cleanup-api-usage` (03:00 UTC) and `cleanup-cron-run-details` (03:30 UTC) are active.
 Decision (Xavier, 28 Nov): Background location: keep it, disclose it and complete the Play declaration (industry standard).
 Decision (Xavier, 28 Nov): CI: GitHub Actions billing won't be fixed; PRs are verified by local test runs, with results recorded in the PR. Ruleset: not while CI can't run.
 Known failures: Supabase suite 46 cancelledByParent cancellations (same on main); Android on Linux: 3 screenshot diffs, the LinkFlowTest flake, AccountSwitchGraphTest, the NetworkGuardTest DNS failure.
@@ -34,6 +34,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
 
 ## Engineer queue (release blockers, in order, from main d7d9770)
+Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) (F2 fewer taps in itineraries, opened 4 Dec 2026, head `88998b5`, no reviews) is not scheduled and must not jump this release-blocker queue.
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: merged (d7d9770).
 3. **Web PR**: in review as draft [PR #12](https://github.com/MWBMPartners/ClearList/pull/12), rebased onto d7d9770. Not deployed. Draft wording stays hidden until Xavier approves it.
@@ -56,7 +57,8 @@ Roadmap (pricing approved, rest draft): [ROADMAP.md](ROADMAP.md).
 
 ## Backlog
 - Exclude shared-list copies from Android Auto Backup (data minimisation), a small Android PR, post-launch unless Compliance escalates.
-- Bump vite to >=7.3.7 and vitest to >=4.1.12. Not in PR #12. The four npm audit findings are dev and test dependencies only.
+- Dependency PR after #12 merges: react-router-dom >=7.18.7, vite 7.3.8, vitest 4.1.12.
+- Reconcile the `20261128180000` migration header, "nothing applied until Xavier runs the rollout", with the applied-live note. Later docs change. Do not edit the migration file in that pass.
 - Migration history gap (needs a decision, no fix in PR #12): `main` at d7d9770 has 52 SQL files in `supabase/migrations/`, including `20261016120000_receipt_scan_allowance.sql`, `20261107150000_trips.sql` and `20261107160000_bills.sql`. There is no other migrations directory and no tags. Git history also has filenames that are not on this main: `002`–`014` (older names for the same early work), `20261016120000_receipt_scan_billing.sql` (replaced by the allowance migration), `20260926081115_guard_share_list_existing_ownership.sql`, and `20261022120000_ai_agents.sql` plus its two follow-ups, which still appear on the AI-agent commits. A report that main holds only five migration files does not match d7d9770. Whether the live project's applied list matches these 52 files stays open and is not a blocker.
 
 ## Waiting on Xavier
@@ -83,4 +85,4 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Lifetime supporter: undecided
 
 ## Open PRs
-[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls). [#2](https://github.com/MWBMPartners/ClearList/pull/2), [#11](https://github.com/MWBMPartners/ClearList/pull/11) (draft, parked: config approved by QA, parked as draft while Actions has no runners), [#12](https://github.com/MWBMPartners/ClearList/pull/12) (draft). [#13](https://github.com/MWBMPartners/ClearList/pull/13) is a draft, F2 fewer taps in itineraries, opened 4 Dec 2026, head `88998b5`, no reviews. It is not scheduled and must not jump the release-blocker queue. PR #6 is merged (d7d9770).
+[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls)
