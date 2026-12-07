@@ -147,7 +147,7 @@ class RecipeFlowTest {
         open("clearlist://recipe?code=ABCD1234")
         waitFor { shows("Import this shared recipe") }
         assertTrue(asked.isEmpty())
-        compose.onNodeWithText("Confirm").performClick()
+        compose.onNodeWithText("Import recipe").performClick()
         waitFor { stored().size == 2 }
         val added = stored().sortedBy { it.sortOrder }
         assertEquals(listOf("2 ripe bananas", "Self-raising flour"), added.map { it.name })
@@ -174,7 +174,7 @@ class RecipeFlowTest {
         open("clearlist://recipe?code=NOPE")
         waitFor { shows("Import this shared recipe") }
         assertTrue(asked.isEmpty())
-        compose.onNodeWithText("Confirm").performClick()
+        compose.onNodeWithText("Import recipe").performClick()
         waitFor { shows("Couldn't Import Recipe") }
         compose.onNodeWithText("Supabase error 404: Recipe not found (code: NOPE)").assertExists()
         compose.onNodeWithText("OK").performClick()

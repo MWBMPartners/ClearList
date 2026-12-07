@@ -77,7 +77,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // The launcher icon follows the style, changed once the app is off screen (LauncherIcon).
+        // A write that was waiting is dropped when the app leaves the foreground. The launcher icon follows the
+        // style, changed once the app is off screen (LauncherIcon).
+        shell.abandonPendingLink()
         LauncherIcon.apply(this, shell.theme.value.style)
     }
 

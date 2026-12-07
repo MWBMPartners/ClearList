@@ -4,47 +4,126 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
 import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 
 /**
  * The words on the confirmation sheet, the same on Android and iOS. Cancel is the escape: nothing is written until
  * Confirm. [DisplayNamePrompt] is a different sheet and is not this confirmation.
  */
 public object LinkConfirmationCopy {
-    public const val CONFIRM: String = "Confirm"
     public const val CANCEL: String = "Cancel"
 
-    /** Signed out: the invite is kept, and it is not joined until the person confirms after signing in. */
-    public const val SIGN_IN_TO_JOIN: String =
-        "Sign in to join this shared list — open Settings → Account to sign in. You'll be asked to confirm before you join."
+    /** Used when the list name and the sharer are not already on this device. */
+    public const val JOIN: String = "Join this shared list?"
+
+    /**
+     * An add-items link with more names than this, or any name longer than [MAX_ITEM_LENGTH], is rejected.
+     * The same numbers are in IncomingLink.swift. Nothing is truncated: the link is refused.
+     */
+    public const val MAX_LINK_ITEMS: Int = 100
+
+    /** One item name in an add-items link. The same cap as a bill line ([com.mwbm.clearlist.core.common.ServerBounds.BILL_LINE_NAME_LENGTH]). */
+    public const val MAX_ITEM_LENGTH: Int = 200
+
+    /** Untrusted text in a sheet is kept to this many characters, then an ellipsis. */
+    public const val QUOTED_LIMIT: Int = 40
 
     public fun addItems(
         count: Int,
         listName: String?,
         recipe: String?,
     ): String {
-        val list = listName?.trim()?.takeIf { it.isNotEmpty() } ?: "this list"
+        val list = quote(listName) ?: "this list"
         val noun = if (count == 1) "item" else "items"
-        val recipeName = recipe?.trim()?.takeIf { it.isNotEmpty() }
-        val from = if (recipeName == null) "" else " from $recipeName"
+        val from = quote(recipe)?.let { " from $it" }.orEmpty()
         return "Add $count $noun$from to $list"
     }
 
+    /**
+     * [listName] and [sharedBy] only when the app already holds them. No network read. Otherwise [JOIN].
+     */
     public fun join(
         listName: String? = null,
         sharedBy: String? = null,
     ): String {
-        val list = listName?.trim()?.takeIf { it.isNotEmpty() }
-        val by = sharedBy?.trim()?.takeIf { it.isNotEmpty() }
+        val list = quote(listName)
+        val by = quote(sharedBy)
         return when {
             list != null && by != null -> "Join list $list shared by $by"
             list != null -> "Join list $list"
-            else -> "Join this shared list"
+            else -> JOIN
         }
     }
 
-    public fun recipe(): String = "Import this shared recipe"
+    /** The host of [code] when [code] is an http(s) URL, parsed locally. Otherwise one generic sentence. */
+    public fun recipe(code: String): String {
+        val host = quote(httpHost(code)) ?: return "Import this shared recipe"
+        return "Import a recipe from $host"
+    }
 
-    public fun shortcut(title: String): String = "Run the $title shortcut"
+    public fun shortcut(title: String): String = "Run the ${quote(title) ?: "shortcut"} shortcut"
+
+    public fun button(action: PendingLinkAction): String =
+        when (action) {
+            is PendingLinkAction.Join -> "Join"
+            is PendingLinkAction.AddItems ->
+                if (action.link.items.size == 1) "Add 1 item" else "Add ${action.link.items.size} items"
+            is PendingLinkAction.Recipe -> "Import recipe"
+            is PendingLinkAction.Shortcut -> "Run shortcut"
+        }
+
+    /**
+     * One line, quoted. Control, format (bidi overrides) and newline characters are removed. Remaining whitespace
+     * collapses to a single space. Longer than [QUOTED_LIMIT] ends with an ellipsis inside the quotes.
+     */
+    public fun quote(raw: String?): String? {
+        if (raw == null) return null
+        val kept =
+            buildString {
+                var pendingSpace = false
+                for (ch in raw) {
+                    if (dropped(ch)) continue
+                    if (ch.isWhitespace()) {
+                        pendingSpace = isNotEmpty()
+                        continue
+                    }
+                    if (pendingSpace) append(' ')
+                    pendingSpace = false
+                    append(ch)
+                }
+            }.trim()
+        if (kept.isEmpty()) return null
+        val capped =
+            if (kept.length <= QUOTED_LIMIT) {
+                kept
+            } else {
+                kept.take(QUOTED_LIMIT - 1) + "…"
+            }
+        return "\"$capped\""
+    }
+
+    private fun dropped(ch: Char): Boolean {
+        if (ch.isWhitespace()) return false
+        val type = Character.getType(ch).toByte()
+        return type == Character.CONTROL ||
+            type == Character.FORMAT ||
+            type == Character.SURROGATE ||
+            type == Character.PRIVATE_USE ||
+            ch == '\uFEFF'
+    }
+
+    private fun httpHost(code: String): String? {
+        val uri =
+            try {
+                URI(code.trim())
+            } catch (_: URISyntaxException) {
+                return null
+            }
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme != "https" && scheme != "http") return null
+        return uri.host?.takeIf { it.isNotEmpty() }
+    }
 }
 
 /**
@@ -88,6 +167,11 @@ public sealed interface LinkDecision {
     /** A widget link. It navigates. It does not write. */
     public data class Widget(
         val route: DeepLink.Widget,
+    ) : LinkDecision
+
+    /** A shortcut that does not write. It runs at once; there is no sheet. */
+    public data class RunShortcut(
+        val link: DeepLink.Shortcut,
     ) : LinkDecision
 }
 
@@ -138,7 +222,10 @@ public class VisibleListNames(
 /**
  * One parser for a link that opened the app, and for [BookingInboxStore.EXTRA_ID]. A malformed or unknown link is
  * null. A shortcut a web page opened is null: iOS's intents can't be run from a page. A shortcut the app doesn't
- * know, or that omits a parameter it requires, is null. Join tokens are https only ([com.mwbm.clearlist.core.network.ShareLinks.joinToken]).
+ * know, or that omits a parameter it requires, is null. A join is `clearlist://joinList` or https on the site
+ * ([com.mwbm.clearlist.core.network.ShareLinks.joinToken]); http is not. A list id is a UUID (8-4-4-4-12, either
+ * case: alerts and widgets use iOS's uppercase form). An add-items link with too many names, or a name past
+ * [LinkConfirmationCopy.MAX_ITEM_LENGTH], is refused whole.
  * The AI & Automation setting is not an input.
  */
 public object LinkIntake {
@@ -148,12 +235,14 @@ public object LinkIntake {
         isSuppressed: (String) -> Boolean = { false },
     ): LinkDecision? {
         val route = DeepLink.parse(link) ?: return null
+        if (route is DeepLink.OpenList && Ids.parse(route.listId) == null) return null
+        if (route is DeepLink.AddItems && !acceptableItems(route)) return null
         return when (route) {
             is DeepLink.Join ->
                 if (isSuppressed(route.token)) {
                     null
                 } else {
-                    LinkDecision.Pending(PendingLinkAction.Join(route.token, LinkConfirmationCopy.join()))
+                    LinkDecision.Pending(PendingLinkAction.Join(route.token, LinkConfirmationCopy.JOIN))
                 }
             is DeepLink.OpenList -> LinkDecision.OpenList(route)
             is DeepLink.Widget -> LinkDecision.Widget(route)
@@ -164,19 +253,31 @@ public object LinkIntake {
                         LinkConfirmationCopy.addItems(route.items.size, null, route.recipe),
                     ),
                 )
-            is DeepLink.Recipe -> LinkDecision.Pending(PendingLinkAction.Recipe(route, LinkConfirmationCopy.recipe()))
+            is DeepLink.Recipe ->
+                LinkDecision.Pending(PendingLinkAction.Recipe(route, LinkConfirmationCopy.recipe(route.code)))
             is DeepLink.Shortcut -> {
                 if (fromBrowser) {
                     null
                 } else {
                     AppIntentRequest.of(route)?.let { request ->
-                        LinkDecision.Pending(
-                            PendingLinkAction.Shortcut(route, LinkConfirmationCopy.shortcut(request.intent.title)),
-                        )
+                        if (request.intent.writes) {
+                            LinkDecision.Pending(
+                                PendingLinkAction.Shortcut(route, LinkConfirmationCopy.shortcut(request.intent.title)),
+                            )
+                        } else {
+                            LinkDecision.RunShortcut(route)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /** False when the list id is not a UUID, or the names are too many or any one is too long. */
+    private fun acceptableItems(route: DeepLink.AddItems): Boolean {
+        if (Ids.parse(route.listId) == null) return false
+        if (route.items.isEmpty() || route.items.size > LinkConfirmationCopy.MAX_LINK_ITEMS) return false
+        return route.items.all { it.length <= LinkConfirmationCopy.MAX_ITEM_LENGTH }
     }
 
     /** [present] is whether the extra was on the intent. A missing extra is [BookingIntake.Absent], not a rejection. */

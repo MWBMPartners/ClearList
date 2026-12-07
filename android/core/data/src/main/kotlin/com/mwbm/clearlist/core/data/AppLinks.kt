@@ -78,12 +78,6 @@ public class InviteRedemption(
         redeem(token)
     }
 
-    /**
-     * Does not join. An invite kept before sign-in is presented by [AppLinkRouter.presentStoredInvite], and only
-     * Confirm calls [handleJoinToken].
-     */
-    public suspend fun redeemPendingIfPossible(): Unit = Unit
-
     /** The name prompt (when needed), then the join; the list opens on success (ContentView.swift:564-581). */
     private fun redeem(token: String) {
         val lease = auth.accountLease
@@ -126,12 +120,21 @@ public interface LinkedItemImports {
     }
 }
 
+/** Shown when an add-items link names a list this device does not have. */
+public enum class LinkWriteNotice {
+    LIST_MISSING,
+}
+
 /**
  * Routes a link that opened the app. While the sign-in screen is showing only an invite is kept, for confirmation
  * after sign-in (ClearlistApp.swift). In the app, opening a list is immediate. A join, added items, a recipe or a
- * shortcut is held in [pending] until [confirm]; [cancel] writes nothing. An invite this device is sending
- * ([OutgoingShare]) is never taken as a join. A shortcut a web page opened is ignored. The AI & Automation switches
- * are not consulted here. Widget links navigate, and a web page cannot open them.
+ * shortcut that writes is held in [pending] until [confirm]. [confirm] applies that write only when [expected] is
+ * still the action on the sheet; anything else does nothing. [cancel] writes no list data. A join token is stored
+ * when the link arrives, which is not a list write, and [cancel] of that join forgets the token. A new link,
+ * including one that only opens a list, drops whatever was waiting and any join token it replaced. A shortcut that
+ * does not write runs at once. An invite this device is sending ([OutgoingShare]) is never taken as a join. A
+ * shortcut a web page opened is ignored. The AI & Automation switches are not consulted here. Widget links
+ * navigate, and a web page cannot open them.
  */
 public class AppLinkRouter(
     private val settings: AppSettings,
@@ -143,9 +146,17 @@ public class AppLinkRouter(
     private val widgetLinks: WidgetLinks = WidgetLinks.NONE,
 ) {
     private val mutablePending = MutableStateFlow<PendingLinkAction?>(null)
+    private val mutableNotice = MutableStateFlow<LinkWriteNotice?>(null)
 
-    /** The write waiting for Confirm, if any. */
+    /** The write waiting on the sheet, if any. */
     public val pending: StateFlow<PendingLinkAction?> = mutablePending.asStateFlow()
+
+    /** A list an add-items link named that is not on this device, until [dismissLinkNotice]. */
+    public val linkNotice: StateFlow<LinkWriteNotice?> = mutableNotice.asStateFlow()
+
+    public fun dismissLinkNotice() {
+        mutableNotice.value = null
+    }
 
     /** On the sign-in screen (signed out, not skipped). The token is kept and not joined. */
     public suspend fun openOnSignIn(link: String) {
@@ -174,6 +185,8 @@ public class AppLinkRouter(
         fromBrowser: Boolean,
         onSignIn: Boolean,
     ): String? {
+        // A new intent replaces whatever was waiting, including a join token held for after sign-in.
+        dropPending(clearStoredToken = true)
         val bookingId = (LinkIntake.booking(bookingRaw, bookingExtraPresent) as? BookingIntake.Open)?.id
         if (onSignIn) {
             if (!link.isNullOrEmpty()) openOnSignIn(link)
@@ -185,6 +198,7 @@ public class AppLinkRouter(
                 is LinkDecision.OpenList -> applyOpenList(decision.link)
                 is LinkDecision.Widget -> if (!fromBrowser) openWidgetLink(decision.route)
                 is LinkDecision.Pending -> hold(decision.action)
+                is LinkDecision.RunShortcut -> shortcuts.run(decision.link)
             }
         }
         return bookingId
@@ -194,30 +208,54 @@ public class AppLinkRouter(
     public suspend fun presentStoredInvite() {
         if (!invites.signedIn || mutablePending.value != null) return
         val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return
-        mutablePending.value = PendingLinkAction.Join(token, LinkConfirmationCopy.join())
+        show(PendingLinkAction.Join(token, LinkConfirmationCopy.JOIN))
     }
 
-    /** Performs [pending]. Does nothing when nothing is waiting. */
-    public suspend fun confirm() {
-        val action = mutablePending.value ?: return
+    /**
+     * Performs [expected] when it is still the action on the sheet. A different action, or none, does nothing: the
+     * sheet stays, and nothing is written. Returns whether [expected] was applied.
+     */
+    public suspend fun confirm(expected: PendingLinkAction): Boolean {
+        val shown = mutablePending.value
+        if (shown == null || shown != expected) return false
         mutablePending.value = null
-        when (action) {
+        when (val action = shown) {
             is PendingLinkAction.Join -> {
                 settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
                 invites.handleJoinToken(action.token)
             }
-            is PendingLinkAction.AddItems -> imports.addItems(action.link)
+            is PendingLinkAction.AddItems -> confirmAddItems(action)
             is PendingLinkAction.Recipe -> imports.importRecipe(action.link)
             is PendingLinkAction.Shortcut -> shortcuts.run(action.link)
         }
+        return true
     }
 
-    /** Drops [pending]. A waiting join token is forgotten. Nothing is written. */
+    /**
+     * Drops [pending]. No list data is written. A join token was stored when the link arrived; cancelling that join
+     * forgets the token so it is not joined later.
+     */
     public suspend fun cancel() {
         if (mutablePending.value is PendingLinkAction.Join) {
             settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
         }
         mutablePending.value = null
+    }
+
+    /**
+     * The app left the foreground. The sheet is dropped. A join token is dropped only when that sheet was holding
+     * it, so an invite stored for after sign-in is still there when the app returns.
+     */
+    public suspend fun abandon() {
+        dropPending(clearStoredToken = false)
+    }
+
+    private suspend fun dropPending(clearStoredToken: Boolean) {
+        val sheetIsJoin = mutablePending.value is PendingLinkAction.Join
+        mutablePending.value = null
+        if (clearStoredToken || sheetIsJoin) {
+            settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+        }
     }
 
     private suspend fun hold(action: PendingLinkAction) {
@@ -228,17 +266,15 @@ public class AppLinkRouter(
                     return
                 }
                 settings.set(AppSetting.PENDING_INVITE_TOKEN, action.token)
-                mutablePending.value = action
+                show(action)
             }
-            is PendingLinkAction.AddItems -> {
-                forgetReplacedJoin()
-                mutablePending.value = action.copy(summary = described(action))
-            }
-            else -> {
-                forgetReplacedJoin()
-                mutablePending.value = action
-            }
+            is PendingLinkAction.AddItems -> show(action.copy(summary = described(action)))
+            else -> show(action)
         }
+    }
+
+    private fun show(action: PendingLinkAction) {
+        mutablePending.value = action
     }
 
     private suspend fun described(action: PendingLinkAction.AddItems): String {
@@ -251,10 +287,19 @@ public class AppLinkRouter(
         return LinkConfirmationCopy.addItems(action.link.items.size, name, action.link.recipe)
     }
 
-    private suspend fun forgetReplacedJoin() {
-        if (mutablePending.value is PendingLinkAction.Join) {
-            settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+    private suspend fun confirmAddItems(action: PendingLinkAction.AddItems) {
+        val name =
+            try {
+                listNames.name(action.link.listId)
+            } catch (_: IOException) {
+                null
+            }
+        if (name == null) {
+            mutableNotice.value = LinkWriteNotice.LIST_MISSING
+            return
         }
+        imports.addItems(action.link)
+        settings.set(AppSetting.OPEN_LIST_ID, action.link.listId)
     }
 
     /** Home opens it, on the Lists tab. A bill, a trip day and a payment are stored first. */

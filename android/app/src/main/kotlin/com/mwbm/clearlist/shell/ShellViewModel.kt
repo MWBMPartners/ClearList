@@ -10,6 +10,8 @@ import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
+import com.mwbm.clearlist.core.data.LinkWriteNotice
+import com.mwbm.clearlist.core.data.PendingLinkAction
 import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
@@ -23,9 +25,8 @@ import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.data.PendingLinkAction
-import com.mwbm.clearlist.startup.AppSession
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
+import com.mwbm.clearlist.startup.AppSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -204,6 +205,9 @@ class ShellViewModel
         /** The write a link is waiting to confirm. */
         val pendingLink: StateFlow<PendingLinkAction?> get() = router.pending
 
+        /** An add-items link named a list that is not on this device. */
+        val linkNotice: StateFlow<LinkWriteNotice?> get() = router.linkNotice
+
         /**
          * A link, and a booking extra, that opened the app. Writes wait in [pendingLink]. A list opens at once. A
          * booking id is opened only when the parser accepts it.
@@ -229,23 +233,27 @@ class ShellViewModel
             receive(link, null, false, fromBrowser)
         }
 
-        /** Confirm the waiting link. A shortcut is ranked only after this. */
-        fun confirmPendingLink() {
-            val shortcut = (router.pending.value as? PendingLinkAction.Shortcut)?.link
+        /** Confirm [expected], the action the sheet was showing. A shortcut is ranked only after it applies. */
+        fun confirmPendingLink(expected: PendingLinkAction) {
+            val shortcut = (expected as? PendingLinkAction.Shortcut)?.link
             saving {
-                router.confirm()
-                shortcut?.let { AppIntent.of(it.name) }?.let(launcherShortcuts::reportUsed)
-                router.presentStoredInvite()
+                if (router.confirm(expected)) {
+                    shortcut?.let { AppIntent.of(it.name) }?.let(launcherShortcuts::reportUsed)
+                }
             }
         }
 
-        /** Cancel the waiting link. Nothing is written. */
+        /** Cancel the waiting link. No list data is written. */
         fun cancelPendingLink() {
-            saving {
-                router.cancel()
-                router.presentStoredInvite()
-            }
+            saving { router.cancel() }
         }
+
+        /** The app left the foreground: the sheet is dropped, and a join token it held is forgotten. */
+        fun abandonPendingLink() {
+            saving { router.abandon() }
+        }
+
+        fun dismissLinkNotice() = router.dismissLinkNotice()
 
         /** "Continue without signing in" (ViewsAuthView.swift:153-155). */
         fun continueWithoutSigningIn() {
@@ -260,8 +268,16 @@ class ShellViewModel
 
         fun shortcutExportShared() = shortcuts.exportShared()
 
-        /** The tabs appeared for [lease]: the start-up pipeline runs for it (iOS ContentView's `.task`). */
-        fun mainShown(lease: AccountLease) = session.mainShown(lease)
+        /**
+         * The tabs appeared for [lease]. Any sheet from the previous account is dropped first, then the start-up
+         * pipeline runs and may present an invite stored for this account (iOS ContentView's `.task`).
+         */
+        fun accountShown(lease: AccountLease) {
+            viewModelScope.launch {
+                router.abandon()
+                session.mainShown(lease)
+            }
+        }
 
         /** A setting that can't be written keeps its old value; the screen stays as it is (iOS can't fail here). */
         private fun saving(write: suspend () -> Unit) {

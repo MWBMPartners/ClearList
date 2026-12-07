@@ -15,12 +15,12 @@ import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.LinkedItemImports
 import com.mwbm.clearlist.core.data.ListStore
-import com.mwbm.clearlist.core.data.VisibleListNames
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShortcutLinks
 import com.mwbm.clearlist.core.data.StoreWidgetLinks
+import com.mwbm.clearlist.core.data.VisibleListNames
 import com.mwbm.clearlist.core.data.WidgetLinks
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomStartupMaintenance

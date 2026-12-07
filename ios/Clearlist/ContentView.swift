@@ -162,6 +162,10 @@ struct ContentView: View {
             SharedListSyncEngine.shared.handleScenePhaseActive()
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
+            if newPhase == .background {
+                if linkGate.pending?.joinToken != nil { pendingInviteToken = "" }
+                linkGate.cancel()
+            }
             guard isCurrentAccount else { return }
             if newPhase == .active {
                 endStaleLiveActivitiesOnce()
@@ -264,24 +268,26 @@ struct ContentView: View {
         } message: {
             Text(queueErrorMessage ?? "")
         }
-        // Cancel is the escape. Nothing is written until Confirm. The system
-        // sheet uses Dynamic Type. The name prompt is a different sheet.
+        // Cancel is the escape. Nothing is written until the verb for the action
+        // on screen is pressed. The presented action is that button's argument,
+        // so a link that arrived while the dialog was up cannot be confirmed by it.
         .confirmationDialog(
             linkGate.pending?.summary ?? "",
             isPresented: Binding(
                 get: { linkGate.pending != nil },
-                set: { showing in
-                    if !showing, linkGate.pending != nil { cancelPendingLink() }
-                }
+                set: { _ in }
             ),
-            titleVisibility: .visible
-        ) {
-            Button(LinkConfirmationCopy.confirm) { confirmPendingLink() }
-                .accessibilityLabel("Confirm, \(linkGate.pending?.summary ?? "")")
+            titleVisibility: .visible,
+            presenting: linkGate.pending
+        ) { action in
+            Button(action.button) { confirmPendingLink(action) }
+                .accessibilityLabel(action.button)
                 .accessibilityIdentifier("link-confirm")
             Button(LinkConfirmationCopy.cancel, role: .cancel) { cancelPendingLink() }
                 .accessibilityLabel("Cancel")
                 .accessibilityIdentifier("link-cancel")
+        } message: { action in
+            LinkConfirmationMessage(summary: action.summary)
         }
     }
 
@@ -648,6 +654,8 @@ struct ContentView: View {
             handleRoute(route)
             return
         }
+        // A new link replaces whatever was waiting, including a join token stored for later.
+        pendingInviteToken = ""
         switch linkGate.receive(url, listName: { self.listName(id: $0) }) {
         case nil:
             return
@@ -732,26 +740,33 @@ struct ContentView: View {
 
     private func listName(id: String) -> String? {
         guard let uuid = UUID(uuidString: id) else { return nil }
-        let lists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-        let name = lists.first { $0.id == uuid }?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == uuid })
+        descriptor.fetchLimit = 1
+        let name = ((try? modelContext.fetch(descriptor))?.first?.name ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? nil : name
     }
 
-    /// Confirm is the only path that inserts, joins or imports. The name prompt,
-    /// when one is needed, comes after this and is not the confirmation.
-    private func confirmPendingLink() {
-        guard let action = linkGate.confirm() else { return }
+    /// The verb for [expected] is the only path that inserts, joins or imports.
+    /// The name prompt, when one is needed, comes after this and is not the confirmation.
+    /// A stored invite is presented only after sign-in, not after this.
+    private func confirmPendingLink(_ expected: PendingLinkAction) {
+        guard let action = linkGate.confirm(expected) else { return }
         switch action {
         case .join(let token, _):
             pendingInviteToken = ""
             redeemInvite(token: token)
         case .addItems(let listID, let itemsParam, _, let recipe, _):
-            CompanionInboxApplier.addLinkedItems(listID: listID, itemsParam: itemsParam, recipe: recipe,
-                                                 accountScope: accountScope, in: modelContext)
+            if listName(id: listID) == nil {
+                notice = ("Couldn't Add Items", "That list isn't on this device.")
+            } else {
+                CompanionInboxApplier.addLinkedItems(listID: listID, itemsParam: itemsParam, recipe: recipe,
+                                                     accountScope: accountScope, in: modelContext)
+                openListID = listID
+            }
         case .recipe(let code, _):
             importLinkedRecipe(code: code)
         }
-        presentPendingInviteIfPossible()
     }
 
     private func cancelPendingLink() {

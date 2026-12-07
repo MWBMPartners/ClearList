@@ -47,7 +47,8 @@ public object ShareLinks {
 
     /**
      * The invite token from `clearlist://joinList?token=…` or `https://clearl1st.mwbm.io/join[/…]?token=…`, else null
-     * (iOS `joinToken(from:)`). http is not accepted.
+     * (iOS `joinToken(from:)`). http is not accepted. The token itself is the invite-token rule in
+     * `supabase/tests/invite-token-vectors.json` (`^[A-Za-z0-9_-]{1,200}$`).
      */
     public fun joinToken(link: String): String? {
         val uri =
@@ -66,7 +67,7 @@ public object ShareLinks {
                 ?.second
                 // The charset by name: Android has `decode(String, Charset)` only from API 33.
                 ?.let { URLDecoder.decode(it.replace("+", "%2B"), Charsets.UTF_8.name()) }
-                ?.takeIf { it.isNotEmpty() }
+                ?.takeIf { INVITE_TOKEN.matches(it) }
                 ?: return null
         if (scheme == "clearlist" && host == "joinlist") return token
         val path = uri.path.orEmpty().lowercase()
@@ -75,4 +76,7 @@ public object ShareLinks {
         }
         return null
     }
+
+    /** `supabase/functions/join/index.ts` `TOKEN`, and `web/public/release.mjs` `inviteToken`. */
+    private val INVITE_TOKEN = Regex("^[A-Za-z0-9_-]{1,200}$")
 }

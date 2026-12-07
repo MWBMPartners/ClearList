@@ -244,10 +244,11 @@ struct ClearlistApp: App {
 
     /// Invite token from `clearlist://joinList?token=…` or
     /// `https://clearl1st.mwbm.io/join?token=…`, else nil. http is not a join.
+    /// The token matches `supabase/tests/invite-token-vectors.json`.
     static func joinToken(from url: URL) -> String? {
         guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let token = comps.queryItems?.first(where: { $0.name == "token" })?.value,
-              !token.isEmpty
+              token.range(of: "^[A-Za-z0-9_-]{1,200}$", options: .regularExpression) != nil
         else { return nil }
 
         let scheme = url.scheme?.lowercased()

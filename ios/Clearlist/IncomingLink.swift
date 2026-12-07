@@ -8,34 +8,85 @@
 //
 
 import Foundation
+import SwiftUI
 
 enum LinkConfirmationCopy {
-    static let confirm = "Confirm"
     static let cancel = "Cancel"
     static let signInToJoin = "Sign in to join this shared list — open Settings → Account to sign in. You'll be asked to confirm before you join."
-    static let recipe = "Import this shared recipe"
+    /// An add-items link with more names than this, or any name longer than `maxItemLength`, is rejected.
+    /// The same numbers are in LinkIntake.kt. Nothing is truncated: the link is refused.
+    static let maxLinkItems = 100
+    /// One item name. The same cap as a bill line (`ServerBounds.BILL_LINE_NAME_LENGTH`).
+    static let maxItemLength = 200
+    /// Untrusted text on the sheet is kept to this many characters, then an ellipsis.
+    static let quotedLimit = 40
 
     static func addItems(count: Int, listName: String?, recipe: String?) -> String {
-        let list = cleaned(listName) ?? "this list"
+        let list = quote(listName) ?? "this list"
         let noun = count == 1 ? "item" : "items"
-        let from = cleaned(recipe).map { " from \($0)" } ?? ""
+        let from = quote(recipe).map { " from \($0)" } ?? ""
         return "Add \(count) \(noun)\(from) to \(list)"
     }
 
+    /// [listName] and [sharedBy] only when the app already holds them. No network read.
     static func join(listName: String? = nil, sharedBy: String? = nil) -> String {
-        let list = cleaned(listName)
-        let by = cleaned(sharedBy)
-        if let list, let by { return "Join list \(list) shared by \(by)" }
-        if let list { return "Join list \(list)" }
-        return "Join this shared list"
+        switch (quote(listName), quote(sharedBy)) {
+        case let (list?, by?):
+            return "Join list \(list) shared by \(by)"
+        case let (list?, nil):
+            return "Join list \(list)"
+        default:
+            return "Join this shared list?"
+        }
     }
 
-    static func shortcut(title: String) -> String { "Run the \(title) shortcut" }
+    /// The host of `code` when `code` is an http(s) URL, parsed locally. Otherwise one sentence.
+    static func recipe(code: String) -> String {
+        guard let host = quote(httpHost(code)) else { return "Import this shared recipe" }
+        return "Import a recipe from \(host)"
+    }
 
-    private static func cleaned(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+    static func shortcut(title: String) -> String { "Run the \(quote(title) ?? "shortcut") shortcut" }
+
+    /// One line, quoted. Control and format characters (bidi overrides) are removed. Whitespace collapses.
+    /// Longer than `quotedLimit` ends with an ellipsis inside the quotes.
+    static func quote(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        var kept = ""
+        var pendingSpace = false
+        for scalar in raw.unicodeScalars {
+            if dropped(scalar) { continue }
+            if CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                if !kept.isEmpty { pendingSpace = true }
+                continue
+            }
+            if pendingSpace { kept.append(" ") }
+            pendingSpace = false
+            kept.unicodeScalars.append(scalar)
+        }
+        let trimmed = kept.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let capped = trimmed.count <= quotedLimit ? trimmed : String(trimmed.prefix(quotedLimit - 1)) + "…"
+        return "\"\(capped)\""
+    }
+
+    private static func dropped(_ scalar: Unicode.Scalar) -> Bool {
+        if CharacterSet.whitespacesAndNewlines.contains(scalar) { return false }
+        switch scalar.properties.generalCategory {
+        case .control, .format, .surrogate, .privateUse:
+            return true
+        default:
+            return scalar == "\u{FEFF}"
+        }
+    }
+
+    private static func httpHost(_ code: String) -> String? {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty else { return nil }
+        return host
     }
 }
 
@@ -60,11 +111,25 @@ enum PendingLinkAction: Equatable {
         if case .join(let token, _) = self { return token }
         return nil
     }
+
+    /// The primary button: the action's verb, not "Confirm".
+    var button: String {
+        switch self {
+        case .join:
+            return "Join"
+        case .addItems(_, _, let items, _, _):
+            return items.count == 1 ? "Add 1 item" : "Add \(items.count) items"
+        case .recipe:
+            return "Import recipe"
+        }
+    }
 }
 
 /// What a link asks the app to do. A malformed or unknown link is nil. http joins are nil.
-/// `clearlist://list?id=` is navigation. The AI & Automation setting is not an input.
+/// `clearlist://list?id=` is navigation when the id is a UUID, either case. The AI setting is not an input.
 enum LinkIntake {
+    /// A UUID, either case. Widgets and alerts use iOS's uppercase form. Short groups are not one.
+
     static func parse(_ url: URL, listName: (String) -> String? = { _ in nil }) -> IncomingLink? {
         if let token = ClearlistApp.joinToken(from: url) {
             guard !OutgoingShare.isSuppressed(token) else { return nil }
@@ -76,32 +141,40 @@ enum LinkIntake {
         comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
         switch url.host?.lowercased() {
         case "additems":
-            guard let listID = params["listId"], !listID.isEmpty,
+            guard let listID = params["listId"], isListID(listID),
                   let itemsParam = params["items"], !itemsParam.isEmpty else { return nil }
             let recipe = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
             let items = itemsParam
                 .components(separatedBy: ",")
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
+            guard !items.isEmpty,
+                  items.count <= LinkConfirmationCopy.maxLinkItems,
+                  items.allSatisfy({ $0.count <= LinkConfirmationCopy.maxItemLength }) else { return nil }
             let summary = LinkConfirmationCopy.addItems(count: items.count, listName: listName(listID), recipe: recipe)
             return .pending(.addItems(listID: listID, itemsParam: itemsParam, items: items, recipe: recipe, summary: summary))
         case "list":
-            guard let id = params["id"], !id.isEmpty else { return nil }
+            guard let id = params["id"], isListID(id) else { return nil }
             return .openList(id: id, stop: params["stop"], day: params["day"])
         case "recipe":
             guard let code = params["code"], !code.isEmpty else { return nil }
-            return .pending(.recipe(code: code, summary: LinkConfirmationCopy.recipe))
+            return .pending(.recipe(code: code, summary: LinkConfirmationCopy.recipe(code: code)))
         default:
             return nil
         }
     }
+
+    static func isListID(_ value: String) -> Bool { UUID(uuidString: value) != nil }
 }
 
-/// Holds a write until Confirm. Receiving a link does not call a writer. Cancel drops it.
+/// Holds a write until the button for that exact action is pressed. Receiving a link does not call a writer.
+/// Cancel drops the sheet and writes no list data.
 struct LinkWriteGate {
     private(set) var pending: PendingLinkAction?
 
+    /// A new link drops whatever was waiting, including when the new link is only navigation or is rejected.
     mutating func receive(_ url: URL, listName: (String) -> String? = { _ in nil }) -> IncomingLink? {
+        pending = nil
         guard let parsed = LinkIntake.parse(url, listName: listName) else { return nil }
         if case .pending(let action) = parsed { pending = action }
         return parsed
@@ -111,14 +184,25 @@ struct LinkWriteGate {
         pending = action
     }
 
-    @discardableResult
-    mutating func confirm() -> PendingLinkAction? {
-        let action = pending
-        pending = nil
-        return action
+    /// Applies `expected` only when it is still the action on the sheet. Anything else does nothing.
+    mutating func confirm(_ expected: PendingLinkAction) -> PendingLinkAction? {
+        guard let pending, pending == expected else { return nil }
+        self.pending = nil
+        return pending
     }
 
     mutating func cancel() {
         pending = nil
+    }
+}
+
+/// The sentence on the confirmation dialog. The system title is a string, so the limit lives on this text.
+struct LinkConfirmationMessage: View {
+    let summary: String
+
+    var body: some View {
+        Text(summary)
+            .font(.body)
+            .lineLimit(3)
     }
 }

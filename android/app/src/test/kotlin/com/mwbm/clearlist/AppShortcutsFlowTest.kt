@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.net.Uri
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -121,8 +120,8 @@ class AppShortcutsFlowTest {
         scenario!!.onActivity { it.onNewIntent(intent) }
         compose.waitForIdle()
         if (confirm) {
-            compose.waitUntil(5_000) { shows("Confirm") }
-            compose.onNodeWithText("Confirm").performClick()
+            compose.waitUntil(5_000) { shows("Run shortcut") }
+            compose.onNodeWithText("Run shortcut").performClick()
             compose.waitForIdle()
         }
     }
@@ -141,11 +140,8 @@ class AppShortcutsFlowTest {
         waitFor { names(groceries) == listOf("milk", "eggs") }
         // As a shared item arrives: the catalog's aisle.
         assertEquals(AisleCategory.DAIRY, runBlocking { items.items("", groceries.id) }.first().toDomain().category)
-        waitFor { shows("Added 2 items to 🛒 Groceries.") }
-        compose.onNodeWithText("Add to Grocery List").assertIsDisplayed()
-        compose.onNodeWithText("OK").performClick()
-        compose.waitForIdle()
-        assertFalse(shows("Added 2 items to 🛒 Groceries."))
+        waitFor { ShadowToast.getTextOfLatestToast() == "Added 2 items to 🛒 Groceries." }
+        assertFalse(shows("OK"))
         // The launcher ranks the shortcut used.
         assertEquals(listOf("AddToGroceryList"), shadowOf(context.getSystemService(ShortcutManager::class.java)).reportedShortcutsUsed)
     }
@@ -155,11 +151,10 @@ class AppShortcutsFlowTest {
         aiOn()
         launch()
         open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk, eggs, bread")), confirm = true)
-        waitFor { shows("Added 3 items to 🛒 Groceries.") }
-        compose.onNodeWithText("OK").performClick()
-        open(AppIntent.READ_GROCERY_LIST.link(), confirm = true)
-        waitFor { shows("You have 3 items: milk, eggs, and bread.") }
-        compose.onNodeWithText("Read Grocery List").assertIsDisplayed()
+        waitFor { ShadowToast.getTextOfLatestToast() == "Added 3 items to 🛒 Groceries." }
+        open(AppIntent.READ_GROCERY_LIST.link())
+        waitFor { ShadowToast.getTextOfLatestToast() == "You have 3 items: milk, eggs, and bread." }
+        assertFalse(shows("OK"))
     }
 
     @Test
@@ -168,10 +163,10 @@ class AppShortcutsFlowTest {
         val groceries = launch()
         open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "Oat milk")), confirm = true)
         waitFor { names(groceries) == listOf("Oat milk") }
-        compose.onNodeWithText("OK").performClick()
         open(AppIntent.CHECK_OFF_ITEM.link(mapOf("itemName" to "oat")), confirm = true)
         waitFor { runBlocking { items.items("", groceries.id) }.single().isChecked }
-        waitFor { shows("Checked off  Oat milk.") }
+        waitFor { ShadowToast.getTextOfLatestToast() == "Checked off  Oat milk." }
+        assertFalse(shows("OK"))
     }
 
     @Test
@@ -184,14 +179,14 @@ class AppShortcutsFlowTest {
         assertEquals(ListType.TODO, chores.listType)
         assertEquals("✅", chores.emoji)
         assertEquals(listOf("hoover", "bins"), names(chores))
-        waitFor { shows("Creating Chores with 2 items. Open ClearList to see it.") }
-        compose.onNodeWithText("OK").performClick()
+        waitFor { ShadowToast.getTextOfLatestToast() == "Creating Chores with 2 items. Open ClearList to see it." }
         open(AppIntent.GENERATE_PACKING_LIST.link(mapOf("destination" to "Lisbon", "days" to "3", "tripType" to "Beach")), confirm = true)
         waitFor { homeLists().any { it.name == "Trip to Lisbon" } }
         val trip = homeLists().single { it.name == "Trip to Lisbon" }
         assertEquals(ListType.PACKING, trip.listType)
         assertTrue(names(trip).isNotEmpty())
-        waitFor { shows("Generating a 3-day packing list for Lisbon. Open ClearList to see it.") }
+        waitFor { ShadowToast.getTextOfLatestToast() == "Generating a 3-day packing list for Lisbon. Open ClearList to see it." }
+        assertFalse(shows("OK"))
     }
 
     /** Home lists [name] (once its list opens, Home is under it). */
@@ -201,7 +196,7 @@ class AppShortcutsFlowTest {
     fun `start shopping opens the grocery list with a toast, with AI and Automation off`() {
         launch()
         waitFor { homeShows("Groceries") }
-        open(AppIntent.START_SHOPPING.link(), confirm = true)
+        open(AppIntent.START_SHOPPING.link())
         // Home opened it and cleared the request.
         waitFor { settings[AppSetting.OPEN_LIST_ID].isEmpty() && !homeShows("Groceries") }
         waitFor { ShadowToast.getTextOfLatestToast() == "Opening 🛒 Groceries. Tap Start Shopping to begin!" }
@@ -213,18 +208,23 @@ class AppShortcutsFlowTest {
     fun `with AI and Automation off an intent is refused in iOS's words and changes nothing`() {
         val groceries = launch()
         open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk")))
-        compose.waitUntil(5_000) { shows("Confirm") }
+        compose.waitUntil(5_000) { shows("Run shortcut") }
         assertTrue(names(groceries).isEmpty())
         assertFalse(shows("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."))
-        compose.onNodeWithText("Confirm").performClick()
-        waitFor { shows("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.") }
-        compose.onNodeWithText("Add to Grocery List").assertIsDisplayed()
+        compose.onNodeWithText("Run shortcut").performClick()
+        waitFor {
+            ShadowToast.getTextOfLatestToast() ==
+                "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."
+        }
         assertTrue(names(groceries).isEmpty())
-        compose.onNodeWithText("OK").performClick()
+        assertFalse(shows("OK"))
         aiOn()
         runBlocking { ai.set(AppSetting.AI_READING_LISTS, false) }
-        open(AppIntent.READ_LIST.link(mapOf("listName" to "Groceries")), confirm = true)
-        waitFor { shows("Reading lists is turned off. Enable it in ClearList Settings → AI & Automation.") }
+        open(AppIntent.READ_LIST.link(mapOf("listName" to "Groceries")))
+        waitFor {
+            ShadowToast.getTextOfLatestToast() ==
+                "Reading lists is turned off. Enable it in ClearList Settings → AI & Automation."
+        }
     }
 
     @Test
@@ -249,7 +249,7 @@ class AppShortcutsFlowTest {
     fun `export analytics data hands the AI export to the share sheet`() {
         aiOn()
         launch()
-        open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link(), confirm = true)
+        open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link())
         var chooser: Intent? = null
         waitFor {
             scenario!!.onActivity { chooser = chooser ?: shadowOf(it).nextStartedActivity }

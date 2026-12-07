@@ -59,8 +59,8 @@ on both.
 3. Android (signed in as A): open the link (adb command above, or tap it in an email/message on the emulator).
 
 **Expect:** the Android app opens (not Chrome: with the published `assetlinks.json` and a matching build), asks to
-confirm ("Join this shared list", or "Join list Cross 1 shared by …" when the names are known), and only after
-Confirm joins (A has a name, so no name prompt) and shows "Cross 1" with Milk and Eggs. Cancel joins nothing. On the
+confirm ("Join this shared list?"), and only after
+Join joins (A has a name, so no name prompt) and shows "Cross 1" with Milk and Eggs. Cancel joins nothing. On the
 iPhone, Share List's Members shows A's name ("Online now" while A has the list open), and Recent Activity "A joined
 the list".
 **Also:** opening the same link again on Android says "Couldn't Join List" / "This invite has already been used"

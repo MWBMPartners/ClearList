@@ -66,10 +66,16 @@ class AppLinksTest {
         val auth = AuthClient(SupabaseConfig("https://example.invalid", "anon"), offline, InMemorySessionStore(session), backgroundScope)
         val engine = SharedListSyncEngine(auth, backend, store, InMemoryPreferenceStore(), backgroundScope)
         val invites = InviteRedemption(auth, settings, engine, backgroundScope)
-        return App(auth, invites, AppLinkRouter(settings, outgoing, invites, imports, links) { shortcuts += it })
+        val names = LinkListNames { "List" }
+        return App(auth, invites, AppLinkRouter(settings, outgoing, invites, imports, names, { shortcuts += it }, links))
     }
 
     private val invite = "https://clearl1st.mwbm.io/join?token=abc123"
+    private val listId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+
+    private suspend fun AppLinkRouter.confirmShown() {
+        pending.value?.let { confirm(it) }
+    }
 
     @Test
     fun `on the sign-in screen an invite is kept quietly for after sign-in, and nothing else is`() =
@@ -93,8 +99,9 @@ class AppLinksTest {
             assertEquals(JoinNotice.SignInToJoin, app.invites.notice.value)
             app.invites.dismissNotice()
             assertNull(app.invites.notice.value)
-            // Still signed out at the next launch: it keeps waiting.
-            app.invites.redeemPendingIfPossible()
+            // Still signed out at the next launch: the stored token is not presented, and nothing is joined.
+            app.router.presentStoredInvite()
+            assertNull(app.router.pending.value)
             assertEquals("abc123", settings[AppSetting.PENDING_INVITE_TOKEN])
             assertTrue(backend.calls.isEmpty())
         }
@@ -114,19 +121,19 @@ class AppLinksTest {
     fun `a widget link asks Home for its list, and item links go to their importers`() =
         runTest {
             val app = app(signedIn = false)
-            app.router.open("clearlist://list?id=ABC")
-            assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID])
-            app.router.open("clearlist://addItems?listId=L1&items=Milk,Eggs")
+            app.router.open("clearlist://list?id=$listId")
+            assertEquals(listId, settings[AppSetting.OPEN_LIST_ID])
+            app.router.open("clearlist://addItems?listId=$listId&items=Milk,Eggs")
             assertTrue(imported.isEmpty())
             app.router.cancel()
             assertTrue(imported.isEmpty())
-            app.router.open("clearlist://addItems?listId=L1&items=Milk,Eggs")
-            app.router.confirm()
+            app.router.open("clearlist://addItems?listId=$listId&items=Milk,Eggs")
+            app.router.confirmShown()
             app.router.open("clearlist://recipe?code=XYZ")
-            assertEquals(listOf<DeepLink>(DeepLink.AddItems("L1", listOf("Milk", "Eggs"), null)), imported)
-            app.router.confirm()
+            assertEquals(listOf<DeepLink>(DeepLink.AddItems(listId, listOf("Milk", "Eggs"), null)), imported)
+            app.router.confirmShown()
             app.router.open("clearlist://settings")
-            assertEquals(listOf(DeepLink.AddItems("L1", listOf("Milk", "Eggs"), null), DeepLink.Recipe("XYZ")), imported)
+            assertEquals(listOf(DeepLink.AddItems(listId, listOf("Milk", "Eggs"), null), DeepLink.Recipe("XYZ")), imported)
         }
 
     @Test
@@ -149,28 +156,37 @@ class AppLinksTest {
         runTest {
             val app = app(signedIn = false)
             val stop = "66666666-7777-8888-9999-AAAAAAAAAAAA"
-            app.router.open("clearlist://list?id=ABC")
-            app.router.open("clearlist://list?id=ABC&stop=$stop&day=2026-02-30")
-            app.router.open("clearlist://list?id=ABC&stop=not-a-uuid&day=2026-06-02")
-            app.router.open("clearlist://list?id=ABC&stop=$stop")
+            app.router.open("clearlist://list?id=$listId")
+            app.router.open("clearlist://list?id=$listId&stop=$stop&day=2026-02-30")
+            app.router.open("clearlist://list?id=$listId&stop=not-a-uuid&day=2026-06-02")
+            app.router.open("clearlist://list?id=$listId&stop=$stop")
             assertEquals("", settings[AppSetting.OPEN_TRIP_DAY])
-            assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID], "The list itself still opens")
+            assertEquals(listId, settings[AppSetting.OPEN_LIST_ID], "The list itself still opens")
+            app.router.open("clearlist://list?id=${listId.uppercase()}")
+            assertEquals(listId.uppercase(), settings[AppSetting.OPEN_LIST_ID], "Alerts use iOS's uppercase id")
         }
 
     @Test
     fun `a shortcut runs its intent, unless a web page opened it, and never on the sign-in screen`() =
         runTest {
             val app = app(signedIn = false)
-            app.router.open("clearlist://shortcut/ReadGroceryList")
+            app.router.open("clearlist://shortcut/AddToGroceryList?itemNames=milk")
             assertEquals(emptyList(), shortcuts)
-            app.router.confirm()
+            app.router.confirmShown()
+            app.router.open("clearlist://shortcut/ReadGroceryList")
+            assertNull(app.router.pending.value)
             app.router.open("clearlist://shortcut/CheckOffItems?listName=Groceries&itemNames=milk", fromBrowser = true)
             app.router.openOnSignIn("clearlist://shortcut/StartShopping")
             // The other routes are links iOS opens from anywhere, a page too.
-            app.router.open("clearlist://list?id=ABC", fromBrowser = true)
-            assertNull(app.router.pending.value)
-            assertEquals(listOf(DeepLink.Shortcut("ReadGroceryList", emptyMap())), shortcuts)
-            assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID])
+            app.router.open("clearlist://list?id=$listId", fromBrowser = true)
+            assertEquals(
+                listOf(
+                    DeepLink.Shortcut("AddToGroceryList", mapOf("itemNames" to "milk")),
+                    DeepLink.Shortcut("ReadGroceryList", emptyMap()),
+                ),
+                shortcuts,
+            )
+            assertEquals(listId, settings[AppSetting.OPEN_LIST_ID])
         }
 
     @Test
@@ -186,7 +202,7 @@ class AppLinksTest {
             app.router.cancel()
             assertTrue(backend.calls.isEmpty())
             app.router.open("clearlist://joinList?token=t1")
-            app.router.confirm()
+            app.router.confirmShown()
             runCurrent()
             assertEquals(listId.toString(), settings[AppSetting.OPEN_LIST_ID])
             assertTrue(store.lists.getValue(listId).isSharedRemotely)
@@ -200,7 +216,7 @@ class AppLinksTest {
             backend.acceptResult = AcceptInviteResult(error = "This invite has expired")
             app.router.open(invite)
             assertTrue(backend.calls.isEmpty())
-            app.router.confirm()
+            app.router.confirmShown()
             runCurrent()
             assertEquals(JoinNotice.Failed("This invite has expired"), app.invites.notice.value)
             assertEquals("", settings[AppSetting.OPEN_LIST_ID])
@@ -215,12 +231,12 @@ class AppLinksTest {
             app.router.presentStoredInvite()
             assertEquals("t1", settings[AppSetting.PENDING_INVITE_TOKEN])
             assertTrue(backend.calls.isEmpty())
-            app.router.confirm()
+            app.router.confirmShown()
             runCurrent()
             assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
             assertEquals(1, backend.calls.count { it == "accept" })
             app.router.presentStoredInvite()
-            app.router.confirm()
+            app.router.confirmShown()
             runCurrent()
             assertEquals(1, backend.calls.count { it == "accept" })
         }
@@ -305,7 +321,7 @@ class AppLinksTest {
             val app = app(signedIn = true)
             backend.failAt = "accept"
             app.router.open(invite)
-            app.router.confirm()
+            app.router.confirmShown()
             runCurrent()
             // The fake's "accept failed" never shows: the alert reads as iOS's for a dropped connection (`ErrorText`).
             assertEquals(JoinNotice.Failed(ErrorText.CONNECTION), app.invites.notice.value)

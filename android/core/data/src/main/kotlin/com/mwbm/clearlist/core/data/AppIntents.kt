@@ -44,6 +44,11 @@ public enum class AppIntent(
     public val systemImage: String? = null,
     /** iOS `openAppWhenRun`: the intent brings the app forward, so its reply is brief. */
     public val opensApp: Boolean = false,
+    /**
+     * Inserts, checks off, or creates list data. Read-only intents (Read Grocery List, Grocery Count, Start Shopping,
+     * and the other reads) run with no confirmation sheet.
+     */
+    public val writes: Boolean = false,
 ) {
     ADD_TO_GROCERY_LIST(
         "AddToGroceryList",
@@ -53,6 +58,7 @@ public enum class AppIntent(
         required = listOf("itemNames"),
         shortTitle = "Add to Grocery List",
         systemImage = "cart.badge.plus",
+        writes = true,
     ),
     READ_GROCERY_LIST(
         "ReadGroceryList",
@@ -86,6 +92,7 @@ public enum class AppIntent(
         required = listOf("itemName"),
         shortTitle = "Check Off Item",
         systemImage = "checkmark.circle",
+        writes = true,
     ),
     START_SHOPPING(
         "StartShopping",
@@ -105,6 +112,7 @@ public enum class AppIntent(
         optional = listOf("listType", "items"),
         shortTitle = "Create List",
         systemImage = "plus.rectangle.on.rectangle",
+        writes = true,
     ),
     READ_LIST(
         "ReadList",
@@ -124,6 +132,7 @@ public enum class AppIntent(
         optional = listOf("tripType", "days", "weather"),
         shortTitle = "Pack for Trip",
         systemImage = "suitcase.fill",
+        writes = true,
     ),
 
     // iOS's other six have no Siri phrases ("still available in the Shortcuts app"); Android gives them App Actions.
@@ -134,6 +143,7 @@ public enum class AppIntent(
         "Adding items",
         required = listOf("listName", "itemNames"),
         optional = listOf("recipeSource"),
+        writes = true,
     ),
     CHECK_OFF_ITEMS(
         "CheckOffItems",
@@ -141,6 +151,7 @@ public enum class AppIntent(
         listOf(AppSetting.AI_CHECKING_OFF),
         "Checking off items",
         required = listOf("listName", "itemNames"),
+        writes = true,
     ),
     GET_LIST_SUMMARY(
         "GetListSummary",
@@ -334,6 +345,7 @@ public class ClearlistIntents(
         val names = AppIntentHelpers.splitItemNames(itemNames)
         if (names.isEmpty()) throw ClearlistIntentError.NoItems()
         api.addItems(list, names, null)
+        api.openList(list.id)
         val countStr = if (names.size == 1) names[0] else "${names.size} items"
         return "Added $countStr to ${list.emoji} ${list.name}."
     }
@@ -341,6 +353,7 @@ public class ClearlistIntents(
     /** iOS ReadGroceryListIntent. */
     private suspend fun readGroceryList(): String {
         val snapshot = AppIntentHelpers.grocerySnapshot(data.lists())
+        api.openList(snapshot.id)
         val unchecked = snapshot.items.filter { !it.isChecked }
         if (unchecked.isEmpty()) return "Your grocery list is empty. Nothing left to get!"
         return "You have ${counted(unchecked.size, "item")}: ${spoken(unchecked.map { it.name })}."
@@ -370,7 +383,9 @@ public class ClearlistIntents(
     /** iOS CheckOffItemIntent. */
     private suspend fun checkOffItem(itemName: String): String {
         val snapshot = AppIntentHelpers.grocerySnapshot(data.lists(), writable = true)
-        val item = api.checkOff(listOf(itemName), snapshot).firstOrNull() ?: return "I couldn't find \"$itemName\" on your grocery list."
+        val item = api.checkOff(listOf(itemName), snapshot).firstOrNull()
+        api.openList(snapshot.id)
+        if (item == null) return "I couldn't find \"$itemName\" on your grocery list."
         return "Checked off ${item.emoji} ${item.name}."
     }
 

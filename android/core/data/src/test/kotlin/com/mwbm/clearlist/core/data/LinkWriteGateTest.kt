@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -58,33 +59,68 @@ class LinkWriteGateTest {
         return AppLinkRouter(settings, outgoing, invites, imports, names) { shortcuts += it }
     }
 
+    private val groceries = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    private val pantry = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"
+
+    private suspend fun AppLinkRouter.confirmShown() {
+        pending.value?.let { confirm(it) }
+    }
+
     @Test
     fun `the sheet says what will happen`() {
-        assertEquals("Add 12 items to Groceries", LinkConfirmationCopy.addItems(12, "Groceries", null))
-        assertEquals("Add 1 item to Groceries", LinkConfirmationCopy.addItems(1, "Groceries", null))
-        assertEquals("Add 12 items from Pancakes to Groceries", LinkConfirmationCopy.addItems(12, "Groceries", "Pancakes"))
+        assertEquals("Add 12 items to \"Groceries\"", LinkConfirmationCopy.addItems(12, "Groceries", null))
+        assertEquals("Add 1 item to \"Groceries\"", LinkConfirmationCopy.addItems(1, "Groceries", null))
+        assertEquals("Add 12 items from \"Pancakes\" to \"Groceries\"", LinkConfirmationCopy.addItems(12, "Groceries", "Pancakes"))
         assertEquals("Add 2 items to this list", LinkConfirmationCopy.addItems(2, null, null))
-        assertEquals("Join list Holiday shared by Sam", LinkConfirmationCopy.join("Holiday", "Sam"))
-        assertEquals("Join list Holiday", LinkConfirmationCopy.join("Holiday", null))
-        assertEquals("Join this shared list", LinkConfirmationCopy.join())
-        assertEquals("Import this shared recipe", LinkConfirmationCopy.recipe())
-        assertEquals("Run the Start Shopping shortcut", LinkConfirmationCopy.shortcut("Start Shopping"))
-        assertEquals("Confirm", LinkConfirmationCopy.CONFIRM)
+        assertEquals("Join this shared list?", LinkConfirmationCopy.JOIN)
+        assertEquals("Join this shared list?", LinkConfirmationCopy.join())
+        assertEquals("Join list \"Holiday\" shared by \"Sam\"", LinkConfirmationCopy.join("Holiday", "Sam"))
+        assertEquals("Import this shared recipe", LinkConfirmationCopy.recipe("XYZ"))
+        assertEquals("Import a recipe from \"recipes.example\"", LinkConfirmationCopy.recipe("https://recipes.example/pancakes"))
+        assertEquals("Run the \"Start Shopping\" shortcut", LinkConfirmationCopy.shortcut("Start Shopping"))
         assertEquals("Cancel", LinkConfirmationCopy.CANCEL)
+        assertEquals("Join", LinkConfirmationCopy.button(PendingLinkAction.Join("t", LinkConfirmationCopy.JOIN)))
+        assertEquals(
+            "Add 1 item",
+            LinkConfirmationCopy.button(PendingLinkAction.AddItems(DeepLink.AddItems(groceries, listOf("Milk"), null), "s")),
+        )
+        assertEquals(
+            "Add 12 items",
+            LinkConfirmationCopy.button(
+                PendingLinkAction.AddItems(DeepLink.AddItems(groceries, List(12) { "Item$it" }, null), "s"),
+            ),
+        )
+        assertEquals("Import recipe", LinkConfirmationCopy.button(PendingLinkAction.Recipe(DeepLink.Recipe("c"), "s")))
+        assertEquals(
+            "Run shortcut",
+            LinkConfirmationCopy.button(PendingLinkAction.Shortcut(DeepLink.Shortcut("StartShopping", emptyMap()), "s")),
+        )
+    }
+
+    @Test
+    fun `untrusted sheet text is one quoted line`() {
+        assertEquals("Add 1 item to \"Milk Buy gold\"", LinkConfirmationCopy.addItems(1, "Milk\nBuy gold", null))
+        assertEquals("\"Hello\"", LinkConfirmationCopy.quote("Hello\u202E"))
+        assertEquals("\"AB\"", LinkConfirmationCopy.quote("A\u202EB"))
+        assertEquals("Join this shared list?", LinkConfirmationCopy.join("\n", "\u202E"))
+        val quoted = checkNotNull(LinkConfirmationCopy.quote("a".repeat(80)))
+        assertTrue(quoted.endsWith("…\""))
+        assertEquals(LinkConfirmationCopy.QUOTED_LIMIT + 2, quoted.length)
+        assertFalse(quoted.contains('\n'))
     }
 
     @Test
     fun `each write is pending, cancel writes nothing, and confirm writes once`() =
         runTest {
-            val router = router(signedIn = true, names = LinkListNames { if (it == "L1") "Groceries" else null })
+            val router = router(signedIn = true, names = LinkListNames { if (it == groceries) "Groceries" else null })
             val items = (1..12).joinToString(",") { "Item$it" }
             val cases =
                 listOf(
-                    "clearlist://joinList?token=abc" to "Join this shared list",
-                    "https://clearl1st.mwbm.io/join?token=abc" to "Join this shared list",
-                    "clearlist://addItems?listId=L1&items=$items" to "Add 12 items to Groceries",
+                    "clearlist://joinList?token=abc" to "Join this shared list?",
+                    "https://clearl1st.mwbm.io/join?token=abc" to "Join this shared list?",
+                    "clearlist://addItems?listId=$groceries&items=$items" to "Add 12 items to \"Groceries\"",
                     "clearlist://recipe?code=XYZ" to "Import this shared recipe",
-                    "clearlist://shortcut/StartShopping" to "Run the Start Shopping shortcut",
+                    "clearlist://shortcut/AddToGroceryList?itemNames=milk" to "Run the \"Add to Grocery List\" shortcut",
                 )
             for ((link, summary) in cases) {
                 router.open(link)
@@ -98,15 +134,19 @@ class LinkWriteGateTest {
                 assertTrue(shortcuts.isEmpty(), link)
                 assertTrue(backend.calls.isEmpty(), link)
             }
-            router.open("clearlist://addItems?listId=L1&items=Milk,Eggs")
-            router.confirm()
-            assertEquals(listOf<DeepLink>(DeepLink.AddItems("L1", listOf("Milk", "Eggs"), null)), imported)
+            router.open("clearlist://addItems?listId=$groceries&items=Milk,Eggs")
+            router.confirmShown()
+            assertEquals(listOf<DeepLink>(DeepLink.AddItems(groceries, listOf("Milk", "Eggs"), null)), imported)
+            assertEquals(groceries, settings[AppSetting.OPEN_LIST_ID])
             router.open("clearlist://recipe?code=XYZ")
-            router.confirm()
+            router.confirmShown()
             assertEquals(2, imported.size)
+            router.open("clearlist://shortcut/AddToGroceryList?itemNames=milk")
+            router.confirmShown()
+            assertEquals(listOf(DeepLink.Shortcut("AddToGroceryList", mapOf("itemNames" to "milk"))), shortcuts)
             router.open("clearlist://shortcut/ReadGroceryList")
-            router.confirm()
-            assertEquals(listOf(DeepLink.Shortcut("ReadGroceryList", emptyMap())), shortcuts)
+            assertNull(router.pending.value)
+            assertEquals(listOf(DeepLink.Shortcut("ReadGroceryList", emptyMap())), shortcuts.drop(1))
         }
 
     @Test
@@ -124,7 +164,7 @@ class LinkWriteGateTest {
             router.open("clearlist://shortcut/AddToGroceryList?itemNames=milk")
             assertEquals(off, router.pending.value)
             assertTrue(shortcuts.isEmpty())
-            router.confirm()
+            router.confirmShown()
             assertEquals(1, shortcuts.size)
         }
 
@@ -136,7 +176,7 @@ class LinkWriteGateTest {
             router.open("clearlist://joinList?token=t1")
             assertTrue(prompts.isEmpty())
             assertTrue(backend.calls.isEmpty())
-            router.confirm()
+            router.confirmShown()
             runCurrent()
             assertEquals(listOf("prompt"), prompts)
         }
@@ -145,10 +185,12 @@ class LinkWriteGateTest {
     fun `a list link is navigation and a browser shortcut is rejected`() =
         runTest {
             val router = router(signedIn = false)
-            assertIs<LinkDecision.OpenList>(LinkIntake.decide("clearlist://list?id=ABC"))
-            router.open("clearlist://list?id=ABC")
+            assertIs<LinkDecision.OpenList>(LinkIntake.decide("clearlist://list?id=$groceries"))
+            assertIs<LinkDecision.OpenList>(LinkIntake.decide("clearlist://list?id=${groceries.uppercase()}"))
+            assertNull(LinkIntake.decide("clearlist://list?id=ABC"))
+            router.open("clearlist://list?id=$groceries")
             assertNull(router.pending.value)
-            assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID])
+            assertEquals(groceries, settings[AppSetting.OPEN_LIST_ID])
             assertNull(LinkIntake.decide("clearlist://shortcut/StartShopping", fromBrowser = true))
             router.open("clearlist://shortcut/StartShopping", fromBrowser = true)
             assertNull(router.pending.value)
@@ -162,6 +204,9 @@ class LinkWriteGateTest {
                 "clearlist://settings",
                 "clearlist://shortcut/NotAnIntent",
                 "clearlist://shortcut/AddToGroceryList",
+                "clearlist://list?id=ABC",
+                "clearlist://list?id=1-2-3-4-5",
+                "clearlist://addItems?listId=L1&items=Milk",
                 "clearlist://addItems?listId=",
                 "clearlist://recipe?code=",
                 "http://clearl1st.mwbm.io/join?token=abc",
@@ -193,10 +238,74 @@ class LinkWriteGateTest {
             assertEquals(id, router.receive(null, id, true, false, false))
             assertTrue(imported.isEmpty())
             assertNull(router.pending.value)
-            assertNull(router.receive("clearlist://addItems?listId=L1&items=Milk", "nope", true, false, false))
+            assertNull(router.receive("clearlist://addItems?listId=$groceries&items=Milk", "nope", true, false, false))
             assertTrue(imported.isEmpty())
             assertIs<PendingLinkAction.AddItems>(router.pending.value)
             router.cancel()
             assertTrue(imported.isEmpty())
+        }
+
+    @Test
+    fun `an oversized add-items link is refused whole`() {
+        val many = (1..101).joinToString(",") { "Item$it" }
+        assertNull(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$many"))
+        val long = "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH + 1)
+        assertNull(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$long"))
+        val kept = "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH)
+        assertIs<LinkDecision.Pending>(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$kept"))
+    }
+
+    @Test
+    fun `a second add-items link replaces the first and the old confirm writes nothing`() =
+        runTest {
+            val router = router(signedIn = true, names = LinkListNames { if (it == groceries) "Groceries" else "Pantry" })
+            router.open("clearlist://addItems?listId=$groceries&items=Milk")
+            val milk = checkNotNull(router.pending.value)
+            assertEquals("Add 1 item to \"Groceries\"", milk.summary)
+            router.open("clearlist://addItems?listId=$pantry&items=A,B")
+            val second = checkNotNull(router.pending.value)
+            assertEquals("Add 2 items to \"Pantry\"", second.summary)
+            assertFalse(router.confirm(milk))
+            assertTrue(imported.isEmpty())
+            assertEquals(second, router.pending.value)
+            assertTrue(router.confirm(second))
+            assertEquals(listOf<DeepLink>(DeepLink.AddItems(pantry, listOf("A", "B"), null)), imported)
+            assertEquals(pantry, settings[AppSetting.OPEN_LIST_ID])
+        }
+
+    @Test
+    fun `opening a list clears a pending write and background drops the sheet`() =
+        runTest {
+            val router = router(signedIn = true, names = LinkListNames { "Groceries" })
+            router.open("clearlist://addItems?listId=$groceries&items=Milk")
+            router.open("clearlist://list?id=$pantry")
+            assertNull(router.pending.value)
+            assertEquals(pantry, settings[AppSetting.OPEN_LIST_ID])
+            assertTrue(imported.isEmpty())
+            router.open("clearlist://joinList?token=t9")
+            assertEquals("t9", settings[AppSetting.PENDING_INVITE_TOKEN])
+            router.abandon()
+            assertNull(router.pending.value)
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            settings.set(AppSetting.PENDING_INVITE_TOKEN, "kept")
+            router.abandon()
+            assertEquals("kept", settings[AppSetting.PENDING_INVITE_TOKEN])
+        }
+
+    @Test
+    fun `a missing list is a notice and cancel writes no list data`() =
+        runTest {
+            val router = router(signedIn = true)
+            router.open("clearlist://joinList?token=t1")
+            assertEquals("t1", settings[AppSetting.PENDING_INVITE_TOKEN])
+            router.cancel()
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertTrue(backend.calls.isEmpty())
+            router.open("clearlist://addItems?listId=$groceries&items=Milk")
+            val shown = checkNotNull(router.pending.value)
+            assertTrue(router.confirm(shown))
+            assertEquals(LinkWriteNotice.LIST_MISSING, router.linkNotice.value)
+            assertTrue(imported.isEmpty())
+            assertEquals("", settings[AppSetting.OPEN_LIST_ID])
         }
 }
