@@ -7,7 +7,6 @@ import { renderPublicPage } from "../../public/site.mjs";
 import invite from "../../public/invite.html?raw";
 import get from "../../public/open-app.html?raw";
 import apache from "../../public/.htaccess?raw";
-import redirects from "../../public/_redirects?raw";
 import appSource from "../App.tsx?raw";
 import authSource from "../auth.tsx?raw";
 import vectorsSource from "../../../supabase/tests/invite-token-vectors.json?raw";
@@ -16,6 +15,7 @@ import headers from "../../public/_headers?raw";
 import aasaSource from "../../public/.well-known/apple-app-site-association?raw";
 import { useLegacySession } from "../auth";
 import { sessionStorageKey } from "./config";
+import notFound from "../../public/404.html?raw";
 
 const signOutMock = vi.hoisted(() => vi.fn());
 vi.mock("./supabase", () => ({ supabase: { auth: { signOut: signOutMock } } }));
@@ -60,7 +60,6 @@ describe("release configuration", () => {
     }
     expect(apache).toContain("^join/?$ invite.html");
     expect(apache).toContain("^get/?$ open-app.html");
-    expect(redirects).toContain("/join /invite.html 200");
     expect(invite).toContain('data-page="invite"');
     expect(get).toContain('href="clearlist://"');
   });
@@ -139,7 +138,7 @@ describe("dev and preview servers", () => {
       await dev.listen();
       const base = dev.resolvedUrls!.local[0];
       expect(await pages(base, production)).toEqual(asProduction);
-      // Only those exact paths: anything below /join is the app, as in production.
+      // Vite still serves the SPA here. Apache does not: unknown paths, including /join/abc, are HTTP 404.
       expect(await pages(base, ["join/abc", "/"])).toEqual(['200 id="root"', '200 id="root"']);
     } finally { await dev.close(); }
 
@@ -169,7 +168,7 @@ describe("deployment configuration", () => {
     const mirrorTarget = (remote: string) => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test").args.join(" ").match(/web\/dist\/ (\S+);/)?.[1];
     expect(mirrorTarget("/home/site/public")).toBe("/home/site/public/");
     for (const remote of ["clearl1st.mwbm.io", "clearl1st.mwbm.io/", "~/clearl1st.mwbm.io", " clearl1st.mwbm.io\n"]) expect(mirrorTarget(remote)).toBe("clearl1st.mwbm.io/");
-    for (const remote of [".ssh", ".ssh/", "..x", "site/.ssh", "foo//bar", "foo/../bar", "foo/./bar", "foo/..x"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
+    for (const remote of [".ssh", ".ssh/", "..x", "site/.ssh", "/home/u/.ssh", "/home/site/.private", "foo//bar", "foo/../bar", "foo/./bar", "foo/..x"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
     expect(mirrorTarget("sites/clearl1st.mwbm.io")).toBe("sites/clearl1st.mwbm.io/");
     for (const remote of ["", " ", ".", "./", "~", "~/", "..", "~/..", "site/..", "site/../..", "-rf", "~user/site", "site; bye", "site\ninjected", "site dir"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
   });
@@ -180,19 +179,31 @@ const pageFor = (path: string) => (path.startsWith("/join") ? "/invite.html" : "
 
 describe("route maps for /join and /get", () => {
   const viteMap = new Map([...viteConfig.matchAll(/\["(\/[\w/]+)", "(\/[\w.-]+)"\]/g)].map(m => [m[1], m[2]]));
-  const netlify = new Map(redirects.split("\n").map(line => line.split(" ")).filter(parts => parts[2] === "200").map(parts => [parts[0], parts[1]]));
   const apacheRules = [...apache.matchAll(/RewriteRule \^(\S+)\$ (\S+) \[L,QSA\]/g)].map(m => ({ pattern: new RegExp(`^${m[1]}$`), page: `/${m[2]}` }));
 
-  it("send the same four paths to the same two pages on every host, keeping the query", () => {
+  it("send the same four paths to the same two pages in dev and on Apache, keeping the query", () => {
     for (const path of slashed) {
-      expect(netlify.get(path), `_redirects ${path}`).toBe(pageFor(path));
       expect(viteMap.get(path), `vite ${path}`).toBe(pageFor(path));
       expect(apacheRules.find(rule => rule.pattern.test(path.slice(1)))?.page, `.htaccess ${path}`).toBe(pageFor(path));
     }
     expect(viteMap.size).toBe(4);
-    expect(netlify.size).toBe(11); // four /join and /get paths, six /privacy /support /delete-account paths, plus the /* app fallback
-    expect(netlify.get("/*")).toBe("/index.html");
     expect(apacheRules).toHaveLength(2); // QSA on both: the invite token survives the rewrite
+    expect(apache).toContain("ErrorDocument 404 /404.html");
+    expect(apache).not.toMatch(/RewriteRule \^ index\.html/);
+    const served = (path: string) => {
+      const relative = path.replace(/^\//, "");
+      const rules = [...apache.matchAll(/RewriteRule \^(\S+)\$ (\S+) \[L(?:,QSA)?\]/g)].map(m => ({ pattern: new RegExp(`^${m[1]}$`), page: m[2] }));
+      return rules.find(rule => rule.pattern.test(relative))?.page;
+    };
+    for (const path of ["/privacy", "/privacy/", "/support", "/support/", "/delete-account", "/delete-account/", "/auth", "/auth/", "/auth/callback/", "/lists", "/lists/", "/lists/abc/items/1/"]) {
+      expect(served(path), path).toBe("index.html");
+    }
+    expect(served("/nope")).toBeUndefined();
+    expect(served("/privacy/extra")).toBeUndefined();
+    expect(notFound).toContain("<title>ClearList — Page not found</title>");
+    expect(notFound).not.toContain(">404<");
+    expect(notFound).toContain('data-page="missing"');
+    expect(notFound).toContain("This page isn’t here.");
   });
   it("are matched by the iOS universal-link file for /join, /join/ (with a token) and /get", () => {
     const components = JSON.parse(aasaSource).applinks.details[0].components as { "/": string; "?"?: { token: string } }[];
