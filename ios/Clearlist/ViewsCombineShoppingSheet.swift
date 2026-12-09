@@ -37,14 +37,26 @@ struct CombineShoppingSheet: View {
     }
 
     /// Other grocery/shopping lists with unchecked items.
-    private var combinableLists: [ClearList] {
-        allLists.filter { list in
+    private var combinableLists: [ClearList] { Self.combinable(allLists, primary: primaryList) }
+
+    /// The lists among `lists` that could be shopped with `primary`: visible to this account, not `primary`, editable,
+    /// grocery, with something to get. With none, Start Shopping skips this sheet (F3 §2).
+    static func combinable(_ lists: [ClearList], primary: ClearList) -> [ClearList] {
+        lists.filter { list in
             list.isVisibleToCurrentAccount &&
-            list.id != primaryList.id &&
+            list.id != primary.id &&
             !list.isSharedViewer &&
             list.listType == .grocery &&
             list.items.contains(where: \.isOpen)
         }
+    }
+
+    /// Whether any list could be shopped with `primary` (the sheet's own lists: not archived, not a stop, not a template).
+    static func hasCombinable(with primary: ClearList, in context: ModelContext) -> Bool {
+        let lists = (try? context.fetch(FetchDescriptor<ClearList>(
+            predicate: #Predicate { $0.isArchived == false && $0.parentListID == nil && $0.isTemplate == false }
+        ))) ?? []
+        return !combinable(lists, primary: primary).isEmpty
     }
 
     private var selectedLists: [ClearList] {

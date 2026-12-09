@@ -60,10 +60,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertEqual(bread.value as? String, "Not collected")
         capture("List with one collected item", app: app)
 
-        app.buttons["Start Shopping"].tap()
-        let startSolo = app.buttons["start-shopping-solo"]
-        XCTAssertTrue(startSolo.waitForExistence(timeout: 5))
-        startSolo.tap()
+        app.startSoloShopping()
         let closeShopping = app.buttons["Close Shopping Mode"]
         XCTAssertTrue(closeShopping.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["1 of 2 items"].exists)
@@ -1026,14 +1023,7 @@ final class ClearlistUITests: XCTestCase {
             addItem.typeText(item + "\n")
         }
         app.closeKeyboard()
-        let start = app.buttons["Start Shopping"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        app.reveal(start)
-        start.tap()
-        let solo = app.buttons["start-shopping-solo"]
-        XCTAssertTrue(solo.waitForExistence(timeout: 5))
-        app.reveal(solo)
-        solo.tap()
+        app.startSoloShopping()
         let close = app.buttons["Close Shopping Mode"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         XCTAssertTrue(close.isHittable, "Close stays reachable")

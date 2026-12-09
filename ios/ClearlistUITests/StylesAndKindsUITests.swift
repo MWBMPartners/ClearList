@@ -100,11 +100,7 @@ final class StylesAndKindsUITests: XCTestCase {
             XCTAssertEqual(checkbox(for: "Bread", in: app).value as? String, "Not collected")
             capture("List in \(style)", app: app)
 
-            app.buttons["Start Shopping"].tap()
-            let solo = app.buttons["start-shopping-solo"]
-            XCTAssertTrue(solo.waitForExistence(timeout: 5), "\(style): Start Shopping opens")
-            solo.tap()
-            XCTAssertTrue(app.buttons["Close Shopping Mode"].waitForExistence(timeout: 5))
+            app.startSoloShopping()
             capture("Shopping mode in \(style)", app: app)
             app.buttons["Close Shopping Mode"].tap()
 

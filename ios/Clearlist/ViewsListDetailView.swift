@@ -181,6 +181,9 @@ struct ListDetailView: View {
     // ── Budget editing ────────────────────────────────────────────────
     @State private var showBudgetEdit = false
     @State private var budgetEditText = ""
+    /// More ▸ Rename (F3 §3): the "Rename List" prompt, as on Lists.
+    @State private var showRename = false
+    @State private var renameText = ""
 
     // ── Schedule & reminders ──────────────────────────────────────────
     @State private var showScheduleSheet = false
@@ -514,6 +517,16 @@ struct ListDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
+        }
+        .alert("Rename List", isPresented: $showRename) {
+            TextField("List name", text: $renameText)
+            Button("Save") {
+                let name = renameText.trimmingCharacters(in: .whitespaces)
+                guard !isReadOnlyShare, !name.isEmpty else { return }
+                list.name = name
+                list.markAsUpdated()
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
         .linkPresenter($linkTarget)
@@ -1198,6 +1211,13 @@ struct ListDetailView: View {
 
             if !isReadOnlyShare {
                 Section {
+                    Button {
+                        renameText = list.name
+                        showRename = true
+                    } label: {
+                        Label("Rename", systemImage: "pencil")
+                    }
+                    .accessibilityIdentifier("list-rename")
                     Button { showLookSheet = true } label: {
                         Label("Icon & Colour", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
                     }
@@ -1443,7 +1463,14 @@ struct ListDetailView: View {
         return VStack(spacing: 0) {
             // Start Shopping button (grocery lists, when there are unchecked items)
             if list.listType == .grocery && !list.isTemplate && !isReadOnlyShare && list.uncheckedCount > 0 {
-                Button { showCombineSheet = true } label: {
+                // F3 §2: the sheet only when there's another list to combine; otherwise straight to shopping.
+                Button {
+                    if CombineShoppingSheet.hasCombinable(with: list, in: modelContext) {
+                        showCombineSheet = true
+                    } else {
+                        showShoppingMode = true
+                    }
+                } label: {
                     Label("Start Shopping", systemImage: "cart")
                         .font(.app(size: 15, weight: .semibold))
                         .foregroundStyle(theme.style == .tint ? colors.ink : theme.style == .ledger ? theme.text : colors.base)
@@ -1635,13 +1662,15 @@ struct ListDetailView: View {
     }
 
     /// Adds a typed item to `list` from outside its screen (Compact's quick add
-    /// on Lists), with the add bar's emoji, amount, sync and "Your Items".
+    /// on Lists), with the add bar's emoji, amount, typed amount (F3 §1), sync and "Your Items".
     @discardableResult
     static func addItem(named rawName: String, to list: ClearList, smartSuggestions: Bool,
                         in context: ModelContext) -> ListItem? {
         guard !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
-        return insertItem(named: rawName, into: list, smartSuggestions: smartSuggestions,
-                          learnsCustomItem: true, in: context)
+        let typed = TypedAmount.applies(to: list.listType) ? TypedAmount.parse(rawName) : nil
+        return insertItem(named: typed?.name ?? rawName, into: list,
+                          quantity: typed.map { (quantity: $0.quantity, unit: $0.unit) },
+                          smartSuggestions: smartSuggestions, learnsCustomItem: true, in: context)
     }
 
     /// Builds a new item and adds it to `list`, for every add path in and out of
@@ -2730,7 +2759,7 @@ private struct AddItemPanel<Toasts: View>: View {
                 liveEmoji:    liveEmoji,
                 colorHex:     colorHex,
                 focused:      _focused,
-                onSubmit:     { add(text) },
+                onSubmit:     { submit() },
                 isRecording:  isRecording,
                 isBusy:       addingLink,
                 onMicTap:     toggleDictation,
@@ -2777,6 +2806,16 @@ private struct AddItemPanel<Toasts: View>: View {
     }
 
     // MARK: Adding
+
+    /// The add bar's Return (F3 §1): an amount typed with the name ("2 milk", "500g mince", "milk x2") becomes the
+    /// item's quantity, except on to-do lists. A whole link stays a link item.
+    private func submit() {
+        if TypedAmount.applies(to: listType), LinkURL.pastedLink(text) == nil, let typed = TypedAmount.parse(text) {
+            add(typed.name, quantity: (quantity: typed.quantity, unit: typed.unit))
+        } else {
+            add(text)
+        }
+    }
 
     private func add(_ name: String, category: AisleCategory? = nil, quantity: Quantity? = nil) {
         if category == nil, quantity == nil, let link = LinkURL.pastedLink(name) {
@@ -2832,7 +2871,9 @@ private struct AddItemPanel<Toasts: View>: View {
         }
         // Catalog lookups are in memory — update immediately
         suggestions = EmojiMatchingService.suggestions(for: trimmed)
-        let key = EmojiMatchingService.key(for: trimmed)
+        // The emoji of the name without a typed amount: "2 milk" shows milk's.
+        let typedName = TypedAmount.applies(to: listType) ? TypedAmount.parse(trimmed)?.name : nil
+        let key = EmojiMatchingService.key(for: typedName ?? trimmed)
         liveEmoji = customEmojis.first { $0.itemName == key }?.emoji ?? ""
         // Receipt variants only for grocery lists with 3+ characters typed
         let wantsVariants = listType == .grocery && trimmed.count >= 3

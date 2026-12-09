@@ -224,4 +224,24 @@ import UIKit
         #expect(ListDetailView.addItem(named: "Eggs", to: list, smartSuggestions: false, in: context) == nil)
         #expect(list.items.count == 2)
     }
+
+    /// F3 §1: "2 milk" in the quick add is milk, 2 of them; a to-do list keeps the number in the name.
+    @Test func compactQuickAddReadsATypedAmount() throws {
+        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self, PurchaseHistory.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = container.mainContext
+        defer { RememberedEmoji.shared.reload(from: context) }
+        let shop = ClearList(name: "Shop", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
+        let jobs = ClearList(name: "Jobs", emoji: "✅", listType: .todo, accentColorHex: "#007AFF")
+        context.insert(shop)
+        context.insert(jobs)
+
+        let milk = try #require(ListDetailView.addItem(named: "2 milk", to: shop, smartSuggestions: false, in: context))
+        #expect(milk.name == "milk" && milk.quantity == 2 && milk.unit == "each" && milk.category == .dairy)
+        let mince = try #require(ListDetailView.addItem(named: "500g mince", to: shop, smartSuggestions: false, in: context))
+        #expect(mince.name == "mince" && mince.quantity == 500 && mince.unit == "g")
+        let washing = try #require(ListDetailView.addItem(named: "2 loads of washing", to: jobs, smartSuggestions: false,
+                                                          in: context))
+        #expect(washing.name == "2 loads of washing" && washing.quantity == 1 && washing.unit == "each")
+    }
 }

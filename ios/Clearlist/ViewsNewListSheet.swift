@@ -162,6 +162,10 @@ struct NewListSheet: View {
                 .font(.app(size: 18, weight: .medium))
                 .focused($nameFieldFocused)
                 .onChange(of: name) { suggestKind() }
+                // Return creates the list, as Create does (F3 §4); on a Trip it only closes the keyboard,
+                // because Where and When are below.
+                .submitLabel(makesTrip ? .done : .go)
+                .onSubmit { if !makesTrip { createList() } }
                 .padding(.leading, 14)
                 .padding(.trailing, 16)
                 .padding(.vertical, 18)
