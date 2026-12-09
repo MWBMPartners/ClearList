@@ -176,6 +176,8 @@ final class TripSetupUITests: XCTestCase {
         pickPlace("Sagr", in: app)
         XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5), "The stay's form follows the result")
         XCTAssertEqual(app.textFields["stop-name"].value as? String, "Sagrada Família", "The result names the stay")
+        // The sheet opens at half height: the footer is under the calendar.
+        app.reveal(element(app, "stay-note"))
         XCTAssertTrue(element(app, "stay-note").exists, "The footer says what Add writes")
         XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are London's own")
         // F6 §2: Barcelona is far from London and from Paris. The stay stays where it was opened, and the footer says so.
@@ -208,9 +210,12 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5), "The stay's form follows the result")
         XCTAssertEqual(app.textFields["stop-name"].value as? String, "Hôtel Plaza Athénée", "The result names the stay")
         let rows = app.descendants(matching: .any).matching(identifier: "stay-stop")
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "With two stops, the Stop row shows the stay's")
+        app.reveal(rows.firstMatch)
+        XCTAssertTrue(rows.firstMatch.exists, "With two stops, the Stop row shows the stay's")
         let shown = rows.allElementsBoundByIndex.map { "\($0.label) \($0.value as? String ?? "")" }.joined(separator: " ")
         XCTAssertTrue(shown.contains("Paris"), "The hotel moved the stay to Paris: \(shown)")
+        // The sheet opens at half height: the footer is under the calendar.
+        app.reveal(element(app, "stay-note"))
         XCTAssertTrue(element(app, "stay-stop-matched").exists, "The footer says the hotel chose the stop")
         XCTAssertFalse(element(app, "stay-far").exists, "The hotel is in Paris")
         XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are Paris's own")

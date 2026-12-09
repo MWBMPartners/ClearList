@@ -104,6 +104,13 @@ None is given here.
 - **Also fixed:** a line of F5's booking import on Android was over ktlint's 140 characters.
 - **Not verified here:** no Xcode and no Android SDK in this container, so the Swift and the Compose code are
   uncompiled and their UI tests unrun.
+- **Review fixes** (an independent review of the uncompiled diff found no compile, logic or ktlint problem):
+  - The trip's own More menu now offers Add Stay…, so Android's captures of that menu (`trip-more-export/*`,
+    `trip-menu-bills`) and iOS's references of it change. They are owed a re-record (android/STATUS.md).
+  - The iOS UI tests scroll the half-height sheet to its footer before reading it.
+  - Android's Stop row has no TalkBack click label, which would have read "Double-tap to Stop".
+  - Kept on purpose: "Chosen from where the hotel is." also shows when the hotel agrees with the leg the sheet opened
+    on. It confirms the stop.
 
 ## 8. Not done here (ideas)
 

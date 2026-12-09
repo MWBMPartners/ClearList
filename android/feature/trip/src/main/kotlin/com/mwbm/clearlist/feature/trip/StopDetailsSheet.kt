@@ -575,7 +575,9 @@ private fun StayStopRow(
         position,
         Modifier
             .testTag("stay-stop")
-            .clickable(role = Role.DropdownList, onClickLabel = title) { open = true }
+            // No click label: the title would read "Double-tap to Stop". TalkBack reads "Stop, {leg}, drop down list" and
+            // its own "Double-tap to activate".
+            .clickable(role = Role.DropdownList) { open = true }
             .semantics(mergeDescendants = true) {},
     ) {
         BasicText(title, Modifier.weight(1f), style = formBody(colors.text))
