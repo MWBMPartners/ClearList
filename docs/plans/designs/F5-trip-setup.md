@@ -13,7 +13,7 @@ by the writers that already exist (`TripTreeEdits.addStop`, `TripPlanEdits.addIm
 ## 0. The review: where set-up was longer than it needs to be
 
 A tap is a touch; typing is not counted, but what must be typed is listed. Today is 9 December, so March is three
-"Next Month" taps away on every calendar (unchanged here; §9).
+"Next Month" taps away on every calendar (unchanged here; §10).
 
 | Step (the example) | Taps before | What made it long |
 |---|---|---|
@@ -21,7 +21,7 @@ A tap is a touch; typing is not counted, but what must be typed is listed. Today
 | Three hotels, check-in and check-out each | 19, and 6 lines typed with their times and "@ place" | no notion of a stay: each check-in and check-out is typed as a plan on its own day, after moving to that day |
 | One day: four plans (9 March, Cape Town) | 11 | the add bar drops the keyboard after every plan (the list's add bar doesn't) |
 | A plan typed in natural order ("Lunch 12:30 @ V&A Waterfront", "Dinner at 19:30", "Cableway 9-11:30") | +3 each afterwards | the parser reads a time only at the start, and "9-11:30" not at all; "11-1pm" became 23:00 for 14 hours (a bug) |
-| A name with "holiday" or "trip" in it | (a packing list, not a trip) | "holiday" and "trip" are packing kinds' keywords; only "itinerary", "road trip", "city break", "interrail" and "tour" pick Trip. Left to the owner (§8) |
+| A name with "holiday" or "trip" in it | (a packing list, not a trip) | "holiday" and "trip" are packing kinds' keywords; only "itinerary", "road trip", "city break", "interrail" and "tour" pick Trip. Left to the owner (§9) |
 
 ## 1. Several places in New List: one stop each
 
@@ -139,10 +139,55 @@ days.".
   - `testAddStayWritesACheckInAndACheckOut`: the seeded trip's London stop, More ▸ Add Stay…, a result, Add: London's
     first day has "Check in: Sagrada Família" and its last day "Check out: Sagrada Família".
   - `testTheAddBarKeepsTheKeyboardForTheNextPlan`: two plans typed one after the other with no tap between.
-- **Android screen tests** (Robolectric): the same three names.
+- **Android screen tests** (Robolectric), the same names: Add Stay and the add bar in `TripSetupScreenTest`; several
+  places in `NewListViewModelTest.testSeveralPlacesMakeAStopEach` (the stops written) and `NewListSheetTest` (the rows).
 - **Source pins:** the strings and identifiers against the Swift.
 
-## 7. Review checklist (the team's sign-offs)
+## 7. As built (9 December 2026)
+
+**iOS** (the reference):
+- `ViewsNewListSheet.swift`: `tripPlaces` (a list) and `tripPlaceIndex` (the row being changed) replace the one place;
+  `tripRows` draws a row per place, "Add another place" and the note; `createList` writes the trip and then one stop per
+  place through `TripTreeEdits.addStop`, passing the stops already made so each lands after the last.
+- `ViewsStopDetailsSheet.swift`: the `stay(stop:)` mode, its title, its section (the range calendar and the footer),
+  `canSave` and `saveStay`, which writes `TripStay.drafts` through `TripPlanEdits.addImported`, as the import's review
+  does; Add Stop's proposal.
+- `ViewsTripRootView.swift`: `TripSheet.addStay`, `TripSheet.offersStay` and the More menu item;
+  `ViewsTripOverviewView.swift`: the stop card's menu item.
+- `ViewsStopAgendaView.swift`, `ViewsTripDayView.swift`: the add bars' submit says whether a plan was added, and only
+  then does the field keep focus.
+- `ClearlistUITests/TripSetupUITests.swift` (in `ios/scripts/check.sh`): §6's three tests.
+
+**Where it differs from §1–§4:**
+- The note "Each place becomes a stop, …" shows as soon as there are two places, dates or not; the shares under each
+  name show once there are dates.
+- At most 49 places (`TripLayout.maxLists − 1`): a trip and its stops share the 50-list limit. "Add another place" goes
+  at the limit.
+- Add Stay is offered for a node without stops of its own that has a night (two days or more); a one-day stop has no
+  night to stay.
+- Hints: "Adds a stop to the trip" ("Add another place") and "Changes the place" (each place row); TalkBack reads
+  "Double-tap to add a stop to the trip".
+- A stay's plans are in the stop's zone (the zone its agenda reads), whatever zone the hotel's result names, so 15:00
+  is 15:00 on the stop's days.
+- "Pick nights within this stop's days." has its own identifier, `stay-outside`.
+- Android: where Find a Place isn't offered (no places client), Add Stay opens on the form and the hotel's name is
+  typed. Android's add bar already kept focus after Done (its own Done handler replaced the default, which hides the
+  keyboard); an empty Done now hides the keyboard, as iOS's Return closes it.
+
+**Verified here** (no Xcode and no Android SDK in this environment):
+- The pure rules on the JVM: `TripSplitTest`, `DateRangePickTest`, `TripStayTest`, `PlanTextParserTest` (the 20 new
+  vector rows), `BookingImportTest`, `TripTimeTest`, `CalendarMonthTest`, `DatesPortTest`, `TripPlanEditsTest`; the
+  port map (1,859 cases, no gaps).
+- The source pins (`TripSourcesTest`, `NewListSourcesTest`) were checked against the sources by script, and
+  `StringResourcesTest`'s citation check, ported to a script, finds nothing new (it finds 15 strings on `main` too, where iOS
+  now writes "ClearList" and Android "Clearlist"; not changed here). It found that F2's and F4's string
+  comments named their Swift file without a line, and that new comments had taken over strings below them; both fixed
+  here, with the reworded hints added to its table.
+- **Not yet compiled or run:** the Swift views and `TripSetupUITests`, and the Android Compose code with its Robolectric
+  tests (`TripSetupScreenTest`, `NewListSheetTest`, `NewListViewModelTest`). `android/STATUS.md` lists them under
+  "Unverified Android code".
+
+## 8. Review checklist (the team's sign-offs)
 
 None is given here.
 - **QA:** the unit tests pass on both platforms; the three UI tests on the gate's iPhones; Android `check`.
@@ -153,13 +198,13 @@ None is given here.
   check-in and check-out times (they are visible on the plans and two taps to change)? 44-point / 48 dp targets;
   VoiceOver and TalkBack read each place row with its days.
 
-## 8. Left to the owner
+## 9. Left to the owner
 
 **"South Africa holiday" makes a packing list.** "holiday", "vacation", "trip" and "travel" pick the Holiday and
 Travel packing kinds, so the Where and When rows don't show until Trip is picked in the kind strip. Making those words
 pick Trip would serve itinerary planners and surprise people who use them for packing lists. Not changed here.
 
-## 9. Not done here (ideas)
+## 10. Not done here (ideas)
 
 - A month jump on the range calendar (three "Next Month" taps for a trip three months away).
 - Copy a plan to other days ("breakfast every day": 24 taps today).

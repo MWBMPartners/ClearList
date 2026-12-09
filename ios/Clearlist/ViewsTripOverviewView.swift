@@ -338,6 +338,9 @@ struct StopCard: View {
     @ViewBuilder
     private var menu: some View {
         Button { actions.editStop(stop) } label: { Label("Edit Stop", systemImage: "pencil") }
+        if TripSheet.offersStay(stop, in: lists) {
+            Button { actions.addStay(stop) } label: { Label("Add Stay…", systemImage: "bed.double") }
+        }
         if TripTree.canAddChild(to: stop, in: lists) {
             Button { actions.addStop(stop) } label: { Label("Add Sub-stop", systemImage: "plus") }
         }

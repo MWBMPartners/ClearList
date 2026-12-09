@@ -471,10 +471,12 @@ internal fun DayQuickAddBar(
         ideaDay = day,
         onPickIdea = pickIdea,
     ) {
-        if (onSubmit(text, minute)) {
+        val added = onSubmit(text, minute)
+        if (added) {
             text = ""
             minute = null
         }
+        added
     }
     if (picking) {
         val start = minute ?: DEFAULT_MINUTE

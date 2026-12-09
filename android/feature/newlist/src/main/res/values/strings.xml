@@ -24,11 +24,18 @@
         <item quantity="one">Create with %1$d Item</item>
         <item quantity="other">Create with %1$d Items</item>
     </plurals>
-    <!-- A new trip's Where and When rows (F2 §1.1, ViewsNewListSheet.swift `tripRows`). -->
+    <!-- A new trip's Where and When rows (F2 §1.1): ViewsNewListSheet.swift:183-260 (`tripRows`). The hints follow TalkBack's
+         "Double-tap to". -->
     <string name="new_trip_add_place">Add a place</string>
     <string name="new_trip_place_hint">find the trip\'s place</string>
     <string name="new_trip_remove_place">Remove Place</string>
     <string name="new_trip_add_dates">Add dates</string>
     <string name="new_trip_dates_hide">hide the calendar</string>
     <string name="new_trip_dates_show">show the calendar</string>
+    <!-- Several places, a stop each (F5 §1, docs/plans/designs/F5-trip-setup.md): ViewsNewListSheet.swift:203-249. The hints
+         follow TalkBack's "Double-tap to". -->
+    <string name="new_trip_add_another_place">Add another place</string>
+    <string name="new_trip_add_another_place_hint">add a stop to the trip</string>
+    <string name="new_trip_change_place_hint">change the place</string>
+    <string name="new_trip_places_note">Each place becomes a stop, with the days shared between them.</string>
 </resources>

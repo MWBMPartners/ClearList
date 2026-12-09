@@ -184,6 +184,7 @@ internal fun TripViewModel.actions(): TripActions =
         addPlan = { stop, text, day, minute -> addPlan(stop, text, day, minute) },
         addStop = ::addStop,
         saveStop = ::saveStop,
+        addStay = ::addStay,
         movePlansIntoFirstStop = ::movePlansIntoFirstStop,
         keepPlansInTrip = ::keepPlansInTrip,
         undoShrink = ::undoShrink,

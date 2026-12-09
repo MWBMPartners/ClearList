@@ -7,7 +7,8 @@
 //  range calendar, and Add Stop opens on Find a Place (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §4.2-4.3).
 //  Saving a shorter range
 //  moves the plans on the lost days to Ideas (the presenting screen shows the undo toast); changing the place keeps
-//  every plan's wall-clock time (`TripTime.rezone`).
+//  every plan's wall-clock time (`TripTime.rezone`). Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md) is the same
+//  sheet for a hotel and its nights: it writes a check-in and a check-out, as booking import names them.
 //
 
 import SwiftData
@@ -16,6 +17,8 @@ import SwiftUI
 enum StopDetailsMode {
     case add(parent: ClearList)
     case edit(node: ClearList)
+    /// F5 §3: a hotel and its nights in a stop (or a trip without stops).
+    case stay(stop: ClearList)
 }
 
 struct StopSaveResult {
@@ -46,7 +49,10 @@ struct StopDetailsSheet: View {
         self.onSaved = onSaved
         // F2 §4.2: a new stop starts on Find a Place, already pushed, so the first result is one tap away. Back leaves
         // the form to fill by hand. Editing opens on the form.
-        if case .add = mode { _showPlaceSearch = State(initialValue: true) } else { _showPlaceSearch = State(initialValue: false) }
+        // Add Stay (F5 §3) starts there too: the hotel's result names the stay.
+        if case .edit = mode { _showPlaceSearch = State(initialValue: false) } else {
+            _showPlaceSearch = State(initialValue: true)
+        }
     }
 
     private var node: ClearList? {
@@ -57,20 +63,33 @@ struct StopDetailsSheet: View {
         if case .add(let parent) = mode { return parent }
         return nil
     }
+    private var stayStop: ClearList? {
+        if case .stay(let stop) = mode { return stop }
+        return nil
+    }
 
     private var title: String {
+        if stayStop != nil { return "Add Stay" }
         guard let node else { return "Add Stop" }
         return node.isStop ? "Stop Details" : "Trip Details"
     }
 
-    /// The zone the dates read in: the picked place's, else the node's / parent's.
+    /// The zone the dates read in: the picked place's, else the node's / parent's. A stay's are the stop's: its plans
+    /// read at 15:00 and 11:00 on the stop's agenda, whatever zone the hotel's result names.
     private var zone: TimeZone {
+        if let stayStop { return TripTree.zone(of: stayStop, in: lists) }
         if let id = place?.timeZoneID, let zone = TimeZone(identifier: id) { return zone }
         return TripTree.zone(of: node ?? parent ?? ClearList(name: ""), in: lists)
     }
 
+    /// The stop's days, for a stay's nights.
+    private var stayDays: [String] { stayStop.map { TripTree.days(of: $0, in: lists) } ?? [] }
+
     private var canSave: Bool {
-        node != nil || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || place != nil
+        if stayStop != nil {
+            return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && TripStay.canAdd(range, stopDays: stayDays)
+        }
+        return node != nil || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || place != nil
     }
 
     var body: some View {
@@ -81,11 +100,15 @@ struct StopDetailsSheet: View {
                         .accessibilityIdentifier("stop-name")
                 }
                 placeSection
-                Section {
-                    Toggle("Add Dates", isOn: $hasDates)
-                        .accessibilityIdentifier("stop-dates-toggle")
-                    if hasDates {
-                        RangeCalendar(pick: $range, today: TripTime.localDate(Date(), zone: zone))
+                if stayStop != nil {
+                    staySection
+                } else {
+                    Section {
+                        Toggle("Add Dates", isOn: $hasDates)
+                            .accessibilityIdentifier("stop-dates-toggle")
+                        if hasDates {
+                            RangeCalendar(pick: $range, today: TripTime.localDate(Date(), zone: zone))
+                        }
                     }
                 }
             }
@@ -146,6 +169,23 @@ struct StopDetailsSheet: View {
         }
     }
 
+    /// F5 §3: the nights, always on (a stay has dates), and what Add writes.
+    private var staySection: some View {
+        Section {
+            RangeCalendar(pick: $range, today: TripTime.localDate(Date(), zone: zone))
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Adds a check-in on the first day and a check-out on the last.")
+                    .accessibilityIdentifier("stay-note")
+                if range.saved != nil, !TripStay.isInside(range, stopDays: stayDays) {
+                    Text("Pick nights within this stop's days.")
+                        .foregroundStyle(Color.red)
+                        .accessibilityIdentifier("stay-outside")
+                }
+            }
+        }
+    }
+
     // MARK: Load and save
 
     private func load() {
@@ -163,10 +203,19 @@ struct StopDetailsSheet: View {
             let parentDays = TripTree.days(of: parent, in: lists)
             let today = TripTime.localDate(Date(), zone: zone)
             let first = siblings.last.flatMap { TripTree.days(of: $0, in: lists).last } ?? parentDays.first ?? today
-            var last = TripTime.addingDays(2, to: first) ?? first
-            if let parentLast = parentDays.last, parentLast >= first, last > parentLast { last = parentLast }
-            range = DateRangePick(first: first, last: last)
+            // F5 §2: to the parent's last day when it has one on or after the first, else 3 days; a draft, so one tap
+            // on a later day moves the last day.
+            let last: String
+            if let parentLast = parentDays.last, parentLast >= first {
+                last = parentLast
+            } else {
+                last = TripTime.addingDays(2, to: first) ?? first
+            }
+            range = DateRangePick(first: first, last: last, proposed: true)
             hasDates = true
+        } else if let stayStop {
+            let plans = TripPlanEdits.plans(of: stayStop).map { (name: $0.name, day: $0.dayDate) }
+            range = TripStay.proposal(stopDays: stayDays, plans: plans) ?? DateRangePick()
         }
     }
 
@@ -176,7 +225,9 @@ struct StopDetailsSheet: View {
     private func save() {
         let first = savedDays?.first
         let last = savedDays?.last
-        if let parent {
+        if let stayStop {
+            saveStay(in: stayStop)
+        } else if let parent {
             let hadPlans = TripTree.children(of: parent.id, in: lists).isEmpty && !TripPlanEdits.plans(of: parent).isEmpty
             let stop = TripTreeEdits.addStop(named: name, place: place, firstDay: first, lastDay: last, under: parent,
                                              lists: lists, in: modelContext)
@@ -187,6 +238,17 @@ struct StopDetailsSheet: View {
             onSaved(StopSaveResult(stop: nil, undo: saveEdit(node), parentHadPlansBeforeFirstStop: false))
         }
         dismiss()
+    }
+
+    /// F5 §3: the check-in and check-out through booking import's writer (bounds, day order and sync alike).
+    private func saveStay(in stop: ClearList) {
+        guard TripStay.canAdd(range, stopDays: stayDays), let nights = range.saved else { return }
+        let drafts = TripStay.drafts(name: name, place: place, first: nights.first, last: nights.last, zone: zone,
+                                     stopID: stop.id.uuidString.lowercased())
+        for draft in drafts { _ = TripPlanEdits.addImported(draft, to: stop, zone: zone, in: modelContext) }
+        (TripTree.root(of: stop, in: lists) ?? stop).markAsUpdated()
+        try? modelContext.save()
+        onSaved(StopSaveResult(stop: nil, undo: nil))
     }
 
     private func saveEdit(_ node: ClearList) -> TripPlanEdits.Undo? {

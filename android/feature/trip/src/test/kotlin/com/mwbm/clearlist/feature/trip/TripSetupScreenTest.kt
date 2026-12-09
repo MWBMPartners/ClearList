@@ -1,0 +1,136 @@
+package com.mwbm.clearlist.feature.trip
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.featureslogic.TripStay
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * Ports of iOS `TripSetupUITests` (ClearlistUITests/TripSetupUITests.swift, same names; F5 §3-4) on the seeded "Spring tour":
+ * Add Stay writes a check-in and a check-out in one sheet, and the add bar keeps the keyboard for the next plan. New List's
+ * several places, iOS's first test there, is `NewListSheetTest` and `NewListViewModelTest` in feature/newlist.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "en-rGB-w402dp-h874dp")
+class TripSetupScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val harness = TripHarness()
+
+    private fun show() {
+        compose.setContent { TripFrame { TripScreen(harness.state, harness.actions, onBack = {}) } }
+    }
+
+    private fun has(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private val london get() = harness.lists.first { it.name == TripSeed.LONDON_NAME }
+
+    private fun openLondon() {
+        compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-agenda").assertExists()
+    }
+
+    private fun plan(name: String) = harness.items.getValue(london.id).first { it.name == name }
+
+    private fun fieldText(tag: String): String? =
+        compose
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.EditableText)
+            ?.text
+
+    /**
+     * F5 §3: London's More menu offers Add Stay (a stop of three days with no sub-stops). The sheet proposes the stop's whole
+     * stay, first day to last (no stay checks out there yet), so typing the hotel is all Add needs; it writes "Check in" at
+     * 15:00 on the first day and "Check out" at 11:00 on the last, in London's zone. iOS picks the hotel from its place search;
+     * here Find a Place is off (the harness has no places client), so the name is typed.
+     */
+    @Test
+    fun testAddStayWritesACheckInAndACheckOut() {
+        show()
+        openLondon()
+        compose.onNodeWithTag("trip-more").performClick()
+        compose.onNodeWithTag("trip-add-stay").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-details-sheet").assertExists()
+        compose.onNodeWithTag("stay-note").assertExists()
+        assertFalse("The proposed nights are the stop's own", has("stay-outside"))
+        compose.onNodeWithTag("stop-save").assertIsNotEnabled()
+
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("stop-name"))).performTextInput("Hotel A")
+        compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
+        compose.waitForIdle()
+
+        val first = TripGallery.day(0)
+        val last = TripGallery.day(2)
+        assertTrue(harness.calls.toString(), "addStay Hotel A $first $last" in harness.calls)
+        val checkIn = plan(TripStay.checkInName("Hotel A"))
+        val checkOut = plan(TripStay.checkOutName("Hotel A"))
+        assertEquals(first, checkIn.dayDate)
+        assertEquals(TripTime.instant(first, TripStay.CHECK_IN_MINUTE, TripGallery.LONDON), checkIn.startAt)
+        assertEquals(last, checkOut.dayDate)
+        assertEquals(TripTime.instant(last, TripStay.CHECK_OUT_MINUTE, TripGallery.LONDON), checkOut.startAt)
+        assertFalse("The sheet closes", has("stop-details-sheet"))
+        // The stop is still on its first day, which now shows the check-in.
+        compose.onNodeWithTag("plan-${checkIn.id.toString().lowercase()}").assertExists()
+    }
+
+    /**
+     * F5 §4: Done on a plan adds it and leaves the field focused and empty, so the next one is typed straight away; Done on an
+     * empty field adds nothing (and hides the keyboard, which a JVM test can't see).
+     */
+    @Test
+    fun testTheAddBarKeepsTheKeyboardForTheNextPlan() {
+        show()
+        openLondon()
+        val day = TripGallery.day(2)
+        compose.onNodeWithTag("day-chip-$day").performClick()
+        compose.waitForIdle()
+        val before = harness.items.getValue(london.id).size
+
+        compose.onNodeWithTag("add-plan").performTextInput("Supper 19:30")
+        compose.onNodeWithTag("add-plan").performImeAction()
+        compose.waitForIdle()
+        val supper = plan("Supper")
+        assertEquals(day, supper.dayDate)
+        assertEquals(TripTime.instant(day, 19 * 60 + 30, TripGallery.LONDON), supper.startAt)
+        compose.onNodeWithTag("plan-${supper.id.toString().lowercase()}").assertExists()
+        compose.onNodeWithTag("add-plan").assertIsFocused()
+        assertEquals("", fieldText("add-plan"))
+
+        compose.onNodeWithTag("add-plan").performTextInput("Night walk 21:00")
+        compose.onNodeWithTag("add-plan").performImeAction()
+        compose.waitForIdle()
+        val walk = plan("Night walk")
+        assertEquals(day, walk.dayDate)
+        assertEquals(TripTime.instant(day, 21 * 60, TripGallery.LONDON), walk.startAt)
+        compose.onNodeWithTag("add-plan").assertIsFocused()
+
+        compose.onNodeWithTag("add-plan").performImeAction()
+        compose.waitForIdle()
+        assertEquals("Two plans, and nothing for the empty Done", before + 2, harness.items.getValue(london.id).size)
+    }
+}

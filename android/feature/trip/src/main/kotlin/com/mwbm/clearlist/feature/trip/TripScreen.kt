@@ -88,6 +88,8 @@ internal class TripActions(
     val addPlan: (stop: UUID, text: String, day: String?, minute: Int?) -> Boolean = { _, _, _, _ -> false },
     val addStop: (parent: UUID, form: StopForm) -> Unit = { _, _ -> },
     val saveStop: (node: UUID, form: StopForm) -> Unit = { _, _ -> },
+    /** F5 §3: Add Stay's check-in and check-out on a stop. */
+    val addStay: (stop: UUID, form: StopForm) -> Unit = { _, _ -> },
     val movePlansIntoFirstStop: () -> Unit = {},
     val keepPlansInTrip: () -> Unit = {},
     val undoShrink: () -> Unit = {},
@@ -281,7 +283,7 @@ internal fun TripScreen(
 private const val ROUTE_SEPARATOR = ";"
 
 /** The sheets and dialogs over a node that a test can open directly. */
-internal enum class TripSheet { ADD_STOP, EDIT_STOP }
+internal enum class TripSheet { ADD_STOP, EDIT_STOP, ADD_STAY }
 
 /** One node of the trip: its chrome (toolbar, More menu, undo toast, sheets and dialogs) around the overview or the agenda. */
 @Composable
@@ -357,6 +359,10 @@ private fun TripNodeScreen(
             editStop = {
                 sheetTarget = it.id.toString()
                 sheet = TripSheet.EDIT_STOP.name
+            },
+            addStay = {
+                sheetTarget = it.id.toString()
+                sheet = TripSheet.ADD_STAY.name
             },
             deleteStop = { stopToDelete = it.id.toString() },
             moveOut = { stopToMoveOut = it.id.toString() },
@@ -468,6 +474,17 @@ private fun TripNodeScreen(
                         StopDetailsMode.Edit(edited),
                         state,
                         onSave = { actions.saveStop(edited.id, it) },
+                        onDismiss = { sheet = null },
+                        placeQuery = actions.placeQuery,
+                        resolvePlace = actions.resolvePlace,
+                    )
+                }
+            TripSheet.ADD_STAY.name ->
+                target?.let { stop ->
+                    StopDetailsSheet(
+                        StopDetailsMode.Stay(stop),
+                        state,
+                        onSave = { actions.addStay(stop.id, it) },
                         onDismiss = { sheet = null },
                         placeQuery = actions.placeQuery,
                         resolvePlace = actions.resolvePlace,
@@ -652,6 +669,7 @@ private fun MoreMenu(
     val children = state.children(node.id)
     val details = stringResource(if (node.isStop) R.string.stop_details else R.string.trip_details)
     val importBooking = stringResource(R.string.booking_import_menu)
+    val addStay = stringResource(R.string.trip_add_stay)
     val addStop = stringResource(R.string.trip_add_stop)
     val reorder = stringResource(R.string.trip_reorder_stops)
     val shift = stringResource(R.string.settings_shift_later)
@@ -671,6 +689,10 @@ private fun MoreMenu(
             if (access.canEdit) add(MenuEntry(details, "info.circle", tag = "trip-details") { nodeActions.editStop(node) })
             // Import Booking… (M9b §1.2): right after the details, on every node, for anyone who can edit.
             if (access.canEdit) add(MenuEntry(importBooking, "envelope", tag = "trip-import-booking", onClick = onImportBooking))
+            // F5 §3: a hotel and its nights, on a node without stops that has a night.
+            if (access.canEdit && state.offersStay(node)) {
+                add(MenuEntry(addStay, "bed.double", tag = "trip-add-stay") { nodeActions.addStay(node) })
+            }
             if (access.canShape) {
                 if (TripTree.canAddChild(node, state.lists)) add(MenuEntry(addStop, "plus") { nodeActions.addStop(node) })
                 if (children.size > 1) add(MenuEntry(reorder, "arrow.up.arrow.down.circle", onClick = onReorder))

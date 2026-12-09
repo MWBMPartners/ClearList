@@ -8,9 +8,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * A new trip's Where and When rows (F2 §1.1, docs/plans/designs/F2-fewer-taps-itineraries.md) against the Swift they come from
- * (ViewsNewListSheet.swift `tripRows`), so a change on iOS fails here until Android follows: each string, and each identifier in
- * the Swift and as a testTag here.
+ * A new trip's Where and When rows (F2 §1.1, docs/plans/designs/F2-fewer-taps-itineraries.md; several places, F5 §1,
+ * docs/plans/designs/F5-trip-setup.md) against the Swift they come from (ViewsNewListSheet.swift `tripRows`), so a change on
+ * iOS fails here until Android follows: each string, and each identifier in the Swift and as a testTag here.
  */
 class NewListSourcesTest {
     private val strings: Map<String, String> by lazy { AndroidStrings.read() }
@@ -22,12 +22,20 @@ class NewListSourcesTest {
     @Test
     fun `the trip rows' strings are the iOS strings`() {
         for ((name, swiftText, android) in listOf(
-            Triple("new_trip_add_place", "tripPlace?.name ?? \"Add a place\"", "Add a place"),
+            Triple("new_trip_add_place", "text: \"Add a place\"", "Add a place"),
             Triple("new_trip_place_hint", ".accessibilityHint(\"Finds the trip's place\")", "find the trip's place"),
             Triple("new_trip_remove_place", ".accessibilityLabel(\"Remove Place\")", "Remove Place"),
             Triple("new_trip_add_dates", "?? \"Add dates\"", "Add dates"),
             Triple("new_trip_dates_hide", "showTripCalendar ? \"Hides the calendar\"", "hide the calendar"),
             Triple("new_trip_dates_show", ": \"Shows the calendar\"", "show the calendar"),
+            Triple("new_trip_add_another_place", "text: \"Add another place\"", "Add another place"),
+            Triple("new_trip_add_another_place_hint", ".accessibilityHint(\"Adds a stop to the trip\")", "add a stop to the trip"),
+            Triple("new_trip_change_place_hint", ".accessibilityHint(\"Changes the place\")", "change the place"),
+            Triple(
+                "new_trip_places_note",
+                "Text(\"Each place becomes a stop, with the days shared between them.\")",
+                "Each place becomes a stop, with the days shared between them.",
+            ),
         )) {
             assertTrue("$name: $swiftText isn't in the Swift", swiftText in swift)
             assertEquals(name, android, strings[name])
@@ -36,15 +44,31 @@ class NewListSourcesTest {
 
     @Test
     fun `the trip rows' identifiers are iOS's and testTags here`() {
-        for (id in listOf("new-trip-place", "new-trip-place-remove", "new-trip-dates")) {
+        for (id in listOf("new-trip-place", "new-trip-place-add", "new-trip-dates", "new-trip-places-note")) {
             assertTrue("$id isn't in the Swift", "accessibilityIdentifier(\"$id\")" in swift)
             assertTrue("$id isn't a testTag", ".testTag(\"$id\")" in kotlin)
+        }
+        // A picked place's row and its remove button: the first keeps F2's identifiers, the second and later count from 2.
+        assertTrue("let suffix = index == 0 ? \"\" : \"-\\(index + 1)\"" in swift)
+        assertTrue("val suffix = if (index == 0) \"\" else \"-${'$'}{index + 1}\"" in kotlin)
+        for (id in listOf("new-trip-place", "new-trip-place-remove")) {
+            assertTrue("$id + suffix isn't in the Swift", ".accessibilityIdentifier(\"$id\" + suffix)" in swift)
+            assertTrue("$id + suffix isn't a testTag", ".testTag(\"$id${'$'}suffix\")" in kotlin)
         }
         // The kind that shows them, and what Create does with them.
         assertTrue("ListKind.matching(emoji: selectedEmoji)?.id == \"trip\" && chosenTemplate == nil" in swift)
         assertTrue("TripStart.markFresh(newList.id)" in swift)
         val viewModel = File("src/main/kotlin/com/mwbm/clearlist/feature/newlist/NewListViewModel.kt").readText()
         assertTrue("TripStart.markFresh(made.id)" in viewModel)
+        // F5 §1: two or more places make a stop each, with its share of the days.
+        assertTrue("if tripPlaces.count >= 2 {" in swift && "if (details.places.size >= 2) {" in viewModel)
+        assertTrue("TripSplit.ranges(first: days.first, last: days.last, count: tripPlaces.count)" in swift)
+        assertTrue("TripSplit.ranges(days.first, days.second, places.size)" in viewModel)
+        assertTrue("TripTreeEdits.addStop(named: place.name, place: place, firstDay: share?.first," in swift)
+        assertTrue("trips.addStop(place.name, place, share?.first, share?.second, made)" in viewModel)
+        // The calendar opens by itself once a place is picked while no days are set.
+        assertTrue("if tripRange.saved == nil { showTripCalendar = true }" in swift)
+        assertTrue("if (state.trip.range.saved == null) showCalendar = true" in kotlin)
     }
 
     /** F3 §4: Return creates the list, except on a Trip, whose Where and When come next. */

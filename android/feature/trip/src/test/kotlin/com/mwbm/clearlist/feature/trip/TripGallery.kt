@@ -28,6 +28,7 @@ import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.VoteTally
@@ -387,6 +388,28 @@ internal class TripHarness(
                 if (shrunk != null) {
                     items = items + (nodeId to shrunk.items)
                     undo = shrunk.undo
+                }
+            },
+            addStay = { stop, form ->
+                calls += "addStay ${form.name} ${form.firstDay} ${form.lastDay}"
+                val first = form.firstDay
+                val last = form.lastDay
+                if (first != null && last != null) {
+                    val drafts = TripStay.drafts(form.name, form.place, first, last, zone(stop), stop.toString())
+                    update(stop) { existing ->
+                        existing +
+                            drafts.mapIndexed { index, draft ->
+                                ListItem(
+                                    name = draft.name,
+                                    emoji = "",
+                                    sortOrder = existing.size + index,
+                                    dayDate = draft.dayDate,
+                                    startAt = draft.start?.let(Instant::ofEpochSecond),
+                                    place = draft.place,
+                                    createdAt = TripGallery.NOW,
+                                )
+                            }
+                    }
                 }
             },
             undoShrink = {

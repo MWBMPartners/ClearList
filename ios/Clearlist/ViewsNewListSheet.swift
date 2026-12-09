@@ -30,8 +30,11 @@ struct NewListSheet: View {
     /// Template the new list copies its items from, if any.
     @State private var selectedTemplate: ClearList?
     /// F2 §1 (docs/plans/designs/F2-fewer-taps-itineraries.md): a trip's place and days, set before it exists. Kept
-    /// while another kind is picked, in case Trip is picked again; used only when a trip is made.
-    @State private var tripPlace: Place?
+    /// while another kind is picked, in case Trip is picked again; used only when a trip is made. F5 §1
+    /// (docs/plans/designs/F5-trip-setup.md): two or more places make a stop each, sharing the days.
+    @State private var tripPlaces: [Place] = []
+    /// The place row Find a Place changes; nil adds a place.
+    @State private var tripPlaceIndex: Int?
     @State private var tripRange = DateRangePick()
     @State private var showTripPlaceSearch = false
     @State private var showTripCalendar = false
@@ -128,11 +131,7 @@ struct NewListSheet: View {
                 suggestedBudget = AnalyticsService.suggestedBudget(in: modelContext)
             }
             .navigationDestination(isPresented: $showTripPlaceSearch) {
-                PlaceSearchView(initialQuery: tripPlace?.name ?? name.trimmingCharacters(in: .whitespacesAndNewlines)) { picked in
-                    tripPlace = picked
-                    if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = picked.name }
-                    showTripPlaceSearch = false
-                }
+                PlaceSearchView(initialQuery: tripPlaceQuery) { picked in pickTripPlace(picked) }
             }
             // A chosen template that sync deletes must not be read again.
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -176,63 +175,144 @@ struct NewListSheet: View {
         }
     }
 
-    // MARK: Trip Rows (F2 §1.1)
+    // MARK: Trip Rows (F2 §1.1, F5 §1)
+
+    /// A trip's most places: one stop each under the trip, within a tree's list limit.
+    private static let maxTripPlaces = TripLayout.maxLists - 1
 
     private var tripRows: some View {
         let theme = Theme.current
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Button { showTripPlaceSearch = true } label: {
-                    tripRow(symbol: "mappin.and.ellipse", text: tripPlace?.name ?? "Add a place", isSet: tripPlace != nil)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Finds the trip's place")
-                .accessibilityIdentifier("new-trip-place")
-                if tripPlace != nil {
-                    Button { tripPlace = nil } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+        let shares = tripShares
+        return VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                if tripPlaces.isEmpty {
+                    Button { findTripPlace(at: nil) } label: {
+                        tripRow(symbol: "mappin.and.ellipse", text: "Add a place", isSet: false)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Remove Place")
-                    .accessibilityIdentifier("new-trip-place-remove")
-                    .padding(.trailing, 4)
+                    .accessibilityHint("Finds the trip's place")
+                    .accessibilityIdentifier("new-trip-place")
+                } else {
+                    ForEach(Array(tripPlaces.enumerated()), id: \.offset) { index, place in
+                        if index > 0 { Divider().padding(.leading, 50) }
+                        tripPlaceRow(place, index: index, share: shares.indices.contains(index) ? shares[index] : nil)
+                    }
+                    if tripPlaces.count < Self.maxTripPlaces {
+                        Divider().padding(.leading, 50)
+                        Button { findTripPlace(at: nil) } label: {
+                            tripRow(symbol: "plus.circle", text: "Add another place", isSet: false)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Adds a stop to the trip")
+                        .accessibilityIdentifier("new-trip-place-add")
+                    }
+                }
+                Divider().padding(.leading, 50)
+                Button { showTripCalendar.toggle() } label: {
+                    tripRow(symbol: "calendar",
+                            text: tripRange.saved.map { TripText.dayRange(first: $0.first, last: $0.last) } ?? "Add dates",
+                            isSet: tripRange.saved != nil, chevron: showTripCalendar ? "chevron.up" : "chevron.down")
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(showTripCalendar ? "Hides the calendar" : "Shows the calendar")
+                .accessibilityIdentifier("new-trip-dates")
+                if showTripCalendar {
+                    // Local days on the phone's calendar; Create stores them at noon in the place's zone (as Trip Details).
+                    RangeCalendar(pick: $tripRange, today: TripTime.localDate(Date(), zone: .autoupdatingCurrent),
+                                  accent: accentColor)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
                 }
             }
-            Divider().padding(.leading, 50)
-            Button { showTripCalendar.toggle() } label: {
-                tripRow(symbol: "calendar",
-                        text: tripRange.saved.map { TripText.dayRange(first: $0.first, last: $0.last) } ?? "Add dates",
-                        isSet: tripRange.saved != nil, chevron: showTripCalendar ? "chevron.up" : "chevron.down")
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(showTripCalendar ? "Hides the calendar" : "Shows the calendar")
-            .accessibilityIdentifier("new-trip-dates")
-            if showTripCalendar {
-                // Local days on the phone's calendar; Create stores them at noon in the place's zone (as Trip Details).
-                RangeCalendar(pick: $tripRange, today: TripTime.localDate(Date(), zone: .autoupdatingCurrent), accent: accentColor)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
+            .background(theme.field)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            if tripPlaces.count >= 2 {
+                Text("Each place becomes a stop, with the days shared between them.")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("new-trip-places-note")
             }
         }
-        .background(theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func tripRow(symbol: String, text: String, isSet: Bool, chevron: String? = nil) -> some View {
+    /// A picked place: tap to change it, ✕ to remove it. The first keeps F2's identifiers; the second and later count
+    /// from 2. With two or more places and dates, its share of the days shows under its name.
+    private func tripPlaceRow(_ place: Place, index: Int, share: (first: String, last: String)?) -> some View {
+        let suffix = index == 0 ? "" : "-\(index + 1)"
+        return HStack(spacing: 0) {
+            Button { findTripPlace(at: index) } label: {
+                tripRow(symbol: "mappin.and.ellipse", text: place.name,
+                        detail: share.map { TripText.dayRange(first: $0.first, last: $0.last) }, isSet: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Changes the place")
+            .accessibilityIdentifier("new-trip-place" + suffix)
+            Button {
+                if tripPlaces.indices.contains(index) { _ = tripPlaces.remove(at: index) }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove Place")
+            .accessibilityIdentifier("new-trip-place-remove" + suffix)
+            .padding(.trailing, 4)
+        }
+    }
+
+    /// Each place's share of the trip's days (F5 §1), once there are two places and dates.
+    private var tripShares: [(first: String, last: String)] {
+        guard tripPlaces.count >= 2, let days = tripRange.saved else { return [] }
+        return TripSplit.ranges(first: days.first, last: days.last, count: tripPlaces.count)
+    }
+
+    /// Find a Place starts on the place being changed, else (the first place) the typed name, else empty.
+    private var tripPlaceQuery: String {
+        if let index = tripPlaceIndex, tripPlaces.indices.contains(index) { return tripPlaces[index].name }
+        return tripPlaces.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
+    private func findTripPlace(at index: Int?) {
+        tripPlaceIndex = index
+        showTripPlaceSearch = true
+    }
+
+    /// Changes the row Find a Place was opened from, else adds a place. The calendar then opens if no days are set
+    /// (F5 §1: one tap fewer).
+    private func pickTripPlace(_ picked: Place) {
+        if let index = tripPlaceIndex, tripPlaces.indices.contains(index) {
+            tripPlaces[index] = picked
+        } else if tripPlaces.count < Self.maxTripPlaces {
+            tripPlaces.append(picked)
+        }
+        tripPlaceIndex = nil
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = picked.name }
+        if tripRange.saved == nil { showTripCalendar = true }
+        showTripPlaceSearch = false
+    }
+
+    private func tripRow(symbol: String, text: String, detail: String? = nil, isSet: Bool, chevron: String? = nil) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.app(size: 17, weight: .medium))
                 .foregroundStyle(accentColor)
                 .frame(width: 24)
                 .accessibilityHidden(true)
-            Text(text)
-                .font(.app(size: 16))
-                .foregroundStyle(isSet ? Color.primary : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .font(.app(size: 16))
+                    .foregroundStyle(isSet ? Color.primary : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail {
+                    Text(detail)
+                        .font(.app(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let chevron {
                 Image(systemName: chevron)
                     .font(.app(size: 13, weight: .semibold))
@@ -486,9 +566,25 @@ struct NewListSheet: View {
             // F2 §1.2: the place and days through Trip Details' own edit (zones, noon storage and bounds alike), and the
             // first add bar takes the keyboard.
             let days = tripRange.saved
-            if tripPlace != nil || days != nil {
-                TripPlanEdits.saveDetails(newList, name: trimmed, place: tripPlace, firstDay: days?.first, lastDay: days?.last,
-                                          lists: [newList], in: modelContext)
+            if tripPlaces.count >= 2 {
+                // F5 §1: the trip gets the whole range and no place; each place becomes a stop, as Add Stop makes one,
+                // with its share of the days.
+                if let days {
+                    TripPlanEdits.saveDetails(newList, name: trimmed, place: nil, firstDay: days.first, lastDay: days.last,
+                                              lists: [newList], in: modelContext)
+                }
+                let shares = days.map { TripSplit.ranges(first: $0.first, last: $0.last, count: tripPlaces.count) } ?? []
+                var tree = [newList]
+                for (index, place) in tripPlaces.enumerated() {
+                    let share = shares.indices.contains(index) ? shares[index] : nil
+                    if let stop = TripTreeEdits.addStop(named: place.name, place: place, firstDay: share?.first,
+                                                        lastDay: share?.last, under: newList, lists: tree, in: modelContext) {
+                        tree.append(stop)
+                    }
+                }
+            } else if !tripPlaces.isEmpty || days != nil {
+                TripPlanEdits.saveDetails(newList, name: trimmed, place: tripPlaces.first, firstDay: days?.first,
+                                          lastDay: days?.last, lists: [newList], in: modelContext)
             }
             TripStart.markFresh(newList.id)
         } else {

@@ -58,9 +58,6 @@
     <!-- The overview (ViewsTripOverviewView.swift:12-330). -->
     <string name="trip_countdown_label">until the trip</string>
     <string name="trip_progress" tools:ignore="PluralsCandidate">Day %1$d of %2$d</string>
-    <!-- During the trip, "Day 3 of 7" leads to today's stop (F2 §2.3, ViewsTripOverviewView.swift). -->
-    <string name="trip_today_in">Today in %1$s</string>
-    <string name="trip_today_hint">open today\'s stop</string>
     <string name="trip_owner_only">Only the trip\'s owner can add stops.</string>
     <string name="trip_not_in_stop">Not in a Stop</string>
     <string name="stop_card_hint">open the stop</string>
@@ -70,6 +67,10 @@
     <string name="trip_move_down">Move Down</string>
     <string name="trip_move_stop_up">Move %1$s Up</string>
     <string name="trip_move_stop_down">Move %1$s Down</string>
+    <!-- During the trip, "Day 3 of 7" leads to today's stop (F2 §2.3): ViewsTripOverviewView.swift:161-177. The hint follows
+         TalkBack's "Double-tap to". -->
+    <string name="trip_today_in">Today in %1$s</string>
+    <string name="trip_today_hint">open today\'s stop</string>
 
     <!-- The stop's agenda (ViewsStopAgendaView.swift:95-507). -->
     <string name="stop_ideas">Ideas</string>
@@ -79,7 +80,7 @@
     <string name="stop_ideas_by_votes">Most votes first</string>
     <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
     <string name="day_empty">Nothing planned</string>
-    <!-- Now and next's Directions (F4 §2): ViewsTripDayView.swift `NowNextBanner.directionsButton`. -->
+    <!-- Now and next's Directions (F4 §2): ViewsTripDayView.swift:449-461 (`NowNextBanner`). -->
     <string name="now_next_directions">Directions</string>
     <string name="now_next_directions_to">Directions to %1$s</string>
     <!-- The strip's chips (F1 §1.1): ViewsStopAgendaView.swift:453-468, :596; the hints follow TalkBack's "Double-tap to". -->
@@ -120,13 +121,13 @@
     <string name="menu_restore_crossed_out">Restore</string>
     <string name="plan_move_earlier">Move Earlier</string>
     <string name="plan_move_later">Move Later</string>
-    <!-- F2 §9.1 (ViewsPlanCard.swift PlanMoveMenus). -->
+    <!-- The move menus (F2 §9.1): ViewsPlanCard.swift:340-384 (`PlanMoveMenus`). -->
     <string name="plan_move_to_today">Move to Today</string>
     <string name="plan_move_to_day">Move to Day…</string>
     <string name="plan_move_to_ideas">Move to Ideas</string>
     <string name="plan_move_to_stop">Move to Stop…</string>
     <string name="plan_move_to_action">Move to %1$s</string>
-    <!-- The card's time button, its menu entry and its picker (F2 §4.1, ViewsPlanCard.swift). -->
+    <!-- The card's time button, its menu entry and its picker (F2 §4.1): ViewsPlanCard.swift:127-289. -->
     <string name="plan_set_time">Set Time…</string>
     <string name="plan_no_time">No Time</string>
     <string name="plan_change_time">Change time, %1$s</string>
@@ -140,6 +141,11 @@
     <string name="event_find_on_map">Find on Map</string>
     <string name="event_remove_place">Remove Place</string>
     <string name="event_place_hint">change the place</string>
+    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:530, ViewsStopDetailsSheet.swift:72-181. -->
+    <string name="trip_add_stay">Add Stay…</string>
+    <string name="stay_title">Add Stay</string>
+    <string name="stay_note">Adds a check-in on the first day and a check-out on the last.</string>
+    <string name="stay_outside">Pick nights within this stop\'s days.</string>
 
     <!-- Add to Trip… (ViewsAddToTripSheet.swift:20-45). -->
     <string name="list_add_to_trip_title">Add to Trip</string>

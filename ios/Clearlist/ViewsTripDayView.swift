@@ -525,11 +525,12 @@ struct DayQuickAddBar: View {
         TripText.time(TripTime.instant(day: day, minute: minute, zone: zone) ?? Date(), zone: zone)
     }
 
-    private func submit() {
-        if TripAddPlan.submit(text, day: day, fallbackMinute: minute, stop: stop, days: days, zone: zone, context: modelContext) {
-            text = ""
-            minute = nil
-        }
+    private func submit() -> Bool {
+        guard TripAddPlan.submit(text, day: day, fallbackMinute: minute, stop: stop, days: days, zone: zone,
+                                 context: modelContext) else { return false }
+        text = ""
+        minute = nil
+        return true
     }
 
     /// F2 §3.3: the idea moves to this day (keeping its remembered time of day), and takes the typed time, else the

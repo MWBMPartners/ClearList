@@ -10,10 +10,12 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.RecentReceipts
 import com.mwbm.clearlist.core.data.TripDetails
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.LocalizedStandardOrder
 import com.mwbm.clearlist.core.featureslogic.NewListForm
+import com.mwbm.clearlist.core.featureslogic.TripSplit
 import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
@@ -40,13 +42,31 @@ public data class NewListTemplate(
 )
 
 /**
- * A trip's place and days, set before it exists (F2 §1.1, docs/plans/designs/F2-fewer-taps-itineraries.md; iOS `tripPlace`,
- * `tripRange`). Kept while another kind is picked, in case Trip is picked again; used only when a trip is made.
+ * A trip's places and days, set before it exists (F2 §1.1, docs/plans/designs/F2-fewer-taps-itineraries.md; iOS `tripPlaces`,
+ * `tripRange`). Kept while another kind is picked, in case Trip is picked again; used only when a trip is made. Two or
+ * more places make a stop each, sharing the days (F5 §1, docs/plans/designs/F5-trip-setup.md).
  */
 public data class NewListTrip(
-    val place: Place? = null,
+    val places: List<Place> = emptyList(),
     val range: DateRangePick = DateRangePick(),
-)
+) {
+    /** The first place: the trip's own when it's the only one. */
+    public val place: Place? get() = places.firstOrNull()
+
+    /** Another place can be added: one stop each under the trip, within a tree's list limit (iOS `maxTripPlaces`). */
+    public val canAddPlace: Boolean get() = places.size < MAX_PLACES
+
+    /** Each place's share of the days, once there are two places and dates (iOS `tripShares`). */
+    public val shares: List<Pair<String, String>>
+        get() {
+            val days = range.saved
+            return if (places.size < 2 || days == null) emptyList() else TripSplit.ranges(days.first, days.second, places.size)
+        }
+
+    public companion object {
+        public const val MAX_PLACES: Int = TripLayout.MAX_LISTS - 1
+    }
+}
 
 /** What the New List sheet draws (iOS `NewListSheet`). */
 public data class NewListState(
@@ -90,6 +110,7 @@ public class NewListViewModel
         private val receipts: RecentReceipts,
         private val clock: Clock,
         private val places: PlaceSearch,
+        private val trips: TripRepository,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val form = MutableStateFlow(startingForm())
@@ -170,13 +191,28 @@ public class NewListViewModel
 
         public fun typeBudget(text: String): Unit = form.update { it.withBudgetText(text) }
 
-        /** F2 §1.1: the trip's place from Find a Place; an empty name takes the place's (iOS `showTripPlaceSearch`). */
-        public fun pickTripPlace(place: Place) {
-            trip.update { it.copy(place = place) }
+        /**
+         * F2 §1.1, F5 §1: a place from Find a Place changes the row at [index], else is added (iOS `pickTripPlace`); an empty
+         * name takes the place's.
+         */
+        public fun pickTripPlace(
+            place: Place,
+            index: Int? = null,
+        ) {
+            trip.update { current ->
+                when {
+                    index != null && index in current.places.indices ->
+                        current.copy(places = current.places.toMutableList().also { it[index] = place })
+                    current.canAddPlace -> current.copy(places = current.places + place)
+                    else -> current
+                }
+            }
             form.update { if (it.trimmedName.isEmpty()) it.typing(place.name) else it }
         }
 
-        public fun removeTripPlace(): Unit = trip.update { it.copy(place = null) }
+        /** The place at [index] goes ("Remove Place"). */
+        public fun removeTripPlace(index: Int): Unit =
+            trip.update { current -> current.copy(places = current.places.filterIndexed { i, _ -> i != index }) }
 
         /** A tap on the When row's calendar. */
         public fun pickTripDays(range: DateRangePick): Unit = trip.update { it.copy(range = range) }
@@ -227,12 +263,33 @@ public class NewListViewModel
 
         /**
          * F2 §1.2 (iOS `createList`'s trip branch): the place and days through Trip Details' own save (zones, noon storage and
-         * bounds alike), in the phone's zone for a trip with no place; and the first add bar takes the keyboard.
+         * bounds alike), in the phone's zone for a trip with no place; and the first add bar takes the keyboard. F5 §1: with
+         * two or more places the trip gets the whole range and no place, and each place becomes a stop, as Add Stop makes one,
+         * with its share of the days.
          */
         private suspend fun startTrip(made: ClearList): ClearList {
             val details = trip.value
             val days = details.range.saved
-            if (details.place != null || days != null) {
+            if (details.places.size >= 2) {
+                if (days != null) {
+                    TripDetails.save(
+                        repository,
+                        made,
+                        null,
+                        null,
+                        days.first,
+                        days.second,
+                        listOf(made),
+                        emptyMap(),
+                        ZoneId.systemDefault(),
+                    )
+                }
+                val shares = details.shares
+                details.places.forEachIndexed { index, place ->
+                    val share = shares.getOrNull(index)
+                    trips.addStop(place.name, place, share?.first, share?.second, made)
+                }
+            } else if (details.place != null || days != null) {
                 TripDetails.save(
                     repository,
                     made,

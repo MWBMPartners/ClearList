@@ -275,6 +275,8 @@ struct TripPlanOps {
 struct TripNodeActions {
     var addStop: (ClearList) -> Void
     var editStop: (ClearList) -> Void
+    /// F5 §3 (docs/plans/designs/F5-trip-setup.md): a hotel and its nights.
+    var addStay: (ClearList) -> Void
     var deleteStop: (ClearList) -> Void
     var moveOut: (ClearList) -> Void
 }
@@ -282,11 +284,18 @@ struct TripNodeActions {
 enum TripSheet: Identifiable {
     case addStop(parent: UUID)
     case editStop(UUID)
+    case addStay(stop: UUID)
     var id: String {
         switch self {
         case .addStop(let parent): "add-\(parent)"
         case .editStop(let id): "edit-\(id)"
+        case .addStay(let stop): "stay-\(stop)"
         }
+    }
+
+    /// F5 §3: Add Stay is offered for a node without stops of its own that has a night (two days or more).
+    static func offersStay(_ node: ClearList, in lists: [ClearList]) -> Bool {
+        TripTree.children(of: node.id, in: lists).isEmpty && TripTree.days(of: node, in: lists).count >= 2
     }
 }
 
@@ -369,6 +378,7 @@ private struct TripNodeContent: View {
         TripNodeActions(
             addStop: { sheet = .addStop(parent: $0.id) },
             editStop: { sheet = .editStop($0.id) },
+            addStay: { sheet = .addStay(stop: $0.id) },
             deleteStop: { stopToDelete = $0 },
             moveOut: { stopToMoveOut = $0 })
     }
@@ -442,6 +452,10 @@ private struct TripNodeContent: View {
                         if let undo = result.undo { show(undo) }
                     }
                 }
+            case .addStay(let id):
+                if let stop = lists.first(where: { $0.id == id }) {
+                    StopDetailsSheet(mode: .stay(stop: stop), lists: lists) { _ in }
+                }
             }
         }
         .sheet(isPresented: $showShare) { ShareListSheet(list: root, onLeave: { dismiss() }) }
@@ -512,6 +526,10 @@ private struct TripNodeContent: View {
                 Button { showImportBooking = true } label: { Label("Import Booking…", systemImage: "envelope.open") }
                     .accessibilityIdentifier("trip-import-booking")
                 #endif
+                if TripSheet.offersStay(node, in: lists) {
+                    Button { sheet = .addStay(stop: node.id) } label: { Label("Add Stay…", systemImage: "bed.double") }
+                        .accessibilityIdentifier("trip-add-stay")
+                }
             }
             if access.canShape {
                 if TripTree.canAddChild(to: node, in: lists) {

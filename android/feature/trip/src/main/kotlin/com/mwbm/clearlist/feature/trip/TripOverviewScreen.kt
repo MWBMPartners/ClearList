@@ -469,6 +469,7 @@ private fun stopMenu(
 ): List<MenuEntry> {
     val edit = stringResource(R.string.trip_edit_stop)
     val addSub = stringResource(R.string.trip_add_substop)
+    val addStay = stringResource(R.string.trip_add_stay)
     val up = stringResource(R.string.trip_move_up)
     val down = stringResource(R.string.trip_move_down)
     val out = stringResource(R.string.trip_move_out)
@@ -476,6 +477,7 @@ private fun stopMenu(
     val subStops = state.children(stop.id).size
     return buildList {
         add(MenuEntry(edit, "pencil") { nodeActions.editStop(stop) })
+        if (state.offersStay(stop)) add(MenuEntry(addStay, "bed.double") { nodeActions.addStay(stop) })
         if (TripTree.canAddChild(stop, state.lists)) add(MenuEntry(addSub, "plus") { nodeActions.addStop(stop) })
         if (!isFirst) add(MenuEntry(up, "arrow.up") { actions.move(stop.id, true) })
         if (!isLast) add(MenuEntry(down, "arrow.down") { actions.move(stop.id, false) })

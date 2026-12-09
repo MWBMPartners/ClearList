@@ -184,6 +184,15 @@ class TripSourcesTest {
             listOf("stop_dates_toggle", stop, "Toggle(\"Add Dates\", isOn: \$hasDates)", "Add Dates"),
             listOf("stop_add", stop, "Button(node == nil ? \"Add\" : \"Done\")", "Add"),
             listOf("event_find_on_map", stop, "Label(\"Find on Map\", systemImage: \"magnifyingglass\")", "Find on Map"),
+            listOf("trip_add_stay", root, "Label(\"Add Stay…\", systemImage: \"bed.double\")", "Add Stay…"),
+            listOf("stay_title", stop, "if stayStop != nil { return \"Add Stay\" }", "Add Stay"),
+            listOf(
+                "stay_note",
+                stop,
+                "Text(\"Adds a check-in on the first day and a check-out on the last.\")",
+                "Adds a check-in on the first day and a check-out on the last.",
+            ),
+            listOf("stay_outside", stop, "Text(\"Pick nights within this stop's days.\")", "Pick nights within this stop's days."),
             listOf("list_add_to_trip_title", addToTrip, ".navigationTitle(\"Add to Trip\")", "Add to Trip"),
             listOf("list_add_to_trip_none", addToTrip, "ContentUnavailableView(\"No trips yet\"", "No trips yet"),
             listOf(
@@ -299,6 +308,9 @@ class TripSourcesTest {
                 "idea-suggestions",
                 "trip-today",
                 "now-next-directions",
+                "trip-add-stay",
+                "stay-note",
+                "stay-outside",
             )
         for (id in identifiers) {
             assertTrue("$id isn't in the Swift", "\"$id\"" in views)
@@ -358,6 +370,46 @@ class TripSourcesTest {
         )) {
             assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
         }
+    }
+
+    /**
+     * Trip setup (docs/plans/designs/F5-trip-setup.md): Add Stay is offered where iOS offers it (a node without stops that has a
+     * night), the sheet opens on iOS's proposals (Add Stop to the parent's last day, else three days; Add Stay from the last
+     * check-out), Add needs iOS's nights, and Done on the add bar keeps the keyboard after a plan as iOS's Return does.
+     */
+    @Test
+    fun `the trip setup pieces are iOS's`() {
+        val rootSwift = swift(root)
+        val overviewSwift = swift(overview)
+        val stopSwift = swift(stop)
+        val agendaSwift = swift(agenda)
+        assertTrue("TripTree.children(of: node.id, in: lists).isEmpty && TripTree.days(of: node, in: lists).count >= 2" in rootSwift)
+        assertTrue("children(node.id).isEmpty() && days(node).size >= 2" in kotlin)
+        assertTrue("if TripSheet.offersStay(node, in: lists) {" in rootSwift)
+        assertTrue("if (access.canEdit && state.offersStay(node)) {" in kotlin)
+        assertTrue("if TripSheet.offersStay(stop, in: lists) {" in overviewSwift)
+        assertTrue("if (state.offersStay(stop)) add(MenuEntry(addStay, \"bed.double\")" in kotlin)
+        for (snippet in listOf(
+            "if let parentLast = parentDays.last, parentLast >= first {",
+            "last = TripTime.addingDays(2, to: first) ?? first",
+            "range = DateRangePick(first: first, last: last, proposed: true)",
+            "range = TripStay.proposal(stopDays: stayDays, plans: plans) ?? DateRangePick()",
+            "TripStay.canAdd(range, stopDays: stayDays)",
+            "if range.saved != nil, !TripStay.isInside(range, stopDays: stayDays) {",
+        )) {
+            assertTrue("$snippet isn't in the Swift", snippet in stopSwift)
+        }
+        for (snippet in listOf(
+            "val last = if (parentLast != null && parentLast >= first) parentLast else threeDays",
+            "StopFormStart(\"\", null, true, first, last, proposed = true)",
+            "val proposal = TripStay.proposal(state.days(mode.stop), plans)",
+            "name.isNotBlank() && TripStay.canAdd(range, stayDays)",
+            "range.saved != null && !TripStay.isInside(range, stayDays)",
+        )) {
+            assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
+        }
+        assertTrue(".onSubmit { if onSubmit() { focused = true } }" in agendaSwift)
+        assertTrue("KeyboardActions(onDone = { if (!onSubmit()) defaultKeyboardAction(ImeAction.Done) })" in kotlin)
     }
 
     /**

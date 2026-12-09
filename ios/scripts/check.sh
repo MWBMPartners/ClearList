@@ -76,6 +76,7 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/ScreenSmokeUITests \
     -only-testing:ClearlistUITests/FewerTapsUITests \
     -only-testing:ClearlistUITests/ItineraryFirstUITests \
+    -only-testing:ClearlistUITests/TripSetupUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \

@@ -134,9 +134,9 @@ public class NewListActions(
     public val typeBudget: (String) -> Unit = {},
     public val useSuggestedBudget: () -> Unit = {},
     public val create: () -> Unit = {},
-    /** A new trip's Where and When (F2 §1.1). */
-    public val pickTripPlace: (Place) -> Unit = {},
-    public val removeTripPlace: () -> Unit = {},
+    /** A new trip's Where and When (F2 §1.1): a place for the row at an index, else a new one (F5 §1). */
+    public val pickTripPlace: (Place, Int?) -> Unit = { _, _ -> },
+    public val removeTripPlace: (Int) -> Unit = {},
     public val pickTripDays: (DateRangePick) -> Unit = {},
     public val placeQuery: (String) -> Unit = {},
     public val resolvePlace: suspend (PlaceSearch.Suggestion) -> Place? = { null },
@@ -234,19 +234,27 @@ internal fun NewListContent(
         }
     val tint = ClearlistTheme.tokens.listBaseColor(state.form.colorHex)
     var searching by rememberSaveable { mutableStateOf(false) }
+    // The place row Find a Place changes; null adds a place (F5 §1, iOS `tripPlaceIndex`).
+    var placeIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Here, not in the rows, so it outlives Find a Place: a place picked while no days are set opens it (F5 §1).
+    var showCalendar by rememberSaveable { mutableStateOf(false) }
     // The name takes the keyboard as the sheet opens, not again when Find a Place hands the form back (F2 §1.1): the keyboard
     // would cover the When row's calendar (iOS `appeared`).
     var nameFocused by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searching) { searching = false }
     if (searching) {
+        // Find a Place starts on the place being changed, else (the first place) the typed name, else empty (iOS `tripPlaceQuery`).
+        val changing = placeIndex?.let { state.trip.places.getOrNull(it) }
         Box(Modifier.fillMaxSize().then(insets)) {
             PlaceSearchPage(
                 state.placeSearch,
-                initialQuery = state.trip.place?.name ?: state.form.trimmedName,
+                initialQuery = changing?.name ?: if (state.trip.places.isEmpty()) state.form.trimmedName else "",
                 onQuery = actions.placeQuery,
                 onResolve = actions.resolvePlace,
                 onPicked = { picked ->
-                    actions.pickTripPlace(picked)
+                    actions.pickTripPlace(picked, placeIndex)
+                    placeIndex = null
+                    if (state.trip.range.saved == null) showCalendar = true
                     searching = false
                 },
                 onBack = { searching = false },
@@ -267,7 +275,20 @@ internal fun NewListContent(
             if (state.templates.isNotEmpty()) TemplateSection(state, actions.chooseTemplate)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 NameRow(state, tint, actions.typeName, actions.create, focusesName && !nameFocused) { nameFocused = true }
-                if (state.makesTrip) TripRows(state, tint, { searching = true }, actions.removeTripPlace, actions.pickTripDays)
+                if (state.makesTrip) {
+                    TripRows(
+                        state,
+                        tint,
+                        showCalendar,
+                        { showCalendar = it },
+                        { index ->
+                            placeIndex = index
+                            searching = true
+                        },
+                        actions.removeTripPlace,
+                        actions.pickTripDays,
+                    )
+                }
             }
             Section(stringResource(R.string.new_list_type)) { ListKindPicker(state.form.kind, tint, actions.pickKind) }
             Section(stringResource(R.string.new_list_colour)) { ListColourSwatches(state.form.colorHex, actions.pickColor) }
@@ -650,75 +671,129 @@ private fun rememberFieldText(formText: String): FieldText {
 }
 
 /**
- * A new trip's place and days (F2 §1.1; iOS `tripRows`): "Add a place" opens Find a Place (`new-trip-place`, with
- * `new-trip-place-remove` once one is set), and "Add dates" shows the range calendar under it (`new-trip-dates`). The days
- * are local days on the phone's calendar; Create stores them at noon in the place's zone, as Trip Details does.
+ * A new trip's places and days (F2 §1.1, F5 §1; iOS `tripRows`): "Add a place" opens Find a Place (`new-trip-place`); each
+ * picked place has a row (tap to change it) and a remove button, the first with F2's tags (`new-trip-place`,
+ * `new-trip-place-remove`), the second and later counting from 2; "Add another place" (`new-trip-place-add`) adds one. With
+ * two or more places, each shows its share of the days and a note says each becomes a stop (`new-trip-places-note`). "Add
+ * dates" shows the range calendar (`new-trip-dates`): local days on the phone's calendar, which Create stores at noon in the
+ * place's zone, as Trip Details does.
  */
 @Composable
 private fun TripRows(
     state: NewListState,
     tint: Color,
-    onFindPlace: () -> Unit,
-    onRemovePlace: () -> Unit,
+    showCalendar: Boolean,
+    onShowCalendar: (Boolean) -> Unit,
+    onFindPlace: (Int?) -> Unit,
+    onRemovePlace: (Int) -> Unit,
     onDays: (DateRangePick) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val locale = LocalLocale.current.platformLocale
-    var showCalendar by rememberSaveable { mutableStateOf(false) }
-    val place = state.trip.place
+    val places = state.trip.places
+    val shares = state.trip.shares
     val days = state.trip.range.saved
     val findHint = stringResource(R.string.new_trip_place_hint)
+    val changeHint = stringResource(R.string.new_trip_change_place_hint)
+    val addHint = stringResource(R.string.new_trip_add_another_place_hint)
     val calendarHint = stringResource(if (showCalendar) R.string.new_trip_dates_hide else R.string.new_trip_dates_show)
     val removeLabel = stringResource(R.string.new_trip_remove_place)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.field)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val findAlpha = if (state.canFindPlace) 1f else DISABLED_ALPHA
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.field)) {
+            if (places.isEmpty()) {
+                TripRow(
+                    "mappin.and.ellipse",
+                    stringResource(R.string.new_trip_add_place),
+                    false,
+                    tint,
+                    Modifier
+                        .alpha(findAlpha)
+                        .clickable(enabled = state.canFindPlace, role = Role.Button, onClickLabel = findHint) { onFindPlace(null) }
+                        .testTag("new-trip-place"),
+                )
+            }
+            places.forEachIndexed { index, place ->
+                if (index > 0) TripRowDivider()
+                val suffix = if (index == 0) "" else "-${index + 1}"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TripRow(
+                        "mappin.and.ellipse",
+                        place.name,
+                        true,
+                        tint,
+                        Modifier
+                            .weight(1f)
+                            .alpha(findAlpha)
+                            .clickable(enabled = state.canFindPlace, role = Role.Button, onClickLabel = changeHint) { onFindPlace(index) }
+                            .testTag("new-trip-place$suffix"),
+                        detail = shares.getOrNull(index)?.let { TripText.dayRange(it.first, it.second, locale) },
+                    )
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clickable(role = Role.Button) { onRemovePlace(index) }
+                            .semantics { contentDescription = removeLabel }
+                            .testTag("new-trip-place-remove$suffix"),
+                        contentAlignment = Alignment.Center,
+                    ) { Symbol("xmark.circle.fill", 17f, colors.textSecondary) }
+                    Box(Modifier.width(4.dp))
+                }
+            }
+            if (places.isNotEmpty() && state.trip.canAddPlace) {
+                TripRowDivider()
+                TripRow(
+                    "plus.circle",
+                    stringResource(R.string.new_trip_add_another_place),
+                    false,
+                    tint,
+                    Modifier
+                        .alpha(findAlpha)
+                        .clickable(enabled = state.canFindPlace, role = Role.Button, onClickLabel = addHint) { onFindPlace(null) }
+                        .testTag("new-trip-place-add"),
+                )
+            }
+            TripRowDivider()
             TripRow(
-                "mappin.and.ellipse",
-                place?.name ?: stringResource(R.string.new_trip_add_place),
-                place != null,
+                "calendar",
+                days?.let { TripText.dayRange(it.first, it.second, locale) } ?: stringResource(R.string.new_trip_add_dates),
+                days != null,
                 tint,
                 Modifier
-                    .weight(1f)
-                    .alpha(if (state.canFindPlace) 1f else DISABLED_ALPHA)
-                    .clickable(enabled = state.canFindPlace, role = Role.Button, onClickLabel = findHint, onClick = onFindPlace)
-                    .testTag("new-trip-place"),
+                    .clickable(role = Role.Button, onClickLabel = calendarHint) { onShowCalendar(!showCalendar) }
+                    .testTag("new-trip-dates"),
+                chevron = if (showCalendar) "chevron.up" else "chevron.down",
             )
-            if (place != null) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clickable(role = Role.Button, onClick = onRemovePlace)
-                        .semantics { contentDescription = removeLabel }
-                        .testTag("new-trip-place-remove"),
-                    contentAlignment = Alignment.Center,
-                ) { Symbol("xmark.circle.fill", 17f, colors.textSecondary) }
-                Box(Modifier.width(4.dp))
+            if (showCalendar) {
+                RangeCalendar(
+                    state.trip.range,
+                    onDays,
+                    TripTime.localDate(Instant.now(), ZoneId.systemDefault()),
+                    Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                    accent = tint,
+                )
             }
         }
-        Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(Dp.Hairline).background(separator()))
-        TripRow(
-            "calendar",
-            days?.let { TripText.dayRange(it.first, it.second, locale) } ?: stringResource(R.string.new_trip_add_dates),
-            days != null,
-            tint,
-            Modifier
-                .clickable(role = Role.Button, onClickLabel = calendarHint) { showCalendar = !showCalendar }
-                .testTag("new-trip-dates"),
-            chevron = if (showCalendar) "chevron.up" else "chevron.down",
-        )
-        if (showCalendar) {
-            RangeCalendar(
-                state.trip.range,
-                onDays,
-                TripTime.localDate(Instant.now(), ZoneId.systemDefault()),
-                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-                accent = tint,
+        if (places.size >= 2) {
+            BasicText(
+                stringResource(R.string.new_trip_places_note),
+                Modifier.padding(horizontal = 4.dp).testTag("new-trip-places-note"),
+                style = text(13f, colors.textSecondary),
             )
         }
     }
 }
 
-/** One of [TripRows]: the symbol in the list's colour, the value (secondary until set), and the calendar's chevron. */
+/** The rows' divider, in from the symbol (iOS `Divider().padding(.leading, 50)`). */
+@Composable
+private fun TripRowDivider() {
+    Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(Dp.Hairline).background(separator()))
+}
+
+/**
+ * One of [TripRows]: the symbol in the list's colour, the value (secondary until set) with a place's share of the days under
+ * it, and the calendar's chevron.
+ */
 @Composable
 private fun TripRow(
     symbol: String,
@@ -727,6 +802,7 @@ private fun TripRow(
     tint: Color,
     modifier: Modifier,
     chevron: String? = null,
+    detail: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     Row(
@@ -737,7 +813,10 @@ private fun TripRow(
         Box(Modifier.width(24.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
             Symbol(symbol, 17f, tint)
         }
-        BasicText(value, Modifier.weight(1f), style = text(16f, if (isSet) colors.text else colors.textSecondary))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(value, style = text(16f, if (isSet) colors.text else colors.textSecondary))
+            detail?.let { BasicText(it, style = text(13f, colors.textSecondary)) }
+        }
         chevron?.let { Box(Modifier.clearAndSetSemantics {}) { Symbol(it, 13f, colors.textTertiary) } }
     }
 }

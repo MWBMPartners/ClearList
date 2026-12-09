@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.BookingWriter
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.OptimiseEdits
@@ -19,6 +20,7 @@ import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
@@ -28,6 +30,7 @@ import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -484,6 +487,27 @@ public class TripViewModel
             viewModelScope.launch {
                 val stop = trips.addStop(form.name, form.place, form.firstDay, form.lastDay, parent) ?: return@launch
                 if (hadPlans) prompt.value = FirstStopPrompt(stop.id, stop.name, parent.id)
+            }
+        }
+
+        /**
+         * Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md; iOS `StopDetailsSheet.saveStay`): the hotel's check-in at 15:00 on
+         * the first night and check-out at 11:00 on the last, in the stop's zone, named as booking import names them and written
+         * through its writer (bounds and day order alike). Nothing without a name or a night inside the stop's days.
+         */
+        public fun addStay(
+            stopId: UUID,
+            form: StopForm,
+        ) {
+            val current = state.value
+            val stop = current.list(stopId) ?: return
+            val first = form.firstDay ?: return
+            val last = form.lastDay ?: return
+            if (!TripStay.canAdd(DateRangePick(first, last), current.days(stop))) return
+            val drafts = TripStay.drafts(form.name, form.place, first, last, current.zone(stop), stop.id.toString().lowercase(Locale.ROOT))
+            if (drafts.isEmpty()) return
+            viewModelScope.launch {
+                BookingWriter(repository, trips, store, deviceZone::current, clock::instant).addPlans(stop, drafts)
             }
         }
 

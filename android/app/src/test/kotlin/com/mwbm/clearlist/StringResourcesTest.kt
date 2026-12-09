@@ -415,6 +415,14 @@ class StringResourcesTest {
                 "day_chip_hint" to ".accessibilityHint(\"Shows the day\")",
                 "stop_chip_ideas_hint" to "hint: \"Shows the ideas\"",
                 "stop_chip_all_hint" to "hint: \"Shows the full itinerary\"",
+                "trip_today_hint" to ".accessibilityHint(\"Opens today's stop\")",
+                // New List's trip rows (F2 §1.1, F5 §1; ViewsNewListSheet.swift:193-249): hints worded to follow TalkBack's
+                // "Double-tap to".
+                "new_trip_place_hint" to ".accessibilityHint(\"Finds the trip's place\")",
+                "new_trip_dates_hide" to "\"Hides the calendar\"",
+                "new_trip_dates_show" to "\"Shows the calendar\"",
+                "new_trip_add_another_place_hint" to ".accessibilityHint(\"Adds a stop to the trip\")",
+                "new_trip_change_place_hint" to ".accessibilityHint(\"Changes the place\")",
                 // The percentage is its own string (weather_rain_percent), as "%% " would read as a format flag.
                 "weather_rain_chance" to "\"\\(day.precipChance)% chance of rain\"",
                 "weather_temperatures" to

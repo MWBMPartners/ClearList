@@ -107,7 +107,7 @@
     <string name="sheet_dismiss">Dismiss</string>
     <!-- AIHintBanner (ViewsComponentsAIHintBanner.swift:46): the xmark's label. -->
     <string name="ai_hint_dismiss">Dismiss Tip</string>
-    <!-- RangeCalendar (F2 §4.3, ViewsRangeCalendar.swift): the month arrows, the ends' values and the caption. -->
+    <!-- RangeCalendar (F2 §4.3): the month arrows, the ends' values and the caption (ViewsRangeCalendar.swift:79-156). -->
     <string name="range_previous_month">Previous Month</string>
     <string name="range_next_month">Next Month</string>
     <string name="range_first_day">First day</string>

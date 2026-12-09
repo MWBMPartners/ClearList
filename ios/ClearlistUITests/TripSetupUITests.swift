@@ -1,0 +1,205 @@
+import XCTest
+
+/// Setting a trip up (docs/plans/designs/F5-trip-setup.md §6): several places in New List make a stop each, Add Stay
+/// writes a hotel's check-in and check-out, and the add bar keeps the keyboard for the next plan. No network: the trip
+/// seed is local and the place search is canned ("Sagrada Família" and "Sagrada Família Metro").
+final class TripSetupUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    /// A day of the seeded London stop: three days from today (London), as `ServicesTripSeed.swift` lays it out.
+    private func londonDay(_ offset: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let date = calendar.date(byAdding: .day, value: 3 + offset, to: Date())!
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+
+    /// A day `offset` days from today on the phone's calendar, as New List's range calendar names its cells.
+    private func localDay(_ offset: Int) -> String {
+        let date = Calendar.current.date(byAdding: .day, value: offset, to: Date())!
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+
+    @MainActor
+    private func launch(seedTrip: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        var arguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.uiTestTapWindow", "0.2",
+                         "-clearlist.uiTestSeedPlaces", "YES"]
+        if seedTrip { arguments += ["-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedWeather", "forecast"] }
+        app.launchArguments = arguments
+        app.launch()
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    private func plan(_ app: XCUIApplication, containing text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    @MainActor
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return condition()
+    }
+
+    @MainActor
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// On Find a Place: types `fragment` and taps the first canned result.
+    @MainActor
+    private func pickPlace(_ fragment: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.navigationBars["Find a Place"].waitForExistence(timeout: 5), "Find a Place opens")
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText(fragment)
+        let first = app.buttons["place-result-0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "The canned search finds \(fragment)")
+        first.tap()
+    }
+
+    /// Taps a day on the range calendar, moving on a month (at most two) when the day is in a later one.
+    @MainActor
+    private func tapCalendarDay(_ day: String, in app: XCUIApplication) {
+        let cell = element(app, "range-day-\(day)")
+        for _ in 0..<2 where !cell.exists { element(app, "range-next-month").tap() }
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "The calendar shows \(day)")
+        cell.tap()
+    }
+
+    /// The seeded trip's overview.
+    @MainActor
+    private func openTrip(in app: XCUIApplication) {
+        let row = app.buttons["list-Spring tour"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "The seeded trip is listed")
+        app.revealOnLists(row)
+        row.tap()
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func openLondon(in app: XCUIApplication) {
+        openTrip(in: app)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10))
+    }
+
+    /// F5 §1: two places and a week in New List make a trip with a stop for each, sharing the days.
+    @MainActor
+    func testSeveralPlacesMakeAStopEach() {
+        let app = launch(seedTrip: false)
+        let newList = app.buttons["new-list"].firstMatch
+        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        newList.tap()
+        let field = app.textFields["new-list-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let kind = app.buttons["kind-trip"]
+        // The kinds' strip is the shortest scroll view holding them (as TripUITests finds it).
+        let strips = app.scrollViews.containing(.button, identifier: "kind-todo").allElementsBoundByIndex
+        let picker = strips.min { $0.frame.height < $1.frame.height } ?? app.scrollViews.firstMatch
+        for _ in 0..<12 where !(kind.exists && kind.isHittable) { picker.swipeLeft(velocity: .slow) }
+        XCTAssertTrue(kind.waitForExistence(timeout: 5), "New List offers the Trip kind")
+        kind.tap()
+        field.tap()
+        let name = "UI Tour \(UUID().uuidString.prefix(4))"
+        field.typeText(name)
+
+        app.buttons["new-trip-place"].tap()
+        pickPlace("Sagr", in: app)
+        XCTAssertTrue(app.buttons["new-trip-place"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["new-trip-place"].label.contains("Sagrada Família"), app.buttons["new-trip-place"].label)
+        XCTAssertTrue(element(app, "range-calendar").waitForExistence(timeout: 5), "The calendar opens by itself after the first place")
+        XCTAssertFalse(element(app, "new-trip-places-note").exists, "One place is the trip's own")
+
+        app.buttons["new-trip-place-add"].tap()
+        pickPlace("Metro", in: app)
+        let second = app.buttons["new-trip-place-2"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "The second place has its own row")
+        XCTAssertTrue(second.label.contains("Sagrada Família Metro"), second.label)
+        XCTAssertTrue(app.buttons["new-trip-place-remove-2"].exists)
+        XCTAssertTrue(element(app, "new-trip-places-note").exists, "Two places: each becomes a stop")
+
+        // A week from three days ahead: 4 days each, sharing the middle (travel) day.
+        tapCalendarDay(localDay(3), in: app)
+        tapCalendarDay(localDay(9), in: app)
+        XCTAssertTrue(waitUntil { app.buttons["new-trip-place"].label.contains("–") },
+                      "Each place shows its share of the days: \(app.buttons["new-trip-place"].label)")
+        XCTAssertTrue(second.label.contains("–"), second.label)
+        capture("New List, two places", app: app)
+
+        app.buttons["create-list"].tap()
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "The trip opens on its overview")
+        for stop in ["Sagrada Família,", "Sagrada Família Metro,"] {
+            let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", stop)).firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 5), "A stop for \(stop)")
+        }
+        XCTAssertFalse(element(app, "trip-empty").exists, "The trip has its stops, so it doesn't ask where and when")
+        capture("A trip with two stops", app: app)
+    }
+
+    /// F5 §3: Add Stay on London proposes the stop's nights; Add writes a check-in on its first day and a check-out on
+    /// its last, named as booking import names them.
+    @MainActor
+    func testAddStayWritesACheckInAndACheckOut() {
+        let app = launch(seedTrip: true)
+        openLondon(in: app)
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-add-stay")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "A stop's More menu offers Add Stay")
+        item.tap()
+        pickPlace("Sagr", in: app)
+        XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5), "The stay's form follows the result")
+        XCTAssertEqual(app.textFields["stop-name"].value as? String, "Sagrada Família", "The result names the stay")
+        XCTAssertTrue(element(app, "stay-note").exists, "The footer says what Add writes")
+        XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are London's own")
+        let add = app.buttons["stop-save"]
+        XCTAssertTrue(add.isEnabled, "London's three days are proposed: Add is one tap")
+        capture("Add Stay", app: app)
+        add.tap()
+
+        XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10))
+        app.showStopDay(londonDay(0))
+        XCTAssertTrue(plan(app, containing: "Check in: Sagrada Família").waitForExistence(timeout: 5), "The check-in is on the first day")
+        app.showStopDay(londonDay(2))
+        XCTAssertTrue(plan(app, containing: "Check out: Sagrada Família").waitForExistence(timeout: 5), "The check-out is on the last")
+        capture("The stay's check-out", app: app)
+    }
+
+    /// F5 §4: after a plan is added the field keeps the keyboard, so the next is typed straight away; a time at the end
+    /// is read as the plan's time. Return on an empty bar still closes the keyboard.
+    @MainActor
+    func testTheAddBarKeepsTheKeyboardForTheNextPlan() {
+        let app = launch(seedTrip: true)
+        openLondon(in: app)
+        app.showStopDay(londonDay(2))
+        let bar = app.textFields["add-plan"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+        bar.typeText("Supper 19:30\n")
+        XCTAssertTrue(plan(app, containing: "Supper").waitForExistence(timeout: 5), "The plan is added")
+        XCTAssertFalse(plan(app, containing: "Supper 19:30").exists, "The time at the end is the plan's time, not its name")
+        XCTAssertTrue(waitUntil { app.keyboards.count > 0 }, "The keyboard stays for the next plan")
+        app.typeText("Night walk 21:00\n")
+        XCTAssertTrue(plan(app, containing: "Night walk").waitForExistence(timeout: 5), "The next plan is typed without a tap")
+        capture("Two plans typed in a row", app: app)
+        app.typeText("\n")
+        XCTAssertTrue(waitUntil { app.keyboards.count == 0 }, "Return on an empty bar closes the keyboard")
+    }
+}

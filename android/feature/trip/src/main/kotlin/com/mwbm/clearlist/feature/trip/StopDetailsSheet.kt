@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +64,7 @@ import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
+import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
@@ -73,7 +75,10 @@ import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
 
-/** Add a stop under [parent], or edit [node] (a stop, or the trip itself) (iOS `StopDetailsMode`, ViewsStopDetailsSheet.swift:14-17). */
+/**
+ * Add a stop under [parent], edit [node] (a stop, or the trip itself), or add a stay to [stop] (iOS `StopDetailsMode`,
+ * ViewsStopDetailsSheet.swift).
+ */
 internal sealed interface StopDetailsMode {
     data class Add(
         val parent: ClearList,
@@ -82,15 +87,27 @@ internal sealed interface StopDetailsMode {
     data class Edit(
         val node: ClearList,
     ) : StopDetailsMode
+
+    /** F5 §3 (docs/plans/designs/F5-trip-setup.md): a hotel and its nights in a stop (or a trip without stops). */
+    data class Stay(
+        val stop: ClearList,
+    ) : StopDetailsMode
 }
 
-/** The form as it opens: iOS `StopDetailsSheet.load` (:162-182). */
+/** F5 §3: Add Stay is offered for a node without stops of its own that has a night (iOS `TripSheet.offersStay`). */
+internal fun TripState.offersStay(node: ClearList): Boolean = children(node.id).isEmpty() && days(node).size >= 2
+
+/**
+ * The form as it opens: iOS `StopDetailsSheet.load`. Add Stop's and Add Stay's days are a proposal (F5 §2-3): one tap on a later
+ * day moves the last day.
+ */
 internal data class StopFormStart(
     val name: String,
     val place: Place?,
     val hasDates: Boolean,
     val firstDay: String,
-    val lastDay: String,
+    val lastDay: String?,
+    val proposed: Boolean = false,
 ) {
     companion object {
         fun of(
@@ -116,10 +133,16 @@ internal data class StopFormStart(
                     val siblings = state.children(mode.parent.id)
                     val parentDays = state.days(mode.parent)
                     val first = siblings.lastOrNull()?.let { state.days(it).lastOrNull() } ?: parentDays.firstOrNull() ?: today
-                    var last = TripTime.parseDay(first)?.plusDays(2)?.toString() ?: first
+                    // F5 §2: to the parent's last day when it has one on or after the first, else 3 days.
                     val parentLast = parentDays.lastOrNull()
-                    if (parentLast != null && parentLast >= first && last > parentLast) last = parentLast
-                    StopFormStart("", null, true, first, last)
+                    val threeDays = TripTime.parseDay(first)?.plusDays(2)?.toString() ?: first
+                    val last = if (parentLast != null && parentLast >= first) parentLast else threeDays
+                    StopFormStart("", null, true, first, last, proposed = true)
+                }
+                is StopDetailsMode.Stay -> {
+                    val plans = state.items(mode.stop.id).map { it.name to it.dayDate }
+                    val proposal = TripStay.proposal(state.days(mode.stop), plans)
+                    StopFormStart("", null, true, proposal?.first ?: today, proposal?.last, proposed = proposal != null)
                 }
             }
         }
@@ -131,6 +154,7 @@ internal data class StopFormStart(
             when (mode) {
                 is StopDetailsMode.Edit -> state.zone(mode.node)
                 is StopDetailsMode.Add -> state.zone(mode.parent)
+                is StopDetailsMode.Stay -> state.zone(mode.stop)
             }
     }
 }
@@ -140,7 +164,8 @@ internal data class StopFormStart(
  * (M4's picker; `stop-place`, `stop-place-remove`), and the days, two taps on the range calendar (F2 §4.3, `range-calendar`),
  * stored at local noon in the place's zone; a stop can have no dates (`stop-dates-toggle`). Cancel, and Add or Done
  * (`stop-save`). Add Stop opens on Find a Place (F2 §4.2), so the first result is one tap away; its back arrow leaves the
- * form to fill by hand.
+ * form to fill by hand. Add Stay (F5 §3) is the same sheet for a hotel and its nights: always dated, in the stop's zone, with
+ * a footer saying what Add writes (`stay-note`) and when the nights leave the stop's days (`stay-outside`).
  */
 @Composable
 internal fun StopDetailsSheet(
@@ -158,18 +183,28 @@ internal fun StopDetailsSheet(
     var hasDates by rememberSaveable { mutableStateOf(opened.hasDates) }
     // The range as two saveable days (iOS `range`, a DateRangePick): the last is null while the calendar awaits it.
     var rangeFirst by rememberSaveable { mutableStateOf<String?>(opened.firstDay) }
-    var rangeLast by rememberSaveable { mutableStateOf<String?>(opened.lastDay) }
-    val range = DateRangePick(rangeFirst, rangeLast)
+    var rangeLast by rememberSaveable { mutableStateOf(opened.lastDay) }
+    var rangeProposed by rememberSaveable { mutableStateOf(opened.proposed) }
+    val range = DateRangePick(rangeFirst, rangeLast, rangeProposed)
     // F2 §4.2: a new stop starts on Find a Place when there is one (iOS's MapKit search always is; Android's needs the
-    // places client); editing opens on the form.
-    var searching by rememberSaveable { mutableStateOf(mode is StopDetailsMode.Add && state.canFindPlace) }
+    // places client); editing opens on the form. Add Stay (F5 §3) starts there too: the hotel's result names the stay.
+    var searching by rememberSaveable { mutableStateOf(mode !is StopDetailsMode.Edit && state.canFindPlace) }
     val editing = mode as? StopDetailsMode.Edit
-    // The zone the dates read in: the picked place's, else the node's / parent's.
-    val zone = zoneOf(place?.timeZoneId) ?: StopFormStart.baseZone(mode, state)
-    val canSave = editing != null || name.isNotBlank() || place != null
+    val staying = mode as? StopDetailsMode.Stay
+    val stayDays = staying?.let { state.days(it.stop) }.orEmpty()
+    // The zone the dates read in: the picked place's, else the node's / parent's. A stay's are the stop's: its plans read at
+    // 15:00 and 11:00 on the stop's agenda, whatever zone the hotel's result names.
+    val zone = (if (staying == null) zoneOf(place?.timeZoneId) else null) ?: StopFormStart.baseZone(mode, state)
+    val canSave =
+        if (staying != null) {
+            name.isNotBlank() && TripStay.canAdd(range, stayDays)
+        } else {
+            editing != null || name.isNotBlank() || place != null
+        }
     val title =
         stringResource(
             when {
+                staying != null -> R.string.stay_title
                 editing == null -> R.string.trip_add_stop
                 editing.node.isStop -> R.string.stop_details
                 else -> R.string.trip_details
@@ -217,8 +252,9 @@ internal fun StopDetailsSheet(
                                 enabled = canSave,
                                 modifier = Modifier.testTag("stop-save"),
                             ) {
-                                // An unset last day saves as the first (one day); none with Add Dates off.
-                                val days = range.saved.takeIf { hasDates }
+                                // An unset last day saves as the first (one day); none with Add Dates off. A stay's nights
+                                // are checked again where they're written.
+                                val days = range.saved.takeIf { hasDates || staying != null }
                                 onSave(StopForm(name, place, days?.first, days?.second))
                                 close()
                             }
@@ -240,7 +276,9 @@ internal fun StopDetailsSheet(
                                 onRange = {
                                     rangeFirst = it.first
                                     rangeLast = it.last
+                                    rangeProposed = it.proposed
                                 },
+                                stay = staying?.let { range.saved != null && !TripStay.isInside(range, stayDays) },
                             ),
                         )
                         Spacer(Modifier.height(32.dp))
@@ -272,6 +310,8 @@ private fun sections(
     range: DateRangePick,
     today: String,
     onRange: (DateRangePick) -> Unit,
+    // F5 §3: a stay's dates section, with whether the nights leave the stop's days; null for a stop's.
+    stay: Boolean? = null,
 ): List<FormSection> {
     val colors = ClearlistTheme.colors
     val namePrompt = stringResource(R.string.stop_name)
@@ -320,27 +360,64 @@ private fun sections(
                 }
             },
         ),
-        FormSection(
-            null,
-            buildList {
-                add { position ->
-                    FormToggleRow(
-                        position,
-                        stringResource(R.string.stop_dates_toggle),
-                        hasDates,
-                        onHasDates,
-                        Modifier.testTag("stop-dates-toggle"),
-                    )
-                }
-                if (hasDates) {
+        if (stay != null) {
+            staySection(range, today, onRange, outside = stay)
+        } else {
+            FormSection(
+                null,
+                buildList {
                     add { position ->
-                        FormRow(position, vertical = CALENDAR_ROW_PADDING) {
-                            RangeCalendar(range, onRange, today, Modifier.weight(1f))
+                        FormToggleRow(
+                            position,
+                            stringResource(R.string.stop_dates_toggle),
+                            hasDates,
+                            onHasDates,
+                            Modifier.testTag("stop-dates-toggle"),
+                        )
+                    }
+                    if (hasDates) {
+                        add { position ->
+                            FormRow(position, vertical = CALENDAR_ROW_PADDING) {
+                                RangeCalendar(range, onRange, today, Modifier.weight(1f))
+                            }
                         }
                     }
-                }
-            },
-        ),
+                },
+            )
+        },
+    )
+}
+
+/** F5 §3 (iOS `staySection`): the nights, always on (a stay has dates), and a footer saying what Add writes. */
+@Composable
+private fun staySection(
+    range: DateRangePick,
+    today: String,
+    onRange: (DateRangePick) -> Unit,
+    outside: Boolean,
+): FormSection {
+    val note = stringResource(R.string.stay_note)
+    val outsideText = stringResource(R.string.stay_outside)
+    val secondary = formSecondaryText()
+    val warning = ClearlistTheme.tokens.system.red
+    return FormSection(
+        null,
+        listOf { position ->
+            FormRow(position, vertical = CALENDAR_ROW_PADDING) {
+                RangeCalendar(range, onRange, today, Modifier.weight(1f))
+            }
+        },
+        footer = if (outside) "$note\n$outsideText" else note,
+        footerContent = {
+            BasicText(note, Modifier.testTag("stay-note"), style = formTextStyle(AppTextStyle.FOOTNOTE, secondary))
+            if (outside) {
+                BasicText(
+                    outsideText,
+                    Modifier.padding(top = 4.dp).testTag("stay-outside"),
+                    style = formTextStyle(AppTextStyle.FOOTNOTE, warning),
+                )
+            }
+        },
     )
 }
 

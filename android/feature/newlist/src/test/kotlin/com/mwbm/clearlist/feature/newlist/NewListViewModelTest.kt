@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -23,6 +24,7 @@ import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
@@ -162,7 +164,8 @@ class NewListViewModelTest {
                 { false },
                 ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { now },
             )
-        val vm = NewListViewModel(store, auth, settings, repository, RoomRecentReceipts(db), clock, places)
+        val trips = TripRepository(RoomSharedListStore(db), engine, auth, { now }, ZoneId::systemDefault)
+        val vm = NewListViewModel(store, auth, settings, repository, RoomRecentReceipts(db), clock, places, trips)
         vm.present("first")
         runCurrent()
         return Sheet(vm, store, db)
@@ -364,6 +367,50 @@ class NewListViewModelTest {
             assertEquals(TripTime.noon("2026-12-06", zone), stored.eventEndDate)
             assertTrue(TripStart.takeFresh(created.id))
             assertFalse(TripStart.takeFresh(created.id))
+        }
+
+    /**
+     * F5 §1 (docs/plans/designs/F5-trip-setup.md), the view model half of iOS TripSetupUITests `testSeveralPlacesMakeAStopEach`:
+     * two places and 1-15 March make a trip with the whole range and no place, and a stop for each, in order, sharing the
+     * middle day (1-8 and 8-15), stored at noon in each place's zone. A row's place can be changed or removed first.
+     */
+    @Test
+    fun testSeveralPlacesMakeAStopEach() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.typeName("South Africa")
+            runCurrent()
+            val johannesburg = Place("Johannesburg", "South Africa", -26.2041, 28.0473, null, "Africa/Johannesburg")
+            val capeTown = Place("Cape Town", "South Africa", -33.9249, 18.4241, null, "Africa/Johannesburg")
+            val durban = Place("Durban", "South Africa", -29.8587, 31.0218, null, "Africa/Johannesburg")
+            sheet.vm.pickTripPlace(johannesburg)
+            sheet.vm.pickTripPlace(durban)
+            sheet.vm.pickTripPlace(capeTown, 1)
+            sheet.vm.pickTripPlace(durban)
+            sheet.vm.removeTripPlace(2)
+            sheet.vm.pickTripDays(DateRangePick().tap("2027-03-01").tap("2027-03-15"))
+            runCurrent()
+            assertEquals(listOf("Johannesburg", "Cape Town"), sheet.state.trip.places.map { it.name })
+            assertEquals(listOf("2027-03-01" to "2027-03-08", "2027-03-08" to "2027-03-15"), sheet.state.trip.shares)
+            // The typed name stays the trip's.
+            assertEquals("South Africa", sheet.form.name)
+
+            val created = checkNotNull(sheet.vm.create())
+            runCurrent()
+            val lists = RoomSharedListStore(sheet.db).listsInTree(created.id, accountA)
+            val root = checkNotNull(lists.firstOrNull { it.id == created.id })
+            assertEquals("South Africa", root.name)
+            assertNull(root.place)
+            assertEquals(TripTime.noon("2027-03-01", ZoneId.systemDefault()), root.eventDate)
+            assertEquals(TripTime.noon("2027-03-15", ZoneId.systemDefault()), root.eventEndDate)
+            val stops = TripTree.children(created.id, lists).sortedBy { it.sortOrderInParent }
+            assertEquals(listOf("Johannesburg", "Cape Town"), stops.map { it.name })
+            assertEquals(listOf("Johannesburg", "Cape Town"), stops.map { it.place?.name })
+            val zone = ZoneId.of("Africa/Johannesburg")
+            assertEquals(listOf(TripTime.noon("2027-03-01", zone), TripTime.noon("2027-03-08", zone)), stops.map { it.eventDate })
+            assertEquals(listOf(TripTime.noon("2027-03-08", zone), TripTime.noon("2027-03-15", zone)), stops.map { it.eventEndDate })
+            assertTrue(TripStart.takeFresh(created.id))
         }
 
     /** The trip's Where and When start empty each time the sheet opens, and another kind hides them without losing them. */

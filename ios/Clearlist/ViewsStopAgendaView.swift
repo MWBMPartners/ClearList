@@ -59,7 +59,9 @@ struct PlanAddBar<Trailing: View>: View {
     var onPickIdea: (ListItem) -> Void = { _ in }
     /// Set to true to give the field the keyboard (F2 §1.2: a trip just made in New List).
     var focusRequest = false
-    let onSubmit: () -> Void
+    /// Return: true when a plan was added. The field then keeps the keyboard for the next plan (F5 §4,
+    /// docs/plans/designs/F5-trip-setup.md, as the list's add bar does); Return on an empty bar still closes it.
+    let onSubmit: () -> Bool
     @ViewBuilder var trailing: Trailing
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -101,7 +103,7 @@ struct PlanAddBar<Trailing: View>: View {
                 .appFont(size: theme.style == .compact ? 15 : 16)
                 .focused($focused)
                 .submitLabel(.done)
-                .onSubmit(onSubmit)
+                .onSubmit { if onSubmit() { focused = true } }
                 .accessibilityIdentifier(identifier)
             trailing
         }
@@ -521,10 +523,14 @@ struct StopAgendaView: View {
         if reduceMotion { selection = new } else { withAnimation(.easeInOut(duration: 0.15)) { selection = new } }
     }
 
-    private func submit() {
+    private func submit() -> Bool {
         let target = TripAddBar.targetDay(selection: current, days: days, dayInView: scroll.dayInView,
                                           ideasAtTop: scroll.firstHeaderBelowTop)
-        if TripAddPlan.submit(text, day: target, stop: node, days: days, zone: zone, context: modelContext) { text = "" }
+        guard TripAddPlan.submit(text, day: target, stop: node, days: days, zone: zone, context: modelContext) else {
+            return false
+        }
+        text = ""
+        return true
     }
 
     private func drop(_ payloads: [String], toDay day: String?) -> Bool {
@@ -563,7 +569,7 @@ private struct StopAgendaAddBar: View {
     let focusRequest: Bool
     /// An idea suggestion tapped: the idea, the bar's day, and the time typed in the bar, if any (F2 §3.3).
     let onPickIdea: (ListItem, String, Int?) -> Void
-    let onSubmit: () -> Void
+    let onSubmit: () -> Bool
 
     var body: some View {
         let target = TripAddBar.targetDay(selection: selection, days: days, dayInView: scroll.dayInView,

@@ -34,6 +34,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -105,6 +107,8 @@ import java.util.UUID
 internal class TripNodeActions(
     val addStop: (ClearList) -> Unit,
     val editStop: (ClearList) -> Unit,
+    /** F5 §3 (docs/plans/designs/F5-trip-setup.md): a hotel and its nights. */
+    val addStay: (ClearList) -> Unit,
     val deleteStop: (ClearList) -> Unit,
     val moveOut: (ClearList) -> Unit,
 )
@@ -356,7 +360,9 @@ internal fun StopAgenda(
                 },
                 focusRequest = focusAddBar,
             ) {
-                if (actions.addPlan(node.id, text, target, null)) text = ""
+                val added = actions.addPlan(node.id, text, target, null)
+                if (added) text = ""
+                added
             }
         }
     }
@@ -944,7 +950,9 @@ private fun EmptyTripCard(
 
 /**
  * The add bar's field in the lists' style, for plans (iOS `PlanAddBar`): a plus, a field with its placeholder, and a trailing
- * slot (the Day screen's time button). Done on the keyboard submits. While the field has focus and the bar adds to a day
+ * slot (the Day screen's time button). Done on the keyboard submits: [onSubmit] says whether a plan was added, and only then
+ * does the field keep the keyboard for the next one (F5 §4, docs/plans/designs/F5-trip-setup.md); Done on an empty bar closes
+ * it, as iOS's Return does. While the field has focus and the bar adds to a day
  * ([ideaDay]), [ideas] (already picked by `IdeaSuggestions`) sit right above it, one tap from that day (F2 §3). [focusRequest]
  * gives the field the keyboard (F2 §1.2: a trip just made in New List).
  */
@@ -960,7 +968,7 @@ internal fun PlanAddBar(
     ideaDay: String? = null,
     onPickIdea: (ListItem) -> Unit = {},
     focusRequest: Boolean = false,
-    onSubmit: () -> Unit,
+    onSubmit: () -> Boolean,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -1007,7 +1015,7 @@ private fun PlanAddField(
     trailing: @Composable () -> Unit,
     requester: FocusRequester,
     onFocused: (Boolean) -> Unit,
-    onSubmit: () -> Unit,
+    onSubmit: () -> Boolean,
 ) {
     val colors = ClearlistTheme.colors
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -1049,9 +1057,9 @@ private fun PlanAddField(
                             imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                         ),
-                    keyboardActions =
-                        androidx.compose.foundation.text
-                            .KeyboardActions(onDone = { onSubmit() }),
+                    // A handler of its own replaces Done's default (hiding the keyboard), so the field keeps it after a plan
+                    // is added; when nothing was, Done does what it would have.
+                    keyboardActions = KeyboardActions(onDone = { if (!onSubmit()) defaultKeyboardAction(ImeAction.Done) }),
                 )
             }
             trailing()
