@@ -122,7 +122,10 @@ struct ListScheduleSheet: View {
             }
         }
         .onChange(of: list.reminderEnabled) { _, newValue in
-            if newValue { requestAuth() }
+            if newValue {
+                requestAuth()
+                Self.armReminder(list)
+            }
             apply()
         }
     }
@@ -177,6 +180,20 @@ struct ListScheduleSheet: View {
     }
 
     // MARK: Side effects
+
+    /// F3 §7: switched on with no date on a list that doesn't repeat, the one-time reminder stores the time its picker
+    /// shows (an hour from now, to the minute), so a reminder left at that time fires. Its hour and minute are kept as
+    /// the repeating reminder's, as the picker's setter keeps them. A date already chosen, and a repeating list (which
+    /// reminds at a time of day), are left as they are.
+    static func armReminder(_ list: ClearList, now: Date = Date(), calendar: Calendar = .current) {
+        guard list.reminderEnabled, !list.isRecurring, list.reminderDate == nil else { return }
+        let later = now.addingTimeInterval(3600)
+        let date = calendar.dateInterval(of: .minute, for: later)?.start ?? later
+        list.reminderDate = date
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        list.reminderHour = c.hour ?? 17
+        list.reminderMinute = c.minute ?? 0
+    }
 
     private func apply() {
         list.markAsUpdated()

@@ -28,6 +28,9 @@ struct QuickExpenseSheet: View {
     @State private var errorMessage: String?
     @State private var saved = false
     @State private var loaded = false
+    /// F3 §8: a new expense starts in its name, and Return moves to the amount.
+    private enum Field: Hashable { case name, amount }
+    @FocusState private var focus: Field?
 
     init(list: ClearList?, editing: BillRef? = nil, onDone: @escaping () -> Void) {
         self.list = list
@@ -60,6 +63,9 @@ struct QuickExpenseSheet: View {
         Form {
             Section {
                 TextField("What was it for?", text: $form.name)
+                    .focused($focus, equals: .name)
+                    .submitLabel(.next)
+                    .onSubmit { focus = .amount }
                     .accessibilityIdentifier("expense-name")
                 HStack {
                     Text("Amount")
@@ -68,6 +74,7 @@ struct QuickExpenseSheet: View {
                         #if canImport(UIKit)
                         .keyboardType(.decimalPad)
                         #endif
+                        .focused($focus, equals: .amount)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Amount")
                         .accessibilityIdentifier("expense-amount")
@@ -183,6 +190,8 @@ struct QuickExpenseSheet: View {
     private func loadIfNeeded() {
         guard !loaded else { return }
         loaded = true
+        // Once, as the sheet first shows (not on coming back from the currency list); editing focuses nothing.
+        if editing == nil { focus = .name }
         // A new expense starts in the currency of the scope's newest bill.
         if editing == nil, let list, let newest = store.bills(listID: list.id).first?.currency { form.currency = newest }
         guard let editing, let bill = editing.store(in: modelContext).bill(id: editing.id) else { return }
