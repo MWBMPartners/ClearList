@@ -1111,4 +1111,70 @@ nonisolated enum TripStay {
         return [draft(.checkIn, checkInName(hotel), day: first, minute: checkInMinute),
                 draft(.checkOut, checkOutName(hotel), day: last, minute: checkOutMinute)].compactMap { $0 }
     }
+
+    // MARK: The leg a stay goes in (F6 §1, docs/plans/designs/F6-stay-finds-its-leg.md)
+
+    /// A hotel this near a leg's place, or nearer, is in that leg: a city and its day trips.
+    static let nearMeters = 100_000.0
+    /// Legs within this of the nearest one's distance count as the same place (a city visited twice).
+    static let sameTownMeters = 5_000.0
+
+    /// A node a stay can go in (no stops of its own, two days or more): its place's point (else its parent's), its days,
+    /// and its plans' names and days, for its proposal.
+    nonisolated struct Leg: Sendable {
+        var id: String
+        var name: String
+        var point: TravelPoint?
+        var days: [String]
+        var plans: [(name: String, day: String?)]
+    }
+
+    /// The leg chosen; whether the hotel chose it (by distance, or a leg without a place by name); and whether the hotel
+    /// is far from every leg (each has a place, and none is near).
+    nonisolated struct Match: Equatable, Sendable {
+        var leg: String
+        var byPlace: Bool
+        var far: Bool
+    }
+
+    /// The leg a stay at `place` goes in, among `legs` (in the trip's order). `current` is the leg the sheet is on: it
+    /// stays, unless the hotel is nearer another. Nil without legs.
+    static func leg(for place: Place?, among legs: [Leg], current: String?) -> Match? {
+        guard let first = legs.first else { return nil }
+        func nightsLeft(_ leg: Leg) -> Bool { proposal(stopDays: leg.days, plans: leg.plans)?.last != nil }
+        // Of legs as good as each other: the one the sheet is on, else the first with nights left, else the first.
+        func prefer(_ tied: [Leg]) -> Leg {
+            tied.first { $0.id == current } ?? tied.first(where: nightsLeft) ?? tied.first ?? first
+        }
+        guard let place else { return Match(leg: prefer(legs).id, byPlace: false, far: false) }
+        let hotel = TravelPoint(lat: place.latitude, lng: place.longitude)
+        let near = legs.compactMap { leg in leg.point.map { (leg: leg, meters: BookingPlans.meters($0, hotel)) } }
+            .filter { $0.meters <= nearMeters }
+        if let best = near.map(\.meters).min() {
+            let tied = near.filter { $0.meters <= best + sameTownMeters }.map(\.leg)
+            return Match(leg: prefer(tied).id, byPlace: true, far: false)
+        }
+        // A leg without a place: its name, as whole words, in the hotel's name or address.
+        let text = IdeaSuggestions.fold([place.name, place.address ?? ""].joined(separator: ", "))
+        let named = legs.filter { leg in
+            let words = IdeaSuggestions.fold(leg.name.trimmingCharacters(in: .whitespacesAndNewlines))
+            return leg.point == nil && words.unicodeScalars.count >= 3 && containsWords(text, words)
+        }
+        if !named.isEmpty { return Match(leg: prefer(named).id, byPlace: true, far: false) }
+        return Match(leg: prefer(legs).id, byPlace: false, far: legs.allSatisfy { $0.point != nil })
+    }
+
+    /// Whether `words` is in `text` with neither a letter nor a digit right before or right after it.
+    static func containsWords(_ text: String, _ words: String) -> Bool {
+        let hay = Array(text.unicodeScalars), needle = Array(words.unicodeScalars)
+        guard !needle.isEmpty, hay.count >= needle.count else { return false }
+        for at in 0...(hay.count - needle.count) where hay[at..<(at + needle.count)].elementsEqual(needle) {
+            let end = at + needle.count
+            if (at == 0 || !IdeaSuggestions.isWordScalar(hay[at - 1]))
+                && (end == hay.count || !IdeaSuggestions.isWordScalar(hay[end])) {
+                return true
+            }
+        }
+        return false
+    }
 }

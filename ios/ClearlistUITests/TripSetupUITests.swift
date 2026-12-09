@@ -1,8 +1,9 @@
 import XCTest
 
 /// Setting a trip up (docs/plans/designs/F5-trip-setup.md §6): several places in New List make a stop each, Add Stay
-/// writes a hotel's check-in and check-out, and the add bar keeps the keyboard for the next plan. No network: the trip
-/// seed is local and the place search is canned ("Sagrada Família" and "Sagrada Família Metro").
+/// writes a hotel's check-in and check-out, and the add bar keeps the keyboard for the next plan. A stay finds its leg
+/// from the hotel (docs/plans/designs/F6-stay-finds-its-leg.md §5). No network: the trip seed is local and the place
+/// search is canned ("Sagrada Família", "Sagrada Família Metro" and "Hôtel Plaza Athénée", in Paris).
 final class TripSetupUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -177,6 +178,9 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertEqual(app.textFields["stop-name"].value as? String, "Sagrada Família", "The result names the stay")
         XCTAssertTrue(element(app, "stay-note").exists, "The footer says what Add writes")
         XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are London's own")
+        // F6 §2: Barcelona is far from London and from Paris. The stay stays where it was opened, and the footer says so.
+        XCTAssertTrue(element(app, "stay-far").exists, "A hotel far from every stop is pointed out")
+        XCTAssertFalse(element(app, "stay-stop-matched").exists, "A far hotel chose nothing")
         let add = app.buttons["stop-save"]
         XCTAssertTrue(add.isEnabled, "London's three days are proposed: Add is one tap")
         capture("Add Stay", app: app)
@@ -188,6 +192,45 @@ final class TripSetupUITests: XCTestCase {
         app.showStopDay(londonDay(2))
         XCTAssertTrue(plan(app, containing: "Check out: Sagrada Família").waitForExistence(timeout: 5), "The check-out is on the last")
         capture("The stay's check-out", app: app)
+    }
+
+    /// F6 §2: Add Stay from the trip's own More menu opens on its first leg with nights left (London). A Paris hotel
+    /// moves the stay to Paris with Paris's nights, and Add writes the check-in on Paris's first day.
+    @MainActor
+    func testAStayFindsItsLegFromTheHotel() {
+        let app = launch(seedTrip: true)
+        openTrip(in: app)
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-add-stay")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "A trip with stops offers Add Stay too")
+        item.tap()
+        pickPlace("Plaza", in: app)
+        XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5), "The stay's form follows the result")
+        XCTAssertEqual(app.textFields["stop-name"].value as? String, "Hôtel Plaza Athénée", "The result names the stay")
+        let rows = app.descendants(matching: .any).matching(identifier: "stay-stop")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "With two stops, the Stop row shows the stay's")
+        let shown = rows.allElementsBoundByIndex.map { "\($0.label) \($0.value as? String ?? "")" }.joined(separator: " ")
+        XCTAssertTrue(shown.contains("Paris"), "The hotel moved the stay to Paris: \(shown)")
+        XCTAssertTrue(element(app, "stay-stop-matched").exists, "The footer says the hotel chose the stop")
+        XCTAssertFalse(element(app, "stay-far").exists, "The hotel is in Paris")
+        XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are Paris's own")
+        let add = app.buttons["stop-save"]
+        XCTAssertTrue(add.isEnabled, "Paris's two days are proposed: Add is one tap")
+        capture("A stay that found its stop", app: app)
+        add.tap()
+
+        // Paris's days follow London's three (`ServicesTripSeed.swift`).
+        let paris = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "Paris")).firstMatch
+        XCTAssertTrue(paris.waitForExistence(timeout: 10), "Back on the trip")
+        paris.tap()
+        XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10))
+        app.showStopDay(londonDay(3))
+        XCTAssertTrue(plan(app, containing: "Check in: Hôtel Plaza Athénée").waitForExistence(timeout: 5),
+                      "The check-in is on Paris's first day")
+        app.showStopDay(londonDay(4))
+        XCTAssertTrue(plan(app, containing: "Check out: Hôtel Plaza Athénée").waitForExistence(timeout: 5),
+                      "The check-out is on its last")
+        capture("The stay in Paris", app: app)
     }
 
     /// F5 §4: after a plan is added the field keeps the keyboard, so the next is typed straight away; a time at the end

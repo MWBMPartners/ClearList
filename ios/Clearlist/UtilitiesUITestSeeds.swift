@@ -30,6 +30,10 @@ enum UITestPlaceSeed {
         ("Sagrada Família Metro", "Barcelona, Spain",
          Place(name: "Sagrada Família Metro", address: "Barcelona, Spain",
                latitude: 41.404, longitude: 2.175, appleMapsID: nil, timeZoneID: "Europe/Madrid")),
+        // A Paris hotel, for a stay that finds the seeded trip's Paris stop (F6, docs/plans/designs/F6-stay-finds-its-leg.md).
+        ("Hôtel Plaza Athénée", "25 Avenue Montaigne, 75008 Paris, France",
+         Place(name: "Hôtel Plaza Athénée", address: "25 Avenue Montaigne, 75008 Paris, France",
+               latitude: 48.8662, longitude: 2.3046, appleMapsID: nil, timeZoneID: "Europe/Paris")),
     ]
 
     @MainActor final class Completer: PlaceCompleting {

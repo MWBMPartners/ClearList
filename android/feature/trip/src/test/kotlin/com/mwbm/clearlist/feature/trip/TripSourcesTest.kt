@@ -185,7 +185,7 @@ class TripSourcesTest {
             listOf("stop_add", stop, "Button(node == nil ? \"Add\" : \"Done\")", "Add"),
             listOf("event_find_on_map", stop, "Label(\"Find on Map\", systemImage: \"magnifyingglass\")", "Find on Map"),
             listOf("trip_add_stay", root, "Label(\"Add Stay…\", systemImage: \"bed.double\")", "Add Stay…"),
-            listOf("stay_title", stop, "if stayStop != nil { return \"Add Stay\" }", "Add Stay"),
+            listOf("stay_title", stop, "if stayFrom != nil { return \"Add Stay\" }", "Add Stay"),
             listOf(
                 "stay_note",
                 stop,
@@ -193,6 +193,14 @@ class TripSourcesTest {
                 "Adds a check-in on the first day and a check-out on the last.",
             ),
             listOf("stay_outside", stop, "Text(\"Pick nights within this stop's days.\")", "Pick nights within this stop's days."),
+            listOf("stay_stop", stop, "Picker(\"Stop\", selection: stayLegSelection)", "Stop"),
+            listOf("stay_stop_matched", stop, "Text(\"Chosen from where the hotel is.\")", "Chosen from where the hotel is."),
+            listOf(
+                "stay_far",
+                stop,
+                "Text(\"This hotel isn't near any of the trip's stops.\")",
+                "This hotel isn't near any of the trip's stops.",
+            ),
             listOf("list_add_to_trip_title", addToTrip, ".navigationTitle(\"Add to Trip\")", "Add to Trip"),
             listOf("list_add_to_trip_none", addToTrip, "ContentUnavailableView(\"No trips yet\"", "No trips yet"),
             listOf(
@@ -311,6 +319,9 @@ class TripSourcesTest {
                 "trip-add-stay",
                 "stay-note",
                 "stay-outside",
+                "stay-stop",
+                "stay-stop-matched",
+                "stay-far",
             )
         for (id in identifiers) {
             assertTrue("$id isn't in the Swift", "\"$id\"" in views)
@@ -402,7 +413,7 @@ class TripSourcesTest {
         for (snippet in listOf(
             "val last = if (parentLast != null && parentLast >= first) parentLast else threeDays",
             "StopFormStart(\"\", null, true, first, last, proposed = true)",
-            "val proposal = TripStay.proposal(state.days(mode.stop), plans)",
+            "leg?.let { TripStay.proposal(days(it), items(it.id).map { plan -> plan.name to plan.dayDate }) }",
             "name.isNotBlank() && TripStay.canAdd(range, stayDays)",
             "range.saved != null && !TripStay.isInside(range, stayDays)",
         )) {
@@ -410,6 +421,53 @@ class TripSourcesTest {
         }
         assertTrue(".onSubmit { if onSubmit() { focused = true } }" in agendaSwift)
         assertTrue("KeyboardActions(onDone = { if (!onSubmit()) focusManager.clearFocus() })" in kotlin)
+    }
+
+    /**
+     * A stay finds its leg (docs/plans/designs/F6-stay-finds-its-leg.md): Add Stay is offered on a node with a leg below it too,
+     * the legs are the whole trip's in iOS's order with iOS's points, the sheet opens on iOS's leg, the hotel moves it (the nights
+     * following unless tapped), the Stop row shows with two legs or more, and the footer's notes show when iOS's do.
+     */
+    @Test
+    fun `a stay finds its leg as iOS's does`() {
+        val rootSwift = swift(root)
+        val stopSwift = swift(stop)
+        for (snippet in listOf(
+            "isStayLeg(node, in: lists) || TripTree.descendants(of: node.id, in: lists).contains { isStayLeg($0, in: lists) }",
+            "return legs.sorted { ($0.first, $0.order) < ($1.first, $1.order) }.map { $0.leg }",
+            "if let place = node.effectivePlace {",
+            "current = node.parentListID.flatMap { byID[$0] }",
+        )) {
+            assertTrue("$snippet isn't in the Swift", snippet in rootSwift)
+        }
+        for (snippet in listOf(
+            "return TripSheet.stayLegs(under: TripTree.root(of: stayFrom, in: lists) ?? stayFrom, in: lists)",
+            "stayLegID = TripStay.leg(for: nil, among: legs, current: stayFrom.id.uuidString).flatMap { UUID(uuidString: $0.leg) }",
+            "if range.proposed || range.saved == nil { proposeNights() }",
+            "if stayLegs.count >= 2 {",
+            "if let match = stayMatch, match.far {",
+            "} else if let match = stayMatch, match.byPlace, match.leg == stayLegID?.uuidString, stayLegs.count >= 2 {",
+            "if let stayFrom { return TripTree.zone(of: stayLeg ?? stayFrom, in: lists) }",
+            "if let stayLeg { saveStay(in: stayLeg) }",
+        )) {
+            assertTrue("$snippet isn't in the Swift", snippet in stopSwift)
+        }
+        for (snippet in listOf(
+            "isStayLeg(node) || TripTree.descendants(node.id, lists).any { isStayLeg(it) }",
+            ".sortedWith(compareBy<IndexedValue<ClearList>>({ days(it.value).first() }, { it.index }))",
+            ".firstNotNullOfOrNull { EventPlace.effective(it) }",
+            "generateSequence(leg) { node -> node.parentListId?.let { list(it) }?.takeIf { it.id != node.id } }",
+            "state.stayLegs(TripTree.root(it.stop, state.lists) ?: it.stop)",
+            "val opening = TripStay.leg(null, legs.map { state.stayLeg(it) }, mode.stop.id.toString())",
+            "if (range.proposed || range.saved == null) {",
+            "if (stay.legs.size >= 2) {",
+            "far = stayMatch?.far == true,",
+            "stayMatch?.let { m -> m.byPlace && m.leg == stayLegId } == true &&",
+            "staying != null -> state.zone(stayLeg ?: staying.stop)",
+            "onSave = { actions.addStay(it.stayLeg ?: stop.id, it) },",
+        )) {
+            assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
+        }
     }
 
     /**

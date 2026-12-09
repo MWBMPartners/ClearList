@@ -78,7 +78,7 @@ nonisolated enum IdeaSuggestions {
     }
 
     /// Letters (any L category) and decimal digits (Nd): the scalars a word is made of. Same set as Android.
-    private static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
+    static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber: true
         default: false

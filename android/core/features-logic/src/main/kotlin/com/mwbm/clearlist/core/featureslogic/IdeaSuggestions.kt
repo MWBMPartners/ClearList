@@ -101,7 +101,7 @@ public object IdeaSuggestions {
     }
 
     /** Letters (any L category) and decimal digits (Nd): the scalars a word is made of. Same set as iOS. */
-    private fun isWordScalar(cp: Int): Boolean =
+    internal fun isWordScalar(cp: Int): Boolean =
         when (Character.getType(cp)) {
             Character.UPPERCASE_LETTER.toInt(),
             Character.LOWERCASE_LETTER.toInt(),

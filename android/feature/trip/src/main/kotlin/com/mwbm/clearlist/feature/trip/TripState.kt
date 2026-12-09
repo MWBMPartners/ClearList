@@ -158,6 +158,8 @@ public data class StopForm(
     val place: Place?,
     val firstDay: String?,
     val lastDay: String?,
+    /** F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): the leg a stay goes in, when the hotel or the Stop row chose it. */
+    val stayLeg: UUID? = null,
 )
 
 /**

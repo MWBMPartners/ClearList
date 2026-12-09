@@ -484,7 +484,8 @@ private fun TripNodeScreen(
                     StopDetailsSheet(
                         StopDetailsMode.Stay(stop),
                         state,
-                        onSave = { actions.addStay(stop.id, it) },
+                        // F6 §2: in the leg the hotel or the Stop row chose, wherever the sheet was opened.
+                        onSave = { actions.addStay(it.stayLeg ?: stop.id, it) },
                         onDismiss = { sheet = null },
                         placeQuery = actions.placeQuery,
                         resolvePlace = actions.resolvePlace,
@@ -689,7 +690,7 @@ private fun MoreMenu(
             if (access.canEdit) add(MenuEntry(details, "info.circle", tag = "trip-details") { nodeActions.editStop(node) })
             // Import Booking… (M9b §1.2): right after the details, on every node, for anyone who can edit.
             if (access.canEdit) add(MenuEntry(importBooking, "envelope", tag = "trip-import-booking", onClick = onImportBooking))
-            // F5 §3: a hotel and its nights, on a node without stops that has a night.
+            // F5 §3: a hotel and its nights, on a node without stops that has a night; F6 §2: on a node with one below too.
             if (access.canEdit && state.offersStay(node)) {
                 add(MenuEntry(addStay, "bed.double", tag = "trip-add-stay") { nodeActions.addStay(node) })
             }

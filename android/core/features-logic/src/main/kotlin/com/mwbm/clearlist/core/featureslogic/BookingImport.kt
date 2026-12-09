@@ -787,7 +787,8 @@ public object BookingPlans {
             }
 
             BookingKind.HOTEL -> {
-                draft(BookingRole.CHECK_IN, TripStay.checkInName(entry.title), startEp, endEp, cost = true, lines = details)?.let { drafts += it }
+                val checkIn = TripStay.checkInName(entry.title)
+                draft(BookingRole.CHECK_IN, checkIn, startEp, endEp, cost = true, lines = details)?.let { drafts += it }
                 val out = endpoint(entry.end, entry.start?.place, kind, context)
                 if (out.date != null) draft(BookingRole.CHECK_OUT, TripStay.checkOutName(entry.title), out, null)?.let { drafts += it }
             }
@@ -1216,5 +1217,92 @@ public object TripStay {
             draft(BookingRole.CHECK_IN, checkInName(hotel), first, CHECK_IN_MINUTE),
             draft(BookingRole.CHECK_OUT, checkOutName(hotel), last, CHECK_OUT_MINUTE),
         )
+    }
+
+    // The leg a stay goes in (F6 §1, docs/plans/designs/F6-stay-finds-its-leg.md)
+
+    /** A hotel this near a leg's place, or nearer, is in that leg: a city and its day trips. */
+    public const val NEAR_METERS: Double = 100_000.0
+
+    /** Legs within this of the nearest one's distance count as the same place (a city visited twice). */
+    public const val SAME_TOWN_METERS: Double = 5_000.0
+
+    /**
+     * A node a stay can go in (no stops of its own, two days or more): its place's point (else its parent's), its days,
+     * and its plans' names and days, for its proposal.
+     */
+    public data class Leg(
+        val id: String,
+        val name: String,
+        val point: TravelPoint?,
+        val days: List<String>,
+        val plans: List<Pair<String, String?>> = emptyList(),
+    )
+
+    /**
+     * The leg chosen; whether the hotel chose it (by distance, or a leg without a place by name); and whether the hotel is
+     * far from every leg (each has a place, and none is near).
+     */
+    public data class Match(
+        val leg: String,
+        val byPlace: Boolean,
+        val far: Boolean,
+    )
+
+    /**
+     * The leg a stay at [place] goes in, among [legs] (in the trip's order). [current] is the leg the sheet is on: it stays,
+     * unless the hotel is nearer another. Null without legs.
+     */
+    public fun leg(
+        place: Place?,
+        legs: List<Leg>,
+        current: String?,
+    ): Match? {
+        val first = legs.firstOrNull() ?: return null
+
+        fun nightsLeft(leg: Leg): Boolean = proposal(leg.days, leg.plans)?.last != null
+
+        // Of legs as good as each other: the one the sheet is on, else the first with nights left, else the first.
+        fun prefer(tied: List<Leg>): Leg =
+            tied.firstOrNull { it.id == current } ?: tied.firstOrNull { nightsLeft(it) } ?: tied.firstOrNull() ?: first
+        if (place == null) return Match(prefer(legs).id, byPlace = false, far = false)
+        val hotel = TravelPoint(place.latitude, place.longitude)
+        val near =
+            legs
+                .mapNotNull { leg -> leg.point?.let { leg to BookingPlans.meters(it, hotel) } }
+                .filter { it.second <= NEAR_METERS }
+        val best = near.minOfOrNull { it.second }
+        if (best != null) {
+            val tied = near.filter { it.second <= best + SAME_TOWN_METERS }.map { it.first }
+            return Match(prefer(tied).id, byPlace = true, far = false)
+        }
+        // A leg without a place: its name, as whole words, in the hotel's name or address.
+        val text = IdeaSuggestions.fold(listOf(place.name, place.address ?: "").joinToString(", "))
+        val named =
+            legs.filter { leg ->
+                val words = IdeaSuggestions.fold(SwiftText.trimmed(leg.name))
+                leg.point == null && words.codePointCount(0, words.length) >= 3 && containsWords(text, words)
+            }
+        if (named.isNotEmpty()) return Match(prefer(named).id, byPlace = true, far = false)
+        return Match(prefer(legs).id, byPlace = false, far = legs.all { it.point != null })
+    }
+
+    /** Whether [words] is in [text] with neither a letter nor a digit right before or right after it. */
+    public fun containsWords(
+        text: String,
+        words: String,
+    ): Boolean {
+        val hay = text.codePoints().toArray()
+        val needle = words.codePoints().toArray()
+        if (needle.isEmpty() || hay.size < needle.size) return false
+        for (at in 0..hay.size - needle.size) {
+            if (needle.indices.all { hay[at + it] == needle[it] }) {
+                val end = at + needle.size
+                val before = at == 0 || !IdeaSuggestions.isWordScalar(hay[at - 1])
+                val after = end == hay.size || !IdeaSuggestions.isWordScalar(hay[end])
+                if (before && after) return true
+            }
+        }
+        return false
     }
 }

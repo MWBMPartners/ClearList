@@ -8,7 +8,9 @@
 //  Saving a shorter range
 //  moves the plans on the lost days to Ideas (the presenting screen shows the undo toast); changing the place keeps
 //  every plan's wall-clock time (`TripTime.rezone`). Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md) is the same
-//  sheet for a hotel and its nights: it writes a check-in and a check-out, as booking import names them.
+//  sheet for a hotel and its nights: it writes a check-in and a check-out, as booking import names them. The hotel
+//  picks the leg it goes in, wherever in the trip the sheet was opened
+//  (F6, docs/plans/designs/F6-stay-finds-its-leg.md).
 //
 
 import SwiftData
@@ -17,7 +19,8 @@ import SwiftUI
 enum StopDetailsMode {
     case add(parent: ClearList)
     case edit(node: ClearList)
-    /// F5 §3: a hotel and its nights in a stop (or a trip without stops).
+    /// F5 §3: a hotel and its nights in a stop (or a trip without stops). F6 §2: `stop` is where the sheet was opened,
+    /// a leg or a node with legs below it; the stay goes in the leg the hotel picks.
     case stay(stop: ClearList)
 }
 
@@ -42,6 +45,8 @@ struct StopDetailsSheet: View {
     @State private var range = DateRangePick()
     @State private var showPlaceSearch: Bool
     @State private var loaded = false
+    /// F6 §2: the leg the stay goes in: the hotel's, else the one chosen in the Stop row, else where the sheet opened.
+    @State private var stayLegID: UUID?
 
     init(mode: StopDetailsMode, lists: [ClearList], onSaved: @escaping (StopSaveResult) -> Void) {
         self.mode = mode
@@ -63,30 +68,46 @@ struct StopDetailsSheet: View {
         if case .add(let parent) = mode { return parent }
         return nil
     }
-    private var stayStop: ClearList? {
+    /// Where Add Stay was opened.
+    private var stayFrom: ClearList? {
         if case .stay(let stop) = mode { return stop }
         return nil
     }
 
+    /// F6 §1: every leg of the trip, in its order: the hotel can go in any of them.
+    private var stayLegs: [ClearList] {
+        guard let stayFrom else { return [] }
+        return TripSheet.stayLegs(under: TripTree.root(of: stayFrom, in: lists) ?? stayFrom, in: lists)
+    }
+
+    /// The leg the stay goes in.
+    private var stayLeg: ClearList? { stayLegs.first { $0.id == stayLegID } }
+
+    /// F6 §1: where the picked hotel is among the legs; nil before one is picked.
+    private var stayMatch: TripStay.Match? {
+        guard stayFrom != nil, let place else { return nil }
+        return TripStay.leg(for: place, among: stayLegs.map { TripSheet.stayLeg($0, in: lists) }, current: stayLegID?.uuidString)
+    }
+
     private var title: String {
-        if stayStop != nil { return "Add Stay" }
+        if stayFrom != nil { return "Add Stay" }
         guard let node else { return "Add Stop" }
         return node.isStop ? "Stop Details" : "Trip Details"
     }
 
-    /// The zone the dates read in: the picked place's, else the node's / parent's. A stay's are the stop's: its plans
-    /// read at 15:00 and 11:00 on the stop's agenda, whatever zone the hotel's result names.
+    /// The zone the dates read in: the picked place's, else the node's / parent's. A stay's are its leg's: its plans
+    /// read at 15:00 and 11:00 on the leg's agenda, whatever zone the hotel's result names.
     private var zone: TimeZone {
-        if let stayStop { return TripTree.zone(of: stayStop, in: lists) }
+        if let stayFrom { return TripTree.zone(of: stayLeg ?? stayFrom, in: lists) }
         if let id = place?.timeZoneID, let zone = TimeZone(identifier: id) { return zone }
         return TripTree.zone(of: node ?? parent ?? ClearList(name: ""), in: lists)
     }
 
-    /// The stop's days, for a stay's nights.
-    private var stayDays: [String] { stayStop.map { TripTree.days(of: $0, in: lists) } ?? [] }
+    /// The leg's days, for a stay's nights.
+    private var stayDays: [String] { stayLeg.map { TripTree.days(of: $0, in: lists) } ?? [] }
 
     private var canSave: Bool {
-        if stayStop != nil {
+        if stayFrom != nil {
             return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && TripStay.canAdd(range, stopDays: stayDays)
         }
         return node != nil || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || place != nil
@@ -100,7 +121,7 @@ struct StopDetailsSheet: View {
                         .accessibilityIdentifier("stop-name")
                 }
                 placeSection
-                if stayStop != nil {
+                if stayFrom != nil {
                     staySection
                 } else {
                     Section {
@@ -130,6 +151,7 @@ struct StopDetailsSheet: View {
                 PlaceSearchView(initialQuery: place?.name ?? name) { picked in
                     place = picked
                     if name.trimmingCharacters(in: .whitespaces).isEmpty { name = picked.name }
+                    if stayFrom != nil { followHotel(picked) }
                     showPlaceSearch = false
                 }
             }
@@ -169,14 +191,32 @@ struct StopDetailsSheet: View {
         }
     }
 
-    /// F5 §3: the nights, always on (a stay has dates), and what Add writes.
+    /// F5 §3: the nights, always on (a stay has dates), and what Add writes. F6 §2: the leg, as a menu when the trip
+    /// has two or more, and whether the hotel chose it or is far from them all.
     private var staySection: some View {
         Section {
+            if stayLegs.count >= 2 {
+                Picker("Stop", selection: stayLegSelection) {
+                    ForEach(stayLegs, id: \.id) { leg in
+                        Text(verbatim: stayLegLabel(leg)).tag(leg.id as UUID?)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("stay-stop")
+            }
             RangeCalendar(pick: $range, today: TripTime.localDate(Date(), zone: zone))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Adds a check-in on the first day and a check-out on the last.")
                     .accessibilityIdentifier("stay-note")
+                if let match = stayMatch, match.far {
+                    // Not red: a stopover hotel between stops is fine.
+                    Text("This hotel isn't near any of the trip's stops.")
+                        .accessibilityIdentifier("stay-far")
+                } else if let match = stayMatch, match.byPlace, match.leg == stayLegID?.uuidString, stayLegs.count >= 2 {
+                    Text("Chosen from where the hotel is.")
+                        .accessibilityIdentifier("stay-stop-matched")
+                }
                 if range.saved != nil, !TripStay.isInside(range, stopDays: stayDays) {
                     Text("Pick nights within this stop's days.")
                         .foregroundStyle(Color.red)
@@ -184,6 +224,41 @@ struct StopDetailsSheet: View {
                 }
             }
         }
+    }
+
+    /// "Cape Town · Sun 8 – Mon 15 Mar".
+    private func stayLegLabel(_ leg: ClearList) -> String {
+        let days = TripTree.days(of: leg, in: lists)
+        guard let first = days.first else { return leg.name }
+        return "\(leg.name) · \(TripText.dayRange(first: first, last: days.last))"
+    }
+
+    /// The Stop row: another leg proposes its own nights.
+    private var stayLegSelection: Binding<UUID?> {
+        Binding(get: { stayLegID }, set: { id in
+            guard let id, id != stayLegID else { return }
+            stayLegID = id
+            proposeNights()
+        })
+    }
+
+    /// F6 §2: the hotel picks its leg. The nights follow the move unless they've been tapped.
+    private func followHotel(_ hotel: Place) {
+        let legs = stayLegs.map { TripSheet.stayLeg($0, in: lists) }
+        guard let match = TripStay.leg(for: hotel, among: legs, current: stayLegID?.uuidString),
+              let id = UUID(uuidString: match.leg), id != stayLegID else { return }
+        stayLegID = id
+        if range.proposed || range.saved == nil { proposeNights() }
+    }
+
+    /// F5 §3: from the leg's last check-out, else its first day, to its last day.
+    private func proposeNights() {
+        guard let stayLeg else {
+            range = DateRangePick()
+            return
+        }
+        let plans = TripPlanEdits.plans(of: stayLeg).map { (name: $0.name, day: $0.dayDate) }
+        range = TripStay.proposal(stopDays: stayDays, plans: plans) ?? DateRangePick()
     }
 
     // MARK: Load and save
@@ -213,9 +288,11 @@ struct StopDetailsSheet: View {
             }
             range = DateRangePick(first: first, last: last, proposed: true)
             hasDates = true
-        } else if let stayStop {
-            let plans = TripPlanEdits.plans(of: stayStop).map { (name: $0.name, day: $0.dayDate) }
-            range = TripStay.proposal(stopDays: stayDays, plans: plans) ?? DateRangePick()
+        } else if let stayFrom {
+            // F6 §2: the node itself when it's a leg, else the first of its legs with nights left.
+            let legs = TripSheet.stayLegs(under: stayFrom, in: lists).map { TripSheet.stayLeg($0, in: lists) }
+            stayLegID = TripStay.leg(for: nil, among: legs, current: stayFrom.id.uuidString).flatMap { UUID(uuidString: $0.leg) }
+            proposeNights()
         }
     }
 
@@ -225,8 +302,8 @@ struct StopDetailsSheet: View {
     private func save() {
         let first = savedDays?.first
         let last = savedDays?.last
-        if let stayStop {
-            saveStay(in: stayStop)
+        if stayFrom != nil {
+            if let stayLeg { saveStay(in: stayLeg) }
         } else if let parent {
             let hadPlans = TripTree.children(of: parent.id, in: lists).isEmpty && !TripPlanEdits.plans(of: parent).isEmpty
             let stop = TripTreeEdits.addStop(named: name, place: place, firstDay: first, lastDay: last, under: parent,

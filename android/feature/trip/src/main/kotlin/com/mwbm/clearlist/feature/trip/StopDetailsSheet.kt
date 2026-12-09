@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,16 +65,24 @@ import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
+import com.mwbm.clearlist.core.featureslogic.EventPlace
+import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TripStay
+import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.TripLayout
+import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
+import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
 import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
+import java.util.UUID
 
 /**
  * Add a stop under [parent], edit [node] (a stop, or the trip itself), or add a stay to [stop] (iOS `StopDetailsMode`,
@@ -88,14 +97,48 @@ internal sealed interface StopDetailsMode {
         val node: ClearList,
     ) : StopDetailsMode
 
-    /** F5 §3 (docs/plans/designs/F5-trip-setup.md): a hotel and its nights in a stop (or a trip without stops). */
+    /**
+     * F5 §3 (docs/plans/designs/F5-trip-setup.md): a hotel and its nights in a stop (or a trip without stops). F6 §2: [stop] is
+     * where the sheet was opened, a leg or a node with legs below it; the stay goes in the leg the hotel picks.
+     */
     data class Stay(
         val stop: ClearList,
     ) : StopDetailsMode
 }
 
-/** F5 §3: Add Stay is offered for a node without stops of its own that has a night (iOS `TripSheet.offersStay`). */
-internal fun TripState.offersStay(node: ClearList): Boolean = children(node.id).isEmpty() && days(node).size >= 2
+/** F5 §3: a leg, the node a stay goes in: no stops of its own and a night, two days or more (iOS `TripSheet.isStayLeg`). */
+internal fun TripState.isStayLeg(node: ClearList): Boolean = children(node.id).isEmpty() && days(node).size >= 2
+
+/**
+ * F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): Add Stay is offered on a leg, and on a node with one below (iOS
+ * `TripSheet.offersStay`).
+ */
+internal fun TripState.offersStay(node: ClearList): Boolean = isStayLeg(node) || TripTree.descendants(node.id, lists).any { isStayLeg(it) }
+
+/** F6 §1: the legs at or below [node], in the trip's order: by first day, then tree order (iOS `TripSheet.stayLegs`). */
+internal fun TripState.stayLegs(node: ClearList): List<ClearList> =
+    (listOf(node) + TripTree.descendants(node.id, lists))
+        .withIndex()
+        .filter { isStayLeg(it.value) }
+        .sortedWith(compareBy<IndexedValue<ClearList>>({ days(it.value).first() }, { it.index }))
+        .map { it.value }
+
+/**
+ * F6 §1: a leg as `TripStay.leg` reads it. Its point is its place's, else the nearest ancestor's, as booking import reads a
+ * stop's (iOS `TripSheet.stayLeg`).
+ */
+internal fun TripState.stayLeg(leg: ClearList): TripStay.Leg {
+    val point =
+        generateSequence(leg) { node -> node.parentListId?.let { list(it) }?.takeIf { it.id != node.id } }
+            .take(TripLayout.MAX_DEPTH)
+            .firstNotNullOfOrNull { EventPlace.effective(it) }
+            ?.let { TravelPoint(it.latitude, it.longitude) }
+    return TripStay.Leg(leg.id.toString(), leg.name, point, days(leg), items(leg.id).map { it.name to it.dayDate })
+}
+
+/** F5 §3: a leg's nights, from its last check-out, else its first day, to its last day (iOS `proposeNights`). */
+internal fun TripState.stayNights(leg: ClearList?): DateRangePick? =
+    leg?.let { TripStay.proposal(days(it), items(it.id).map { plan -> plan.name to plan.dayDate }) }
 
 /**
  * The form as it opens: iOS `StopDetailsSheet.load`. Add Stop's and Add Stay's days are a proposal (F5 §2-3): one tap on a later
@@ -108,6 +151,8 @@ internal data class StopFormStart(
     val firstDay: String,
     val lastDay: String?,
     val proposed: Boolean = false,
+    /** F6 §2: the leg a stay opens on. */
+    val stayLeg: UUID? = null,
 ) {
     companion object {
         fun of(
@@ -140,9 +185,12 @@ internal data class StopFormStart(
                     StopFormStart("", null, true, first, last, proposed = true)
                 }
                 is StopDetailsMode.Stay -> {
-                    val plans = state.items(mode.stop.id).map { it.name to it.dayDate }
-                    val proposal = TripStay.proposal(state.days(mode.stop), plans)
-                    StopFormStart("", null, true, proposal?.first ?: today, proposal?.last, proposed = proposal != null)
+                    // F6 §2: the node itself when it's a leg, else the first of its legs with nights left.
+                    val legs = state.stayLegs(mode.stop)
+                    val opening = TripStay.leg(null, legs.map { state.stayLeg(it) }, mode.stop.id.toString())
+                    val leg = legs.firstOrNull { it.id.toString() == opening?.leg }
+                    val proposal = state.stayNights(leg)
+                    StopFormStart("", null, true, proposal?.first ?: today, proposal?.last, proposed = proposal != null, stayLeg = leg?.id)
                 }
             }
         }
@@ -186,15 +234,32 @@ internal fun StopDetailsSheet(
     var rangeLast by rememberSaveable { mutableStateOf(opened.lastDay) }
     var rangeProposed by rememberSaveable { mutableStateOf(opened.proposed) }
     val range = DateRangePick(rangeFirst, rangeLast, rangeProposed)
+    // F6 §2: the leg the stay goes in: the hotel's, else the one chosen in the Stop row, else where the sheet opened.
+    var stayLegId by rememberSaveable { mutableStateOf(opened.stayLeg?.toString()) }
     // F2 §4.2: a new stop starts on Find a Place when there is one (iOS's MapKit search always is; Android's needs the
     // places client); editing opens on the form. Add Stay (F5 §3) starts there too: the hotel's result names the stay.
     var searching by rememberSaveable { mutableStateOf(mode !is StopDetailsMode.Edit && state.canFindPlace) }
     val editing = mode as? StopDetailsMode.Edit
     val staying = mode as? StopDetailsMode.Stay
-    val stayDays = staying?.let { state.days(it.stop) }.orEmpty()
-    // The zone the dates read in: the picked place's, else the node's / parent's. A stay's are the stop's: its plans read at
-    // 15:00 and 11:00 on the stop's agenda, whatever zone the hotel's result names.
-    val zone = (if (staying == null) zoneOf(place?.timeZoneId) else null) ?: StopFormStart.baseZone(mode, state)
+    // F6 §1: every leg of the trip, in its order: the hotel can go in any of them.
+    val stayLegs = staying?.let { state.stayLegs(TripTree.root(it.stop, state.lists) ?: it.stop) }.orEmpty()
+    val stayLeg = stayLegs.firstOrNull { it.id.toString() == stayLegId }
+    val stayDays = stayLeg?.let { state.days(it) }.orEmpty()
+    // F6 §1: where the picked hotel is among the legs; null before one is picked.
+    val stayMatch = place?.takeIf { staying != null }?.let { TripStay.leg(it, stayLegs.map { leg -> state.stayLeg(leg) }, stayLegId) }
+    // The zone the dates read in: the picked place's, else the node's / parent's. A stay's are its leg's: its plans read at
+    // 15:00 and 11:00 on the leg's agenda, whatever zone the hotel's result names.
+    val zone =
+        when {
+            staying != null -> state.zone(stayLeg ?: staying.stop)
+            else -> zoneOf(place?.timeZoneId) ?: StopFormStart.baseZone(mode, state)
+        }
+    val proposeNights: (ClearList?) -> Unit = { leg ->
+        val nights = state.stayNights(leg)
+        rangeFirst = nights?.first
+        rangeLast = nights?.last
+        rangeProposed = nights != null
+    }
     val canSave =
         if (staying != null) {
             name.isNotBlank() && TripStay.canAdd(range, stayDays)
@@ -232,6 +297,16 @@ internal fun StopDetailsSheet(
                     onPicked = { picked ->
                         place = picked
                         if (name.isBlank()) name = picked.name
+                        if (staying != null) {
+                            // F6 §2: the hotel picks its leg. The nights follow the move unless they've been tapped.
+                            val match = TripStay.leg(picked, stayLegs.map { state.stayLeg(it) }, stayLegId)
+                            if (match != null && match.leg != stayLegId) {
+                                stayLegId = match.leg
+                                if (range.proposed || range.saved == null) {
+                                    proposeNights(stayLegs.firstOrNull { it.id.toString() == match.leg })
+                                }
+                            }
+                        }
                         searching = false
                     },
                     onBack = { searching = false },
@@ -253,9 +328,9 @@ internal fun StopDetailsSheet(
                                 modifier = Modifier.testTag("stop-save"),
                             ) {
                                 // An unset last day saves as the first (one day); none with Add Dates off. A stay's nights
-                                // are checked again where they're written.
+                                // are checked again where they're written, in its leg (F6).
                                 val days = range.saved.takeIf { hasDates || staying != null }
-                                onSave(StopForm(name, place, days?.first, days?.second))
+                                onSave(StopForm(name, place, days?.first, days?.second, stayLeg?.id))
                                 close()
                             }
                         },
@@ -278,7 +353,24 @@ internal fun StopDetailsSheet(
                                     rangeLast = it.last
                                     rangeProposed = it.proposed
                                 },
-                                stay = staying?.let { range.saved != null && !TripStay.isInside(range, stayDays) },
+                                stay =
+                                    staying?.let {
+                                        StayFooter(
+                                            outside = range.saved != null && !TripStay.isInside(range, stayDays),
+                                            far = stayMatch?.far == true,
+                                            matched =
+                                                stayMatch?.let { m -> m.byPlace && m.leg == stayLegId } == true &&
+                                                    stayLegs.size >= 2,
+                                            legs = stayLegs.map { leg -> leg.id.toString() to stayLegLabel(state, leg) },
+                                            leg = stayLegId,
+                                            onLeg = { id ->
+                                                if (id != stayLegId) {
+                                                    stayLegId = id
+                                                    proposeNights(stayLegs.firstOrNull { it.id.toString() == id })
+                                                }
+                                            },
+                                        )
+                                    },
                             ),
                         )
                         Spacer(Modifier.height(32.dp))
@@ -310,8 +402,8 @@ private fun sections(
     range: DateRangePick,
     today: String,
     onRange: (DateRangePick) -> Unit,
-    // F5 §3: a stay's dates section, with whether the nights leave the stop's days; null for a stop's.
-    stay: Boolean? = null,
+    // F5 §3: a stay's dates section, with its leg and footer (F6 §2); null for a stop's.
+    stay: StayFooter? = null,
 ): List<FormSection> {
     val colors = ClearlistTheme.colors
     val namePrompt = stringResource(R.string.stop_name)
@@ -361,7 +453,7 @@ private fun sections(
             },
         ),
         if (stay != null) {
-            staySection(range, today, onRange, outside = stay)
+            staySection(range, today, onRange, stay)
         } else {
             FormSection(
                 null,
@@ -388,29 +480,73 @@ private fun sections(
     )
 }
 
-/** F5 §3 (iOS `staySection`): the nights, always on (a stay has dates), and a footer saying what Add writes. */
+/**
+ * F6 §2: what a stay's section shows besides its nights: the legs for the Stop row (id and "Cape Town · Sun 8 – Mon 15 Mar"),
+ * the chosen one, and the footer's notes.
+ */
+internal data class StayFooter(
+    val outside: Boolean,
+    val far: Boolean,
+    val matched: Boolean,
+    val legs: List<Pair<String, String>>,
+    val leg: String?,
+    val onLeg: (String) -> Unit,
+)
+
+/** "Cape Town · Sun 8 – Mon 15 Mar" (iOS `stayLegLabel`). */
+private fun stayLegLabel(
+    state: TripState,
+    leg: ClearList,
+): String {
+    val days = state.days(leg)
+    val first = days.firstOrNull() ?: return leg.name
+    return "${leg.name} · ${TripText.dayRange(first, days.last())}"
+}
+
+/**
+ * F5 §3 (iOS `staySection`): the nights, always on (a stay has dates), and a footer saying what Add writes. F6 §2: the leg, as
+ * a menu when the trip has two or more (`stay-stop`), and whether the hotel chose it (`stay-stop-matched`) or is far from them
+ * all (`stay-far`, not red: a stopover hotel between stops is fine).
+ */
 @Composable
 private fun staySection(
     range: DateRangePick,
     today: String,
     onRange: (DateRangePick) -> Unit,
-    outside: Boolean,
+    stay: StayFooter,
 ): FormSection {
     val note = stringResource(R.string.stay_note)
     val outsideText = stringResource(R.string.stay_outside)
+    val farText = stringResource(R.string.stay_far)
+    val matchedText = stringResource(R.string.stay_stop_matched)
+    val stopTitle = stringResource(R.string.stay_stop)
     val secondary = formSecondaryText()
     val warning = ClearlistTheme.tokens.system.red
+    val extra =
+        when {
+            stay.far -> farText to "stay-far"
+            stay.matched -> matchedText to "stay-stop-matched"
+            else -> null
+        }
     return FormSection(
         null,
-        listOf { position ->
-            FormRow(position, vertical = CALENDAR_ROW_PADDING) {
-                RangeCalendar(range, onRange, today, Modifier.weight(1f))
+        buildList {
+            if (stay.legs.size >= 2) {
+                add { position -> StayStopRow(position, stopTitle, stay.legs, stay.leg, stay.onLeg) }
+            }
+            add { position ->
+                FormRow(position, vertical = CALENDAR_ROW_PADDING) {
+                    RangeCalendar(range, onRange, today, Modifier.weight(1f))
+                }
             }
         },
-        footer = if (outside) "$note\n$outsideText" else note,
+        footer = listOfNotNull(note, extra?.first, outsideText.takeIf { stay.outside }).joinToString("\n"),
         footerContent = {
             BasicText(note, Modifier.testTag("stay-note"), style = formTextStyle(AppTextStyle.FOOTNOTE, secondary))
-            if (outside) {
+            extra?.let { (text, tag) ->
+                BasicText(text, Modifier.padding(top = 4.dp).testTag(tag), style = formTextStyle(AppTextStyle.FOOTNOTE, secondary))
+            }
+            if (stay.outside) {
                 BasicText(
                     outsideText,
                     Modifier.padding(top = 4.dp).testTag("stay-outside"),
@@ -419,6 +555,47 @@ private fun staySection(
             }
         },
     )
+}
+
+/**
+ * F6 §2: the Stop row, a Form picker in iOS's menu style (`Picker("Stop").pickerStyle(.menu)`): the leg in the accent with
+ * ⌃⌄, a tap opening the legs with the chosen one ticked.
+ */
+@Composable
+private fun StayStopRow(
+    position: com.mwbm.clearlist.core.designsystem.component.FormRowPosition,
+    title: String,
+    legs: List<Pair<String, String>>,
+    selected: String?,
+    onPick: (String) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    var open by remember { mutableStateOf(false) }
+    FormRow(
+        position,
+        Modifier
+            .testTag("stay-stop")
+            .clickable(role = Role.DropdownList, onClickLabel = title) { open = true }
+            .semantics(mergeDescendants = true) {},
+    ) {
+        BasicText(title, Modifier.weight(1f), style = formBody(colors.text))
+        Box {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    legs.firstOrNull { it.first == selected }?.second.orEmpty(),
+                    style = formBody(colors.accent),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Symbol("chevron.up.chevron.down", 13f, colors.accent)
+            }
+            ContextMenu(
+                open,
+                onDismiss = { open = false },
+                entries = legs.map { (id, label) -> MenuEntry(label, null, checked = id == selected) { onPick(id) } },
+            )
+        }
+    }
 }
 
 /** The picked place's row: its name and address; tapping it opens Find a Place (iOS `placeSection`, :113-136). */

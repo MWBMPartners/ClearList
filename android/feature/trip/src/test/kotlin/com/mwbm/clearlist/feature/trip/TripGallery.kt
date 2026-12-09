@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.OptimiseEdits
 import com.mwbm.clearlist.core.data.OptimiseUndo
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelCache
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TravelMatrix
@@ -35,6 +36,7 @@ import com.mwbm.clearlist.core.featureslogic.VoteTally
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
@@ -228,6 +230,10 @@ internal class TripHarness(
     /** Whether Find a Place is offered (the places client is configured); off unless a test turns it on. */
     var canFindPlace by mutableStateOf(false)
 
+    /** Find a Place's canned search (iOS `UITestPlaceSeed`): the places whose names hold the query, and what it shows. */
+    var places: List<Place> = emptyList()
+    var placeSearch by mutableStateOf(PlaceSearch.State())
+
     /** The phone's zone, as the screens read it (London unless a test moves the phone). */
     var deviceZone by mutableStateOf(TripGallery.LONDON)
 
@@ -265,6 +271,7 @@ internal class TripHarness(
                 optimiseUndo = optimiseUndo,
                 alert = alert,
                 canFindPlace = canFindPlace,
+                placeSearch = placeSearch,
                 now = TripGallery.NOW,
                 deviceZone = deviceZone,
             )
@@ -390,6 +397,12 @@ internal class TripHarness(
                     undo = shrunk.undo
                 }
             },
+            placeQuery = { query ->
+                val found = places.filter { query.isNotBlank() && it.name.contains(query.trim(), ignoreCase = true) }
+                val suggestions = found.mapIndexed { index, place -> PlaceSearch.Suggestion(index, place.name, place.address.orEmpty()) }
+                placeSearch = PlaceSearch.State(query, suggestions)
+            },
+            resolvePlace = { suggestion -> places.firstOrNull { it.name == suggestion.title } },
             addStay = { stop, form ->
                 calls += "addStay ${form.name} ${form.firstDay} ${form.lastDay}"
                 val first = form.firstDay

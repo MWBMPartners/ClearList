@@ -293,9 +293,42 @@ enum TripSheet: Identifiable {
         }
     }
 
-    /// F5 §3: Add Stay is offered for a node without stops of its own that has a night (two days or more).
-    static func offersStay(_ node: ClearList, in lists: [ClearList]) -> Bool {
+    /// F5 §3: a leg, the node a stay goes in: no stops of its own and a night (two days or more).
+    static func isStayLeg(_ node: ClearList, in lists: [ClearList]) -> Bool {
         TripTree.children(of: node.id, in: lists).isEmpty && TripTree.days(of: node, in: lists).count >= 2
+    }
+
+    /// F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): Add Stay is offered on a leg, and on a node with one below.
+    static func offersStay(_ node: ClearList, in lists: [ClearList]) -> Bool {
+        isStayLeg(node, in: lists) || TripTree.descendants(of: node.id, in: lists).contains { isStayLeg($0, in: lists) }
+    }
+
+    /// F6 §1: the legs at or below `node`, in the trip's order: by first day, then tree order.
+    static func stayLegs(under node: ClearList, in lists: [ClearList]) -> [ClearList] {
+        var legs: [(leg: ClearList, first: String, order: Int)] = []
+        for (order, candidate) in ([node] + TripTree.descendants(of: node.id, in: lists)).enumerated()
+        where isStayLeg(candidate, in: lists) {
+            if let first = TripTree.days(of: candidate, in: lists).first { legs.append((candidate, first, order)) }
+        }
+        return legs.sorted { ($0.first, $0.order) < ($1.first, $1.order) }.map { $0.leg }
+    }
+
+    /// F6 §1: a leg as `TripStay.leg` reads it. Its point is its place's, else the nearest ancestor's, as booking import
+    /// reads a stop's (`BookingPlans.Tree.coordinate`).
+    static func stayLeg(_ leg: ClearList, in lists: [ClearList]) -> TripStay.Leg {
+        let byID = TripTree.index(lists)
+        var point: TravelPoint?
+        var current: ClearList? = leg
+        for _ in 0..<TripLayout.maxDepth {
+            guard let node = current else { break }
+            if let place = node.effectivePlace {
+                point = TravelPoint(lat: place.latitude, lng: place.longitude)
+                break
+            }
+            current = node.parentListID.flatMap { byID[$0] }
+        }
+        return TripStay.Leg(id: leg.id.uuidString, name: leg.name, point: point, days: TripTree.days(of: leg, in: lists),
+                            plans: TripPlanEdits.plans(of: leg).map { (name: $0.name, day: $0.dayDate) })
     }
 }
 

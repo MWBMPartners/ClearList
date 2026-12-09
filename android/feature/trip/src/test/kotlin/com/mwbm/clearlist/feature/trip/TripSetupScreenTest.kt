@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.model.Place
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,11 +28,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.ZoneId
 
 /**
- * Ports of iOS `TripSetupUITests` (ClearlistUITests/TripSetupUITests.swift, same names; F5 §3-4) on the seeded "Spring tour":
- * Add Stay writes a check-in and a check-out in one sheet, and the add bar keeps the keyboard for the next plan. New List's
- * several places, iOS's first test there, is `NewListSheetTest` and `NewListViewModelTest` in feature/newlist.
+ * Ports of iOS `TripSetupUITests` (ClearlistUITests/TripSetupUITests.swift, same names; F5 §3-4, F6 §5) on the seeded "Spring
+ * tour": Add Stay writes a check-in and a check-out in one sheet, a stay finds its leg from the hotel, and the add bar keeps the
+ * keyboard for the next plan. New List's several places, iOS's first test there, is `NewListSheetTest` and
+ * `NewListViewModelTest` in feature/newlist.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rGB-w402dp-h874dp")
@@ -46,6 +51,7 @@ class TripSetupScreenTest {
     private fun has(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     private val london get() = harness.lists.first { it.name == TripSeed.LONDON_NAME }
+    private val paris get() = harness.lists.first { it.name == TripSeed.PARIS_NAME }
 
     private fun openLondon() {
         compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").performClick()
@@ -100,6 +106,53 @@ class TripSetupScreenTest {
     }
 
     /**
+     * F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): the trip's own More menu offers Add Stay too, opening on its first leg
+     * with nights left (London). A Paris hotel picked in Find a Place moves the stay to Paris, the Stop row shows it and the
+     * footer says why; Paris's two days are proposed, so Add is one tap, and it writes the check-in on Paris's first day and the
+     * check-out on its last, in Paris's zone, and nothing in London.
+     */
+    @Test
+    fun testAStayFindsItsLegFromTheHotel() {
+        harness.canFindPlace = true
+        harness.places = listOf(PLAZA_ATHENEE)
+        show()
+        compose.onNodeWithTag("trip-more").performClick()
+        compose.onNodeWithTag("trip-add-stay").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-search-field").performTextInput("Plaza")
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-result-0").performClick()
+        compose.waitForIdle()
+
+        val name = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("stop-name")))
+        assertEquals(
+            "The result names the stay",
+            PLAZA_ATHENEE.name,
+            name.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text,
+        )
+        compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
+        compose.onNodeWithTag("stay-stop-matched").assertExists()
+        assertFalse("The hotel is in Paris", has("stay-far"))
+        assertFalse("The proposed nights are Paris's own", has("stay-outside"))
+        compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
+        compose.waitForIdle()
+
+        val first = TripGallery.day(TripSeed.LONDON_DAYS)
+        val last = TripGallery.day(TripSeed.LONDON_DAYS + 1)
+        assertTrue(harness.calls.toString(), "addStay ${PLAZA_ATHENEE.name} $first $last" in harness.calls)
+        val plans = harness.items[paris.id].orEmpty()
+        val checkIn = plans.first { it.name == TripStay.checkInName(PLAZA_ATHENEE.name) }
+        val checkOut = plans.first { it.name == TripStay.checkOutName(PLAZA_ATHENEE.name) }
+        val parisZone = ZoneId.of("Europe/Paris")
+        assertEquals(first, checkIn.dayDate)
+        assertEquals(TripTime.instant(first, TripStay.CHECK_IN_MINUTE, parisZone), checkIn.startAt)
+        assertEquals(last, checkOut.dayDate)
+        assertEquals(TripTime.instant(last, TripStay.CHECK_OUT_MINUTE, parisZone), checkOut.startAt)
+        assertTrue("Nothing in London", harness.items[london.id].orEmpty().none { it.name.startsWith("Check ") })
+        assertFalse("The sheet closes", has("stop-details-sheet"))
+    }
+
+    /**
      * F5 §4: Done on a plan adds it and leaves the field focused and empty, so the next one is typed straight away; Done on an
      * empty field adds nothing and lets go of the field (and so of the keyboard), as iOS's Return ends editing.
      */
@@ -134,5 +187,11 @@ class TripSetupScreenTest {
         compose.waitForIdle()
         assertEquals("Two plans, and nothing for the empty Done", before + 2, harness.items.getValue(london.id).size)
         compose.onNodeWithTag("add-plan").assertIsNotFocused()
+    }
+
+    private companion object {
+        /** iOS `UITestPlaceSeed`'s Paris hotel (UtilitiesUITestSeeds.swift). */
+        val PLAZA_ATHENEE =
+            Place("Hôtel Plaza Athénée", "25 Avenue Montaigne, 75008 Paris, France", 48.8662, 2.3046, null, "Europe/Paris")
     }
 }

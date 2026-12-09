@@ -141,11 +141,15 @@
     <string name="event_find_on_map">Find on Map</string>
     <string name="event_remove_place">Remove Place</string>
     <string name="event_place_hint">change the place</string>
-    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:530, ViewsStopDetailsSheet.swift:72-181. -->
+    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:563, ViewsStopDetailsSheet.swift:93-221. -->
     <string name="trip_add_stay">Add Stay…</string>
     <string name="stay_title">Add Stay</string>
     <string name="stay_note">Adds a check-in on the first day and a check-out on the last.</string>
     <string name="stay_outside">Pick nights within this stop\'s days.</string>
+    <!-- A stay finds its leg (F6 §2, docs/plans/designs/F6-stay-finds-its-leg.md): ViewsStopDetailsSheet.swift:199-217. -->
+    <string name="stay_stop">Stop</string>
+    <string name="stay_stop_matched">Chosen from where the hotel is.</string>
+    <string name="stay_far">This hotel isn\'t near any of the trip\'s stops.</string>
 
     <!-- Add to Trip… (ViewsAddToTripSheet.swift:20-45). -->
     <string name="list_add_to_trip_title">Add to Trip</string>

@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 /**
  * Ports of iOS TripStayTests (ClearlistTests/BookingImportTests.swift, same names): Add Stay's check-in and check-out
- * (F5 §3, docs/plans/designs/F5-trip-setup.md).
+ * (F5 §3, docs/plans/designs/F5-trip-setup.md) and the leg a stay goes in (F6 §1, docs/plans/designs/F6-stay-finds-its-leg.md).
  */
 class TripStayTest {
     private val johannesburg = ZoneId.of("Africa/Johannesburg")
@@ -71,5 +71,106 @@ class TripStayTest {
         assertFalse(TripStay.isInside(DateRangePick("2027-03-07", "2027-03-10"), week))
         assertTrue(TripStay.isInside(DateRangePick("2027-03-04", null), week))
         assertFalse(TripStay.canAdd(DateRangePick("2027-03-01", "2027-03-04"), emptyList()))
+    }
+
+    // F6 §1: the leg a stay goes in (docs/plans/designs/F6-stay-finds-its-leg.md)
+
+    private val jnbPoint = TravelPoint(-26.2041, 28.0473)
+    private val cptPoint = TravelPoint(-33.9249, 18.4241)
+
+    private fun days(
+        first: Int,
+        last: Int,
+    ): List<String> = (first..last).map { "2027-03-" + it.toString().padStart(2, '0') }
+
+    private fun leg(
+        id: String,
+        name: String,
+        point: TravelPoint?,
+        first: Int,
+        last: Int,
+        plans: List<Pair<String, String?>> = emptyList(),
+    ): TripStay.Leg = TripStay.Leg(id, name, point, days(first, last), plans)
+
+    private fun place(
+        name: String,
+        address: String,
+        lat: Double,
+        lng: Double,
+    ): Place = Place(name = name, address = address, latitude = lat, longitude = lng)
+
+    @Test
+    fun aStayGoesToTheLegNearestTheHotel() {
+        val legs = listOf(leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15))
+        val tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        assertEquals(TripStay.Match("cpt", byPlace = true, far = false), TripStay.leg(tableBay, legs, "jnb"))
+        // Stellenbosch, 40 km from Cape Town: a day trip's distance.
+        val winelands = place("Lanzerac", "Lanzerac Rd, Stellenbosch", -33.9321, 18.8602)
+        assertEquals(TripStay.Match("cpt", byPlace = true, far = false), TripStay.leg(winelands, legs, null))
+        val sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
+        assertEquals(TripStay.Match("jnb", byPlace = true, far = false), TripStay.leg(sandton, legs, "cpt"))
+        // Before a hotel is picked: the leg the sheet is on.
+        assertEquals(TripStay.Match("cpt", byPlace = false, far = false), TripStay.leg(null, legs, "cpt"))
+        assertNull(TripStay.leg(sandton, emptyList(), null))
+    }
+
+    @Test
+    fun aStayInATownVisitedTwiceGoesToTheVisitWithNightsLeft() {
+        val sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
+        // The first visit is covered: its stay checks out on its last day.
+        val legs =
+            listOf(
+                leg(
+                    "jnb1",
+                    "Johannesburg",
+                    jnbPoint,
+                    1,
+                    4,
+                    plans = listOf("Check in: Hotel A" to "2027-03-01", "Check out: Hotel A" to "2027-03-04"),
+                ),
+                leg("cpt", "Cape Town", cptPoint, 4, 12),
+                leg("jnb2", "Johannesburg", jnbPoint, 12, 15),
+            )
+        assertEquals("jnb2", TripStay.leg(sandton, legs, null)?.leg)
+        assertEquals("jnb2", TripStay.leg(sandton, legs, "cpt")?.leg)
+        // The visit the sheet is on wins over the other.
+        assertEquals("jnb1", TripStay.leg(sandton, legs, "jnb1")?.leg)
+        // With nights left on both, the first.
+        val open = listOf(leg("jnb1", "Johannesburg", jnbPoint, 1, 4), legs[1], legs[2])
+        assertEquals("jnb1", TripStay.leg(sandton, open, null)?.leg)
+        // Before a hotel is picked, from the trip: the first leg with nights left.
+        assertEquals("cpt", TripStay.leg(null, legs, null)?.leg)
+    }
+
+    @Test
+    fun aStayMatchesALegWithoutAPlaceByName() {
+        val legs = listOf(leg("cpt", "Cape Town", null, 1, 8), leg("bath", "Bath", null, 8, 10), leg("sao", "São Paulo", null, 10, 15))
+        val silo = place("The Silo Hotel", "Silo Square, V&A Waterfront, Cape Town, 8001, South Africa", -33.9081, 18.4223)
+        assertEquals(TripStay.Match("cpt", byPlace = true, far = false), TripStay.leg(silo, legs, "bath"))
+        // Case and accents ignored.
+        val unique = place("Hotel Unique", "Av. Brigadeiro Luis Antonio, 4700, SAO PAULO", -23.5822, -46.6656)
+        assertEquals("sao", TripStay.leg(unique, legs, null)?.leg)
+        // Whole words only: "Bathurst" isn't Bath. Nothing matches, and with no places "far" isn't known.
+        val sydney = place("Hotel B", "Bathurst St, Sydney", -33.8757, 151.2067)
+        assertEquals(TripStay.Match("sao", byPlace = false, far = false), TripStay.leg(sydney, legs, "sao"))
+        assertTrue(TripStay.containsWords("cape town, 8001", "cape town"))
+        assertFalse(TripStay.containsWords("bathurst st", "bath"))
+        assertFalse(TripStay.containsWords("x", "bath"))
+    }
+
+    @Test
+    fun aStayFarFromEveryLegStaysWhereItIsAndSaysSo() {
+        val legs = listOf(leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15))
+        // Skukuza, in the Kruger, is 380 km from Johannesburg.
+        val kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
+        assertEquals(TripStay.Match("cpt", byPlace = false, far = true), TripStay.leg(kruger, legs, "cpt"))
+        assertEquals(TripStay.Match("jnb", byPlace = false, far = true), TripStay.leg(kruger, legs, null))
+        // A leg with a place never matches by name: "Paris" in Las Vegas is far from Paris.
+        val paris = listOf(leg("par", "Paris", TravelPoint(48.8566, 2.3522), 1, 4))
+        val vegas = place("Paris Las Vegas", "3655 Las Vegas Blvd S, Las Vegas", 36.1125, -115.1707)
+        assertEquals(TripStay.Match("par", byPlace = false, far = true), TripStay.leg(vegas, paris, "par"))
+        // With a leg without a place, "far" isn't known.
+        val mixed = listOf(legs[0], leg("cpt", "Cape Town", null, 8, 15))
+        assertEquals(TripStay.Match("jnb", byPlace = false, far = false), TripStay.leg(kruger, mixed, "jnb"))
     }
 }
