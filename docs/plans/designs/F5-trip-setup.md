@@ -172,7 +172,19 @@ days.".
 - "Pick nights within this stop's days." has its own identifier, `stay-outside`.
 - Android: where Find a Place isn't offered (no places client), Add Stay opens on the form and the hotel's name is
   typed. Android's add bar already kept focus after Done (its own Done handler replaced the default, which hides the
-  keyboard); an empty Done now hides the keyboard, as iOS's Return closes it.
+  keyboard); an empty Done now lets go of the field, and so of the keyboard and the idea chips shown while it has
+  focus, as iOS's Return ends editing.
+
+**Review fixes** (an independent review of the uncompiled diff; it found no compile error, ktlint problem or wrong
+signature):
+- `testSeveralPlacesMakeAStopEach` (iOS) would have failed: Find a Place opens on the trip's typed name for its first
+  place, so "Sagr" was typed after it and found nothing. The test clears the field first.
+- The iOS keyboard test read `app.keyboards`, which is empty when the simulator uses a hardware keyboard; it reads the
+  field's focus now.
+- Android's empty Done hid the keyboard but kept the field focused, so the idea chips stayed above a bar with no
+  keyboard (iOS's Return ends editing and they go). It clears focus now, and `TripSetupScreenTest` checks it (the old
+  test couldn't tell the two apart).
+- New List saves straight after writing the stops, as Add Stop does, rather than leaving them to the autosave.
 
 **Verified here** (no Xcode and no Android SDK in this environment):
 - The pure rules on the JVM: `TripSplitTest`, `DateRangePickTest`, `TripStayTest`, `PlanTextParserTest` (the 20 new

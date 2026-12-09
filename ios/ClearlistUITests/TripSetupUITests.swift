@@ -60,6 +60,11 @@ final class TripSetupUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Whether `field` has the keyboard's focus: read from the element, so it holds with the simulator's hardware keyboard too.
+    private func hasFocus(_ field: XCUIElement) -> Bool {
+        (field.value(forKey: "hasKeyboardFocus") as? Bool) == true
+    }
+
     /// On Find a Place: types `fragment` and taps the first canned result.
     @MainActor
     private func pickPlace(_ fragment: String, in app: XCUIApplication) {
@@ -67,6 +72,9 @@ final class TripSetupUITests: XCTestCase {
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
+        // Find a Place opens on the trip's typed name for its first place: clear it first.
+        let clear = search.buttons["Clear text"]
+        if clear.exists { clear.tap() }
         search.typeText(fragment)
         let first = app.buttons["place-result-0"]
         XCTAssertTrue(first.waitForExistence(timeout: 5), "The canned search finds \(fragment)")
@@ -195,11 +203,11 @@ final class TripSetupUITests: XCTestCase {
         bar.typeText("Supper 19:30\n")
         XCTAssertTrue(plan(app, containing: "Supper").waitForExistence(timeout: 5), "The plan is added")
         XCTAssertFalse(plan(app, containing: "Supper 19:30").exists, "The time at the end is the plan's time, not its name")
-        XCTAssertTrue(waitUntil { app.keyboards.count > 0 }, "The keyboard stays for the next plan")
+        XCTAssertTrue(waitUntil { self.hasFocus(bar) }, "The field keeps the keyboard for the next plan")
         app.typeText("Night walk 21:00\n")
         XCTAssertTrue(plan(app, containing: "Night walk").waitForExistence(timeout: 5), "The next plan is typed without a tap")
         capture("Two plans typed in a row", app: app)
         app.typeText("\n")
-        XCTAssertTrue(waitUntil { app.keyboards.count == 0 }, "Return on an empty bar closes the keyboard")
+        XCTAssertTrue(waitUntil { !self.hasFocus(bar) }, "Return on an empty bar closes the keyboard")
     }
 }

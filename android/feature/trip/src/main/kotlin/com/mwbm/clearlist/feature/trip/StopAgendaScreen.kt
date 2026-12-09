@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -951,8 +952,8 @@ private fun EmptyTripCard(
 /**
  * The add bar's field in the lists' style, for plans (iOS `PlanAddBar`): a plus, a field with its placeholder, and a trailing
  * slot (the Day screen's time button). Done on the keyboard submits: [onSubmit] says whether a plan was added, and only then
- * does the field keep the keyboard for the next one (F5 §4, docs/plans/designs/F5-trip-setup.md); Done on an empty bar closes
- * it, as iOS's Return does. While the field has focus and the bar adds to a day
+ * does the field keep the keyboard for the next one (F5 §4, docs/plans/designs/F5-trip-setup.md); Done on an empty bar lets go
+ * of the field and the keyboard, as iOS's Return ends editing. While the field has focus and the bar adds to a day
  * ([ideaDay]), [ideas] (already picked by `IdeaSuggestions`) sit right above it, one tap from that day (F2 §3). [focusRequest]
  * gives the field the keyboard (F2 §1.2: a trip just made in New List).
  */
@@ -1018,6 +1019,7 @@ private fun PlanAddField(
     onSubmit: () -> Boolean,
 ) {
     val colors = ClearlistTheme.colors
+    val focusManager = LocalFocusManager.current
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             Modifier
@@ -1054,12 +1056,13 @@ private fun PlanAddField(
                             .SolidColor(accent),
                     keyboardOptions =
                         androidx.compose.foundation.text.KeyboardOptions(
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                            imeAction = ImeAction.Done,
                             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                         ),
                     // A handler of its own replaces Done's default (hiding the keyboard), so the field keeps it after a plan
-                    // is added; when nothing was, Done does what it would have.
-                    keyboardActions = KeyboardActions(onDone = { if (!onSubmit()) defaultKeyboardAction(ImeAction.Done) }),
+                    // is added; when nothing was, the field lets go of focus and the keyboard, as iOS's Return ends editing
+                    // (the idea chips, shown while it has focus, go too).
+                    keyboardActions = KeyboardActions(onDone = { if (!onSubmit()) focusManager.clearFocus() }),
                 )
             }
             trailing()

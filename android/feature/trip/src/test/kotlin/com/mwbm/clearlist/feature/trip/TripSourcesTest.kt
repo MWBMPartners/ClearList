@@ -409,7 +409,7 @@ class TripSourcesTest {
             assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
         }
         assertTrue(".onSubmit { if onSubmit() { focused = true } }" in agendaSwift)
-        assertTrue("KeyboardActions(onDone = { if (!onSubmit()) defaultKeyboardAction(ImeAction.Done) })" in kotlin)
+        assertTrue("KeyboardActions(onDone = { if (!onSubmit()) focusManager.clearFocus() })" in kotlin)
     }
 
     /**

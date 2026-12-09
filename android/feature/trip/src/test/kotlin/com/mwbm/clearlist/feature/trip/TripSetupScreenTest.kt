@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -100,7 +101,7 @@ class TripSetupScreenTest {
 
     /**
      * F5 §4: Done on a plan adds it and leaves the field focused and empty, so the next one is typed straight away; Done on an
-     * empty field adds nothing (and hides the keyboard, which a JVM test can't see).
+     * empty field adds nothing and lets go of the field (and so of the keyboard), as iOS's Return ends editing.
      */
     @Test
     fun testTheAddBarKeepsTheKeyboardForTheNextPlan() {
@@ -132,5 +133,6 @@ class TripSetupScreenTest {
         compose.onNodeWithTag("add-plan").performImeAction()
         compose.waitForIdle()
         assertEquals("Two plans, and nothing for the empty Done", before + 2, harness.items.getValue(london.id).size)
+        compose.onNodeWithTag("add-plan").assertIsNotFocused()
     }
 }

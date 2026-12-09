@@ -582,6 +582,7 @@ struct NewListSheet: View {
                         tree.append(stop)
                     }
                 }
+                try? modelContext.save()   // as Add Stop saves its stop (a new trip is personal: nothing to push)
             } else if !tripPlaces.isEmpty || days != nil {
                 TripPlanEdits.saveDetails(newList, name: trimmed, place: tripPlaces.first, firstDay: days?.first,
                                           lastDay: days?.last, lists: [newList], in: modelContext)
