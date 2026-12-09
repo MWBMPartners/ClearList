@@ -16,8 +16,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,6 +39,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -106,7 +111,19 @@ internal val RecurringTags =
         BalanceTags::recurringShares,
     )
 
-/** The name, amount, currency and date rows, in one section; [extra] adds rows (the recurring editor's Repeats) before the date. */
+/**
+ * Add Expense's keyboard (iOS `focus`, F3 §8): the name focused once as the sheet opens, when [startsInName] (a new
+ * expense), and Next on the name moving to the amount.
+ */
+internal class NameToAmount(
+    val startsInName: Boolean,
+    val onStarted: () -> Unit,
+)
+
+/**
+ * The name, amount, currency and date rows, in one section; [beforeDate] adds rows (the recurring editor's Repeats)
+ * before the date. With [nameToAmount], the keyboard starts in the name and Next moves to the amount.
+ */
 @Composable
 internal fun detailsSection(
     form: ExpenseForm,
@@ -116,10 +133,13 @@ internal fun detailsSection(
     dateLabel: String,
     dateRange: ClosedRange<LocalDate>,
     onChange: ((ExpenseForm) -> ExpenseForm) -> Unit,
+    nameToAmount: NameToAmount? = null,
     beforeDate: FormRows.() -> Unit = {},
 ): FormSection {
     val colors = ClearlistTheme.colors
     val rows = mutableListOf<@Composable (FormRowPosition) -> Unit>()
+    val nameFocus = remember { FocusRequester() }
+    val amountFocus = remember { FocusRequester() }
     val amountLabel = stringResource(R.string.settle_amount)
     val amountPlaceholder = stringResource(R.string.settle_amount_placeholder)
     rows +=
@@ -131,9 +151,18 @@ internal fun detailsSection(
                     namePlaceholder,
                     Modifier
                         .fillMaxWidth()
+                        .focusRequester(nameFocus)
                         .testTag(tags.name)
                         .semantics { if (nameLabel != null) contentDescription = nameLabel },
+                    keyboardOptions = if (nameToAmount != null) KeyboardOptions(imeAction = ImeAction.Next) else KeyboardOptions.Default,
+                    keyboardActions = KeyboardActions(onNext = { amountFocus.requestFocus() }),
                 )
+            }
+            if (nameToAmount?.startsInName == true) {
+                LaunchedEffect(Unit) {
+                    nameFocus.requestFocus()
+                    nameToAmount.onStarted()
+                }
             }
         }
     rows +=
@@ -145,7 +174,11 @@ internal fun detailsSection(
                     form.amountText,
                     { value -> onChange { it.copy(amountText = value) } },
                     amountPlaceholder,
-                    Modifier.weight(1f).testTag(tags.amount).semantics { contentDescription = amountLabel },
+                    Modifier
+                        .weight(1f)
+                        .focusRequester(amountFocus)
+                        .testTag(tags.amount)
+                        .semantics { contentDescription = amountLabel },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     textAlign = TextAlign.End,
                 )

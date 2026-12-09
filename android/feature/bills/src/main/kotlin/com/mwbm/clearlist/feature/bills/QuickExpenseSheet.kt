@@ -256,6 +256,8 @@ internal fun QuickExpensePage(
 ) {
     var addingGuest by rememberSaveable { mutableStateOf(initialAddGuest) }
     var guestName by rememberSaveable { mutableStateOf("") }
+    // A new expense starts in its name, once (not again as the name scrolls back into view); editing focuses nothing.
+    var startedInName by rememberSaveable { mutableStateOf(false) }
     val form = state.form
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -293,6 +295,7 @@ internal fun QuickExpensePage(
                             stringResource(R.string.bill_date),
                             BillDates.EARLIEST..LocalDate.of(9999, 12, 31),
                             actions.edit,
+                            NameToAmount(!state.isEditing && !startedInName) { startedInName = true },
                         ),
                         payerSection(form, BalanceTags.EXPENSE_PAYER, actions.edit),
                         splitSection(

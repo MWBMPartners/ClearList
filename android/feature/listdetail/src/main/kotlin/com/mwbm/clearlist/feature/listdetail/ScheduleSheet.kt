@@ -201,7 +201,7 @@ private fun scheduleSections(
                     add { position ->
                         FormToggleRow(position, stringResource(R.string.schedule_remind_me), list.reminderEnabled, { on ->
                             if (on) onArmed()
-                            onChange { stored, _ -> ListScheduleForm.reminding(stored, on) }
+                            onChange { stored, at -> ListScheduleForm.reminding(stored, on, at, zone) }
                         })
                     }
                     if (list.reminderEnabled) {

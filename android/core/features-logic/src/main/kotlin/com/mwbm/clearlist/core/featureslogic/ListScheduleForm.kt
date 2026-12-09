@@ -37,15 +37,26 @@ public object ListScheduleForm {
         now: Instant,
     ): ClearList = list.copy(recurrence = frequency, lastResetAt = if (frequency != RecurrenceFrequency.OFF) now else list.lastResetAt)
 
-    /** "Remind me to finish" switched on or off. */
+    /**
+     * "Remind me to finish" switched on or off. Switched on with no date on a list that doesn't repeat, the one-time
+     * reminder stores the time its picker shows (an hour from [now], to the minute, iOS `armReminder`; F3 §7), so a
+     * reminder left at that time fires. A date already chosen, and a repeating list (which reminds at a time of day),
+     * are left as they are.
+     */
     public fun reminding(
         list: ClearList,
         enabled: Boolean,
-    ): ClearList = list.copy(reminderEnabled = enabled)
+        now: Instant,
+        zone: ZoneId,
+    ): ClearList {
+        val switched = list.copy(reminderEnabled = enabled)
+        val arms = enabled && switched.recurrence == RecurrenceFrequency.OFF && switched.reminderDate == null
+        return if (arms) remindingAt(switched, shownReminderDate(switched, now), zone) else switched
+    }
 
     /**
      * The one-time reminder's picker ("Remind at" with a date): the list's date, else an hour from [now] (iOS's binding
-     * reads `list.reminderDate ?? Date().addingTimeInterval(3600)` and stores nothing until it's changed).
+     * reads `list.reminderDate ?? Date().addingTimeInterval(3600)`; switching the reminder on stores it, [reminding]).
      */
     public fun shownReminderDate(
         list: ClearList,

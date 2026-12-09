@@ -450,4 +450,19 @@ class BalanceSourcesTest {
         assertTrue("stateDescription = BalanceText.convertValue(plan, convert, locale)" in sheet)
         assertTrue("BalanceText.planTotal(plan, locale) }" !in sheet)
     }
+
+    /** F3 §8: a new expense starts in its name and Return moves to the amount; editing focuses nothing, on both. */
+    @Test
+    fun `Add Expense starts in the name and moves to the amount`() {
+        val ios = swift("ViewsQuickExpenseSheet.swift")
+        val gap = "\n" + " ".repeat(20)
+        val name = ".focused(\$focus, equals: .name)$gap.submitLabel(.next)$gap.onSubmit { focus = .amount }"
+        assertTrue(name in ios)
+        assertTrue(".focused(\$focus, equals: .amount)" in ios)
+        assertTrue("if editing == nil { focus = .name }" in ios)
+        val sheet = File("src/main/kotlin/com/mwbm/clearlist/feature/bills/QuickExpenseSheet.kt").readText()
+        assertTrue("NameToAmount(!state.isEditing && !startedInName) { startedInName = true }" in sheet)
+        val rows = File("src/main/kotlin/com/mwbm/clearlist/feature/bills/ExpenseFormSections.kt").readText()
+        assertTrue("keyboardActions = KeyboardActions(onNext = { amountFocus.requestFocus() })" in rows)
+    }
 }
