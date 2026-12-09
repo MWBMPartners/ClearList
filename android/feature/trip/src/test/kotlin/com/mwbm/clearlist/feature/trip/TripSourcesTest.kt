@@ -47,6 +47,8 @@ class TripSourcesTest {
                 "Delete Stop",
             ),
             listOf("trip_cancel", root, "Button(\"Cancel\", role: .cancel) {}", "Cancel"),
+            listOf("now_next_directions", day, "Text(\"Directions\").foregroundStyle(theme.text)", "Directions"),
+            listOf("now_next_directions_to", day, ".accessibilityLabel(\"Directions to \\(pin.name)\")", "Directions to %1\$s"),
             listOf("trip_delete_stop_title", root, "\"Delete \\(\$0.name)?\"", "Delete %1\$s?"),
             listOf(
                 "trip_delete_stop_shared",
@@ -296,6 +298,7 @@ class TripSourcesTest {
                 "plan-time-done",
                 "idea-suggestions",
                 "trip-today",
+                "now-next-directions",
             )
         for (id in identifiers) {
             assertTrue("$id isn't in the Swift", "\"$id\"" in views)
@@ -319,6 +322,37 @@ class TripSourcesTest {
         )) {
             assertTrue("$prefix… isn't in the Swift", "accessibilityIdentifier(\"$prefix" in views)
             assertTrue("$prefix… isn't a testTag", "\"$prefix" in kotlin)
+        }
+    }
+
+    /**
+     * Itinerary first (docs/plans/designs/F4-itinerary-first.md): today in the stop's agenda starts with Now and next, whose Directions
+     * goes to the "Next" plan's pin, and a single empty day offers its ideas to people who can edit, under identifiers of its own.
+     */
+    @Test
+    fun `the itinerary-first pieces are iOS's`() {
+        val agendaSwift = swift(agenda)
+        val daySwift = swift(day)
+        assertTrue("if day == today {" in agendaSwift && "NowNextBanner(plans:" in agendaSwift)
+        assertTrue("if (day == today) add(AgendaRow.NowNext(day))" in kotlin)
+        assertTrue("TripNowNext.directions(result, pins: pins)" in daySwift)
+        assertTrue("TripNowNext.directions(result, pins)" in kotlin)
+        assertTrue("DayMap.appleMaps(to: pin.point, mode: pin.modeIn)" in daySwift)
+        assertTrue("DayMap.googleMaps(pin.point, pin.modeIn)" in kotlin)
+        for (snippet in listOf(
+            "ideas: access.canEdit ? ideas : []",
+            "identifier: \"day-ideas-\\(day)\"",
+            "chipPrefix: \"day-idea-\\(day)-\"",
+        )) {
+            assertTrue("$snippet isn't in the Swift", snippet in agendaSwift)
+        }
+        for (snippet in listOf(
+            "if (access.canEdit) IdeaSuggestions.pick(\"\", ideas) else emptyList()",
+            "view is StopAgendaSelection.Day && offered.isNotEmpty()",
+            "tag = \"day-ideas-\${row.day}\"",
+            "chipTag = \"day-idea-\${row.day}-\"",
+        )) {
+            assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
         }
     }
 

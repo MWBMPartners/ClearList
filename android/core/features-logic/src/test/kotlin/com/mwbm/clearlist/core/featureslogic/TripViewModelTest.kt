@@ -183,6 +183,40 @@ class TripViewModelTest {
         assertEquals("Museum", TripNowNext.compute(plans, at("2026-06-02", 60)).next?.id)
     }
 
+    /** F4 §2: Directions on the Now and next card go to the "Next" plan's place, with the leg's mode. */
+    @Test
+    fun `directions go to where the next plan is`() {
+        fun plan(
+            id: String,
+            start: Int,
+            end: Int,
+        ) = TimedPlan(id, id, at("2026-06-02", start), at("2026-06-02", end))
+        val museum = TravelPoint(51.5194, -0.127)
+        val dishoom = TravelPoint(51.5128, -0.1269)
+        val plans = listOf(plan("A1B2", 630, 720), plan("C3D4", 780, 840), plan("E5F6", 900, 960))
+        // The map's pins: lowercase ids; lunch is reached by transit, the Tower has no place.
+        val pins =
+            DayMap.pins(
+                listOf(
+                    DayMapPlan("a1b2", "Museum", museum, null, checked = false, crossedOut = false, travelModeToNext = "transit"),
+                    DayMapPlan("c3d4", "Lunch", dishoom, null, checked = false, crossedOut = false, travelModeToNext = null),
+                    DayMapPlan("e5f6", "Tower", null, null, checked = false, crossedOut = false, travelModeToNext = null),
+                ),
+                TravelMode.WALK,
+            )
+        // Under way at the museum: lunch is next, by transit; its uppercase id finds the lowercase pin.
+        val lunch = TripNowNext.directions(TripNowNext.compute(plans, at("2026-06-02", 660)), pins)
+        assertEquals("c3d4", lunch?.id)
+        assertEquals(dishoom, lunch?.point)
+        assertEquals(TravelMode.TRANSIT, lunch?.modeIn)
+        // Before the day: the museum, by the default.
+        assertEquals(TravelMode.WALK, TripNowNext.directions(TripNowNext.compute(plans, at("2026-06-02", 60)), pins)?.modeIn)
+        // At lunch: the Tower is next and has no place.
+        assertNull(TripNowNext.directions(TripNowNext.compute(plans, at("2026-06-02", 800)), pins))
+        // After the day: nothing is next.
+        assertNull(TripNowNext.directions(TripNowNext.compute(plans, at("2026-06-02", 1000)), pins))
+    }
+
     @Test
     fun `plan drag payloads are lowercase strings`() {
         val id = UUID.randomUUID()

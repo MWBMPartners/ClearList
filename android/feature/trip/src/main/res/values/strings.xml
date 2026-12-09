@@ -79,6 +79,9 @@
     <string name="stop_ideas_by_votes">Most votes first</string>
     <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
     <string name="day_empty">Nothing planned</string>
+    <!-- Now and next's Directions (F4 §2): ViewsTripDayView.swift `NowNextBanner.directionsButton`. -->
+    <string name="now_next_directions">Directions</string>
+    <string name="now_next_directions_to">Directions to %1$s</string>
     <!-- The strip's chips (F1 §1.1): ViewsStopAgendaView.swift:453-468, :596; the hints follow TalkBack's "Double-tap to". -->
     <string name="day_chip_hint">show the day</string>
     <string name="stop_chip_ideas_hint">show the ideas</string>

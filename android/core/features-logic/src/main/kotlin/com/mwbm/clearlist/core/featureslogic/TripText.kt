@@ -349,6 +349,18 @@ public object TripNowNext {
         zone: ZoneId,
         locale: Locale = Locale.getDefault(),
     ): String? = plan.start?.let { "Next · ${plan.name} · ${TripText.time(it, zone, locale)}" }
+
+    /**
+     * The day's map pin ([DayMap.pins]) of the "Next" plan, for the card's Directions (F4 §2); null when nothing is next or it has
+     * no place. Ids are compared without case, as iOS compares its uppercase `uuidString` with the pins' lowercase ids.
+     */
+    public fun directions(
+        result: Result,
+        pins: List<DayMapPin>,
+    ): DayMapPin? {
+        val next = result.next?.id?.lowercase() ?: return null
+        return pins.firstOrNull { it.id.lowercase() == next }
+    }
 }
 
 /** A plan on a day as the Day screen's rows read it (times in epoch seconds). */

@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -81,6 +82,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.DayMap
 import com.mwbm.clearlist.core.featureslogic.IdeaSuggestions
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.StopAgendaSelection
@@ -146,6 +148,21 @@ private sealed interface AgendaRow {
     ) : AgendaRow {
         override val key: String = "empty-$day"
     }
+
+    /** Now and next at the top of today (F4 §1). */
+    data class NowNext(
+        val day: String,
+    ) : AgendaRow {
+        override val key: String = "now-next-$day"
+    }
+
+    /** An empty day's ideas, one tap from it (F4 §3). */
+    data class DayIdeas(
+        val day: String,
+        val ideas: List<ListItem>,
+    ) : AgendaRow {
+        override val key: String = "day-ideas-$day"
+    }
 }
 
 /** What the screen shows, kept as a string so it survives a recreated screen (and a pushed Day screen). */
@@ -165,13 +182,18 @@ private fun decode(text: String): StopAgendaSelection? =
         else -> null
     }
 
-/** The rows [view] shows: the Ideas (also on a stop without days), one day, or the Ideas then every day (All). */
+/**
+ * The rows [view] shows: the Ideas (also on a stop without days), one day, or the Ideas then every day (All). [today] starts with Now
+ * and next (F4 §1); a single empty day offers [offered], the ideas picked for it (F4 §3), which All doesn't repeat under each day.
+ */
 private fun agendaRows(
     view: StopAgendaSelection?,
     ideas: List<ListItem>,
     items: List<ListItem>,
     days: List<String>,
     tripDays: List<String>,
+    today: String,
+    offered: List<ListItem>,
 ): List<AgendaRow> =
     buildList {
         if (view == null || view == StopAgendaSelection.Ideas || view == StopAgendaSelection.All) {
@@ -187,8 +209,10 @@ private fun agendaRows(
             }
         shown.forEach { day ->
             add(AgendaRow.DayHeader(day, TripTime.dayNumber(day, tripDays) ?: 1))
+            if (day == today) add(AgendaRow.NowNext(day))
             val plans = TripPlanEdits.plans(items, day)
             if (plans.isEmpty()) add(AgendaRow.DayEmpty(day))
+            if (plans.isEmpty() && view is StopAgendaSelection.Day && offered.isNotEmpty()) add(AgendaRow.DayIdeas(day, offered))
             val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
             val byId = plans.associateBy { it.id.toString() }
             plans.forEach { plan ->
@@ -226,6 +250,8 @@ internal fun StopAgenda(
     val showsVotes = state.showsVotes(node)
     val tallies = if (showsVotes) state.votes.tallies(node.id) else null
     val ideas = TripPlanEdits.ideas(items, days, tallies)
+    // An empty day's chips (F4 §3): the first three live ideas, for people who can edit (iOS `daySection`'s `offered`).
+    val offered = if (access.canEdit) IdeaSuggestions.pick("", ideas) else emptyList()
     val byVotes = showsVotes && ideas.any { !it.isCrossedOut && state.votes.tally(node.id, it.id).count > 0 }
     val reduceMotion = rememberReduceMotion()
     // Today in the stop's zone (F1 §1.3; iOS `today`), never the phone's.
@@ -286,7 +312,7 @@ internal fun StopAgenda(
                     actions,
                     nodeActions,
                     view,
-                    agendaRows(view, ideas, items, days, tripDays),
+                    agendaRows(view, ideas, items, days, tripDays, today, offered),
                     ideas.size,
                     byVotes,
                     showsVotes,
@@ -362,6 +388,7 @@ private fun AgendaList(
     val access = state.access
     val days = state.days(node)
     val listState = rememberLazyListState()
+    val haptics = rememberClearlistHaptics()
     if (view == StopAgendaSelection.All) {
         val firstDayIndex = rows.indexOfFirst { it is AgendaRow.DayHeader }
         LaunchedEffect(rows) {
@@ -440,6 +467,29 @@ private fun AgendaList(
                             Modifier.padding(horizontal = 16.dp).testTag("day-empty-${row.day}"),
                             style = appText(13f, ClearlistTheme.colors.textSecondary),
                         )
+                    }
+                is AgendaRow.NowNext ->
+                    item(key = row.key) {
+                        val plans = TripPlanEdits.plans(state.items(node.id), row.day)
+                        NowNextBanner(
+                            plans.map(TripPlanEdits::timedPlan),
+                            zone,
+                            Modifier.padding(horizontal = 16.dp),
+                            pins = DayMap.pins(plans.map(::dayMapPlan), state.defaultTravelMode),
+                        )
+                    }
+                is AgendaRow.DayIdeas ->
+                    item(key = row.key) {
+                        IdeaSuggestionRow(
+                            row.ideas,
+                            row.day,
+                            accent,
+                            tag = "day-ideas-${row.day}",
+                            chipTag = "day-idea-${row.day}-",
+                        ) { idea ->
+                            haptics(ClearlistHaptic.SUCCESS)
+                            actions.planIdea(node.id, idea.id, row.day, null)
+                        }
                     }
             }
         }
@@ -1009,14 +1059,19 @@ private fun PlanAddField(
 }
 
 /**
- * Up to three ideas above a day's add bar (F2 §3.2; iOS `IdeaSuggestionRow`, `idea-suggestions`): `lightbulb` and the name in
- * a capsule (`idea-suggestion-<uuid>`), read as "Plan Colosseum on Tue 16 Jun"; a tap plans the idea on [day].
+ * Up to three ideas above a day's add bar (F2 §3.2; iOS `IdeaSuggestionRow`, `idea-suggestions`), and under an empty day (F4 §3):
+ * `lightbulb` and the name in a capsule (`idea-suggestion-<uuid>`), read as "Plan Colosseum on Tue 16 Jun"; a tap plans the idea on
+ * [day]. An empty day's row and chips have their own [tag] and [chipTag] (`day-ideas-<day>`, `day-idea-<day>-<uuid>`). [inset] is the
+ * space before the first chip: none where the list already pads its rows (the Day screen).
  */
 @Composable
 internal fun IdeaSuggestionRow(
     ideas: List<ListItem>,
     day: String,
     accent: Color,
+    tag: String = "idea-suggestions",
+    chipTag: String = "idea-suggestion-",
+    inset: Dp = 16.dp,
     onPick: (ListItem) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -1026,8 +1081,8 @@ internal fun IdeaSuggestionRow(
             .fillMaxWidth()
             .padding(top = 4.dp)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .testTag("idea-suggestions"),
+            .padding(horizontal = inset)
+            .testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1040,7 +1095,7 @@ internal fun IdeaSuggestionRow(
                     .clearAndSetSemantics {
                         contentDescription = label
                         role = Role.Button
-                        testTag = "idea-suggestion-${idea.id.toString().lowercase()}"
+                        testTag = "$chipTag${idea.id.toString().lowercase()}"
                         onClick {
                             onPick(idea)
                             true

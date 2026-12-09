@@ -121,8 +121,9 @@ internal class DayMapOpener(
 
 internal val LocalDayMapOpener = compositionLocalOf<DayMapOpener?> { null }
 
+/** The opener in use: Google Maps, else the browser (also the Now and next card's Directions, F4 §2). */
 @Composable
-private fun rememberDayMapOpener(): DayMapOpener {
+internal fun rememberDayMapOpener(): DayMapOpener {
     val context = LocalContext.current
     return remember(context) { DayMapOpener({ context.openGoogleMapsDirections(it) }, { context.openLink(it) }) }
 }
