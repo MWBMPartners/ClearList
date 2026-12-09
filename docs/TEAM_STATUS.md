@@ -77,7 +77,7 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Supabase backup / PITR window
 - Anthropic zero-data-retention status
 - Whether booking email text needs a Messages row in the privacy labels
-- Repoint Xcode Cloud to `ios/`
+- Deactivate the Xcode Cloud workflow "Default" in App Store Connect (owner decision, 9 December 2026: it has never built, so it is switched off rather than repointed to `ios/`). Until it is, its failure on every push is expected and needs no comment.
 - Apple distribution signing, App Store Connect API key, and `APPLE_*` secrets
 - Android release signing, Play App Signing, Firebase/FCM, Google OAuth, and the assetlinks.json fingerprint
 - Decide on PR #2 (stale draft with conflicts; Eng Lead recommends closing)
