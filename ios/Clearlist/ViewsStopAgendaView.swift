@@ -124,11 +124,15 @@ struct PlanAddBar<Trailing: View>: View {
     }
 }
 
-/// Up to three ideas above a day's add bar (F2 §3.2): `lightbulb` and the name; a tap plans the idea on `day`.
+/// Up to three ideas above a day's add bar (F2 §3.2), and under an empty day (F4 §3): `lightbulb` and the name; a tap
+/// plans the idea on `day`.
 struct IdeaSuggestionRow: View {
     let ideas: [ListItem]
     let day: String
     let accentHex: String
+    /// The row's identifier, and its chips' before their idea's lowercase uuid: an empty day's are its own (F4 §3).
+    var identifier = "idea-suggestions"
+    var chipPrefix = "idea-suggestion-"
     let onPick: (ListItem) -> Void
 
     var body: some View {
@@ -153,14 +157,14 @@ struct IdeaSuggestionRow: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(TripText.planIdeaOn(name: idea.name, day: day))
-                    .accessibilityIdentifier("idea-suggestion-\(idea.id.uuidString.lowercased())")
+                    .accessibilityIdentifier("\(chipPrefix)\(idea.id.uuidString.lowercased())")
                 }
             }
             .padding(.horizontal, 16)
         }
         .padding(.top, 4)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("idea-suggestions")
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -325,7 +329,7 @@ struct StopAgendaView: View {
                     }
                 }
                 if case .day(let day) = view {
-                    daySection(day, weather: weather, tracksTop: false)
+                    daySection(day, weather: weather, tracksTop: false, ideas: access.canEdit ? ideas : [])
                     attribution(weather)
                 } else if view == .all {
                     ForEach(days, id: \.self) { daySection($0, weather: weather, tracksTop: $0 == days.first) }
@@ -358,15 +362,32 @@ struct StopAgendaView: View {
     }
 
     /// One day's header, plans and travel gaps; in All the first day's header also tells when the Ideas leave the top.
-    private func daySection(_ day: String, weather: StopWeather, tracksTop: Bool) -> some View {
+    /// Today starts with Now and next (F4 §1); an empty day offers up to three of `ideas`, one tap each (F4 §3).
+    private func daySection(_ day: String, weather: StopWeather, tracksTop: Bool, ideas: [ListItem] = []) -> some View {
         let plans = TripPlanEdits.plans(of: node, on: day)
+        let offered = plans.isEmpty
+            ? IdeaSuggestions.pick(query: "", ideas: ideas, name: { $0.name }, crossedOut: { $0.isCrossedOut }) : []
         return Section {
+            if day == today {
+                NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
+                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
+                    .padding(.horizontal, 16)
+            }
             if plans.isEmpty {
                 Text("Nothing planned")
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("day-empty-\(day)")
+            }
+            if !offered.isEmpty {
+                IdeaSuggestionRow(ideas: offered, day: day, accentHex: node.accentColorHex, identifier: "day-ideas-\(day)",
+                                  chipPrefix: "day-idea-\(day)-") { idea in
+                    #if canImport(UIKit)
+                    HapticFeedback.notification(.success)
+                    #endif
+                    ops.planIdea(idea, on: day, minute: nil)
+                }
             }
             let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
             let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })

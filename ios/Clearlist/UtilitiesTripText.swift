@@ -260,6 +260,13 @@ nonisolated enum TripNowNext {
         guard let start = plan.start else { return nil }
         return "Next · \(plan.name) · \(TripText.time(start, zone: zone, locale: locale))"
     }
+
+    /// The day's map pin (`DayMap.pins`) of the "Next" plan, for the card's Directions (F4 §2); nil when nothing is next or
+    /// it has no place. Ids are compared without case: a `TimedPlan`'s is `uuidString`, a pin's lowercase.
+    static func directions(_ result: Result, pins: [DayMapPin]) -> DayMapPin? {
+        guard let next = result.next?.id.lowercased() else { return nil }
+        return pins.first { $0.id.lowercased() == next }
+    }
 }
 
 // MARK: - Day rows

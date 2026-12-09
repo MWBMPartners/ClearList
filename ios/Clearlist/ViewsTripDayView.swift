@@ -227,7 +227,8 @@ private struct DayPage: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 }
-                NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone)
+                NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
+                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
@@ -238,6 +239,23 @@ private struct DayPage: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("day-empty-\(day)")
+                // F4 §3: up to three of the stop's ideas, one tap from this day, for people who can edit.
+                let offered = access.canEdit
+                    ? IdeaSuggestions.pick(query: "", ideas: TripPlanEdits.ideas(of: stop, days: TripTree.days(of: stop, in: lists)),
+                                           name: { $0.name }, crossedOut: { $0.isCrossedOut })
+                    : []
+                if !offered.isEmpty {
+                    IdeaSuggestionRow(ideas: offered, day: day, accentHex: stop.accentColorHex, identifier: "day-ideas-\(day)",
+                                      chipPrefix: "day-idea-\(day)-") { idea in
+                        #if canImport(UIKit)
+                        HapticFeedback.notification(.success)
+                        #endif
+                        ops.planIdea(idea, on: day, minute: nil)
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
             }
             ForEach(Array(plans.enumerated()), id: \.element.id) { offset, item in
                 let next = gapTo[item.id.uuidString].flatMap { byID[$0] } // skips crossed-out plans, like the rules
@@ -384,27 +402,76 @@ struct FreeTimeRow: View {
     }
 }
 
+/// "Now" and "Next" on today (M9a §2), on the Day screen and at the top of today in the stop's agenda (F4 §1). When the
+/// "Next" plan has a place, Directions opens Apple Maps there from where you are, by the leg's mode (F4 §2).
 struct NowNextBanner: View {
     let plans: [TimedPlan]
     let zone: TimeZone
+    /// The day's map pins (`DayMap.pins`): the "Next" plan's gives the card its Directions.
+    var pins: [DayMapPin] = []
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let result = TripNowNext.compute(plans, now: context.date)
+            let result = TripNowNext.compute(plans, now: Self.now(context.date))
             let now = result.current.flatMap { TripNowNext.nowLine($0, zone: zone) }
             let next = result.next.flatMap { TripNowNext.nextLine($0, zone: zone) }
             if now != nil || next != nil {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let now { Text(now).appFont(size: 15, weight: .semibold) }
-                    if let next { Text(next).appFont(size: 15).foregroundStyle(now == nil ? Color.primary : Color.secondary) }
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                                          : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                layout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let now { Text(now).appFont(size: 15, weight: .semibold) }
+                        if let next { Text(next).appFont(size: 15).foregroundStyle(now == nil ? Color.primary : Color.secondary) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    if let target = TripNowNext.directions(result, pins: pins) {
+                        directionsButton(target)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .background(Theme.current.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("day-now-next")
             }
         }
+    }
+
+    private func directionsButton(_ pin: DayMapPin) -> some View {
+        let theme = Theme.current
+        return Button {
+            if let url = DayMap.appleMaps(to: pin.point, mode: pin.modeIn) { TravelOpener.openAppleMaps(url) }
+        } label: {
+            Label {
+                Text("Directions").foregroundStyle(theme.text)
+            } icon: {
+                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").foregroundStyle(theme.accent)
+            }
+            .appFont(size: 15, weight: .semibold)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(theme.surface))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Directions to \(pin.name)")
+        .accessibilityIdentifier("now-next-directions")
+    }
+
+    /// The moment the card reads: now, or in the debug build's UI tests (`-clearlist.uiTestNowNextClock <minute>`) that
+    /// minute of today in London, the seeded trip's zone, as the leave card's clock is fixed (F4 §2).
+    static func now(_ date: Date) -> Date {
+        #if DEBUG
+        if let raw = UserDefaults.standard.string(forKey: "clearlist.uiTestNowNextClock"), let minute = Int(raw),
+           let london = TimeZone(identifier: "Europe/London") {
+            return TripTime.instant(day: TripTime.localDate(date, zone: london), minute: minute, zone: london) ?? date
+        }
+        #endif
+        return date
     }
 }
 
