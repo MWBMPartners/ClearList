@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +48,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +56,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -136,6 +140,8 @@ public class ListDetailActions(
     public val clearCollected: () -> Unit = {},
     public val saveBudget: (text: String) -> Unit = {},
     public val removeBudget: () -> Unit = {},
+    /** More ▸ "Rename" (not on a view-only copy): "Rename List"'s Save, trimmed; a blank name changes nothing. */
+    public val renameList: ((name: String) -> Unit)? = null,
     /** The people filter bar's choice (iOS `personFilter`). */
     public val setFilter: (PersonFilter) -> Unit = {},
     /** Gives an item to someone, or to nobody with null (the row's person button, its menu). */
@@ -155,6 +161,8 @@ public class ListDetailActions(
      * when nothing was added (the text is then kept).
      */
     public val addItem: (name: String, category: AisleCategory?, amount: AmountDefault?) -> Boolean = { _, _, _ -> false },
+    /** The add bar's submit, which reads an amount typed with the name (F3 §1); false when nothing was added. */
+    public val addTyped: (text: String) -> Boolean = { addItem(it, null, null) },
     /** The add bar's text changed from the first to the second; a multi-item paste returns its names for Bulk Add. */
     public val typed: (old: String, new: String) -> List<String>? = { _, _ -> null },
     public val addReceiptVariant: (name: String) -> Boolean = { false },
@@ -390,6 +398,7 @@ public fun ListDetailScreen(
                 clearCollected = viewModel::clearCollected,
                 saveBudget = { viewModel.saveBudget(it) },
                 removeBudget = viewModel::removeBudget,
+                renameList = viewModel::renameList,
                 setFilter = viewModel::setFilter,
                 assign = viewModel::assign,
                 assignToSomeoneElse = viewModel::assignToSomeoneElse,
@@ -398,6 +407,7 @@ public fun ListDetailScreen(
                 addPerson = viewModel::addPerson,
                 takeTurns = viewModel::takeTurns,
                 addItem = viewModel::addItem,
+                addTyped = viewModel::addTyped,
                 typed = viewModel::typed,
                 addReceiptVariant = viewModel::addReceiptVariant,
                 addBoughtTogether = viewModel::addBoughtTogether,
@@ -615,6 +625,8 @@ internal fun ListDetailScreen(
     // Each toast arrives with the success haptic, as iOS's `showTemplateToast` plays it.
     LaunchedEffect(state.toast) { if (state.toast != null) haptics(ClearlistHaptic.SUCCESS) }
     var askingBudget by remember { mutableStateOf(false) }
+    // More ▸ Rename (iOS `showRename`).
+    var renaming by rememberSaveable { mutableStateOf(false) }
     var askingClear by remember { mutableStateOf(false) }
     var askingClearAssignments by remember { mutableStateOf(false) }
     // The item "Someone Else…" was picked for (iOS `itemForNewPerson`).
@@ -695,6 +707,7 @@ internal fun ListDetailScreen(
             showingSchedule ||
             showingLook ||
             askingBudget ||
+            renaming ||
             askingClear ||
             askingClearAssignments ||
             someoneElseFor != null ||
@@ -710,6 +723,7 @@ internal fun ListDetailScreen(
             onTextChange = setText,
             onFocusChange = { focused = it },
             onAdd = { name, category, amount -> if (actions.addItem(name, category, amount)) added() },
+            onSubmit = { if (actions.addTyped(text)) added() },
             onAddReceiptVariant = { if (actions.addReceiptVariant(it)) added() },
             onAddBoughtTogether = { if (actions.addBoughtTogether(it)) haptics(ClearlistHaptic.SUCCESS) },
             onMore = { sheet = AddSheet.More },
@@ -728,6 +742,7 @@ internal fun ListDetailScreen(
                 actions,
                 bills,
                 onSetBudget = { askingBudget = true },
+                onRename = { renaming = true },
                 onClearCollected = { askingClear = true },
                 onClearAssignments = { askingClearAssignments = true },
                 onShareOut = { sharingOut = ShareOutChoices() },
@@ -895,6 +910,8 @@ internal fun ListDetailScreen(
             onDismiss = { askingBudget = false },
         )
     }
+    val rename = actions.renameList
+    if (renaming && rename != null) RenameListAlert(content.list.name, onSave = rename, onDismiss = { renaming = false })
     someoneElseFor?.let { itemId ->
         // Giving it out plays the light haptic, as the person button's own choices do (iOS `assign`, :1466-1470).
         SomeoneElseAlert(
@@ -982,6 +999,7 @@ private fun TopBar(
     actions: ListDetailActions,
     bills: ListBills,
     onSetBudget: () -> Unit,
+    onRename: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
@@ -1049,6 +1067,7 @@ private fun TopBar(
                         actions,
                         bills,
                         onSetBudget,
+                        onRename,
                         onClearCollected,
                         onClearAssignments,
                         onShareOut,
@@ -1076,8 +1095,8 @@ private fun TopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067): Clear Collected, Sort By and Reorder Items, Icon & Colour,
- * Import Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Add Event Details or
+ * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067): Clear Collected, Sort By and Reorder Items, Rename, Icon &
+ * Colour, Import Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Add Event Details or
  * Event Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns
  * (once two people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a
  * template) or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or
@@ -1092,6 +1111,7 @@ private fun MoreMenu(
     actions: ListDetailActions,
     bills: ListBills,
     onSetBudget: () -> Unit,
+    onRename: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
@@ -1133,15 +1153,26 @@ private fun MoreMenu(
                         },
                     )
                 }
-                // Icon & Colour, Import Recipe, Scan Receipt and the budget, one section, not on a view-only copy.
+                // Rename, Icon & Colour, Import Recipe, Scan Receipt and the budget, one section, not on a view-only copy.
                 val lookStart = size
                 if (!content.isReadOnly) {
+                    if (actions.renameList != null) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_rename_list),
+                                "pencil",
+                                divided = true,
+                                tag = "list-rename",
+                                onClick = onRename,
+                            ),
+                        )
+                    }
                     if (actions.setListKind != null && actions.setListColour != null) {
                         add(
                             MenuEntry(
                                 stringResource(R.string.menu_icon_colour),
                                 ListIcon.symbol(content.list.emoji, content.list.listType),
-                                divided = true,
+                                divided = size == lookStart,
                                 onClick = onOpenLook,
                             ),
                         )
@@ -1394,6 +1425,43 @@ private fun GlassButton(
  * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is
  * one, Cancel.
  */
+/**
+ * More ▸ Rename (iOS `showRename`, F3 §3): "Rename List" with the name in a "List name" field, Save and Cancel, as the
+ * long press on Lists has it (ViewsHomeView.swift:546-556). Return saves too.
+ */
+@Composable
+private fun RenameListAlert(
+    current: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    val save = {
+        onSave(name)
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename_alert_title)) },
+        text = {
+            OutlinedTextField(
+                name,
+                { name = it },
+                placeholder = { Text(stringResource(R.string.rename_alert_field)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                modifier = Modifier.testTag(RENAME_LIST_FIELD_TAG),
+            )
+        },
+        confirmButton = { TextButton(save) { Text(stringResource(R.string.rename_alert_save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The "List name" field of More ▸ Rename. */
+internal const val RENAME_LIST_FIELD_TAG: String = "list-rename-name"
+
 @Composable
 private fun BudgetAlert(
     initial: String,

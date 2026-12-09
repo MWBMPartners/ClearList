@@ -148,22 +148,22 @@ class ShoppingFlowTest {
         return groceries.id
     }
 
+    /** With no other grocery list to combine, Start Shopping opens shopping mode at once, with no sheet (F3 §2). */
     private fun startShopping() {
         waitFor { shows("Start Shopping") }
         compose.onNode(hasText("Start Shopping") and hasClickAction()).performClick()
-        waitFor { compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("start-shopping-solo").performClick()
         waitFor { shoppingShows() }
+        assertTrue(compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isEmpty())
     }
 
     /**
      * The shopping step of iOS ClearlistUITests `testCreateCollectAndPersistShoppingList`: with Milk collected and
-     * Bread to get, Start Shopping, then the sheet's solo start, opens shopping mode at "1 of 2 items"; closing it
+     * Bread to get, and no other grocery list, Start Shopping opens shopping mode at once at "1 of 2 items"; closing it
      * goes back to the list. Then, as a shop goes on: Bread collected there is stored and bought, and Done Shopping's
      * Finish closes shopping mode.
      */
     @Test
-    fun `Start Shopping opens its sheet, whose solo start opens shopping mode, which closes back to the list`() {
+    fun `Start Shopping with nothing to combine opens shopping mode at once, which closes back to the list`() {
         runBlocking { settings.set(AppSetting.SKIPPED_AUTH, true) }
         launch()
         val listId = milkAndBread()

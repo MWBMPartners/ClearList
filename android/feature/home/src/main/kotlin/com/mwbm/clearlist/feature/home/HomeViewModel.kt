@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
@@ -431,22 +432,26 @@ public class HomeViewModel
         /**
          * Adds [name] to [list] as the add bar does (iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`,
          * ViewsListDetailView.swift:1640-1645): trimmed, the person's own emoji for it and the catalog's aisle, the
-         * usual amount from purchase history with Smart Quantity Suggestions on, placed last, and learnt for "Your
-         * Items". False when nothing was added (a blank name, a view-only or gone list), so the field keeps its text.
+         * usual amount from purchase history with Smart Quantity Suggestions on (an amount typed with the name instead,
+         * F3 §1), placed last, and learnt for "Your Items". False when nothing was added (a blank name, a view-only or
+         * gone list), so the field keeps its text.
          */
         public suspend fun quickAdd(
             name: String,
             list: ClearList,
         ): Boolean {
             if (name.isBlank() || list.isSharedViewer) return false
+            val typed = ListAdd.typed(name, list)
+            val itemName = typed?.name ?: name
+            val amount = typed?.let { AmountDefault(it.quantity, it.unit) }
             val remembered = rememberedEmoji.remembered()
             val smart = settings[AppSetting.SMART_SUGGESTIONS]
-            val history = purchases.records(name)
+            val history = purchases.records(itemName)
             val now = clock.instant()
             val added =
                 repository
                     .addItems(list) { current, items ->
-                        listOfNotNull(ListAdd.newItem(name, current, items, remembered, history, smart, now = now))
+                        listOfNotNull(ListAdd.newItem(itemName, current, items, remembered, history, smart, amount = amount, now = now))
                     }.firstOrNull() ?: return false
             customItems.learn(added.name, added.emoji, added.category, list.listType, now)
             return true

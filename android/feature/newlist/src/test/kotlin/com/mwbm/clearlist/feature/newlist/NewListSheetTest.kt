@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
@@ -114,6 +115,24 @@ class NewListSheetTest {
         compose.onNodeWithTag(NEW_LIST_NAME_TAG).performTextInput("Tea")
         create.assertIsEnabled().performClick()
         assertEquals(listOf("create Tea"), calls)
+    }
+
+    /** F3 §4: the keyboard's Go creates the list, as Create does, once there's a name; on a Trip it only closes the keyboard. */
+    @Test
+    fun `Go on the keyboard creates the list, and a trip's Return leaves Where and When to fill`() {
+        show()
+        val name = compose.onNodeWithTag(NEW_LIST_NAME_TAG)
+        name.performImeAction()
+        assertTrue(calls.none { it.startsWith("create") })
+        name.performTextInput("Tea")
+        name.performImeAction()
+        assertEquals(listOf("create Tea"), calls)
+
+        calls.clear()
+        kind("trip").performScrollTo().performClick()
+        name.performScrollTo().performImeAction()
+        assertTrue(calls.none { it.startsWith("create") })
+        compose.onNodeWithTag("new-trip-dates").assertIsDisplayed()
     }
 
     @Test

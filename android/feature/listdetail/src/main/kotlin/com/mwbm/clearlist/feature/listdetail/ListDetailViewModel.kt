@@ -58,6 +58,7 @@ import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
+import com.mwbm.clearlist.core.featureslogic.TypedAmount
 import com.mwbm.clearlist.core.featureslogic.UserCustomItem
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.featureslogic.billToPick
@@ -957,6 +958,12 @@ public class ListDetailViewModel
         /** "Remove Budget". */
         public fun removeBudget(): Unit = setBudget(null)
 
+        /** More ▸ Rename's Save (iOS `showRename`): trimmed; a blank name changes nothing. Not on a view-only copy. */
+        public fun renameList(name: String) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            viewModelScope.launch { repository.rename(list, name) }
+        }
+
         private fun setBudget(budget: Double?) {
             val list = currentList?.takeIf { !it.isSharedViewer } ?: return
             viewModelScope.launch { repository.editList(list) { it.copy(budget = budget) } }
@@ -1275,6 +1282,17 @@ public class ListDetailViewModel
                 offerBoughtTogether(content.list, item)
             }
             return true
+        }
+
+        /**
+         * The add bar's submit (F3 §1; iOS `AddItemPanel.submit`): an amount typed with the name ("2 milk", "500g mince",
+         * "milk x2") becomes the item's quantity ([TypedAmount]), except on to-do lists; a whole link stays a link
+         * item. False, adding nothing, as for [addItem].
+         */
+        public fun addTyped(text: String): Boolean {
+            val list = writableContent()?.list ?: return false
+            val typed = if (TypedAmount.applies(list.listType) && LinkUrl.pastedLink(text) == null) TypedAmount.parse(text) else null
+            return if (typed != null) addItem(typed.name, amount = AmountDefault(typed.quantity, typed.unit)) else addItem(text)
         }
 
         /**

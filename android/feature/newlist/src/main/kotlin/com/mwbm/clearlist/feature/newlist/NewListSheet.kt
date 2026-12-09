@@ -266,7 +266,7 @@ internal fun NewListContent(
         ) {
             if (state.templates.isNotEmpty()) TemplateSection(state, actions.chooseTemplate)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                NameRow(state, tint, actions.typeName, focusesName && !nameFocused) { nameFocused = true }
+                NameRow(state, tint, actions.typeName, actions.create, focusesName && !nameFocused) { nameFocused = true }
                 if (state.makesTrip) TripRows(state, tint, { searching = true }, actions.removeTripPlace, actions.pickTripDays)
             }
             Section(stringResource(R.string.new_list_type)) { ListKindPicker(state.form.kind, tint, actions.pickKind) }
@@ -401,13 +401,15 @@ private fun TemplateSection(
 
 /**
  * The list's icon tile and the name field (ViewsNewListSheet.swift:125-150): a 60 × 60 tile in the list's colour
- * with its kind's icon (hidden from TalkBack), and the field, focused as the sheet opens.
+ * with its kind's icon (hidden from TalkBack), and the field, focused as the sheet opens. The keyboard's Go creates
+ * the list, as Create does ([onGo], F3 §4); on a Trip it's Done and only closes the keyboard, as Where and When are below.
  */
 @Composable
 private fun NameRow(
     state: NewListState,
     tint: Color,
     onType: (String) -> Unit,
+    onGo: () -> Unit,
     focusesName: Boolean,
     onFocused: () -> Unit,
 ) {
@@ -441,8 +443,12 @@ private fun NameRow(
             singleLine = true,
             textStyle = style,
             cursorBrush = SolidColor(colors.accent),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = if (state.makesTrip) ImeAction.Done else ImeAction.Go,
+                ),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }, onGo = { if (state.form.canCreate) onGo() }),
             modifier =
                 Modifier
                     .padding(start = 10.dp)

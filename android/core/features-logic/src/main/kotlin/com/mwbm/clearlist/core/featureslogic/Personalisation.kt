@@ -177,6 +177,15 @@ public object ListAdd {
     public fun recordsPurchases(list: ClearList): Boolean = list.listType == ListType.GROCERY && !list.isTemplate
 
     /**
+     * The name and amount typed into an add bar or Compact's quick add for [list] (F3 §1; iOS `AddItemPanel.submit`,
+     * `ListDetailView.addItem(named:to:smartSuggestions:in:)`): [TypedAmount.parse], except on to-do lists.
+     */
+    public fun typed(
+        text: String,
+        list: ClearList,
+    ): TypedAmount.Typed? = if (TypedAmount.applies(list.listType)) TypedAmount.parse(text) else null
+
+    /**
      * A new item for [list], or null when the name is blank or the list is
      * view-only: the user's own emoji for the name, the given aisle else the
      * catalog's, the given amount else the remembered one (with Smart Quantity

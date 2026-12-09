@@ -269,6 +269,25 @@ class ListDetailViewModelTest : ViewModelTestBase() {
         }
 
     @Test
+    fun `Rename in More renames the list, trimmed, and a blank name or a view-only copy changes nothing`() =
+        runTest {
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.renameList("  Weekly shop ")
+            runCurrent()
+            assertEquals("Weekly shop", screen.store.list(groceries.key)?.name)
+            assertEquals("Weekly shop", screen.content.list.name)
+            screen.vm.renameList("   ")
+            runCurrent()
+            assertEquals("Weekly shop", screen.store.list(groceries.key)?.name)
+
+            val viewer = shared.copy(shareRole = ShareRole.VIEWER)
+            val viewing = screen(viewer) { it.insertList(viewer, listOf(eggs)) }
+            viewing.vm.renameList("Mine now")
+            runCurrent()
+            assertEquals(viewer.name, viewing.store.list(viewer.key)?.name)
+        }
+
+    @Test
     fun `a view-only copy shows its items and takes no tick, reorder, clear, budget or add`() =
         runTest {
             val viewer = shared.copy(shareRole = ShareRole.VIEWER)
@@ -336,6 +355,36 @@ class ListDetailViewModelTest : ViewModelTestBase() {
                     }.sortedBy { it.sortOrder }
                     .map { it.quantity },
             )
+        }
+
+    /** F3 §1 (iOS `QuickAddTests.compactQuickAddReadsATypedAmount`, the same rule): the add bar's submit. */
+    @Test
+    fun `an amount typed with the name is the item's quantity`() =
+        runTest {
+            val shop = screen { it.insertList(groceries, emptyList()) }
+            assertTrue(shop.vm.addTyped("2 milk"))
+            assertTrue(shop.vm.addTyped("500g mince"))
+            runCurrent()
+            val items = shop.store.items(groceries.key)
+            val milk = items.single { it.name == "milk" }
+            assertEquals(2.0, milk.quantity, 0.0)
+            assertEquals("each", milk.unit)
+            assertEquals(AisleCategory.DAIRY, milk.category)
+            val mince = items.single { it.name == "mince" }
+            assertEquals(500.0, mince.quantity, 0.0)
+            assertEquals("g", mince.unit)
+        }
+
+    @Test
+    fun `a to-do list keeps a typed number in the name`() =
+        runTest {
+            val jobs = groceries.copy(id = id(2), name = "Jobs", listType = ListType.TODO)
+            val todo = screen(jobs) { it.insertList(jobs, emptyList()) }
+            assertTrue(todo.vm.addTyped("2 loads of washing"))
+            runCurrent()
+            val washing = todo.store.items(jobs.key).single()
+            assertEquals("2 loads of washing", washing.name)
+            assertEquals(1.0, washing.quantity, 0.0)
         }
 
     @Test

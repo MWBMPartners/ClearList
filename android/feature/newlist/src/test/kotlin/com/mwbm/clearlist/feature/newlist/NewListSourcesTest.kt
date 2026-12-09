@@ -46,4 +46,13 @@ class NewListSourcesTest {
         val viewModel = File("src/main/kotlin/com/mwbm/clearlist/feature/newlist/NewListViewModel.kt").readText()
         assertTrue("TripStart.markFresh(made.id)" in viewModel)
     }
+
+    /** F3 §4: Return creates the list, except on a Trip, whose Where and When come next. */
+    @Test
+    fun `Return on the name creates the list, as iOS's does, but not on a trip`() {
+        assertTrue(".submitLabel(makesTrip ? .done : .go)" in swift)
+        assertTrue(".onSubmit { if !makesTrip { createList() } }" in swift)
+        assertTrue("imeAction = if (state.makesTrip) ImeAction.Done else ImeAction.Go" in kotlin)
+        assertTrue("onGo = { if (state.form.canCreate) onGo() }" in kotlin)
+    }
 }

@@ -283,6 +283,30 @@ class PersonalisationTest {
         assertNull(ListAdd.newItem("Eggs", viewer, listOf(cake, milk), remembered, emptyList(), false))
     }
 
+    /** F3 §1: "2 milk" in the quick add is milk, 2 of them; a to-do list keeps the number in the name. */
+    @Test
+    fun `compact quick add reads a typed amount`() {
+        fun add(
+            text: String,
+            list: ClearList,
+        ): ListItem? {
+            val typed = ListAdd.typed(text, list)
+            val amount = typed?.let { AmountDefault(it.quantity, it.unit) }
+            return ListAdd.newItem(typed?.name ?: text, list, emptyList(), remembered, emptyList(), false, amount = amount)
+        }
+        val milk = assertNotNull(add("2 milk", shop))
+        assertEquals("milk", milk.name)
+        assertEquals(2.0 to "each", milk.quantity to milk.unit)
+        assertEquals(AisleCategory.DAIRY, milk.category)
+        val mince = assertNotNull(add("500g mince", shop))
+        assertEquals("mince", mince.name)
+        assertEquals(500.0 to "g", mince.quantity to mince.unit)
+        val jobs = shop.copy(listType = ListType.TODO)
+        val washing = assertNotNull(add("2 loads of washing", jobs))
+        assertEquals("2 loads of washing", washing.name)
+        assertEquals(1.0 to "each", washing.quantity to washing.unit)
+    }
+
     @Test
     fun `an add while filtered to one person is theirs, and given amounts win`() {
         val lily = AssignablePerson("Lily", null, "#FF6B6B")

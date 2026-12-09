@@ -182,6 +182,15 @@ class ShoppingSourcesTest {
         assertEquals("Keep Shopping", strings["shopping_summary_keep_shopping"])
     }
 
+    /** F3 §2: Start Shopping skips its sheet when no other list can be combined, on iOS as here. */
+    @Test
+    fun `Start Shopping opens shopping mode at once with nothing to combine`() {
+        assertTrue(swift(sheet).contains("static func hasCombinable(with primary: ClearList, in context: ModelContext) -> Bool"))
+        assertTrue(swift("ViewsListDetailView.swift").contains("if CombineShoppingSheet.hasCombinable(with: list, in: modelContext) {"))
+        val start = File("src/main/kotlin/com/mwbm/clearlist/feature/shopping/StartShopping.kt").readText()
+        assertTrue(start.contains("if (state.combinable.isEmpty() && state.canStartSolo) shopping = SOLO else sheetShown = true"))
+    }
+
     @Test
     fun `identifiers and timings match the iOS source`() {
         assertTrue(swift(shopping).contains(".accessibilityIdentifier(\"tell-everyone\")"))

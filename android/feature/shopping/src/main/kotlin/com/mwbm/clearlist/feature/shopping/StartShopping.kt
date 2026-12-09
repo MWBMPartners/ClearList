@@ -77,7 +77,8 @@ import java.util.UUID
 
 /**
  * Start Shopping on a list's screen (iOS `showCombineSheet`, then `showShoppingMode` or `combinedSession`,
- * ViewsListDetailView.swift:539-553): the Start Shopping sheet for the list [listId]; then, once its solo button is
+ * ViewsListDetailView.swift:539-553): solo shopping mode at once when no other list can be combined (F3 §2); else the
+ * Start Shopping sheet for the list [listId]; then, once its solo button is
  * tapped, solo shopping mode over everything for [filter]'s items, or once Start Combined is, combined shopping mode
  * over the lists chosen (everyone's items, as iOS's session takes them). Cancel, or shopping mode closing, ends it
  * ([onDismiss]). What's shown survives the Activity being recreated (a rotation): the view models live as long as
@@ -104,12 +105,24 @@ public fun StartShopping(
         null -> {
             val viewModel =
                 hiltViewModel<StartShoppingViewModel, StartShoppingViewModel.Factory>(owner, key = "start/$listId") { it.create(listId) }
-            StartShoppingSheet(
-                viewModel,
-                onStartSolo = { shopping = SOLO },
-                onStartCombined = { ids -> shopping = ids.joinToString(",") },
-                onDismiss = end,
-            )
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            // F3 §2 (iOS `CombineShoppingSheet.hasCombinable`): with no other list to combine, solo shopping opens at once,
+            // with no sheet of one choice. Decided once, when the lists have been read, so a list emptied while the sheet
+            // shows doesn't jump to shopping mode.
+            var sheetShown by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(state.loaded) {
+                if (state.loaded && !sheetShown) {
+                    if (state.combinable.isEmpty() && state.canStartSolo) shopping = SOLO else sheetShown = true
+                }
+            }
+            if (sheetShown) {
+                StartShoppingSheet(
+                    viewModel,
+                    onStartSolo = { shopping = SOLO },
+                    onStartCombined = { ids -> shopping = ids.joinToString(",") },
+                    onDismiss = end,
+                )
+            }
         }
         SOLO -> {
             val viewModel =

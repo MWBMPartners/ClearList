@@ -85,6 +85,8 @@ internal class AddBarInput(
     val onFocusChange: (Boolean) -> Unit,
     /** An add from the panel: the screen clears the text and keeps the keyboard up when it's added. */
     val onAdd: (name: String, category: AisleCategory?, amount: AmountDefault?) -> Unit,
+    /** The add bar's submit: the typed text, with any amount typed with the name (F3 §1). */
+    val onSubmit: () -> Unit,
     val onAddReceiptVariant: (String) -> Unit,
     val onAddBoughtTogether: (BoughtTogether.Suggestion) -> Unit,
     val onMore: () -> Unit,
@@ -178,7 +180,7 @@ internal fun BottomBar(
         AddItemBar(
             input.text,
             input.onTextChange,
-            onSubmit = { input.onAdd(input.text, null, null) },
+            onSubmit = input.onSubmit,
             listColorHex = list.accentColorHex,
             liveEmoji = panel.liveEmoji,
             isRecording = panel.isRecording,
