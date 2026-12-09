@@ -316,13 +316,16 @@ class TripSourcesTest {
             "plan-check-",
             "plan-overlap-",
             "plan-time-",
-            "idea-suggestion-",
             "plan-",
             "add-to-trip-",
         )) {
             assertTrue("$prefix… isn't in the Swift", "accessibilityIdentifier(\"$prefix" in views)
             assertTrue("$prefix… isn't a testTag", "\"$prefix" in kotlin)
         }
+        // The idea chips' prefix is a parameter since F4 §3, so the empty day's chips can have their own.
+        assertTrue("var chipPrefix = \"idea-suggestion-\"" in views)
+        assertTrue(".accessibilityIdentifier(\"\\(chipPrefix)" in views)
+        assertTrue("chipTag: String = \"idea-suggestion-\"" in kotlin)
     }
 
     /**
@@ -333,8 +336,9 @@ class TripSourcesTest {
     fun `the itinerary-first pieces are iOS's`() {
         val agendaSwift = swift(agenda)
         val daySwift = swift(day)
-        assertTrue("if day == today {" in agendaSwift && "NowNextBanner(plans:" in agendaSwift)
-        assertTrue("if (day == today) add(AgendaRow.NowNext(day))" in kotlin)
+        assertTrue("if day == today && plans.contains(where: { \$0.startAt != nil && !\$0.isCrossedOut }) {" in agendaSwift)
+        assertTrue("NowNextBanner(plans:" in agendaSwift)
+        assertTrue("if (day == today && plans.any { it.startAt != null && !it.isCrossedOut }) add(AgendaRow.NowNext(day))" in kotlin)
         assertTrue("TripNowNext.directions(result, pins: pins)" in daySwift)
         assertTrue("TripNowNext.directions(result, pins)" in kotlin)
         assertTrue("DayMap.appleMaps(to: pin.point, mode: pin.modeIn)" in daySwift)

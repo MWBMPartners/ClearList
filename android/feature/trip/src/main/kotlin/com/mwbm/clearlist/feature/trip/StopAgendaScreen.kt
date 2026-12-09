@@ -209,8 +209,9 @@ private fun agendaRows(
             }
         shown.forEach { day ->
             add(AgendaRow.DayHeader(day, TripTime.dayNumber(day, tripDays) ?: 1))
-            if (day == today) add(AgendaRow.NowNext(day))
             val plans = TripPlanEdits.plans(items, day)
+            // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row and gap.
+            if (day == today && plans.any { it.startAt != null && !it.isCrossedOut }) add(AgendaRow.NowNext(day))
             if (plans.isEmpty()) add(AgendaRow.DayEmpty(day))
             if (plans.isEmpty() && view is StopAgendaSelection.Day && offered.isNotEmpty()) add(AgendaRow.DayIdeas(day, offered))
             val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
