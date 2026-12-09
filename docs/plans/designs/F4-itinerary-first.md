@@ -27,7 +27,8 @@ Before, "Now · British Museum · until 12:00" and "Next · Lunch at Dishoom · 
 After:
 - **The stop's agenda shows the same card** at the top of today's day section (in the stop's zone), under the day's
   sticky header. That covers the selected day being today, and today's section in All. Other days and Ideas don't
-  show it.
+  show it, and nor does a today with no live plan that has a time, since nothing on it can be now or next (no
+  empty row there, §8).
 - **The Day screen keeps it** where it was (above the plans, under "Know when to leave").
 - **It is the same view with the same identifier,** `day-now-next`. The agenda and the Day screen are never on screen
   together, so the identifier stays unique.
@@ -122,8 +123,10 @@ None is given here. The checklists:
 - **QA:**
   - The unit test passes on both platforms.
   - Both UI tests pass on the gate's iPhones.
-  - Android `check` passes. The only screenshots that change are the ones that show today's agenda with a timed plan
-    still to come, or an empty selected day with ideas.
+  - Android `check` passes once the captures that change are re-recorded: the ten `leave-prompt/<style>-<mode>.png`
+    (`NowNextScreenshotTest`: today's Day screen at 05:21, whose next plan has a place, so the card now has
+    Directions). No other capture shows today's card or an empty selected day (§8). iOS's captures are attachments,
+    not compared.
 - **Lean:**
   - One rule.
   - The Day map's links and opener are reused, not copied.
@@ -146,4 +149,20 @@ Written in a container with no Xcode, no Android SDK and no Maven Central:
 - **Not run:** the Swift build and every iOS test; Gradle `check` (the trip module's compile, Robolectric, ktlint,
   lint); screenshots. The Android UI code is listed under "Unverified Android code" in `android/STATUS.md`.
 - **Owed before merging:** `bash ios/scripts/check.sh` (it now runs `ItineraryFirstUITests`), `./gradlew check`, and
-  re-recording the captures §6 names, each checked with shotdiff.
+  re-recording the captures §6 names (`./gradlew recordRoborazziDebug -Proborazzi.test.verify=false`), each checked
+  with shotdiff.
+
+## 8. Review fixes (9 December 2026)
+
+An independent review of the uncompiled diff found no compile or ktlint problem and every source pin verbatim. It
+found four things, all fixed or recorded:
+1. **A test that would have failed:** `TripSourcesTest`'s identifier check looked for
+   `accessibilityIdentifier("idea-suggestion-` in the Swift, which §3 had turned into a parameter
+   (`var chipPrefix = "idea-suggestion-"`). The prefix is now pinned on its own, on both sides.
+2. **Captures that would have failed `check`:** the ten `leave-prompt` captures, not the agenda's as §6 first said.
+   §6 and STATUS name them; they need the SDK to re-record.
+3. **A UI test that could flake:** after switching to day 2, the iOS test read the card's absence at once, while
+   the day switch still fades (0.15 s). It now waits for the card to go, as `TripUITests` does.
+4. **An empty row:** Android added today's card row even when it draws nothing, leaving the list's 8 dp gap under
+   the header. Both platforms now add it only when today has a live plan with a time (§1); after the day's last plan
+   ends the row stays until the agenda redraws.
