@@ -116,7 +116,7 @@ struct ListDetailView: View {
             showEventSheet, weatherDay != nil,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
-            showMicPermissionAlert, showBudgetEdit, showLookSheet,
+            showMicPermissionAlert, showBudgetEdit, showRename, showLookSheet,
             showBillScanner, showBills, openBill != nil, showExpense, showBalances,
         ].contains(true)
     }
