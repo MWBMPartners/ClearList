@@ -368,7 +368,8 @@ struct StopAgendaView: View {
         let offered = plans.isEmpty
             ? IdeaSuggestions.pick(query: "", ideas: ideas, name: { $0.name }, crossedOut: { $0.isCrossedOut }) : []
         return Section {
-            if day == today {
+            // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row.
+            if day == today && plans.contains(where: { $0.startAt != nil && !$0.isCrossedOut }) {
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
                               pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
                     .padding(.horizontal, 16)

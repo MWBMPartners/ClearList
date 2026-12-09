@@ -64,8 +64,10 @@ final class ItineraryFirstUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(directions.frame.height, 44)
         capture("Now and next on today's stop", app: app)
 
-        // Another day has no card.
+        // Another day has no card. The day switch fades (0.15 s), so wait for today's card to go rather than read at once.
         app.showStopDay(day(1, firstOffset: 0))
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element(app, "day-now-next"))
+        waitForExpectations(timeout: 5)
         XCTAssertFalse(element(app, "day-now-next").exists, "Only today shows Now and next")
     }
 
