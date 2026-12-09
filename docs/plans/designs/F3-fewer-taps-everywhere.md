@@ -160,23 +160,98 @@ These steps cost a tap and stay, for the reasons given in the code and designs:
 
 ## 11. Tests
 
-- **Pure rules, same names on both platforms:** `TypedAmountTests` / `TypedAmountTest`, 7 cases.
-- **Android screen tests:**
-  - Start Shopping opens shopping mode directly with nothing to combine, and still opens the sheet with something to
-    combine;
-  - the reminder stores the time shown when switched on;
-  - the source pins below.
-- **Source pins:**
-  - the add bar's typed path;
-  - Rename in the More menu;
-  - New List's Return;
-  - Share's immediate send;
-  - the done card's Completed;
-  - Add Expense's focus.
-- **iOS UI tests:** existing flows go through `startSoloShopping()`. Nothing else in them changes.
+- **Pure rules, same names on both platforms** (the port map pairs them):
+  - `TypedAmountTests` / `TypedAmountTest`, 7 cases;
+  - `QuickAddTests.compactQuickAddReadsATypedAmount` / `PersonalisationTest` "compact quick add reads a typed amount";
+  - `ScheduleReminderTests.oneTimeReminderArmsAnHourOnToTheMinute` / `ListScheduleFormTest` "one-time reminder arms
+    an hour on, to the minute". The old Android line that pinned the bug (`reminding(list, true).reminderDate` is
+    null) is replaced by this test.
+- **Android view-model and screen tests:**
+  - `ListDetailViewModelTest`: an amount typed with the name is the item's quantity; a to-do list keeps the number in
+    the name; Rename renames, trimmed, and a blank name or a view-only copy changes nothing;
+  - `ShareListViewModelTest`: a link just made goes to the share sheet once, from Share This List and New Invite Link;
+  - `NewListSheetTest`: Go creates the list once there's a name; on a Trip it only closes the keyboard;
+  - `HomeScreenTest`: the done card's Archive files the list as Completed with no dialog;
+  - `QuickExpenseFocusTest` (new): a new expense starts in its name and Next moves to the amount; editing focuses
+    nothing;
+  - `:app`'s `ShoppingFlowTest`, `ShoppingNotificationFlowTest` and `MainScreensTest`: Start Shopping with nothing
+    to combine opens shopping mode at once.
+- **Source pins** (each reads the Swift and the Kotlin): `FewerTapsSourcesTest` (Rename, the add bar's typed path),
+  `NewListSourcesTest` (Return), `InviteSendSourcesTest` (send at once), `CompletionNudgeSourcesTest` (Completed),
+  `BalanceSourcesTest` (Add Expense's focus), `ShoppingSourcesTest` (Start Shopping).
+- **iOS UI tests:**
+  - `FewerTapsUITests.testReturnCreatesTheListATypedAmountIsTheQuantityAndMoreRenamesTheList` (new): Return in New
+    List, "2 milk" and "500g mince" in the add bar, then More ▸ Rename;
+  - the existing shopping flows go through `startSoloShopping()`, which works whether or not the combine sheet shows.
 
 ## 12. Verification
 
-Written in a container with no Xcode and no Android SDK. The pure rules compile and pass here, but every screen change on
-both platforms is **unverified** until the owner's Mac gate: `bash ios/scripts/check.sh`, and `cd android && ./gradlew
-check`.
+Written in a container with no Xcode and no Android SDK, and with no Maven Central (Gradle can't fetch its plugins).
+
+**Ran here:**
+- every Kotlin pure rule above, from a fresh compile with strict explicit API: 65 of 65 pass (with the F2 rules);
+- `android/tools/test_port_map.py --check`: 1,850 iOS cases, 0 real gaps;
+- each new source pin's snippets, checked against the files they read;
+- ktlint's import order and the 140-character limit on every changed Kotlin line;
+- the Swift diff against `ios/CLAUDE.md`'s rules.
+
+**Not run** (owed on the owner's Mac):
+- any Swift compile, the iOS unit and UI tests, and screenshots: `bash ios/scripts/check.sh`;
+- `cd android && ./gradlew check`: Compose compile, Robolectric, ktlint, detekt, `:compat:lint`, Roborazzi;
+- `:compat:device` for `TypedAmount` on ART (its digits and whitespace are written out by hand, as android/CLAUDE.md
+  asks).
+
+**Screenshots that should change** (re-record only these, then check each with shotdiff):
+- the list's More menu on both platforms (Rename opens its section);
+- Android's Add Expense captures (`add-expense*`: the name has the cursor);
+- none for Start Shopping: Android's `combine*` captures draw the sheet from samples, and iOS's gallery opens it
+  directly (`ViewsListDetailView` `case "combine"`). The one-list `combine` capture now shows a sheet a person no longer
+  sees, and stays as the component's reference.
+
+Every screen change on both platforms is **unverified** until those gates pass.
+
+## 13. Review checklist (the team's sign-offs, owed)
+
+Nobody has signed these off yet. Each line is what the reviewer is asked to confirm.
+
+- **QA:**
+  - every rule in §1–§8 has a test on both platforms (§11);
+  - the iOS gate passes on the iPhone 17 Pro and the Pro Max, and Android `check` passes with only the screenshot
+    changes in §12;
+  - by hand on a phone: Return on the add bar with a hardware and a software keyboard; the share sheet opening by
+    itself once after Share This List (and not again on rotation on Android); a reminder switched on and left alone
+    arriving an hour later.
+- **Lean:**
+  - one `TypedAmount` rule for the add bar and Compact's quick add on each platform;
+  - Rename reuses the Lists prompt's words; the send-at-once path reuses the row's send;
+  - no new settings, stored fields, dependencies or wire changes.
+- **Compliance:**
+  - no new data collected, stored or sent;
+  - the share sheet still opens only from the person's own tap (Share This List or New Invite Link), and
+    `OutgoingShare`'s echo guard is unchanged;
+  - the reminder fix stores a date the person was shown and left on; nothing else is scheduled.
+- **UX:**
+  - "2 milk" never surprises: a to-do list, a pasted link, "7up", "Toy Story 2", "Size 2" and "100s and 1000s" keep
+    their text (`textThatIsNotAnAmountStaysTheName`);
+  - Archive from the done card skips the reason because the card has said why; the swipe and long press still ask;
+  - the share sheet opening at once must not surprise someone who only wanted the link row. The row stays, so
+    cancelling the sheet loses nothing.
+
+## 14. As built (9 December 2026)
+
+Built on `claude/gallant-faraday-dqickt`, iOS first, then the Android port. Where the code differs from §1–§8, the code
+is right and this list says why.
+
+- **Typed amounts on Android** go through `ListDetailViewModel.addTyped` (Return) and `ListAdd.typed` (Compact's
+  quick add). The live emoji while typing follows the name without the amount on iOS (`typedName`).
+- **Start Shopping on iOS** asks `CombineShoppingSheet.hasCombinable(with:in:)`, a fetch with the sheet's own filter
+  (`combinable(_:primary:)`), so the sheet and the button agree on what can be combined. Android decides once, as
+  the start screen loads (`LaunchedEffect(state.loaded)`, saved across rotation).
+- **Rename** is `list-rename` on both. On Android it shows only when the screen wires `renameList` and the list isn't
+  view-only, as Icon & Colour shows only with its setters.
+- **Send at once** on Android is `ShareListState.toSend`, which the sheet takes once (`sendTaken`) before it launches
+  the share sheet, so a rotation doesn't send twice.
+- **The reminder** on iOS is `ListScheduleSheet.armReminder(_:now:calendar:)`; on Android `ListScheduleForm.reminding`
+  now takes the time and zone.
+- **Add Expense** on Android is `NameToAmount`, passed only by Add Expense: the recurring-bill editor shares the rows
+  but keeps its keyboard as it was, as iOS's does.
