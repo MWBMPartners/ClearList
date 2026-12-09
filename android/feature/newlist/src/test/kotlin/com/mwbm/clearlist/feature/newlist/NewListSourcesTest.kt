@@ -53,6 +53,6 @@ class NewListSourcesTest {
         assertTrue(".submitLabel(makesTrip ? .done : .go)" in swift)
         assertTrue(".onSubmit { if !makesTrip { createList() } }" in swift)
         assertTrue("imeAction = if (state.makesTrip) ImeAction.Done else ImeAction.Go" in kotlin)
-        assertTrue("onGo = { if (state.form.canCreate) onGo() }" in kotlin)
+        assertTrue("onGo = { if (name.text.isNotBlank()) onGo() }" in kotlin)
     }
 }

@@ -61,15 +61,37 @@ class TypedAmountTest {
 
     @Test
     fun textThatIsNotAnAmountStaysTheName() {
-        for (text in listOf(
-            "", "milk", "2", "2 kg", "2 x", "1 of", "x2", "2 7",
-            "2% milk", "7up", "1st aid kit", "100s and 1000s", "10:30 dentist", "4x4 tyres",
-            "Toy Story 2", "Malcolm X", "Size 2", "iPhone x",
-            "0 milk", "100 balloons", "1,000g flour", "12345g flour", "2.5 milk", "1.5 dozen eggs", "2.555 kg rice",
-            "2️⃣ milk", "٢ milk",
-        )) {
-            assertNull(TypedAmount.parse(text), text)
-        }
+        val notAmounts =
+            listOf(
+                "",
+                "milk",
+                "2",
+                "2 kg",
+                "2 x",
+                "1 of",
+                "x2",
+                "2 7",
+                "2% milk",
+                "7up",
+                "1st aid kit",
+                "100s and 1000s",
+                "10:30 dentist",
+                "4x4 tyres",
+                "Toy Story 2",
+                "Malcolm X",
+                "Size 2",
+                "iPhone x",
+                "0 milk",
+                "100 balloons",
+                "1,000g flour",
+                "12345g flour",
+                "2.5 milk",
+                "1.5 dozen eggs",
+                "2.555 kg rice",
+                "2️⃣ milk",
+                "٢ milk",
+            )
+        for (text in notAmounts) assertNull(TypedAmount.parse(text), text)
     }
 
     @Test

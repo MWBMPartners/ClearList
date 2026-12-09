@@ -151,8 +151,17 @@ public object TypedAmount {
      * so it isn't Swift's set.
      */
     private fun isSpace(c: Char): Boolean =
-        c in '\u0009'..'\u000D' || c == ' ' || c == '\u0085' || c == '\u00A0' || c == '\u1680' ||
-            c in '\u2000'..'\u200A' || c == '\u2028' || c == '\u2029' || c == '\u202F' || c == '\u205F' || c == '\u3000'
+        c in '\u0009'..'\u000D' ||
+            c == ' ' ||
+            c == '\u0085' ||
+            c == '\u00A0' ||
+            c == '\u1680' ||
+            c in '\u2000'..'\u200A' ||
+            c == '\u2028' ||
+            c == '\u2029' ||
+            c == '\u202F' ||
+            c == '\u205F' ||
+            c == '\u3000'
 
     private fun isTimes(word: String): Boolean = word == "x" || word == "X" || word == "×"
 

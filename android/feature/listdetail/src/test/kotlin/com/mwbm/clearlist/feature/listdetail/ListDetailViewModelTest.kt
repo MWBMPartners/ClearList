@@ -357,7 +357,7 @@ class ListDetailViewModelTest : ViewModelTestBase() {
             )
         }
 
-    /** F3 §1 (iOS `QuickAddTests.compactQuickAddReadsATypedAmount`, the same rule): the add bar's submit. */
+    /** F3 §1 (iOS StyleTests.swift `QuickAddTests.compactQuickAddReadsATypedAmount`, the same rule): the add bar's submit. */
     @Test
     fun `an amount typed with the name is the item's quantity`() =
         runTest {

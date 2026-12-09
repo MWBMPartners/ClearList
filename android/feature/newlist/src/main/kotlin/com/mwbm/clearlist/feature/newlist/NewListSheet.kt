@@ -402,7 +402,8 @@ private fun TemplateSection(
 /**
  * The list's icon tile and the name field (ViewsNewListSheet.swift:125-150): a 60 × 60 tile in the list's colour
  * with its kind's icon (hidden from TalkBack), and the field, focused as the sheet opens. The keyboard's Go creates
- * the list, as Create does ([onGo], F3 §4); on a Trip it's Done and only closes the keyboard, as Where and When are below.
+ * the list, as Create does ([onGo], F3 §4), judged on the field's own text, which can be ahead of the form (as iOS
+ * reads its live text); on a Trip it's Done and only closes the keyboard, as Where and When are below.
  */
 @Composable
 private fun NameRow(
@@ -448,7 +449,7 @@ private fun NameRow(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = if (state.makesTrip) ImeAction.Done else ImeAction.Go,
                 ),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }, onGo = { if (state.form.canCreate) onGo() }),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }, onGo = { if (name.text.isNotBlank()) onGo() }),
             modifier =
                 Modifier
                     .padding(start = 10.dp)

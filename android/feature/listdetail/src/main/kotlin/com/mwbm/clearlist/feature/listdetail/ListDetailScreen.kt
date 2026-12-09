@@ -1422,10 +1422,6 @@ private fun GlassButton(
 }
 
 /**
- * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is
- * one, Cancel.
- */
-/**
  * More ▸ Rename (iOS `showRename`, F3 §3): "Rename List" with the name in a "List name" field, Save and Cancel, as the
  * long press on Lists has it (ViewsHomeView.swift:546-556). Return saves too.
  */
@@ -1462,6 +1458,10 @@ private fun RenameListAlert(
 /** The "List name" field of More ▸ Rename. */
 internal const val RENAME_LIST_FIELD_TAG: String = "list-rename-name"
 
+/**
+ * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is
+ * one, Cancel.
+ */
 @Composable
 private fun BudgetAlert(
     initial: String,
