@@ -192,12 +192,15 @@ Written in a container with no Xcode and no Android SDK, and with no Maven Centr
 - every Kotlin pure rule above, from a fresh compile with strict explicit API: 65 of 65 pass (with the F2 rules);
 - `android/tools/test_port_map.py --check`: 1,850 iOS cases, 0 real gaps;
 - each new source pin's snippets, checked against the files they read;
-- ktlint's import order and the 140-character limit on every changed Kotlin line;
+- by script, two of ktlint's rules on every changed Kotlin line: import order and the 140-character limit. The
+  rest of ktlint_official was not run (an independent review found three of its wrapping rules broken, now fixed,
+  §15);
 - the Swift diff against `ios/CLAUDE.md`'s rules.
 
 **Not run** (owed on the owner's Mac):
 - any Swift compile, the iOS unit and UI tests, and screenshots: `bash ios/scripts/check.sh`;
-- `cd android && ./gradlew check`: Compose compile, Robolectric, ktlint, detekt, `:compat:lint`, Roborazzi;
+- `cd android && ./gradlew check`: Compose compile, Robolectric, the full ktlint rule set, `:compat:lint`, Roborazzi
+  (detekt is not wired in; STATUS.md M0.3);
 - `:compat:device` for `TypedAmount` on ART (its digits and whitespace are written out by hand, as android/CLAUDE.md
   asks).
 
@@ -255,3 +258,25 @@ is right and this list says why.
   now takes the time and zone.
 - **Add Expense** on Android is `NameToAmount`, passed only by Add Expense: the recurring-bill editor shares the rows
   but keeps its keyboard as it was, as iOS's does.
+
+## 15. Review fixes (9 December 2026)
+
+One independent reviewer read the uncompiled F3 diff against the surrounding code. Every snippet in the new source
+pins was found verbatim, and no compile error was found. Each finding was checked against the code before it was
+fixed:
+- **The new UI test would never have run.** `ios/scripts/check.sh` names each UI test class it runs, so
+  `FewerTapsUITests` is now on its list.
+- **Android lint (three rules of ktlint_official that the scripts here don't check):**
+  - `RenameListAlert` had been placed between Set Budget's doc comment and `BudgetAlert`, leaving two doc comments
+    back to back. Each function now has its own comment.
+  - `TypedAmount.isSpace` now puts one operand per line, as `PlanTextParser.isSpace` does.
+  - `TypedAmountTest`'s list of texts that aren't amounts now has one string per line.
+- **iOS:** a shake while the Rename prompt is up no longer opens Shake Suggest over it (`isPresentingSomething` counts
+  `showRename`, as Android's `presenting` counts `renaming`).
+- **Android:** the add bar's live emoji now follows the name without a typed amount ("2 milk" shows milk's), as iOS's
+  does (`AddPanel.typing`, new test "the remembered emoji follows the name without a typed amount, except on a to-do
+  list").
+- **Android:** New List's Go now reads the field's own text, which can be ahead of the form, as iOS reads its live
+  text. The view model still checks the name before it creates.
+- **Docs:** detekt is not wired into Android's `check` (STATUS.md M0.3), so F2's and F3's notes no longer list it.
+

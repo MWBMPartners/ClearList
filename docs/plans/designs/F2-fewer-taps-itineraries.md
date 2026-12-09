@@ -302,7 +302,7 @@ no Maven Central (429s), so no Swift file and no Android UI module has been comp
 
 **Not run** (owed on the owner's Mac):
 - any Swift compile, the iOS unit and UI tests, and screenshots (`bash ios/scripts/check.sh`);
-- `cd android && ./gradlew check`: Compose compile, Robolectric screen tests, `NewListViewModelTest`, ktlint, detekt,
+- `cd android && ./gradlew check`: Compose compile, Robolectric screen tests, `NewListViewModelTest`, ktlint,
   `:compat:lint`, Roborazzi.
 
 **Screenshots that should change** (re-record only these, then check each with shotdiff):
