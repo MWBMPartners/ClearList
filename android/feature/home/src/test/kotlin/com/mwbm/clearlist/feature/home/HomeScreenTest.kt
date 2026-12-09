@@ -467,11 +467,19 @@ class HomeScreenTest {
         compose.onNodeWithText("Groceries is done!").assertIsDisplayed()
         compose.onNodeWithText("All 4 items checked off. Ready to archive?").assertIsDisplayed()
         compose.onNodeWithContentDescription("Dismiss").performClick()
+        // F3 §6: the card has said why, so Archive files the list as Completed at once, with no reason dialog.
         compose.onNode(hasText("Archive") and hasAnyAncestorNotTag(ROW_MENU_TAG)).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Archive \"Groceries\"?").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText("Archive \"Groceries\"?")).fetchSemanticsNodes().isEmpty())
         assertEquals(
-            listOf("buyAgain:Tesco", "dismissBuyAgain:Tesco", "dismissTrip:Lisbon", "dismissNudge:Groceries", "dismissNudge:Groceries"),
+            listOf(
+                "buyAgain:Tesco",
+                "dismissBuyAgain:Tesco",
+                "dismissTrip:Lisbon",
+                "dismissNudge:Groceries",
+                "dismissNudge:Groceries",
+                "archive:Groceries:Completed",
+            ),
             asked,
         )
     }

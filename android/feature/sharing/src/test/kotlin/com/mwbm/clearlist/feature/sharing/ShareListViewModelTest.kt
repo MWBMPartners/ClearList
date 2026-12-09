@@ -278,6 +278,33 @@ class ShareListViewModelTest {
             assertTrue("revoke" in backend.requests())
         }
 
+    /** F3 §5: a link just made is offered to the share sheet once; its row stays for sending again. */
+    @Test
+    fun `a link just made goes to the share sheet once, from Share This List and from New Invite Link`() =
+        runTest {
+            backend.members = listOf(me)
+            tokens.save("0123456789abcdef0123456789abcdef", "inv-1")
+            val sheet = sheet()
+            assertNull(sheet.state.toSend)
+            sheet.vm.share()
+            runCurrent()
+            assertEquals("inv-1", sheet.state.toSend?.invite?.id)
+            assertEquals("https://clearl1st.mwbm.io/join?token=0123456789abcdef0123456789abcdef", sheet.state.toSend?.link)
+            sheet.vm.sendTaken()
+            runCurrent()
+            assertNull(sheet.state.toSend)
+            assertEquals(listOf("inv-1"), sheet.state.invites.map { it.invite.id })
+
+            backend.invite = invite.copy(id = "inv-2")
+            sheet.vm.createInvite(InviteRole.EDITOR)
+            runCurrent()
+            assertEquals("inv-2", sheet.state.toSend?.invite?.id)
+            sheet.vm.sendTaken()
+            runCurrent()
+            assertNull(sheet.state.toSend)
+            assertEquals(listOf("inv-2", "inv-1"), sheet.state.invites.map { it.invite.id })
+        }
+
     @Test
     fun `a revoke that fails keeps the link and says it may still work`() =
         runTest {

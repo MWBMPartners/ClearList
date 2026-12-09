@@ -198,6 +198,15 @@ public fun ShareListSheet(
                 dismissAlert = viewModel::dismissAlert,
             )
         }
+    // A link just made goes straight to the share sheet, as its row's send button does (iOS `send(_:)`, F3 §5); the row
+    // stays for sending again.
+    val toSend = state.toSend
+    LaunchedEffect(toSend) {
+        if (toSend != null) {
+            viewModel.sendTaken()
+            actions.send(toSend)
+        }
+    }
     var signingIn by rememberSaveable { mutableStateOf(false) }
     ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true })
     // The sign-in sheet over this one (iOS `AuthView(returnToListID:)`); signing in rebuilds the app for the account.

@@ -287,7 +287,6 @@ internal fun HomeScreen(
                     TopCards(
                         state,
                         rowActions,
-                        requests,
                         onOpened = actions.onOpenList,
                         haptic = { haptics(ClearlistHaptic.SUCCESS) },
                         scope = scope,
@@ -374,12 +373,12 @@ private fun HomeState.stillHas(list: ClearList): Boolean = list.key in content.s
 private fun TopCards(
     state: HomeState,
     actions: HomeActions,
-    requests: HomeRequests,
     onOpened: (ClearList) -> Unit,
     haptic: () -> Unit,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
     val cards = state.cards
+    val archiveHaptic = rememberClearlistHaptics()
     TopCard(cards.buyAgain != null) {
         cards.buyAgain?.let { receipt ->
             BuyAgainCard(receipt, onOpen = { actions.onBuyAgain(receipt) }, onDismiss = { actions.onDismissBuyAgain(receipt) })
@@ -406,9 +405,12 @@ private fun TopCards(
             // "All N items checked off": the items that count, which on a finished list are the ticked ones, so crossed-out
             // items aren't claimed (design §7, completion nudge; iOS `checkedCount`).
             state.content.stats(list).countedCount,
+            // The card has said why, so Archive files the list as Completed in one tap (iOS, F3 §6); the swipe and the
+            // long press keep the reason dialog.
             onArchive = {
                 actions.onDismissNudge(list)
-                requests.archive(list)
+                archiveHaptic(ClearlistHaptic.LIGHT)
+                actions.onArchive(list, ClearList.archiveReasons.first())
             },
             onDismiss = { actions.onDismissNudge(list) },
         )

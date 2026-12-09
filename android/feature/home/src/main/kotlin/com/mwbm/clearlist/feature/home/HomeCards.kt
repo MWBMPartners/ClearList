@@ -166,7 +166,7 @@ internal fun TripSuggestionCard(
 
 /**
  * The nudge to archive a finished list (ViewsHomeView.swift:578-631): 🎉, "{name} is done!", "All {n} items checked
- * off. Ready to archive?", Archive in the list's colour (which asks for a reason), and a 44 pt ✕ ("Dismiss").
+ * off. Ready to archive?", Archive in the list's colour (which files it as Completed, F3 §6), and a 44 pt ✕ ("Dismiss").
  */
 @Composable
 internal fun CompletionNudgeCard(

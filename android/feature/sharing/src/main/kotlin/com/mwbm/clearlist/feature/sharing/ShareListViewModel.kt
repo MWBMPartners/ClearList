@@ -87,6 +87,8 @@ public data class ShareListState(
     val recentActivity: List<ActivityEntry>,
     val alert: SharingAlert?,
     val close: ShareListClose?,
+    /** A link just made (Share This List, New Invite Link): the sheet opens the share sheet with it at once (F3 §5). */
+    val toSend: InviteRow? = null,
 ) {
     val isShared: Boolean get() = list?.isSharedRemotely == true
 
@@ -131,6 +133,8 @@ private data class Local(
     val invites: List<ShareInvite> = emptyList(),
     val alert: SharingAlert? = null,
     val close: ShareListClose? = null,
+    /** The id of the invite to send at once, until the sheet takes it ([ShareListViewModel.sendTaken]). */
+    val toSend: String? = null,
 )
 
 /** The list as last read: null until read. */
@@ -224,6 +228,7 @@ public class ShareListViewModel
                     recentActivity = id?.let { activity[it] }.orEmpty().take(ShareListState.RECENT_ACTIVITY),
                     alert = chosen.alert,
                     close = chosen.close,
+                    toSend = chosen.toSend?.let { sent -> chosen.invites.firstOrNull { it.id == sent } }?.let(::row),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ShareListState.LOADING)
 
@@ -283,7 +288,7 @@ public class ShareListViewModel
                 try {
                     val invite = engine.shareList(list.id, role)
                     if (current == null) return@launch
-                    update { it.copy(invites = listOf(invite)) }
+                    update { it.copy(invites = listOf(invite), toSend = invite.id) }
                     try {
                         engine.refreshMembers(list.id)
                     } catch (e: CancellationException) {
@@ -312,7 +317,7 @@ public class ShareListViewModel
                     val invite = engine.createInvite(list.id, role)
                     if (current == null) return@launch
                     // A load or Try Again running meanwhile may already have fetched it.
-                    update { it.copy(invites = ShareInviteList.inserting(invite, it.invites)) }
+                    update { it.copy(invites = ShareInviteList.inserting(invite, it.invites), toSend = invite.id) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -354,6 +359,11 @@ public class ShareListViewModel
         /** The share sheet closed. */
         public fun sendFinished(prepared: OutgoingShare.Prepared) {
             inviteSharing.finished(prepared)
+        }
+
+        /** The sheet took [ShareListState.toSend] to the share sheet (or found nothing to send): it isn't offered again. */
+        public fun sendTaken() {
+            update { it.copy(toSend = null) }
         }
 
         // Members
