@@ -1249,8 +1249,7 @@ verify_jwt = false
   and colours, including dark mode.
 
 **Routes and headers:**
-- **`_redirects`** (`web/public/_redirects:1-5`): add `/trip /trip.html 200` and `/trip/ /trip.html 200` before
-  `/*`.
+- **`.htaccess`** (`web/public/.htaccess`; the old `_redirects` file is gone): add `/trip` and `/trip/` as their own routes. Unknown paths are 404, so there is no catch-all.
 - **`.htaccess`** (`:11-13`, `:27-31`):
   - `RewriteRule ^trip/?$ trip.html [L]`;
   - a `<Files "trip.html">` block: `Header always set Content-Security-Policy "…"` (the policy below),
@@ -1625,7 +1624,7 @@ The fake DOM's `innerHTML`, `outerHTML` and `insertAdjacentHTML` setters **throw
 
 `public-pages.test.ts` (extended):
 - `has an honest unavailable state…` (`:43-56`) gains `/trip` in `.htaccess` (the rewrite, the `<Files>` CSP,
-  `AddType text/javascript .mjs`), `_redirects` (`/trip /trip.html 200` before `/*`), `_headers` (the `/trip`
+  `AddType text/javascript .mjs`), `.htaccess` (`/trip` as its own route; there is no `/*` fallback), `_headers` (the `/trip`
   block) and `robots.txt` (`Disallow: /trip`);
 - the sitemap doesn't list `/trip`;
 - `dev and preview servers…` (`:111-137`): `production` gains `trip`, `trip/` →
@@ -1866,7 +1865,7 @@ Never run Gradle and iOS UI tests at once (plan §4). Each task commits with its
 | T2 | ~~Trip links migration and its tests~~ **Dropped by the owner on 13 November.** | opus | — (merges after T1: both append to `full-schema.test.mjs` and the ROLLOUT list) | T1, T3–T5 | `supabase/migrations/20261107190100_trip_web_links.sql`; `supabase/tests/trip-links.test.mjs`, `trip-links-schema.test.mjs`; `full-schema.test.mjs`; `supabase/ROLLOUT.md` (one list line, right after T1's) |
 | T3 | iOS pure votes logic and vectors | sonnet | — | T1, T2, T4, T5 | `ios/Clearlist/UtilitiesPlanVotes.swift`; `ios/ClearlistTests/PlanVotesTests.swift`, `IdeaOrderVectors.json`; `ServicesTripPlanEdits.swift` (`ideas(of:days:tallies:)`) |
 | T4 | ~~Edge function `trip-page` (stubbed store), then the real-RPC test~~ **Dropped by the owner on 13 November.** | sonnet | design only; the last test (B10.2 #13) after T2 | T1–T3, T5 | `supabase/functions/trip-page/{handler.ts,days.ts,index.ts}`; `supabase/config.toml`; `supabase/tests/trip-page-handler.test.mjs` |
-| T5 | ~~Website `/trip` page, flag and routes~~ **Dropped by the owner on 13 November.** | sonnet | design only (B5's v1 reply) | T1–T4 | `web/public/{trip.html,trip-page.mjs,trip-page.css,release.mjs,_redirects,_headers,.htaccess,robots.txt}`; `web/vite.config.ts`; `web/src/App.tsx` (comment); `web/src/lib/trip-page.test.ts`, `public-pages.test.ts`; `.github/workflows/deploy-website.yml` |
+| T5 | ~~Website `/trip` page, flag and routes~~ **Dropped by the owner on 13 November.** | sonnet | design only (B5's v1 reply) | T1–T4 | `web/public/{trip.html,trip-page.mjs,trip-page.css,release.mjs,_headers,.htaccess,robots.txt}`; `web/vite.config.ts`; `web/src/App.tsx` (comment); `web/src/lib/trip-page.test.ts`, `public-pages.test.ts`; `.github/workflows/deploy-website.yml` |
 | T6 | Backend and web security review (T1, T2, T4, T5 diffs): RLS, grants, enumeration, leakage, CSP, XSS | opus | T1, T2, T4, T5 | T7, T10 | review only; fixes go back to the owning task's files |
 | T7 | iOS `SharedVotes` and engine glue, `shareList(inviteRole: nil)` | opus | T1, T3 | T6, T10 | `ios/Clearlist/ServicesSharedVotes.swift`; `ServicesSharedListSyncEngine.swift` (bindings, `refreshVotes`, `catchUpVotes`, `votesBecameAvailable`, `handleRemoteChange`, `forget`, account lifecycle, `isItemOnServer`, `flushQueues`, `shareList`/`shareTree`); `ServicesSupabaseManager.swift` (the vote RPC through `billRequest`, the probe, the pull); `ios/ClearlistTests/SharedVotesTests.swift`, `TripSyncTests.swift` |
 | T8 | iOS votes UI and UI tests | sonnet | T3, T7 | T9, T11 | `ViewsPlanCard.swift`, `ViewsStopAgendaView.swift`, `ServicesTripSeed.swift`; `ios/ClearlistUITests/TripVotesUITests.swift` |

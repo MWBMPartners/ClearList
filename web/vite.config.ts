@@ -2,8 +2,8 @@ import { defineConfig, loadEnv, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
 import { androidReleaseURL, assetLinks, releaseURL } from "./public/release.mjs";
 
-// Production serves these as static pages ahead of the app (public/_redirects,
-// public/.htaccess), keeping the query string. Dev and preview do the same, so
+// Production serves these as static pages ahead of the app (public/.htaccess),
+// keeping the query string. Dev and preview do the same, so
 // the React app never sees /join or /get.
 const staticPages = new Map([
   ["/join", "/invite.html"], ["/join/", "/invite.html"], ["/get", "/open-app.html"], ["/get/", "/open-app.html"],
@@ -43,5 +43,6 @@ export default defineConfig(({ mode }) => {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
     globals: true,
+    fileParallelism: false,
   },
 }; });
