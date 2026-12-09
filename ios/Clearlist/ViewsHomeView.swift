@@ -594,11 +594,12 @@ struct HomeView: View {
 
             Spacer()
 
-            // Archive button
+            // Archive: the card has said why, so it files the list as Completed in one tap (F3 §6). The swipe and the
+            // long press keep the reason dialog.
             Button {
                 withAnimation {
-                    listToArchive = list
                     _ = dismissedNudgeIDs.insert(list.id.uuidString)
+                    performArchive(list, reason: "Completed")
                 }
             } label: {
                 Text("Archive")

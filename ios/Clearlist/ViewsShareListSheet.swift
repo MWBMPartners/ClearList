@@ -235,6 +235,7 @@ struct ShareListSheet: View {
                 let invite = try await engine.shareList(list, inviteRole: newInviteRole)
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 invites = [invite]
+                send(invite)
                 do { try await engine.refreshMembers(listID: listID) } catch { loadFailed = true }
             } catch {
                 errorMessage = error.localizedDescription
@@ -323,13 +324,9 @@ struct ShareListSheet: View {
             .accessibilityLabel("\(kind) invite link")
             .accessibilityValue(detail)
             Spacer()
-            if let link = invite.joinURLString {
+            if invite.joinURLString != nil {
                 Button {
-                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                    OutgoingShare.present(
-                        urlString: link,
-                        message: "Tap to join \(list.name) on ClearList:"
-                    )
+                    send(invite)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.app(size: 15, weight: .semibold))
@@ -381,10 +378,18 @@ struct ShareListSheet: View {
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 // A load or Try Again running meanwhile may already have fetched it.
                 invites = ShareInviteList.inserting(invite, into: invites)
+                send(invite)
             } catch {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// The share sheet with an invite's link, as its row's send button opens it. A new link (Share This List, New
+    /// Invite Link) opens it at once (F3 §5); its row stays for sending again.
+    private func send(_ invite: ShareInvite) {
+        guard let link = invite.joinURLString, ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        OutgoingShare.present(urlString: link, message: "Tap to join \(list.name) on ClearList:")
     }
 
     // ── Members ────────────────────────────────────────────────────────────
