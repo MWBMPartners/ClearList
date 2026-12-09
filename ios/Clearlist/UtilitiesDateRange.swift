@@ -12,15 +12,21 @@ import Foundation
 nonisolated struct DateRangePick: Equatable {
     var first: String?
     var last: String?
+    /// A range the app proposed and nobody has tapped yet (F5 §2, docs/plans/designs/F5-trip-setup.md): its first day
+    /// is likely right, so a later day only moves its last day.
+    var proposed: Bool
 
-    init(first: String? = nil, last: String? = nil) {
+    init(first: String? = nil, last: String? = nil, proposed: Bool = false) {
         self.first = first
         self.last = last
+        self.proposed = proposed
     }
 
-    /// The pick after a tap on `day`. With a whole range, or nothing, the tap starts a new range. With only a first
-    /// day, a day before it becomes the new first day, and the same day or a later one becomes the last day.
+    /// The pick after a tap on `day`. On an untouched proposal a later day than its first becomes the last day. Otherwise,
+    /// with a whole range, or nothing, the tap starts a new range. With only a first day, a day before it becomes the new
+    /// first day, and the same day or a later one becomes the last day.
     func tap(_ day: String) -> DateRangePick {
+        if proposed, let first, day > first { return DateRangePick(first: first, last: day) }
         guard let first, last == nil else { return DateRangePick(first: day) }
         return day < first ? DateRangePick(first: day) : DateRangePick(first: first, last: day)
     }
@@ -55,6 +61,27 @@ nonisolated struct DateRangePick: Equatable {
         guard let (first, last) = saved, let (y1, m1, d1) = TripTime.parseDay(first),
               let (y2, m2, d2) = TripTime.parseDay(last) else { return nil }
         return TripTime.daysFromCivil(y2, m2, d2) - TripTime.daysFromCivil(y1, m1, d1) + 1
+    }
+}
+
+/// A trip's days shared between its places (F5 §1): the stops follow each other in order, each starting on the day the
+/// one before ends (a travel day both share), and the last ends on the trip's last day.
+nonisolated enum TripSplit {
+    /// With `d` days and `count` places, each stop is `(d + count − 1) / count` days long, the earlier ones a day longer
+    /// when that doesn't divide. Empty for no places or days that don't parse.
+    static func ranges(first: String, last: String, count: Int) -> [(first: String, last: String)] {
+        guard count > 0, let (y1, m1, d1) = TripTime.parseDay(first), let (y2, m2, d2) = TripTime.parseDay(last) else { return [] }
+        let days = max(TripTime.daysFromCivil(y2, m2, d2) - TripTime.daysFromCivil(y1, m1, d1) + 1, 1)
+        let total = days + count - 1
+        var ranges: [(first: String, last: String)] = []
+        var start = first
+        for index in 0..<count {
+            let length = total / count + (index < total % count ? 1 : 0)
+            guard let end = TripTime.addingDays(length - 1, to: start) else { return [] }
+            ranges.append((start, end))
+            start = end
+        }
+        return ranges
     }
 }
 

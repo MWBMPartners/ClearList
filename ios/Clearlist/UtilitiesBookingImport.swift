@@ -789,11 +789,11 @@ nonisolated enum BookingPlans {
                 drafts.append(arrive)
             }
         case .hotel:
-            if let d = draft(.checkIn, name: "Check in: \(entry.title)", ep: startEp, other: endEp, cost: true, lines: details) {
+            if let d = draft(.checkIn, name: TripStay.checkInName(entry.title), ep: startEp, other: endEp, cost: true, lines: details) {
                 drafts.append(d)
             }
             let out = endpoint(entry.end, fallback: entry.start?.place, kind: kind, context: context)
-            if out.date != nil, let d = draft(.checkOut, name: "Check out: \(entry.title)", ep: out, other: nil) {
+            if out.date != nil, let d = draft(.checkOut, name: TripStay.checkOutName(entry.title), ep: out, other: nil) {
                 drafts.append(d)
             }
         case .car:
@@ -1055,5 +1055,60 @@ nonisolated struct BookingReview: Sendable {
         for (key, edit) in edits {
             if let target = edit.target, !targets.contains(target) { edits[key]?.target = nil }
         }
+    }
+}
+
+// MARK: - Stays
+
+/// A hotel stay added by hand (F5 §3, docs/plans/designs/F5-trip-setup.md): the same two plans booking import makes for a
+/// hotel, so a stay reads the same however it was added. Android: `TripStay` in `BookingImport.kt`.
+nonisolated enum TripStay {
+    /// 15:00 and 11:00: the usual check-in and check-out, shown on the plans and two taps to change.
+    static let checkInMinute = 15 * 60
+    static let checkOutMinute = 11 * 60
+    private static let checkOutPrefix = "Check out: "
+
+    static func checkInName(_ hotel: String) -> String { "Check in: \(hotel)" }
+    static func checkOutName(_ hotel: String) -> String { checkOutPrefix + hotel }
+
+    /// The nights proposed for a new stay in a stop with `stopDays` (sorted): from the latest day a stay checks out
+    /// there (a plan named "Check out: …"), else the stop's first day, to its last day, as a proposal (one tap on a later
+    /// day moves the check-out). Nil for a stop without days.
+    static func proposal(stopDays: [String], plans: [(name: String, day: String?)]) -> DateRangePick? {
+        guard let firstDay = stopDays.first, let lastDay = stopDays.last else { return nil }
+        let checkOuts = plans.filter { $0.name.hasPrefix(checkOutPrefix) }.compactMap(\.day)
+            .filter { firstDay <= $0 && $0 <= lastDay }
+        let first = checkOuts.max() ?? firstDay
+        return DateRangePick(first: first, last: lastDay > first ? lastDay : nil, proposed: true)
+    }
+
+    /// Whether the picked days are inside the stop's days: the sheet says so when they aren't.
+    static func isInside(_ pick: DateRangePick, stopDays: [String]) -> Bool {
+        guard let (first, last) = pick.saved, let firstDay = stopDays.first, let lastDay = stopDays.last else { return false }
+        return firstDay <= first && last <= lastDay
+    }
+
+    /// Whether Add can write the stay: at least one night, inside the stop's days.
+    static func canAdd(_ pick: DateRangePick, stopDays: [String]) -> Bool {
+        guard let (first, last) = pick.saved, last > first else { return false }
+        return isInside(pick, stopDays: stopDays)
+    }
+
+    /// The check-in at 15:00 on `first` and the check-out at 11:00 on `last`, in `zone`, at `place`, for
+    /// `TripPlanEdits.addImported`. Empty for a blank name.
+    static func drafts(name: String, place: Place?, first: String, last: String, zone: TimeZone,
+                       stopID: String) -> [BookingDraft] {
+        let hotel = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !hotel.isEmpty else { return [] }
+        func draft(_ role: BookingRole, _ planName: String, day: String, minute: Int) -> BookingDraft? {
+            guard let start = TripTime.instant(day: day, minute: minute, zone: zone) else { return nil }
+            return BookingDraft(key: "stay-\(role.rawValue)", entryIndex: 0, kind: .hotel, role: role, name: planName,
+                                start: TripTime.epoch(start), end: nil, dayDate: day, date: day, minute: minute,
+                                zoneKnown: true, zoneID: zone.identifier, place: place, placeLabel: nil, placeQuery: nil,
+                                bookingRef: nil, costMinor: nil, currency: nil, notes: nil, travelModeToNext: nil,
+                                target: .node(stopID), included: true, flags: BookingFlags())
+        }
+        return [draft(.checkIn, checkInName(hotel), day: first, minute: checkInMinute),
+                draft(.checkOut, checkOutName(hotel), day: last, minute: checkOutMinute)].compactMap { $0 }
     }
 }

@@ -787,9 +787,9 @@ public object BookingPlans {
             }
 
             BookingKind.HOTEL -> {
-                draft(BookingRole.CHECK_IN, "Check in: ${entry.title}", startEp, endEp, cost = true, lines = details)?.let { drafts += it }
+                draft(BookingRole.CHECK_IN, TripStay.checkInName(entry.title), startEp, endEp, cost = true, lines = details)?.let { drafts += it }
                 val out = endpoint(entry.end, entry.start?.place, kind, context)
-                if (out.date != null) draft(BookingRole.CHECK_OUT, "Check out: ${entry.title}", out, null)?.let { drafts += it }
+                if (out.date != null) draft(BookingRole.CHECK_OUT, TripStay.checkOutName(entry.title), out, null)?.let { drafts += it }
             }
 
             BookingKind.CAR -> {
@@ -1108,5 +1108,113 @@ public class BookingReview private constructor(
         val targets = build.choices.map { it.target }.toSet()
         val kept = edits.mapValues { (_, edit) -> if (edit.target != null && edit.target !in targets) edit.copy(target = null) else edit }
         return BookingReview(entries, context, accept, kept, build)
+    }
+}
+
+/**
+ * A hotel stay added by hand (F5 §3, docs/plans/designs/F5-trip-setup.md; iOS `TripStay`, UtilitiesBookingImport.swift): the
+ * same two plans booking import makes for a hotel, so a stay reads the same however it was added.
+ */
+public object TripStay {
+    /** 15:00 and 11:00: the usual check-in and check-out, shown on the plans and two taps to change. */
+    public const val CHECK_IN_MINUTE: Int = 15 * 60
+    public const val CHECK_OUT_MINUTE: Int = 11 * 60
+    private const val CHECK_OUT_PREFIX = "Check out: "
+
+    public fun checkInName(hotel: String): String = "Check in: $hotel"
+
+    public fun checkOutName(hotel: String): String = CHECK_OUT_PREFIX + hotel
+
+    /**
+     * The nights proposed for a new stay in a stop with [stopDays] (sorted): from the latest day a stay checks out there (a
+     * plan named "Check out: …"), else the stop's first day, to its last day, as a proposal (one tap on a later day moves the
+     * check-out). Null for a stop without days.
+     */
+    public fun proposal(
+        stopDays: List<String>,
+        plans: List<Pair<String, String?>>,
+    ): DateRangePick? {
+        val firstDay = stopDays.firstOrNull() ?: return null
+        val lastDay = stopDays.last()
+        val checkOuts =
+            plans
+                .filter { (name, _) -> name.startsWith(CHECK_OUT_PREFIX) }
+                .mapNotNull { it.second }
+                .filter { it in firstDay..lastDay }
+        val first = checkOuts.maxOrNull() ?: firstDay
+        return DateRangePick(first, if (lastDay > first) lastDay else null, proposed = true)
+    }
+
+    /** Whether the picked days are inside the stop's days: the sheet says so when they aren't. */
+    public fun isInside(
+        pick: DateRangePick,
+        stopDays: List<String>,
+    ): Boolean {
+        val (first, last) = pick.saved ?: return false
+        val firstDay = stopDays.firstOrNull() ?: return false
+        return firstDay <= first && last <= stopDays.last()
+    }
+
+    /** Whether Add can write the stay: at least one night, inside the stop's days. */
+    public fun canAdd(
+        pick: DateRangePick,
+        stopDays: List<String>,
+    ): Boolean {
+        val (first, last) = pick.saved ?: return false
+        return last > first && isInside(pick, stopDays)
+    }
+
+    /**
+     * The check-in at 15:00 on [first] and the check-out at 11:00 on [last], in [zone], at [place], for the import's writer.
+     * Empty for a blank name.
+     */
+    public fun drafts(
+        name: String,
+        place: Place?,
+        first: String,
+        last: String,
+        zone: ZoneId,
+        stopId: String,
+    ): List<BookingDraft> {
+        val hotel = name.trim()
+        if (hotel.isEmpty()) return emptyList()
+
+        fun draft(
+            role: BookingRole,
+            planName: String,
+            day: String,
+            minute: Int,
+        ): BookingDraft? {
+            val start = TripTime.instant(day, minute, zone) ?: return null
+            return BookingDraft(
+                key = "stay-${role.raw}",
+                entryIndex = 0,
+                kind = BookingKind.HOTEL,
+                role = role,
+                name = planName,
+                start = start.epochSecond,
+                end = null,
+                dayDate = day,
+                date = day,
+                minute = minute,
+                zoneKnown = true,
+                zoneId = zone.id,
+                place = place,
+                placeLabel = null,
+                placeQuery = null,
+                bookingRef = null,
+                costMinor = null,
+                currency = null,
+                notes = null,
+                travelModeToNext = null,
+                target = BookingTarget.Node(stopId),
+                included = true,
+                flags = BookingFlags(),
+            )
+        }
+        return listOfNotNull(
+            draft(BookingRole.CHECK_IN, checkInName(hotel), first, CHECK_IN_MINUTE),
+            draft(BookingRole.CHECK_OUT, checkOutName(hotel), last, CHECK_OUT_MINUTE),
+        )
     }
 }

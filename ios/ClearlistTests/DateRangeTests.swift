@@ -48,6 +48,26 @@ private let gb = Locale(identifier: "en_GB")
         #expect(range.tap("2026-06-04") == DateRangePick(first: "2026-06-04"))
     }
 
+    /// F5 §2 (docs/plans/designs/F5-trip-setup.md): Add Stop's and Add Stay's proposal keeps its first day.
+    @Test func aProposalTakesALaterDayAsItsLastDay() {
+        let proposal = DateRangePick(first: "2027-03-01", last: "2027-03-15", proposed: true)
+        #expect(proposal.tap("2027-03-08") == DateRangePick(first: "2027-03-01", last: "2027-03-08"))
+        #expect(proposal.tap("2027-03-20") == DateRangePick(first: "2027-03-01", last: "2027-03-20"))
+        // A proposal with only its first day (a one-day stop) takes a later day the same way.
+        #expect(DateRangePick(first: "2027-03-01", proposed: true).tap("2027-03-02")
+                == DateRangePick(first: "2027-03-01", last: "2027-03-02"))
+        // Once tapped it is an ordinary range: the next tap starts again.
+        #expect(proposal.tap("2027-03-08").tap("2027-03-10") == DateRangePick(first: "2027-03-10"))
+    }
+
+    @Test func aProposalStartsAgainOnItsFirstDayOrEarlier() {
+        let proposal = DateRangePick(first: "2027-03-08", last: "2027-03-15", proposed: true)
+        #expect(proposal.tap("2027-03-08") == DateRangePick(first: "2027-03-08"))
+        #expect(proposal.tap("2027-03-05") == DateRangePick(first: "2027-03-05"))
+        #expect(proposal.saved?.first == "2027-03-08" && proposal.saved?.last == "2027-03-15")
+        #expect(!proposal.awaitingLast)
+    }
+
     @Test func anUnsetLastDaySavesAsTheFirst() {
         let pick = DateRangePick(first: "2026-06-03")
         #expect(pick.saved?.first == "2026-06-03" && pick.saved?.last == "2026-06-03")
@@ -145,5 +165,37 @@ private let gb = Locale(identifier: "en_GB")
         #expect(TripText.monthTitle(year: 2026, month: 6, locale: gb) == "June 2026")
         #expect(TripText.dayCount(1) == "1 day")
         #expect(TripText.dayCount(4) == "4 days")
+    }
+}
+
+/// F5 §1: several places in New List share the trip's days, a travel day between each two.
+@Suite struct TripSplitTests {
+    private func pairs(_ ranges: [(first: String, last: String)]) -> [String] { ranges.map { "\($0.first)/\($0.last)" } }
+
+    @Test func splitDaysShareTheTravelDays() {
+        #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-15", count: 2))
+                == ["2027-03-01/2027-03-08", "2027-03-08/2027-03-15"])
+        #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-15", count: 1)) == ["2027-03-01/2027-03-15"])
+        // Across a month end: 28 February to 6 March over three places.
+        #expect(pairs(TripSplit.ranges(first: "2027-02-28", last: "2027-03-06", count: 3))
+                == ["2027-02-28/2027-03-02", "2027-03-02/2027-03-04", "2027-03-04/2027-03-06"])
+        #expect(TripSplit.ranges(first: "2027-03-01", last: "2027-03-15", count: 0).isEmpty)
+        #expect(TripSplit.ranges(first: "March", last: "2027-03-15", count: 2).isEmpty)
+    }
+
+    @Test func splitDaysGiveTheSpareDayToTheEarlierStops() {
+        #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-14", count: 2))
+                == ["2027-03-01/2027-03-08", "2027-03-08/2027-03-14"])
+        #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-10", count: 3))
+                == ["2027-03-01/2027-03-04", "2027-03-04/2027-03-07", "2027-03-07/2027-03-10"])
+        #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-09", count: 3))
+                == ["2027-03-01/2027-03-04", "2027-03-04/2027-03-07", "2027-03-07/2027-03-09"])
+    }
+
+    @Test func splitDaysPutEveryPlaceOnADayWhenThereAreMorePlacesThanDays() {
+        #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-01", count: 3))
+                == ["2027-03-01/2027-03-01", "2027-03-01/2027-03-01", "2027-03-01/2027-03-01"])
+        #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-02", count: 3))
+                == ["2027-03-01/2027-03-02", "2027-03-02/2027-03-02", "2027-03-02/2027-03-02"])
     }
 }

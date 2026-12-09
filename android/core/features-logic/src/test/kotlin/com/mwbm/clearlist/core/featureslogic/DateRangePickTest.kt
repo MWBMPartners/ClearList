@@ -54,6 +54,27 @@ class DateRangePickTest {
         assertEquals(DateRangePick("2026-06-04", null), range.tap("2026-06-04"))
     }
 
+    /** F5 §2 (docs/plans/designs/F5-trip-setup.md): Add Stop's and Add Stay's proposal keeps its first day. */
+    @Test
+    fun aProposalTakesALaterDayAsItsLastDay() {
+        val proposal = DateRangePick("2027-03-01", "2027-03-15", proposed = true)
+        assertEquals(DateRangePick("2027-03-01", "2027-03-08"), proposal.tap("2027-03-08"))
+        assertEquals(DateRangePick("2027-03-01", "2027-03-20"), proposal.tap("2027-03-20"))
+        // A proposal with only its first day (a one-day stop) takes a later day the same way.
+        assertEquals(DateRangePick("2027-03-01", "2027-03-02"), DateRangePick("2027-03-01", null, proposed = true).tap("2027-03-02"))
+        // Once tapped it is an ordinary range: the next tap starts again.
+        assertEquals(DateRangePick("2027-03-10", null), proposal.tap("2027-03-08").tap("2027-03-10"))
+    }
+
+    @Test
+    fun aProposalStartsAgainOnItsFirstDayOrEarlier() {
+        val proposal = DateRangePick("2027-03-08", "2027-03-15", proposed = true)
+        assertEquals(DateRangePick("2027-03-08", null), proposal.tap("2027-03-08"))
+        assertEquals(DateRangePick("2027-03-05", null), proposal.tap("2027-03-05"))
+        assertEquals("2027-03-08" to "2027-03-15", proposal.saved)
+        assertFalse(proposal.awaitingLast)
+    }
+
     @Test
     fun anUnsetLastDaySavesAsTheFirst() {
         assertEquals("2026-06-03" to "2026-06-03", DateRangePick("2026-06-03", null).saved)

@@ -56,6 +56,8 @@ nonisolated enum PlanTextParser {
         var bare = false
         /// "10h30", "10 Uhr": always 24-hour.
         var fixed24 = false
+        /// "12.50", "2h": a time at the start, but likely money or a length at the end (F5 §4).
+        var loose = false
         var end: Int
     }
 
@@ -72,12 +74,23 @@ nonisolated enum PlanTextParser {
 
         var rest = s[...]
         var hasTime = false
+        var start: Int?
+        var duration: Int?
         if let found = time, found.end < s.count, isSpace(s[found.end]) {
             let restStart = skipSpaces(s, found.end)
             if restStart < s.count {
                 rest = s[restStart...]
                 hasTime = true
+                start = found.start
+                duration = found.duration
             }
+        }
+        // F5 §4 (docs/plans/designs/F5-trip-setup.md): else a time that ends the text, "Lunch @ V&A Waterfront at 12:30".
+        if !hasTime, let tail = trailingTime(s, symbols) {
+            rest = s[..<tail.nameEnd]
+            hasTime = true
+            start = tail.start
+            duration = tail.duration
         }
         let body = Array(rest)
         var name = body
@@ -94,17 +107,49 @@ nonisolated enum PlanTextParser {
             if name.isEmpty { name = query }
             break
         }
+        // F5 §4: or a time that ends the name, before its place: "Lunch 12:30 @ V&A Waterfront".
+        if !hasTime, place != nil, let tail = trailingTime(name, symbols) {
+            name = Array(name[..<tail.nameEnd])
+            start = tail.start
+            duration = tail.duration
+        }
         guard !name.isEmpty else { return nil }
-        return PlanDraft(name: string(name), startMinute: hasTime ? time?.start : nil,
-                         durationMinutes: hasTime ? time?.duration : nil, placeQuery: place.map(string))
+        return PlanDraft(name: string(name), startMinute: start, durationMinutes: duration, placeQuery: place.map(string))
+    }
+
+    /// A time or range that ends `s` (F5 §4): after a space, with an optional "at" before it that goes with it, and
+    /// written as a time ("19:30", "7pm", "10h30", "10 Uhr", "9-11:30", never "12.50" or "2h"). `nameEnd` is where the
+    /// text before it ends; nil when no text would be left, or the text before ends in "@" (the place is the time).
+    private static func trailingTime(_ s: [Unicode.Scalar], _ symbols: [(String, Meridiem)]) -> (nameEnd: Int, start: Int, duration: Int?)? {
+        var k = 1
+        while k < s.count {
+            defer { k += 1 }
+            guard isSpace(s[k - 1]), isDigit(s[k]),
+                  let found = clockTime(s, from: k, symbols, strict: true), found.end == s.count else { continue }
+            var nameEnd = trimmedEnd(s, before: k)
+            if nameEnd >= 2, lower(s[nameEnd - 2]) == "a", lower(s[nameEnd - 1]) == "t", nameEnd == 2 || isSpace(s[nameEnd - 3]) {
+                nameEnd = trimmedEnd(s, before: nameEnd - 2)
+            }
+            guard nameEnd > 0, s[nameEnd - 1] != "@" else { return nil }
+            return (nameEnd, found.start, found.duration)
+        }
+        return nil
+    }
+
+    /// The index after the last non-space before `index`.
+    private static func trimmedEnd(_ s: [Unicode.Scalar], before index: Int) -> Int {
+        var end = index
+        while end > 0, isSpace(s[end - 1]) { end -= 1 }
+        return end
     }
 
     // MARK: Times
 
     /// A time or a range at `from`: its start minute, its length (nil for a single time or an empty range) and the
-    /// index after it.
-    private static func clockTime(_ s: [Unicode.Scalar], from: Int, _ symbols: [(String, Meridiem)]) -> (start: Int, duration: Int?, end: Int)? {
-        guard let a = clock(s, at: from, symbols) else { return nil }
+    /// index after it. `strict` (a time at the end) refuses "12.50" and "2h".
+    private static func clockTime(_ s: [Unicode.Scalar], from: Int, _ symbols: [(String, Meridiem)],
+                                  strict: Bool = false) -> (start: Int, duration: Int?, end: Int)? {
+        guard let a = clock(s, at: from, symbols), !(strict && a.loose) else { return nil }
         let q = skipSpaces(s, a.end)
         var operatorEnd: Int?
         if q < s.count, isDash(s[q]) {
@@ -112,16 +157,39 @@ nonisolated enum PlanTextParser {
         } else if q + 2 < s.count, lower(s[q]) == "t", lower(s[q + 1]) == "o", isSpace(s[q + 2]) || isDigit(s[q + 2]) {
             operatorEnd = q + 2
         }
-        if let operatorEnd, let b = clock(s, at: skipSpaces(s, operatorEnd), symbols),
-           let from = minute(a, other: b), let to = minute(b, other: a) {
-            let length = ((to - from) % 1_440 + 1_440) % 1_440
-            return (from, length == 0 ? nil : length, b.end)
+        if let operatorEnd, let b = clock(s, at: skipSpaces(s, operatorEnd), symbols), !(strict && b.loose),
+           let read = range(a, b) {
+            return (read.from, read.length, b.end)
         }
         guard let single = minute(a, other: nil) else { return nil }
         return (single, nil, a.end)
     }
 
-    /// The minute of day of `clock`, taking am/pm from `other` when it has none; nil for a bare number without one.
+    /// A range's start and length (nil when empty), or nil when it can't be read. A side without am/pm takes the
+    /// other's, and flips when that would run the range backwards: "11-1pm" is 11:00–13:00 (F5 §4). A bare hour next to
+    /// a side with minutes is a 24-hour time ("9-11:30"), unless the range would then run past midnight ("11:30-1").
+    private static func range(_ a: Clock, _ b: Clock) -> (from: Int, length: Int?)? {
+        guard var from = minute(a, other: b), var to = minute(b, other: a) else { return nil }
+        if to < from {
+            if inherits(a, from: b) {
+                from = (from + 720) % 1_440
+            } else if inherits(b, from: a) {
+                to = (to + 720) % 1_440
+            }
+        }
+        let bare24 = (a.bare && !inherits(a, from: b)) || (b.bare && !inherits(b, from: a))
+        if bare24, to <= from { return nil }
+        let length = ((to - from) % 1_440 + 1_440) % 1_440
+        return (from, length == 0 ? nil : length)
+    }
+
+    /// Whether `clock` takes its am/pm from `other`.
+    private static func inherits(_ clock: Clock, from other: Clock) -> Bool {
+        clock.meridiem == nil && other.meridiem != nil && !clock.fixed24 && (1...12).contains(clock.hour)
+    }
+
+    /// The minute of day of `clock`, taking am/pm from `other` when it has none; nil for a bare number without one,
+    /// unless `other` is a time with minutes (F5 §4).
     private static func minute(_ clock: Clock, other: Clock?) -> Int? {
         var meridiem = clock.meridiem
         if meridiem == nil, !clock.fixed24, (1...12).contains(clock.hour) { meridiem = other?.meridiem }
@@ -129,7 +197,7 @@ nonisolated enum PlanTextParser {
             guard (1...12).contains(clock.hour) else { return nil }
             return ((clock.hour % 12) + (meridiem == .pm ? 12 : 0)) * 60 + clock.minute
         }
-        guard !clock.bare, clock.hour <= 23 else { return nil }
+        guard !clock.bare || other?.bare == false, clock.hour <= 23 else { return nil }
         return clock.hour * 60 + clock.minute
     }
 
@@ -151,14 +219,14 @@ nonisolated enum PlanTextParser {
             }
             guard hour <= 23 else { return nil }
             let end = uhr(s, at: m.end)
-            return Clock(hour: hour, minute: m.value, fixed24: end != nil, end: end ?? m.end)
+            return Clock(hour: hour, minute: m.value, fixed24: end != nil, loose: s[i] == "." && end == nil, end: end ?? m.end)
         }
         if i < s.count, lower(s[i]) == "h" {
             if let m = twoDigits(s, at: i + 1) {
                 return hour <= 23 && m.value <= 59 ? Clock(hour: hour, minute: m.value, fixed24: true, end: m.end) : nil
             }
             if i + 1 == s.count || isBoundary(s[i + 1]) {
-                return hour <= 23 ? Clock(hour: hour, minute: 0, fixed24: true, end: i + 1) : nil
+                return hour <= 23 ? Clock(hour: hour, minute: 0, fixed24: true, loose: true, end: i + 1) : nil
             }
         }
         if let end = uhr(s, at: i) {

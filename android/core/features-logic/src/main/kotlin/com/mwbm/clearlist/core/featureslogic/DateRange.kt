@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.LocalDay
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -14,14 +15,21 @@ import java.util.Locale
 public data class DateRangePick(
     val first: String? = null,
     val last: String? = null,
+    /**
+     * A range the app proposed and nobody has tapped yet (F5 §2, docs/plans/designs/F5-trip-setup.md): its first day is
+     * likely right, so a later day only moves its last day.
+     */
+    val proposed: Boolean = false,
 ) {
     /**
-     * The pick after a tap on [day]. With a whole range, or nothing, the tap starts a new range. With only a first day, a
-     * day before it becomes the new first day, and the same day or a later one becomes the last day.
+     * The pick after a tap on [day]. On an untouched proposal a later day than its first becomes the last day. Otherwise,
+     * with a whole range, or nothing, the tap starts a new range. With only a first day, a day before it becomes the new
+     * first day, and the same day or a later one becomes the last day.
      */
     public fun tap(day: String): DateRangePick {
         val start = first
         return when {
+            proposed && start != null && day > start -> DateRangePick(start, day)
             start == null || last != null -> DateRangePick(day, null)
             day < start -> DateRangePick(day, null)
             else -> DateRangePick(start, day)
@@ -65,6 +73,38 @@ public data class DateRangePick(
             val to = TripTime.parseDay(end) ?: return null
             return (to.toEpochDay() - from.toEpochDay()).toInt() + 1
         }
+}
+
+/**
+ * A trip's days shared between its places (F5 §1; iOS `TripSplit`, UtilitiesDateRange.swift): the stops follow each other
+ * in order, each starting on the day the one before ends (a travel day both share), and the last ends on the trip's last
+ * day.
+ */
+public object TripSplit {
+    /**
+     * With `d` days and [count] places, each stop is `(d + count − 1) / count` days long, the earlier ones a day longer when
+     * that doesn't divide. Empty for no places or days that don't parse.
+     */
+    public fun ranges(
+        first: String,
+        last: String,
+        count: Int,
+    ): List<Pair<String, String>> {
+        val from = TripTime.parseDay(first)
+        val to = TripTime.parseDay(last)
+        if (count <= 0 || from == null || to == null) return emptyList()
+        val days = maxOf((to.toEpochDay() - from.toEpochDay()).toInt() + 1, 1)
+        val total = days + count - 1
+        val ranges = mutableListOf<Pair<String, String>>()
+        var start: LocalDate = from
+        for (index in 0 until count) {
+            val length = total / count + (if (index < total % count) 1 else 0)
+            val end = start.plusDays((length - 1).toLong())
+            ranges += LocalDay.format(start) to LocalDay.format(end)
+            start = end
+        }
+        return ranges
+    }
 }
 
 /**

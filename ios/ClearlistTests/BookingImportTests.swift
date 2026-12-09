@@ -1234,3 +1234,54 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
                 == .failed(message: BookingImportService.offlineMessage, refunded: false))
     }
 }
+
+/// F5 §3 (docs/plans/designs/F5-trip-setup.md): a stay added by hand is the import's check-in and check-out. Android:
+/// `TripStayTest` (same names, same answers).
+@Suite struct TripStayTests {
+    private let johannesburg = TimeZone(identifier: "Africa/Johannesburg")!
+    private let hotel = Place(name: "Hotel A", address: "Sandton, Johannesburg", latitude: -26.107, longitude: 28.057,
+                              appleMapsID: nil, timeZoneID: "Africa/Johannesburg")
+    private let week = ["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05", "2027-03-06", "2027-03-07",
+                        "2027-03-08"]
+
+    @Test func aStayIsACheckInAndACheckOutAsImportNamesThem() {
+        let drafts = TripStay.drafts(name: " Hotel A ", place: hotel, first: "2027-03-01", last: "2027-03-04",
+                                     zone: johannesburg, stopID: "jnb")
+        #expect(drafts.map(\.name) == ["Check in: Hotel A", "Check out: Hotel A"])
+        #expect(drafts.map(\.role) == [.checkIn, .checkOut])
+        #expect(drafts.allSatisfy { $0.kind == .hotel && $0.place == hotel && $0.end == nil && $0.included })
+        #expect(drafts.map(\.dayDate) == ["2027-03-01", "2027-03-04"])
+        // 15:00 and 11:00 in Johannesburg (UTC+2).
+        #expect(drafts.map(\.start) == [1_803_906_000, 1_804_150_800])
+        #expect(drafts.map(\.minute) == [900, 660])
+        #expect(TripStay.drafts(name: "  ", place: hotel, first: "2027-03-01", last: "2027-03-04", zone: johannesburg,
+                                stopID: "jnb").isEmpty)
+        #expect(TripStay.checkInName("Hotel A") == "Check in: Hotel A")
+        #expect(TripStay.checkOutName("Hotel A") == "Check out: Hotel A")
+    }
+
+    @Test func aStayIsProposedFromTheLastCheckOut() {
+        #expect(TripStay.proposal(stopDays: week, plans: [])
+                == DateRangePick(first: "2027-03-01", last: "2027-03-08", proposed: true))
+        let plans: [(name: String, day: String?)] = [("Check in: Hotel A", "2027-03-01"), ("Check out: Hotel A", "2027-03-04"),
+                                                     ("Check out: Elsewhere", "2027-03-20"), ("Check out: Untimed", nil),
+                                                     ("Dinner", "2027-03-06")]
+        #expect(TripStay.proposal(stopDays: week, plans: plans)
+                == DateRangePick(first: "2027-03-04", last: "2027-03-08", proposed: true))
+        // A stay that checks out on the stop's last day leaves only that day: a tap on a later one is needed.
+        #expect(TripStay.proposal(stopDays: week, plans: [("Check out: Hotel B", "2027-03-08")])
+                == DateRangePick(first: "2027-03-08", proposed: true))
+        #expect(TripStay.proposal(stopDays: [], plans: []) == nil)
+    }
+
+    @Test func aStayNeedsANightInsideTheStop() {
+        #expect(TripStay.canAdd(DateRangePick(first: "2027-03-01", last: "2027-03-04"), stopDays: week))
+        #expect(TripStay.canAdd(DateRangePick(first: "2027-03-04", last: "2027-03-08", proposed: true), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-04", last: "2027-03-04"), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-04"), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-07", last: "2027-03-10"), stopDays: week))
+        #expect(!TripStay.isInside(DateRangePick(first: "2027-03-07", last: "2027-03-10"), stopDays: week))
+        #expect(TripStay.isInside(DateRangePick(first: "2027-03-04"), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-01", last: "2027-03-04"), stopDays: []))
+    }
+}

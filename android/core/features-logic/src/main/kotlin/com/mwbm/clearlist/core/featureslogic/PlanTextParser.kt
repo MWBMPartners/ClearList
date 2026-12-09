@@ -61,6 +61,14 @@ public object PlanTextParser {
         val bare: Boolean = false,
         /** "10h30", "10 Uhr": always 24-hour. */
         val fixed24: Boolean = false,
+        /** "12.50", "2h": a time at the start, but likely money or a length at the end (F5 §4). */
+        val loose: Boolean = false,
+    )
+
+    private class Tail(
+        val nameEnd: Int,
+        val start: Int,
+        val duration: Int?,
     )
 
     private class Time(
@@ -85,11 +93,24 @@ public object PlanTextParser {
 
         var rest = s.toList()
         var hasTime = false
+        var start: Int? = null
+        var duration: Int? = null
         if (time != null && time.end < s.size && isSpace(s[time.end])) {
             val restStart = skipSpaces(s, time.end)
             if (restStart < s.size) {
                 rest = s.toList().subList(restStart, s.size)
                 hasTime = true
+                start = time.start
+                duration = time.duration
+            }
+        }
+        // F5 §4 (docs/plans/designs/F5-trip-setup.md): else a time that ends the text, "Lunch @ V&A Waterfront at 12:30".
+        if (!hasTime) {
+            trailingTime(s, symbols)?.let { tail ->
+                rest = s.toList().subList(0, tail.nameEnd)
+                hasTime = true
+                start = tail.start
+                duration = tail.duration
             }
         }
         var name = rest
@@ -103,19 +124,69 @@ public object PlanTextParser {
             place = query
             break
         }
+        // F5 §4: or a time that ends the name, before its place: "Lunch 12:30 @ V&A Waterfront".
+        if (!hasTime && place != null) {
+            trailingTime(name.toIntArray(), symbols)?.let { tail ->
+                name = name.subList(0, tail.nameEnd)
+                start = tail.start
+                duration = tail.duration
+            }
+        }
         if (name.isEmpty()) return null
-        return PlanDraft(string(name), if (hasTime) time?.start else null, if (hasTime) time?.duration else null, place?.let(::string))
+        return PlanDraft(string(name), start, duration, place?.let(::string))
+    }
+
+    /**
+     * A time or range that ends [s] (F5 §4): after a space, with an optional "at" before it that goes with it, and written as a
+     * time ("19:30", "7pm", "10h30", "10 Uhr", "9-11:30", never "12.50" or "2h"). [Tail.nameEnd] is where the text before it
+     * ends; null when no text would be left, or the text before ends in "@" (the place is the time).
+     */
+    private fun trailingTime(
+        s: IntArray,
+        symbols: List<Pair<String, Meridiem>>,
+    ): Tail? {
+        for (k in 1 until s.size) {
+            if (!isSpace(s[k - 1]) || !isDigit(s[k])) continue
+            val found = clockTime(s, k, symbols, strict = true)
+            if (found == null || found.end != s.size) continue
+            var nameEnd = trimmedEnd(s, k)
+            if (nameEnd >= 2 &&
+                lower(s[nameEnd - 2]) == 'a'.code &&
+                lower(s[nameEnd - 1]) == 't'.code &&
+                (nameEnd == 2 || isSpace(s[nameEnd - 3]))
+            ) {
+                nameEnd = trimmedEnd(s, nameEnd - 2)
+            }
+            if (nameEnd == 0 || s[nameEnd - 1] == '@'.code) return null
+            return Tail(nameEnd, found.start, found.duration)
+        }
+        return null
+    }
+
+    /** The index after the last non-space before [index]. */
+    private fun trimmedEnd(
+        s: IntArray,
+        index: Int,
+    ): Int {
+        var end = index
+        while (end > 0 && isSpace(s[end - 1])) end--
+        return end
     }
 
     // Times
 
-    /** A time or a range at [from]: its start minute, its length (null for a single time or an empty range) and the index after it. */
+    /**
+     * A time or a range at [from]: its start minute, its length (null for a single time or an empty range) and the index after
+     * it. [strict] (a time at the end) refuses "12.50" and "2h".
+     */
     private fun clockTime(
         s: IntArray,
         from: Int,
         symbols: List<Pair<String, Meridiem>>,
+        strict: Boolean = false,
     ): Time? {
         val a = clock(s, from, symbols) ?: return null
+        if (strict && a.loose) return null
         val q = skipSpaces(s, a.end)
         var operatorEnd: Int? = null
         if (q < s.size && isDash(s[q])) {
@@ -125,18 +196,47 @@ public object PlanTextParser {
         }
         if (operatorEnd != null) {
             val b = clock(s, skipSpaces(s, operatorEnd), symbols)
-            val first = b?.let { minute(a, it) }
-            val second = b?.let { minute(it, a) }
-            if (b != null && first != null && second != null) {
-                val length = Math.floorMod(second - first, 1_440)
-                return Time(first, if (length == 0) null else length, b.end)
-            }
+            val read = if (b != null && !(strict && b.loose)) range(a, b) else null
+            if (b != null && read != null) return Time(read.first, read.second, b.end)
         }
         val single = minute(a, null) ?: return null
         return Time(single, null, a.end)
     }
 
-    /** The minute of day of [clock], taking am/pm from [other] when it has none; null for a bare number without one. */
+    /**
+     * A range's start and length (null when empty), or null when it can't be read. A side without am/pm takes the other's, and
+     * flips when that would run the range backwards: "11-1pm" is 11:00–13:00 (F5 §4). A bare hour next to a side with minutes is
+     * a 24-hour time ("9-11:30"), unless the range would then run past midnight ("11:30-1").
+     */
+    private fun range(
+        a: Clock,
+        b: Clock,
+    ): Pair<Int, Int?>? {
+        var from = minute(a, b) ?: return null
+        var to = minute(b, a) ?: return null
+        if (to < from) {
+            if (inherits(a, b)) {
+                from = (from + 720) % 1_440
+            } else if (inherits(b, a)) {
+                to = (to + 720) % 1_440
+            }
+        }
+        val bare24 = (a.bare && !inherits(a, b)) || (b.bare && !inherits(b, a))
+        if (bare24 && to <= from) return null
+        val length = Math.floorMod(to - from, 1_440)
+        return from to (if (length == 0) null else length)
+    }
+
+    /** Whether [clock] takes its am/pm from [other]. */
+    private fun inherits(
+        clock: Clock,
+        other: Clock,
+    ): Boolean = clock.meridiem == null && other.meridiem != null && !clock.fixed24 && clock.hour in 1..12
+
+    /**
+     * The minute of day of [clock], taking am/pm from [other] when it has none; null for a bare number without one, unless
+     * [other] is a time with minutes (F5 §4).
+     */
     private fun minute(
         clock: Clock,
         other: Clock?,
@@ -147,7 +247,7 @@ public object PlanTextParser {
             if (clock.hour !in 1..12) return null
             return ((clock.hour % 12) + (if (meridiem == Meridiem.PM) 12 else 0)) * 60 + clock.minute
         }
-        if (clock.bare || clock.hour > 23) return null
+        if ((clock.bare && other?.bare != false) || clock.hour > 23) return null
         return clock.hour * 60 + clock.minute
     }
 
@@ -173,7 +273,7 @@ public object PlanTextParser {
             if (mer != null) return if (hour in 1..12) Clock(hour, m.first, mer.second, mer.first) else null
             if (hour > 23) return null
             val end = uhr(s, m.second)
-            return Clock(hour, m.first, end ?: m.second, fixed24 = end != null)
+            return Clock(hour, m.first, end ?: m.second, fixed24 = end != null, loose = s[i] == '.'.code && end == null)
         }
         if (i < s.size && lower(s[i]) == 'h'.code) {
             val hm = twoDigits(s, i + 1)
@@ -181,7 +281,7 @@ public object PlanTextParser {
                 return if (hour <= 23 && hm.first <= 59) Clock(hour, hm.first, hm.second, fixed24 = true) else null
             }
             if (i + 1 == s.size || isBoundary(s[i + 1])) {
-                return if (hour <= 23) Clock(hour, 0, i + 1, fixed24 = true) else null
+                return if (hour <= 23) Clock(hour, 0, i + 1, fixed24 = true, loose = true) else null
             }
         }
         val uhrEnd = uhr(s, i)
