@@ -833,11 +833,14 @@ nonisolated enum BookingRowText {
     }
 
     /// What VoiceOver reads for the row: `label`, then the row's badges, which are only drawn (the row ignores its
-    /// children): ", already in the trip" and ", check the time: the time zone was guessed".
-    static func spokenLabel(_ draft: BookingDraft, targetLine: String, locale: Locale = .current) -> String {
+    /// children): ", already in the trip" and ", check the time: the time zone was guessed". F8 §2: ", near Cape Town:
+    /// check the stop" for a hotel near another stop than its dates (`BookingReview.nearStop`).
+    static func spokenLabel(_ draft: BookingDraft, targetLine: String, nearStop: String? = nil,
+                            locale: Locale = .current) -> String {
         var text = label(draft, targetLine: targetLine, locale: locale)
         if draft.flags.duplicate { text += ", already in the trip" }
         if draft.flags.zoneGuessed { text += ", check the time: the time zone was guessed" }
+        if let nearStop { text += ", near \(nearStop): check the stop" }
         return text
     }
 }

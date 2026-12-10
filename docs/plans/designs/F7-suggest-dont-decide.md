@@ -23,7 +23,7 @@ The places the app chose for the user, and what each became:
 | "Dinner 19:30" in the add bar | The time read as the plan's time | Kept: the user typed it, and the plan shows its time at once, editable and undoable |
 | "2 milk" | Read as milk ×2 | Kept: the same; the row shows ×2 at once |
 | A trip opens on today's stop | Opens the stop | Kept: it only changes what you see, and Back undoes it |
-| Booking import's stop per booking | Chosen per row | Kept: the review screen shows every row's stop before Add, and each can be changed there |
+| Booking import's stop per booking | Chosen per row | Kept: the review screen shows every row's stop before Add, and each can be changed there. F8 §2 points out a hotel near another stop than its dates, one tap from moving |
 
 ## 1. A new trip's days per place
 

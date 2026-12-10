@@ -1431,4 +1431,125 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         let mixed = [legs[0], leg("cpt", "Cape Town", nil, 8, 15)]
         #expect(TripStay.leg(for: kruger, among: mixed, current: "jnb") == TripStay.Match(leg: "jnb", byPlace: false, far: false))
     }
+
+    // MARK: F8 §1: the user's stays teach a leg where it is (docs/plans/designs/F8-suggestions-you-can-trust.md)
+
+    @Test func aHotelNearAnEarlierStaySuggestsThatStaysLeg() {
+        let pta = TravelPoint(lat: -25.7479, lng: 28.2293)
+        // The InterContinental at the airport: 20 km from Johannesburg, 43 km from Pretoria.
+        let airport = place("InterContinental O.R. Tambo", "O.R. Tambo International Airport, Kempton Park", -26.1325, 28.2321)
+        let protea = place("Protea O.R. Tambo", "Kempton Park", -26.1360, 28.2290)
+        let checkIn = TripStay.checkInName(protea.name)
+        let stays = TripStay.stays(plans: [(name: checkIn, place: protea), (name: TripStay.checkOutName(protea.name), place: protea)])
+        #expect(stays == [TripStay.Stay(hotel: "Protea O.R. Tambo", point: TravelPoint(lat: -26.1360, lng: 28.2290))])
+        let jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 4)
+        func pretoria(checkOut: Int) -> TripStay.Leg {
+            var result = leg("pta", "Pretoria", pta, 4, 8, plans: [(name: checkIn, day: days(4, 4)[0]),
+                                                                    (name: TripStay.checkOutName(protea.name), day: days(checkOut, checkOut)[0])])
+            result.stays = stays
+            return result
+        }
+        // Before any stay, the nearest place wins: Johannesburg.
+        #expect(TripStay.leg(for: airport, among: [jnb, leg("pta", "Pretoria", pta, 4, 8)], current: nil)
+                == TripStay.Match(leg: "jnb", byPlace: true, far: false))
+        // The user put the Protea, 500 m away, in Pretoria, which still has nights: the airport hotel goes there too.
+        let learned = [jnb, pretoria(checkOut: 5)]
+        #expect(TripStay.leg(for: airport, among: learned, current: nil) == TripStay.Match(leg: "pta", byPlace: true, far: false))
+        let near = TripStay.near(TravelPoint(lat: airport.latitude, lng: airport.longitude), to: learned[1])
+        #expect(near?.stay == "Protea O.R. Tambo" && (near?.meters ?? 0) > 450 && (near?.meters ?? 0) < 550)
+        #expect(TripStay.near(TravelPoint(lat: airport.latitude, lng: airport.longitude), to: jnb)?.stay == nil)
+        // A leg whose nights are all booked doesn't pull: its own place counts, as before.
+        let full = [jnb, pretoria(checkOut: 8)]
+        #expect(TripStay.leg(for: airport, among: full, current: nil) == TripStay.Match(leg: "jnb", byPlace: true, far: false))
+        #expect(TripStay.near(TravelPoint(lat: airport.latitude, lng: airport.longitude), to: full[1])?.stay == nil)
+    }
+
+    @Test func aLegWithoutAPlaceLearnsItFromItsStays() {
+        // Skukuza is the user's first stay in "Safari", a leg without a place; Lower Sabie is 35 km from it.
+        let skukuza = place("Skukuza Rest Camp", "Skukuza, Mpumalanga", -24.9948, 31.5969)
+        let lowerSabie = place("Lower Sabie Rest Camp", "Lower Sabie, Mpumalanga", -25.1197, 31.9168)
+        var safari = leg("saf", "Safari", nil, 4, 8, plans: [(name: TripStay.checkInName(skukuza.name), day: days(4, 4)[0]),
+                                                             (name: TripStay.checkOutName(skukuza.name), day: days(6, 6)[0])])
+        let jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 4)
+        #expect(TripStay.leg(for: lowerSabie, among: [jnb, safari], current: "jnb") == TripStay.Match(leg: "jnb", byPlace: false, far: false))
+        safari.stays = TripStay.stays(plans: [(name: TripStay.checkInName(skukuza.name), place: skukuza)])
+        #expect(TripStay.leg(for: lowerSabie, among: [jnb, safari], current: "jnb") == TripStay.Match(leg: "saf", byPlace: true, far: false))
+        // Every leg now says where it is, so a hotel near none of them is far.
+        let vegas = place("Paris Las Vegas", "3655 Las Vegas Blvd S, Las Vegas", 36.1125, -115.1707)
+        #expect(TripStay.leg(for: vegas, among: [jnb, safari], current: "jnb") == TripStay.Match(leg: "jnb", byPlace: false, far: true))
+        // Only check-ins with a place and a hotel's name are stays.
+        #expect(TripStay.stays(plans: [(name: "Check in: ", place: skukuza), (name: "Check in: Somewhere", place: nil),
+                                       (name: "Dinner", place: skukuza)]).isEmpty)
+    }
+
+    // MARK: F8 §2: an import points out a hotel near another stop than its dates
+
+    @Test func anImportedHotelNearAnotherStopIsPointedOutAndMovesInOneTap() throws {
+        let zone = try #require(TimeZone(identifier: "Africa/Johannesburg"))
+        let nodes = [BookingNode(id: "root", name: "South Africa", zoneID: "Africa/Johannesburg", firstDay: "2027-03-01", lastDay: "2027-03-15"),
+                     BookingNode(id: "jnb", parent: "root", name: "Johannesburg", firstDay: "2027-03-01", lastDay: "2027-03-08",
+                                 latitude: jnbPoint.lat, longitude: jnbPoint.lng, order: 0),
+                     BookingNode(id: "cpt", parent: "root", name: "Cape Town", firstDay: "2027-03-08", lastDay: "2027-03-15",
+                                 latitude: cptPoint.lat, longitude: cptPoint.lng, order: 1)]
+        func hotel(_ name: String, _ city: String, from: String, to: String) -> BookingEntry {
+            let at = BookingPlace(name: name, city: city, country: "South Africa", timeZone: "Africa/Johannesburg")
+            return BookingEntry(kind: .hotel, title: name, start: BookingEndpoint(date: from, time: "15:00", place: at),
+                                end: BookingEndpoint(date: to, time: "11:00", place: at))
+        }
+        // The Table Bay, in Cape Town, booked on Johannesburg's days (the dates or the stops are wrong); the
+        // Saxon, in Johannesburg, on its own; dinner in Cape Town on a Johannesburg day is a day out, not a hotel.
+        let tableBay = hotel("The Table Bay Hotel", "Cape Town", from: "2027-03-03", to: "2027-03-06")
+        let saxon = hotel("The Saxon", "Johannesburg", from: "2027-03-01", to: "2027-03-03")
+        let dinnerAt = BookingPlace(name: "La Colombe", city: "Cape Town", country: "South Africa", timeZone: "Africa/Johannesburg")
+        let dinner = BookingEntry(kind: .restaurant, title: "La Colombe", start: BookingEndpoint(date: "2027-03-04", time: "19:00", place: dinnerAt))
+        var resolved: [String: Place] = [:]
+        for (entry, point) in [(tableBay, (-33.9022, 18.4210)), (saxon, (-26.1186, 28.0336)), (dinner, (-34.0263, 18.4189))] {
+            let query = try #require(BookingText.placeQuery(entry.start?.place, kind: entry.kind))
+            resolved[query] = Place(name: entry.title, address: nil, latitude: point.0, longitude: point.1, appleMapsID: nil,
+                                    timeZoneID: "Africa/Johannesburg")
+        }
+        let context = BookingContext(today: "2027-02-01", deviceZone: zone, canEdit: true, canShape: false, nodes: nodes,
+                                     resolved: resolved)
+        var review = BookingReview(entries: [tableBay, saxon, dinner], context: context)
+        let table = review.drafts.filter { $0.name.hasSuffix("The Table Bay Hotel") }
+        #expect(table.count == 2 && table.allSatisfy { $0.target == .node("jnb") }, "its dates are Johannesburg's")
+        #expect(table.allSatisfy { review.nearStop($0)?.name == "Cape Town" })
+        #expect(BookingRowText.spokenLabel(table[0], targetLine: "Johannesburg · Day 3", nearStop: "Cape Town")
+            .hasSuffix(", near Cape Town: check the stop"))
+        #expect(review.drafts.filter { $0.name.hasSuffix("The Saxon") }.allSatisfy { review.nearStop($0) == nil })
+        #expect(review.drafts.filter { $0.kind == .restaurant }.allSatisfy { $0.flags.nearStop == nil }, "only hotels")
+        // One tap moves the check-in and the check-out; the rows then are the person's, so nothing is pointed out.
+        review.moveToNearStop(table[0].key)
+        let moved = review.drafts.filter { $0.name.hasSuffix("The Table Bay Hotel") }
+        #expect(moved.allSatisfy { $0.target == .node("cpt") && review.nearStop($0) == nil })
+        // A row the person moved somewhere else isn't pointed out either.
+        var other = BookingReview(entries: [tableBay], context: context)
+        let checkIn = try #require(other.drafts.first { $0.role == .checkIn })
+        other.retarget(checkIn.key, to: .notInStop)
+        #expect(other.nearStop(try #require(other.drafts.first { $0.role == .checkIn })) == nil)
+        #expect(other.nearStop(try #require(other.drafts.first { $0.role == .checkOut }))?.name == "Cape Town")
+    }
+}
+
+/// F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md). Android: `SuggestionTallyTest`.
+@Suite struct SuggestionTallyTests {
+    @Test func suggestionsKeptAndChangedAreCountedPerKind() {
+        var tally = SuggestionTally()
+        #expect(tally.line == nil)
+        #expect(tally.feedbackMail("mailto:a@b.c?subject=Hi") == "mailto:a@b.c?subject=Hi")
+        for _ in 0..<9 { tally.record(.hotelStop, kept: true) }
+        for _ in 0..<3 { tally.record(.hotelStop, kept: false) }
+        tally.record(.tripDays, kept: false)
+        #expect(tally.kept(.hotelStop) == 9 && tally.changed(.hotelStop) == 3 && tally.kept(.nextStop) == 0)
+        #expect(tally.line == "Suggestions kept as offered: hotel stops 9 of 12, trip days 0 of 1.")
+        #expect(tally.counts == ["hotel-stop.kept": 9, "hotel-stop.changed": 3, "trip-days.changed": 1])
+    }
+
+    @Test func feedbackMailCarriesTheLineUnderRoomToWrite() {
+        var tally = SuggestionTally()
+        tally.record(.nextStop, kept: true)
+        #expect(tally.feedbackMail("mailto:a@b.c?subject=Hi")
+                == "mailto:a@b.c?subject=Hi&body=%0A%0A%0A---%0ASuggestions%20kept%20as%20offered%3A%20next%20stops%201%20of%201.")
+        #expect(SuggestionTally.percentEncoded("a-._~ é—") == "a-._~%20%C3%A9%E2%80%94")
+    }
 }

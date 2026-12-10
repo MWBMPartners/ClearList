@@ -305,6 +305,43 @@ final class TripSetupUITests: XCTestCase {
         capture("The stay in Paris", app: app)
     }
 
+    /// F8 §4 (docs/plans/designs/F8-suggestions-you-can-trust.md): a confirmed suggestion can be taken back for 5 s:
+    /// "Paris confirmed." with Undo, which brings the greyed suggestion back, and Add waits again.
+    @MainActor
+    func testAConfirmedStopCanBeUndone() {
+        let app = launch(seedTrip: true)
+        openTrip(in: app)
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-add-stay")
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+        pickPlace("Plaza", in: app)
+        XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5))
+        let row = app.descendants(matching: .any).matching(identifier: "stay-stop").firstMatch
+        app.reveal(row)
+        row.tap()
+        let add = app.buttons["stop-save"]
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: add)
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 5), .completed, "Confirmed")
+        app.reveal(element(app, "stay-note"))
+        let undo = element(app, "stay-stop-undo")
+        XCTAssertTrue(undo.exists, "Undo is offered under the confirmation")
+        XCTAssertTrue(element(app, "stay-stop-confirmed").label.contains("Paris"), element(app, "stay-stop-confirmed").label)
+        capture("A confirmed stop, with Undo", app: app)
+        undo.tap()
+        XCTAssertTrue(element(app, "stay-stop-suggested").waitForExistence(timeout: 5), "The suggestion is back")
+        XCTAssertFalse(add.isEnabled, "And waits for a tap again")
+        XCTAssertFalse(element(app, "stay-stop-undo").exists)
+        // Confirmed again, Undo goes by itself after 5 s.
+        app.reveal(row)
+        row.tap()
+        let again = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: add)
+        XCTAssertEqual(XCTWaiter().wait(for: [again], timeout: 5), .completed)
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element(app, "stay-stop-undo"))
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 8), .completed, "Undo lasts 5 s")
+        XCTAssertTrue(add.isEnabled, "The confirmation stays")
+    }
+
     /// F6 §2: the suggestion is never forced. Touch and hold on it lists the trip's stops; picking London puts the
     /// Paris hotel in London with London's nights.
     @MainActor

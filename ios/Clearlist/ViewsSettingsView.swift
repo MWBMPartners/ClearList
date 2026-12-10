@@ -895,7 +895,10 @@ struct SettingsView: View {
                     .foregroundStyle(Color.primary)
             }
 
-            Link(destination: URL(string: "mailto:feedback@clearlist.app?subject=ClearList%20Feedback")!) {
+            // F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md): this device's suggestion counts go under the
+            // email, where the person sees them and can delete them; nothing is sent otherwise.
+            Link(destination: URL(string: SuggestionTally.onDevice.feedbackMail(
+                "mailto:feedback@clearlist.app?subject=ClearList%20Feedback"))!) {
                 Label("Send Feedback", systemImage: "envelope")
                     .foregroundStyle(Color.primary)
             }

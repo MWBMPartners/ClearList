@@ -313,6 +313,11 @@ public data class BookingFlags(
     val duplicate: Boolean = false,
     /** The endpoint's zone wasn't known, so its clock time was read in the stop's zone (or the device's). */
     val zoneGuessed: Boolean = false,
+    /**
+     * F8 §2 (docs/plans/designs/F8-suggestions-you-can-trust.md): a hotel whose place is near another stop than the one its
+     * dates put it in (or near a stop while in none): that stop, for the row to point out and move to.
+     */
+    val nearStop: BookingTarget? = null,
 )
 
 /** A plan to add. Names and notes are data literals (English, synced); times are whole seconds since 1970. */
@@ -583,6 +588,29 @@ public object BookingPlans {
         )
     }
 
+    /**
+     * F8 §2: the stop a hotel's place is near when its dates put it elsewhere: the nearest stop within [TripStay.NEAR_METERS]
+     * (stops within [TripStay.SAME_TOWN_METERS] of it as near), unless the draft's own is among them. Null for other kinds, a
+     * hotel without a place, or one near none.
+     */
+    private fun nearStop(
+        draft: BookingDraft,
+        tree: Tree,
+    ): BookingTarget? {
+        val place = draft.place
+        if (draft.kind != BookingKind.HOTEL || place == null) return null
+        val hotel = TravelPoint(place.latitude, place.longitude)
+        val near =
+            tree.leaves
+                .sortedWith(compareBy<BookingNode>({ it.order }, { it.id }))
+                .mapNotNull { leaf -> tree.coordinate(leaf)?.let { tree.target(leaf) to meters(it, hotel) } }
+                .filter { it.second <= TripStay.NEAR_METERS }
+        val best = near.minOfOrNull { it.second } ?: return null
+        val tied = near.filter { it.second <= best + TripStay.SAME_TOWN_METERS }
+        if (tied.any { it.first == draft.target }) return null
+        return tied.firstOrNull()?.first
+    }
+
     // Build
 
     /**
@@ -646,7 +674,7 @@ public object BookingPlans {
             ArrayList(
                 drafts.map { draft ->
                     val duplicate = isDuplicate(draft, context.plans)
-                    draft.copy(flags = draft.flags.copy(duplicate = duplicate), included = !duplicate)
+                    draft.copy(flags = draft.flags.copy(duplicate = duplicate, nearStop = nearStop(draft, tree)), included = !duplicate)
                 },
             )
         val rootZone = tree.zone(tree.root)
@@ -1085,6 +1113,31 @@ public class BookingReview private constructor(
         target: BookingTarget,
     ): BookingReview = edited(key) { it.copy(target = target) }
 
+    /**
+     * F8 §2: the stop a row's hotel is near, when its dates put it elsewhere and the person hasn't moved the row: pointed out
+     * on the row, one tap from moving there. Null otherwise.
+     */
+    public fun nearStop(draft: BookingDraft): BookingChoice? {
+        val near = draft.flags.nearStop ?: return null
+        if (edits[draft.key]?.target != null || draft.target == near) return null
+        return base.choices.firstOrNull { it.target == near }
+    }
+
+    /**
+     * F8 §2: moves the row's hotel to the stop it is near: its check-in and check-out together (every row of the same booking
+     * pointed there), as the person's own edit.
+     */
+    public fun moveToNearStop(key: String): BookingReview {
+        val all = drafts
+        val draft = all.firstOrNull { it.key == key } ?: return this
+        val near = nearStop(draft)?.target ?: return this
+        val moved =
+            all
+                .filter { it.entryIndex == draft.entryIndex && it.flags.nearStop == near && edits[it.key]?.target == null }
+                .associate { it.key to (edits[it.key] ?: Edit()).copy(target = near) }
+        return BookingReview(entries, context, accept, edits + moved, base)
+    }
+
     public fun setTripDates(on: Boolean): BookingReview = rebuilt(context, accept.copy(tripDates = on))
 
     public fun setStop(
@@ -1121,9 +1174,10 @@ public object TripStay {
     /** 15:00 and 11:00: the usual check-in and check-out, shown on the plans and two taps to change. */
     public const val CHECK_IN_MINUTE: Int = 15 * 60
     public const val CHECK_OUT_MINUTE: Int = 11 * 60
+    private const val CHECK_IN_PREFIX = "Check in: "
     private const val CHECK_OUT_PREFIX = "Check out: "
 
-    public fun checkInName(hotel: String): String = "Check in: $hotel"
+    public fun checkInName(hotel: String): String = CHECK_IN_PREFIX + hotel
 
     public fun checkOutName(hotel: String): String = CHECK_OUT_PREFIX + hotel
 
@@ -1238,7 +1292,52 @@ public object TripStay {
         val point: TravelPoint?,
         val days: List<String>,
         val plans: List<Pair<String, String?>> = emptyList(),
+        /**
+         * F8 §1 (docs/plans/designs/F8-suggestions-you-can-trust.md): the hotels the user has put in it. While it has nights
+         * left they say where it is too, so a hotel near one is suggested here.
+         */
+        val stays: List<Stay> = emptyList(),
     )
+
+    /** F8 §1: a hotel of a stay in a leg: its check-in plan's hotel and place. */
+    public data class Stay(
+        val hotel: String,
+        val point: TravelPoint,
+    )
+
+    /** F8 §1: how far a hotel is from a leg, and from what: the leg's own place ([stay] null), or a stay's hotel. */
+    public data class Near(
+        val meters: Double,
+        val stay: String?,
+    )
+
+    /** F8 §1: the stays among a leg's plans (name and place): each "Check in: …" plan with a place. */
+    public fun stays(plans: List<Pair<String, Place?>>): List<Stay> =
+        plans.mapNotNull { (name, place) ->
+            if (!name.startsWith(CHECK_IN_PREFIX) || place == null) return@mapNotNull null
+            val hotel = SwiftText.trimmed(name.substring(CHECK_IN_PREFIX.length))
+            if (hotel.isEmpty()) null else Stay(hotel, TravelPoint(place.latitude, place.longitude))
+        }
+
+    /** Whether a leg has a night without a stay. */
+    public fun hasNightsLeft(leg: Leg): Boolean = proposal(leg.days, leg.plans)?.last != null
+
+    /**
+     * F8 §1: the nearest of a leg's places to [point]: its own place, then, while it has nights left, its stays' hotels (a
+     * full leg's hotels don't pull: a city visited twice gets its second hotel). Null when it has none.
+     */
+    public fun near(
+        point: TravelPoint,
+        leg: Leg,
+    ): Near? {
+        var best = leg.point?.let { Near(BookingPlans.meters(it, point), null) }
+        if (!hasNightsLeft(leg)) return best
+        for (stay in leg.stays) {
+            val meters = BookingPlans.meters(stay.point, point)
+            if (meters < (best?.meters ?: Double.POSITIVE_INFINITY)) best = Near(meters, stay.hotel)
+        }
+        return best
+    }
 
     /**
      * The leg chosen; whether the hotel chose it (by distance, or a leg without a place by name); and whether the hotel is
@@ -1304,20 +1403,19 @@ public object TripStay {
     ): Match? {
         val first = legs.firstOrNull() ?: return null
 
-        fun nightsLeft(leg: Leg): Boolean = proposal(leg.days, leg.plans)?.last != null
-
         // Of legs as good as each other: the one the sheet is on, else the first with nights left, else the first.
         fun prefer(tied: List<Leg>): Leg =
-            tied.firstOrNull { it.id == current } ?: tied.firstOrNull { nightsLeft(it) } ?: tied.firstOrNull() ?: first
+            tied.firstOrNull { it.id == current } ?: tied.firstOrNull { hasNightsLeft(it) } ?: tied.firstOrNull() ?: first
         if (place == null) return Match(prefer(legs).id, byPlace = false, far = false)
         val hotel = TravelPoint(place.latitude, place.longitude)
-        val near =
+        // F8 §1: a leg's places are its own and, while it has nights left, its stays' hotels.
+        val nearby =
             legs
-                .mapNotNull { leg -> leg.point?.let { leg to BookingPlans.meters(it, hotel) } }
+                .mapNotNull { leg -> near(hotel, leg)?.let { leg to it.meters } }
                 .filter { it.second <= NEAR_METERS }
-        val best = near.minOfOrNull { it.second }
+        val best = nearby.minOfOrNull { it.second }
         if (best != null) {
-            val tied = near.filter { it.second <= best + SAME_TOWN_METERS }.map { it.first }
+            val tied = nearby.filter { it.second <= best + SAME_TOWN_METERS }.map { it.first }
             return Match(prefer(tied).id, byPlace = true, far = false)
         }
         // A leg without a place: its name, as whole words, in the hotel's name or address.
@@ -1328,7 +1426,9 @@ public object TripStay {
                 leg.point == null && words.codePointCount(0, words.length) >= 3 && containsWords(text, words)
             }
         if (named.isNotEmpty()) return Match(prefer(named).id, byPlace = true, far = false)
-        return Match(prefer(legs).id, byPlace = false, far = legs.all { it.point != null })
+        // Far: every leg says where it is (its place, or a stay's hotel that counts), and none is near.
+        val placed = legs.all { it.point != null || (hasNightsLeft(it) && it.stays.isNotEmpty()) }
+        return Match(prefer(legs).id, byPlace = false, far = placed)
     }
 
     /**

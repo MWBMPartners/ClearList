@@ -693,6 +693,12 @@ struct NewListSheet: View {
                     }
                 }
                 try? modelContext.save()   // as Add Stop saves its stop (a new trip is personal: nothing to push)
+                // F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md): each share kept as offered, or set by the
+                // user, counted on this device only.
+                if !shares.isEmpty {
+                    let own = activeTripPins
+                    for index in tripPlaces.indices { SuggestionTally.recordOnDevice(.tripDays, kept: own[index] == nil) }
+                }
             } else if !tripPlaces.isEmpty || days != nil {
                 TripPlanEdits.saveDetails(newList, name: trimmed, place: tripPlaces.first, firstDay: days?.first,
                                           lastDay: days?.last, lists: [newList], in: modelContext)

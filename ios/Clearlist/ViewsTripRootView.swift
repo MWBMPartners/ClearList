@@ -327,8 +327,11 @@ enum TripSheet: Identifiable {
             }
             current = node.parentListID.flatMap { byID[$0] }
         }
+        let plans = TripPlanEdits.plans(of: leg)
+        // F8 §1: its stays' hotels say where it is too, while it has nights left.
         return TripStay.Leg(id: leg.id.uuidString, name: leg.name, point: point, days: TripTree.days(of: leg, in: lists),
-                            plans: TripPlanEdits.plans(of: leg).map { (name: $0.name, day: $0.dayDate) })
+                            plans: plans.map { (name: $0.name, day: $0.dayDate) },
+                            stays: TripStay.stays(plans: plans.map { (name: $0.name, place: $0.place) }))
     }
 }
 

@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.TemperatureUnit
@@ -139,6 +140,8 @@ class IosSettingsSourcesTest {
             // ViewsDayMapSheet.swift (M9a T3): swaps MapKit for a plain surface; Android's tests provide RouteSchematic through
             // LocalDayMapRenderer instead, so no launch flag.
             "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
+            // UtilitiesSuggestionTally.swift (F8 §3): this device's suggestion counts, under the same key on Android.
+            SuggestionTally.KEY to "SuggestionTallyStore, this device's suggestion counts",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",

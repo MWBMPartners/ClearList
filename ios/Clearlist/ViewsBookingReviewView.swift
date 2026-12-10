@@ -117,7 +117,9 @@ struct BookingReviewView: View {
 
     private func row(_ draft: BookingDraft, index: Int, review: BookingReview) -> some View {
         let target = BookingRowText.targetLine(draft, choices: review.choices, tripName: tripName(review))
-        let label = BookingRowText.spokenLabel(draft, targetLine: target)
+        // F8 §2: a hotel near another stop than its dates says so, one tap from moving there (in its editor).
+        let near = review.nearStop(draft)
+        let label = BookingRowText.spokenLabel(draft, targetLine: target, nearStop: near?.name)
         return HStack(alignment: .top, spacing: 12) {
             Button { model.mutate { $0.setIncluded(draft.key, !draft.included) } } label: {
                 Image(systemName: draft.included ? "checkmark.circle.fill" : "circle")
@@ -134,7 +136,7 @@ struct BookingReviewView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: BookingText.symbol(draft.kind)).foregroundStyle(.secondary).frame(width: 24)
                         .accessibilityHidden(true)
-                    BookingRowWords(draft: draft, target: target, index: index)
+                    BookingRowWords(draft: draft, target: target, index: index, nearStop: near?.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
@@ -148,6 +150,11 @@ struct BookingReviewView: View {
                 model.mutate { $0.setIncluded(draft.key, !draft.included) }
             }
             .accessibilityAction(named: "Edit") { editing = draft.key }
+            .accessibilityActions {
+                if let near {
+                    Button { model.mutate { $0.moveToNearStop(draft.key) } } label: { Text(verbatim: "Move to \(near.name)") }
+                }
+            }
             .accessibilityIdentifier("booking-row-\(index)")
         }
     }
@@ -164,6 +171,8 @@ struct BookingRowWords: View {
     let draft: BookingDraft
     let target: String
     let index: Int
+    /// F8 §2: the stop the hotel is near, when its dates put it elsewhere.
+    var nearStop: String?
     var locale: Locale = .current
 
     var body: some View {
@@ -177,6 +186,10 @@ struct BookingRowWords: View {
             }
             if draft.flags.zoneGuessed {
                 Text("Check the time: the time zone was guessed").font(.app(.caption)).foregroundStyle(.orange)
+            }
+            if let nearStop {
+                Text(verbatim: "Near \(nearStop): check the stop").font(.app(.caption)).foregroundStyle(.orange)
+                    .accessibilityIdentifier("booking-near-stop-\(index)")
             }
         }
     }
@@ -208,7 +221,7 @@ struct BookingRowEditor: View {
                         .accessibilityIdentifier("booking-edit-name")
                 }
                 if let review = model.review {
-                    Section("Stop") {
+                    Section {
                         Picker("Stop", selection: Binding(get: { draft?.target ?? .notInStop },
                                                           set: { target in model.mutate { $0.retarget(key, to: target) } })) {
                             ForEach(review.choices, id: \.target) { choice in
@@ -217,6 +230,17 @@ struct BookingRowEditor: View {
                             }
                         }
                         .accessibilityIdentifier("booking-edit-stop")
+                        // F8 §2: the hotel's stop by where it is, one tap away; its check-in and check-out move together.
+                        if let draft, let near = review.nearStop(draft) {
+                            Button { model.mutate { $0.moveToNearStop(key) } } label: { Text(verbatim: "Move to \(near.name)") }
+                                .accessibilityIdentifier("booking-edit-near-stop")
+                        }
+                    } header: {
+                        Text("Stop")
+                    } footer: {
+                        if let draft, let near = review.nearStop(draft) {
+                            Text(verbatim: "The hotel is near \(near.name), not the stop its dates are in.")
+                        }
                     }
                 }
                 Section {

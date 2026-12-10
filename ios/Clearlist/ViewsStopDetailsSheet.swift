@@ -53,6 +53,22 @@ struct StopDetailsSheet: View {
     @State private var stayPick = TripStay.Pick(leg: nil, chosen: nil)
     /// F7 §2: counts the suggestions made the user's, for a light tap each time.
     @State private var stayConfirmations = 0
+    /// F8 §4 (docs/plans/designs/F8-suggestions-you-can-trust.md): what a confirmation replaced, for 5 s of Undo.
+    @State private var stayUndo: StayUndo?
+    @State private var stayUndoTask: Task<Void, Never>?
+    /// F8 §3: each stop suggestion resolved here (kept, or changed), counted on this device when the stay is added.
+    @State private var stayResolutions: [StayResolution] = []
+
+    private struct StayUndo {
+        var pick: TripStay.Pick
+        var range: DateRangePick
+        var resolutions: [StayResolution]
+    }
+
+    private struct StayResolution {
+        var kind: SuggestionTally.Kind
+        var kept: Bool
+    }
 
     init(mode: StopDetailsMode, lists: [ClearList], onSaved: @escaping (StopSaveResult) -> Void) {
         self.mode = mode
@@ -243,11 +259,17 @@ struct StopDetailsSheet: View {
                 Text("Adds a check-in on the first day and a check-out on the last.")
                     .accessibilityIdentifier("stay-note")
                 if stayPick.isSuggestion, let stayLeg {
-                    // F7 §2: the suggestion says why.
+                    // F7 §2: the suggestion says why. F8 §1: from a stay of the user's, when that is nearer.
                     Group {
                         if stayPick.byHotel, let place {
-                            if let distance = stayDistance(from: place, to: stayLeg) {
-                                Text("Suggested because the hotel is \(distance) from \(stayLeg.name). Tap it to confirm.")
+                            if let near = stayNearness(from: place, to: stayLeg) {
+                                let distance = near.distance
+                                if let stay = near.stay {
+                                    let leg = stayLeg.name
+                                    Text("Suggested because the hotel is \(distance) from \(stay), your stay in \(leg). Tap it to confirm.")
+                                } else {
+                                    Text("Suggested because the hotel is \(distance) from \(stayLeg.name). Tap it to confirm.")
+                                }
                             } else {
                                 let leg = stayLeg.name
                                 Text("Suggested because the hotel's name or address mentions \(leg). Tap it to confirm.")
@@ -257,6 +279,18 @@ struct StopDetailsSheet: View {
                         }
                     }
                     .accessibilityIdentifier("stay-stop-suggested")
+                }
+                if stayUndo != nil, !stayPick.isSuggestion, let stayLeg {
+                    // F8 §4: a confirmation can be taken back for 5 s: the suggestion comes back as it was.
+                    HStack(spacing: 6) {
+                        Text("\(stayLeg.name) confirmed.")
+                            .accessibilityIdentifier("stay-stop-confirmed")
+                        Button("Undo", action: undoStayConfirmation)
+                            .font(.app(.footnote).weight(.semibold))
+                            .buttonStyle(.borderless)
+                            .accessibilityHint("Makes the stop a suggestion again")
+                            .accessibilityIdentifier("stay-stop-undo")
+                    }
                 }
                 if let match = stayMatch, match.far {
                     // Not red: a stopover hotel between stops is fine.
@@ -273,9 +307,12 @@ struct StopDetailsSheet: View {
     }
 
     /// F7 §2: "3 km", or "2 mi" where roads are signed in miles; nil for a leg without a place.
-    private func stayDistance(from place: Place, to leg: ClearList) -> String? {
-        TripStay.meters(from: place, to: TripSheet.stayLeg(leg, in: lists)).map {
-            TripStay.distanceText(meters: $0, miles: TripStay.usesMiles(region: Locale.current.region?.identifier))
+    /// F8 §1: and from what: the leg's own place (`stay` nil), or a stay of the user's there when that is nearer.
+    private func stayNearness(from place: Place, to leg: ClearList) -> (distance: String, stay: String?)? {
+        let hotel = TravelPoint(lat: place.latitude, lng: place.longitude)
+        return TripStay.near(hotel, to: TripSheet.stayLeg(leg, in: lists)).map { near in
+            (TripStay.distanceText(meters: near.meters, miles: TripStay.usesMiles(region: Locale.current.region?.identifier)),
+             near.stay)
         }
     }
 
@@ -302,6 +339,7 @@ struct StopDetailsSheet: View {
             }
             .contentShape(Rectangle())
         } primaryAction: {
+            resolveStaySuggestion(kept: true)
             stayPick = stayPick.confirmed()
             stayConfirmations += 1
         }
@@ -339,16 +377,50 @@ struct StopDetailsSheet: View {
     /// F6 §2: a leg picked from the Stop menu is chosen. Another leg proposes its own nights, unless the nights were
     /// tapped and fit it: the user's dates are theirs too.
     private func chooseStayLeg(_ id: UUID) {
-        if stayPick.isSuggestion { stayConfirmations += 1 }
+        if stayPick.isSuggestion {
+            stayConfirmations += 1
+            resolveStaySuggestion(kept: id.uuidString == stayPick.leg)
+        } else {
+            dropStayUndo()
+        }
         let moved = id.uuidString != stayPick.leg
         let days = stayLegs.first { $0.id == id }.map { TripTree.days(of: $0, in: lists) } ?? []
         stayPick = stayPick.choosing(id.uuidString)
         if moved, range.proposed || range.saved == nil || !TripStay.isInside(range, stopDays: days) { proposeNights() }
     }
 
+    /// F8 §3, §4: the suggestion shown is made the user's (`kept`) or swapped for another leg: it is counted when the
+    /// stay is added, and the change can be undone for 5 s.
+    private func resolveStaySuggestion(kept: Bool) {
+        stayUndo = StayUndo(pick: stayPick, range: range, resolutions: stayResolutions)
+        stayResolutions.append(StayResolution(kind: stayPick.byHotel ? .hotelStop : .nextStop, kept: kept))
+        stayUndoTask?.cancel()
+        stayUndoTask = Task {
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            withAnimation { stayUndo = nil }
+        }
+    }
+
+    /// F8 §4: the suggestion back as it was, with its nights; not counted.
+    private func undoStayConfirmation() {
+        guard let undo = stayUndo else { return }
+        stayPick = undo.pick
+        range = undo.range
+        stayResolutions = undo.resolutions
+        dropStayUndo()
+    }
+
+    /// A later change of the user's is theirs: Undo no longer offers to replace it.
+    private func dropStayUndo() {
+        stayUndoTask?.cancel()
+        stayUndoTask = nil
+        stayUndo = nil
+    }
+
     /// F6 §2: the hotel suggests its leg; the user confirms it with a tap. The nights follow the suggestion unless
     /// they've been tapped.
     private func followHotel(_ hotel: Place?) {
+        dropStayUndo()
         let legs = stayLegs.map { TripSheet.stayLeg($0, in: lists) }
         let next = stayPick.hotel(TripStay.leg(for: hotel, among: legs, current: stayPick.chosen ?? stayPick.leg))
         let moved = next.leg != stayPick.leg
@@ -428,6 +500,8 @@ struct StopDetailsSheet: View {
         for draft in drafts { _ = TripPlanEdits.addImported(draft, to: stop, zone: zone, in: modelContext) }
         (TripTree.root(of: stop, in: lists) ?? stop).markAsUpdated()
         try? modelContext.save()
+        // F8 §3: on this device only; nothing is sent.
+        for resolution in stayResolutions { SuggestionTally.recordOnDevice(resolution.kind, kept: resolution.kept) }
         let next = TripStay.nextLeg(afterStay: name, in: stop.id.uuidString, checkOut: nights.last,
                                     among: stayLegs.map { TripSheet.stayLeg($0, in: lists) })
         onSaved(StopSaveResult(stop: nil, undo: nil, nextStay: next?.name))

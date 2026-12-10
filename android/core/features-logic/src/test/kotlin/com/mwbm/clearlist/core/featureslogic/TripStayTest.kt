@@ -249,4 +249,134 @@ class TripStayTest {
         val mixed = listOf(legs[0], leg("cpt", "Cape Town", null, 8, 15))
         assertEquals(TripStay.Match("jnb", byPlace = false, far = false), TripStay.leg(kruger, mixed, "jnb"))
     }
+
+    // F8 §1: the user's stays teach a leg where it is (docs/plans/designs/F8-suggestions-you-can-trust.md)
+
+    @Test
+    fun aHotelNearAnEarlierStaySuggestsThatStaysLeg() {
+        val pta = TravelPoint(-25.7479, 28.2293)
+        // The InterContinental at the airport: 20 km from Johannesburg, 43 km from Pretoria.
+        val airport = place("InterContinental O.R. Tambo", "O.R. Tambo International Airport, Kempton Park", -26.1325, 28.2321)
+        val airportPoint = TravelPoint(airport.latitude, airport.longitude)
+        val protea = place("Protea O.R. Tambo", "Kempton Park", -26.1360, 28.2290)
+        val checkIn = TripStay.checkInName(protea.name)
+        val stays = TripStay.stays(listOf(checkIn to protea, TripStay.checkOutName(protea.name) to protea))
+        assertEquals(listOf(TripStay.Stay("Protea O.R. Tambo", TravelPoint(-26.1360, 28.2290))), stays)
+        val jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 4)
+
+        fun pretoria(checkOut: Int): TripStay.Leg =
+            leg(
+                "pta",
+                "Pretoria",
+                pta,
+                4,
+                8,
+                plans = listOf(checkIn to days(4, 4)[0], TripStay.checkOutName(protea.name) to days(checkOut, checkOut)[0]),
+            ).copy(stays = stays)
+        // Before any stay, the nearest place wins: Johannesburg.
+        assertEquals(
+            TripStay.Match("jnb", byPlace = true, far = false),
+            TripStay.leg(airport, listOf(jnb, leg("pta", "Pretoria", pta, 4, 8)), null),
+        )
+        // The user put the Protea, 500 m away, in Pretoria, which still has nights: the airport hotel goes there too.
+        val learned = listOf(jnb, pretoria(checkOut = 5))
+        assertEquals(TripStay.Match("pta", byPlace = true, far = false), TripStay.leg(airport, learned, null))
+        val near = TripStay.near(airportPoint, learned[1])
+        assertEquals("Protea O.R. Tambo", near?.stay)
+        assertTrue((near?.meters ?: 0.0) > 450 && (near?.meters ?: 0.0) < 550)
+        assertNull(TripStay.near(airportPoint, jnb)?.stay)
+        // A leg whose nights are all booked doesn't pull: its own place counts, as before.
+        val full = listOf(jnb, pretoria(checkOut = 8))
+        assertEquals(TripStay.Match("jnb", byPlace = true, far = false), TripStay.leg(airport, full, null))
+        assertNull(TripStay.near(airportPoint, full[1])?.stay)
+    }
+
+    @Test
+    fun aLegWithoutAPlaceLearnsItFromItsStays() {
+        // Skukuza is the user's first stay in "Safari", a leg without a place; Lower Sabie is 35 km from it.
+        val skukuza = place("Skukuza Rest Camp", "Skukuza, Mpumalanga", -24.9948, 31.5969)
+        val lowerSabie = place("Lower Sabie Rest Camp", "Lower Sabie, Mpumalanga", -25.1197, 31.9168)
+        val safari =
+            leg(
+                "saf",
+                "Safari",
+                null,
+                4,
+                8,
+                plans = listOf(TripStay.checkInName(skukuza.name) to days(4, 4)[0], TripStay.checkOutName(skukuza.name) to days(6, 6)[0]),
+            )
+        val jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 4)
+        assertEquals(TripStay.Match("jnb", byPlace = false, far = false), TripStay.leg(lowerSabie, listOf(jnb, safari), "jnb"))
+        val learned = safari.copy(stays = TripStay.stays(listOf(TripStay.checkInName(skukuza.name) to skukuza)))
+        assertEquals(TripStay.Match("saf", byPlace = true, far = false), TripStay.leg(lowerSabie, listOf(jnb, learned), "jnb"))
+        // Every leg now says where it is, so a hotel near none of them is far.
+        val vegas = place("Paris Las Vegas", "3655 Las Vegas Blvd S, Las Vegas", 36.1125, -115.1707)
+        assertEquals(TripStay.Match("jnb", byPlace = false, far = true), TripStay.leg(vegas, listOf(jnb, learned), "jnb"))
+        // Only check-ins with a place and a hotel's name are stays.
+        assertTrue(TripStay.stays(listOf("Check in: " to skukuza, "Check in: Somewhere" to null, "Dinner" to skukuza)).isEmpty())
+    }
+
+    // F8 §2: an import points out a hotel near another stop than its dates
+
+    @Test
+    fun anImportedHotelNearAnotherStopIsPointedOutAndMovesInOneTap() {
+        val zone = ZoneId.of("Africa/Johannesburg")
+        val nodes =
+            listOf(
+                BookingNode("root", name = "South Africa", zoneId = "Africa/Johannesburg", firstDay = "2027-03-01", lastDay = "2027-03-15"),
+                BookingNode("jnb", "root", "Johannesburg", null, "2027-03-01", "2027-03-08", jnbPoint.lat, jnbPoint.lng, 0),
+                BookingNode("cpt", "root", "Cape Town", null, "2027-03-08", "2027-03-15", cptPoint.lat, cptPoint.lng, 1),
+            )
+
+        fun hotel(
+            name: String,
+            city: String,
+            from: String,
+            to: String,
+        ): BookingEntry {
+            val at = BookingPlace(name = name, city = city, country = "South Africa", timeZone = "Africa/Johannesburg")
+            return BookingEntry(
+                kind = BookingKind.HOTEL,
+                title = name,
+                start = BookingEndpoint(from, "15:00", at),
+                end = BookingEndpoint(to, "11:00", at),
+            )
+        }
+        // The Table Bay, in Cape Town, booked on Johannesburg's days (the dates or the stops are wrong); the Saxon, in
+        // Johannesburg, on its own; dinner in Cape Town on a Johannesburg day is a day out, not a hotel.
+        val tableBay = hotel("The Table Bay Hotel", "Cape Town", "2027-03-03", "2027-03-06")
+        val saxon = hotel("The Saxon", "Johannesburg", "2027-03-01", "2027-03-03")
+        val dinnerAt = BookingPlace(name = "La Colombe", city = "Cape Town", country = "South Africa", timeZone = "Africa/Johannesburg")
+        val dinner =
+            BookingEntry(kind = BookingKind.RESTAURANT, title = "La Colombe", start = BookingEndpoint("2027-03-04", "19:00", dinnerAt))
+        val points =
+            listOf(
+                tableBay to TravelPoint(-33.9022, 18.4210),
+                saxon to TravelPoint(-26.1186, 28.0336),
+                dinner to TravelPoint(-34.0263, 18.4189),
+            )
+        val resolved =
+            points
+                .associate { (entry, point) ->
+                    val query = BookingText.placeQuery(entry.start?.place, entry.kind) ?: error("no query")
+                    query to Place(name = entry.title, latitude = point.lat, longitude = point.lng, timeZoneId = "Africa/Johannesburg")
+                }
+        val context = BookingContext("2027-02-01", zone, canEdit = true, canShape = false, nodes = nodes, resolved = resolved)
+        var review = BookingReview(listOf(tableBay, saxon, dinner), context)
+        val table = review.drafts.filter { it.name.endsWith("The Table Bay Hotel") }
+        assertTrue(table.size == 2 && table.all { it.target == BookingTarget.Node("jnb") }, "its dates are Johannesburg's")
+        assertTrue(table.all { review.nearStop(it)?.name == "Cape Town" })
+        assertTrue(review.drafts.filter { it.name.endsWith("The Saxon") }.all { review.nearStop(it) == null })
+        assertTrue(review.drafts.filter { it.kind == BookingKind.RESTAURANT }.all { it.flags.nearStop == null }, "only hotels")
+        // One tap moves the check-in and the check-out; the rows then are the person's, so nothing is pointed out.
+        review = review.moveToNearStop(table[0].key)
+        val moved = review.drafts.filter { it.name.endsWith("The Table Bay Hotel") }
+        assertTrue(moved.all { it.target == BookingTarget.Node("cpt") && review.nearStop(it) == null })
+        // A row the person moved somewhere else isn't pointed out either.
+        var other = BookingReview(listOf(tableBay), context)
+        val checkIn = other.drafts.first { it.role == BookingRole.CHECK_IN }
+        other = other.retarget(checkIn.key, BookingTarget.NotInStop)
+        assertNull(other.nearStop(other.drafts.first { it.role == BookingRole.CHECK_IN }))
+        assertEquals("Cape Town", other.nearStop(other.drafts.first { it.role == BookingRole.CHECK_OUT })?.name)
+    }
 }
