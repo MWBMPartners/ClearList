@@ -53,7 +53,8 @@ Tests, both platforms: `splitDaysShareTheRestAroundTheUsersOwnDays` (the rule); 
 ## 2. The stay's suggestion says why
 
 - **Why**, in the footer (`stay-stop-suggested`): "Suggested because the hotel is 3 km from Cape Town. Tap it to
-  confirm." (distance from the leg's point, `TripStay.meters`), or, for a leg matched by name, "Suggested because the
+  confirm." (distance from the leg's point, `TripStay.meters`: its own place, else the nearest one above it, the point
+  the match itself used, so the sentence says what the app measured), or, for a leg matched by name, "Suggested because the
   hotel's name or address mentions Cape Town. Tap it to confirm." Opening on the trip: "A suggestion to start from. Tap
   it to confirm."
 - **Distance** (`TripStay.distanceText`): whole kilometres, or whole miles where roads are signed in miles (US, GB,
