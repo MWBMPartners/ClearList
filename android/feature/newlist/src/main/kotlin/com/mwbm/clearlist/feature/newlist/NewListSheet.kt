@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -54,11 +55,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLocale
@@ -72,6 +79,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -138,6 +146,9 @@ public class NewListActions(
     public val pickTripPlace: (Place, Int?) -> Unit = { _, _ -> },
     public val removeTripPlace: (Int) -> Unit = {},
     public val pickTripDays: (DateRangePick) -> Unit = {},
+    /** F7 §1: a place's own days, and back to the suggested ones. */
+    public val pinTripDays: (Int, Pair<String, String>) -> Unit = { _, _ -> },
+    public val unpinTripDays: (Int) -> Unit = {},
     public val placeQuery: (String) -> Unit = {},
     public val resolvePlace: suspend (PlaceSearch.Suggestion) -> Place? = { null },
 )
@@ -180,6 +191,8 @@ public fun NewListSheet(
                 pickTripPlace = viewModel::pickTripPlace,
                 removeTripPlace = viewModel::removeTripPlace,
                 pickTripDays = viewModel::pickTripDays,
+                pinTripDays = viewModel::pinTripDays,
+                unpinTripDays = viewModel::unpinTripDays,
                 placeQuery = viewModel::placeQuery,
                 resolvePlace = viewModel::resolvePlace,
                 create = {
@@ -287,6 +300,8 @@ internal fun NewListContent(
                         },
                         actions.removeTripPlace,
                         actions.pickTripDays,
+                        actions.pinTripDays,
+                        actions.unpinTripDays,
                     )
                 }
             }
@@ -687,8 +702,17 @@ private fun TripRows(
     onFindPlace: (Int?) -> Unit,
     onRemovePlace: (Int) -> Unit,
     onDays: (DateRangePick) -> Unit,
+    onPin: (Int, Pair<String, String>) -> Unit,
+    onUnpin: (Int) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
+    // F7 §1: the place row whose days' calendar is open, and its pick so far (iOS `tripShareRow`, `tripShareDraft`).
+    var shareRow by rememberSaveable { mutableStateOf<Int?>(null) }
+    var draftFirst by rememberSaveable { mutableStateOf<String?>(null) }
+    var draftLast by rememberSaveable { mutableStateOf<String?>(null) }
+    var draftProposed by rememberSaveable { mutableStateOf(false) }
+    val pins = state.trip.activePins
+    val today = TripTime.localDate(Instant.now(), ZoneId.systemDefault())
     val locale = LocalLocale.current.platformLocale
     val places = state.trip.places
     val shares = state.trip.shares
@@ -716,28 +740,87 @@ private fun TripRows(
             places.forEachIndexed { index, place ->
                 if (index > 0) TripRowDivider()
                 val suffix = if (index == 0) "" else "-${index + 1}"
+                val share = shares.getOrNull(index)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TripRow(
-                        "mappin.and.ellipse",
-                        place.name,
-                        true,
-                        tint,
-                        Modifier
-                            .weight(1f)
-                            .alpha(findAlpha)
-                            .clickable(enabled = state.canFindPlace, role = Role.Button, onClickLabel = changeHint) { onFindPlace(index) }
-                            .testTag("new-trip-place$suffix"),
-                        detail = shares.getOrNull(index)?.let { TripText.dayRange(it.first, it.second, locale) },
-                    )
+                    Column(Modifier.weight(1f)) {
+                        TripRow(
+                            "mappin.and.ellipse",
+                            place.name,
+                            true,
+                            tint,
+                            Modifier
+                                .alpha(findAlpha)
+                                .clickable(enabled = state.canFindPlace, role = Role.Button, onClickLabel = changeHint) {
+                                    onFindPlace(index)
+                                }.testTag("new-trip-place$suffix"),
+                        )
+                        if (share != null) {
+                            TripShareChip(
+                                TripText.dayRange(share.first, share.second, locale),
+                                pinned = index in pins,
+                                open = shareRow == index,
+                                tint = tint,
+                                modifier =
+                                    Modifier
+                                        .padding(start = 50.dp, bottom = 4.dp)
+                                        .offset(y = (-8).dp)
+                                        .testTag("new-trip-place-days$suffix"),
+                            ) {
+                                if (shareRow == index) {
+                                    shareRow = null
+                                } else {
+                                    // A draft, as Add Stop's: one tap on a later day than its first moves its last day.
+                                    draftFirst = share.first
+                                    draftLast = share.second
+                                    draftProposed = true
+                                    onShowCalendar(false)
+                                    shareRow = index
+                                }
+                            }
+                        }
+                    }
                     Box(
                         Modifier
                             .size(44.dp)
-                            .clickable(role = Role.Button) { onRemovePlace(index) }
-                            .semantics { contentDescription = removeLabel }
+                            .clickable(role = Role.Button) {
+                                onRemovePlace(index)
+                                shareRow = null
+                            }.semantics { contentDescription = removeLabel }
                             .testTag("new-trip-place-remove$suffix"),
                         contentAlignment = Alignment.Center,
                     ) { Symbol("xmark.circle.fill", 17f, colors.textSecondary) }
                     Box(Modifier.width(4.dp))
+                }
+                if (shareRow == index) {
+                    RangeCalendar(
+                        DateRangePick(draftFirst, draftLast, draftProposed),
+                        { pick ->
+                            draftFirst = pick.first
+                            draftLast = pick.last
+                            draftProposed = pick.proposed
+                            // A whole range the user tapped is that place's own (F7 §1).
+                            val picked = pick.saved
+                            if (!pick.proposed && pick.last != null && picked != null) {
+                                onPin(index, picked)
+                                shareRow = null
+                            }
+                        },
+                        today,
+                        Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                        accent = tint,
+                    )
+                    if (index in pins) {
+                        BasicText(
+                            stringResource(R.string.new_trip_days_reset),
+                            Modifier
+                                .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+                                .clickable(role = Role.Button) {
+                                    onUnpin(index)
+                                    shareRow = null
+                                }.testTag("new-trip-place-days-reset$suffix"),
+                            style = text(13f, tint),
+                        )
+                    }
                 }
             }
             if (places.isNotEmpty() && state.trip.canAddPlace) {
@@ -760,15 +843,17 @@ private fun TripRows(
                 days != null,
                 tint,
                 Modifier
-                    .clickable(role = Role.Button, onClickLabel = calendarHint) { onShowCalendar(!showCalendar) }
-                    .testTag("new-trip-dates"),
+                    .clickable(role = Role.Button, onClickLabel = calendarHint) {
+                        onShowCalendar(!showCalendar)
+                        shareRow = null
+                    }.testTag("new-trip-dates"),
                 chevron = if (showCalendar) "chevron.up" else "chevron.down",
             )
             if (showCalendar) {
                 RangeCalendar(
                     state.trip.range,
                     onDays,
-                    TripTime.localDate(Instant.now(), ZoneId.systemDefault()),
+                    today,
                     Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
                     accent = tint,
                 )
@@ -780,6 +865,63 @@ private fun TripRows(
                 Modifier.padding(horizontal = 4.dp).testTag("new-trip-places-note"),
                 style = text(13f, colors.textSecondary),
             )
+            if (shares.isNotEmpty() && pins.size < places.size) {
+                BasicText(
+                    stringResource(R.string.new_trip_days_note),
+                    Modifier.padding(horizontal = 4.dp).testTag("new-trip-days-note"),
+                    style = text(13f, colors.textSecondary),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * F7 §1 (iOS `tripShareChip`): a place's days under its name, grey in a dashed capsule while they are a suggestion, tinted
+ * once the user has set them; a tap opens their calendar. TalkBack says "Suggested", not grey alone.
+ */
+@Composable
+private fun TripShareChip(
+    days: String,
+    pinned: Boolean,
+    open: Boolean,
+    tint: Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val hint = stringResource(if (open) R.string.new_trip_dates_hide else R.string.new_trip_days_hint)
+    val suggested = stringResource(R.string.new_trip_days_suggested)
+    val color = if (pinned) tint else colors.textSecondary
+    val dashed = colors.textSecondary.copy(alpha = 0.5f)
+    Box(
+        modifier
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClickLabel = hint, onClick = onClick)
+            .semantics(mergeDescendants = true) { if (!pinned) stateDescription = suggested },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .then(if (pinned) Modifier.background(tint.copy(alpha = 0.12f)) else Modifier)
+                .drawBehind {
+                    if (!pinned) {
+                        val stroke = 1.dp.toPx()
+                        drawRoundRect(
+                            dashed,
+                            topLeft = Offset(stroke / 2, stroke / 2),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius(size.height / 2),
+                            style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
+                        )
+                    }
+                }.padding(horizontal = 10.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(days, style = text(13f, color))
+            Box(Modifier.clearAndSetSemantics {}) { Symbol(if (open) "chevron.up" else "chevron.down", 10f, color) }
         }
     }
 }
@@ -790,10 +932,7 @@ private fun TripRowDivider() {
     Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(Dp.Hairline).background(separator()))
 }
 
-/**
- * One of [TripRows]: the symbol in the list's colour, the value (secondary until set) with a place's share of the days under
- * it, and the calendar's chevron.
- */
+/** One of [TripRows]: the symbol in the list's colour, the value (secondary until set), and the calendar's chevron. */
 @Composable
 private fun TripRow(
     symbol: String,
@@ -802,7 +941,6 @@ private fun TripRow(
     tint: Color,
     modifier: Modifier,
     chevron: String? = null,
-    detail: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     Row(
@@ -815,7 +953,6 @@ private fun TripRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(value, style = text(16f, if (isSet) colors.text else colors.textSecondary))
-            detail?.let { BasicText(it, style = text(13f, colors.textSecondary)) }
         }
         chevron?.let { Box(Modifier.clearAndSetSemantics {}) { Symbol(it, 13f, colors.textTertiary) } }
     }

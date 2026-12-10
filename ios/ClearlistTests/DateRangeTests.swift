@@ -198,4 +198,21 @@ private let gb = Locale(identifier: "en_GB")
         #expect(pairs(TripSplit.ranges(first: "2027-03-01", last: "2027-03-02", count: 3))
                 == ["2027-03-01/2027-03-02", "2027-03-02/2027-03-02", "2027-03-02/2027-03-02"])
     }
+
+    /// F7 §1: a place whose days the user set keeps them; the others share the rest around it.
+    @Test func splitDaysShareTheRestAroundTheUsersOwnDays() {
+        let (first, last) = ("2027-03-01", "2027-03-15")
+        #expect(pairs(TripSplit.ranges(first: first, last: last, count: 3, pinned: [:]))
+                == pairs(TripSplit.ranges(first: first, last: last, count: 3)))
+        #expect(pairs(TripSplit.ranges(first: first, last: last, count: 3, pinned: [0: ("2027-03-01", "2027-03-04")]))
+                == ["2027-03-01/2027-03-04", "2027-03-04/2027-03-10", "2027-03-10/2027-03-15"])
+        #expect(pairs(TripSplit.ranges(first: first, last: last, count: 3, pinned: [1: ("2027-03-06", "2027-03-09")]))
+                == ["2027-03-01/2027-03-06", "2027-03-06/2027-03-09", "2027-03-09/2027-03-15"])
+        #expect(pairs(TripSplit.ranges(first: first, last: last, count: 3, pinned: [2: ("2027-03-12", "2027-03-15")]))
+                == ["2027-03-01/2027-03-07", "2027-03-07/2027-03-12", "2027-03-12/2027-03-15"])
+        // A place given the whole trip leaves the others its last day.
+        #expect(pairs(TripSplit.ranges(first: first, last: last, count: 3, pinned: [0: (first, last)]))
+                == ["2027-03-01/2027-03-15", "2027-03-15/2027-03-15", "2027-03-15/2027-03-15"])
+        #expect(TripSplit.ranges(first: first, last: "March", count: 2, pinned: [:]).isEmpty)
+    }
 }

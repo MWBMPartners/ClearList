@@ -48,6 +48,8 @@ struct StopDetailsSheet: View {
     /// F6 §2: the leg shown and the leg the user chose. The app only suggests: a leg the user hasn't chosen (the
     /// hotel's, or the first with nights left when Add Stay was opened on the trip) shows greyed until it is tapped.
     @State private var stayPick = TripStay.Pick(leg: nil, chosen: nil)
+    /// F7 §2: counts the suggestions made the user's, for a light tap each time.
+    @State private var stayConfirmations = 0
 
     init(mode: StopDetailsMode, lists: [ClearList], onSaved: @escaping (StopSaveResult) -> Void) {
         self.mode = mode
@@ -205,6 +207,7 @@ struct StopDetailsSheet: View {
         Section {
             if stayPick.isSuggestion, let stayLeg {
                 suggestedStayLeg(stayLeg)
+                if stayLegs.count >= 2 { otherStayLegs }
             } else if stayLegs.count >= 2 {
                 Picker("Stop", selection: stayLegSelection) {
                     ForEach(stayLegs, id: \.id) { leg in
@@ -219,12 +222,18 @@ struct StopDetailsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Adds a check-in on the first day and a check-out on the last.")
                     .accessibilityIdentifier("stay-note")
-                if stayPick.isSuggestion, stayLeg != nil {
+                if stayPick.isSuggestion, let stayLeg {
+                    // F7 §2: the suggestion says why.
                     Group {
-                        if stayPick.byHotel, place != nil {
-                            Text("Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.")
+                        if stayPick.byHotel, let place {
+                            if let distance = stayDistance(from: place, to: stayLeg) {
+                                Text("Suggested because the hotel is \(distance) from \(stayLeg.name). Tap it to confirm.")
+                            } else {
+                                let leg = stayLeg.name
+                                Text("Suggested because the hotel's name or address mentions \(leg). Tap it to confirm.")
+                            }
                         } else {
-                            Text("Tap the suggested stop to confirm, or touch and hold to pick another.")
+                            Text("A suggestion to start from. Tap it to confirm.")
                         }
                     }
                     .accessibilityIdentifier("stay-stop-suggested")
@@ -241,6 +250,15 @@ struct StopDetailsSheet: View {
                 }
             }
         }
+        // F7 §2: a light tap when a suggestion becomes the user's. On the section: the suggested row is gone by then.
+        .sensoryFeedback(.selection, trigger: stayConfirmations)
+    }
+
+    /// F7 §2: "3 km", or "2 mi" where roads are signed in miles; nil for a leg without a place.
+    private func stayDistance(from place: Place, to leg: ClearList) -> String? {
+        TripStay.meters(from: place, to: TripSheet.stayLeg(leg, in: lists)).map {
+            TripStay.distanceText(meters: $0, miles: TripStay.usesMiles(region: Locale.current.region?.identifier))
+        }
     }
 
     /// "Cape Town · Sun 8 – Mon 15 Mar".
@@ -250,7 +268,8 @@ struct StopDetailsSheet: View {
         return "\(leg.name) · \(TripText.dayRange(first: first, last: days.last))"
     }
 
-    /// F6 §2: the suggested leg, greyed with an empty check. A tap confirms it; touch and hold lists the others.
+    /// F6 §2: the suggested leg, greyed with an empty check. A tap confirms it, with a light tap back (F7 §2); touch and
+    /// hold lists the others.
     private func suggestedStayLeg(_ leg: ClearList) -> some View {
         Menu {
             ForEach(stayLegs, id: \.id) { other in
@@ -266,6 +285,7 @@ struct StopDetailsSheet: View {
             .contentShape(Rectangle())
         } primaryAction: {
             stayPick = stayPick.confirmed()
+            stayConfirmations += 1
         }
         .accessibilityLabel(Text("Stop") + Text(verbatim: ", \(stayLegLabel(leg))"))
         // Not by grey alone: VoiceOver says it is a suggestion.
@@ -279,6 +299,18 @@ struct StopDetailsSheet: View {
         .accessibilityIdentifier("stay-stop")
     }
 
+    /// F7 §2: the other legs, in plain sight under the suggestion; touch and hold on it lists them too.
+    private var otherStayLegs: some View {
+        Menu {
+            ForEach(stayLegs.filter { $0.id.uuidString != stayPick.leg }, id: \.id) { other in
+                Button { chooseStayLeg(other.id) } label: { Text(verbatim: stayLegLabel(other)) }
+            }
+        } label: {
+            Text("Pick Another Stop…")
+        }
+        .accessibilityIdentifier("stay-stop-other")
+    }
+
     /// The Stop row: a leg the user picks is chosen.
     private var stayLegSelection: Binding<UUID?> {
         Binding(get: { stayLeg?.id }, set: { id in
@@ -289,6 +321,7 @@ struct StopDetailsSheet: View {
     /// F6 §2: a leg picked from the Stop menu is chosen. Another leg proposes its own nights, unless the nights were
     /// tapped and fit it: the user's dates are theirs too.
     private func chooseStayLeg(_ id: UUID) {
+        if stayPick.isSuggestion { stayConfirmations += 1 }
         let moved = id.uuidString != stayPick.leg
         let days = stayLegs.first { $0.id == id }.map { TripTree.days(of: $0, in: lists) } ?? []
         stayPick = stayPick.choosing(id.uuidString)

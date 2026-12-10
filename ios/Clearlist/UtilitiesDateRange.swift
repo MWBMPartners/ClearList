@@ -83,6 +83,33 @@ nonisolated enum TripSplit {
         }
         return ranges
     }
+
+    /// F7 §1 (docs/plans/designs/F7-suggest-dont-decide.md): the shares when some places' days are the user's
+    /// (`pinned[index]`). Those keep their days; each run of the others shares the days between its neighbours (from the
+    /// pinned place before, else the trip's first day, to the pinned place after, else the trip's last day), as a trip's
+    /// are shared. A run with no days between its neighbours gets the day it starts on. Empty when a day doesn't parse.
+    static func ranges(first: String, last: String, count: Int,
+                       pinned: [Int: (first: String, last: String)]) -> [(first: String, last: String)] {
+        guard count > 0, TripTime.parseDay(first) != nil, TripTime.parseDay(last) != nil else { return [] }
+        var result: [(first: String, last: String)] = []
+        var index = 0
+        while index < count {
+            if let pin = pinned[index] {
+                result.append(pin)
+                index += 1
+                continue
+            }
+            var end = index
+            while end < count, pinned[end] == nil { end += 1 }
+            let from = result.last?.last ?? first
+            let to = max(end < count ? pinned[end]?.first ?? last : last, from)
+            let shares = ranges(first: from, last: to, count: end - index)
+            guard shares.count == end - index else { return [] }
+            result += shares
+            index = end
+        }
+        return result
+    }
 }
 
 /// A month laid out for the range calendar. Weekdays are numbered as `Calendar` numbers them: 1 is Sunday, 2 Monday,

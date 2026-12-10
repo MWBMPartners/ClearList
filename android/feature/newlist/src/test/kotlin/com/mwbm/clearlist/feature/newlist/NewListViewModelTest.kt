@@ -413,6 +413,56 @@ class NewListViewModelTest {
             assertTrue(TripStart.takeFresh(created.id))
         }
 
+    /**
+     * F7 §1 (docs/plans/designs/F7-suggest-dont-decide.md): the shares are a suggestion. A place's own days are kept and the
+     * others share the rest around them; days set past the trip's end widen it; a removed place takes its days with it and
+     * the rows after it keep theirs; "Use Suggested Days" shares again. Create writes the days shown.
+     */
+    @Test
+    fun `a place's own days are kept and the others share the rest`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.typeName("South Africa")
+            val zone = "Africa/Johannesburg"
+            val johannesburg = Place("Johannesburg", "South Africa", -26.2041, 28.0473, null, zone)
+            val kruger = Place("Kruger", "South Africa", -24.9948, 31.5969, null, zone)
+            val capeTown = Place("Cape Town", "South Africa", -33.9249, 18.4241, null, zone)
+            sheet.vm.pickTripPlace(johannesburg)
+            sheet.vm.pickTripPlace(kruger)
+            sheet.vm.pickTripPlace(capeTown)
+            sheet.vm.pickTripDays(DateRangePick().tap("2027-03-01").tap("2027-03-15"))
+            sheet.vm.pinTripDays(0, "2027-03-01" to "2027-03-04")
+            runCurrent()
+            assertEquals(
+                listOf("2027-03-01" to "2027-03-04", "2027-03-04" to "2027-03-10", "2027-03-10" to "2027-03-15"),
+                sheet.state.trip.shares,
+            )
+            // Past the trip's end: the trip widens to hold them.
+            sheet.vm.pinTripDays(2, "2027-03-12" to "2027-03-18")
+            runCurrent()
+            assertEquals("2027-03-01" to "2027-03-18", sheet.state.trip.range.saved)
+            assertEquals(
+                listOf("2027-03-01" to "2027-03-04", "2027-03-04" to "2027-03-12", "2027-03-12" to "2027-03-18"),
+                sheet.state.trip.shares,
+            )
+            // Kruger goes: Cape Town's own days move up with it; then Johannesburg's are suggested again.
+            sheet.vm.removeTripPlace(1)
+            runCurrent()
+            assertEquals(mapOf(0 to ("2027-03-01" to "2027-03-04"), 1 to ("2027-03-12" to "2027-03-18")), sheet.state.trip.pins)
+            sheet.vm.unpinTripDays(0)
+            runCurrent()
+            assertEquals(listOf("2027-03-01" to "2027-03-12", "2027-03-12" to "2027-03-18"), sheet.state.trip.shares)
+
+            val created = checkNotNull(sheet.vm.create())
+            runCurrent()
+            val lists = RoomSharedListStore(sheet.db).listsInTree(created.id, accountA)
+            val stops = TripTree.children(created.id, lists).sortedBy { it.sortOrderInParent }
+            val at = ZoneId.of(zone)
+            assertEquals(listOf(TripTime.noon("2027-03-01", at), TripTime.noon("2027-03-12", at)), stops.map { it.eventDate })
+            assertEquals(listOf(TripTime.noon("2027-03-12", at), TripTime.noon("2027-03-18", at)), stops.map { it.eventEndDate })
+        }
+
     /** The trip's Where and When start empty each time the sheet opens, and another kind hides them without losing them. */
     @Test
     fun `the trip rows are the trip kind's and start empty`() =

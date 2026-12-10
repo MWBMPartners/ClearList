@@ -424,6 +424,7 @@ class StringResourcesTest {
                 "new_trip_dates_show" to "\"Shows the calendar\"",
                 "new_trip_add_another_place_hint" to ".accessibilityHint(\"Adds a stop to the trip\")",
                 "new_trip_change_place_hint" to ".accessibilityHint(\"Changes the place\")",
+                "new_trip_days_hint" to "\"Changes the place's days\"",
                 // The percentage is its own string (weather_rain_percent), as "%% " would read as a format flag.
                 "weather_rain_chance" to "\"\\(day.precipChance)% chance of rain\"",
                 "weather_temperatures" to

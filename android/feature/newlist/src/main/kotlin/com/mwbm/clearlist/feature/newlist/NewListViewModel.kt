@@ -49,6 +49,11 @@ public data class NewListTemplate(
 public data class NewListTrip(
     val places: List<Place> = emptyList(),
     val range: DateRangePick = DateRangePick(),
+    /**
+     * F7 §1 (docs/plans/designs/F7-suggest-dont-decide.md): the places' days the user set, by row (iOS `tripPins`). The others'
+     * are a suggestion, shared around them, until tapped.
+     */
+    val pins: Map<Int, Pair<String, String>> = emptyMap(),
 ) {
     /** The first place: the trip's own when it's the only one. */
     public val place: Place? get() = places.firstOrNull()
@@ -56,11 +61,28 @@ public data class NewListTrip(
     /** Another place can be added: one stop each under the trip, within a tree's list limit (iOS `maxTripPlaces`). */
     public val canAddPlace: Boolean get() = places.size < MAX_PLACES
 
-    /** Each place's share of the days, once there are two places and dates (iOS `tripShares`). */
+    /**
+     * The days the user set that still fit: inside the trip's days, on a row that's still there (iOS `activeTripPins`). Others
+     * are suggested again, and come back if the trip's days grow to hold them.
+     */
+    public val activePins: Map<Int, Pair<String, String>>
+        get() {
+            val days = range.saved ?: return emptyMap()
+            return pins.filter { (row, pin) -> row < places.size && days.first <= pin.first && pin.second <= days.second }
+        }
+
+    /**
+     * Each place's share of the days, once there are two places and dates (iOS `tripShares`): the user's own where set, the
+     * rest shared around them (F7 §1).
+     */
     public val shares: List<Pair<String, String>>
         get() {
             val days = range.saved
-            return if (places.size < 2 || days == null) emptyList() else TripSplit.ranges(days.first, days.second, places.size)
+            return if (places.size < 2 || days == null) {
+                emptyList()
+            } else {
+                TripSplit.ranges(days.first, days.second, places.size, activePins)
+            }
         }
 
     public companion object {
@@ -210,9 +232,36 @@ public class NewListViewModel
             form.update { if (it.trimmedName.isEmpty()) it.typing(place.name) else it }
         }
 
-        /** The place at [index] goes ("Remove Place"). */
+        /** The place at [index] goes ("Remove Place"); the rows after it move up, and their own days with them. */
         public fun removeTripPlace(index: Int): Unit =
-            trip.update { current -> current.copy(places = current.places.filterIndexed { i, _ -> i != index }) }
+            trip.update { current ->
+                current.copy(
+                    places = current.places.filterIndexed { i, _ -> i != index },
+                    pins = current.pins.filterKeys { it != index }.mapKeys { (row, _) -> if (row > index) row - 1 else row },
+                )
+            }
+
+        /**
+         * F7 §1: a whole range tapped on a place's calendar is that place's own; the trip widens to hold it (iOS
+         * `tripShareBinding`).
+         */
+        public fun pinTripDays(
+            index: Int,
+            days: Pair<String, String>,
+        ): Unit =
+            trip.update { current ->
+                val whole = current.range.saved
+                val range =
+                    if (whole != null && (days.first < whole.first || days.second > whole.second)) {
+                        DateRangePick(minOf(whole.first, days.first), maxOf(whole.second, days.second))
+                    } else {
+                        current.range
+                    }
+                current.copy(pins = current.pins + (index to days), range = range)
+            }
+
+        /** F7 §1: "Use Suggested Days": the place shares the days again. */
+        public fun unpinTripDays(index: Int): Unit = trip.update { it.copy(pins = it.pins - index) }
 
         /** A tap on the When row's calendar. */
         public fun pickTripDays(range: DateRangePick): Unit = trip.update { it.copy(range = range) }

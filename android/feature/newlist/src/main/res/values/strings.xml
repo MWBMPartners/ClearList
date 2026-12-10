@@ -38,4 +38,10 @@
     <string name="new_trip_add_another_place_hint">add a stop to the trip</string>
     <string name="new_trip_change_place_hint">change the place</string>
     <string name="new_trip_places_note">Each place becomes a stop, with the days shared between them.</string>
+    <!-- A place's days, a suggestion until tapped (F7 §1, docs/plans/designs/F7-suggest-dont-decide.md):
+         ViewsNewListSheet.swift:245-345. The hint follows TalkBack's "Double-tap to". -->
+    <string name="new_trip_days_note">Grey days are a suggestion. Tap them to set a place\'s own.</string>
+    <string name="new_trip_days_suggested">Suggested</string>
+    <string name="new_trip_days_hint">change the place\'s days</string>
+    <string name="new_trip_days_reset">Use Suggested Days</string>
 </resources>

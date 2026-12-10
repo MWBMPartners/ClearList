@@ -194,18 +194,26 @@ class TripSourcesTest {
             ),
             listOf("stay_outside", stop, "Text(\"Pick nights within this stop's days.\")", "Pick nights within this stop's days."),
             listOf("stay_stop", stop, "Picker(\"Stop\", selection: stayLegSelection)", "Stop"),
+            // F7 §2: the suggestion says why, and another stop is in plain sight.
             listOf(
-                "stay_suggested_hotel",
+                "stay_suggested_near",
                 stop,
-                "Text(\"Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.\")",
-                "Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.",
+                "Text(\"Suggested because the hotel is \\(distance) from \\(stayLeg.name). Tap it to confirm.\")",
+                "Suggested because the hotel is %1\$s from %2\$s. Tap it to confirm.",
+            ),
+            listOf(
+                "stay_suggested_named",
+                stop,
+                "Text(\"Suggested because the hotel's name or address mentions \\(leg). Tap it to confirm.\")",
+                "Suggested because the hotel's name or address mentions %1\$s. Tap it to confirm.",
             ),
             listOf(
                 "stay_suggested",
                 stop,
-                "Text(\"Tap the suggested stop to confirm, or touch and hold to pick another.\")",
-                "Tap the suggested stop to confirm, or touch and hold to pick another.",
+                "Text(\"A suggestion to start from. Tap it to confirm.\")",
+                "A suggestion to start from. Tap it to confirm.",
             ),
+            listOf("stay_stop_other", stop, "Text(\"Pick Another Stop…\")", "Pick Another Stop…"),
             listOf("stay_confirm_hint", stop, ".accessibilityHint(\"Confirms the suggested stop\")", "confirm the suggested stop"),
             listOf("stay_suggested_state", stop, ".accessibilityValue(Text(\"Suggested\"))", "Suggested"),
             listOf(
@@ -334,6 +342,7 @@ class TripSourcesTest {
                 "stay-outside",
                 "stay-stop",
                 "stay-stop-suggested",
+                "stay-stop-other",
                 "stay-far",
             )
         for (id in identifiers) {

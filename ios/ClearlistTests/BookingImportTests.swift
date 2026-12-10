@@ -1385,6 +1385,23 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         #expect(!TripStay.Pick.opening(from: "trip", legs: []).isSuggestion)
     }
 
+    /// F7 §2: the suggestion says why: how far the hotel is from the leg's place, in whole kilometres or miles.
+    @Test func aStaySaysHowFarTheHotelIsFromItsLeg() {
+        let cpt = leg("cpt", "Cape Town", cptPoint, 8, 15)
+        let tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        let meters = TripStay.meters(from: tableBay, to: cpt) ?? 0
+        #expect(meters > 2_500 && meters < 2_600)
+        #expect(TripStay.distanceText(meters: meters, miles: false) == "3 km")
+        #expect(TripStay.distanceText(meters: meters, miles: true) == "2 mi")
+        #expect(TripStay.meters(from: tableBay, to: leg("cpt", "Cape Town", nil, 8, 15)) == nil)
+        #expect(TripStay.distanceText(meters: 120, miles: false) == "1 km")
+        #expect(TripStay.distanceText(meters: 120, miles: true) == "1 mi")
+        #expect(TripStay.distanceText(meters: 45_400, miles: false) == "45 km")
+        #expect(TripStay.distanceText(meters: 45_500, miles: false) == "46 km")
+        #expect(TripStay.usesMiles(region: "GB") && TripStay.usesMiles(region: "us"))
+        #expect(!TripStay.usesMiles(region: "ZA") && !TripStay.usesMiles(region: nil))
+    }
+
     @Test func aStayFarFromEveryLegStaysWhereItIsAndSaysSo() {
         let legs = [leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15)]
         // Skukuza, in the Kruger, is 380 km from Johannesburg.

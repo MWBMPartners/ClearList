@@ -110,7 +110,9 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10))
     }
 
-    /// F5 §1: two places and a week in New List make a trip with a stop for each, sharing the days.
+    /// F5 §1: two places and a week in New List make a trip with a stop for each, sharing the days. F7 §1: the shares
+    /// are a suggestion, grey; a tap on one opens its calendar, a tap on a later day sets that place's own days, and the
+    /// other place shares the rest.
     @MainActor
     func testSeveralPlacesMakeAStopEach() {
         let app = launch(seedTrip: false)
@@ -148,10 +150,23 @@ final class TripSetupUITests: XCTestCase {
         // A week from three days ahead: 4 days each, sharing the middle (travel) day.
         tapCalendarDay(localDay(3), in: app)
         tapCalendarDay(localDay(9), in: app)
-        XCTAssertTrue(waitUntil { app.buttons["new-trip-place"].label.contains("–") },
-                      "Each place shows its share of the days: \(app.buttons["new-trip-place"].label)")
-        XCTAssertTrue(second.label.contains("–"), second.label)
+        let days = app.buttons["new-trip-place-days"]
+        let secondDays = app.buttons["new-trip-place-days-2"]
+        XCTAssertTrue(waitUntil { days.exists && days.label.contains("–") }, "Each place shows its share of the days")
+        XCTAssertTrue(secondDays.label.contains("–"), secondDays.label)
+        XCTAssertEqual(days.value as? String, "Suggested", "Not by grey alone: the shares are a suggestion")
+        XCTAssertTrue(element(app, "new-trip-days-note").exists, "The note says how to change them")
         capture("New List, two places", app: app)
+
+        // The first place's own days: its calendar, then one tap on a later day than its first.
+        let shared = secondDays.label
+        days.tap()
+        tapCalendarDay(localDay(4), in: app)
+        XCTAssertTrue(waitUntil { (days.value as? String ?? "").isEmpty }, "The first place's days are the user's now")
+        XCTAssertNotEqual(secondDays.label, shared, "The second place shares the rest")
+        XCTAssertEqual(secondDays.value as? String, "Suggested", "And is still a suggestion")
+        XCTAssertFalse(element(app, "range-calendar").exists, "The calendar closes on a whole range")
+        capture("New List, a place's own days", app: app)
 
         app.buttons["create-list"].tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "The trip opens on its overview")
@@ -218,7 +233,12 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(shown.contains("Suggested"), "Not by grey alone: VoiceOver says it's a suggestion: \(shown)")
         // The sheet opens at half height: the footer is under the calendar.
         app.reveal(element(app, "stay-note"))
-        XCTAssertTrue(element(app, "stay-stop-suggested").exists, "The footer says the stop is a suggestion, and how to confirm it")
+        let why = element(app, "stay-stop-suggested")
+        XCTAssertTrue(why.exists, "The footer says the stop is a suggestion, and how to confirm it")
+        // F7 §2: and why: the Plaza Athénée is 3.6 km from the seeded Paris (`UtilitiesUITestSeeds.swift`).
+        XCTAssertTrue(why.label.contains("from Paris") && (why.label.contains("4 km") || why.label.contains("2 mi")),
+                      "The suggestion says how far the hotel is from Paris: \(why.label)")
+        XCTAssertTrue(element(app, "stay-stop-other").exists, "Another stop is one tap away, in plain sight")
         XCTAssertFalse(element(app, "stay-far").exists, "The hotel is in Paris")
         XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are Paris's own")
         let add = app.buttons["stop-save"]
@@ -236,6 +256,7 @@ final class TripSetupUITests: XCTestCase {
         app.reveal(element(app, "stay-note"))
         XCTAssertTrue(element(app, "stay-note").exists)
         XCTAssertFalse(element(app, "stay-stop-suggested").exists, "Confirmed: nothing left to confirm")
+        XCTAssertFalse(element(app, "stay-stop-other").exists, "Confirmed: the Stop row is a plain menu again")
         capture("The suggested stop confirmed", app: app)
         add.tap()
 
@@ -285,6 +306,34 @@ final class TripSetupUITests: XCTestCase {
         app.showStopDay(londonDay(0))
         XCTAssertTrue(plan(app, containing: "Check in: Hôtel Plaza Athénée").waitForExistence(timeout: 5),
                       "The user's pick wins over the hotel's suggestion")
+    }
+
+    /// F7 §2: another stop is in plain sight too: Pick Another Stop… under the suggestion lists the others, and picking
+    /// London chooses it with London's nights.
+    @MainActor
+    func testPickAnotherStopIsInPlainSight() {
+        let app = launch(seedTrip: true)
+        openTrip(in: app)
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-add-stay")
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+        pickPlace("Plaza", in: app)
+        XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5))
+        let other = element(app, "stay-stop-other")
+        app.reveal(other)
+        XCTAssertTrue(other.exists, "Under the suggestion, a row picks another stop")
+        other.tap()
+        let london = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "London ·")).firstMatch
+        XCTAssertTrue(london.waitForExistence(timeout: 5), "It lists the other stops")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Paris ·")).firstMatch.exists,
+                       "Not the suggested one: a tap on the suggestion confirms that")
+        capture("Pick Another Stop…", app: app)
+        london.tap()
+        app.reveal(element(app, "stay-note"))
+        XCTAssertFalse(element(app, "stay-stop-suggested").exists, "Picked: nothing left to confirm")
+        XCTAssertFalse(element(app, "stay-stop-other").exists)
+        XCTAssertTrue(app.buttons["stop-save"].isEnabled, "London's own nights are proposed")
     }
 
     /// F5 §4: after a plan is added the field keeps the keyboard, so the next is typed straight away; a time at the end

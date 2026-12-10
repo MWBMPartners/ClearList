@@ -38,6 +38,12 @@ struct NewListSheet: View {
     @State private var tripRange = DateRangePick()
     @State private var showTripPlaceSearch = false
     @State private var showTripCalendar = false
+    /// F7 §1 (docs/plans/designs/F7-suggest-dont-decide.md): the places' days the user set, by row. The others' are a
+    /// suggestion, shared around them, until tapped.
+    @State private var tripPins: [Int: (first: String, last: String)] = [:]
+    /// The place row whose days' calendar is open, and its pick so far.
+    @State private var tripShareRow: Int?
+    @State private var tripShareDraft = DateRangePick()
     /// The sheet's first appearance: coming back from Find a Place (F2 §1.1) appears again, and mustn't bring the
     /// keyboard back over the When row's calendar.
     @State private var appeared = false
@@ -208,7 +214,10 @@ struct NewListSheet: View {
                     }
                 }
                 Divider().padding(.leading, 50)
-                Button { showTripCalendar.toggle() } label: {
+                Button {
+                    showTripCalendar.toggle()
+                    tripShareRow = nil
+                } label: {
                     tripRow(symbol: "calendar",
                             text: tripRange.saved.map { TripText.dayRange(first: $0.first, last: $0.last) } ?? "Add dates",
                             isSet: tripRange.saved != nil, chevron: showTripCalendar ? "chevron.up" : "chevron.down")
@@ -232,41 +241,146 @@ struct NewListSheet: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
                     .accessibilityIdentifier("new-trip-places-note")
+                if !shares.isEmpty, activeTripPins.count < tripPlaces.count {
+                    Text("Grey days are a suggestion. Tap them to set a place's own.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                        .accessibilityIdentifier("new-trip-days-note")
+                }
             }
         }
     }
 
     /// A picked place: tap to change it, ✕ to remove it. The first keeps F2's identifiers; the second and later count
-    /// from 2. With two or more places and dates, its share of the days shows under its name.
+    /// from 2. With two or more places and dates, its share of the days shows under its name: grey and dashed while it
+    /// is a suggestion (F7 §1), tinted once the user has set it; a tap opens its calendar.
     private func tripPlaceRow(_ place: Place, index: Int, share: (first: String, last: String)?) -> some View {
         let suffix = index == 0 ? "" : "-\(index + 1)"
-        return HStack(spacing: 0) {
-            Button { findTripPlace(at: index) } label: {
-                tripRow(symbol: "mappin.and.ellipse", text: place.name,
-                        detail: share.map { TripText.dayRange(first: $0.first, last: $0.last) }, isSet: true)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Button { findTripPlace(at: index) } label: {
+                        tripRow(symbol: "mappin.and.ellipse", text: place.name, isSet: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Changes the place")
+                    .accessibilityIdentifier("new-trip-place" + suffix)
+                    if let share {
+                        tripShareChip(share, index: index, suffix: suffix)
+                            .padding(.leading, 50)
+                            .padding(.top, -8)
+                            .padding(.bottom, 4)
+                    }
+                }
+                Button { removeTripPlace(at: index) } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove Place")
+                .accessibilityIdentifier("new-trip-place-remove" + suffix)
+                .padding(.trailing, 4)
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Changes the place")
-            .accessibilityIdentifier("new-trip-place" + suffix)
-            Button {
-                if tripPlaces.indices.contains(index) { _ = tripPlaces.remove(at: index) }
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            if tripShareRow == index {
+                let today = TripTime.localDate(Date(), zone: .autoupdatingCurrent)
+                RangeCalendar(pick: tripShareBinding(index), today: today, accent: accentColor)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
+                if activeTripPins[index] != nil {
+                    Button("Use Suggested Days") {
+                        tripPins[index] = nil
+                        withAnimation { tripShareRow = nil }
+                    }
+                    .font(.app(.footnote))
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 10)
+                    .accessibilityIdentifier("new-trip-place-days-reset" + suffix)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove Place")
-            .accessibilityIdentifier("new-trip-place-remove" + suffix)
-            .padding(.trailing, 4)
         }
     }
 
-    /// Each place's share of the trip's days (F5 §1), once there are two places and dates.
+    /// F7 §1: a place's days, a suggestion until the user sets them.
+    private func tripShareChip(_ share: (first: String, last: String), index: Int, suffix: String) -> some View {
+        let pinned = activeTripPins[index] != nil
+        let open = tripShareRow == index
+        let text = TripText.dayRange(first: share.first, last: share.last)
+        return Button {
+            if open {
+                withAnimation { tripShareRow = nil }
+            } else {
+                // A draft, as Add Stop's: one tap on a later day than its first moves its last day.
+                tripShareDraft = DateRangePick(first: share.first, last: share.last, proposed: true)
+                showTripCalendar = false
+                withAnimation { tripShareRow = index }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: text)
+                Image(systemName: open ? "chevron.up" : "chevron.down")
+                    .font(.app(size: 10, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.app(size: 13))
+            .foregroundStyle(pinned ? accentColor : Color.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background {
+                if pinned {
+                    Capsule().fill(accentColor.opacity(0.12))
+                } else {
+                    Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: text))
+        // Not by grey alone: VoiceOver says the days are a suggestion.
+        .accessibilityValue(pinned ? Text(verbatim: "") : Text("Suggested"))
+        .accessibilityHint(open ? "Hides the calendar" : "Changes the place's days")
+        .accessibilityIdentifier("new-trip-place-days" + suffix)
+    }
+
+    /// The open calendar's pick. A whole range the user tapped is that place's own (F7 §1); the trip widens to hold it.
+    private func tripShareBinding(_ index: Int) -> Binding<DateRangePick> {
+        Binding(get: { tripShareDraft }, set: { pick in
+            tripShareDraft = pick
+            guard !pick.proposed, pick.last != nil, let days = pick.saved else { return }
+            tripPins[index] = days
+            if let trip = tripRange.saved, days.first < trip.first || days.last > trip.last {
+                tripRange = DateRangePick(first: min(trip.first, days.first), last: max(trip.last, days.last))
+            }
+            withAnimation { tripShareRow = nil }
+        })
+    }
+
+    /// Removes a place; the rows after it move up, and their own days with them.
+    private func removeTripPlace(at index: Int) {
+        guard tripPlaces.indices.contains(index) else { return }
+        _ = tripPlaces.remove(at: index)
+        var moved: [Int: (first: String, last: String)] = [:]
+        for (row, days) in tripPins where row != index { moved[row > index ? row - 1 : row] = days }
+        tripPins = moved
+        tripShareRow = nil
+    }
+
+    /// Each place's share of the trip's days (F5 §1), once there are two places and dates: the user's own where set,
+    /// the rest shared around them (F7 §1).
     private var tripShares: [(first: String, last: String)] {
         guard tripPlaces.count >= 2, let days = tripRange.saved else { return [] }
-        return TripSplit.ranges(first: days.first, last: days.last, count: tripPlaces.count)
+        return TripSplit.ranges(first: days.first, last: days.last, count: tripPlaces.count, pinned: activeTripPins)
+    }
+
+    /// The days the user set that still fit: inside the trip's days, on a row that's still there. Others are suggested
+    /// again, and come back if the trip's days grow to hold them.
+    private var activeTripPins: [Int: (first: String, last: String)] {
+        guard let trip = tripRange.saved else { return [:] }
+        return tripPins.filter { row, days in row < tripPlaces.count && trip.first <= days.first && days.last <= trip.last }
     }
 
     /// Find a Place starts on the place being changed, else (the first place) the typed name, else empty.
@@ -294,7 +408,7 @@ struct NewListSheet: View {
         showTripPlaceSearch = false
     }
 
-    private func tripRow(symbol: String, text: String, detail: String? = nil, isSet: Bool, chevron: String? = nil) -> some View {
+    private func tripRow(symbol: String, text: String, isSet: Bool, chevron: String? = nil) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.app(size: 17, weight: .medium))
@@ -306,11 +420,6 @@ struct NewListSheet: View {
                     .font(.app(size: 16))
                     .foregroundStyle(isSet ? Color.primary : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let detail {
-                    Text(detail)
-                        .font(.app(size: 13))
-                        .foregroundStyle(.secondary)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let chevron {
@@ -573,7 +682,8 @@ struct NewListSheet: View {
                     TripPlanEdits.saveDetails(newList, name: trimmed, place: nil, firstDay: days.first, lastDay: days.last,
                                               lists: [newList], in: modelContext)
                 }
-                let shares = days.map { TripSplit.ranges(first: $0.first, last: $0.last, count: tripPlaces.count) } ?? []
+                // F7 §1: the days shown, the user's own where set.
+                let shares = tripShares
                 var tree = [newList]
                 for (index, place) in tripPlaces.enumerated() {
                     let share = shares.indices.contains(index) ? shares[index] : nil

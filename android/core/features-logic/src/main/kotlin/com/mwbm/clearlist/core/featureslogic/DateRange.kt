@@ -105,6 +105,40 @@ public object TripSplit {
         }
         return ranges
     }
+
+    /**
+     * F7 §1 (docs/plans/designs/F7-suggest-dont-decide.md): the shares when some places' days are the user's ([pinned] by
+     * index). Those keep their days; each run of the others shares the days between its neighbours (from the pinned place
+     * before, else the trip's first day, to the pinned place after, else the trip's last day), as a trip's are shared. A run
+     * with no days between its neighbours gets the day it starts on. Empty when a day doesn't parse.
+     */
+    public fun ranges(
+        first: String,
+        last: String,
+        count: Int,
+        pinned: Map<Int, Pair<String, String>>,
+    ): List<Pair<String, String>> {
+        if (count <= 0 || TripTime.parseDay(first) == null || TripTime.parseDay(last) == null) return emptyList()
+        val result = mutableListOf<Pair<String, String>>()
+        var index = 0
+        while (index < count) {
+            val pin = pinned[index]
+            if (pin != null) {
+                result += pin
+                index += 1
+                continue
+            }
+            var end = index
+            while (end < count && pinned[end] == null) end += 1
+            val from = result.lastOrNull()?.second ?: first
+            val to = maxOf((if (end < count) pinned[end]?.first else null) ?: last, from)
+            val shares = ranges(from, to, end - index)
+            if (shares.size != end - index) return emptyList()
+            result += shares
+            index = end
+        }
+        return result
+    }
 }
 
 /**

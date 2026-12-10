@@ -143,11 +143,13 @@ class NewListSheetTest {
     /**
      * F5 §1 (docs/plans/designs/F5-trip-setup.md), the sheet half of iOS TripSetupUITests `testSeveralPlacesMakeAStopEach`:
      * each place has its row, with its share of the days, and its remove button; the first keeps F2's tags, the second
-     * counts from 2; "Add another place" sits under them, and the note says each becomes a stop.
+     * counts from 2; "Add another place" sits under them, and the note says each becomes a stop. F7 §1: the shares are a
+     * suggestion, said as one, and a tap on one opens its calendar, where a later day sets that place's own days.
      */
     @Test
     fun `several places show a row each, with their share of the days`() {
         val removed = mutableListOf<Int>()
+        val pinned = mutableListOf<Pair<Int, Pair<String, String>>>()
         val rome = Place("Rome", "Italy", 41.9028, 12.4964, null, "Europe/Rome")
         val florence = Place("Florence", "Italy", 43.7696, 11.2558, null, "Europe/Rome")
         val trip = ListKind.all.first { it.id == "trip" }
@@ -157,14 +159,14 @@ class NewListSheetTest {
                 canFindPlace = true,
                 trip = NewListTrip(listOf(rome, florence), DateRangePick("2027-03-01", "2027-03-15")),
             ),
-            actions = NewListActions(removeTripPlace = { removed += it }),
+            actions = NewListActions(removeTripPlace = { removed += it }, pinTripDays = { row, days -> pinned += row to days }),
         )
-        compose
-            .onNodeWithTag("new-trip-place")
-            .performScrollTo()
-            .assertTextContains("Rome")
-            .assertTextContains("Mon 1 – Mon 8 Mar")
-        compose.onNodeWithTag("new-trip-place-2").assertTextContains("Florence").assertTextContains("Mon 8 – Mon 15 Mar")
+        compose.onNodeWithTag("new-trip-place").performScrollTo().assertTextContains("Rome")
+        compose.onNodeWithTag("new-trip-place-days").assertTextContains("Mon 1 – Mon 8 Mar")
+        compose.onNodeWithTag("new-trip-place-2").assertTextContains("Florence")
+        compose.onNodeWithTag("new-trip-place-days-2").assertTextContains("Mon 8 – Mon 15 Mar")
+        compose.onNodeWithTag("new-trip-place-days").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Suggested"))
+        compose.onNodeWithTag("new-trip-days-note").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("new-trip-place-remove").assertExists()
         compose.onNodeWithTag("new-trip-place-add").performScrollTo().assertIsDisplayed().assertTextContains("Add another place")
         compose
@@ -172,6 +174,16 @@ class NewListSheetTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextEquals("Each place becomes a stop, with the days shared between them.")
+        // Rome's own days: its calendar opens on its share, and one tap on a later day sets them.
+        compose.onNodeWithTag("new-trip-place-days").performScrollTo().performClick()
+        compose.onNodeWithTag("range-day-2027-03-04").performScrollTo().performClick()
+        assertEquals(listOf(0 to ("2027-03-01" to "2027-03-04")), pinned)
+        compose.onAllNodesWithTag("range-calendar").assertCountEquals(0)
+        state = state.copy(trip = state.trip.copy(pins = mapOf(0 to ("2027-03-01" to "2027-03-04"))))
+        compose.waitForIdle()
+        compose.onNodeWithTag("new-trip-place-days").assertTextContains("Mon 1 – Thu 4 Mar")
+        compose.onNodeWithTag("new-trip-place-days-2").assertTextContains("Thu 4 – Mon 15 Mar")
+        compose.onNodeWithTag("new-trip-place-days").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         compose.onNodeWithTag("new-trip-place-remove-2").performScrollTo().performClick()
         assertEquals(listOf(1), removed)
 
@@ -180,6 +192,7 @@ class NewListSheetTest {
         compose.waitForIdle()
         compose.onNodeWithTag("new-trip-place").assertTextContains("Rome")
         compose.onAllNodesWithTag("new-trip-places-note").assertCountEquals(0)
+        compose.onAllNodesWithTag("new-trip-place-days").assertCountEquals(0)
         compose.onAllNodesWithTag("new-trip-place-2").assertCountEquals(0)
         compose.onNodeWithTag("new-trip-place-add").assertExists()
     }

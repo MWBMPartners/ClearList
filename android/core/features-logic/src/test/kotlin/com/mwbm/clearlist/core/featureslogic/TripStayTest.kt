@@ -197,6 +197,24 @@ class TripStayTest {
         assertFalse(TripStay.Pick.opening("trip", emptyList()).isSuggestion)
     }
 
+    /** F7 §2: the suggestion says why: how far the hotel is from the leg's place, in whole kilometres or miles. */
+    @Test
+    fun aStaySaysHowFarTheHotelIsFromItsLeg() {
+        val cpt = leg("cpt", "Cape Town", cptPoint, 8, 15)
+        val tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        val meters = TripStay.meters(tableBay, cpt) ?: 0.0
+        assertTrue(meters > 2_500 && meters < 2_600)
+        assertEquals("3 km", TripStay.distanceText(meters, miles = false))
+        assertEquals("2 mi", TripStay.distanceText(meters, miles = true))
+        assertNull(TripStay.meters(tableBay, leg("cpt", "Cape Town", null, 8, 15)))
+        assertEquals("1 km", TripStay.distanceText(120.0, miles = false))
+        assertEquals("1 mi", TripStay.distanceText(120.0, miles = true))
+        assertEquals("45 km", TripStay.distanceText(45_400.0, miles = false))
+        assertEquals("46 km", TripStay.distanceText(45_500.0, miles = false))
+        assertTrue(TripStay.usesMiles("GB") && TripStay.usesMiles("us"))
+        assertFalse(TripStay.usesMiles("ZA") || TripStay.usesMiles(null))
+    }
+
     @Test
     fun aStayFarFromEveryLegStaysWhereItIsAndSaysSo() {
         val legs = listOf(leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15))

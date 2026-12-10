@@ -67,6 +67,8 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.EventPlace
@@ -86,6 +88,7 @@ import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
 import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * Add a stop under [parent], edit [node] (a stop, or the trip itself), or add a stay to [stop] (iOS `StopDetailsMode`,
@@ -277,7 +280,10 @@ internal fun StopDetailsSheet(
     }
     // F6 §2: a leg picked from the Stop menu is chosen. Another leg proposes its own nights, unless the nights were tapped and
     // fit it: the user's dates are theirs too.
+    // F7 §2: a light tap when a suggestion becomes the user's (iOS `.sensoryFeedback(.selection)`, LIGHT as BillClaimScreen's).
+    val haptics = rememberClearlistHaptics()
     val chooseStayLeg: (String) -> Unit = { id ->
+        if (stayPick.isSuggestion) haptics(ClearlistHaptic.LIGHT)
         val moved = id != stayLegId
         val leg = stayLegs.firstOrNull { it.id.toString() == id }
         setStayPick(stayPick.choosing(id))
@@ -391,10 +397,19 @@ internal fun StopDetailsSheet(
                                             far = stayMatch?.far == true,
                                             suggested = stayPick.isSuggestion && stayLeg != null,
                                             byHotel = stayPick.byHotel && place != null,
+                                            // F7 §2: the suggestion says why: "3 km", or "2 mi" where roads are signed in miles.
+                                            distance =
+                                                place?.let { hotel -> stayLeg?.let { TripStay.meters(hotel, state.stayLeg(it)) } }?.let {
+                                                    TripStay.distanceText(it, TripStay.usesMiles(Locale.getDefault().country))
+                                                },
+                                            legName = stayLeg?.name.orEmpty(),
                                             legs = stayLegs.map { leg -> leg.id.toString() to stayLegLabel(state, leg) },
                                             leg = stayLegId,
                                             onLeg = chooseStayLeg,
-                                            onConfirm = { setStayPick(stayPick.confirmed()) },
+                                            onConfirm = {
+                                                setStayPick(stayPick.confirmed())
+                                                haptics(ClearlistHaptic.LIGHT)
+                                            },
                                         )
                                     },
                             ),
@@ -508,13 +523,16 @@ private fun sections(
 
 /**
  * F6 §2: what a stay's section shows besides its nights: the legs for the Stop row (id and "Cape Town · Sun 8 – Mon 15 Mar"),
- * the one shown, whether it is a suggestion still to confirm (and whether the hotel made it), and the footer's notes.
+ * the one shown, whether it is a suggestion still to confirm (and whether the hotel made it), and the footer's notes. F7 §2: the
+ * hotel's distance from the leg ("3 km"; null for a leg without a place, matched by name) and the leg's name, for why.
  */
 internal data class StayFooter(
     val outside: Boolean,
     val far: Boolean,
     val suggested: Boolean,
     val byHotel: Boolean,
+    val distance: String?,
+    val legName: String,
     val legs: List<Pair<String, String>>,
     val leg: String?,
     val onLeg: (String) -> Unit,
@@ -546,7 +564,13 @@ private fun staySection(
     val note = stringResource(R.string.stay_note)
     val outsideText = stringResource(R.string.stay_outside)
     val farText = stringResource(R.string.stay_far)
-    val suggestedText = stringResource(if (stay.byHotel) R.string.stay_suggested_hotel else R.string.stay_suggested)
+    // F7 §2: the suggestion says why.
+    val suggestedText =
+        when {
+            !stay.byHotel -> stringResource(R.string.stay_suggested)
+            stay.distance != null -> stringResource(R.string.stay_suggested_near, stay.distance, stay.legName)
+            else -> stringResource(R.string.stay_suggested_named, stay.legName)
+        }
     val stopTitle = stringResource(R.string.stay_stop)
     val secondary = formSecondaryText()
     val warning = ClearlistTheme.tokens.system.red
@@ -561,6 +585,7 @@ private fun staySection(
             if (stay.suggested || stay.legs.size >= 2) {
                 add { position -> StayStopRow(position, stopTitle, stay) }
             }
+            if (stay.suggested && stay.legs.size >= 2) add { position -> OtherStayLegsRow(position, stay) }
             add { position ->
                 FormRow(position, vertical = CALENDAR_ROW_PADDING) {
                     RangeCalendar(range, onRange, today, Modifier.weight(1f))
@@ -652,6 +677,33 @@ private fun StayStopRow(
                     stay.legs.map { (id, label) ->
                         MenuEntry(label, null, checked = !suggested && id == stay.leg) { stay.onLeg(id) }
                     },
+            )
+        }
+    }
+}
+
+/**
+ * F7 §2 (iOS `otherStayLegs`): the other legs, in plain sight under the suggestion; touch and hold on it lists them too. A
+ * row in the accent, as iOS's Menu label is in a Form, opening the legs but the suggested one.
+ */
+@Composable
+private fun OtherStayLegsRow(
+    position: com.mwbm.clearlist.core.designsystem.component.FormRowPosition,
+    stay: StayFooter,
+) {
+    var open by remember { mutableStateOf(false) }
+    FormRow(
+        position,
+        Modifier
+            .testTag("stay-stop-other")
+            .clickable(role = Role.Button) { open = true },
+    ) {
+        Box(Modifier.weight(1f)) {
+            BasicText(stringResource(R.string.stay_stop_other), style = formBody(ClearlistTheme.colors.accent))
+            ContextMenu(
+                open,
+                onDismiss = { open = false },
+                entries = stay.legs.filter { it.first != stay.leg }.map { (id, label) -> MenuEntry(label, null) { stay.onLeg(id) } },
             )
         }
     }

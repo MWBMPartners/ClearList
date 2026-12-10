@@ -1197,6 +1197,21 @@ nonisolated enum TripStay {
         return Match(leg: prefer(legs).id, byPlace: false, far: legs.allSatisfy { $0.point != nil })
     }
 
+    /// F7 §2 (docs/plans/designs/F7-suggest-dont-decide.md): how far the hotel is from a leg's place, said under the
+    /// suggestion; nil for a leg without a place.
+    static func meters(from place: Place, to leg: Leg) -> Double? {
+        leg.point.map { BookingPlans.meters($0, TravelPoint(lat: place.latitude, lng: place.longitude)) }
+    }
+
+    /// A distance as the footer says it: whole kilometres, or whole miles where roads are signed in miles; never under 1.
+    static func distanceText(meters: Double, miles: Bool) -> String {
+        let count = max(1, Int((meters / (miles ? 1_609.344 : 1_000)).rounded()))
+        return "\(count) \(miles ? "mi" : "km")"
+    }
+
+    /// Roads are signed in miles in the US, the UK, Liberia and Myanmar.
+    static func usesMiles(region: String?) -> Bool { ["US", "GB", "LR", "MM"].contains(region?.uppercased() ?? "") }
+
     /// Whether `words` is in `text` with neither a letter nor a digit right before or right after it.
     static func containsWords(_ text: String, _ words: String) -> Bool {
         let hay = Array(text.unicodeScalars), needle = Array(words.unicodeScalars)

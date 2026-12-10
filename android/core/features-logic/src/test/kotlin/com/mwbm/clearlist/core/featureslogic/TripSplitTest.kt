@@ -54,4 +54,30 @@ class TripSplitTest {
             pairs(TripSplit.ranges("2027-03-01", "2027-03-02", 3)),
         )
     }
+
+    /** F7 §1: a place whose days the user set keeps them; the others share the rest around it. */
+    @Test
+    fun splitDaysShareTheRestAroundTheUsersOwnDays() {
+        val first = "2027-03-01"
+        val last = "2027-03-15"
+        assertEquals(pairs(TripSplit.ranges(first, last, 3)), pairs(TripSplit.ranges(first, last, 3, emptyMap())))
+        assertEquals(
+            listOf("2027-03-01/2027-03-04", "2027-03-04/2027-03-10", "2027-03-10/2027-03-15"),
+            pairs(TripSplit.ranges(first, last, 3, mapOf(0 to ("2027-03-01" to "2027-03-04")))),
+        )
+        assertEquals(
+            listOf("2027-03-01/2027-03-06", "2027-03-06/2027-03-09", "2027-03-09/2027-03-15"),
+            pairs(TripSplit.ranges(first, last, 3, mapOf(1 to ("2027-03-06" to "2027-03-09")))),
+        )
+        assertEquals(
+            listOf("2027-03-01/2027-03-07", "2027-03-07/2027-03-12", "2027-03-12/2027-03-15"),
+            pairs(TripSplit.ranges(first, last, 3, mapOf(2 to ("2027-03-12" to "2027-03-15")))),
+        )
+        // A place given the whole trip leaves the others its last day.
+        assertEquals(
+            listOf("2027-03-01/2027-03-15", "2027-03-15/2027-03-15", "2027-03-15/2027-03-15"),
+            pairs(TripSplit.ranges(first, last, 3, mapOf(0 to (first to last)))),
+        )
+        assertTrue(TripSplit.ranges(first, "March", 2, emptyMap()).isEmpty())
+    }
 }

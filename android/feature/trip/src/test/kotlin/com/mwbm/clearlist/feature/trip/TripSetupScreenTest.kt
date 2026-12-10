@@ -52,6 +52,15 @@ class TripSetupScreenTest {
 
     private fun has(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    private fun text(tag: String) =
+        compose
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            ?.joinToString { it.text }
+            .orEmpty()
+
     private fun stopState() =
         compose
             .onNodeWithTag("stay-stop")
@@ -141,6 +150,13 @@ class TripSetupScreenTest {
         )
         compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
         compose.onNodeWithTag("stay-stop-suggested").assertExists()
+        // F7 §2: and why: the Plaza Athénée is 3.6 km from the seeded Paris (`TripSeed.paris`).
+        val why = text("stay-stop-suggested")
+        assertTrue(
+            "The suggestion says how far the hotel is from Paris: $why",
+            "from ${TripSeed.PARIS_NAME}" in why && ("4 km" in why || "2 mi" in why),
+        )
+        assertTrue("Another stop is one tap away, in plain sight", has("stay-stop-other"))
         assertEquals("Not by grey alone: TalkBack says it's a suggestion", "Suggested", stopState())
         assertFalse("The hotel is in Paris", has("stay-far"))
         assertFalse("The proposed nights are Paris's own", has("stay-outside"))
@@ -149,6 +165,7 @@ class TripSetupScreenTest {
         compose.onNodeWithTag("stay-stop").performClick()
         compose.waitForIdle()
         assertFalse("Confirmed: nothing left to confirm", has("stay-stop-suggested"))
+        assertFalse("Confirmed: the Stop row is a plain menu again", has("stay-stop-other"))
         assertEquals("No longer a suggestion", null, stopState())
         compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
         compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
@@ -197,6 +214,40 @@ class TripSetupScreenTest {
         val plans = harness.items[london.id].orEmpty()
         assertEquals(TripGallery.day(0), plans.first { it.name == TripStay.checkInName(PLAZA_ATHENEE.name) }.dayDate)
         assertTrue("Nothing in Paris", harness.items[paris.id].orEmpty().none { it.name.startsWith("Check ") })
+    }
+
+    /**
+     * F7 §2: another stop is in plain sight too: Pick Another Stop… under the suggestion lists the others (not the suggested
+     * one: a tap on it confirms that), and picking London chooses it with London's nights.
+     */
+    @Test
+    fun testPickAnotherStopIsInPlainSight() {
+        harness.canFindPlace = true
+        harness.places = listOf(PLAZA_ATHENEE)
+        show()
+        compose.onNodeWithTag("trip-more").performClick()
+        compose.onNodeWithTag("trip-add-stay").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-search-field").performTextInput("Plaza")
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-result-0").performClick()
+        compose.waitForIdle()
+
+        val parisRows = { compose.onAllNodes(hasText("${TripSeed.PARIS_NAME} · ", substring = true)).fetchSemanticsNodes().size }
+        val parisBefore = parisRows()
+        compose.onNodeWithTag("stay-stop-other").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("${TripSeed.LONDON_NAME} · ", substring = true)).assertExists()
+        assertEquals("Not the suggested one: a tap on the suggestion confirms that", parisBefore, parisRows())
+        compose.onNode(hasText("${TripSeed.LONDON_NAME} · ", substring = true)).performClick()
+        compose.waitForIdle()
+        assertFalse("Picked: nothing left to confirm", has("stay-stop-suggested"))
+        assertFalse(has("stay-stop-other"))
+        compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
+        compose.waitForIdle()
+
+        val plans = harness.items[london.id].orEmpty()
+        assertEquals(TripGallery.day(0), plans.first { it.name == TripStay.checkInName(PLAZA_ATHENEE.name) }.dayDate)
     }
 
     /**

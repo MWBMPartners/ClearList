@@ -14,6 +14,7 @@ import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -1329,6 +1330,27 @@ public object TripStay {
         if (named.isNotEmpty()) return Match(prefer(named).id, byPlace = true, far = false)
         return Match(prefer(legs).id, byPlace = false, far = legs.all { it.point != null })
     }
+
+    /**
+     * F7 §2 (docs/plans/designs/F7-suggest-dont-decide.md): how far the hotel is from a leg's place, said under the
+     * suggestion; null for a leg without a place.
+     */
+    public fun meters(
+        place: Place,
+        leg: Leg,
+    ): Double? = leg.point?.let { BookingPlans.meters(it, TravelPoint(place.latitude, place.longitude)) }
+
+    /** A distance as the footer says it: whole kilometres, or whole miles where roads are signed in miles; never under 1. */
+    public fun distanceText(
+        meters: Double,
+        miles: Boolean,
+    ): String {
+        val count = maxOf(1, (meters / (if (miles) 1_609.344 else 1_000.0)).roundToInt())
+        return "$count ${if (miles) "mi" else "km"}"
+    }
+
+    /** Roads are signed in miles in the US, the UK, Liberia and Myanmar. */
+    public fun usesMiles(region: String?): Boolean = region?.uppercase() in setOf("US", "GB", "LR", "MM")
 
     /** Whether [words] is in [text] with neither a letter nor a digit right before or right after it. */
     public fun containsWords(
