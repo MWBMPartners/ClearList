@@ -104,6 +104,10 @@ class IosSettingsSourcesTest {
             // check UI tests. Android's tests stub `LinkPreviews`' fetch in-process (LinkPreviewsTest, the item-detail tests), so
             // there is no launch flag to port.
             "clearlist.uiTestLinkPriceReplies" to "iOS UI-test launch flag",
+            // ViewsTripDayView.swift:465-472 (F4 §1): the now-and-next card's clock pinned to a minute of today for the iOS UI
+            // tests (ItineraryFirstUITests). Android's tests set the clock in-process (ItineraryFirstScreenTest, NowNextScreenTest),
+            // so there is no launch flag to port.
+            "clearlist.uiTestNowNextClock" to "iOS UI-test launch flag",
             // ServicesTripTreeSync.swift:376 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
             // TripTreeSync.readoptedId hashes too.
             "clearlist.readopt." to "the seed of re-adopted ids, not a key",
