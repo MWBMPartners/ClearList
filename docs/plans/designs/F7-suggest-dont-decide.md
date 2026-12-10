@@ -61,7 +61,7 @@ Tests, both platforms: `splitDaysShareTheRestAroundTheUsersOwnDays` (the rule); 
 - **Pick Another Stop…** (`stay-stop-other`): a row under the suggestion listing the other legs, so changing it needs no
   hidden gesture. Touch and hold on the suggestion still lists them all.
 - **A light tap** when a suggestion becomes the user's, by a tap or a pick (iOS `.sensoryFeedback(.selection)` on the
-  section, which outlives the suggested row; Android `ClearlistHaptic.LIGHT`, as `BillClaimScreen` maps iOS's
+  form, which outlives the suggested row; not on the section, whose modifiers a list may hand to each row; Android `ClearlistHaptic.LIGHT`, as `BillClaimScreen` maps iOS's
   `.selection`).
 
 Tests, both platforms: `aStaySaysHowFarTheHotelIsFromItsLeg` (the rule); UI: the footer names the distance from Paris
@@ -73,9 +73,12 @@ Find a Place opened from Add Stay looks near the leg shown first (its place, els
 completer's region to 50 km around it (as `PlanPlaceResolver` does for a plan's `@ place`); Android sends the point as
 `autocomplete`'s `near` hint (rounded to 1 decimal by the server) and remembers answers per query and tenth of a degree.
 A bias, not a filter: a hotel elsewhere is still found. Other searches (Add Stop, an event's place) are unchanged.
+On iOS the leg suggested on opening is picked in `StopDetailsSheet.init`, not in `load()`: Find a Place is pushed with
+the sheet and keeps the `PlaceSearch` it was first made with, so a leg picked later would reach only the next push.
 
 Tests: iOS `placeSearchLooksNearTheStaysStop`; Android `place search looks near the stay's stop` (the hint, and its
-memory); Android UI: the search was asked near London, the stop suggested on opening.
+memory); Android UI: the search was asked near London, the stop suggested on opening (Android reads the leg when the
+query is sent, so it has no such ordering).
 
 ## 4. Add Next Stay
 

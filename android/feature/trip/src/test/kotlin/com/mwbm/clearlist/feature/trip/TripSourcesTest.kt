@@ -95,7 +95,7 @@ class TripSourcesTest {
                 "show(toast: \"Couldn't change alerts. Check your connection.\")",
                 "Couldn't change alerts. Check your connection.",
             ),
-            listOf("trip_undo", root, "Button(\"Undo\", action: onUndo)", "Undo"),
+            listOf("trip_undo", root, "var action: LocalizedStringKey = \"Undo\"", "Undo"),
             listOf("trip_countdown_label", overview, "Text(\"until the trip\")", "until the trip"),
             listOf("trip_progress", overview, "Text(\"Day \\(day) of \\(total)\")", "Day %1\$d of %2\$d"),
             listOf("trip_add_stop", overview, "Label(\"Add Stop\", systemImage: \"plus.circle.fill\")", "Add Stop"),
@@ -439,7 +439,8 @@ class TripSourcesTest {
             "val last = if (parentLast != null && parentLast >= first) parentLast else threeDays",
             "StopFormStart(\"\", null, true, first, last, proposed = true)",
             "leg?.let { TripStay.proposal(days(it), items(it.id).map { plan -> plan.name to plan.dayDate }) }",
-            "name.isNotBlank() && TripStay.canAdd(range, stayDays)",
+            // F6 §2 put the leg's checks between the two; the F6 pins have the whole condition.
+            "name.isNotBlank() && stayLeg != null && !stayPick.isSuggestion && TripStay.canAdd(range, stayDays)",
             "range.saved != null && !TripStay.isInside(range, stayDays)",
         )) {
             assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
@@ -468,7 +469,9 @@ class TripSourcesTest {
         }
         for (snippet in listOf(
             "return TripSheet.stayLegs(under: TripTree.root(of: stayFrom, in: lists) ?? stayFrom, in: lists)",
-            "stayPick = TripStay.Pick.opening(from: stayFrom.id.uuidString, legs: legs)",
+            "return TripStay.Pick.opening(from: stop.id.uuidString, legs: legs)",
+            // F7 §3: picked in init, so the Find a Place pushed at once looks near it from its first search.
+            "_stayPick = State(initialValue: Self.openingPick(from: stop, in: lists))",
             "let next = stayPick.hotel(TripStay.leg(for: hotel, among: legs, current: stayPick.chosen ?? stayPick.leg))",
             "if moved, range.proposed || range.saved == nil { proposeNights() }",
             "return named && stayLeg != nil && !stayPick.isSuggestion && TripStay.canAdd(range, stopDays: stayDays)",
@@ -477,8 +480,7 @@ class TripSourcesTest {
             "stayPick = stayPick.confirmed()",
             "stayPick = stayPick.choosing(id.uuidString)",
             "Image(systemName: \"checkmark.circle\").foregroundStyle(.secondary)",
-            "if stayPick.isSuggestion, stayLeg != nil {",
-            "if stayPick.byHotel, place != nil {",
+            "if stayPick.byHotel, let place {",
             "if stayFrom != nil { followHotel(nil) }",
             "if moved, range.proposed || range.saved == nil || !TripStay.isInside(range, stopDays: days) { proposeNights() }",
             "if let match = stayMatch, match.far {",
@@ -503,13 +505,14 @@ class TripSourcesTest {
             "if (moved && (range.proposed || range.saved == null)) {",
             "name.isNotBlank() && stayLeg != null && !stayPick.isSuggestion && TripStay.canAdd(range, stayDays)",
             "if (stay.suggested || stay.legs.size >= 2) {",
-            "onConfirm = { setStayPick(stayPick.confirmed()) },",
+            "setStayPick(stayPick.confirmed())",
             "setStayPick(stayPick.choosing(id))",
             "Symbol(if (suggested) \"checkmark.circle\" else \"chevron.up.chevron.down\", if (suggested) 17f else 13f, tint)",
             "suggested = stayPick.isSuggestion && stayLeg != null,",
             "far = stayMatch?.far == true,",
             "staying != null -> state.zone(stayLeg ?: staying.stop)",
-            "onSave = { actions.addStay(it.stayLeg ?: stop.id, it) },",
+            "val leg = form.stayLeg ?: stop.id",
+            "actions.addStay(leg, form)",
         )) {
             assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
         }

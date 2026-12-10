@@ -64,6 +64,16 @@ struct StopDetailsSheet: View {
         if case .edit = mode { _showPlaceSearch = State(initialValue: false) } else {
             _showPlaceSearch = State(initialValue: true)
         }
+        // F7 §3: the opening leg is known before Find a Place, pushed above, keeps its first search: it looks near it.
+        if case .stay(let stop) = mode {
+            _stayPick = State(initialValue: Self.openingPick(from: stop, in: lists))
+        }
+    }
+
+    /// F6 §2: the node itself when it's a leg (chosen), else the first of its legs with nights left (suggested).
+    private static func openingPick(from stop: ClearList, in lists: [ClearList]) -> TripStay.Pick {
+        let legs = TripSheet.stayLegs(under: stop, in: lists).map { TripSheet.stayLeg($0, in: lists) }
+        return TripStay.Pick.opening(from: stop.id.uuidString, legs: legs)
     }
 
     private var node: ClearList? {
@@ -146,6 +156,9 @@ struct StopDetailsSheet: View {
                 }
             }
             .styledList()
+            // F7 §2: a light tap when a suggestion becomes the user's. On the form, not a row or section: the suggested
+            // row is gone by then, and a list may hand a section's modifiers to each of its rows (one tap each).
+            .sensoryFeedback(.selection, trigger: stayConfirmations)
             .navigationTitle(title)
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -257,8 +270,6 @@ struct StopDetailsSheet: View {
                 }
             }
         }
-        // F7 §2: a light tap when a suggestion becomes the user's. On the section: the suggested row is gone by then.
-        .sensoryFeedback(.selection, trigger: stayConfirmations)
     }
 
     /// F7 §2: "3 km", or "2 mi" where roads are signed in miles; nil for a leg without a place.
@@ -382,10 +393,8 @@ struct StopDetailsSheet: View {
             }
             range = DateRangePick(first: first, last: last, proposed: true)
             hasDates = true
-        } else if let stayFrom {
-            // F6 §2: the node itself when it's a leg (chosen), else the first of its legs with nights left (suggested).
-            let legs = TripSheet.stayLegs(under: stayFrom, in: lists).map { TripSheet.stayLeg($0, in: lists) }
-            stayPick = TripStay.Pick.opening(from: stayFrom.id.uuidString, legs: legs)
+        } else if stayFrom != nil {
+            // The opening leg was picked in init (F7 §3); its nights are proposed here.
             proposeNights()
         }
     }

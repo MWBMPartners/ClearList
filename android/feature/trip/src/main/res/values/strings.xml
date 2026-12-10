@@ -133,7 +133,7 @@
     <string name="plan_change_time">Change time, %1$s</string>
     <string name="plan_delete">Delete</string>
 
-    <!-- Stop Details (ViewsStopDetailsSheet.swift:27-136). -->
+    <!-- Stop Details (ViewsStopDetailsSheet.swift:142-218). -->
     <string name="stop_name">Name</string>
     <string name="stop_place">Place</string>
     <string name="stop_dates_toggle">Add Dates</string>
@@ -141,16 +141,16 @@
     <string name="event_find_on_map">Find on Map</string>
     <string name="event_remove_place">Remove Place</string>
     <string name="event_place_hint">change the place</string>
-    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:563, ViewsStopDetailsSheet.swift:93-221. -->
+    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:580, ViewsStopDetailsSheet.swift:110-267. -->
     <string name="trip_add_stay">Add Stay…</string>
     <string name="stay_title">Add Stay</string>
     <string name="stay_note">Adds a check-in on the first day and a check-out on the last.</string>
     <string name="stay_outside">Pick nights within this stop\'s days.</string>
     <!-- A stay's stop, suggested until the user confirms it (F6 §2, docs/plans/designs/F6-stay-finds-its-leg.md):
-         ViewsStopDetailsSheet.swift:212-293. The hint is worded to follow TalkBack's "Double-tap to". -->
+         ViewsStopDetailsSheet.swift:226-317. The hint is worded to follow TalkBack's "Double-tap to". -->
     <string name="stay_stop">Stop</string>
     <!-- The suggestion says why, and another stop is in plain sight (F7 §2, docs/plans/designs/F7-suggest-dont-decide.md):
-         ViewsStopDetailsSheet.swift:230-309. -->
+         ViewsStopDetailsSheet.swift:241-330. -->
     <string name="stay_suggested_near">Suggested because the hotel is %1$s from %2$s. Tap it to confirm.</string>
     <string name="stay_suggested_named">Suggested because the hotel\'s name or address mentions %1$s. Tap it to confirm.</string>
     <string name="stay_suggested">A suggestion to start from. Tap it to confirm.</string>

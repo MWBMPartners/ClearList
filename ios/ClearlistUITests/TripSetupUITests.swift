@@ -212,7 +212,8 @@ final class TripSetupUITests: XCTestCase {
     }
 
     /// F7 §4: after a stay fills London's nights, a toast offers Add Next Stay. It opens Add Stay on the trip, which
-    /// suggests the next stop with nights left (Paris), greyed as any suggestion.
+    /// suggests the next stop with nights left (Paris), greyed as any suggestion. The second hotel is in Barcelona, in
+    /// no stop, so Paris can only be the opening suggestion (a Paris hotel would suggest Paris by itself).
     @MainActor
     func testAddNextStaySuggestsTheNextStop() {
         let app = launch(seedTrip: true)
@@ -232,7 +233,7 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(message.contains("Next: Paris"), "It says where the next stay would go: \(message)")
         capture("Add Next Stay", app: app)
         next.tap()
-        pickPlace("Plaza", in: app)
+        pickPlace("Sagr", in: app)
         XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5), "Add Stay opens again")
         let rows = app.descendants(matching: .any).matching(identifier: "stay-stop")
         app.reveal(rows.firstMatch)
