@@ -416,6 +416,7 @@ class StringResourcesTest {
                 "stop_chip_ideas_hint" to "hint: \"Shows the ideas\"",
                 "stop_chip_all_hint" to "hint: \"Shows the full itinerary\"",
                 "trip_today_hint" to ".accessibilityHint(\"Opens today's stop\")",
+                "stay_confirm_hint" to ".accessibilityHint(\"Confirms the suggested stop\")",
                 // New List's trip rows (F2 §1.1, F5 §1; ViewsNewListSheet.swift:193-249): hints worded to follow TalkBack's
                 // "Double-tap to".
                 "new_trip_place_hint" to ".accessibilityHint(\"Finds the trip's place\")",

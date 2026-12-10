@@ -1250,6 +1250,46 @@ public object TripStay {
     )
 
     /**
+     * F6 §2: the leg the sheet shows, and the leg the user chose: the one Add Stay was opened on, a suggestion they tapped,
+     * or one picked from the Stop menu. The app only suggests. A leg the user hasn't chosen shows greyed, and Add waits for a
+     * tap on it (iOS `TripStay.Pick`).
+     */
+    public data class Pick(
+        val leg: String?,
+        val chosen: String?,
+        /** The leg shown is where the picked hotel is. */
+        val byHotel: Boolean = false,
+    ) {
+        /** A leg is shown that the user hasn't chosen. */
+        public val isSuggestion: Boolean get() = leg != null && leg != chosen
+
+        /** A hotel picked: the leg where it is becomes the suggestion. With no match by place, the leg stays. */
+        public fun hotel(match: Match?): Pick =
+            if (match == null || !match.byPlace) copy(byHotel = false) else copy(leg = match.leg, byHotel = true)
+
+        /** The suggestion tapped. */
+        public fun confirmed(): Pick = copy(chosen = leg)
+
+        /** A leg picked from the Stop menu. */
+        public fun choosing(id: String): Pick = Pick(id, id)
+
+        public companion object {
+            /**
+             * Opening on a node, given its legs (itself when it is one). A node with one leg has chosen it. Otherwise the
+             * first leg with nights left is suggested.
+             */
+            public fun opening(
+                node: String,
+                legs: List<Leg>,
+            ): Pick {
+                val only = legs.singleOrNull()
+                if (only != null) return Pick(only.id, only.id)
+                return Pick(TripStay.leg(null, legs, node)?.leg, null)
+            }
+        }
+    }
+
+    /**
      * The leg a stay at [place] goes in, among [legs] (in the trip's order). [current] is the leg the sheet is on: it stays,
      * unless the hotel is nearer another. Null without legs.
      */

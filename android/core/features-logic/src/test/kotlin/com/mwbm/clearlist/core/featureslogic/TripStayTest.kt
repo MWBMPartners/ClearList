@@ -159,6 +159,42 @@ class TripStayTest {
     }
 
     @Test
+    fun aStayLegIsASuggestionUntilTheUserConfirmsIt() {
+        val jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 8)
+        val cpt = leg("cpt", "Cape Town", cptPoint, 8, 15)
+        val tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        // Opened on Johannesburg's card: the user chose it.
+        val fromJnb = TripStay.Pick.opening("jnb", listOf(jnb))
+        assertEquals(TripStay.Pick("jnb", "jnb"), fromJnb)
+        assertFalse(fromJnb.isSuggestion)
+        // A Cape Town hotel suggests Cape Town; it isn't chosen until tapped.
+        val suggested = fromJnb.hotel(TripStay.leg(tableBay, listOf(jnb, cpt), "jnb"))
+        assertEquals(TripStay.Pick("cpt", "jnb", byHotel = true), suggested)
+        assertTrue(suggested.isSuggestion)
+        assertEquals(TripStay.Pick("cpt", "cpt", byHotel = true), suggested.confirmed())
+        assertFalse(suggested.confirmed().isSuggestion)
+        // Or another leg from the menu, chosen at once.
+        assertEquals(TripStay.Pick("jnb", "jnb"), suggested.choosing("jnb"))
+        // A hotel where the user already is changes nothing.
+        val sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
+        val agreed = fromJnb.hotel(TripStay.leg(sandton, listOf(jnb, cpt), "jnb"))
+        assertEquals(TripStay.Pick("jnb", "jnb", byHotel = true), agreed)
+        assertFalse(agreed.isSuggestion)
+        // From the trip: its first leg with nights left is only a suggestion, and a far hotel leaves it so.
+        val fromTrip = TripStay.Pick.opening("trip", listOf(jnb, cpt))
+        assertEquals(TripStay.Pick("jnb", null), fromTrip)
+        assertTrue(fromTrip.isSuggestion)
+        val kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
+        val far = fromTrip.hotel(TripStay.leg(kruger, listOf(jnb, cpt), "jnb"))
+        assertEquals(TripStay.Pick("jnb", null), far)
+        assertTrue(far.isSuggestion)
+        // A trip with one leg has nothing to choose between; none, nothing to suggest.
+        assertFalse(TripStay.Pick.opening("trip", listOf(cpt)).isSuggestion)
+        assertEquals(TripStay.Pick(null, null), TripStay.Pick.opening("trip", emptyList()))
+        assertFalse(TripStay.Pick.opening("trip", emptyList()).isSuggestion)
+    }
+
+    @Test
     fun aStayFarFromEveryLegStaysWhereItIsAndSaysSo() {
         val legs = listOf(leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15))
         // Skukuza, in the Kruger, is 380 km from Johannesburg.

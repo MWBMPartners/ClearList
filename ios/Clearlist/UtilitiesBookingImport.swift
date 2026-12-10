@@ -1137,6 +1137,38 @@ nonisolated enum TripStay {
         var far: Bool
     }
 
+    /// F6 §2: the leg the sheet shows, and the leg the user chose: the one Add Stay was opened on, a suggestion they
+    /// tapped, or one picked from the Stop menu. The app only suggests. A leg the user hasn't chosen shows greyed,
+    /// and Add waits for a tap on it.
+    nonisolated struct Pick: Equatable, Sendable {
+        var leg: String?
+        var chosen: String?
+        /// The leg shown is where the picked hotel is.
+        var byHotel = false
+
+        /// A leg is shown that the user hasn't chosen.
+        var isSuggestion: Bool { leg != nil && leg != chosen }
+
+        /// Opening on a node, given its legs (itself when it is one). A node with one leg has chosen it. Otherwise
+        /// the first leg with nights left is suggested.
+        static func opening(from node: String, legs: [Leg]) -> Pick {
+            if legs.count == 1, let only = legs.first { return Pick(leg: only.id, chosen: only.id) }
+            return Pick(leg: TripStay.leg(for: nil, among: legs, current: node)?.leg, chosen: nil)
+        }
+
+        /// A hotel picked: the leg where it is becomes the suggestion. With no match by place, the leg stays.
+        func hotel(_ match: Match?) -> Pick {
+            guard let match, match.byPlace else { return Pick(leg: leg, chosen: chosen, byHotel: false) }
+            return Pick(leg: match.leg, chosen: chosen, byHotel: true)
+        }
+
+        /// The suggestion tapped.
+        func confirmed() -> Pick { Pick(leg: leg, chosen: leg, byHotel: byHotel) }
+
+        /// A leg picked from the Stop menu.
+        func choosing(_ id: String) -> Pick { Pick(leg: id, chosen: id) }
+    }
+
     /// The leg a stay at `place` goes in, among `legs` (in the trip's order). `current` is the leg the sheet is on: it
     /// stays, unless the hotel is nearer another. Nil without legs.
     static func leg(for place: Place?, among legs: [Leg], current: String?) -> Match? {

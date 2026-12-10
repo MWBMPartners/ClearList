@@ -1347,6 +1347,41 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         #expect(!TripStay.containsWords("x", "bath"))
     }
 
+    @Test func aStayLegIsASuggestionUntilTheUserConfirmsIt() {
+        let jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 8)
+        let cpt = leg("cpt", "Cape Town", cptPoint, 8, 15)
+        let tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        // Opened on Johannesburg's card: the user chose it.
+        let fromJnb = TripStay.Pick.opening(from: "jnb", legs: [jnb])
+        #expect(fromJnb == TripStay.Pick(leg: "jnb", chosen: "jnb"))
+        #expect(!fromJnb.isSuggestion)
+        // A Cape Town hotel suggests Cape Town; it isn't chosen until tapped.
+        let suggested = fromJnb.hotel(TripStay.leg(for: tableBay, among: [jnb, cpt], current: "jnb"))
+        #expect(suggested == TripStay.Pick(leg: "cpt", chosen: "jnb", byHotel: true))
+        #expect(suggested.isSuggestion)
+        #expect(suggested.confirmed() == TripStay.Pick(leg: "cpt", chosen: "cpt", byHotel: true))
+        #expect(!suggested.confirmed().isSuggestion)
+        // Or another leg from the menu, chosen at once.
+        #expect(suggested.choosing("jnb") == TripStay.Pick(leg: "jnb", chosen: "jnb"))
+        // A hotel where the user already is changes nothing.
+        let sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
+        let agreed = fromJnb.hotel(TripStay.leg(for: sandton, among: [jnb, cpt], current: "jnb"))
+        #expect(agreed == TripStay.Pick(leg: "jnb", chosen: "jnb", byHotel: true))
+        #expect(!agreed.isSuggestion)
+        // From the trip: its first leg with nights left is only a suggestion, and a far hotel leaves it so.
+        let fromTrip = TripStay.Pick.opening(from: "trip", legs: [jnb, cpt])
+        #expect(fromTrip == TripStay.Pick(leg: "jnb", chosen: nil))
+        #expect(fromTrip.isSuggestion)
+        let kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
+        let far = fromTrip.hotel(TripStay.leg(for: kruger, among: [jnb, cpt], current: "jnb"))
+        #expect(far == TripStay.Pick(leg: "jnb", chosen: nil))
+        #expect(far.isSuggestion)
+        // A trip with one leg has nothing to choose between; none, nothing to suggest.
+        #expect(!TripStay.Pick.opening(from: "trip", legs: [cpt]).isSuggestion)
+        #expect(TripStay.Pick.opening(from: "trip", legs: []) == TripStay.Pick(leg: nil, chosen: nil))
+        #expect(!TripStay.Pick.opening(from: "trip", legs: []).isSuggestion)
+    }
+
     @Test func aStayFarFromEveryLegStaysWhereItIsAndSaysSo() {
         let legs = [leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15)]
         // Skukuza, in the Kruger, is 380 km from Johannesburg.

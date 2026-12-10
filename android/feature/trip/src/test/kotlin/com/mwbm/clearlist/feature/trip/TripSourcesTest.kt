@@ -194,7 +194,19 @@ class TripSourcesTest {
             ),
             listOf("stay_outside", stop, "Text(\"Pick nights within this stop's days.\")", "Pick nights within this stop's days."),
             listOf("stay_stop", stop, "Picker(\"Stop\", selection: stayLegSelection)", "Stop"),
-            listOf("stay_stop_matched", stop, "Text(\"Chosen from where the hotel is.\")", "Chosen from where the hotel is."),
+            listOf(
+                "stay_suggested_hotel",
+                stop,
+                "Text(\"Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.\")",
+                "Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.",
+            ),
+            listOf(
+                "stay_suggested",
+                stop,
+                "Text(\"Tap the suggested stop to confirm, or touch and hold to pick another.\")",
+                "Tap the suggested stop to confirm, or touch and hold to pick another.",
+            ),
+            listOf("stay_confirm_hint", stop, ".accessibilityHint(\"Confirms the suggested stop\")", "confirm the suggested stop"),
             listOf(
                 "stay_far",
                 stop,
@@ -320,7 +332,7 @@ class TripSourcesTest {
                 "stay-note",
                 "stay-outside",
                 "stay-stop",
-                "stay-stop-matched",
+                "stay-stop-suggested",
                 "stay-far",
             )
         for (id in identifiers) {
@@ -425,11 +437,12 @@ class TripSourcesTest {
 
     /**
      * A stay finds its leg (docs/plans/designs/F6-stay-finds-its-leg.md): Add Stay is offered on a node with a leg below it too,
-     * the legs are the whole trip's in iOS's order with iOS's points, the sheet opens on iOS's leg, the hotel moves it (the nights
-     * following unless tapped), the Stop row shows with two legs or more, and the footer's notes show when iOS's do.
+     * the legs are the whole trip's in iOS's order with iOS's points, and the sheet opens on iOS's leg. The app only suggests:
+     * the hotel's leg, or the trip's first with nights left, shows greyed with an empty check (the nights following unless
+     * tapped), Add waits for a tap that confirms it, touch and hold picks another, and the footer's notes show when iOS's do.
      */
     @Test
-    fun `a stay finds its leg as iOS's does`() {
+    fun `a stay's leg is suggested and confirmed as iOS's is`() {
         val rootSwift = swift(root)
         val stopSwift = swift(stop)
         for (snippet in listOf(
@@ -442,11 +455,17 @@ class TripSourcesTest {
         }
         for (snippet in listOf(
             "return TripSheet.stayLegs(under: TripTree.root(of: stayFrom, in: lists) ?? stayFrom, in: lists)",
-            "stayLegID = TripStay.leg(for: nil, among: legs, current: stayFrom.id.uuidString).flatMap { UUID(uuidString: $0.leg) }",
-            "if range.proposed || range.saved == nil { proposeNights() }",
-            "if stayLegs.count >= 2 {",
+            "stayPick = TripStay.Pick.opening(from: stayFrom.id.uuidString, legs: legs)",
+            "let next = stayPick.hotel(TripStay.leg(for: hotel, among: legs, current: stayPick.chosen ?? stayPick.leg))",
+            "if moved, range.proposed || range.saved == nil { proposeNights() }",
+            "return named && stayLeg != nil && !stayPick.isSuggestion && TripStay.canAdd(range, stopDays: stayDays)",
+            "if stayPick.isSuggestion, let stayLeg {",
+            "} else if stayLegs.count >= 2 {",
+            "stayPick = stayPick.confirmed()",
+            "stayPick = stayPick.choosing(id.uuidString)",
+            "Image(systemName: \"checkmark.circle\").foregroundStyle(.secondary)",
+            "if stayPick.isSuggestion {",
             "if let match = stayMatch, match.far {",
-            "} else if let match = stayMatch, match.byPlace, match.leg == stayLegID?.uuidString, stayLegs.count >= 2 {",
             "if let stayFrom { return TripTree.zone(of: stayLeg ?? stayFrom, in: lists) }",
             "if let stayLeg { saveStay(in: stayLeg) }",
         )) {
@@ -458,11 +477,16 @@ class TripSourcesTest {
             ".firstNotNullOfOrNull { EventPlace.effective(it) }",
             "generateSequence(leg) { node -> node.parentListId?.let { list(it) }?.takeIf { it.id != node.id } }",
             "state.stayLegs(TripTree.root(it.stop, state.lists) ?: it.stop)",
-            "val opening = TripStay.leg(null, legs.map { state.stayLeg(it) }, mode.stop.id.toString())",
-            "if (range.proposed || range.saved == null) {",
-            "if (stay.legs.size >= 2) {",
+            "val pick = TripStay.Pick.opening(mode.stop.id.toString(), legs.map { state.stayLeg(it) })",
+            "val match = TripStay.leg(picked, stayLegs.map { state.stayLeg(it) }, stayChosenId ?: stayLegId)",
+            "if (moved && (range.proposed || range.saved == null)) {",
+            "name.isNotBlank() && stayLeg != null && !stayPick.isSuggestion && TripStay.canAdd(range, stayDays)",
+            "if (stay.suggested || stay.legs.size >= 2) {",
+            "onConfirm = { setStayPick(stayPick.confirmed()) },",
+            "setStayPick(stayPick.choosing(id))",
+            "Symbol(if (suggested) \"checkmark.circle\" else \"chevron.up.chevron.down\", if (suggested) 17f else 13f, tint)",
+            "suggested = stayPick.isSuggestion && stayLeg != null,",
             "far = stayMatch?.far == true,",
-            "stayMatch?.let { m -> m.byPlace && m.leg == stayLegId } == true &&",
             "staying != null -> state.zone(stayLeg ?: staying.stop)",
             "onSave = { actions.addStay(it.stayLeg ?: stop.id, it) },",
         )) {

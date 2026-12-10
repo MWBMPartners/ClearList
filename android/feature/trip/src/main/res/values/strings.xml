@@ -146,9 +146,12 @@
     <string name="stay_title">Add Stay</string>
     <string name="stay_note">Adds a check-in on the first day and a check-out on the last.</string>
     <string name="stay_outside">Pick nights within this stop\'s days.</string>
-    <!-- A stay finds its leg (F6 §2, docs/plans/designs/F6-stay-finds-its-leg.md): ViewsStopDetailsSheet.swift:199-217. -->
+    <!-- A stay's stop, suggested until the user confirms it (F6 §2, docs/plans/designs/F6-stay-finds-its-leg.md):
+         ViewsStopDetailsSheet.swift:200-268. The hint is worded to follow TalkBack's "Double-tap to". -->
     <string name="stay_stop">Stop</string>
-    <string name="stay_stop_matched">Chosen from where the hotel is.</string>
+    <string name="stay_suggested_hotel">Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.</string>
+    <string name="stay_suggested">Tap the suggested stop to confirm, or touch and hold to pick another.</string>
+    <string name="stay_confirm_hint">confirm the suggested stop</string>
     <string name="stay_far">This hotel isn\'t near any of the trip\'s stops.</string>
 
     <!-- Add to Trip… (ViewsAddToTripSheet.swift:20-45). -->

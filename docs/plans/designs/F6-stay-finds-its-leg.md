@@ -5,7 +5,8 @@ see which leg of the journey (or the trip's own place) it is in, and suggest the
 
 F5 (`F5-trip-setup.md` §3) added **Add Stay…**: a stop's More menu or its card's menu opens a sheet that finds the hotel
 and proposes the nights from *that* stop's days. The stop is the one the sheet was opened from, whatever the hotel is.
-This note makes the hotel choose the stop. iOS first, then the Android port. Nothing here touches the backend, the wire
+This note makes the hotel *suggest* the stop; the user confirms it with a tap (§9: the app suggests, it never decides).
+iOS first, then the Android port. Nothing here touches the backend, the wire
 contract, a schema or a synced value: the plans are F5's two, written by the same writer.
 
 ## 0. Where it falls short today
@@ -42,41 +43,51 @@ Tests, both platforms: `aStayGoesToTheLegNearestTheHotel`, `aStayInATownVisitedT
 
 - **Add Stay… is offered** wherever a leg can be reached: a leg itself (as F5), and now also a node with stops (the
   trip's More menu on the overview, a stop with sub-stops), when one of its legs has a night.
-- **It opens on a leg:** the node itself when it's a leg; else the first of its legs with nights left.
-- **Picking the hotel picks the leg.** When the match is another leg, the sheet moves to it, and the nights are proposed
-  again from that leg (F5's proposal: from its last check-out, else its first day, to its last day), unless they have
-  already been tapped.
-- **A "Stop" row** (`stay-stop`; "Cape Town · Sun 8 – Mon 15 Mar") shows the leg, as a menu of the trip's legs, when the
-  trip has two or more. Choosing one proposes its nights again. When the leg came from the hotel, the footer says
-  "Chosen from where the hotel is." (`stay-stop-matched`).
+- **It opens on a leg:** the node itself when it's a leg (the user chose it by opening Add Stay there); else the first
+  of its legs with nights left, as a **suggestion** (§9).
+- **Picking the hotel suggests the leg.** When the match is another leg, the sheet shows it greyed, as a suggestion,
+  and proposes its nights (F5's proposal: from its last check-out, else its first day, to its last day), unless they
+  have already been tapped. Nothing is decided until the user taps it.
+- **A "Stop" row** (`stay-stop`; "Cape Town · Sun 8 – Mon 15 Mar") shows the leg. A chosen leg is a menu of the trip's
+  legs, when the trip has two or more; choosing one proposes its nights again. A suggested leg is greyed with an empty
+  check (◯✓): a tap confirms it, touch and hold lists the trip's legs to pick another, and **Add waits** until one
+  of the two. The footer says "Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another."
+  (the hotel's) or "Tap the suggested stop to confirm, or touch and hold to pick another." (the opening one), as
+  `stay-stop-suggested`.
 - **Far:** "This hotel isn't near any of the trip's stops." (`stay-far`, in the footer, not red: a stopover hotel is
   fine). Add stays on.
 
 ## 3. Taps
 
-| Case | Before | After |
+| Case | Before | After (§9: suggested, a tap confirms) |
 |---|---|---|
-| A hotel added from the leg's own card | 4 (menu, Add Stay…, a result, Add) | 4, the same |
-| A hotel added from anywhere else in the trip (another stop, the overview's More menu) | wrong stop, about 12 to put right; or not offered | **4**, in the right leg with its nights |
-| A second visit to the same city | 4, from the right card | 4 from anywhere; the visit with nights left |
+| A hotel added from the leg's own card | 4 (menu, Add Stay…, a result, Add) | 4, the same: the leg was chosen by opening it, and the hotel agrees |
+| A hotel added from anywhere else in the trip (another stop, the overview's More menu) | wrong stop, about 12 to put right; or not offered | **5** (menu, Add Stay…, a result, tap the suggestion, Add), in the right leg with its nights |
+| The suggestion is wrong (the user wants another leg) | about 12 | 6 (… touch and hold, pick the leg, Add) |
+| A second visit to the same city | 4, from the right card | 5 from anywhere; the visit with nights left |
 | The wrong city's hotel | unnoticed | a note under the nights |
+
+The first version of this note (§7) moved the stay by itself, so the second row was 4. §9 trades that tap for the
+user's say: one tap where the app has guessed, none where the user already chose.
 
 ## 4. Android
 
-The same rule in `:core:features-logic` (`TripStay.leg`, `TripStay.Leg`, `TripStay.Match`, in `BookingImport.kt`), its
-four tests ported under the same names, and the sheet in `StopDetailsSheet.kt`. Strings verbatim: "Stop", "Chosen from
-where the hotel is.", "This hotel isn't near any of the trip's stops.".
+The same rule in `:core:features-logic` (`TripStay.leg`, `TripStay.Leg`, `TripStay.Match`, `TripStay.Pick`, in
+`BookingImport.kt`), its tests ported under the same names, and the sheet in `StopDetailsSheet.kt`. Strings verbatim:
+"Stop", the two suggestion footers, "This hotel isn't near any of the trip's stops.", and the hint "Confirms the
+suggested stop" worded for TalkBack's "Double-tap to" ("confirm the suggested stop").
 
 ## 5. Tests
 
-- **Unit:** §1's four, both platforms.
-- **iOS UI** (`TripSetupUITests`): `testAStayFindsItsLegFromTheHotel`: the seeded trip (London, Paris) from the trip's
-  own More menu, so it also checks Add Stay on a node with stops; the sheet opens on London (the first leg with nights
-  left); the canned place search gets a Paris hotel ("Hôtel Plaza Athénée"); the sheet moves to Paris with Paris's
-  nights, the Stop row shows Paris and the footer says why; Add puts the check-in on Paris's first day and the check-out
-  on its last. `testAddStayWritesACheckInAndACheckOut` (F5) now also checks that its Barcelona hotel is far from both
-  stops (`stay-far`) and stays in London.
-- **Android** (`TripSetupScreenTest`): the same test, the harness's place search canned as iOS's.
+- **Unit:** §1's four and §9's `aStayLegIsASuggestionUntilTheUserConfirmsIt`, both platforms.
+- **iOS UI** (`TripSetupUITests`): `testAHotelSuggestsItsStopAndATapConfirmsIt`: the seeded trip (London, Paris) from
+  the trip's own More menu, so it also checks Add Stay on a node with stops; the sheet suggests London (the first leg
+  with nights left); the canned place search gets a Paris hotel ("Hôtel Plaza Athénée"); the sheet suggests Paris with
+  Paris's nights, the footer says how to confirm, and Add is off; a tap on the Stop row confirms Paris, Add comes on,
+  and Add puts the check-in on Paris's first day and the check-out on its last. `testHoldingTheSuggestedStopPicksAnother`:
+  the same hotel, touch and hold, London; the stay goes in London. `testAddStayWritesACheckInAndACheckOut` (F5) also
+  checks that its Barcelona hotel is far from both stops (`stay-far`), stays in London and needs no confirming.
+- **Android** (`TripSetupScreenTest`): the same two tests, the harness's place search canned as iOS's.
 - **Source pins:** the strings and identifiers against the Swift.
 
 ## 6. Review checklist (the team's sign-offs)
@@ -110,10 +121,36 @@ None is given here.
   - The iOS UI tests scroll the half-height sheet to its footer before reading it.
   - Android's Stop row has no TalkBack click label, which would have read "Double-tap to Stop".
   - Kept on purpose: "Chosen from where the hotel is." also shows when the hotel agrees with the leg the sheet opened
-    on. It confirms the stop.
+    on. It confirms the stop. (Superseded by §9: the note is gone.)
 
 ## 8. Not done here (ideas)
 
 - Bias Find a Place toward the trip's legs (results near Johannesburg and Cape Town first).
 - After Add, offer the next stay straight away ("Add another stay"), its nights already from the last check-out.
 - When the hotel is far from every leg and the trip has days without a stop, offer to add a stop there.
+
+## 9. Suggest, don't decide (10 December 2026)
+
+The owner, on the first version: the hotel's leg "should be a suggestion not a decision made by the app … prefill the
+location … in grey so the user can have a simple UI to confirm … a subtle gesture like tapping the greyed suggestion …
+the app should never make definitive decisions, it should make suggestive prefills".
+
+- **The rule, `TripStay.Pick(leg, chosen, byHotel)`**, pure, both platforms: `leg` is the leg shown, `chosen` the one
+  the user chose, `byHotel` whether the shown one is the hotel's. `isSuggestion` is a leg shown that the user hasn't
+  chosen. `opening(from:legs:)`: a node that is a leg (or has one leg) has chosen it; otherwise the first leg with nights
+  left is suggested. `hotel(_ match:)`: a match by place becomes the suggestion (a far or unmatched hotel leaves the leg
+  as it was). `confirmed()`: the suggestion tapped. `choosing(_:)`: a leg picked from the menu. Test
+  `aStayLegIsASuggestionUntilTheUserConfirmsIt` on both platforms.
+- **What it looks like:** the Stop row's value in the secondary grey with an empty check (◯✓, `checkmark.circle`)
+  instead of the accent and ⌃⌄. The nights under it are F5's proposal, already drawn as a draft. The footer says how to
+  confirm. Add is off until the user confirms or picks.
+- **The gesture:** iOS `Menu(content:label:primaryAction:)`, the system's own "tap does the obvious thing, touch and hold
+  shows the choices" control: a tap confirms, touch and hold lists the legs. Android: `combinedClickable` with the same
+  split and the same `ContextMenu` of legs. VoiceOver: label "Stop", value the leg, hint "Confirms the suggested stop",
+  and each leg as an accessibility action; TalkBack: "Double-tap to confirm the suggested stop" and each leg as a custom
+  action.
+- **Unchanged:** a leg the user opened Add Stay on is theirs; a hotel that agrees with it shows no suggestion and Add is
+  on, so the common case (adding the hotel from its own stop) is still 4 taps. A hotel that disagrees suggests the other
+  leg and waits.
+- **Not verified here:** as §7, no Xcode and no Android SDK; the rule's test passes on the JVM (`TripStayTest` 8 of 8
+  with `BookingImportTest`, `TripSplitTest` and `IdeaSuggestionsTest`, 47 pass), the Swift and Compose are uncompiled.

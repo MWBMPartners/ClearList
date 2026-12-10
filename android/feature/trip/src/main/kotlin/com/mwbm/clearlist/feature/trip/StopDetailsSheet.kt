@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.trip
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +35,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -82,7 +85,6 @@ import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
 import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
-import java.util.UUID
 
 /**
  * Add a stop under [parent], edit [node] (a stop, or the trip itself), or add a stay to [stop] (iOS `StopDetailsMode`,
@@ -151,8 +153,8 @@ internal data class StopFormStart(
     val firstDay: String,
     val lastDay: String?,
     val proposed: Boolean = false,
-    /** F6 §2: the leg a stay opens on. */
-    val stayLeg: UUID? = null,
+    /** F6 §2: the leg a stay opens on, chosen (Add Stay on a leg) or suggested (on the trip, with two legs or more). */
+    val stayPick: TripStay.Pick? = null,
 ) {
     companion object {
         fun of(
@@ -185,12 +187,11 @@ internal data class StopFormStart(
                     StopFormStart("", null, true, first, last, proposed = true)
                 }
                 is StopDetailsMode.Stay -> {
-                    // F6 §2: the node itself when it's a leg, else the first of its legs with nights left.
+                    // F6 §2: the node itself when it's a leg (chosen), else the first of its legs with nights left (suggested).
                     val legs = state.stayLegs(mode.stop)
-                    val opening = TripStay.leg(null, legs.map { state.stayLeg(it) }, mode.stop.id.toString())
-                    val leg = legs.firstOrNull { it.id.toString() == opening?.leg }
-                    val proposal = state.stayNights(leg)
-                    StopFormStart("", null, true, proposal?.first ?: today, proposal?.last, proposed = proposal != null, stayLeg = leg?.id)
+                    val pick = TripStay.Pick.opening(mode.stop.id.toString(), legs.map { state.stayLeg(it) })
+                    val proposal = state.stayNights(legs.firstOrNull { it.id.toString() == pick.leg })
+                    StopFormStart("", null, true, proposal?.first ?: today, proposal?.last, proposed = proposal != null, stayPick = pick)
                 }
             }
         }
@@ -234,8 +235,17 @@ internal fun StopDetailsSheet(
     var rangeLast by rememberSaveable { mutableStateOf(opened.lastDay) }
     var rangeProposed by rememberSaveable { mutableStateOf(opened.proposed) }
     val range = DateRangePick(rangeFirst, rangeLast, rangeProposed)
-    // F6 §2: the leg the stay goes in: the hotel's, else the one chosen in the Stop row, else where the sheet opened.
-    var stayLegId by rememberSaveable { mutableStateOf(opened.stayLeg?.toString()) }
+    // F6 §2: the leg shown and the leg the user chose (iOS `stayPick`). The app only suggests: a leg the user hasn't chosen
+    // (the hotel's, or the first with nights left when Add Stay was opened on the trip) shows greyed until it is tapped.
+    var stayLegId by rememberSaveable { mutableStateOf(opened.stayPick?.leg) }
+    var stayChosenId by rememberSaveable { mutableStateOf(opened.stayPick?.chosen) }
+    var stayByHotel by rememberSaveable { mutableStateOf(opened.stayPick?.byHotel == true) }
+    val stayPick = TripStay.Pick(stayLegId, stayChosenId, stayByHotel)
+    val setStayPick: (TripStay.Pick) -> Unit = {
+        stayLegId = it.leg
+        stayChosenId = it.chosen
+        stayByHotel = it.byHotel
+    }
     // F2 §4.2: a new stop starts on Find a Place when there is one (iOS's MapKit search always is; Android's needs the
     // places client); editing opens on the form. Add Stay (F5 §3) starts there too: the hotel's result names the stay.
     var searching by rememberSaveable { mutableStateOf(mode !is StopDetailsMode.Edit && state.canFindPlace) }
@@ -243,10 +253,14 @@ internal fun StopDetailsSheet(
     val staying = mode as? StopDetailsMode.Stay
     // F6 §1: every leg of the trip, in its order: the hotel can go in any of them.
     val stayLegs = staying?.let { state.stayLegs(TripTree.root(it.stop, state.lists) ?: it.stop) }.orEmpty()
+    // The leg shown: the stay goes in it once the user has chosen it.
     val stayLeg = stayLegs.firstOrNull { it.id.toString() == stayLegId }
     val stayDays = stayLeg?.let { state.days(it) }.orEmpty()
     // F6 §1: where the picked hotel is among the legs; null before one is picked.
-    val stayMatch = place?.takeIf { staying != null }?.let { TripStay.leg(it, stayLegs.map { leg -> state.stayLeg(leg) }, stayLegId) }
+    val stayMatch =
+        place?.takeIf { staying != null }?.let {
+            TripStay.leg(it, stayLegs.map { leg -> state.stayLeg(leg) }, stayChosenId ?: stayLegId)
+        }
     // The zone the dates read in: the picked place's, else the node's / parent's. A stay's are its leg's: its plans read at
     // 15:00 and 11:00 on the leg's agenda, whatever zone the hotel's result names.
     val zone =
@@ -260,9 +274,16 @@ internal fun StopDetailsSheet(
         rangeLast = nights?.last
         rangeProposed = nights != null
     }
+    // F6 §2: a leg picked from the Stop menu is chosen; another leg proposes its own nights.
+    val chooseStayLeg: (String) -> Unit = { id ->
+        val moved = id != stayLegId
+        setStayPick(stayPick.choosing(id))
+        if (moved) proposeNights(stayLegs.firstOrNull { it.id.toString() == id })
+    }
     val canSave =
         if (staying != null) {
-            name.isNotBlank() && TripStay.canAdd(range, stayDays)
+            // F6 §2: a suggested leg waits for a tap.
+            name.isNotBlank() && stayLeg != null && !stayPick.isSuggestion && TripStay.canAdd(range, stayDays)
         } else {
             editing != null || name.isNotBlank() || place != null
         }
@@ -298,13 +319,14 @@ internal fun StopDetailsSheet(
                         place = picked
                         if (name.isBlank()) name = picked.name
                         if (staying != null) {
-                            // F6 §2: the hotel picks its leg. The nights follow the move unless they've been tapped.
-                            val match = TripStay.leg(picked, stayLegs.map { state.stayLeg(it) }, stayLegId)
-                            if (match != null && match.leg != stayLegId) {
-                                stayLegId = match.leg
-                                if (range.proposed || range.saved == null) {
-                                    proposeNights(stayLegs.firstOrNull { it.id.toString() == match.leg })
-                                }
+                            // F6 §2: the hotel suggests its leg; the user confirms it with a tap. The nights follow the
+                            // suggestion unless they've been tapped.
+                            val match = TripStay.leg(picked, stayLegs.map { state.stayLeg(it) }, stayChosenId ?: stayLegId)
+                            val next = stayPick.hotel(match)
+                            val moved = next.leg != stayLegId
+                            setStayPick(next)
+                            if (moved && (range.proposed || range.saved == null)) {
+                                proposeNights(stayLegs.firstOrNull { it.id.toString() == next.leg })
                             }
                         }
                         searching = false
@@ -358,17 +380,12 @@ internal fun StopDetailsSheet(
                                         StayFooter(
                                             outside = range.saved != null && !TripStay.isInside(range, stayDays),
                                             far = stayMatch?.far == true,
-                                            matched =
-                                                stayMatch?.let { m -> m.byPlace && m.leg == stayLegId } == true &&
-                                                    stayLegs.size >= 2,
+                                            suggested = stayPick.isSuggestion && stayLeg != null,
+                                            byHotel = stayPick.byHotel,
                                             legs = stayLegs.map { leg -> leg.id.toString() to stayLegLabel(state, leg) },
                                             leg = stayLegId,
-                                            onLeg = { id ->
-                                                if (id != stayLegId) {
-                                                    stayLegId = id
-                                                    proposeNights(stayLegs.firstOrNull { it.id.toString() == id })
-                                                }
-                                            },
+                                            onLeg = chooseStayLeg,
+                                            onConfirm = { setStayPick(stayPick.confirmed()) },
                                         )
                                     },
                             ),
@@ -482,15 +499,17 @@ private fun sections(
 
 /**
  * F6 §2: what a stay's section shows besides its nights: the legs for the Stop row (id and "Cape Town · Sun 8 – Mon 15 Mar"),
- * the chosen one, and the footer's notes.
+ * the one shown, whether it is a suggestion still to confirm (and whether the hotel made it), and the footer's notes.
  */
 internal data class StayFooter(
     val outside: Boolean,
     val far: Boolean,
-    val matched: Boolean,
+    val suggested: Boolean,
+    val byHotel: Boolean,
     val legs: List<Pair<String, String>>,
     val leg: String?,
     val onLeg: (String) -> Unit,
+    val onConfirm: () -> Unit,
 )
 
 /** "Cape Town · Sun 8 – Mon 15 Mar" (iOS `stayLegLabel`). */
@@ -505,8 +524,8 @@ private fun stayLegLabel(
 
 /**
  * F5 §3 (iOS `staySection`): the nights, always on (a stay has dates), and a footer saying what Add writes. F6 §2: the leg, as
- * a menu when the trip has two or more (`stay-stop`), and whether the hotel chose it (`stay-stop-matched`) or is far from them
- * all (`stay-far`, not red: a stopover hotel between stops is fine).
+ * a menu when the trip has two or more (`stay-stop`); a suggested one greyed, confirmed with a tap (`stay-stop-suggested`
+ * says how); and whether the hotel is far from them all (`stay-far`, not red: a stopover hotel between stops is fine).
  */
 @Composable
 private fun staySection(
@@ -518,21 +537,20 @@ private fun staySection(
     val note = stringResource(R.string.stay_note)
     val outsideText = stringResource(R.string.stay_outside)
     val farText = stringResource(R.string.stay_far)
-    val matchedText = stringResource(R.string.stay_stop_matched)
+    val suggestedText = stringResource(if (stay.byHotel) R.string.stay_suggested_hotel else R.string.stay_suggested)
     val stopTitle = stringResource(R.string.stay_stop)
     val secondary = formSecondaryText()
     val warning = ClearlistTheme.tokens.system.red
-    val extra =
-        when {
-            stay.far -> farText to "stay-far"
-            stay.matched -> matchedText to "stay-stop-matched"
-            else -> null
-        }
+    val extras =
+        listOfNotNull(
+            (suggestedText to "stay-stop-suggested").takeIf { stay.suggested },
+            (farText to "stay-far").takeIf { stay.far },
+        )
     return FormSection(
         null,
         buildList {
-            if (stay.legs.size >= 2) {
-                add { position -> StayStopRow(position, stopTitle, stay.legs, stay.leg, stay.onLeg) }
+            if (stay.suggested || stay.legs.size >= 2) {
+                add { position -> StayStopRow(position, stopTitle, stay) }
             }
             add { position ->
                 FormRow(position, vertical = CALENDAR_ROW_PADDING) {
@@ -540,10 +558,10 @@ private fun staySection(
                 }
             }
         },
-        footer = listOfNotNull(note, extra?.first, outsideText.takeIf { stay.outside }).joinToString("\n"),
+        footer = (listOf(note) + extras.map { it.first } + listOfNotNull(outsideText.takeIf { stay.outside })).joinToString("\n"),
         footerContent = {
             BasicText(note, Modifier.testTag("stay-note"), style = formTextStyle(AppTextStyle.FOOTNOTE, secondary))
-            extra?.let { (text, tag) ->
+            extras.forEach { (text, tag) ->
                 BasicText(text, Modifier.padding(top = 4.dp).testTag(tag), style = formTextStyle(AppTextStyle.FOOTNOTE, secondary))
             }
             if (stay.outside) {
@@ -558,43 +576,70 @@ private fun staySection(
 }
 
 /**
- * F6 §2: the Stop row, a Form picker in iOS's menu style (`Picker("Stop").pickerStyle(.menu)`): the leg in the accent with
- * ⌃⌄, a tap opening the legs with the chosen one ticked.
+ * F6 §2: the Stop row. A chosen leg is a Form picker in iOS's menu style (`Picker("Stop").pickerStyle(.menu)`): the leg in
+ * the accent with ⌃⌄, a tap opening the legs with the chosen one ticked. A suggested leg is iOS's
+ * `Menu(primaryAction:)`: greyed with an empty check, a tap confirming it and touch and hold opening the legs; TalkBack
+ * offers each leg as an action, as iOS's `accessibilityActions` do.
  */
 @Composable
 private fun StayStopRow(
     position: com.mwbm.clearlist.core.designsystem.component.FormRowPosition,
     title: String,
-    legs: List<Pair<String, String>>,
-    selected: String?,
-    onPick: (String) -> Unit,
+    stay: StayFooter,
 ) {
     val colors = ClearlistTheme.colors
     var open by remember { mutableStateOf(false) }
+    val suggested = stay.suggested
+    val confirmHint = stringResource(R.string.stay_confirm_hint)
+    val tap =
+        if (suggested) {
+            Modifier.combinedClickable(
+                role = Role.Button,
+                onClickLabel = confirmHint,
+                onClick = stay.onConfirm,
+                onLongClick = { open = true },
+            )
+        } else {
+            // No click label: the title would read "Double-tap to Stop". TalkBack reads "Stop, {leg}, drop down list" and
+            // its own "Double-tap to activate".
+            Modifier.clickable(role = Role.DropdownList) { open = true }
+        }
     FormRow(
         position,
         Modifier
             .testTag("stay-stop")
-            // No click label: the title would read "Double-tap to Stop". TalkBack reads "Stop, {leg}, drop down list" and
-            // its own "Double-tap to activate".
-            .clickable(role = Role.DropdownList) { open = true }
-            .semantics(mergeDescendants = true) {},
+            .then(tap)
+            .semantics(mergeDescendants = true) {
+                if (suggested) {
+                    customActions =
+                        stay.legs.map { (id, label) ->
+                            CustomAccessibilityAction(label) {
+                                stay.onLeg(id)
+                                true
+                            }
+                        }
+                }
+            },
     ) {
         BasicText(title, Modifier.weight(1f), style = formBody(colors.text))
         Box {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                val tint = if (suggested) formSecondaryText() else colors.accent
                 BasicText(
-                    legs.firstOrNull { it.first == selected }?.second.orEmpty(),
-                    style = formBody(colors.accent),
+                    stay.legs.firstOrNull { it.first == stay.leg }?.second.orEmpty(),
+                    style = formBody(tint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Symbol("chevron.up.chevron.down", 13f, colors.accent)
+                Symbol(if (suggested) "checkmark.circle" else "chevron.up.chevron.down", if (suggested) 17f else 13f, tint)
             }
             ContextMenu(
                 open,
                 onDismiss = { open = false },
-                entries = legs.map { (id, label) -> MenuEntry(label, null, checked = id == selected) { onPick(id) } },
+                entries =
+                    stay.legs.map { (id, label) ->
+                        MenuEntry(label, null, checked = !suggested && id == stay.leg) { stay.onLeg(id) }
+                    },
             )
         }
     }

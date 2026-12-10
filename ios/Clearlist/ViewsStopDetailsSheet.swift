@@ -45,8 +45,9 @@ struct StopDetailsSheet: View {
     @State private var range = DateRangePick()
     @State private var showPlaceSearch: Bool
     @State private var loaded = false
-    /// F6 §2: the leg the stay goes in: the hotel's, else the one chosen in the Stop row, else where the sheet opened.
-    @State private var stayLegID: UUID?
+    /// F6 §2: the leg shown and the leg the user chose. The app only suggests: a leg the user hasn't chosen (the
+    /// hotel's, or the first with nights left when Add Stay was opened on the trip) shows greyed until it is tapped.
+    @State private var stayPick = TripStay.Pick(leg: nil, chosen: nil)
 
     init(mode: StopDetailsMode, lists: [ClearList], onSaved: @escaping (StopSaveResult) -> Void) {
         self.mode = mode
@@ -80,13 +81,14 @@ struct StopDetailsSheet: View {
         return TripSheet.stayLegs(under: TripTree.root(of: stayFrom, in: lists) ?? stayFrom, in: lists)
     }
 
-    /// The leg the stay goes in.
-    private var stayLeg: ClearList? { stayLegs.first { $0.id == stayLegID } }
+    /// The leg shown: the stay goes in it once the user has chosen it.
+    private var stayLeg: ClearList? { stayLegs.first { $0.id.uuidString == stayPick.leg } }
 
     /// F6 §1: where the picked hotel is among the legs; nil before one is picked.
     private var stayMatch: TripStay.Match? {
         guard stayFrom != nil, let place else { return nil }
-        return TripStay.leg(for: place, among: stayLegs.map { TripSheet.stayLeg($0, in: lists) }, current: stayLegID?.uuidString)
+        let legs = stayLegs.map { TripSheet.stayLeg($0, in: lists) }
+        return TripStay.leg(for: place, among: legs, current: stayPick.chosen ?? stayPick.leg)
     }
 
     private var title: String {
@@ -108,7 +110,9 @@ struct StopDetailsSheet: View {
 
     private var canSave: Bool {
         if stayFrom != nil {
-            return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && TripStay.canAdd(range, stopDays: stayDays)
+            // F6 §2: a suggested leg waits for a tap.
+            let named = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return named && stayLeg != nil && !stayPick.isSuggestion && TripStay.canAdd(range, stopDays: stayDays)
         }
         return node != nil || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || place != nil
     }
@@ -192,10 +196,12 @@ struct StopDetailsSheet: View {
     }
 
     /// F5 §3: the nights, always on (a stay has dates), and what Add writes. F6 §2: the leg, as a menu when the trip
-    /// has two or more, and whether the hotel chose it or is far from them all.
+    /// has two or more; a suggested one greyed, confirmed with a tap; and whether the hotel is far from them all.
     private var staySection: some View {
         Section {
-            if stayLegs.count >= 2 {
+            if stayPick.isSuggestion, let stayLeg {
+                suggestedStayLeg(stayLeg)
+            } else if stayLegs.count >= 2 {
                 Picker("Stop", selection: stayLegSelection) {
                     ForEach(stayLegs, id: \.id) { leg in
                         Text(verbatim: stayLegLabel(leg)).tag(leg.id as UUID?)
@@ -209,13 +215,20 @@ struct StopDetailsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Adds a check-in on the first day and a check-out on the last.")
                     .accessibilityIdentifier("stay-note")
+                if stayPick.isSuggestion {
+                    Group {
+                        if stayPick.byHotel {
+                            Text("Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.")
+                        } else {
+                            Text("Tap the suggested stop to confirm, or touch and hold to pick another.")
+                        }
+                    }
+                    .accessibilityIdentifier("stay-stop-suggested")
+                }
                 if let match = stayMatch, match.far {
                     // Not red: a stopover hotel between stops is fine.
                     Text("This hotel isn't near any of the trip's stops.")
                         .accessibilityIdentifier("stay-far")
-                } else if let match = stayMatch, match.byPlace, match.leg == stayLegID?.uuidString, stayLegs.count >= 2 {
-                    Text("Chosen from where the hotel is.")
-                        .accessibilityIdentifier("stay-stop-matched")
                 }
                 if range.saved != nil, !TripStay.isInside(range, stopDays: stayDays) {
                     Text("Pick nights within this stop's days.")
@@ -233,22 +246,56 @@ struct StopDetailsSheet: View {
         return "\(leg.name) · \(TripText.dayRange(first: first, last: days.last))"
     }
 
-    /// The Stop row: another leg proposes its own nights.
+    /// F6 §2: the suggested leg, greyed with an empty check. A tap confirms it; touch and hold lists the others.
+    private func suggestedStayLeg(_ leg: ClearList) -> some View {
+        Menu {
+            ForEach(stayLegs, id: \.id) { other in
+                Button { chooseStayLeg(other.id) } label: { Text(verbatim: stayLegLabel(other)) }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text("Stop").foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                Text(verbatim: stayLegLabel(leg)).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        } primaryAction: {
+            stayPick = stayPick.confirmed()
+        }
+        .accessibilityLabel("Stop")
+        .accessibilityValue(Text(verbatim: stayLegLabel(leg)))
+        .accessibilityHint("Confirms the suggested stop")
+        .accessibilityActions {
+            ForEach(stayLegs, id: \.id) { other in
+                Button { chooseStayLeg(other.id) } label: { Text(verbatim: stayLegLabel(other)) }
+            }
+        }
+        .accessibilityIdentifier("stay-stop")
+    }
+
+    /// The Stop row: a leg the user picks is chosen.
     private var stayLegSelection: Binding<UUID?> {
-        Binding(get: { stayLegID }, set: { id in
-            guard let id, id != stayLegID else { return }
-            stayLegID = id
-            proposeNights()
+        Binding(get: { stayLeg?.id }, set: { id in
+            if let id { chooseStayLeg(id) }
         })
     }
 
-    /// F6 §2: the hotel picks its leg. The nights follow the move unless they've been tapped.
+    /// F6 §2: a leg picked from the Stop menu is chosen; another leg proposes its own nights.
+    private func chooseStayLeg(_ id: UUID) {
+        let moved = id.uuidString != stayPick.leg
+        stayPick = stayPick.choosing(id.uuidString)
+        if moved { proposeNights() }
+    }
+
+    /// F6 §2: the hotel suggests its leg; the user confirms it with a tap. The nights follow the suggestion unless
+    /// they've been tapped.
     private func followHotel(_ hotel: Place) {
         let legs = stayLegs.map { TripSheet.stayLeg($0, in: lists) }
-        guard let match = TripStay.leg(for: hotel, among: legs, current: stayLegID?.uuidString),
-              let id = UUID(uuidString: match.leg), id != stayLegID else { return }
-        stayLegID = id
-        if range.proposed || range.saved == nil { proposeNights() }
+        let next = stayPick.hotel(TripStay.leg(for: hotel, among: legs, current: stayPick.chosen ?? stayPick.leg))
+        let moved = next.leg != stayPick.leg
+        stayPick = next
+        if moved, range.proposed || range.saved == nil { proposeNights() }
     }
 
     /// F5 §3: from the leg's last check-out, else its first day, to its last day.
@@ -289,9 +336,9 @@ struct StopDetailsSheet: View {
             range = DateRangePick(first: first, last: last, proposed: true)
             hasDates = true
         } else if let stayFrom {
-            // F6 §2: the node itself when it's a leg, else the first of its legs with nights left.
+            // F6 §2: the node itself when it's a leg (chosen), else the first of its legs with nights left (suggested).
             let legs = TripSheet.stayLegs(under: stayFrom, in: lists).map { TripSheet.stayLeg($0, in: lists) }
-            stayLegID = TripStay.leg(for: nil, among: legs, current: stayFrom.id.uuidString).flatMap { UUID(uuidString: $0.leg) }
+            stayPick = TripStay.Pick.opening(from: stayFrom.id.uuidString, legs: legs)
             proposeNights()
         }
     }

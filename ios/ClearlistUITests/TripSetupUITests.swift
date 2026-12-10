@@ -182,7 +182,7 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are London's own")
         // F6 §2: Barcelona is far from London and from Paris. The stay stays where it was opened, and the footer says so.
         XCTAssertTrue(element(app, "stay-far").exists, "A hotel far from every stop is pointed out")
-        XCTAssertFalse(element(app, "stay-stop-matched").exists, "A far hotel chose nothing")
+        XCTAssertFalse(element(app, "stay-stop-suggested").exists, "London was chosen by opening Add Stay on it: nothing to confirm")
         let add = app.buttons["stop-save"]
         XCTAssertTrue(add.isEnabled, "London's three days are proposed: Add is one tap")
         capture("Add Stay", app: app)
@@ -196,10 +196,11 @@ final class TripSetupUITests: XCTestCase {
         capture("The stay's check-out", app: app)
     }
 
-    /// F6 §2: Add Stay from the trip's own More menu opens on its first leg with nights left (London). A Paris hotel
-    /// moves the stay to Paris with Paris's nights, and Add writes the check-in on Paris's first day.
+    /// F6 §2: Add Stay from the trip's own More menu suggests its first leg with nights left (London). A Paris hotel
+    /// suggests Paris instead, greyed, with Paris's nights; Add waits until a tap on the suggestion confirms it, then
+    /// writes the check-in on Paris's first day.
     @MainActor
-    func testAStayFindsItsLegFromTheHotel() {
+    func testAHotelSuggestsItsStopAndATapConfirmsIt() {
         let app = launch(seedTrip: true)
         openTrip(in: app)
         element(app, "trip-more").tap()
@@ -213,15 +214,24 @@ final class TripSetupUITests: XCTestCase {
         app.reveal(rows.firstMatch)
         XCTAssertTrue(rows.firstMatch.exists, "With two stops, the Stop row shows the stay's")
         let shown = rows.allElementsBoundByIndex.map { "\($0.label) \($0.value as? String ?? "")" }.joined(separator: " ")
-        XCTAssertTrue(shown.contains("Paris"), "The hotel moved the stay to Paris: \(shown)")
+        XCTAssertTrue(shown.contains("Paris"), "The hotel suggests Paris: \(shown)")
         // The sheet opens at half height: the footer is under the calendar.
         app.reveal(element(app, "stay-note"))
-        XCTAssertTrue(element(app, "stay-stop-matched").exists, "The footer says the hotel chose the stop")
+        XCTAssertTrue(element(app, "stay-stop-suggested").exists, "The footer says the stop is a suggestion, and how to confirm it")
         XCTAssertFalse(element(app, "stay-far").exists, "The hotel is in Paris")
         XCTAssertFalse(element(app, "stay-outside").exists, "The proposed nights are Paris's own")
         let add = app.buttons["stop-save"]
-        XCTAssertTrue(add.isEnabled, "Paris's two days are proposed: Add is one tap")
-        capture("A stay that found its stop", app: app)
+        XCTAssertFalse(add.isEnabled, "The app only suggests: Add waits for the user to confirm the stop")
+        capture("A stop the hotel suggests", app: app)
+
+        app.reveal(rows.firstMatch)
+        rows.firstMatch.tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: add)
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 5), .completed, "A tap on the suggestion confirms it")
+        XCTAssertFalse(element(app, "stay-stop-suggested").exists, "Confirmed: nothing left to confirm")
+        let confirmed = rows.allElementsBoundByIndex.map { "\($0.label) \($0.value as? String ?? "")" }.joined(separator: " ")
+        XCTAssertTrue(confirmed.contains("Paris"), "The confirmed stop is Paris: \(confirmed)")
+        capture("The suggested stop confirmed", app: app)
         add.tap()
 
         // Paris's days follow London's three (`ServicesTripSeed.swift`).
@@ -236,6 +246,40 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(plan(app, containing: "Check out: Hôtel Plaza Athénée").waitForExistence(timeout: 5),
                       "The check-out is on its last")
         capture("The stay in Paris", app: app)
+    }
+
+    /// F6 §2: the suggestion is never forced. Touch and hold on it lists the trip's stops; picking London puts the
+    /// Paris hotel in London with London's nights.
+    @MainActor
+    func testHoldingTheSuggestedStopPicksAnother() {
+        let app = launch(seedTrip: true)
+        openTrip(in: app)
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-add-stay")
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+        pickPlace("Plaza", in: app)
+        XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5))
+        let row = app.descendants(matching: .any).matching(identifier: "stay-stop").firstMatch
+        app.reveal(row)
+        row.press(forDuration: 1.0)
+        let london = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "London ·")).firstMatch
+        XCTAssertTrue(london.waitForExistence(timeout: 5), "Touch and hold lists the trip's stops")
+        capture("The trip's stops behind the suggestion", app: app)
+        london.tap()
+        app.reveal(element(app, "stay-note"))
+        XCTAssertFalse(element(app, "stay-stop-suggested").exists, "Picked: nothing left to confirm")
+        let add = app.buttons["stop-save"]
+        XCTAssertTrue(add.isEnabled, "London's own nights are proposed")
+        add.tap()
+
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Back on the trip")
+        card.tap()
+        XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10))
+        app.showStopDay(londonDay(0))
+        XCTAssertTrue(plan(app, containing: "Check in: Hôtel Plaza Athénée").waitForExistence(timeout: 5),
+                      "The user's pick wins over the hotel's suggestion")
     }
 
     /// F5 §4: after a plan is added the field keeps the keyboard, so the next is typed straight away; a time at the end

@@ -12,11 +12,13 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
@@ -106,13 +108,13 @@ class TripSetupScreenTest {
     }
 
     /**
-     * F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): the trip's own More menu offers Add Stay too, opening on its first leg
-     * with nights left (London). A Paris hotel picked in Find a Place moves the stay to Paris, the Stop row shows it and the
-     * footer says why; Paris's two days are proposed, so Add is one tap, and it writes the check-in on Paris's first day and the
-     * check-out on its last, in Paris's zone, and nothing in London.
+     * F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): the trip's own More menu offers Add Stay too, suggesting its first
+     * leg with nights left (London). A Paris hotel picked in Find a Place suggests Paris instead: the Stop row shows it greyed and
+     * the footer says how to confirm it, and Add waits. A tap on the suggestion confirms it; Paris's two days are proposed, and
+     * Add writes the check-in on Paris's first day and the check-out on its last, in Paris's zone, and nothing in London.
      */
     @Test
-    fun testAStayFindsItsLegFromTheHotel() {
+    fun testAHotelSuggestsItsStopAndATapConfirmsIt() {
         harness.canFindPlace = true
         harness.places = listOf(PLAZA_ATHENEE)
         show()
@@ -131,9 +133,15 @@ class TripSetupScreenTest {
             name.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text,
         )
         compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
-        compose.onNodeWithTag("stay-stop-matched").assertExists()
+        compose.onNodeWithTag("stay-stop-suggested").assertExists()
         assertFalse("The hotel is in Paris", has("stay-far"))
         assertFalse("The proposed nights are Paris's own", has("stay-outside"))
+        compose.onNodeWithTag("stop-save").assertIsNotEnabled()
+
+        compose.onNodeWithTag("stay-stop").performClick()
+        compose.waitForIdle()
+        assertFalse("Confirmed: nothing left to confirm", has("stay-stop-suggested"))
+        compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
         compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
         compose.waitForIdle()
 
@@ -150,6 +158,36 @@ class TripSetupScreenTest {
         assertEquals(TripTime.instant(last, TripStay.CHECK_OUT_MINUTE, parisZone), checkOut.startAt)
         assertTrue("Nothing in London", harness.items[london.id].orEmpty().none { it.name.startsWith("Check ") })
         assertFalse("The sheet closes", has("stop-details-sheet"))
+    }
+
+    /**
+     * F6 §2: the suggestion is never forced. Touch and hold on it lists the trip's stops; picking London puts the Paris hotel
+     * in London, with London's nights, and nothing in Paris.
+     */
+    @Test
+    fun testHoldingTheSuggestedStopPicksAnother() {
+        harness.canFindPlace = true
+        harness.places = listOf(PLAZA_ATHENEE)
+        show()
+        compose.onNodeWithTag("trip-more").performClick()
+        compose.onNodeWithTag("trip-add-stay").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-search-field").performTextInput("Plaza")
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-result-0").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("stay-stop").performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNode(hasText("${TripSeed.LONDON_NAME} · ", substring = true)).performClick()
+        compose.waitForIdle()
+        assertFalse("Picked: nothing left to confirm", has("stay-stop-suggested"))
+        compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
+        compose.waitForIdle()
+
+        val plans = harness.items[london.id].orEmpty()
+        assertEquals(TripGallery.day(0), plans.first { it.name == TripStay.checkInName(PLAZA_ATHENEE.name) }.dayDate)
+        assertTrue("Nothing in Paris", harness.items[paris.id].orEmpty().none { it.name.startsWith("Check ") })
     }
 
     /**
