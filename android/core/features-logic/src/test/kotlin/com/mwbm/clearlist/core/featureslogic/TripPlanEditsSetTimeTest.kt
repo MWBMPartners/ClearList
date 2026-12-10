@@ -23,7 +23,10 @@ class TripPlanEditsSetTimeTest {
 
     private var items = emptyList<ListItem>()
 
-    private fun add(draft: PlanDraft, day: String?): ListItem {
+    private fun add(
+        draft: PlanDraft,
+        day: String?,
+    ): ListItem {
         val added = checkNotNull(TripPlanEdits.addPlan(draft, null, day, items, days, london))
         items = added.items
         return added.plan
