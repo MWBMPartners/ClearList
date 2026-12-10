@@ -234,6 +234,9 @@ internal class TripHarness(
     var places: List<Place> = emptyList()
     var placeSearch by mutableStateOf(PlaceSearch.State())
 
+    /** The point the last search looked near (F7 §3). */
+    var placeNear: com.mwbm.clearlist.core.featureslogic.TravelPoint? = null
+
     /** The phone's zone, as the screens read it (London unless a test moves the phone). */
     var deviceZone by mutableStateOf(TripGallery.LONDON)
 
@@ -397,7 +400,8 @@ internal class TripHarness(
                     undo = shrunk.undo
                 }
             },
-            placeQuery = { query ->
+            placeQuery = { query, near ->
+                placeNear = near
                 val found = places.filter { query.isNotBlank() && it.name.contains(query.trim(), ignoreCase = true) }
                 val suggestions = found.mapIndexed { index, place -> PlaceSearch.Suggestion(index, place.name, place.address.orEmpty()) }
                 placeSearch = PlaceSearch.State(query, suggestions)

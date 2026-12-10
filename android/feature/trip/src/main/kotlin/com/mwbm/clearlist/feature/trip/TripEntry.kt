@@ -135,7 +135,7 @@ public fun TripRoot(
                         PlaceSearchPage(
                             state.placeSearch,
                             initialQuery = query,
-                            onQuery = actions.placeQuery,
+                            onQuery = { actions.placeQuery(it, null) },
                             onResolve = actions.resolvePlace,
                             onPicked = onPicked,
                             onBack = onBackFromPicker,

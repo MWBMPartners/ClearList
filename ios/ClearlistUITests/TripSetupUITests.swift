@@ -211,6 +211,36 @@ final class TripSetupUITests: XCTestCase {
         capture("The stay's check-out", app: app)
     }
 
+    /// F7 §4: after a stay fills London's nights, a toast offers Add Next Stay. It opens Add Stay on the trip, which
+    /// suggests the next stop with nights left (Paris), greyed as any suggestion.
+    @MainActor
+    func testAddNextStaySuggestsTheNextStop() {
+        let app = launch(seedTrip: true)
+        openLondon(in: app)
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-add-stay")
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+        pickPlace("Sagr", in: app)
+        let add = app.buttons["stop-save"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5) && add.isEnabled, "London's nights are proposed")
+        add.tap()
+
+        let next = element(app, "trip-next-stay")
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "Add Next Stay is offered after the stay")
+        let message = element(app, "trip-undo-message").label
+        XCTAssertTrue(message.contains("Next: Paris"), "It says where the next stay would go: \(message)")
+        capture("Add Next Stay", app: app)
+        next.tap()
+        pickPlace("Plaza", in: app)
+        XCTAssertTrue(app.navigationBars["Add Stay"].waitForExistence(timeout: 5), "Add Stay opens again")
+        let rows = app.descendants(matching: .any).matching(identifier: "stay-stop")
+        app.reveal(rows.firstMatch)
+        let shown = rows.allElementsBoundByIndex.map { "\($0.label) \($0.value as? String ?? "")" }.joined(separator: " ")
+        XCTAssertTrue(shown.contains("Paris") && shown.contains("Suggested"), "Paris, the next stop, is suggested: \(shown)")
+        XCTAssertFalse(app.buttons["stop-save"].isEnabled, "A suggestion still waits for a tap")
+    }
+
     /// F6 §2: Add Stay from the trip's own More menu suggests its first leg with nights left (London). A Paris hotel
     /// suggests Paris instead, greyed, with Paris's nights; Add waits until a tap on the suggestion confirms it, then
     /// writes the check-in on Paris's first day.

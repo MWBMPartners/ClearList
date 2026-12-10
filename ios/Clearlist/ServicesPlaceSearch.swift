@@ -34,8 +34,8 @@ struct PlaceCompletion {
     var onResults: (([PlaceCompletion]) -> Void)? { get set }
     /// The search failed (offline, throttled, no service).
     var onFailure: (() -> Void)? { get set }
-    /// Searches for `fragment` (already trimmed, at least 2 characters).
-    func search(_ fragment: String)
+    /// Searches for `fragment` (already trimmed, at least 2 characters), near `near` first when given (F7 §3).
+    func search(_ fragment: String, near: TravelPoint?)
     /// Stops the current search; no results follow.
     func cancel()
     /// The first map item for `completion` as a bounded Place, or nil.
@@ -55,7 +55,14 @@ struct PlaceCompletion {
         completer.delegate = self
     }
 
-    func search(_ fragment: String) {
+    /// F7 §3 (docs/plans/designs/F7-suggest-dont-decide.md): `near` biases the completer to the region around it, as
+    /// `PlanPlaceResolver` centres a plan's place on its stop. A completer belongs to one search, whose point never changes.
+    func search(_ fragment: String, near: TravelPoint?) {
+        if let near {
+            completer.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: near.lat, longitude: near.lng),
+                                                  latitudinalMeters: PlanPlaceResolver.radiusMeters,
+                                                  longitudinalMeters: PlanPlaceResolver.radiusMeters)
+        }
         completer.queryFragment = fragment
     }
 
@@ -116,19 +123,22 @@ final class PlaceSearch {
     }
 
     @ObservationIgnored private let completer: PlaceCompleting
+    /// F7 §3: the point results are looked for near first (Add Stay's leg), or nil.
+    @ObservationIgnored let near: TravelPoint?
     /// MapKit's completions, alongside `suggestions` (same order).
     @ObservationIgnored private var completions: [PlaceCompletion] = []
 
     /// The search the place picker uses: MapKit's, or in UI tests a canned one (`UITestPlaceSeed`).
-    static func standard() -> PlaceSearch {
+    static func standard(near: TravelPoint? = nil) -> PlaceSearch {
         #if DEBUG
-        if UITestPlaceSeed.isOn { return PlaceSearch(completer: UITestPlaceSeed.Completer()) }
+        if UITestPlaceSeed.isOn { return PlaceSearch(completer: UITestPlaceSeed.Completer(), near: near) }
         #endif
-        return PlaceSearch()
+        return PlaceSearch(near: near)
     }
 
-    init(completer: PlaceCompleting? = nil) {
+    init(completer: PlaceCompleting? = nil, near: TravelPoint? = nil) {
         self.completer = completer ?? MapKitPlaceCompleter()
+        self.near = near
         self.completer.onResults = { [weak self] in self?.receive($0) }
         self.completer.onFailure = { [weak self] in self?.receiveFailure() }
     }
@@ -171,7 +181,7 @@ final class PlaceSearch {
             return
         }
         isSearching = true
-        completer.search(text)
+        completer.search(text, near: near)
     }
 
     private func receive(_ results: [PlaceCompletion]) {

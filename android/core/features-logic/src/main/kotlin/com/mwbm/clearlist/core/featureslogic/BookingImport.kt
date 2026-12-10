@@ -1332,6 +1332,22 @@ public object TripStay {
     }
 
     /**
+     * F7 §4 (docs/plans/designs/F7-suggest-dont-decide.md): after a stay at [hotel] is added in the leg [leg], checking out
+     * on [checkOut], the leg Add Next Stay would suggest: the first, in the trip's order, with nights left, counting the new
+     * check-out. Null when every night of the trip has a stay.
+     */
+    public fun nextLeg(
+        hotel: String,
+        leg: String,
+        checkOut: String,
+        legs: List<Leg>,
+    ): Leg? =
+        legs.firstOrNull { candidate ->
+            val plans = if (candidate.id == leg) candidate.plans + (checkOutName(hotel) to checkOut) else candidate.plans
+            proposal(candidate.days, plans)?.last != null
+        }
+
+    /**
      * F7 §2 (docs/plans/designs/F7-suggest-dont-decide.md): how far the hotel is from a leg's place, said under the
      * suggestion; null for a leg without a place.
      */

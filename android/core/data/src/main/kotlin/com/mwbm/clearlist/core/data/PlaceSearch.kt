@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -116,8 +117,11 @@ public class PlaceSearch(
     private val current = MutableStateFlow(State())
     public val state: StateFlow<State> = current.asStateFlow()
 
-    /** The query typed, debounced into requests. */
-    private val queries = MutableStateFlow("")
+    /** The query typed and the point it's searched near, debounced into requests. */
+    private val queries = MutableStateFlow<Pair<String, TravelPoint?>>("" to null)
+
+    /** F7 §3: the point the current query is searched near (a stay's leg), or null. */
+    private var near: TravelPoint? = null
 
     /** The suggestions shown, with their completions and places (same order as [State.suggestions]). */
     private var shown: List<PlaceSuggestion> = emptyList()
@@ -160,10 +164,15 @@ public class PlaceSearch(
 
     /**
      * The search text (iOS `query`'s `didSet`, ServicesPlaceSearch.swift:160-174). A query too short clears the results at
-     * once; otherwise it's searched after the pause.
+     * once; otherwise it's searched after the pause. F7 §3 (docs/plans/designs/F7-suggest-dont-decide.md): [near] centres
+     * the search on a point (Add Stay's leg; iOS `PlaceSearch.near`), sent as `autocomplete`'s `near` hint.
      */
-    public fun setQuery(text: String) {
-        if (text == current.value.query) return
+    public fun setQuery(
+        text: String,
+        near: TravelPoint? = null,
+    ) {
+        if (text == current.value.query && near == this.near) return
+        this.near = near
         val searched = normalized(text)
         current.value =
             if (searched == null) {
@@ -179,7 +188,7 @@ public class PlaceSearch(
             } else {
                 current.value.copy(query = text, failed = false, isSearching = true, isResolving = false, resolveFailed = false)
             }
-        queries.value = text
+        queries.value = text to near
     }
 
     /**
@@ -207,19 +216,24 @@ public class PlaceSearch(
 
     // Requests
 
-    private suspend fun search(text: String) {
+    private suspend fun search(request: Pair<String, TravelPoint?>) {
+        val (text, near) = request
         val query = normalized(text) ?: return
-        val remembered = synchronized(memory) { memory[query] }?.takeIf { Duration.between(it.second, clock()) < MEMORY_FOR }
-        if (remembered != null) return show(text, remembered.first)
-        if (!canAsk()) return fail(text)
-        when (val outcome = ask { PlacesReply.suggestions(fetch(PlacesReply.autocompleteBody(query, language()))) }) {
+        // The server rounds `near` to 1 decimal (places/handler.ts), so points in the same tenth of a degree share an answer.
+        val key = near?.let { "$query|${Math.round(it.lat * 10)},${Math.round(it.lng * 10)}" } ?: query
+        val remembered = synchronized(memory) { memory[key] }?.takeIf { Duration.between(it.second, clock()) < MEMORY_FOR }
+        if (remembered != null) return show(text, near, remembered.first)
+        if (!canAsk()) return fail(text, near)
+        // The body reads only the hint's coordinates.
+        val hint = near?.let { Place(name = "", latitude = it.lat, longitude = it.lng) }
+        when (val outcome = ask { PlacesReply.suggestions(fetch(PlacesReply.autocompleteBody(query, language(), hint))) }) {
             is PlacesOutcome.Suggestions -> {
-                synchronized(memory) { memory[query] = outcome.suggestions to clock() }
-                show(text, outcome.suggestions)
+                synchronized(memory) { memory[key] = outcome.suggestions to clock() }
+                show(text, near, outcome.suggestions)
             }
             else -> {
                 handle(outcome)
-                fail(text)
+                fail(text, near)
             }
         }
     }
@@ -297,9 +311,10 @@ public class PlaceSearch(
     /** An answer for [text]; ignored when the query has moved on (a late answer for a cleared query, iOS :176-183). */
     private fun show(
         text: String,
+        near: TravelPoint?,
         suggestions: List<PlaceSuggestion>,
     ) {
-        if (current.value.query != text) return
+        if (current.value.query != text || this.near != near) return
         shown = suggestions.take(PlacesReply.MAX_SUGGESTIONS)
         current.value =
             current.value.copy(
@@ -309,8 +324,11 @@ public class PlaceSearch(
             )
     }
 
-    private fun fail(text: String) {
-        if (current.value.query != text) return
+    private fun fail(
+        text: String,
+        near: TravelPoint?,
+    ) {
+        if (current.value.query != text || this.near != near) return
         shown = emptyList()
         current.value = current.value.copy(suggestions = emptyList(), failed = true, isSearching = false)
     }

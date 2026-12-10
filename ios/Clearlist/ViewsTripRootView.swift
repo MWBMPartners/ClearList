@@ -392,6 +392,9 @@ private struct TripNodeContent: View {
     @State private var openBill: BillRef?
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
+    /// F7 §4: after a stay is added, the leg the next one would go in, offered with Add Next Stay for a few seconds.
+    @State private var nextStay: String?
+    @State private var nextStayTask: Task<Void, Never>?
     /// Keeps a personal trip's bill count live.
     @Query(sort: \Bill.createdAt, order: .reverse) private var localBills: [Bill]
 
@@ -445,6 +448,17 @@ private struct TripNodeContent: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 72)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let nextStay {
+                // F7 §4: a suggestion, never a step: it goes by itself, and Add Stay opens on the trip, which suggests
+                // the next leg with nights left (`TripStay.Pick.opening`).
+                TripUndoToast(message: "Stay added. Next: \(nextStay)", action: "Add Next Stay",
+                              actionID: "trip-next-stay") {
+                    dismissNextStay()
+                    sheet = .addStay(stop: root.id)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 72)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let toast {
                 TripToast(message: toast)
                     .padding(.horizontal, 16)
@@ -453,6 +467,7 @@ private struct TripNodeContent: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: undo?.message)
+        .animation(.easeInOut(duration: 0.2), value: nextStay)
         .animation(.easeInOut(duration: 0.2), value: toast)
         #if canImport(UIKit)
         .overlay(alignment: .bottom) {
@@ -487,7 +502,9 @@ private struct TripNodeContent: View {
                 }
             case .addStay(let id):
                 if let stop = lists.first(where: { $0.id == id }) {
-                    StopDetailsSheet(mode: .stay(stop: stop), lists: lists) { _ in }
+                    StopDetailsSheet(mode: .stay(stop: stop), lists: lists) { result in
+                        if let next = result.nextStay { offerNextStay(next) }
+                    }
                 }
             }
         }
@@ -746,6 +763,22 @@ private struct TripNodeContent: View {
         undoTask?.cancel()
         undo = nil
     }
+
+    /// F7 §4: Add Next Stay, for 6 seconds (a second longer than Undo: it has a leg's name to read).
+    private func offerNextStay(_ leg: String) {
+        nextStayTask?.cancel()
+        nextStay = leg
+        nextStayTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            nextStay = nil
+        }
+    }
+
+    private func dismissNextStay() {
+        nextStayTask?.cancel()
+        nextStay = nil
+    }
 }
 
 /// A trip screen's bills (seams review S1), as a list's screen has them: the pick banner above its content, the
@@ -847,9 +880,12 @@ struct TripToast: View {
     }
 }
 
-/// "Moved 3 plans to Ideas" with Undo (the list screens' undo toast style).
+/// "Moved 3 plans to Ideas" with Undo (the list screens' undo toast style). F7 §4: "Stay added. Next: Cape Town" with
+/// Add Next Stay, in the same style.
 struct TripUndoToast: View {
     let message: String
+    var action: LocalizedStringKey = "Undo"
+    var actionID = "trip-undo"
     let onUndo: () -> Void
 
     var body: some View {
@@ -860,11 +896,11 @@ struct TripUndoToast: View {
                 .lineLimit(2)
                 .accessibilityIdentifier("trip-undo-message")
             Spacer()
-            Button("Undo", action: onUndo)
+            Button(action, action: onUndo)
                 .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(.blue)
                 .frame(minHeight: 44)
-                .accessibilityIdentifier("trip-undo")
+                .accessibilityIdentifier(actionID)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)

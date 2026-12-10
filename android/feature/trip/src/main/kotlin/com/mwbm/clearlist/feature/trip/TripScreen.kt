@@ -52,8 +52,10 @@ import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripToday
@@ -108,7 +110,8 @@ internal class TripActions(
     val loadWeather: suspend (UUID) -> Unit = {},
     val loadWeatherFor: suspend (WeatherRequest, Boolean) -> Unit = { _, _ -> },
     val weatherHours: suspend (WeatherRequest, String) -> List<WeatherHour>? = { _, _ -> null },
-    val placeQuery: (String) -> Unit = {},
+    /** Find a Place's text, and the point it looks near first (F7 §3: Add Stay's leg), or null. */
+    val placeQuery: (String, TravelPoint?) -> Unit = { _, _ -> },
     val resolvePlace: suspend (com.mwbm.clearlist.core.data.PlaceSearch.Suggestion) -> Place? = { null },
     /** A gap row on screen asks for its travel time under its slot (`<from>|<to>`); leaving takes the request back (M6). */
     val wantTravel: (slot: String, request: com.mwbm.clearlist.core.featureslogic.TravelRequest) -> Unit = { _, _ -> },
@@ -347,6 +350,15 @@ private fun TripNodeScreen(
     var showActivity by rememberSaveable { mutableStateOf(false) }
     var showImportBooking by rememberSaveable { mutableStateOf(false) }
     var bookingToast by remember { mutableStateOf<String?>(null) }
+    // F7 §4: after a stay is added, the leg the next one would go in, offered with Add Next Stay for a few seconds (iOS
+    // `nextStay`).
+    var nextStay by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(nextStay) {
+        if (nextStay != null) {
+            kotlinx.coroutines.delay(NEXT_STAY_MILLIS)
+            nextStay = null
+        }
+    }
     var exportScope by remember { mutableStateOf<TripCalendar.Scope?>(null) }
     var stopToDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var stopToMoveOut by rememberSaveable { mutableStateOf<String?>(null) }
@@ -435,11 +447,26 @@ private fun TripNodeScreen(
                     }
                 }
                 val toast = billsUi.muteResult
+                val offered = nextStay
                 if (state.undo != null) {
                     TripUndoToast(
                         state.undo.message,
                         actions.undoShrink,
                         Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 72.dp),
+                    )
+                } else if (offered != null) {
+                    // F7 §4: a suggestion, never a step: it goes by itself, and Add Stay opens on the trip, which suggests
+                    // the next leg with nights left (`TripStay.Pick.opening`).
+                    TripUndoToast(
+                        stringResource(R.string.trip_next_stay_message, offered),
+                        {
+                            nextStay = null
+                            sheetTarget = (TripTree.root(node, state.lists) ?: node).id.toString()
+                            sheet = TripSheet.ADD_STAY.name
+                        },
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 72.dp),
+                        action = stringResource(R.string.trip_next_stay),
+                        actionTag = "trip-next-stay",
                     )
                 } else if (toast != null) {
                     TripToast(
@@ -485,7 +512,13 @@ private fun TripNodeScreen(
                         StopDetailsMode.Stay(stop),
                         state,
                         // F6 §2: in the leg the hotel or the Stop row chose, wherever the sheet was opened.
-                        onSave = { actions.addStay(it.stayLeg ?: stop.id, it) },
+                        onSave = { form ->
+                            val leg = form.stayLeg ?: stop.id
+                            actions.addStay(leg, form)
+                            // F7 §4: offer the next stay where Add Stay on the trip would suggest it, counting this one.
+                            val legs = state.stayLegs(TripTree.root(stop, state.lists) ?: stop).map { state.stayLeg(it) }
+                            nextStay = form.lastDay?.let { TripStay.nextLeg(form.name, leg.toString(), it, legs) }?.name
+                        },
                         onDismiss = { sheet = null },
                         placeQuery = actions.placeQuery,
                         resolvePlace = actions.resolvePlace,
@@ -771,12 +804,20 @@ internal fun TripToast(
 /** How long the trip's toast shows (iOS `show(toast:)`). */
 private const val TOAST_MILLIS = 2500L
 
-/** "Moved 3 plans to Ideas" with Undo (iOS `TripUndoToast`, :330-355; `trip-undo-message`, `trip-undo`). */
+/** How long Add Next Stay is offered (iOS `offerNextStay`): a second longer than Undo, for the leg's name. */
+private const val NEXT_STAY_MILLIS = 6_000L
+
+/**
+ * "Moved 3 plans to Ideas" with Undo (iOS `TripUndoToast`, :330-355; `trip-undo-message`, `trip-undo`). F7 §4: "Stay added.
+ * Next: Cape Town" with Add Next Stay (`trip-next-stay`), in the same style.
+ */
 @Composable
 internal fun TripUndoToast(
     message: String,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
+    action: String = stringResource(R.string.trip_undo),
+    actionTag: String = "trip-undo",
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -799,12 +840,12 @@ internal fun TripUndoToast(
             maxLines = 2,
         )
         BasicText(
-            stringResource(R.string.trip_undo),
+            action,
             Modifier
                 .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onUndo)
                 .wrapCenter()
-                .testTag("trip-undo"),
+                .testTag(actionTag),
             style = appText(14f, tokens.system.blue, FontWeight.SemiBold),
         )
     }

@@ -1385,6 +1385,21 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         #expect(!TripStay.Pick.opening(from: "trip", legs: []).isSuggestion)
     }
 
+    /// F7 §4: after a stay is added, Add Next Stay suggests the first leg with nights left, counting the new check-out.
+    @Test func aStayAddedSuggestsTheNextLegWithNightsLeft() {
+        let legs = [leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15)]
+        #expect(TripStay.nextLeg(afterStay: "Saxon", in: "jnb", checkOut: "2027-03-08", among: legs)?.id == "cpt")
+        // Checking out before the leg's last day leaves nights there: the next stay is in the same leg.
+        #expect(TripStay.nextLeg(afterStay: "Saxon", in: "jnb", checkOut: "2027-03-05", among: legs)?.id == "jnb")
+        // Every night booked: nothing to suggest.
+        let booked = [leg("jnb", "Johannesburg", jnbPoint, 1, 8),
+                      leg("cpt", "Cape Town", cptPoint, 8, 15, plans: [(name: "Check out: Table Bay", day: "2027-03-15")])]
+        #expect(TripStay.nextLeg(afterStay: "Saxon", in: "jnb", checkOut: "2027-03-08", among: booked) == nil)
+        // A check-in alone books nothing.
+        let checkIn = [leg("jnb", "Johannesburg", jnbPoint, 1, 8, plans: [(name: "Check in: Saxon", day: "2027-03-01")])]
+        #expect(TripStay.nextLeg(afterStay: "Other", in: "cpt", checkOut: "2027-03-15", among: checkIn)?.id == "jnb")
+    }
+
     /// F7 §2: the suggestion says why: how far the hotel is from the leg's place, in whole kilometres or miles.
     @Test func aStaySaysHowFarTheHotelIsFromItsLeg() {
         let cpt = leg("cpt", "Cape Town", cptPoint, 8, 15)

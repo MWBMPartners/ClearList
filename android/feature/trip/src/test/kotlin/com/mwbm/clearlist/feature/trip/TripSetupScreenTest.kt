@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.Place
@@ -124,6 +125,33 @@ class TripSetupScreenTest {
     }
 
     /**
+     * F7 §4 (docs/plans/designs/F7-suggest-dont-decide.md): after a stay fills London's nights, a toast offers Add Next Stay.
+     * It opens Add Stay on the trip, which suggests the next stop with nights left (Paris), greyed as any suggestion.
+     */
+    @Test
+    fun testAddNextStaySuggestsTheNextStop() {
+        show()
+        openLondon()
+        compose.onNodeWithTag("trip-more").performClick()
+        compose.onNodeWithTag("trip-add-stay").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("stop-name"))).performTextInput("Hotel A")
+        compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("trip-next-stay").assertExists()
+        val message = text("trip-undo-message")
+        assertTrue("It says where the next stay would go: $message", "Next: ${TripSeed.PARIS_NAME}" in message)
+        compose.onNodeWithTag("trip-next-stay").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-details-sheet").assertExists()
+        compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
+        assertEquals("Paris, the next stop, is a suggestion", "Suggested", stopState())
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("stop-name"))).performTextInput("Hotel B")
+        compose.onNodeWithTag("stop-save").assertIsNotEnabled()
+    }
+
+    /**
      * F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): the trip's own More menu offers Add Stay too, suggesting its first
      * leg with nights left (London). A Paris hotel picked in Find a Place suggests Paris instead: the Stop row shows it greyed and
      * the footer says how to confirm it, and Add waits. A tap on the suggestion confirms it; Paris's two days are proposed, and
@@ -139,6 +167,12 @@ class TripSetupScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag("place-search-field").performTextInput("Plaza")
         compose.waitForIdle()
+        // F7 §3: Find a Place looks near the stop suggested on opening (London: the first with nights left) first.
+        assertEquals(
+            "The hotel search looks near the suggested stop",
+            TravelPoint(TripSeed.london.latitude, TripSeed.london.longitude),
+            harness.placeNear,
+        )
         compose.onNodeWithTag("place-result-0").performClick()
         compose.waitForIdle()
 

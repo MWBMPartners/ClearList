@@ -1197,6 +1197,17 @@ nonisolated enum TripStay {
         return Match(leg: prefer(legs).id, byPlace: false, far: legs.allSatisfy { $0.point != nil })
     }
 
+    /// F7 §4 (docs/plans/designs/F7-suggest-dont-decide.md): after a stay at `hotel` is added in the leg `leg`, checking
+    /// out on `checkOut`, the leg Add Next Stay would suggest: the first, in the trip's order, with nights left, counting
+    /// the new check-out. Nil when every night of the trip has a stay.
+    static func nextLeg(afterStay hotel: String, in leg: String, checkOut: String, among legs: [Leg]) -> Leg? {
+        legs.first { candidate in
+            var plans = candidate.plans
+            if candidate.id == leg { plans.append((name: checkOutName(hotel), day: checkOut)) }
+            return proposal(stopDays: candidate.days, plans: plans)?.last != nil
+        }
+    }
+
     /// F7 §2 (docs/plans/designs/F7-suggest-dont-decide.md): how far the hotel is from a leg's place, said under the
     /// suggestion; nil for a leg without a place.
     static func meters(from place: Place, to leg: Leg) -> Double? {

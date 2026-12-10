@@ -197,6 +197,25 @@ class TripStayTest {
         assertFalse(TripStay.Pick.opening("trip", emptyList()).isSuggestion)
     }
 
+    /** F7 §4: after a stay is added, Add Next Stay suggests the first leg with nights left, counting the new check-out. */
+    @Test
+    fun aStayAddedSuggestsTheNextLegWithNightsLeft() {
+        val legs = listOf(leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15))
+        assertEquals("cpt", TripStay.nextLeg("Saxon", "jnb", "2027-03-08", legs)?.id)
+        // Checking out before the leg's last day leaves nights there: the next stay is in the same leg.
+        assertEquals("jnb", TripStay.nextLeg("Saxon", "jnb", "2027-03-05", legs)?.id)
+        // Every night booked: nothing to suggest.
+        val booked =
+            listOf(
+                leg("jnb", "Johannesburg", jnbPoint, 1, 8),
+                leg("cpt", "Cape Town", cptPoint, 8, 15, plans = listOf("Check out: Table Bay" to "2027-03-15")),
+            )
+        assertNull(TripStay.nextLeg("Saxon", "jnb", "2027-03-08", booked))
+        // A check-in alone books nothing.
+        val checkIn = listOf(leg("jnb", "Johannesburg", jnbPoint, 1, 8, plans = listOf("Check in: Saxon" to "2027-03-01")))
+        assertEquals("jnb", TripStay.nextLeg("Other", "cpt", "2027-03-15", checkIn)?.id)
+    }
+
     /** F7 §2: the suggestion says why: how far the hotel is from the leg's place, in whole kilometres or miles. */
     @Test
     fun aStaySaysHowFarTheHotelIsFromItsLeg() {

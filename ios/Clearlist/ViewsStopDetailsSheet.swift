@@ -29,6 +29,9 @@ struct StopSaveResult {
     var undo: TripPlanEdits.Undo?
     /// An added stop was the node's first, and the node already had plans of its own.
     var parentHadPlansBeforeFirstStop = false
+    /// F7 §4: after a stay, the leg the next one would be suggested in (its name), for Add Next Stay; nil when every
+    /// night of the trip has a stay.
+    var nextStay: String?
 }
 
 struct StopDetailsSheet: View {
@@ -107,6 +110,9 @@ struct StopDetailsSheet: View {
         return TripTree.zone(of: node ?? parent ?? ClearList(name: ""), in: lists)
     }
 
+    /// F7 §3: where Find a Place looks first for the stay's hotel: the leg shown's place, else its parent's.
+    private var stayNear: TravelPoint? { stayLeg.flatMap { TripSheet.stayLeg($0, in: lists).point } }
+
     /// The leg's days, for a stay's nights.
     private var stayDays: [String] { stayLeg.map { TripTree.days(of: $0, in: lists) } ?? [] }
 
@@ -154,7 +160,8 @@ struct StopDetailsSheet: View {
                 }
             }
             .navigationDestination(isPresented: $showPlaceSearch) {
-                PlaceSearchView(initialQuery: place?.name ?? name) { picked in
+                // F7 §3: a hotel is looked for near the stay's leg first (its place, else its parent's).
+                PlaceSearchView(initialQuery: place?.name ?? name, near: stayNear) { picked in
                     place = picked
                     if name.trimmingCharacters(in: .whitespaces).isEmpty { name = picked.name }
                     if stayFrom != nil { followHotel(picked) }
@@ -412,7 +419,9 @@ struct StopDetailsSheet: View {
         for draft in drafts { _ = TripPlanEdits.addImported(draft, to: stop, zone: zone, in: modelContext) }
         (TripTree.root(of: stop, in: lists) ?? stop).markAsUpdated()
         try? modelContext.save()
-        onSaved(StopSaveResult(stop: nil, undo: nil))
+        let next = TripStay.nextLeg(afterStay: name, in: stop.id.uuidString, checkOut: nights.last,
+                                    among: stayLegs.map { TripSheet.stayLeg($0, in: lists) })
+        onSaved(StopSaveResult(stop: nil, undo: nil, nextStay: next?.name))
     }
 
     private func saveEdit(_ node: ClearList) -> TripPlanEdits.Undo? {

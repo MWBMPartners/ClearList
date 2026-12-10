@@ -40,7 +40,7 @@ enum UITestPlaceSeed {
         var onResults: (([PlaceCompletion]) -> Void)?
         var onFailure: (() -> Void)?
 
-        func search(_ fragment: String) {
+        func search(_ fragment: String, near: TravelPoint?) {
             let found = UITestPlaceSeed.places.filter { $0.title.localizedCaseInsensitiveContains(fragment) }
             onResults?(found.map { PlaceCompletion(title: $0.title, subtitle: $0.subtitle) })
         }

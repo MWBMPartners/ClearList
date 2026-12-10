@@ -132,6 +132,9 @@ None is given here.
 
 ## 9. Suggest, don't decide (10 December 2026)
 
+> Later the same day, F7 §2 (`F7-suggest-dont-decide.md`) replaced the footer below: it now says *why* the stop is
+> suggested, and a Pick Another Stop… row sits under the suggestion.
+
 The owner, on the first version: the hotel's leg "should be a suggestion not a decision made by the app … prefill the
 location … in grey so the user can have a simple UI to confirm … a subtle gesture like tapping the greyed suggestion …
 the app should never make definitive decisions, it should make suggestive prefills".

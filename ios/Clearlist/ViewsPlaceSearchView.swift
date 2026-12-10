@@ -14,10 +14,17 @@ struct PlaceSearchView: View {
     let initialQuery: String
     let onPick: (Place) -> Void
 
-    @State private var search = PlaceSearch.standard()
+    @State private var search: PlaceSearch
     @State private var started = false
     /// F2 §4.2: an empty search opens with the keyboard up; one with a query shows its results with the keyboard down.
     @FocusState private var searchFocused: Bool
+
+    /// `near` (F7 §3, docs/plans/designs/F7-suggest-dont-decide.md) looks for results around a point first: Add Stay's leg.
+    init(initialQuery: String, near: TravelPoint? = nil, onPick: @escaping (Place) -> Void) {
+        self.initialQuery = initialQuery
+        self.onPick = onPick
+        _search = State(initialValue: PlaceSearch.standard(near: near))
+    }
 
     var body: some View {
         List {

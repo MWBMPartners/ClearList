@@ -226,7 +226,7 @@ internal fun StopDetailsSheet(
     state: TripState,
     onSave: (StopForm) -> Unit,
     onDismiss: () -> Unit,
-    placeQuery: (String) -> Unit,
+    placeQuery: (String, TravelPoint?) -> Unit,
     resolvePlace: suspend (PlaceSearch.Suggestion) -> Place?,
     initialDetent: SheetDetent = LocalStopSheetDetent.current,
 ) {
@@ -334,7 +334,8 @@ internal fun StopDetailsSheet(
                 PlaceSearchPage(
                     state.placeSearch,
                     initialQuery = place?.name ?: name,
-                    onQuery = placeQuery,
+                    // F7 §3: a hotel is looked for near the stay's leg first (its place, else its parent's).
+                    onQuery = { placeQuery(it, stayLeg?.let { leg -> state.stayLeg(leg).point }) },
                     onResolve = resolvePlace,
                     onPicked = { picked ->
                         place = picked

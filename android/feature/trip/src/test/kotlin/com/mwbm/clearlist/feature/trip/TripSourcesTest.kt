@@ -222,6 +222,8 @@ class TripSourcesTest {
                 "Text(\"This hotel isn't near any of the trip's stops.\")",
                 "This hotel isn't near any of the trip's stops.",
             ),
+            listOf("trip_next_stay_message", root, "TripUndoToast(message: \"Stay added. Next: \\(nextStay)\"", "Stay added. Next: %1\$s"),
+            listOf("trip_next_stay", root, "action: \"Add Next Stay\"", "Add Next Stay"),
             listOf("list_add_to_trip_title", addToTrip, ".navigationTitle(\"Add to Trip\")", "Add to Trip"),
             listOf("list_add_to_trip_none", addToTrip, "ContentUnavailableView(\"No trips yet\"", "No trips yet"),
             listOf(
@@ -344,6 +346,7 @@ class TripSourcesTest {
                 "stay-stop-suggested",
                 "stay-stop-other",
                 "stay-far",
+                "trip-next-stay",
             )
         for (id in identifiers) {
             assertTrue("$id isn't in the Swift", "\"$id\"" in views)

@@ -18,6 +18,10 @@ One repository for the iOS app, the Android app and everything they share.
 - When a feature needs app and backend changes, make them together in one commit or PR.
 - Commit messages use Conventional Commit prefixes (`feat:`, `fix:`, `perf:`, `test:`, `docs:`, `ci:`). Name the platform in the scope when a commit touches only one: `feat(android): …`, `fix(ios): …`, `feat(supabase): …`.
 
+## Product rules
+
+- **Suggest, don't decide** (the owner, 10 December 2026). If it saves data, suggest it: show it as a suggestion (not by grey alone), let one tap accept it, keep changing it no harder than without the suggestion, and never replace what the user has set. If it only changes what you see, and Back undoes it, it can happen by itself. The audit and the patterns: `docs/plans/designs/F7-suggest-dont-decide.md` §0.
+
 ## Build and test
 
 | Area | Command |

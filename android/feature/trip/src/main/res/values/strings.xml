@@ -158,6 +158,9 @@
     <string name="stay_confirm_hint">confirm the suggested stop</string>
     <string name="stay_suggested_state">Suggested</string>
     <string name="stay_far">This hotel isn\'t near any of the trip\'s stops.</string>
+    <!-- After a stay, the next one offered (F7 §4, docs/plans/designs/F7-suggest-dont-decide.md): ViewsTripRootView.swift:454. -->
+    <string name="trip_next_stay_message">Stay added. Next: %1$s</string>
+    <string name="trip_next_stay">Add Next Stay</string>
 
     <!-- Add to Trip… (ViewsAddToTripSheet.swift:20-45). -->
     <string name="list_add_to_trip_title">Add to Trip</string>

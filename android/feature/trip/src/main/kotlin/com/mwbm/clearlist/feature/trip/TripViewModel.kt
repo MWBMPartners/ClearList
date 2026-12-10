@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
@@ -1019,8 +1020,12 @@ public class TripViewModel
             date: String,
         ): List<WeatherHour>? = weather.hours(request, date)
 
-        public fun placeQuery(text: String) {
-            places.setQuery(text)
+        /** Find a Place's text; [near] centres the search on a point (F7 §3: Add Stay's leg). */
+        public fun placeQuery(
+            text: String,
+            near: TravelPoint? = null,
+        ) {
+            places.setQuery(text, near)
         }
 
         public suspend fun resolvePlace(suggestion: PlaceSearch.Suggestion): Place? = places.resolve(suggestion)
