@@ -317,7 +317,7 @@ public fun SettingsSheet(
                     shareSheet.launch(Intent.createChooser(text, null))
                 },
                 getApp = { context.open(Intent(Intent.ACTION_VIEW, ShareLinks.APP.toUri())) },
-                sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, FEEDBACK_MAIL.toUri())) },
+                sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, viewModel.feedbackMail().toUri())) },
                 setItemsGiven = viewModel::setItemsGiven,
                 setItemsCollected = viewModel::setItemsCollected,
                 resetRoute = viewModel::resetRoute,
@@ -661,7 +661,7 @@ private fun Context.open(intent: Intent) {
     }
 }
 
-/** iOS's Send Feedback link (ViewsSettingsView.swift:898). */
+/** iOS's Send Feedback link (ViewsSettingsView.swift:901); [SettingsViewModel.feedbackMail] adds the suggestion counts. */
 internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"
 
 private const val UNKNOWN = "—"

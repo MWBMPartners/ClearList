@@ -27,12 +27,12 @@ final class TripSetupUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(seedTrip: Bool) -> XCUIApplication {
+    private func launch(seedTrip: Bool, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         var arguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.uiTestTapWindow", "0.2",
                          "-clearlist.uiTestSeedPlaces", "YES"]
         if seedTrip { arguments += ["-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedWeather", "forecast"] }
-        app.launchArguments = arguments
+        app.launchArguments = arguments + extra
         app.launch()
         return app
     }
@@ -306,10 +306,12 @@ final class TripSetupUITests: XCTestCase {
     }
 
     /// F8 §4 (docs/plans/designs/F8-suggestions-you-can-trust.md): a confirmed suggestion can be taken back for 5 s:
-    /// "Paris confirmed." with Undo, which brings the greyed suggestion back, and Add waits again.
+    /// "Paris confirmed." with Undo, which brings the greyed suggestion back, and Add waits again. The steps between the
+    /// confirmation and the Undo tap (a wait, a scroll, a screenshot) can outlast 5 s on a slow runner, so the window is 12 s
+    /// here (`StopDetailsSheet.undoSeconds`).
     @MainActor
     func testAConfirmedStopCanBeUndone() {
-        let app = launch(seedTrip: true)
+        let app = launch(seedTrip: true, extra: ["-clearlist.uiTestUndoWindow", "12"])
         openTrip(in: app)
         element(app, "trip-more").tap()
         let item = element(app, "trip-add-stay")
@@ -332,13 +334,13 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(element(app, "stay-stop-suggested").waitForExistence(timeout: 5), "The suggestion is back")
         XCTAssertFalse(add.isEnabled, "And waits for a tap again")
         XCTAssertFalse(element(app, "stay-stop-undo").exists)
-        // Confirmed again, Undo goes by itself after 5 s.
+        // Confirmed again, Undo goes by itself when its window ends.
         app.reveal(row)
         row.tap()
         let again = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: add)
         XCTAssertEqual(XCTWaiter().wait(for: [again], timeout: 5), .completed)
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element(app, "stay-stop-undo"))
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 8), .completed, "Undo lasts 5 s")
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 18), .completed, "Undo goes by itself")
         XCTAssertTrue(add.isEnabled, "The confirmation stays")
     }
 

@@ -253,7 +253,7 @@ struct StopDetailsSheet: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("stay-stop")
             }
-            RangeCalendar(pick: $range, today: TripTime.localDate(Date(), zone: zone))
+            RangeCalendar(pick: stayRangeSelection, today: TripTime.localDate(Date(), zone: zone))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Adds a check-in on the first day and a check-out on the last.")
@@ -307,13 +307,15 @@ struct StopDetailsSheet: View {
     }
 
     /// F7 §2: "3 km", or "2 mi" where roads are signed in miles; nil for a leg without a place.
-    /// F8 §1: and from what: the leg's own place (`stay` nil), or a stay of the user's there when that is nearer.
+    /// F8 §1: and from what: the leg's own place (`stay` nil), or a stay of the user's there when that is nearer. Nil past
+    /// `TripStay.nearMeters`: then the leg's name chose it, not a distance.
     private func stayNearness(from place: Place, to leg: ClearList) -> (distance: String, stay: String?)? {
         let hotel = TravelPoint(lat: place.latitude, lng: place.longitude)
-        return TripStay.near(hotel, to: TripSheet.stayLeg(leg, in: lists)).map { near in
-            (TripStay.distanceText(meters: near.meters, miles: TripStay.usesMiles(region: Locale.current.region?.identifier)),
-             near.stay)
+        guard let near = TripStay.near(hotel, to: TripSheet.stayLeg(leg, in: lists)), near.meters <= TripStay.nearMeters else {
+            return nil
         }
+        return (TripStay.distanceText(meters: near.meters, miles: TripStay.usesMiles(region: Locale.current.region?.identifier)),
+                near.stay)
     }
 
     /// "Cape Town · Sun 8 – Mon 15 Mar".
@@ -367,6 +369,14 @@ struct StopDetailsSheet: View {
         .accessibilityIdentifier("stay-stop-other")
     }
 
+    /// F8 §4: nights tapped after a confirmation are the user's: Undo no longer offers to put the old ones back.
+    private var stayRangeSelection: Binding<DateRangePick> {
+        Binding(get: { range }, set: { picked in
+            range = picked
+            dropStayUndo()
+        })
+    }
+
     /// The Stop row: a leg the user picks is chosen.
     private var stayLegSelection: Binding<UUID?> {
         Binding(get: { stayLeg?.id }, set: { id in
@@ -396,9 +406,21 @@ struct StopDetailsSheet: View {
         stayResolutions.append(StayResolution(kind: stayPick.byHotel ? .hotelStop : .nextStop, kept: kept))
         stayUndoTask?.cancel()
         stayUndoTask = Task {
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            do { try await Task.sleep(for: .seconds(Self.undoSeconds)) } catch { return }
+            // A sleep that ended just as a new confirmation cancelled it: that one's Undo stays.
+            guard !Task.isCancelled else { return }
             withAnimation { stayUndo = nil }
         }
+    }
+
+    /// F8 §4: how long Undo is offered. UI tests only (`-clearlist.uiTestUndoWindow <seconds>`): a test's steps between the
+    /// confirmation and its Undo tap can take longer than 5 s on a slow runner, so the test widens it.
+    static var undoSeconds: Double {
+        #if DEBUG
+        let override = UserDefaults.standard.double(forKey: "clearlist.uiTestUndoWindow")
+        if override > 0 { return override }
+        #endif
+        return 5
     }
 
     /// F8 §4: the suggestion back as it was, with its nights; not counted.

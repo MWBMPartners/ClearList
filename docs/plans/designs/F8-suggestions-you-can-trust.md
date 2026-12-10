@@ -47,6 +47,9 @@ when that is a stay, its hotel.
 - **Far** ("This hotel isn't near any of the trip's stops."): every leg now says where it is (its place, or a stay that
   counts), and none is near. A leg without a place but with a stay no longer makes "far" unknown.
 - The stays come from the leg's plans when Add Stay reads the trip (`TripSheet.stayLeg`; Android's leg builder).
+- **The reason says a distance only within 100 km.** A leg without a place can still be matched by its name; if its
+  stays are all further than 100 km, the footer gives the name reason ("…the hotel's name or address mentions
+  Scotland…"), not a long distance that didn't choose it.
 
 Tests, both platforms: `aHotelNearAnEarlierStaySuggestsThatStaysLeg` (the pull, the distance and the stay named, a full
 leg not pulling) and `aLegWithoutAPlaceLearnsItFromItsStays` (match by place, far, which plans are stays).
@@ -65,6 +68,8 @@ place, as placement reads it. Other kinds (a dinner in Cape Town on a Johannesbu
   (`BookingReview.moveToNearStop`: every row of that booking flagged with that stop), as the person's own edit.
 - **The person's choice wins.** A row the person moved anywhere is no longer pointed out (`BookingReview.nearStop`).
 - **Add** is still the one confirm for everything (the "Confirm All" asked for).
+- **The dates stay the booking's.** Moved rows keep their days when those are inside the stop's; otherwise they go to
+  the stop's Ideas, and the row says so ("Cape Town · Ideas"). Nothing changes the stop's days (§8, question 4).
 
 The flag isn't in the shared booking vectors (they list `duplicate` and `zoneGuessed`), so the vectors don't change.
 Test, both platforms: `anImportedHotelNearAnotherStopIsPointedOutAndMovesInOneTap` (the flag, hotels only, the move of
@@ -100,11 +105,14 @@ and **Undo** in the footer for 5 seconds (`stay-stop-confirmed`, `stay-stop-undo
 again"). Undo brings back the suggestion as it was: the same stop greyed, its nights, and nothing counted. Add waits
 for a tap again.
 
-Undo goes away when its 5 seconds are up, or at the user's next change of stop or hotel: a later choice is theirs, and
-Undo never offers to replace it.
+Undo goes away when its 5 seconds are up, or at the user's next change of stop, hotel or nights: a later choice is
+theirs, and Undo never offers to replace it. A timer that ends just as a new confirmation starts leaves the new Undo in
+place.
 
-UI test, iOS: `testAConfirmedStopCanBeUndone` (Undo shows; it restores the suggestion and Add waits; Undo goes after
-5 s and the confirmation stays). Android: the same name in `TripSetupScreenTest`.
+UI test, iOS: `testAConfirmedStopCanBeUndone` (Undo shows; it restores the suggestion and Add waits; Undo goes by itself
+and the confirmation stays). Its steps between the confirmation and the Undo tap (a wait, a scroll, a screenshot) can
+outlast 5 s on a slow runner, so it launches with `-clearlist.uiTestUndoWindow 12` (debug builds only, as
+`-clearlist.uiTestTapWindow` is). Android: the same name in `TripSetupScreenTest`, which drives the test clock instead.
 
 ## 5. Taps
 
@@ -125,14 +133,28 @@ The rules are in `core/features-logic` (`TripStay.near`, `stays`, `hasNightsLeft
 - `feature/newlist`: the count at Create.
 - `feature/settings`: Send Feedback's line.
 
-The counts are stored under the same key, and `IosSettingsSourcesTest` lists that key as kept by Android's store.
-Strings are copied from iOS and pinned by the sources tests.
+The counts are stored under the same key, as one text (`hotel-stop.kept=3,trip-days.changed=1`) in an internal setting
+outside `AppSetting.ALL`, read and written only by `SuggestionTallyStore`; `IosSettingsSourcesTest` lists the key as kept
+there. Strings are copied from iOS and pinned by the sources tests.
+
+Where Android differs:
+- Undo isn't kept across a rotation (the pick and the counts are); iOS has no rotation case.
+- The editor's Move to is a form action row in the text colour, as Android's other form buttons are.
 
 ## 7. Verification
 
 Compiled and run here:
-- JVM: `:core:features-logic:check` passes, with 1,147 tests, including the five new ones, plus ktlint and detekt.
+- JVM: `:core:features-logic:check` passes, with 1,147 tests, including the five new ones, plus ktlint.
+- `:core:data`: `SuggestionTallyStoreTest` and `IosSettingsSourcesTest` pass (the module's two older failures are
+  unchanged: `AtomicWriteOutcomesTest` when run as root, `IosIntentSourcesTest`'s brand spelling).
 - Not run: Swift (no Xcode here), and the Android screens (no Android SDK). They are listed in `android/STATUS.md`.
+
+An independent review of the iOS screens and the shared rules found, and this change fixes:
+- the UI test could miss Undo on a slow runner (the window above);
+- a leg matched by its name could be given a stay's long distance as its reason (§1);
+- nights tapped after a confirmation could be put back by Undo (§4);
+- a timer ending just as a new confirmation started could hide the new Undo early (§4);
+- the tally key was listed as iOS-only in `IosSettingsSourcesTest`.
 
 Owed, by hand on both platforms:
 - the airport-hotel and safari cases;
@@ -148,6 +170,8 @@ Owed, by hand on both platforms:
 2. Counting across users (anonymous totals sent to our backend) would show whether suggestions are right far better
    than feedback emails. It needs a privacy-policy and App Store privacy-label decision. Should we?
 3. Should import's near-stop check also learn from stays (§1), as Add Stay does? Today it reads stops' places only.
+4. When a moved hotel's dates are outside the stop's days, should the review also suggest moving the stop's days to
+   the booking's (a greyed suggestion, one tap), rather than only putting the rows in Ideas?
 
 ## 9. Not done here (ideas)
 

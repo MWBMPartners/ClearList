@@ -58,6 +58,9 @@ class IosSettingsSourcesTest {
             // ServicesWeatherService.swift:467-469: until when the weather function said it can't answer (a 503's
             // retryAfter). Device state, not a setting: never backed up, not cleared on sign-out (M4 design §5).
             WeatherStore.GATE_KEY to "WeatherStore gate (ServiceGate, sync-state preferences)",
+            // UtilitiesSuggestionTally.swift (F8 §3): this device's suggestion counts, under the same key on Android (an internal
+            // setting outside AppSetting.ALL, read and written only through SuggestionTallyStore).
+            SuggestionTally.KEY to "SuggestionTallyStore, this device's suggestion counts",
         )
 
     /** iOS keys with no Android counterpart, and why. */
@@ -140,8 +143,8 @@ class IosSettingsSourcesTest {
             // ViewsDayMapSheet.swift (M9a T3): swaps MapKit for a plain surface; Android's tests provide RouteSchematic through
             // LocalDayMapRenderer instead, so no launch flag.
             "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
-            // UtilitiesSuggestionTally.swift (F8 §3): this device's suggestion counts, under the same key on Android.
-            SuggestionTally.KEY to "SuggestionTallyStore, this device's suggestion counts",
+            // ViewsStopDetailsSheet.swift (F8 §4): widens the stop confirmation's Undo window; Android's test drives the clock.
+            "clearlist.uiTestUndoWindow" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",

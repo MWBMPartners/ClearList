@@ -9,12 +9,14 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.RecentReceipts
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.LocalizedStandardOrder
 import com.mwbm.clearlist.core.featureslogic.NewListForm
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TripSplit
 import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.model.ClearList
@@ -337,6 +339,12 @@ public class NewListViewModel
                 details.places.forEachIndexed { index, place ->
                     val share = shares.getOrNull(index)
                     trips.addStop(place.name, place, share?.first, share?.second, made)
+                }
+                // F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md): each share kept as offered, or set by the user,
+                // counted on this device only (iOS `createList`, ViewsNewListSheet.swift:696-701).
+                if (shares.isNotEmpty()) {
+                    val own = details.activePins
+                    SuggestionTallyStore.record(settings, details.places.indices.map { SuggestionTally.Kind.TRIP_DAYS to (it !in own) })
                 }
             } else if (details.place != null || days != null) {
                 TripDetails.save(

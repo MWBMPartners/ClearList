@@ -123,17 +123,20 @@ internal object BookingRowText {
     /**
      * What TalkBack reads for the row: [label], then the row's badges, which are only drawn (the row replaces its children's
      * semantics): ", already in the trip" and ", check the time: the time zone was guessed" (iOS `BookingRowText.spokenLabel`,
-     * ServicesBookingImportService.swift:835-842).
+     * ServicesBookingImportService.swift:835-845). F8 §2: ", near Cape Town: check the stop" for a hotel near another stop than
+     * its dates ([nearStop], from [com.mwbm.clearlist.core.featureslogic.BookingReview.nearStop]).
      */
     fun spokenLabel(
         resources: Resources,
         draft: BookingDraft,
         targetLine: String,
         locale: Locale,
+        nearStop: String? = null,
     ): String {
         var text = label(resources, draft, targetLine, locale)
         if (draft.flags.duplicate) text += resources.getString(R.string.booking_duplicate_label)
         if (draft.flags.zoneGuessed) text += resources.getString(R.string.booking_zone_guessed_label)
+        if (nearStop != null) text += resources.getString(R.string.booking_near_stop_label, nearStop)
         return text
     }
 

@@ -80,12 +80,46 @@ class BookingSourcesTest {
                 "booking-edit-stop",
                 "booking-edit-include",
                 "booking-edit-done",
+                // F8 §2: a hotel near another stop than its dates.
+                "booking-edit-near-stop",
             )
         val code = kotlin(*screens.toTypedArray()) + File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
         assertEquals(emptyList<String>(), design.filter { !code.contains("\"$it\"") })
-        for (numbered in listOf("booking-stop-", "booking-row-", "booking-row-toggle-", "booking-row-edit-", "booking-duplicate-")) {
+        val numberedTags =
+            listOf("booking-stop-", "booking-row-", "booking-row-toggle-", "booking-row-edit-", "booking-duplicate-", "booking-near-stop-")
+        for (numbered in numberedTags) {
             assertTrue(numbered, code.contains("\"$numbered$"))
         }
+    }
+
+    /**
+     * F8 §2 (docs/plans/designs/F8-suggestions-you-can-trust.md): a hotel near another stop than its dates says so on its row and
+     * aloud, TalkBack offers the move, and the editor has it one tap away with a note, in iOS's words.
+     */
+    @Test
+    fun `a hotel near another stop is pointed out in iOS's words`() {
+        val review = swift("ViewsBookingReviewView.swift")
+        val service = swift("ServicesBookingImportService.swift")
+        val strings = File("src/main/res/values/strings.xml").readText()
+        for ((swiftText, file, xml) in listOf(
+            Triple("Text(verbatim: \"Near \\(nearStop): check the stop\")", review, "Near %1\$s: check the stop"),
+            Triple("text += \", near \\(nearStop): check the stop\"", service, ", near %1\$s: check the stop"),
+            Triple("Text(verbatim: \"Move to \\(near.name)\")", review, "Move to %1\$s"),
+            Triple(
+                "Text(verbatim: \"The hotel is near \\(near.name), not the stop its dates are in.\")",
+                review,
+                "The hotel is near %1\$s, not the stop its dates are in.",
+            ),
+        )) {
+            assertTrue("$swiftText isn't in the Swift", file.contains(swiftText))
+            assertTrue("$xml isn't a string", strings.contains(">$xml</string>"))
+        }
+        // The row's action and the editor's button do the same: the rule's move, check-in and check-out together.
+        assertEquals(2, Regex("""model\.mutate \{ \$0\.moveToNearStop\(""").findAll(review).count())
+        val code = kotlin(*screens.toTypedArray())
+        assertEquals(2, Regex("""actions\.moveToNearStop\(""").findAll(code).count())
+        assertTrue(code.contains("public fun moveToNearStop(key: String): Unit = change { it.moveToNearStop(key) }"))
+        assertTrue(code.contains("BookingRowText.spokenLabel(resources, draft, target, locale, near?.name)"))
     }
 
     @Test

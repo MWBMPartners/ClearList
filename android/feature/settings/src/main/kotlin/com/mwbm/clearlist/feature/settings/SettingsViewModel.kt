@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
@@ -514,6 +515,13 @@ public class SettingsViewModel
 
         /** The share sheet has the text. */
         public fun listsExportShared(): Unit = updateData { it.copy(listsExport = null) }
+
+        /**
+         * Send Feedback's link, read when tapped (iOS `SuggestionTally.onDevice.feedbackMail`, ViewsSettingsView.swift:898-901): F8 §3
+         * (docs/plans/designs/F8-suggestions-you-can-trust.md), this device's suggestion counts go under the email, where the person
+         * sees them and can delete them; nothing is sent otherwise.
+         */
+        public fun feedbackMail(): String = SuggestionTallyStore.tally(settings).feedbackMail(FEEDBACK_MAIL)
 
         /** iOS `allLists`: every stored list [scope] sees (`isVisibleToCurrentAccount`), archived lists and templates too. */
         private fun visibleLists(scope: String): Flow<List<ClearList>> =

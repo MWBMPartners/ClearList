@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TravelMatrix
 import com.mwbm.clearlist.core.data.TripDetails
@@ -494,7 +495,8 @@ public class TripViewModel
         /**
          * Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md; iOS `StopDetailsSheet.saveStay`): the hotel's check-in at 15:00 on
          * the first night and check-out at 11:00 on the last, in the stop's zone, named as booking import names them and written
-         * through its writer (bounds and day order alike). Nothing without a name or a night inside the stop's days.
+         * through its writer (bounds and day order alike). Nothing without a name or a night inside the stop's days. F8 §3: the
+         * sheet's stop suggestions are counted on this device once it is written; nothing is sent.
          */
         public fun addStay(
             stopId: UUID,
@@ -509,6 +511,7 @@ public class TripViewModel
             if (drafts.isEmpty()) return
             viewModelScope.launch {
                 BookingWriter(repository, trips, store, deviceZone::current, clock::instant).addPlans(stop, drafts)
+                SuggestionTallyStore.record(settings, form.suggestions)
             }
         }
 

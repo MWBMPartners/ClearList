@@ -86,6 +86,14 @@ class NewListSourcesTest {
         // The calendar opens by itself once a place is picked while no days are set.
         assertTrue("if tripRange.saved == nil { showTripCalendar = true }" in swift)
         assertTrue("if (state.trip.range.saved == null) showCalendar = true" in kotlin)
+        // F8 §3: Create counts each place's share on this device, kept as suggested or set by the user, when there were shares.
+        assertTrue("if !shares.isEmpty {\n                    let own = activeTripPins" in swift)
+        assertTrue("for index in tripPlaces.indices { SuggestionTally.recordOnDevice(.tripDays, kept: own[index] == nil) }" in swift)
+        assertTrue("if (shares.isNotEmpty()) {\n                    val own = details.activePins" in viewModel)
+        assertTrue(
+            "SuggestionTallyStore.record(settings, details.places.indices.map { SuggestionTally.Kind.TRIP_DAYS to (it !in own) })" in
+                viewModel,
+        )
     }
 
     /** F3 §4: Return creates the list, except on a Trip, whose Where and When come next. */

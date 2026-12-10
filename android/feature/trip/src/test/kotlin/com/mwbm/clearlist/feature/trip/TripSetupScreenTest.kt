@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.trip
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
@@ -20,9 +21,11 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -221,6 +225,105 @@ class TripSetupScreenTest {
     }
 
     /**
+     * F8 §4 (docs/plans/designs/F8-suggestions-you-can-trust.md): a confirmed suggestion can be taken back for 5 s: "Paris
+     * confirmed." with Undo, which brings the greyed suggestion back (and Add waits again); confirmed again, Undo goes by
+     * itself and the confirmation stays. F8 §3: what Add carries to be counted is the last answer, not the undone one.
+     */
+    @Test
+    fun testAConfirmedStopCanBeUndone() {
+        harness.canFindPlace = true
+        harness.places = listOf(PLAZA_ATHENEE)
+        show()
+        compose.onNodeWithTag("trip-more").performClick()
+        compose.onNodeWithTag("trip-add-stay").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-search-field").performTextInput("Plaza")
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-result-0").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("stay-stop").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-save").assertIsEnabled()
+        assertTrue("Undo is offered under the confirmation", has("stay-stop-undo"))
+        assertEquals("${TripSeed.PARIS_NAME} confirmed.", text("stay-stop-confirmed"))
+        val undoHint =
+            compose
+                .onNodeWithTag("stay-stop-undo")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.OnClick)
+                ?.label
+        assertEquals("TalkBack: Double-tap to make the stop a suggestion again", "make the stop a suggestion again", undoHint)
+
+        compose.onNodeWithTag("stay-stop-undo").performClick()
+        compose.waitForIdle()
+        assertTrue("The suggestion is back", has("stay-stop-suggested"))
+        assertEquals("Suggested", stopState())
+        compose.onNodeWithTag("stop-save").assertIsNotEnabled()
+        assertFalse(has("stay-stop-undo"))
+        assertFalse(has("stay-stop-confirmed"))
+
+        // Confirmed again, Undo goes by itself after 5 s.
+        compose.onNodeWithTag("stay-stop").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-save").assertIsEnabled()
+        assertTrue(has("stay-stop-undo"))
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.waitForIdle()
+        assertFalse("Undo lasts 5 s", has("stay-stop-undo"))
+        assertFalse(has("stay-stop-confirmed"))
+        compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(
+            "One suggestion, by the hotel, kept: the undone confirmation isn't counted",
+            listOf(listOf(SuggestionTally.Kind.HOTEL_STOP to true)),
+            harness.staySuggestions,
+        )
+    }
+
+    /**
+     * F8 §1: a hotel near a stay the user already has in a stop with nights left says so: "from Canary Riverside Hotel, your
+     * stay in London". London's first night is booked at Canary Wharf, 7 km from London's own point; a hotel 400 m from it is
+     * suggested from that stay, not from the city.
+     */
+    @Test
+    fun testTheSuggestionNamesTheStayItIsNear() {
+        val drafts = TripStay.drafts(CANARY.name, CANARY, TripGallery.day(0), TripGallery.day(1), TripGallery.LONDON, london.id.toString())
+        val londonPlans = harness.items.getValue(london.id)
+        val stay =
+            drafts.mapIndexed { index, draft ->
+                ListItem(
+                    name = draft.name,
+                    emoji = "",
+                    sortOrder = londonPlans.size + index,
+                    dayDate = draft.dayDate,
+                    startAt = draft.start?.let(Instant::ofEpochSecond),
+                    place = draft.place,
+                    createdAt = TripGallery.NOW,
+                )
+            }
+        harness.items = harness.items + (london.id to londonPlans + stay)
+        harness.canFindPlace = true
+        harness.places = listOf(DOCKSIDE)
+        show()
+        compose.onNodeWithTag("trip-more").performClick()
+        compose.onNodeWithTag("trip-add-stay").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-search-field").performTextInput("Dockside")
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-result-0").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.LONDON_NAME, substring = true))
+        val why = text("stay-stop-suggested")
+        assertTrue(
+            "The suggestion names the stay it is near: $why",
+            "from ${CANARY.name}, your stay in ${TripSeed.LONDON_NAME}. Tap it to confirm." in why,
+        )
+    }
+
+    /**
      * F6 §2: the suggestion is never forced. Touch and hold on it lists the trip's stops; picking London puts the Paris hotel
      * in London, with London's nights, and nothing in Paris.
      */
@@ -325,5 +428,9 @@ class TripSetupScreenTest {
         /** iOS `UITestPlaceSeed`'s Paris hotel (UtilitiesUITestSeeds.swift). */
         val PLAZA_ATHENEE =
             Place("Hôtel Plaza Athénée", "25 Avenue Montaigne, 75008 Paris, France", 48.8662, 2.3046, null, "Europe/Paris")
+
+        /** F8 §1: a stay at Canary Wharf, 7 km east of the seeded London's point, and a hotel 400 m from it. */
+        val CANARY = Place("Canary Riverside Hotel", "Canary Wharf, London E14, United Kingdom", 51.5054, -0.0235, null, "Europe/London")
+        val DOCKSIDE = Place("Dockside Suites", "Canary Wharf, London E14, United Kingdom", 51.5030, -0.0190, null, "Europe/London")
     }
 }

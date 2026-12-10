@@ -133,7 +133,7 @@
     <string name="plan_change_time">Change time, %1$s</string>
     <string name="plan_delete">Delete</string>
 
-    <!-- Stop Details (ViewsStopDetailsSheet.swift:142-218). -->
+    <!-- Stop Details (ViewsStopDetailsSheet.swift:156-234). -->
     <string name="stop_name">Name</string>
     <string name="stop_place">Place</string>
     <string name="stop_dates_toggle">Add Dates</string>
@@ -141,16 +141,16 @@
     <string name="event_find_on_map">Find on Map</string>
     <string name="event_remove_place">Remove Place</string>
     <string name="event_place_hint">change the place</string>
-    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:580, ViewsStopDetailsSheet.swift:110-267. -->
+    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:580, ViewsStopDetailsSheet.swift:124-302. -->
     <string name="trip_add_stay">Add Stay…</string>
     <string name="stay_title">Add Stay</string>
     <string name="stay_note">Adds a check-in on the first day and a check-out on the last.</string>
     <string name="stay_outside">Pick nights within this stop\'s days.</string>
     <!-- A stay's stop, suggested until the user confirms it (F6 §2, docs/plans/designs/F6-stay-finds-its-leg.md):
-         ViewsStopDetailsSheet.swift:226-317. The hint is worded to follow TalkBack's "Double-tap to". -->
+         ViewsStopDetailsSheet.swift:242-357. The hint is worded to follow TalkBack's "Double-tap to". -->
     <string name="stay_stop">Stop</string>
     <!-- The suggestion says why, and another stop is in plain sight (F7 §2, docs/plans/designs/F7-suggest-dont-decide.md):
-         ViewsStopDetailsSheet.swift:241-330. -->
+         ViewsStopDetailsSheet.swift:257-370. -->
     <string name="stay_suggested_near">Suggested because the hotel is %1$s from %2$s. Tap it to confirm.</string>
     <string name="stay_suggested_named">Suggested because the hotel\'s name or address mentions %1$s. Tap it to confirm.</string>
     <string name="stay_suggested">A suggestion to start from. Tap it to confirm.</string>
@@ -158,6 +158,13 @@
     <string name="stay_confirm_hint">confirm the suggested stop</string>
     <string name="stay_suggested_state">Suggested</string>
     <string name="stay_far">This hotel isn\'t near any of the trip\'s stops.</string>
+    <!-- From a stay of the user's in that stop, when that is nearer (F8 §1, docs/plans/designs/F8-suggestions-you-can-trust.md):
+         ViewsStopDetailsSheet.swift:269. -->
+    <string name="stay_suggested_near_stay">Suggested because the hotel is %1$s from %2$s, your stay in %3$s. Tap it to confirm.</string>
+    <!-- A confirmed stop can be undone for 5 s (F8 §4): ViewsStopDetailsSheet.swift:286-291; "Undo" is trip_undo. The hint is
+         worded to follow TalkBack's "Double-tap to". -->
+    <string name="stay_stop_confirmed">%1$s confirmed.</string>
+    <string name="stay_undo_hint">make the stop a suggestion again</string>
     <!-- After a stay, the next one offered (F7 §4, docs/plans/designs/F7-suggest-dont-decide.md): ViewsTripRootView.swift:454. -->
     <string name="trip_next_stay_message">Stay added. Next: %1$s</string>
     <string name="trip_next_stay">Add Next Stay</string>
@@ -295,9 +302,16 @@
     <string name="booking_local_time">%1$s local time</string>
     <string name="booking_time_range">%1$s to %2$s</string>
     <string name="booking_goes_to">goes to %1$s</string>
-    <!-- What the row reads aloud after its label: the two badges, which are only drawn (ServicesBookingImportService.swift:826-833). -->
+    <!-- What the row reads aloud after its label: the two badges, which are only drawn (ServicesBookingImportService.swift:835-845). -->
     <string name="booking_duplicate_label">, already in the trip</string>
     <string name="booking_zone_guessed_label">, check the time: the time zone was guessed</string>
+    <!-- A hotel near another stop than its dates (F8 §2, docs/plans/designs/F8-suggestions-you-can-trust.md): the row's line and
+         what it reads aloud (ViewsBookingReviewView.swift:191, ServicesBookingImportService.swift:843); its action and the
+         editor's button, and the editor's note (ViewsBookingReviewView.swift:155, :235, :242). -->
+    <string name="booking_near_stop">Near %1$s: check the stop</string>
+    <string name="booking_near_stop_label">, near %1$s: check the stop</string>
+    <string name="booking_move_to_stop">Move to %1$s</string>
+    <string name="booking_near_stop_note">The hotel is near %1$s, not the stop its dates are in.</string>
     <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:278). -->
     <plurals name="booking_added">
         <item quantity="one">Added %1$d plan to %2$s</item>

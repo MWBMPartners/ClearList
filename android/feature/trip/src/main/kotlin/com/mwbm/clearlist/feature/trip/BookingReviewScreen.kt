@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -90,6 +91,8 @@ internal class BookingReviewActions(
     val setIncluded: (key: String, included: Boolean) -> Unit = { _, _ -> },
     val rename: (key: String, name: String) -> Unit = { _, _ -> },
     val retarget: (key: String, target: BookingTarget) -> Unit = { _, _ -> },
+    /** F8 §2: a hotel's check-in and check-out to the stop it is near. */
+    val moveToNearStop: (key: String) -> Unit = {},
 )
 
 internal fun reviewActions(model: BookingImportViewModel): BookingReviewActions =
@@ -100,6 +103,7 @@ internal fun reviewActions(model: BookingImportViewModel): BookingReviewActions 
         setIncluded = model::setIncluded,
         rename = model::rename,
         retarget = model::retarget,
+        moveToNearStop = model::moveToNearStop,
     )
 
 /** Phase 3 (`booking-review`): the note, "Add to" (a shared booking's), the proposals and the plans. */
@@ -248,7 +252,11 @@ private fun TargetRow(
     }
 }
 
-/** One plan of the booking (`booking-row-<i>`, with its check `booking-row-toggle-<i>`). */
+/**
+ * One plan of the booking (`booking-row-<i>`, with its check `booking-row-toggle-<i>`). F8 §2: a hotel near another stop than
+ * its dates says so (`booking-near-stop-<i>`), and TalkBack offers "Move to Cape Town" (iOS `accessibilityActions`); the editor
+ * has the button too.
+ */
 @Composable
 private fun PlanRow(
     position: FormRowPosition,
@@ -263,7 +271,10 @@ private fun PlanRow(
     val colors = ClearlistTheme.colors
     val resources = LocalContext.current.resources
     val target = BookingRowText.targetLine(resources, draft, review.choices, tripName)
-    val label = BookingRowText.spokenLabel(resources, draft, target, locale)
+    // F8 §2: a hotel near another stop than its dates says so, one tap from moving there (in its editor).
+    val near = review.nearStop(draft)
+    val label = BookingRowText.spokenLabel(resources, draft, target, locale, near?.name)
+    val moveLabel = near?.let { stringResource(R.string.booking_move_to_stop, it.name) }
     val value = stringResource(if (draft.included) R.string.booking_included else R.string.booking_not_included)
     val toggleLabel = stringResource(if (draft.included) R.string.booking_exclude_action else R.string.booking_include_action)
     val editLabel = stringResource(R.string.booking_edit_action)
@@ -315,6 +326,14 @@ private fun PlanRow(
                                 onEdit()
                                 true
                             },
+                        ) +
+                        listOfNotNull(
+                            moveLabel?.let {
+                                CustomAccessibilityAction(it) {
+                                    actions.moveToNearStop(draft.key)
+                                    true
+                                }
+                            },
                         )
                 },
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -345,6 +364,13 @@ private fun PlanRow(
                         style = formTextStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.orange),
                     )
                 }
+                near?.let {
+                    BasicText(
+                        stringResource(R.string.booking_near_stop, it.name),
+                        Modifier.testTag("booking-near-stop-$index"),
+                        style = formTextStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.orange),
+                    )
+                }
             }
         }
     }
@@ -369,7 +395,8 @@ internal fun kindSymbol(kind: BookingKind): String =
 
 /**
  * Edit Plan (iOS `BookingRowEditor`, `booking-row-edit-<i>`): the name, the stop it goes to, and Include. Times and days are
- * changed afterwards, in Item Details.
+ * changed afterwards, in Item Details. F8 §2: a hotel near another stop than its dates has "Move to Cape Town"
+ * (`booking-edit-near-stop`) under the Stop picker, and the Stop section's footer says why.
  */
 @Composable
 private fun BookingRowEditor(
@@ -405,6 +432,7 @@ private fun BookingRowEditor(
             }
         }
     val stopName = titles[draft.target].orEmpty()
+    val near = review.nearStop(draft)
     LocalSheetWindow.current.Show(sheet, { dismiss() }, showsGrabber = true, containerColor = colors.canvas) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize().testTag("booking-row-edit-$index").semantics { paneTitle = "" }) {
@@ -444,21 +472,39 @@ private fun BookingRowEditor(
                         ),
                         FormSection(
                             stringResource(R.string.booking_stop),
-                            listOf { position ->
-                                Box {
-                                    FormRow(
-                                        position,
-                                        Modifier.clickable(role = Role.Button) { stopOpen = true }.testTag("booking-edit-stop"),
-                                    ) {
-                                        BasicText(stringResource(R.string.booking_stop), Modifier.weight(1f), style = formBody(colors.text))
-                                        Spacer(Modifier.width(8.dp))
-                                        BasicText(stopName, style = formBody(formSecondaryText()), maxLines = 1)
-                                        Spacer(Modifier.width(8.dp))
-                                        Symbol("chevron.down", 14f, formSecondaryText())
+                            buildList {
+                                add { position ->
+                                    Box {
+                                        FormRow(
+                                            position,
+                                            Modifier.clickable(role = Role.Button) { stopOpen = true }.testTag("booking-edit-stop"),
+                                        ) {
+                                            BasicText(
+                                                stringResource(R.string.booking_stop),
+                                                Modifier.weight(1f),
+                                                style = formBody(colors.text),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            BasicText(stopName, style = formBody(formSecondaryText()), maxLines = 1)
+                                            Spacer(Modifier.width(8.dp))
+                                            Symbol("chevron.down", 14f, formSecondaryText())
+                                        }
+                                        ContextMenu(stopOpen, { stopOpen = false }, stopEntries)
                                     }
-                                    ContextMenu(stopOpen, { stopOpen = false }, stopEntries)
+                                }
+                                // F8 §2: the hotel's stop by where it is, one tap away; its check-in and check-out move together.
+                                near?.let { stop ->
+                                    add { position ->
+                                        FormActionRow(
+                                            position,
+                                            stringResource(R.string.booking_move_to_stop, stop.name),
+                                            onClick = { actions.moveToNearStop(key) },
+                                            modifier = Modifier.testTag("booking-edit-near-stop"),
+                                        )
+                                    }
                                 }
                             },
+                            footer = near?.let { stringResource(R.string.booking_near_stop_note, it.name) },
                         ),
                         FormSection(
                             null,

@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -22,6 +23,7 @@ import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -461,6 +463,42 @@ class NewListViewModelTest {
             val at = ZoneId.of(zone)
             assertEquals(listOf(TripTime.noon("2027-03-01", at), TripTime.noon("2027-03-12", at)), stops.map { it.eventDate })
             assertEquals(listOf(TripTime.noon("2027-03-12", at), TripTime.noon("2027-03-18", at)), stops.map { it.eventEndDate })
+        }
+
+    /**
+     * F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md; iOS `createList`, ViewsNewListSheet.swift:696-701): at Create,
+     * each place's share of the days is counted on this device: kept as suggested, or set by the user. A trip without dates
+     * had no shares to suggest, so it counts nothing.
+     */
+    @Test
+    fun `Create counts each place's days as kept or set`() =
+        runTest {
+            val undated = sheet()
+            undated.vm.pickKind(kind("trip"))
+            undated.vm.typeName("Two cities")
+            undated.vm.pickTripPlace(Place("Rome", "Italy", 41.9028, 12.4964, null, "Europe/Rome"))
+            undated.vm.pickTripPlace(Place("Florence", "Italy", 43.7696, 11.2558, null, "Europe/Rome"))
+            runCurrent()
+            checkNotNull(undated.vm.create())
+            runCurrent()
+            assertNull("No days, no shares: nothing counted", SuggestionTallyStore.tally(settings).line)
+
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.typeName("South Africa")
+            val zone = "Africa/Johannesburg"
+            sheet.vm.pickTripPlace(Place("Johannesburg", "South Africa", -26.2041, 28.0473, null, zone))
+            sheet.vm.pickTripPlace(Place("Kruger", "South Africa", -24.9948, 31.5969, null, zone))
+            sheet.vm.pickTripPlace(Place("Cape Town", "South Africa", -33.9249, 18.4241, null, zone))
+            sheet.vm.pickTripDays(DateRangePick().tap("2027-03-01").tap("2027-03-15"))
+            sheet.vm.pinTripDays(1, "2027-03-04" to "2027-03-07")
+            runCurrent()
+            checkNotNull(sheet.vm.create())
+            runCurrent()
+            val tally = SuggestionTallyStore.tally(settings)
+            assertEquals(2, tally.kept(SuggestionTally.Kind.TRIP_DAYS))
+            assertEquals(1, tally.changed(SuggestionTally.Kind.TRIP_DAYS))
+            assertEquals("Suggestions kept as offered: trip days 2 of 3.", tally.line)
         }
 
     /** The trip's Where and When start empty each time the sheet opens, and another kind hides them without losing them. */

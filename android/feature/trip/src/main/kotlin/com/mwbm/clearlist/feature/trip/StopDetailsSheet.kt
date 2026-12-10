@@ -22,11 +22,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,6 +74,7 @@ import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.EventPlace
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripText
@@ -85,10 +88,12 @@ import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Add a stop under [parent], edit [node] (a stop, or the trip itself), or add a stay to [stop] (iOS `StopDetailsMode`,
@@ -139,7 +144,16 @@ internal fun TripState.stayLeg(leg: ClearList): TripStay.Leg {
             .take(TripLayout.MAX_DEPTH)
             .firstNotNullOfOrNull { EventPlace.effective(it) }
             ?.let { TravelPoint(it.latitude, it.longitude) }
-    return TripStay.Leg(leg.id.toString(), leg.name, point, days(leg), items(leg.id).map { it.name to it.dayDate })
+    val plans = items(leg.id)
+    // F8 §1 (docs/plans/designs/F8-suggestions-you-can-trust.md): its stays' hotels say where it is too, while it has nights left.
+    return TripStay.Leg(
+        leg.id.toString(),
+        leg.name,
+        point,
+        days(leg),
+        plans.map { it.name to it.dayDate },
+        stays = TripStay.stays(plans.map { it.name to it.place }),
+    )
 }
 
 /** F5 §3: a leg's nights, from its last check-out, else its first day, to its last day (iOS `proposeNights`). */
@@ -250,6 +264,18 @@ internal fun StopDetailsSheet(
         stayChosenId = it.chosen
         stayByHotel = it.byHotel
     }
+    // F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md): each stop suggestion resolved here (kept, or changed), counted
+    // on this device when the stay is added (iOS `stayResolutions`).
+    var stayResolutions by rememberSaveable(stateSaver = STAY_RESOLUTIONS_SAVER) { mutableStateOf(emptyList()) }
+    // F8 §4: what a confirmation replaced, for 5 s of Undo (iOS `stayUndo`). Not kept across a rotation: the offer goes, the pick
+    // stays.
+    var stayUndo by remember { mutableStateOf<StayUndo?>(null) }
+    LaunchedEffect(stayUndo) {
+        if (stayUndo != null) {
+            delay(STAY_UNDO_SECONDS.seconds)
+            stayUndo = null
+        }
+    }
     // F2 §4.2: a new stop starts on Find a Place when there is one (iOS's MapKit search always is; Android's needs the
     // places client); editing opens on the form. Add Stay (F5 §3) starts there too: the hotel's result names the stay.
     var searching by rememberSaveable { mutableStateOf(mode !is StopDetailsMode.Edit && state.canFindPlace) }
@@ -265,6 +291,12 @@ internal fun StopDetailsSheet(
         place?.takeIf { staying != null }?.let {
             TripStay.leg(it, stayLegs.map { leg -> state.stayLeg(leg) }, stayChosenId ?: stayLegId)
         }
+    // F7 §2: the suggestion says why: how far the hotel is from the leg shown. F8 §1: and from what, the leg's place or a stay
+    // of the user's there, when that is nearer. None past NEAR_METERS: then the leg's name chose it, not a distance.
+    val stayNear =
+        place
+            ?.let { hotel -> stayLeg?.let { TripStay.near(TravelPoint(hotel.latitude, hotel.longitude), state.stayLeg(it)) } }
+            ?.takeIf { it.meters <= TripStay.NEAR_METERS }
     // The zone the dates read in: the picked place's, else the node's / parent's. A stay's are its leg's: its plans read at
     // 15:00 and 11:00 on the leg's agenda, whatever zone the hotel's result names.
     val zone =
@@ -278,12 +310,36 @@ internal fun StopDetailsSheet(
         rangeLast = nights?.last
         rangeProposed = nights != null
     }
-    // F6 §2: a leg picked from the Stop menu is chosen. Another leg proposes its own nights, unless the nights were tapped and
-    // fit it: the user's dates are theirs too.
     // F7 §2: a light tap when a suggestion becomes the user's (iOS `.sensoryFeedback(.selection)`, LIGHT as BillClaimScreen's).
     val haptics = rememberClearlistHaptics()
+    // F8 §3, §4: the suggestion shown is made the user's (`kept`) or swapped for another leg: it is counted when the stay is
+    // added, and the change can be undone for 5 s (iOS `resolveStaySuggestion`).
+    val resolveStaySuggestion: (Boolean) -> Unit = { kept ->
+        stayUndo = StayUndo(stayPick, range, stayResolutions)
+        val kind = if (stayPick.byHotel) SuggestionTally.Kind.HOTEL_STOP else SuggestionTally.Kind.NEXT_STOP
+        stayResolutions = stayResolutions + (kind to kept)
+    }
+    // F8 §4: the suggestion back as it was, with its nights; not counted (iOS `undoStayConfirmation`).
+    val undoStayConfirmation: () -> Unit = {
+        stayUndo?.let { undo ->
+            setStayPick(undo.pick)
+            rangeFirst = undo.range.first
+            rangeLast = undo.range.last
+            rangeProposed = undo.range.proposed
+            stayResolutions = undo.resolutions
+            stayUndo = null
+        }
+    }
+    // F6 §2: a leg picked from the Stop menu is chosen. Another leg proposes its own nights, unless the nights were tapped and
+    // fit it: the user's dates are theirs too. F8: picking from a suggestion resolves it; a plain pick drops Undo.
     val chooseStayLeg: (String) -> Unit = { id ->
-        if (stayPick.isSuggestion) haptics(ClearlistHaptic.LIGHT)
+        if (stayPick.isSuggestion) {
+            haptics(ClearlistHaptic.LIGHT)
+            resolveStaySuggestion(id == stayLegId)
+        } else {
+            // A later change of the user's is theirs: Undo no longer offers to replace it.
+            stayUndo = null
+        }
         val moved = id != stayLegId
         val leg = stayLegs.firstOrNull { it.id.toString() == id }
         setStayPick(stayPick.choosing(id))
@@ -293,6 +349,7 @@ internal fun StopDetailsSheet(
     // F6 §2: the hotel suggests its leg; the user confirms it with a tap. The nights follow the suggestion unless they've been
     // tapped. A hotel far from every leg, or none (Remove Place), takes its suggestion with it (§9).
     val followHotel: (Place?) -> Unit = { hotel ->
+        stayUndo = null
         val match = TripStay.leg(hotel, stayLegs.map { state.stayLeg(it) }, stayChosenId ?: stayLegId)
         val next = stayPick.hotel(match)
         val moved = next.leg != stayLegId
@@ -364,7 +421,7 @@ internal fun StopDetailsSheet(
                                 // An unset last day saves as the first (one day); none with Add Dates off. A stay's nights
                                 // are checked again where they're written, in its leg (F6).
                                 val days = range.saved.takeIf { hasDates || staying != null }
-                                onSave(StopForm(name, place, days?.first, days?.second, stayLeg?.id))
+                                onSave(StopForm(name, place, days?.first, days?.second, stayLeg?.id, stayResolutions))
                                 close()
                             }
                         },
@@ -390,6 +447,9 @@ internal fun StopDetailsSheet(
                                     rangeFirst = it.first
                                     rangeLast = it.last
                                     rangeProposed = it.proposed
+                                    // F8 §4: nights tapped after a confirmation are the user's: Undo no longer offers to put
+                                    // the old ones back.
+                                    stayUndo = null
                                 },
                                 stay =
                                     staying?.let {
@@ -398,19 +458,19 @@ internal fun StopDetailsSheet(
                                             far = stayMatch?.far == true,
                                             suggested = stayPick.isSuggestion && stayLeg != null,
                                             byHotel = stayPick.byHotel && place != null,
-                                            // F7 §2: the suggestion says why: "3 km", or "2 mi" where roads are signed in miles.
-                                            distance =
-                                                place?.let { hotel -> stayLeg?.let { TripStay.meters(hotel, state.stayLeg(it)) } }?.let {
-                                                    TripStay.distanceText(it, TripStay.usesMiles(Locale.getDefault().country))
-                                                },
+                                            near = stayNear,
                                             legName = stayLeg?.name.orEmpty(),
                                             legs = stayLegs.map { leg -> leg.id.toString() to stayLegLabel(state, leg) },
                                             leg = stayLegId,
                                             onLeg = chooseStayLeg,
                                             onConfirm = {
+                                                resolveStaySuggestion(true)
                                                 setStayPick(stayPick.confirmed())
                                                 haptics(ClearlistHaptic.LIGHT)
                                             },
+                                            // F8 §4: "Paris confirmed." with Undo, for 5 s after a suggestion is made the user's.
+                                            confirmed = stayUndo != null && !stayPick.isSuggestion && stayLeg != null,
+                                            onUndo = undoStayConfirmation,
                                         )
                                     },
                             ),
@@ -525,20 +585,49 @@ private fun sections(
 /**
  * F6 §2: what a stay's section shows besides its nights: the legs for the Stop row (id and "Cape Town · Sun 8 – Mon 15 Mar"),
  * the one shown, whether it is a suggestion still to confirm (and whether the hotel made it), and the footer's notes. F7 §2: the
- * hotel's distance from the leg ("3 km"; null for a leg without a place, matched by name) and the leg's name, for why.
+ * hotel's distance from the leg (null for a leg without a place, matched by name) and the leg's name, for why. F8 §1: [near]
+ * says from what, the leg's place or a stay of the user's there. F8 §4: [confirmed] while a confirmation can be undone.
  */
 internal data class StayFooter(
     val outside: Boolean,
     val far: Boolean,
     val suggested: Boolean,
     val byHotel: Boolean,
-    val distance: String?,
+    val near: TripStay.Near?,
     val legName: String,
     val legs: List<Pair<String, String>>,
     val leg: String?,
     val onLeg: (String) -> Unit,
     val onConfirm: () -> Unit,
+    val confirmed: Boolean = false,
+    val onUndo: () -> Unit = {},
 )
+
+/** F8 §4: what a stop confirmation replaced, for Undo (iOS `StayUndo`): the pick, its nights and the suggestions counted. */
+private class StayUndo(
+    val pick: TripStay.Pick,
+    val range: DateRangePick,
+    val resolutions: List<Pair<SuggestionTally.Kind, Boolean>>,
+)
+
+/** The resolutions as one saveable text, `hotel-stop.kept,next-stop.changed`, as the tally names them. */
+private val STAY_RESOLUTIONS_SAVER: Saver<List<Pair<SuggestionTally.Kind, Boolean>>, String> =
+    Saver(
+        save = { list -> list.joinToString(",") { (kind, kept) -> kind.raw + if (kept) ".kept" else ".changed" } },
+        restore = { text ->
+            text.split(',').mapNotNull { entry ->
+                val kind = SuggestionTally.Kind.entries.firstOrNull { entry.startsWith(it.raw + ".") } ?: return@mapNotNull null
+                when (entry.removePrefix(kind.raw + ".")) {
+                    "kept" -> kind to true
+                    "changed" -> kind to false
+                    else -> null
+                }
+            }
+        },
+    )
+
+/** How long Undo is offered after a stop is confirmed (iOS `Task.sleep(for: .seconds(5))`). */
+private const val STAY_UNDO_SECONDS = 5
 
 /** "Cape Town · Sun 8 – Mon 15 Mar" (iOS `stayLegLabel`). */
 private fun stayLegLabel(
@@ -553,7 +642,8 @@ private fun stayLegLabel(
 /**
  * F5 §3 (iOS `staySection`): the nights, always on (a stay has dates), and a footer saying what Add writes. F6 §2: the leg, as
  * a menu when the trip has two or more (`stay-stop`); a suggested one greyed, confirmed with a tap (`stay-stop-suggested`
- * says how); and whether the hotel is far from them all (`stay-far`, not red: a stopover hotel between stops is fine).
+ * says how); and whether the hotel is far from them all (`stay-far`, not red: a stopover hotel between stops is fine). F8 §4:
+ * for 5 s after a suggestion is made the user's, "Paris confirmed." (`stay-stop-confirmed`) and Undo (`stay-stop-undo`).
  */
 @Composable
 private fun staySection(
@@ -565,20 +655,30 @@ private fun staySection(
     val note = stringResource(R.string.stay_note)
     val outsideText = stringResource(R.string.stay_outside)
     val farText = stringResource(R.string.stay_far)
-    // F7 §2: the suggestion says why.
+    // F7 §2: the suggestion says why. F8 §1: from a stay of the user's, when that is nearer.
+    val distance = stay.near?.let { TripStay.distanceText(it.meters, TripStay.usesMiles(Locale.getDefault().country)) }
+    val nearStay = stay.near?.stay
     val suggestedText =
         when {
             !stay.byHotel -> stringResource(R.string.stay_suggested)
-            stay.distance != null -> stringResource(R.string.stay_suggested_near, stay.distance, stay.legName)
+            distance != null && nearStay != null -> stringResource(R.string.stay_suggested_near_stay, distance, nearStay, stay.legName)
+            distance != null -> stringResource(R.string.stay_suggested_near, distance, stay.legName)
             else -> stringResource(R.string.stay_suggested_named, stay.legName)
         }
+    val confirmedText = stringResource(R.string.stay_stop_confirmed, stay.legName)
+    val undoText = stringResource(R.string.trip_undo)
+    val undoHint = stringResource(R.string.stay_undo_hint)
     val stopTitle = stringResource(R.string.stay_stop)
     val secondary = formSecondaryText()
     val warning = ClearlistTheme.tokens.system.red
-    val extras =
+    val accent = ClearlistTheme.colors.accent
+    val lines =
         listOfNotNull(
-            (suggestedText to "stay-stop-suggested").takeIf { stay.suggested },
-            (farText to "stay-far").takeIf { stay.far },
+            note,
+            suggestedText.takeIf { stay.suggested },
+            confirmedText.takeIf { stay.confirmed },
+            farText.takeIf { stay.far },
+            outsideText.takeIf { stay.outside },
         )
     return FormSection(
         null,
@@ -593,12 +693,25 @@ private fun staySection(
                 }
             }
         },
-        footer = (listOf(note) + extras.map { it.first } + listOfNotNull(outsideText.takeIf { stay.outside })).joinToString("\n"),
+        footer = lines.joinToString("\n"),
         footerContent = {
-            BasicText(note, Modifier.testTag("stay-note"), style = formTextStyle(AppTextStyle.FOOTNOTE, secondary))
-            extras.forEach { (text, tag) ->
-                BasicText(text, Modifier.padding(top = 4.dp).testTag(tag), style = formTextStyle(AppTextStyle.FOOTNOTE, secondary))
+            val footnote = formTextStyle(AppTextStyle.FOOTNOTE, secondary)
+            BasicText(note, Modifier.testTag("stay-note"), style = footnote)
+            if (stay.suggested) BasicText(suggestedText, Modifier.padding(top = 4.dp).testTag("stay-stop-suggested"), style = footnote)
+            if (stay.confirmed) {
+                // F8 §4: a confirmation can be taken back for 5 s: the suggestion comes back as it was.
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BasicText(confirmedText, Modifier.testTag("stay-stop-confirmed"), style = footnote)
+                    BasicText(
+                        undoText,
+                        Modifier
+                            .testTag("stay-stop-undo")
+                            .clickable(role = Role.Button, onClickLabel = undoHint, onClick = stay.onUndo),
+                        style = formTextStyle(AppTextStyle.FOOTNOTE, accent, FontWeight.SemiBold),
+                    )
+                }
             }
+            if (stay.far) BasicText(farText, Modifier.padding(top = 4.dp).testTag("stay-far"), style = footnote)
             if (stay.outside) {
                 BasicText(
                     outsideText,

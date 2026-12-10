@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.featureslogic.ShiftLaterPlans
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -249,6 +250,13 @@ public class AppSetting<T> private constructor(
 
         /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:48, :76, :103). This device only. */
         public val LOCATION_REQUESTED_ALWAYS: AppSetting<Boolean> = bool("clearlist.location.requestedAlways", false, backedUp = false)
+
+        /**
+         * F8 §3: how often a suggestion was kept as offered, read and written through [SuggestionTallyStore] only (iOS
+         * `SuggestionTally.defaultsKey`, UtilitiesSuggestionTally.swift, a dictionary in `UserDefaults`, restored with the device). Not
+         * a setting, so not in [ALL]: counts on this device, never synced or sent; Send Feedback shows them in the email.
+         */
+        internal val SUGGESTION_TALLY: AppSetting<String> = text(SuggestionTally.KEY, "")
 
         /** Every setting, in the order above. */
         public val ALL: List<AppSetting<*>> =

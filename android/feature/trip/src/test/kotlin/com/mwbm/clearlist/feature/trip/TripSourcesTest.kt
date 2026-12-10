@@ -222,6 +222,16 @@ class TripSourcesTest {
                 "Text(\"This hotel isn't near any of the trip's stops.\")",
                 "This hotel isn't near any of the trip's stops.",
             ),
+            // F8 §1, §4: from a stay of the user's, and a confirmation's Undo.
+            listOf(
+                "stay_suggested_near_stay",
+                stop,
+                "Text(\"Suggested because the hotel is \\(distance) from \\(stay), your stay in \\(leg). Tap it to confirm.\")",
+                "Suggested because the hotel is %1\$s from %2\$s, your stay in %3\$s. Tap it to confirm.",
+            ),
+            listOf("stay_stop_confirmed", stop, "Text(\"\\(stayLeg.name) confirmed.\")", "%1\$s confirmed."),
+            listOf("trip_undo", stop, "Button(\"Undo\", action: undoStayConfirmation)", "Undo"),
+            listOf("stay_undo_hint", stop, ".accessibilityHint(\"Makes the stop a suggestion again\")", "make the stop a suggestion again"),
             listOf("trip_next_stay_message", root, "TripUndoToast(message: \"Stay added. Next: \\(nextStay)\"", "Stay added. Next: %1\$s"),
             listOf("trip_next_stay", root, "action: \"Add Next Stay\"", "Add Next Stay"),
             listOf("list_add_to_trip_title", addToTrip, ".navigationTitle(\"Add to Trip\")", "Add to Trip"),
@@ -346,6 +356,8 @@ class TripSourcesTest {
                 "stay-stop-suggested",
                 "stay-stop-other",
                 "stay-far",
+                "stay-stop-confirmed",
+                "stay-stop-undo",
                 "trip-next-stay",
             )
         for (id in identifiers) {
@@ -516,6 +528,64 @@ class TripSourcesTest {
         )) {
             assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
         }
+    }
+
+    /**
+     * F8 (docs/plans/designs/F8-suggestions-you-can-trust.md): a leg's stays' hotels say where it is too (§1); each stop
+     * suggestion resolved in the sheet is counted when the stay is added (§3); and a confirmation can be undone for 5 s, a
+     * later pick, hotel or nights of the user's dropping the offer (§4), as iOS's sheet does. The reason gives a distance only
+     * within the match's 100 km: past it, the leg's name chose it.
+     */
+    @Test
+    fun `a stay's suggestions are counted and a confirmation can be undone as iOS's are`() {
+        val rootSwift = swift(root)
+        val stopSwift = swift(stop)
+        assertTrue("stays: TripStay.stays(plans: plans.map { (name: \$0.name, place: \$0.place) }))" in rootSwift)
+        for (snippet in listOf(
+            "if let near = stayNearness(from: place, to: stayLeg) {",
+            "guard let near = TripStay.near(hotel, to: TripSheet.stayLeg(leg, in: lists)), near.meters <= TripStay.nearMeters else {",
+            "resolveStaySuggestion(kept: true)",
+            "resolveStaySuggestion(kept: id.uuidString == stayPick.leg)",
+            "stayResolutions.append(StayResolution(kind: stayPick.byHotel ? .hotelStop : .nextStop, kept: kept))",
+            "do { try await Task.sleep(for: .seconds(Self.undoSeconds)) } catch { return }",
+            "guard !Task.isCancelled else { return }",
+            "#endif\n        return 5\n    }",
+            "RangeCalendar(pick: stayRangeSelection, today: TripTime.localDate(Date(), zone: zone))",
+            "range = picked\n            dropStayUndo()",
+            "if stayUndo != nil, !stayPick.isSuggestion, let stayLeg {",
+            "stayPick = undo.pick",
+            "range = undo.range",
+            "stayResolutions = undo.resolutions",
+            "dropStayUndo()",
+            "for resolution in stayResolutions { SuggestionTally.recordOnDevice(resolution.kind, kept: resolution.kept) }",
+        )) {
+            assertTrue("$snippet isn't in the Swift", snippet in stopSwift)
+        }
+        for (snippet in listOf(
+            "stays = TripStay.stays(plans.map { it.name to it.place }),",
+            "stayLeg?.let { TripStay.near(TravelPoint(hotel.latitude, hotel.longitude), state.stayLeg(it)) }",
+            "?.takeIf { it.meters <= TripStay.NEAR_METERS }",
+            "the old ones back.\n                                    stayUndo = null",
+            "resolveStaySuggestion(true)",
+            "resolveStaySuggestion(id == stayLegId)",
+            "val kind = if (stayPick.byHotel) SuggestionTally.Kind.HOTEL_STOP else SuggestionTally.Kind.NEXT_STOP",
+            "private const val STAY_UNDO_SECONDS = 5",
+            "confirmed = stayUndo != null && !stayPick.isSuggestion && stayLeg != null,",
+            "setStayPick(undo.pick)",
+            "stayResolutions = undo.resolutions",
+            "onSave(StopForm(name, place, days?.first, days?.second, stayLeg?.id, stayResolutions))",
+            "SuggestionTallyStore.record(settings, form.suggestions)",
+        )) {
+            assertTrue("$snippet isn't in the Kotlin", snippet in kotlin)
+        }
+        // A plain pick and a new hotel both drop the offer, on each platform.
+        assertTrue("} else {\n            dropStayUndo()\n        }" in stopSwift)
+        assertTrue("private func followHotel(_ hotel: Place?) {\n        dropStayUndo()" in stopSwift)
+        assertTrue(
+            "} else {\n            // A later change of the user's is theirs: Undo no longer offers to replace it.\n" +
+                "            stayUndo = null" in kotlin,
+        )
+        assertTrue("val followHotel: (Place?) -> Unit = { hotel ->\n        stayUndo = null" in kotlin)
     }
 
     /**

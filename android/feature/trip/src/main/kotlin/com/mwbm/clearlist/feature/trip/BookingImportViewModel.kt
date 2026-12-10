@@ -385,6 +385,9 @@ public class BookingImportViewModel
             target: BookingTarget,
         ): Unit = change { it.retarget(key, target) }
 
+        /** F8 §2: a hotel row's check-in and check-out to the stop the hotel is near (iOS `moveToNearStop`). */
+        public fun moveToNearStop(key: String): Unit = change { it.moveToNearStop(key) }
+
         public fun setTripDates(on: Boolean): Unit = change { it.setTripDates(on) }
 
         public fun setStop(

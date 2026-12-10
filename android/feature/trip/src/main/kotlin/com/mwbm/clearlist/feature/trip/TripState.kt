@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripDayLink
@@ -160,6 +161,11 @@ public data class StopForm(
     val lastDay: String?,
     /** F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): the leg a stay goes in, when the hotel or the Stop row chose it. */
     val stayLeg: UUID? = null,
+    /**
+     * F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md): each stop suggestion the sheet resolved, kept as offered or
+     * changed, counted on this device once the stay is added (iOS `stayResolutions`).
+     */
+    val suggestions: List<Pair<SuggestionTally.Kind, Boolean>> = emptyList(),
 )
 
 /**

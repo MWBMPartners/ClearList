@@ -237,6 +237,9 @@ internal class TripHarness(
     /** The point the last search looked near (F7 §3). */
     var placeNear: com.mwbm.clearlist.core.featureslogic.TravelPoint? = null
 
+    /** F8 §3: the stop suggestions each added stay resolved, as its form carried them to be counted. */
+    val staySuggestions = mutableListOf<List<Pair<com.mwbm.clearlist.core.featureslogic.SuggestionTally.Kind, Boolean>>>()
+
     /** The phone's zone, as the screens read it (London unless a test moves the phone). */
     var deviceZone by mutableStateOf(TripGallery.LONDON)
 
@@ -409,6 +412,7 @@ internal class TripHarness(
             resolvePlace = { suggestion -> places.firstOrNull { it.name == suggestion.title } },
             addStay = { stop, form ->
                 calls += "addStay ${form.name} ${form.firstDay} ${form.lastDay}"
+                staySuggestions.add(form.suggestions)
                 val first = form.firstDay
                 val last = form.lastDay
                 if (first != null && last != null) {
