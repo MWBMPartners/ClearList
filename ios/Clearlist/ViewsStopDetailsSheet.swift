@@ -186,7 +186,11 @@ struct StopDetailsSheet: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Changes the place")
                 .accessibilityIdentifier("stop-place")
-                Button("Remove Place", role: .destructive) { place = nil }
+                Button("Remove Place", role: .destructive) {
+                    place = nil
+                    // F6 §9: a removed hotel's suggestion goes with it.
+                    if stayFrom != nil { followHotel(nil) }
+                }
                     .accessibilityIdentifier("stop-place-remove")
             } else {
                 Button { showPlaceSearch = true } label: { Label("Find on Map", systemImage: "magnifyingglass") }
@@ -215,9 +219,9 @@ struct StopDetailsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Adds a check-in on the first day and a check-out on the last.")
                     .accessibilityIdentifier("stay-note")
-                if stayPick.isSuggestion {
+                if stayPick.isSuggestion, stayLeg != nil {
                     Group {
-                        if stayPick.byHotel {
+                        if stayPick.byHotel, place != nil {
                             Text("Suggested from where the hotel is. Tap to confirm, or touch and hold to pick another.")
                         } else {
                             Text("Tap the suggested stop to confirm, or touch and hold to pick another.")
@@ -263,8 +267,9 @@ struct StopDetailsSheet: View {
         } primaryAction: {
             stayPick = stayPick.confirmed()
         }
-        .accessibilityLabel("Stop")
-        .accessibilityValue(Text(verbatim: stayLegLabel(leg)))
+        .accessibilityLabel(Text("Stop") + Text(verbatim: ", \(stayLegLabel(leg))"))
+        // Not by grey alone: VoiceOver says it is a suggestion.
+        .accessibilityValue(Text("Suggested"))
         .accessibilityHint("Confirms the suggested stop")
         .accessibilityActions {
             ForEach(stayLegs, id: \.id) { other in
@@ -281,16 +286,18 @@ struct StopDetailsSheet: View {
         })
     }
 
-    /// F6 §2: a leg picked from the Stop menu is chosen; another leg proposes its own nights.
+    /// F6 §2: a leg picked from the Stop menu is chosen. Another leg proposes its own nights, unless the nights were
+    /// tapped and fit it: the user's dates are theirs too.
     private func chooseStayLeg(_ id: UUID) {
         let moved = id.uuidString != stayPick.leg
+        let days = stayLegs.first { $0.id == id }.map { TripTree.days(of: $0, in: lists) } ?? []
         stayPick = stayPick.choosing(id.uuidString)
-        if moved { proposeNights() }
+        if moved, range.proposed || range.saved == nil || !TripStay.isInside(range, stopDays: days) { proposeNights() }
     }
 
     /// F6 §2: the hotel suggests its leg; the user confirms it with a tap. The nights follow the suggestion unless
     /// they've been tapped.
-    private func followHotel(_ hotel: Place) {
+    private func followHotel(_ hotel: Place?) {
         let legs = stayLegs.map { TripSheet.stayLeg($0, in: lists) }
         let next = stayPick.hotel(TripStay.leg(for: hotel, among: legs, current: stayPick.chosen ?? stayPick.leg))
         let moved = next.leg != stayPick.leg

@@ -1263,9 +1263,12 @@ public object TripStay {
         /** A leg is shown that the user hasn't chosen. */
         public val isSuggestion: Boolean get() = leg != null && leg != chosen
 
-        /** A hotel picked: the leg where it is becomes the suggestion. With no match by place, the leg stays. */
+        /**
+         * A hotel picked: the leg where it is becomes the suggestion. With no match by place (a far hotel, or none), the leg
+         * goes back to the user's choice, else stays: an earlier hotel's suggestion doesn't outlive it.
+         */
         public fun hotel(match: Match?): Pick =
-            if (match == null || !match.byPlace) copy(byHotel = false) else copy(leg = match.leg, byHotel = true)
+            if (match == null || !match.byPlace) copy(leg = chosen ?: leg, byHotel = false) else copy(leg = match.leg, byHotel = true)
 
         /** The suggestion tapped. */
         public fun confirmed(): Pick = copy(chosen = leg)

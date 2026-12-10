@@ -1156,9 +1156,10 @@ nonisolated enum TripStay {
             return Pick(leg: TripStay.leg(for: nil, among: legs, current: node)?.leg, chosen: nil)
         }
 
-        /// A hotel picked: the leg where it is becomes the suggestion. With no match by place, the leg stays.
+        /// A hotel picked: the leg where it is becomes the suggestion. With no match by place (a far hotel, or none),
+        /// the leg goes back to the user's choice, else stays: an earlier hotel's suggestion doesn't outlive it.
         func hotel(_ match: Match?) -> Pick {
-            guard let match, match.byPlace else { return Pick(leg: leg, chosen: chosen, byHotel: false) }
+            guard let match, match.byPlace else { return Pick(leg: chosen ?? leg, chosen: chosen, byHotel: false) }
             return Pick(leg: match.leg, chosen: chosen, byHotel: true)
         }
 

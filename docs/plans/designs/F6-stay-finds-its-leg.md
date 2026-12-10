@@ -55,7 +55,8 @@ Tests, both platforms: `aStayGoesToTheLegNearestTheHotel`, `aStayInATownVisitedT
   (the hotel's) or "Tap the suggested stop to confirm, or touch and hold to pick another." (the opening one), as
   `stay-stop-suggested`.
 - **Far:** "This hotel isn't near any of the trip's stops." (`stay-far`, in the footer, not red: a stopover hotel is
-  fine). Add stays on.
+  fine). The note doesn't hold Add back; only a suggested leg does (§9). A far hotel suggests nothing: the leg goes back
+  to the user's choice.
 
 ## 3. Taps
 
@@ -154,3 +155,12 @@ the app should never make definitive decisions, it should make suggestive prefil
   leg and waits.
 - **Not verified here:** as §7, no Xcode and no Android SDK; the rule's test passes on the JVM (`TripStayTest` 8 of 8
   with `BookingImportTest`, `TripSplitTest` and `IdeaSuggestionsTest`, 47 pass), the Swift and Compose are uncompiled.
+- **Review fixes** (an independent review of the uncompiled diff found no compile or API problem):
+  - A hotel's suggestion no longer outlives it. Picking a far hotel after one that suggested another leg, or Remove
+    Place, sends the leg back to the user's choice (`Pick.hotel` with no match by place: `chosen ?? leg`; the sheets
+    call it with no place on Remove Place). Two more assertions in `aStayLegIsASuggestionUntilTheUserConfirmsIt`.
+  - Picking a leg from the menu keeps nights the user tapped when they fit that leg; untouched or outside, they are
+    proposed again. (Turning down a suggestion is the path the row invites, so it mustn't eat the user's dates.)
+  - Not by grey alone: VoiceOver's value and TalkBack's state say "Suggested" (`stay_suggested_state`).
+  - The iOS UI test scrolls to the footer before checking the suggestion note is gone.
+  - Kept: Android's touch and hold has no TalkBack long-click label; the legs are offered as custom actions instead.

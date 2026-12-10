@@ -175,6 +175,10 @@ class TripStayTest {
         assertFalse(suggested.confirmed().isSuggestion)
         // Or another leg from the menu, chosen at once.
         assertEquals(TripStay.Pick("jnb", "jnb"), suggested.choosing("jnb"))
+        // The hotel replaced by a far one, or removed: its suggestion goes, back to the user's choice.
+        val kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
+        assertEquals(fromJnb, suggested.hotel(TripStay.leg(kruger, listOf(jnb, cpt), "jnb")))
+        assertEquals(fromJnb, suggested.hotel(TripStay.leg(null, listOf(jnb, cpt), "jnb")))
         // A hotel where the user already is changes nothing.
         val sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
         val agreed = fromJnb.hotel(TripStay.leg(sandton, listOf(jnb, cpt), "jnb"))
@@ -184,7 +188,6 @@ class TripStayTest {
         val fromTrip = TripStay.Pick.opening("trip", listOf(jnb, cpt))
         assertEquals(TripStay.Pick("jnb", null), fromTrip)
         assertTrue(fromTrip.isSuggestion)
-        val kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
         val far = fromTrip.hotel(TripStay.leg(kruger, listOf(jnb, cpt), "jnb"))
         assertEquals(TripStay.Pick("jnb", null), far)
         assertTrue(far.isSuggestion)

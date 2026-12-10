@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -274,11 +275,25 @@ internal fun StopDetailsSheet(
         rangeLast = nights?.last
         rangeProposed = nights != null
     }
-    // F6 §2: a leg picked from the Stop menu is chosen; another leg proposes its own nights.
+    // F6 §2: a leg picked from the Stop menu is chosen. Another leg proposes its own nights, unless the nights were tapped and
+    // fit it: the user's dates are theirs too.
     val chooseStayLeg: (String) -> Unit = { id ->
         val moved = id != stayLegId
+        val leg = stayLegs.firstOrNull { it.id.toString() == id }
         setStayPick(stayPick.choosing(id))
-        if (moved) proposeNights(stayLegs.firstOrNull { it.id.toString() == id })
+        val days = leg?.let { state.days(it) }.orEmpty()
+        if (moved && (range.proposed || range.saved == null || !TripStay.isInside(range, days))) proposeNights(leg)
+    }
+    // F6 §2: the hotel suggests its leg; the user confirms it with a tap. The nights follow the suggestion unless they've been
+    // tapped. A hotel far from every leg, or none (Remove Place), takes its suggestion with it (§9).
+    val followHotel: (Place?) -> Unit = { hotel ->
+        val match = TripStay.leg(hotel, stayLegs.map { state.stayLeg(it) }, stayChosenId ?: stayLegId)
+        val next = stayPick.hotel(match)
+        val moved = next.leg != stayLegId
+        setStayPick(next)
+        if (moved && (range.proposed || range.saved == null)) {
+            proposeNights(stayLegs.firstOrNull { it.id.toString() == next.leg })
+        }
     }
     val canSave =
         if (staying != null) {
@@ -318,17 +333,7 @@ internal fun StopDetailsSheet(
                     onPicked = { picked ->
                         place = picked
                         if (name.isBlank()) name = picked.name
-                        if (staying != null) {
-                            // F6 §2: the hotel suggests its leg; the user confirms it with a tap. The nights follow the
-                            // suggestion unless they've been tapped.
-                            val match = TripStay.leg(picked, stayLegs.map { state.stayLeg(it) }, stayChosenId ?: stayLegId)
-                            val next = stayPick.hotel(match)
-                            val moved = next.leg != stayLegId
-                            setStayPick(next)
-                            if (moved && (range.proposed || range.saved == null)) {
-                                proposeNights(stayLegs.firstOrNull { it.id.toString() == next.leg })
-                            }
-                        }
+                        if (staying != null) followHotel(picked)
                         searching = false
                     },
                     onBack = { searching = false },
@@ -365,7 +370,11 @@ internal fun StopDetailsSheet(
                                 place,
                                 state.canFindPlace,
                                 { searching = true },
-                                { place = null },
+                                {
+                                    place = null
+                                    // F6 §9: a removed hotel's suggestion goes with it.
+                                    if (staying != null) followHotel(null)
+                                },
                                 hasDates,
                                 { hasDates = it },
                                 range,
@@ -381,7 +390,7 @@ internal fun StopDetailsSheet(
                                             outside = range.saved != null && !TripStay.isInside(range, stayDays),
                                             far = stayMatch?.far == true,
                                             suggested = stayPick.isSuggestion && stayLeg != null,
-                                            byHotel = stayPick.byHotel,
+                                            byHotel = stayPick.byHotel && place != null,
                                             legs = stayLegs.map { leg -> leg.id.toString() to stayLegLabel(state, leg) },
                                             leg = stayLegId,
                                             onLeg = chooseStayLeg,
@@ -591,6 +600,7 @@ private fun StayStopRow(
     var open by remember { mutableStateOf(false) }
     val suggested = stay.suggested
     val confirmHint = stringResource(R.string.stay_confirm_hint)
+    val suggestedState = stringResource(R.string.stay_suggested_state)
     val tap =
         if (suggested) {
             Modifier.combinedClickable(
@@ -611,6 +621,8 @@ private fun StayStopRow(
             .then(tap)
             .semantics(mergeDescendants = true) {
                 if (suggested) {
+                    // Not by grey alone: TalkBack says it is a suggestion (iOS's accessibilityValue).
+                    stateDescription = suggestedState
                     customActions =
                         stay.legs.map { (id, label) ->
                             CustomAccessibilityAction(label) {

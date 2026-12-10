@@ -1363,6 +1363,10 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         #expect(!suggested.confirmed().isSuggestion)
         // Or another leg from the menu, chosen at once.
         #expect(suggested.choosing("jnb") == TripStay.Pick(leg: "jnb", chosen: "jnb"))
+        // The hotel replaced by a far one, or removed: its suggestion goes, back to the user's choice.
+        let kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
+        #expect(suggested.hotel(TripStay.leg(for: kruger, among: [jnb, cpt], current: "jnb")) == fromJnb)
+        #expect(suggested.hotel(TripStay.leg(for: nil, among: [jnb, cpt], current: "jnb")) == fromJnb)
         // A hotel where the user already is changes nothing.
         let sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
         let agreed = fromJnb.hotel(TripStay.leg(for: sandton, among: [jnb, cpt], current: "jnb"))
@@ -1372,7 +1376,6 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         let fromTrip = TripStay.Pick.opening(from: "trip", legs: [jnb, cpt])
         #expect(fromTrip == TripStay.Pick(leg: "jnb", chosen: nil))
         #expect(fromTrip.isSuggestion)
-        let kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
         let far = fromTrip.hotel(TripStay.leg(for: kruger, among: [jnb, cpt], current: "jnb"))
         #expect(far == TripStay.Pick(leg: "jnb", chosen: nil))
         #expect(far.isSuggestion)

@@ -52,6 +52,13 @@ class TripSetupScreenTest {
 
     private fun has(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    private fun stopState() =
+        compose
+            .onNodeWithTag("stay-stop")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+
     private val london get() = harness.lists.first { it.name == TripSeed.LONDON_NAME }
     private val paris get() = harness.lists.first { it.name == TripSeed.PARIS_NAME }
 
@@ -134,6 +141,7 @@ class TripSetupScreenTest {
         )
         compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
         compose.onNodeWithTag("stay-stop-suggested").assertExists()
+        assertEquals("Not by grey alone: TalkBack says it's a suggestion", "Suggested", stopState())
         assertFalse("The hotel is in Paris", has("stay-far"))
         assertFalse("The proposed nights are Paris's own", has("stay-outside"))
         compose.onNodeWithTag("stop-save").assertIsNotEnabled()
@@ -141,6 +149,7 @@ class TripSetupScreenTest {
         compose.onNodeWithTag("stay-stop").performClick()
         compose.waitForIdle()
         assertFalse("Confirmed: nothing left to confirm", has("stay-stop-suggested"))
+        assertEquals("No longer a suggestion", null, stopState())
         compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
         compose.onNodeWithTag("stop-save").assertIsEnabled().performClick()
         compose.waitForIdle()

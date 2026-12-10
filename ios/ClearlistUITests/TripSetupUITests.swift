@@ -215,6 +215,7 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(rows.firstMatch.exists, "With two stops, the Stop row shows the stay's")
         let shown = rows.allElementsBoundByIndex.map { "\($0.label) \($0.value as? String ?? "")" }.joined(separator: " ")
         XCTAssertTrue(shown.contains("Paris"), "The hotel suggests Paris: \(shown)")
+        XCTAssertTrue(shown.contains("Suggested"), "Not by grey alone: VoiceOver says it's a suggestion: \(shown)")
         // The sheet opens at half height: the footer is under the calendar.
         app.reveal(element(app, "stay-note"))
         XCTAssertTrue(element(app, "stay-stop-suggested").exists, "The footer says the stop is a suggestion, and how to confirm it")
@@ -228,9 +229,13 @@ final class TripSetupUITests: XCTestCase {
         rows.firstMatch.tap()
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: add)
         XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 5), .completed, "A tap on the suggestion confirms it")
-        XCTAssertFalse(element(app, "stay-stop-suggested").exists, "Confirmed: nothing left to confirm")
         let confirmed = rows.allElementsBoundByIndex.map { "\($0.label) \($0.value as? String ?? "")" }.joined(separator: " ")
         XCTAssertTrue(confirmed.contains("Paris"), "The confirmed stop is Paris: \(confirmed)")
+        XCTAssertFalse(confirmed.contains("Suggested"), "VoiceOver no longer calls it a suggestion: \(confirmed)")
+        // The footer is under the calendar: scroll to it before saying it's gone.
+        app.reveal(element(app, "stay-note"))
+        XCTAssertTrue(element(app, "stay-note").exists)
+        XCTAssertFalse(element(app, "stay-stop-suggested").exists, "Confirmed: nothing left to confirm")
         capture("The suggested stop confirmed", app: app)
         add.tap()
 
