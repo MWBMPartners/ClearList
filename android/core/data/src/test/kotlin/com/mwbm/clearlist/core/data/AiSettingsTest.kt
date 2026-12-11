@@ -71,10 +71,10 @@ class AiSettingsTest {
             val settings = AiSettings(InMemoryAppSettings())
             settings.require(true, "Adding items")
             val off = assertFailsWith<AiPermissionException.AiDisabled> { settings.require(false, "Adding items") }
-            assertEquals("AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.", off.message)
+            assertEquals("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.", off.message)
             settings.set(AiSettings.MASTER, true)
             val feature = assertFailsWith<AiPermissionException.FeatureDisabled> { settings.require(false, "Adding items") }
-            assertEquals("Adding items is turned off. Enable it in Clearlist Settings → AI & Automation.", feature.message)
+            assertEquals("Adding items is turned off. Enable it in ClearList Settings → AI & Automation.", feature.message)
             assertEquals("Adding items", feature.action)
         }
 

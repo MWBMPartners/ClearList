@@ -33,7 +33,7 @@
     <string name="settings_resume_deletion_note">Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.</string>
     <!-- Delete Account and its question (ViewsSettingsView.swift:171, :172). -->
     <string name="settings_delete_account">Delete Account</string>
-    <string name="settings_delete_title">Delete your Clearlist account permanently?</string>
+    <string name="settings_delete_title">Delete your ClearList account permanently?</string>
     <!--
         Android wording: iOS says "Personal device and iCloud data will remain. You will confirm with Apple before
         deletion."; Android accounts sign in with Google only, so they confirm with Google.
@@ -86,7 +86,7 @@
 
     <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-536). -->
     <string name="settings_routes">Learned Shopping Routes</string>
-    <string name="settings_routes_empty">Shop a list 3+ times and Clearlist will learn your route through the store</string>
+    <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store</string>
     <!-- iOS writes "\(n) trip\(n == 1 ? "" : "s") learned" (ViewsSettingsView.swift:481). -->
     <plurals name="settings_routes_trips">
         <item quantity="one">%1$d trip learned</item>
@@ -157,12 +157,12 @@
 
     <!-- The cards (ViewsAIShortcutsPackView.swift:100-190): iOS's names, descriptions, tags and prompts. -->
     <string name="ai_meal_name">AI Meal Planner</string>
-    <string name="ai_meal_description">Ask ChatGPT or Claude to plan your weekly meals, then add the ingredients straight to your Clearlist grocery list.</string>
+    <string name="ai_meal_description">Ask ChatGPT or Claude to plan your weekly meals, then add the ingredients straight to your ClearList grocery list.</string>
     <!--
         Android: the share sheet's Clearlist sheet (M13b), its title (ShareView.swift:173), in place of iOS's "Add to
         Grocery List" action; then iOS's steps, worded for Android (ViewsAIShortcutsPackView.swift:114-151).
     -->
-    <string name="ai_meal_tag">Add to Clearlist</string>
+    <string name="ai_meal_tag">Add to ClearList</string>
     <string name="ai_meal_step_1">Open ChatGPT, Claude or Gemini</string>
     <string name="ai_meal_step_2">Prompt: \'Plan 7 dinners for the week. Reply with only the ingredients, as one comma-separated list\'</string>
     <string name="ai_meal_step_3">Share the AI\'s response</string>
@@ -173,7 +173,7 @@
     <string name="ai_spending_name">AI Spending Analyst</string>
     <string name="ai_spending_description">Send your spending data to an AI for personalised budget advice and spending pattern analysis.</string>
     <string name="ai_export_tag">Export Analytics Data</string>
-    <string name="ai_export_step_1">In Clearlist Settings, turn on \'Read Lists\' and \'Read Spending &amp; Analytics\'</string>
+    <string name="ai_export_step_1">In ClearList Settings, turn on \'Read Lists\' and \'Read Spending &amp; Analytics\'</string>
     <string name="ai_export_step_2">Tap \'Share Data for AI\' below</string>
     <string name="ai_export_step_3">Choose ChatGPT, Claude, Gemini or your preferred AI app</string>
     <string name="ai_spending_step_4">Prompt: \'Analyse my grocery spending and suggest ways to save\'</string>
@@ -184,7 +184,7 @@
     <string name="ai_nutrition_step_4">Prompt: \'Using the nutrition section of this data, suggest healthier swaps\'</string>
 
     <string name="ai_trip_name">AI Trip Packer</string>
-    <string name="ai_trip_description">Tell Clearlist where you\'re going and for how long, and it builds a packing list for the trip.</string>
+    <string name="ai_trip_description">Tell ClearList where you\'re going and for how long, and it builds a packing list for the trip.</string>
     <string name="ai_trip_tag">Generate Packing List</string>
     <!--
         M13c: Google Assistant can't ask for the destination and days as Siri does, so they're said in the phrase; it
@@ -250,7 +250,7 @@
     <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.</string>
     <!-- Lists ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:781-788; holiday plan M9a §2.6). -->
     <string name="settings_leave_reminders">Leave Reminders</string>
-    <string name="settings_leave_reminders_off">Turn on notifications for Clearlist in Settings to get them.</string>
+    <string name="settings_leave_reminders_off">Turn on notifications for ClearList in Settings to get them.</string>
     <!-- Lists ▸ Default Travel Mode and its options (ViewsSettingsView.swift:772; UtilitiesTravel.swift:299-301; holiday plan M6). -->
     <string name="settings_default_travel_mode">Default Travel Mode</string>
     <string name="settings_travel_walk">Walk</string>
@@ -414,7 +414,7 @@
     <string name="stores_use_current_location">Use Current Location</string>
     <!-- "Location Unavailable" (ViewsStoreLocationsView.swift:30-43, :149-165). Android wording: "Allow all the time" for "Always". -->
     <string name="stores_unavailable_title">Location Unavailable</string>
-    <string name="stores_problem_denied">Location access is off for Clearlist. Turn it on in Settings to save stores and get arrival alerts.</string>
+    <string name="stores_problem_denied">Location access is off for ClearList. Turn it on in Settings to save stores and get arrival alerts.</string>
     <string name="stores_problem_needs_always">Arrival alerts need location access set to “Allow all the time”. You can change this in Settings.</string>
     <string name="stores_problem_no_fix">Couldn\'t find your current location. Check your signal and try again.</string>
     <string name="stores_open_settings">Open Settings</string>

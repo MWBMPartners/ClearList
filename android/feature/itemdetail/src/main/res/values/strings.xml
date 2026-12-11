@@ -102,7 +102,7 @@
 
     <!-- The emoji sheet (ViewsComponentsEmojiPicker.swift:35, :42, :62). -->
     <string name="emoji_title">Emoji</string>
-    <string name="emoji_message">Pick any emoji from the keyboard. Clearlist uses it for this item from now on.</string>
+    <string name="emoji_message">Pick any emoji from the keyboard. ClearList uses it for this item from now on.</string>
     <string name="emoji_remove">Remove Emoji</string>
 
     <!-- Plan (ViewsPlanDetailsSection.swift:92-307; holiday plan M5, design 6.3). -->

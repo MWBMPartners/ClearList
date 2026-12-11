@@ -809,7 +809,7 @@ class ListDetailScreenTest {
         compose.onNodeWithTag("assign-Order the cake").performClick()
         menuEntry("Someone Else…").performClick()
         compose.onNodeWithText("Someone Else").assertIsDisplayed()
-        compose.onNodeWithText("For someone without Clearlist, like a child. Everyone on the list sees the name.").assertIsDisplayed()
+        compose.onNodeWithText("For someone without ClearList, like a child. Everyone on the list sees the name.").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and !hasTestTag("add-item")).performTextInput("Kim")
         assertTrue(lastHaptic() != HapticFeedbackConstants.CLOCK_TICK)
         dialogButton("Add").performClick()

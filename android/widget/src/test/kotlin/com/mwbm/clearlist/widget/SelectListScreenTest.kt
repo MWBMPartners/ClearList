@@ -59,7 +59,7 @@ class SelectListScreenTest {
     @Test
     fun `with no lists it says what the widget says`() {
         compose.setContent { ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) { SelectListScreen(emptyList(), null) {} } }
-        compose.onNodeWithText("Open Clearlist to sync lists").assertExists()
+        compose.onNodeWithText("Open ClearList to sync lists").assertExists()
     }
 
     @Test

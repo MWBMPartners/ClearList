@@ -254,7 +254,7 @@ class ShareOutScreenTest {
 
         button("Add Someone").performClick()
         compose.onNode(hasText("Add Someone") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        compose.onNodeWithText("For someone without Clearlist, like a child. Everyone on the list sees the name.").assertIsDisplayed()
+        compose.onNodeWithText("For someone without ClearList, like a child. Everyone on the list sees the name.").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and !hasTestTag("add-item")).performTextInput("Lily")
         compose.onNode(hasText("Add") and hasAnyAncestor(isDialog())).performClick()
 

@@ -207,14 +207,14 @@ class AppShortcutsFlowTest {
     fun `with AI and Automation off an intent is refused in iOS's words and changes nothing`() {
         val groceries = launch()
         open(AppIntent.ADD_TO_GROCERY_LIST.link(mapOf("itemNames" to "milk")))
-        waitFor { shows("AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.") }
+        waitFor { shows("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.") }
         compose.onNodeWithText("Add to Grocery List").assertIsDisplayed()
         assertTrue(names(groceries).isEmpty())
         compose.onNodeWithText("OK").performClick()
         aiOn()
         runBlocking { ai.set(AppSetting.AI_READING_LISTS, false) }
         open(AppIntent.READ_LIST.link(mapOf("listName" to "Groceries")))
-        waitFor { shows("Reading lists is turned off. Enable it in Clearlist Settings → AI & Automation.") }
+        waitFor { shows("Reading lists is turned off. Enable it in ClearList Settings → AI & Automation.") }
     }
 
     @Test
@@ -299,12 +299,12 @@ class AppShortcutsFlowTest {
         publishNow()
         assertTrue(shortcuts.pinnedShortcuts.any { it.id == "GrocerySpending" })
         assertEquals(
-            mapOf("GrocerySpending" to "Reading spending data is turned off. Enable it in Clearlist Settings → AI & Automation."),
+            mapOf("GrocerySpending" to "Reading spending data is turned off. Enable it in ClearList Settings → AI & Automation."),
             RecordingShortcutManager.disabled,
         )
         runBlocking { ai.set(AiSettings.MASTER, false) }
         publishNow()
-        val off = "AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation."
+        val off = "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."
         assertEquals(mapOf("ReadGroceryList" to off, "GroceryCount" to off, "GrocerySpending" to off), RecordingShortcutManager.disabled)
         // Allowed again: the pinned copy works again.
         aiOn()

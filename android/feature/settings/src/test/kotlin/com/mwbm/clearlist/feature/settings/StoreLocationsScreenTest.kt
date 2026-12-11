@@ -237,7 +237,7 @@ class StoreLocationsScreenTest {
         compose.onNodeWithText("Location Unavailable").assertExists()
         compose
             .onNodeWithText(
-                "Location access is off for Clearlist. Turn it on in Settings to save stores and get arrival alerts.",
+                "Location access is off for ClearList. Turn it on in Settings to save stores and get arrival alerts.",
             ).assertExists()
         compose.onNodeWithText("Open Settings").performClick()
         compose.waitForIdle()

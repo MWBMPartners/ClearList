@@ -169,7 +169,7 @@ class SettingsSheetTest {
         show()
         compose.onNodeWithTag("settings-leave-reminders").performScrollTo()
         compose.onNodeWithTag("settings-leave-reminders-off").assertExists()
-        compose.onNodeWithText("Turn on notifications for Clearlist in Settings to get them.").assertExists()
+        compose.onNodeWithText("Turn on notifications for ClearList in Settings to get them.").assertExists()
         // Off, there is nothing to get: the footnote goes.
         state = state.copy(switches = state.switches + (AppSetting.LEAVE_REMINDERS to false))
         compose.waitForIdle()
@@ -482,7 +482,7 @@ class SettingsSheetTest {
         show()
         compose
             .onNodeWithText(
-                "Shop a list 3+ times and Clearlist will learn your route through the store",
+                "Shop a list 3+ times and ClearList will learn your route through the store",
             ).performScrollTo()
             .assertIsDisplayed()
         compose.onNodeWithText("Swipe to reset one", substring = true).assertDoesNotExist()

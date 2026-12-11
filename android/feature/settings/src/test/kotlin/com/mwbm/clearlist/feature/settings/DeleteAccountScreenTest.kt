@@ -82,7 +82,7 @@ class DeleteAccountScreenTest {
             ).performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()
-        compose.onNodeWithText("Delete your Clearlist account permanently?").assertIsDisplayed()
+        compose.onNodeWithText("Delete your ClearList account permanently?").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists " +

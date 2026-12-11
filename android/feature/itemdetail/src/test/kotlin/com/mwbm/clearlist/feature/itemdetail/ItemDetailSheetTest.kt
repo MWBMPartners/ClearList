@@ -189,13 +189,13 @@ class ItemDetailSheetTest {
         show()
         emoji.performClick()
         compose.onNodeWithText("Emoji").assertIsDisplayed()
-        compose.onNodeWithText("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.").assertIsDisplayed()
+        compose.onNodeWithText("Pick any emoji from the keyboard. ClearList uses it for this item from now on.").assertIsDisplayed()
         gone("Remove Emoji")
 
         compose.onNodeWithText("🎂").performClick()
         compose.waitForIdle()
         assertEquals(listOf("emoji 🎂"), calls)
-        gone("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.")
+        gone("Pick any emoji from the keyboard. ClearList uses it for this item from now on.")
     }
 
     @Test
@@ -215,7 +215,7 @@ class ItemDetailSheetTest {
         emoji.performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
-        gone("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.")
+        gone("Pick any emoji from the keyboard. ClearList uses it for this item from now on.")
         assertTrue(calls.isEmpty())
     }
 

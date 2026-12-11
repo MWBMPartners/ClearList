@@ -215,7 +215,7 @@ class ClearlistIntentsTest {
                     ) {
                         null
                     } else {
-                        "AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation."
+                        "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."
                     }
                 assertEquals(expected, refusal(asked(intent)), intent.id)
             }
@@ -229,7 +229,7 @@ class ClearlistIntentsTest {
                 for (permission in intent.permissions) {
                     for (switch in AiSettings.PERMISSIONS) ai.set(switch, switch != permission)
                     assertEquals(
-                        "${intent.action} is turned off. Enable it in Clearlist Settings → AI & Automation.",
+                        "${intent.action} is turned off. Enable it in ClearList Settings → AI & Automation.",
                         refusal(asked(intent)),
                         "${intent.id} without ${permission.key}",
                     )

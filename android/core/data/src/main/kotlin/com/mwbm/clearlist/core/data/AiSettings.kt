@@ -106,9 +106,9 @@ public class AiSettings(
 public sealed class AiPermissionException(
     message: String,
 ) : Exception(message) {
-    public class AiDisabled : AiPermissionException("AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.")
+    public class AiDisabled : AiPermissionException("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.")
 
     public class FeatureDisabled(
         public val action: String,
-    ) : AiPermissionException("$action is turned off. Enable it in Clearlist Settings → AI & Automation.")
+    ) : AiPermissionException("$action is turned off. Enable it in ClearList Settings → AI & Automation.")
 }
