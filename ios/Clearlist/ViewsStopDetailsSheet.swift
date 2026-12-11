@@ -364,7 +364,10 @@ struct StopDetailsSheet: View {
                 Button { chooseStayLeg(other.id) } label: { Text(verbatim: stayLegLabel(other)) }
             }
         } label: {
+            // The whole row opens the menu, not just the words: a tap in the row's middle must land.
             Text("Pick Another Stop…")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .accessibilityIdentifier("stay-stop-other")
     }

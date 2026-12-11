@@ -136,6 +136,15 @@ struct NewListSheet: View {
                 nameFieldFocused = true
                 suggestedBudget = AnalyticsService.suggestedBudget(in: modelContext)
             }
+            .onChange(of: showTripPlaceSearch) { _, showing in
+                // Back from Find a Place the name field takes the keyboard again, and Find a Place's search bar hangs
+                // over Create List, which then takes no tap: the keyboard stays down once the pop has settled.
+                guard !showing else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    nameFieldFocused = false
+                }
+            }
             .navigationDestination(isPresented: $showTripPlaceSearch) {
                 PlaceSearchView(initialQuery: tripPlaceQuery) { picked in pickTripPlace(picked) }
             }
@@ -403,6 +412,8 @@ struct NewListSheet: View {
             tripPlaces.append(picked)
         }
         tripPlaceIndex = nil
+        // Back from Find a Place with the keyboard down: its search bar hung over Create List, which then took no tap.
+        nameFieldFocused = false
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = picked.name }
         if tripRange.saved == nil { showTripCalendar = true }
         showTripPlaceSearch = false
