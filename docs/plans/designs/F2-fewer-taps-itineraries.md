@@ -393,3 +393,6 @@ This branch's iOS code was written without Xcode. The first build failed in one 
 modifiers, and the compiler gave up ("failed to produce diagnostic"). The chain is now split (`detailsCard` holds the
 button, `detailsButton` adds the time overlay) and the optional time action is an explicit closure (`setTimeAction`).
 Nothing else in the app, tests or Watch targets needed a change to compile; the unit tests (1873) pass.
+
+`leavePlaceSearch()` (the UI-test helper for Add Stop's Find a Place) also taps Close: iOS 27's active search shows Close
+and keeps the bar's Back hidden until it is pressed.

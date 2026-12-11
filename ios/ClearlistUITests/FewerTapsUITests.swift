@@ -52,6 +52,8 @@ final class FewerTapsUITests: XCTestCase {
         let renamed = "Renamed \(UUID().uuidString.prefix(6))"
         field.typeText(renamed)
         alert.buttons["Save"].tap()
+        // iOS 27: the first tap on a keyboard alert's button can be spent while the alert resettles; tap again if it stays.
+        if alert.waitForNonExistence(timeout: 2) == false { alert.buttons["Save"].tap() }
         XCTAssertTrue(app.staticTexts[renamed].firstMatch.waitForExistence(timeout: 5), "the list took its new name")
     }
 }

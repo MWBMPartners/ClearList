@@ -288,11 +288,11 @@ fixed:
 - `ScheduleFlowTest` (`:app`) opens More ▸ Schedule & Reminders; Rename (§3) made the menu taller than the test's small screen, so the entry sat below the fold and the tap missed. The test scrolls to it first.
 
 
-## First UI run: Rename in the list's More menu (open)
+## First UI run: Rename in the list's More menu
 
-`FewerTapsUITests.testReturnCreatesTheListATypedAmountIsTheQuantityAndMoreRenamesTheList` looks up the menu item as
-`app.buttons["list-rename"]`. On the iOS 27 simulator the list's More menu shows its items without their accessibility
-identifiers (they appear by label only: "Rename", "Scan Bill"...), so the lookup fails; so does the older
-`TripBillUITests.testMakeThisATripKeepsTheListsBill` (`list-scan-bill`) in the same menu. The trip's More menu, which has no
-`Section`s, keeps its identifiers. The app code is unchanged; the test needs the label (`app.buttons["Rename"]`, as
-`ClearlistUITests` already does) or the menu needs to stop using `Section`.
+On the iOS 27 simulator items inside a `Menu`'s `Section` lose their accessibility identifiers (they show by label only),
+so `list-rename`, `list-scan-bill`, `list-make-trip` and the trip menu's bill items could not be found. The list's More menu
+(and the trip's bill items) now use a `Divider()` and a plain `Group` where they used a `Section`: same look, identifiers kept.
+Two more iOS 27 changes met by the tests, with no app change: an alert's Save button can spend its first tap while the alert
+resettles with the keyboard up (the Rename test taps again if the alert stays), and the stop form's Add does the same
+(`XCUIApplication.tapStopSave()`, used by Add Stop tests in `TripUITests` and `TripBillUITests`).

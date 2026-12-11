@@ -28,7 +28,7 @@ final class TripBillUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(stop)
-        app.buttons["stop-save"].tap()
+        app.tapStopSave()
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", stop)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10), "The stop appears on the trip's timeline")
 

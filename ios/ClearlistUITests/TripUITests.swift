@@ -292,7 +292,7 @@ final class TripUITests: XCTestCase {
         }
         XCTAssertTrue(waitUntil { (toggle.value as? String) == "0" }, "The dates toggle is off")
         capture("Stop details without dates", app: app)
-        app.buttons["stop-save"].tap()
+        app.tapStopSave()
         let message = element(app, "trip-undo-message")
         XCTAssertTrue(message.waitForExistence(timeout: 5), "The toast shows")
         XCTAssertEqual(message.label, "Moved 4 plans to Ideas")
@@ -369,7 +369,7 @@ final class TripUITests: XCTestCase {
         name.tap()
         name.typeText("Rome")
         capture("Add stop", app: app)
-        app.buttons["stop-save"].tap()
+        app.tapStopSave()
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "Rome")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), "The stop appears on the timeline")
         XCTAssertTrue(card.label.contains("No plans yet"), card.label)
