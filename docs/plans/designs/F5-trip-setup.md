@@ -224,3 +224,8 @@ pick Trip would serve itinerary planners and surprise people who use them for pa
 - Remembering the agenda's day per stop.
 - A travel row between stops ("Johannesburg → Cape Town · 8 Mar") that writes the flight's departure and arrival.
 - Booking import proposing city stops for a trip that has dates and no stops.
+
+## 11. First Android compile and run (11 December 2026)
+
+- iOS now writes "ClearList" where its sentences said "Clearlist" (75fe676e). The 15 strings that quote iOS (`widget_empty`, `settings_delete_title`, `settings_routes_empty`, `ai_meal_description`, `ai_meal_tag`, `ai_trip_description`, `settings_leave_reminders_off`, `stores_problem_denied`, `someone_else_message`, `schedule_note`, `emoji_message`, `share_target_title`, `share_no_lists`, `share_account_changed`) and `AiPermissionException`'s two refusals took the spelling, with the tests that pin the Android text and the captures that show it. Strings Android words itself keep "Clearlist".
+- ktlint: `NewListSheet`'s divider and the chains in the New List and trip tests were wrapped.

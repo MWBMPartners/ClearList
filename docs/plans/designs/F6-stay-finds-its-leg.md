@@ -167,3 +167,7 @@ the app should never make definitive decisions, it should make suggestive prefil
   - Not by grey alone: VoiceOver's value and TalkBack's state say "Suggested" (`stay_suggested_state`).
   - The iOS UI test scrolls to the footer before checking the suggestion note is gone.
   - Kept: Android's touch and hold has no TalkBack long-click label; the legs are offered as custom actions instead.
+
+## 10. First Android compile and run (11 December 2026)
+
+The trip menu's capture (`trip-menu-bills`, with Add Stay…) owed since §7 was re-recorded and checked by eye.

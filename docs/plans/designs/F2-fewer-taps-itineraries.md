@@ -378,3 +378,10 @@ they found, and what changed:
   - `PlanSourcesTest` pinned `minute: 540`, which the Swift now reads as `minute: on ? 540 : nil`.
 - **Lint:** import order (NewListSheet, StopAgendaScreen, PlanCard), a one-line chained `if` in `RangeCalendar`
   (`when`, with no empty state description inside the range), and a line over 140 characters.
+
+## 10. First Android compile and run (11 December 2026)
+
+The Android screens were compiled and run for the first time (`./gradlew check`, JDK 25). What it found in F2's code:
+
+- `TripScreenTest.testAStopAddedDuringTheTripIsNotOpened` expected no `stop-agenda` before the stops synced in. A trip with no stops is its own agenda (iOS shows `StopAgendaView` for a node without children), so the test now expects that one agenda; the rest of it (stops arriving are not pushed over the screen) is unchanged.
+- The trip captures (`stop-agenda*`, `trip-day*`, `travel-*`, `trip-more-export`, `optimise-*`) were re-recorded: a plan's time is now the accent-coloured button (§4.1), checked by eye.

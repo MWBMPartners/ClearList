@@ -280,3 +280,9 @@ fixed:
   text. The view model still checks the name before it creates.
 - **Docs:** detekt is not wired into Android's `check` (STATUS.md M0.3), so F2's and F3's notes no longer list it.
 
+## 16. First Android compile and run (11 December 2026)
+
+- Add Expense's two captures (`add-expense`, `add-expense-shares`) were re-recorded: the form starts in the name field with its cursor (§8, `NameToAmount`).
+- `ScheduleScreenTest` expected a repeating list's reminder at 17:00 after Remind me to finish was switched on first. Since §7 the switch stores now + 1 h, so the list then set to repeat daily reminds at that time (10:41 in the test), as iOS's `reminderDate` setter does; the test says so.
+- ktlint's `chain-method-continuation` rejected the chains in `ShareListViewModelTest` (§5) and `NewListViewModelTest`/`NewListSheetTest`; they now read through a local.
+- `ScheduleFlowTest` (`:app`) opens More ▸ Schedule & Reminders; Rename (§3) made the menu taller than the test's small screen, so the entry sat below the fold and the tap missed. The test scrolls to it first.

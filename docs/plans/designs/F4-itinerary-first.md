@@ -166,3 +166,7 @@ found four things, all fixed or recorded:
 4. **An empty row:** Android added today's card row even when it draws nothing, leaving the list's 8 dp gap under
    the header. Both platforms now add it only when today has a live plan with a time (§1); after the day's last plan
    ends the row stays until the agenda redraws.
+
+## 9. First Android compile and run (11 December 2026)
+
+The ten `leave-prompt` captures owed since §8 were re-recorded and checked by eye: Directions on today's card, the plan times as buttons. `NowNextSourcesTest` (the Settings toggle's footnote) follows iOS's "ClearList" spelling (see F5 §11).

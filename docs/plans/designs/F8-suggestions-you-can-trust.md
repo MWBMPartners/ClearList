@@ -178,3 +178,8 @@ Owed, by hand on both platforms:
 - A "Move all" when several imported hotels are each near another stop.
 - Learning a leg's place for the map and weather too, from its first stay, when the leg has none.
 - Showing a short history ("You put 3 hotels near the airport in Pretoria") under the reason, on request.
+
+## 10. First Android compile and run (11 December 2026)
+
+- `StringResourcesTest` rejected `booking_near_stop_label` (", near %1$s: check the stop") as a piece to be joined to another string. It is one: iOS appends it to the row's spoken label (ServicesBookingImportService.swift:843), as it does ", already in the trip", so it joins the test's list of such pieces.
+- `TripSetupScreenTest.testAConfirmedStopCanBeUndone` tapped Undo where the footer lies below the visible part of the sheet, and the tap missed; the test scrolls to it first.

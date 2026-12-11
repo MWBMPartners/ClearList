@@ -115,3 +115,7 @@ The same rules in `:core:features-logic` (`TripSplit`, `TripStay`), with the iOS
 - When the hotel's own time zone differs from the leg's, say so under the nights.
 - Remember a place's own days in New List across a draft that is closed and reopened.
 - Offer Add Next Stay from the trip's overview too, where a leg's card shows "No stay yet".
+
+## 8. First Android compile and run (11 December 2026)
+
+Android Lint's `NonObservableLocale` (an error) rejected `Locale.getDefault()` in the stay footer's distance text. It now reads `LocalConfiguration.current.locales[0]`, so the distance changes unit with the device's region.
