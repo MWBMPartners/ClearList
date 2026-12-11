@@ -120,7 +120,7 @@ class ScheduleScreenTest {
         compose
             .onNodeWithText(
                 "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open " +
-                    "Clearlist after the scheduled time.",
+                    "ClearList after the scheduled time.",
             ).assertIsDisplayed()
         assertTrue(!shows("Time") && !shows("Remind at"))
     }
@@ -168,7 +168,8 @@ class ScheduleScreenTest {
 
         list = list.copy(recurrence = RecurrenceFrequency.DAILY, lastResetAt = now)
         compose.waitForIdle()
-        compose.onNodeWithText("17:00").assertIsDisplayed()
+        // The repeating reminder takes the time the one-time one was left at (iOS `reminderDate`'s setter, F3 §7), not 17:00.
+        compose.onNodeWithText("10:41").assertIsDisplayed()
         assertTrue(!shows("28 Oct 2026"))
     }
 

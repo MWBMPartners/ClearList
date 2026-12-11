@@ -380,6 +380,8 @@ class StringResourcesTest {
                 "booking_duplicate_label",
                 // The same, for the badge only drawn (ServicesBookingImportService.swift:840, M9b T8).
                 "booking_zone_guessed_label",
+                // And ", near Cape Town: check the stop" for a hotel near another stop than its dates (ServicesBookingImportService.swift:843, F8 §2).
+                "booking_near_stop_label",
             )
 
         /**
