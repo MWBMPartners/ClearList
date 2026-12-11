@@ -168,6 +168,16 @@ struct PlanCard: View {
     }
 
     private func detailsButton(_ theme: Theme) -> some View {
+        detailsCard(theme)
+            .overlay(alignment: .topLeading) { timeButton(theme) }
+    }
+
+    private var setTimeAction: (() -> Void)? {
+        if canSetTime { return { beginTimeEdit() } }
+        return nil
+    }
+
+    private func detailsCard(_ theme: Theme) -> some View {
         Button {
             if usesDoubleTap {
                 tapGate.tap(item.id, single: {
@@ -189,8 +199,7 @@ struct PlanCard: View {
         .accessibilityIdentifier("plan-\(uuid)")
         .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,
                                            opensDirectly: usesDoubleTap, actions: actions,
-                                           setTime: canSetTime ? beginTimeEdit : nil))
-        .overlay(alignment: .topLeading) { timeButton(theme) }
+                                           setTime: setTimeAction))
     }
 
     private func timeText(_ time: String, _ theme: Theme) -> some View {
