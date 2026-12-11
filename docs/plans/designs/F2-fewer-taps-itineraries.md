@@ -385,3 +385,11 @@ The Android screens were compiled and run for the first time (`./gradlew check`,
 
 - `TripScreenTest.testAStopAddedDuringTheTripIsNotOpened` expected no `stop-agenda` before the stops synced in. A trip with no stops is its own agenda (iOS shows `StopAgendaView` for a node without children), so the test now expects that one agenda; the rest of it (stops arriving are not pushed over the screen) is unchanged.
 - The trip captures (`stop-agenda*`, `trip-day*`, `travel-*`, `trip-more-export`, `optimise-*`) were re-recorded: a plan's time is now the accent-coloured button (§4.1), checked by eye.
+
+## First compile (Xcode, iOS simulator)
+
+This branch's iOS code was written without Xcode. The first build failed in one place: `PlanCard.detailsButton` chained
+`.modifier(PlanAccessibilityActions(... setTime: canSetTime ? beginTimeEdit : nil))` and `.overlay` after eight other
+modifiers, and the compiler gave up ("failed to produce diagnostic"). The chain is now split (`detailsCard` holds the
+button, `detailsButton` adds the time overlay) and the optional time action is an explicit closure (`setTimeAction`).
+Nothing else in the app, tests or Watch targets needed a change to compile; the unit tests (1873) pass.

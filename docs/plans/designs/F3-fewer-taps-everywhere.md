@@ -286,3 +286,13 @@ fixed:
 - `ScheduleScreenTest` expected a repeating list's reminder at 17:00 after Remind me to finish was switched on first. Since §7 the switch stores now + 1 h, so the list then set to repeat daily reminds at that time (10:41 in the test), as iOS's `reminderDate` setter does; the test says so.
 - ktlint's `chain-method-continuation` rejected the chains in `ShareListViewModelTest` (§5) and `NewListViewModelTest`/`NewListSheetTest`; they now read through a local.
 - `ScheduleFlowTest` (`:app`) opens More ▸ Schedule & Reminders; Rename (§3) made the menu taller than the test's small screen, so the entry sat below the fold and the tap missed. The test scrolls to it first.
+
+
+## First UI run: Rename in the list's More menu (open)
+
+`FewerTapsUITests.testReturnCreatesTheListATypedAmountIsTheQuantityAndMoreRenamesTheList` looks up the menu item as
+`app.buttons["list-rename"]`. On the iOS 27 simulator the list's More menu shows its items without their accessibility
+identifiers (they appear by label only: "Rename", "Scan Bill"...), so the lookup fails; so does the older
+`TripBillUITests.testMakeThisATripKeepsTheListsBill` (`list-scan-bill`) in the same menu. The trip's More menu, which has no
+`Section`s, keeps its identifiers. The app code is unchanged; the test needs the label (`app.buttons["Rename"]`, as
+`ClearlistUITests` already does) or the menu needs to stop using `Section`.

@@ -229,3 +229,9 @@ pick Trip would serve itinerary planners and surprise people who use them for pa
 
 - iOS now writes "ClearList" where its sentences said "Clearlist" (75fe676e). The 15 strings that quote iOS (`widget_empty`, `settings_delete_title`, `settings_routes_empty`, `ai_meal_description`, `ai_meal_tag`, `ai_trip_description`, `settings_leave_reminders_off`, `stores_problem_denied`, `someone_else_message`, `schedule_note`, `emoji_message`, `share_target_title`, `share_no_lists`, `share_account_changed`) and `AiPermissionException`'s two refusals took the spelling, with the tests that pin the Android text and the captures that show it. Strings Android words itself keep "Clearlist".
 - ktlint: `NewListSheet`'s divider and the chains in the New List and trip tests were wrapped.
+
+## First UI run: the keyboard over Create List
+
+`testSeveralPlacesMakeAStopEach` failed: back from Find a Place, the name field took the keyboard again and Find a Place's
+search bar hung over Create List, so its tap never reached `createList`. New List now drops the name field's focus 400 ms
+after Find a Place closes (and when a place is picked), so Create List is clear.

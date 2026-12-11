@@ -119,3 +119,8 @@ The same rules in `:core:features-logic` (`TripSplit`, `TripStay`), with the iOS
 ## 8. First Android compile and run (11 December 2026)
 
 Android Lint's `NonObservableLocale` (an error) rejected `Locale.getDefault()` in the stay footer's distance text. It now reads `LocalConfiguration.current.locales[0]`, so the distance changes unit with the device's region.
+
+## First UI run: Pick Another Stop's hit area
+
+`testPickAnotherStopIsInPlainSight` failed because the "Pick Another Stop..." menu's label was only as wide as its words, so a
+tap in the row's middle opened nothing. The label now fills the row (`frame(maxWidth: .infinity)` and a rectangle content shape).
