@@ -155,7 +155,10 @@ class NewListSheetTest {
         val trip = ListKind.all.first { it.id == "trip" }
         show(
             NewListSamples.opened.copy(
-                form = NewListSamples.opened.form.picking(trip).typing("Italy"),
+                form =
+                    NewListSamples.opened.form
+                        .picking(trip)
+                        .typing("Italy"),
                 canFindPlace = true,
                 trip = NewListTrip(listOf(rome, florence), DateRangePick("2027-03-01", "2027-03-15")),
             ),
@@ -168,7 +171,11 @@ class NewListSheetTest {
         compose.onNodeWithTag("new-trip-place-days").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Suggested"))
         compose.onNodeWithTag("new-trip-days-note").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("new-trip-place-remove").assertExists()
-        compose.onNodeWithTag("new-trip-place-add").performScrollTo().assertIsDisplayed().assertTextContains("Add another place")
+        compose
+            .onNodeWithTag("new-trip-place-add")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Add another place")
         compose
             .onNodeWithTag("new-trip-places-note")
             .performScrollTo()

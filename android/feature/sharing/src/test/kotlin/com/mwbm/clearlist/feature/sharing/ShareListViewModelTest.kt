@@ -288,7 +288,8 @@ class ShareListViewModelTest {
             assertNull(sheet.state.toSend)
             sheet.vm.share()
             runCurrent()
-            assertEquals("inv-1", sheet.state.toSend?.invite?.id)
+            val first = sheet.state.toSend
+            assertEquals("inv-1", first?.invite?.id)
             assertEquals("https://clearl1st.mwbm.io/join?token=0123456789abcdef0123456789abcdef", sheet.state.toSend?.link)
             sheet.vm.sendTaken()
             runCurrent()
@@ -298,7 +299,8 @@ class ShareListViewModelTest {
             backend.invite = invite.copy(id = "inv-2")
             sheet.vm.createInvite(InviteRole.EDITOR)
             runCurrent()
-            assertEquals("inv-2", sheet.state.toSend?.invite?.id)
+            val second = sheet.state.toSend
+            assertEquals("inv-2", second?.invite?.id)
             sheet.vm.sendTaken()
             runCurrent()
             assertNull(sheet.state.toSend)

@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -507,7 +509,8 @@ class TripScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(0)
+        // A trip without stops is its own agenda (iOS `TripNodeView` shows `StopAgendaView` for a node without children).
+        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(1)
         harness.lists = seeded
         compose.waitForIdle()
         // Still the overview, now with the stops: London (today's) is a card, not a pushed screen.
@@ -538,9 +541,7 @@ class TripScreenTest {
         compose.onAllNodesWithTag("stop-name").assertCountEquals(0)
         compose
             .onNode(
-                androidx.compose.ui.test.hasText("Add Stop") and
-                    androidx.compose.ui.test.hasClickAction() and
-                    androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("stop-details-sheet")),
+                hasText("Add Stop") and hasClickAction() and hasAnyAncestor(hasTestTag("stop-details-sheet")),
             ).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("stop-name").assertExists()

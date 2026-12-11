@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -181,11 +182,8 @@ class TripSetupScreenTest {
         compose.waitForIdle()
 
         val name = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("stop-name")))
-        assertEquals(
-            "The result names the stay",
-            PLAZA_ATHENEE.name,
-            name.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text,
-        )
+        val config = name.fetchSemanticsNode().config
+        assertEquals("The result names the stay", PLAZA_ATHENEE.name, config.getOrNull(SemanticsProperties.EditableText)?.text)
         compose.onNodeWithTag("stay-stop").assert(hasText(TripSeed.PARIS_NAME, substring = true))
         compose.onNodeWithTag("stay-stop-suggested").assertExists()
         // F7 §2: and why: the Plaza Athénée is 3.6 km from the seeded Paris (`TripSeed.paris`).
@@ -256,7 +254,7 @@ class TripSetupScreenTest {
                 ?.label
         assertEquals("TalkBack: Double-tap to make the stop a suggestion again", "make the stop a suggestion again", undoHint)
 
-        compose.onNodeWithTag("stay-stop-undo").performClick()
+        compose.onNodeWithTag("stay-stop-undo").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue("The suggestion is back", has("stay-stop-suggested"))
         assertEquals("Suggested", stopState())

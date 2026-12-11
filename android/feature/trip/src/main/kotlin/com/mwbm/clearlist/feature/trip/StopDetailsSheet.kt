@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -92,7 +93,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
-import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -656,7 +656,7 @@ private fun staySection(
     val outsideText = stringResource(R.string.stay_outside)
     val farText = stringResource(R.string.stay_far)
     // F7 §2: the suggestion says why. F8 §1: from a stay of the user's, when that is nearer.
-    val distance = stay.near?.let { TripStay.distanceText(it.meters, TripStay.usesMiles(Locale.getDefault().country)) }
+    val distance = stay.near?.let { TripStay.distanceText(it.meters, TripStay.usesMiles(LocalConfiguration.current.locales[0].country)) }
     val nearStay = stay.near?.stay
     val suggestedText =
         when {
@@ -776,8 +776,9 @@ private fun StayStopRow(
         Box {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tint = if (suggested) formSecondaryText() else colors.accent
+                val leg = stay.legs.firstOrNull { it.first == stay.leg }
                 BasicText(
-                    stay.legs.firstOrNull { it.first == stay.leg }?.second.orEmpty(),
+                    leg?.second.orEmpty(),
                     style = formBody(tint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

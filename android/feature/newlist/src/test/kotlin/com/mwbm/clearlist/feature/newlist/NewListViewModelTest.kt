@@ -358,7 +358,8 @@ class NewListViewModelTest {
             sheet.vm.pickTripDays(DateRangePick().tap("2026-12-03").tap("2026-12-06"))
             runCurrent()
             assertEquals("Rome", sheet.form.name)
-            assertEquals("Rome", sheet.state.trip.place?.name)
+            val place = sheet.state.trip.place
+            assertEquals("Rome", place?.name)
             val created = checkNotNull(sheet.vm.create())
             runCurrent()
             val stored = checkNotNull(sheet.store.list(created.key))
@@ -393,7 +394,8 @@ class NewListViewModelTest {
             sheet.vm.removeTripPlace(2)
             sheet.vm.pickTripDays(DateRangePick().tap("2027-03-01").tap("2027-03-15"))
             runCurrent()
-            assertEquals(listOf("Johannesburg", "Cape Town"), sheet.state.trip.places.map { it.name })
+            val places = sheet.state.trip.places
+            assertEquals(listOf("Johannesburg", "Cape Town"), places.map { it.name })
             assertEquals(listOf("2027-03-01" to "2027-03-08", "2027-03-08" to "2027-03-15"), sheet.state.trip.shares)
             // The typed name stays the trip's.
             assertEquals("South Africa", sheet.form.name)

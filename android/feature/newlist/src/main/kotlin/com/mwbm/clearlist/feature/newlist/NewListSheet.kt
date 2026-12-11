@@ -929,7 +929,13 @@ private fun TripShareChip(
 /** The rows' divider, in from the symbol (iOS `Divider().padding(.leading, 50)`). */
 @Composable
 private fun TripRowDivider() {
-    Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(Dp.Hairline).background(separator()))
+    Box(
+        Modifier
+            .padding(start = 50.dp)
+            .fillMaxWidth()
+            .height(Dp.Hairline)
+            .background(separator()),
+    )
 }
 
 /** One of [TripRows]: the symbol in the list's colour, the value (secondary until set), and the calendar's chevron. */
