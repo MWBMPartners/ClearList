@@ -1205,7 +1205,9 @@ struct ListDetailView: View {
             }
 
             if !isReadOnlyShare {
-                Section {
+                // A Divider, not a Section: on iOS 27 items inside a Menu's Section lose their accessibility identifiers.
+                Divider()
+                Group {
                     Button {
                         renameText = list.name
                         showRename = true
@@ -1234,7 +1236,8 @@ struct ListDetailView: View {
             }
 
             if (billScanShown || billCount > 0 || hasSettlements) && !list.isTemplate {
-                Section {
+                Divider()
+                Group {
                     if billScanShown {
                         Button { showBillScanner = true } label: {
                             Label("Scan Bill…", systemImage: "person.2.crop.square.stack")
@@ -1259,7 +1262,8 @@ struct ListDetailView: View {
             }
 
             if !list.isTemplate && !isReadOnlyShare {
-                Section {
+                Divider()
+                Group {
                     Button { showScheduleSheet = true } label: {
                         Label("Schedule & Reminders…", systemImage: "bell.badge")
                         if list.hasSchedule { Text("On") }
@@ -1272,7 +1276,8 @@ struct ListDetailView: View {
             }
 
             if !list.isTemplate && !isReadOnlyShare {
-                Section {
+                Divider()
+                Group {
                     Button { showShareOut = true } label: {
                         Label("Share Out Items…", systemImage: "person.2.badge.gearshape")
                     }
@@ -1286,7 +1291,8 @@ struct ListDetailView: View {
             }
 
             if tripActionsShown {
-                Section {
+                Divider()
+                Group {
                     Button { makeTrip() } label: {
                         Label("Make This a Trip", systemImage: "signpost.right.and.left")
                     }

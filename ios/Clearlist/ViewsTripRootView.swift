@@ -671,7 +671,9 @@ private struct TripNodeContent: View {
         let expense = scan && (node.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true)
         let balances = !readOnly && (count > 0 || hasSettlements)
         if scan || count > 0 || balances {
-            Section {
+            // A Divider, not a Section: on iOS 27 items inside a Menu's Section lose their accessibility identifiers.
+            Divider()
+            Group {
                 if scan {
                     Button { showBillScanner = true } label: {
                         Label("Scan Bill…", systemImage: "person.2.crop.square.stack")
