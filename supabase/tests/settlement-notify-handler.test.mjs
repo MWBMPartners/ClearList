@@ -136,9 +136,9 @@ test("other kinds' payloads are unchanged by the settlement kind", async () => {
   const res = await h.post({ listId: list, kind: "collected", settlementId: settlement });
   assert.deepEqual(await res.json(), { sent: 2 });
   const alert = { title: "🎉 Party", body: "Bob collected Cake and Crisps" };
-  assert.equal(h.pushes.find(p => p.url.includes("api.push.apple.com")).init.body,
+  assert.equal(h.pushes.find(p => new URL(p.url).hostname === "api.push.apple.com").init.body,
     JSON.stringify({ aps: { alert, sound: "default", "thread-id": list }, listID: list }));
-  const fcm = h.pushes.find(p => p.url.includes("fcm.googleapis.com"));
+  const fcm = h.pushes.find(p => new URL(p.url).hostname === "fcm.googleapis.com");
   assert.deepEqual(fcm.body.message.data, { listID: list });
 });
 
