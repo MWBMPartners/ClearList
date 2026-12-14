@@ -132,7 +132,8 @@ class LinkWriteGateTest {
                     "https://clearl1st.mwbm.io/join?token=abc" to "Join this shared list",
                     "clearlist://addItems?listId=$groceries&items=$items" to "Add 12 items to \u201CGroceries\u201D",
                     "clearlist://recipe?code=XYZ" to "Import this shared recipe",
-                    "clearlist://shortcut/AddToGroceryList?itemNames=milk" to "Run the \u201CAdd to Grocery List\u201D shortcut, 1 item",
+                    "clearlist://shortcut/AddToGroceryList?itemNames=milk" to
+                        "Run the \u201CAdd to Grocery List\u201D shortcut with 1 item",
                 )
             for ((link, summary) in cases) {
                 router.open(link)
@@ -463,21 +464,51 @@ class LinkWriteGateTest {
         val many = (1..101).joinToString(",") { "Item$it" }
         assertNull(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$many"))
         assertNull(LinkIntake.decide("clearlist://shortcut/AddToGroceryList?itemNames=$many"))
-        val long = "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH + 1)
-        assertNull(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$long"))
+        val atGraphemes = "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH)
+        val overGraphemes = "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH + 1)
+        assertNull(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$overGraphemes"))
+        assertTrue(LinkConfirmationCopy.acceptableNames(listOf(atGraphemes)))
+        assertFalse(LinkConfirmationCopy.acceptableNames(listOf(overGraphemes)))
+        val atUnits = "a" + "\u0301".repeat(LinkConfirmationCopy.MAX_ITEM_UTF16 - 1)
         val zalgo = "a" + "\u0301".repeat(LinkConfirmationCopy.MAX_ITEM_UTF16)
+        assertEquals(1, LinkConfirmationCopy.graphemeCount(atUnits))
+        assertEquals(LinkConfirmationCopy.MAX_ITEM_UTF16, atUnits.length)
+        assertTrue(LinkConfirmationCopy.acceptableNames(listOf(atUnits)))
         assertEquals(1, LinkConfirmationCopy.graphemeCount(zalgo))
-        assertTrue(zalgo.length > LinkConfirmationCopy.MAX_ITEM_UTF16)
+        assertEquals(LinkConfirmationCopy.MAX_ITEM_UTF16 + 1, zalgo.length)
         assertFalse(LinkConfirmationCopy.acceptableNames(listOf(zalgo)))
-        val bulky = List(50) { "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH) }
-        assertTrue(bulky.sumOf { it.length } > LinkConfirmationCopy.MAX_ITEMS_UTF16)
-        assertFalse(LinkConfirmationCopy.acceptableNames(bulky))
+        val atCount = List(LinkConfirmationCopy.MAX_LINK_ITEMS) { "a" }
+        assertTrue(LinkConfirmationCopy.acceptableNames(atCount))
+        assertFalse(LinkConfirmationCopy.acceptableNames(atCount + "a"))
+        val atTotal = List(40) { "b".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH) }
+        assertEquals(LinkConfirmationCopy.MAX_ITEMS_UTF16, atTotal.sumOf { it.length })
+        assertTrue(LinkConfirmationCopy.acceptableNames(atTotal))
+        val overTotal = atTotal + "b"
+        assertTrue(overTotal.sumOf { it.length } > LinkConfirmationCopy.MAX_ITEMS_UTF16)
+        assertFalse(LinkConfirmationCopy.acceptableNames(overTotal))
         val decision = LinkIntake.decide("clearlist://shortcut/AddToGroceryList?itemNames=milk,eggs")
         assertEquals(
-            "Run the \u201CAdd to Grocery List\u201D shortcut, 2 items",
+            "Run the \u201CAdd to Grocery List\u201D shortcut with 2 items",
             (decision as LinkDecision.Pending).action.summary,
         )
     }
+
+    @Test
+    fun `a signed-out invite is dropped at startup when its time is missing or in the future`() =
+        runTest {
+            val router = router(signedIn = false)
+            settings.set(AppSetting.PENDING_INVITE_TOKEN, "missing")
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 0L)
+            router.presentStoredInvite()
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertNull(router.pending.value)
+            settings.set(AppSetting.PENDING_INVITE_TOKEN, "later")
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 4_102_444_800L)
+            router.presentStoredInvite()
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertNull(router.pending.value)
+            assertTrue(backend.calls.isEmpty())
+        }
 
     @Test
     fun `a new shortcut is confirmed unless it is marked read-only`() {

@@ -73,8 +73,8 @@ public object LinkConfirmationCopy {
         val items =
             when (count) {
                 null -> ""
-                1 -> ", 1 item"
-                else -> ", $count items"
+                1 -> " with 1 item"
+                else -> " with $count items"
             }
         return "Run the $name shortcut$items"
     }

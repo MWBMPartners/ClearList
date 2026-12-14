@@ -250,13 +250,11 @@ final class LinkWriteGateTests: XCTestCase {
         let refused = try XCTUnwrap(json["refused"] as? [String])
         XCTAssertTrue(refused.contains { $0.contains("\n") })
         for token in accepted {
-            let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token
-            let link = try XCTUnwrap(URL(string: "https://clearl1st.mwbm.io/join?token=\(encoded)"))
+            let link = try XCTUnwrap(URL(string: "https://clearl1st.mwbm.io/join?token=\(Self.encodeQuery(token))"))
             XCTAssertEqual(ClearlistApp.joinToken(from: link), token, token)
         }
         for token in refused {
-            let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-            let link = URL(string: "https://clearl1st.mwbm.io/join?token=\(encoded)")
+            let link = URL(string: "https://clearl1st.mwbm.io/join?token=\(Self.encodeQuery(token))")
             XCTAssertNil(link.flatMap(ClearlistApp.joinToken(from:)), token)
         }
     }
@@ -274,10 +272,35 @@ final class LinkWriteGateTests: XCTestCase {
         XCTAssertEqual(zalgo.count, 1)
         XCTAssertGreaterThan(zalgo.utf16.count, LinkConfirmationCopy.maxItemUtf16)
         XCTAssertFalse(LinkConfirmationCopy.acceptableItemNames([zalgo]))
+        let atGraphemes = String(repeating: "a", count: LinkConfirmationCopy.maxItemLength)
+        XCTAssertTrue(LinkConfirmationCopy.acceptableItemNames([atGraphemes]))
+        XCTAssertFalse(LinkConfirmationCopy.acceptableItemNames([atGraphemes + "a"]))
+        let atUnits = "a" + String(repeating: "\u{0301}", count: LinkConfirmationCopy.maxItemUtf16 - 1)
+        XCTAssertEqual(atUnits.utf16.count, LinkConfirmationCopy.maxItemUtf16)
+        XCTAssertEqual(atUnits.count, 1)
+        XCTAssertTrue(LinkConfirmationCopy.acceptableItemNames([atUnits]))
+        let atCount = Array(repeating: "a", count: LinkConfirmationCopy.maxLinkItems)
+        XCTAssertTrue(LinkConfirmationCopy.acceptableItemNames(atCount))
+        XCTAssertFalse(LinkConfirmationCopy.acceptableItemNames(atCount + ["a"]))
+        let atTotal = Array(repeating: String(repeating: "b", count: LinkConfirmationCopy.maxItemLength), count: 40)
+        XCTAssertEqual(atTotal.reduce(0) { $0 + $1.utf16.count }, LinkConfirmationCopy.maxItemsUtf16)
+        XCTAssertTrue(LinkConfirmationCopy.acceptableItemNames(atTotal))
+        XCTAssertFalse(LinkConfirmationCopy.acceptableItemNames(atTotal + ["b"]))
+        XCTAssertEqual(
+            LinkConfirmationCopy.shortcut(title: "Add to Grocery List", count: 1),
+            "Run the \u{201C}Add to Grocery List\u{201D} shortcut with 1 item"
+        )
         XCTAssertEqual(
             LinkConfirmationCopy.shortcut(title: "Add to Grocery List", count: 2),
-            "Run the \u{201C}Add to Grocery List\u{201D} shortcut, 2 items"
+            "Run the \u{201C}Add to Grocery List\u{201D} shortcut with 2 items"
         )
+    }
+
+    /// Alphanumerics plus `-._~`, so `&`, `=`, `:`, and `/` are encoded. `.urlQueryAllowed` leaves those plain.
+    private static func encodeQuery(_ token: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return token.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 
     private static let groceries = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"

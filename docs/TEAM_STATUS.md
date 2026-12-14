@@ -52,7 +52,7 @@ After queue items 4 to 6. Spec is in UX's re-check. Do not build these here.
 
 7. **Background location** (policy, declaration and video script): merged with PR #6 (d7d9770).
 8. **assetlinks.json**: add once the owner supplies the real signing fingerprint (no placeholder). Once that fingerprint is published, split the manifest: https-only App Links, plus a non-exported ShortcutActivity. Not in PR #15. That non-exported ShortcutActivity would let the analytics-export confirmation be dropped, so the split has to keep the Export sheet. iOS App Intents, Shortcuts, the widget and the Watch still bypass the sheet. A new Android shortcut is confirmed unless it is marked read-only. iOS XCTest needs a green run before release. Follow-ups: an iPad outside tap on the confirmation popover should cancel, without also cancelling a link that replaced the sheet (the dialog's isPresented setter stays a no-op until that can be checked on a device); a composed test that an obscured Confirm touch is ignored; the Android cold-start repro (force-stop, then ten VIEW launches) still needs a device or an emulator.
-- UX, optional: hold the re-offered Join sheet while a notice, display-name prompt, or other sheet is showing (ContentView.swift:682, AppLinks.kt:227), and re-offer the kept join right after a replacing sheet is confirmed or cancelled, so iOS and Android match.
+- UX, optional: hold the re-offered Join sheet while a notice, display-name prompt, or other sheet is showing (ContentView.presentPendingInviteIfPossible, AppLinkRouter.presentStoredInvite), and re-offer the kept join right after a replacing sheet is confirmed or cancelled, so iOS and Android match.
 - Lean: LinkListNames.name is unused; make access() the only method.
 - iOS: PendingInviteStore file I/O off the main thread.
 - linkedWrite runs up to three times per add-items link.
@@ -63,6 +63,9 @@ After queue items 4 to 6. Spec is in UX's re-check. Do not build these here.
 - presentStoredInvite can replace a fresh Add Items sheet across a suspend.
 - opensApp / openAppWhenRun parity is no longer tested.
 - The writes classification test includes a tautological check that the read set union the write set is every intent.
+- Lean: a Join sheet can be staged while one is already showing.
+- Lean: ShareLinksTest still reads invite-token-vectors.json with a regex rather than a JSON decoder. The counts come from that file, not from hard-coded sizes.
+- iOS LinkConfirmationCopy.shortcut is not called from a production shortcut sheet.
 
 CI, deploy facts, test baseline and release verdict: see [VERIFICATION.md](../VERIFICATION.md). Today no PR gets automatic checks.
 

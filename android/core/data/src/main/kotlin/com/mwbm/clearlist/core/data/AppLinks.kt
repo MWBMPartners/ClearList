@@ -229,8 +229,10 @@ public class AppLinkRouter(
      * and nothing is shown.
      */
     public suspend fun presentStoredInvite() {
-        if (!invites.signedIn || mutablePending.value != null) return
+        // Drop an expired token even when signed out. The sheet is only for a signed-in account, and only when
+        // nothing else is already waiting.
         val token = liveToken() ?: return
+        if (!invites.signedIn || mutablePending.value != null) return
         show(PendingLinkAction.Join(token, LinkConfirmationCopy.JOIN))
     }
 

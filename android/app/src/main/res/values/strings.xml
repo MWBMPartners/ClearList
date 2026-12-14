@@ -16,7 +16,7 @@
     <string name="list_view_only">You can only view this list.</string>
     <!-- The list could not be read, so nothing was added (ContentView.swift:584). -->
     <string name="list_link_failed">Couldn\'t check that list. Nothing was added.</string>
-    <!-- OK, and a recipe import that failed (ContentView.swift handleDeepLink). -->
+    <!-- OK, and a recipe import that failed (ContentView.swift importLinkedRecipe). -->
     <string name="ok">OK</string>
     <string name="recipe_import_failed_title">Couldn\'t Import Recipe</string>
     <!-- A watch's tick the phone refused, with its reason (ContentView.swift:206-212). -->

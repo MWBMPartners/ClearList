@@ -47,8 +47,8 @@ enum LinkConfirmationCopy {
         let items: String
         switch count {
         case nil: items = ""
-        case 1: items = ", 1 item"
-        default: items = ", \(count!) items"
+        case 1: items = " with 1 item"
+        default: items = " with \(count!) items"
         }
         return "Run the \(name) shortcut\(items)"
     }

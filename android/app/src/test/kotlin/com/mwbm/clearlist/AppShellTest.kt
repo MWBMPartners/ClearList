@@ -186,6 +186,7 @@ class AppShellTest {
         localOnly()
         launch("https://clearl1st.mwbm.io/join?token=abc123")
         waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "abc123" }
+        waitFor { compose.onAllNodesWithText("Couldn't Join List").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Couldn't Join List").assertIsDisplayed()
         compose
             .onNodeWithText(

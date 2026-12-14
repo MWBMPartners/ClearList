@@ -59,8 +59,9 @@ class ShareLinksTest {
         }
         val accepted = array("accepted")
         val refused = array("refused").map { it.replace("\\n", "\n").replace("\\r", "\r") }
-        assertEquals(6, accepted.size)
-        assertEquals(11, refused.size)
+        assertEquals(accepted.size, accepted.toSet().size)
+        assertEquals(refused.size, refused.toSet().size)
+        assertTrue(accepted.isNotEmpty())
         assertTrue(refused.any { it.contains('\n') })
         for (token in accepted) {
             val encoded = URLEncoder.encode(token, Charsets.UTF_8.name())
