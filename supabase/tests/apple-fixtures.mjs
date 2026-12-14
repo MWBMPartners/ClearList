@@ -75,5 +75,8 @@ export const reply = (status, body, headers = {}) =>
 
 /** A fetch that never answers until its signal aborts. */
 export const hang = (_url, init) => new Promise((_, reject) => {
-  init?.signal?.addEventListener("abort", () => reject(init.signal.reason));
+  // AbortSignal.timeout's timer is unref'd, so a hung fetch alone would let Node see an empty event
+  // loop and cancel the test ("Promise resolution is still pending"). Hold the loop open until abort.
+  const keepAlive = setInterval(() => {}, 1000);
+  init?.signal?.addEventListener("abort", () => { clearInterval(keepAlive); reject(init.signal.reason); });
 });
