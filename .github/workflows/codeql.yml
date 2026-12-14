@@ -1,0 +1,72 @@
+name: CodeQL
+
+# CodeQL code scanning (needs GitHub Code Security, enabled on a 30-day trial;
+# private repos otherwise cannot use it). Runs on pushes to and pull requests
+# into the long-lived branches (main, alpha, beta, release-candidate,
+# work-in-progress), weekly on the default branch, and by hand.
+# This file must exist on each branch for its pushes to trigger a run: merge
+# `main` into alpha, beta, release-candidate and work-in-progress.
+#
+# GitHub's "default setup" for code scanning must be OFF for this advanced
+# workflow to upload results (Settings -> Advanced Security -> Code scanning).
+# Swift (ios/) is not scanned: it needs a macOS runner and a full Xcode build.
+# The SARIF results are also kept as a workflow artifact for 14 days.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, alpha, beta, release-candidate, work-in-progress, claude/funny-turing-j8gz72] # TEMP: first run on this branch; remove before merging
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  pull_request:
+    branches: [main, alpha, beta, release-candidate, work-in-progress]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript # web/, proxy/, supabase/ (Edge functions, tests)
+            build-mode: none
+          - language: java-kotlin # android/
+            build-mode: none
+          - language: actions # .github/workflows
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
+          output: sarif-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: sarif-results
+          retention-days: 14

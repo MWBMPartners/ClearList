@@ -9,6 +9,7 @@ Expect an acknowledgement within a few working days.
 
 ## What is checked automatically
 
+- CodeQL code scanning (`.github/workflows/codeql.yml`) and dependency review on PRs (`.github/workflows/dependency-review.yml`), via GitHub Code Security
 - Dependabot alerts and update PRs (`.github/dependabot.yml`)
 - Dependabot security updates, backported to every long-lived branch (`.github/workflows/dependabot-security-backport.yml`)
 - Weekly `npm audit` of every long-lived branch (`.github/workflows/security-audit.yml`)
