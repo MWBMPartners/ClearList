@@ -200,6 +200,16 @@ function typeNames(node: Json): string[] {
   return list.filter((t): t is string => typeof t === "string").map(t => t.slice(Math.max(t.lastIndexOf("/"), t.lastIndexOf(":")) + 1));
 }
 
+function stripJsonLdWrappers(input: string): string {
+  let prev: string;
+  let curr = input;
+  do {
+    prev = curr;
+    curr = curr.replace(/<!--|--!?>/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
+  } while (curr !== prev);
+  return curr;
+}
+
 function jsonLdNodes(scan: Scan): Json[] {
   const nodes: Json[] = [];
   const add = (value: unknown, depth: number, nesting: number) => {
@@ -228,7 +238,7 @@ function jsonLdNodes(scan: Scan): Json[] {
     if (!type.startsWith("application/ld+json")) continue;
     if (++blocks > MAX_JSON_LD_BLOCKS) break;
     if (closing.start - bodyStart > MAX_JSON_LD_BYTES) continue;
-    const body = text.slice(bodyStart, closing.start).replace(/<!--|--!?>/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
+    const body = stripJsonLdWrappers(text.slice(bodyStart, closing.start));
     try { add(JSON.parse(body), 0, 0); } catch { /* not JSON */ }
   }
   return nodes;
