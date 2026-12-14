@@ -228,7 +228,7 @@ function jsonLdNodes(scan: Scan): Json[] {
     if (!type.startsWith("application/ld+json")) continue;
     if (++blocks > MAX_JSON_LD_BLOCKS) break;
     if (closing.start - bodyStart > MAX_JSON_LD_BYTES) continue;
-    const body = text.slice(bodyStart, closing.start).replace(/<!--|-->/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
+    const body = text.slice(bodyStart, closing.start).replace(/<!--|--!?>/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
     try { add(JSON.parse(body), 0, 0); } catch { /* not JSON */ }
   }
   return nodes;
