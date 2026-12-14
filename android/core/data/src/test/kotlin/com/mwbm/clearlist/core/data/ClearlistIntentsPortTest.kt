@@ -100,10 +100,10 @@ class ClearlistIntentsPortTest {
             ai.set(AiSettings.MASTER, true)
             assertFailsWith<ClearlistIntentError> { run(AppIntent.GROCERY_COUNT) }
             val none = assertFailsWith<ClearlistIntentError> { run(AppIntent.READ_GROCERY_LIST) }
-            assertEquals("No grocery list found. Open Clearlist first to sync your lists.", none.message)
+            assertEquals("No grocery list found. Open ClearList first to sync your lists.", none.message)
             data.lists = WidgetData(listOf(list("Trip", readOnly = true)), "")
             val viewOnly = assertFailsWith<ClearlistIntentError> { run(AppIntent.ADD_TO_GROCERY_LIST, "itemNames" to "milk") }
-            assertEquals("Your lists are view-only, so nothing was changed. Open Clearlist to refresh your access.", viewOnly.message)
+            assertEquals("Your lists are view-only, so nothing was changed. Open ClearList to refresh your access.", viewOnly.message)
             assertEquals(0, api.writes, "Nothing was queued")
         }
 

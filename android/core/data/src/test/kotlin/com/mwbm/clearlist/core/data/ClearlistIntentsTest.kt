@@ -215,7 +215,7 @@ class ClearlistIntentsTest {
                     ) {
                         null
                     } else {
-                        "AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation."
+                        "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."
                     }
                 assertEquals(expected, refusal(asked(intent)), intent.id)
             }
@@ -229,7 +229,7 @@ class ClearlistIntentsTest {
                 for (permission in intent.permissions) {
                     for (switch in AiSettings.PERMISSIONS) ai.set(switch, switch != permission)
                     assertEquals(
-                        "${intent.action} is turned off. Enable it in Clearlist Settings → AI & Automation.",
+                        "${intent.action} is turned off. Enable it in ClearList Settings → AI & Automation.",
                         refusal(asked(intent)),
                         "${intent.id} without ${permission.key}",
                     )
@@ -322,7 +322,7 @@ class ClearlistIntentsTest {
             assertEquals("Your grocery list is empty.", say(AppIntent.GROCERY_COUNT))
             data.lists = WidgetData.EMPTY
             val none = assertFailsWith<ClearlistIntentError.NoGroceryList> { run(AppIntent.READ_GROCERY_LIST) }
-            assertEquals("No grocery list found. Open Clearlist first to sync your lists.", none.message)
+            assertEquals("No grocery list found. Open ClearList first to sync your lists.", none.message)
         }
 
     /**
@@ -371,7 +371,7 @@ class ClearlistIntentsTest {
             settings.set(AppSetting.CURRENCY_CODE, "EUR")
             assertEquals("You've spent €8.00 on groceries this month across 1 shopping trip.", say(AppIntent.GROCERY_SPENDING))
             data.summary = null
-            assertEquals("No spending data available yet. Open Clearlist and scan some receipts first.", say(AppIntent.GROCERY_SPENDING))
+            assertEquals("No spending data available yet. Open ClearList and scan some receipts first.", say(AppIntent.GROCERY_SPENDING))
         }
 
     @Test
@@ -406,10 +406,10 @@ class ClearlistIntentsTest {
         runTest {
             aiOn()
             assertEquals(
-                "Creating Camping with 2 items. Open Clearlist to see it.",
+                "Creating Camping with 2 items. Open ClearList to see it.",
                 say(AppIntent.CREATE_LIST, "listName" to "Camping", "listType" to "Packing", "items" to "tent and torch"),
             )
-            assertEquals("Creating Chores. Open Clearlist to see it.", say(AppIntent.CREATE_LIST, "listName" to "Chores"))
+            assertEquals("Creating Chores. Open ClearList to see it.", say(AppIntent.CREATE_LIST, "listName" to "Chores"))
             assertEquals(
                 listOf(Triple("Camping", "Packing", listOf("tent", "torch")), Triple("Chores", "general", emptyList())),
                 api.created,
@@ -442,7 +442,7 @@ class ClearlistIntentsTest {
         runTest {
             aiOn()
             assertEquals(
-                "Generating a 5-day packing list for Lisbon. Open Clearlist to see it.",
+                "Generating a 5-day packing list for Lisbon. Open ClearList to see it.",
                 say(AppIntent.GENERATE_PACKING_LIST, "destination" to "Lisbon", "days" to "5", "tripType" to "beach", "weather" to "warm"),
             )
             assertEquals(
@@ -450,7 +450,7 @@ class ClearlistIntentsTest {
                 api.trips.last(),
             )
             assertEquals(
-                "Generating a 7-day packing list for Oslo. Open Clearlist to see it.",
+                "Generating a 7-day packing list for Oslo. Open ClearList to see it.",
                 say(
                     AppIntent.GENERATE_PACKING_LIST,
                     "destination" to "Oslo",
@@ -461,16 +461,16 @@ class ClearlistIntentsTest {
                 api.trips.last(),
             )
             assertEquals(
-                "Generating a 60-day packing list for Rome. Open Clearlist to see it.",
+                "Generating a 60-day packing list for Rome. Open ClearList to see it.",
                 say(AppIntent.GENERATE_PACKING_LIST, "destination" to "Rome", "days" to "90"),
             )
             assertEquals(
-                "Generating a 1-day packing list for Rome. Open Clearlist to see it.",
+                "Generating a 1-day packing list for Rome. Open ClearList to see it.",
                 say(AppIntent.GENERATE_PACKING_LIST, "destination" to "Rome", "days" to "0"),
             )
             // Assistant's numbers can come as decimals; something that isn't a number is the default.
             assertEquals(
-                "Generating a 3-day packing list for Rome. Open Clearlist to see it.",
+                "Generating a 3-day packing list for Rome. Open ClearList to see it.",
                 say(
                     AppIntent.GENERATE_PACKING_LIST,
                     "destination" to "Rome",
@@ -478,7 +478,7 @@ class ClearlistIntentsTest {
                 ),
             )
             assertEquals(
-                "Generating a 7-day packing list for Rome. Open Clearlist to see it.",
+                "Generating a 7-day packing list for Rome. Open ClearList to see it.",
                 say(
                     AppIntent.GENERATE_PACKING_LIST,
                     "destination" to "Rome",
@@ -492,11 +492,11 @@ class ClearlistIntentsTest {
         runTest {
             aiOn()
             assertEquals(
-                "Added 1 item from Beach day to 🧳 Weekend away. Open Clearlist to see them.",
+                "Added 1 item from Beach day to 🧳 Weekend away. Open ClearList to see them.",
                 say(AppIntent.ADD_ITEMS_TO_LIST, "listName" to "weekend", "itemNames" to "sunscreen", "recipeSource" to "Beach day"),
             )
             assertEquals(
-                "Added 2 items to 🛒 Groceries. Open Clearlist to see them.",
+                "Added 2 items to 🛒 Groceries. Open ClearList to see them.",
                 say(AppIntent.ADD_ITEMS_TO_LIST, "listName" to "groceries", "itemNames" to "tea, jam"),
             )
             assertEquals(
@@ -573,7 +573,7 @@ class ClearlistIntentsTest {
             data.summary = summary
             assertTrue(say(AppIntent.GET_SPENDING_DATA).startsWith("This month: £42.50 across 3 trips."))
             data.summary = null
-            assertEquals("No spending data available. Scan some receipts in Clearlist first.", say(AppIntent.GET_SPENDING_DATA))
+            assertEquals("No spending data available. Scan some receipts in ClearList first.", say(AppIntent.GET_SPENDING_DATA))
         }
 
     @Test
@@ -587,12 +587,12 @@ class ClearlistIntentsTest {
                 say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "Milk"),
             )
             assertEquals(
-                "No price history found for \"cheese\". Scan receipts in Clearlist to track prices.",
+                "No price history found for \"cheese\". Scan receipts in ClearList to track prices.",
                 say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "cheese"),
             )
             data.sections = null
             assertEquals(
-                "No price history found for \"Milk\". Scan receipts in Clearlist to track prices.",
+                "No price history found for \"Milk\". Scan receipts in ClearList to track prices.",
                 say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "Milk"),
             )
         }
@@ -607,7 +607,7 @@ class ClearlistIntentsTest {
             assertEquals("Export ready — 16 bytes of structured data.", reply.dialog)
             data.export = null
             assertEquals(
-                IntentReply("No export data available. Open Clearlist to sync your data.", ""),
+                IntentReply("No export data available. Open ClearList to sync your data.", ""),
                 run(AppIntent.GET_FULL_ANALYTICS_EXPORT),
             )
         }
@@ -631,7 +631,7 @@ class ClearlistIntentsTest {
             )
             data.sections = sections()
             assertEquals(
-                "No nutrition data available. Scan receipts in Clearlist so it can analyse your purchases.",
+                "No nutrition data available. Scan receipts in ClearList so it can analyse your purchases.",
                 say(AppIntent.GET_NUTRITION_PROFILE),
             )
         }
@@ -652,7 +652,7 @@ class ClearlistIntentsTest {
                 other.perform(AppIntentRequest(AppIntent.CHECK_OFF_ITEM, mapOf("itemName" to "milk")))
                 fail("expected the account change")
             } catch (e: AppGroupInboxError.AccountChanged) {
-                assertEquals("Your Clearlist account changed. Reopen this action and try again.", e.message)
+                assertEquals("Your ClearList account changed. Reopen this action and try again.", e.message)
             }
         }
 }

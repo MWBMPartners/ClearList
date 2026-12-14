@@ -128,7 +128,7 @@ class ClearlistIntentsViewOnlyPortTest {
             assertTrue(api.added.isEmpty())
 
             assertEquals(
-                "Added 3 items from Pancakes to 🛒 Groceries. Open Clearlist to see them.",
+                "Added 3 items from Pancakes to 🛒 Groceries. Open ClearList to see them.",
                 intents.say(
                     AppIntent.ADD_ITEMS_TO_LIST,
                     "listName" to "groceries",
@@ -142,7 +142,7 @@ class ClearlistIntentsViewOnlyPortTest {
             assertEquals("Pancakes", api.added[0].third)
 
             assertEquals(
-                "Added 1 item to 🛒 Groceries. Open Clearlist to see them.",
+                "Added 1 item to 🛒 Groceries. Open ClearList to see them.",
                 intents.say(AppIntent.ADD_ITEMS_TO_LIST, "listName" to "groceries", "itemNames" to "salt", "recipeSource" to ""),
             )
             assertNull(api.added.last().third)
