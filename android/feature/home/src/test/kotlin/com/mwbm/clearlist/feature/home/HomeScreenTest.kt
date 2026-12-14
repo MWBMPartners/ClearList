@@ -150,12 +150,12 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `swiping right offers Pin and Lock, left Delete and Archive, and TalkBack offers all four`() {
+    fun `swiping right offers Pin and Make Permanent, left Delete and Archive, and TalkBack offers all four`() {
         show()
-        assertEquals(listOf("Unpin", "Lock", "Delete", "Archive"), customActions("Groceries"))
-        assertEquals(listOf("Pin", "Lock", "Delete", "Archive"), customActions("Example"))
+        assertEquals(listOf("Unpin", "Make Permanent", "Delete", "Archive"), customActions("Groceries"))
+        assertEquals(listOf("Pin", "Make Permanent", "Delete", "Archive"), customActions("Example"))
         runCustomAction("Example", "Pin")
-        runCustomAction("Example", "Lock")
+        runCustomAction("Example", "Make Permanent")
         runCustomAction("Example", "Delete")
         assertEquals(listOf("pin:Example", "permanent:Example", "delete:Example"), asked)
     }
@@ -173,7 +173,7 @@ class HomeScreenTest {
             }
         state = HomeSamples.state(seed = lists.copy(lists = changed), scope = ACCOUNT)
         show()
-        assertEquals(listOf("Pin", "Unlock"), customActions("Example"))
+        assertEquals(listOf("Pin", "Remove Permanent"), customActions("Example"))
         assertEquals(listOf("Unpin", "Delete", "Archive"), customActions("Groceries"))
         // Nor renamed, made permanent or cleared from its menu.
         row("Groceries").performTouchInput { longClick() }
@@ -207,7 +207,7 @@ class HomeScreenTest {
     fun `swiping Archive asks for a reason, and each choice archives with it`() {
         show()
         runCustomAction("Example", "Archive")
-        compose.onNodeWithText("Archive \"Example\"?").assertIsDisplayed()
+        compose.onNodeWithText("Archive “Example”?").assertIsDisplayed()
         compose.onNodeWithText("Choose a reason (optional) — helps you organise your archive.").assertIsDisplayed()
         compose.onNodeWithText("Seasonal").performClick()
         compose.waitForIdle()
@@ -273,7 +273,7 @@ class HomeScreenTest {
         show()
         row("Groceries").performTouchInput { longClick() }
         compose.onNodeWithText("Clear Collected (3)").performClick()
-        compose.onNodeWithText("Clear collected items from \"Groceries\"?").assertIsDisplayed()
+        compose.onNodeWithText("Clear collected items from “Groceries”?").assertIsDisplayed()
         compose.onNodeWithText("Items you still need stay on the list.").assertIsDisplayed()
         compose.onNodeWithText("Clear 3 Collected").performClick()
         compose.waitForIdle()
@@ -339,9 +339,9 @@ class HomeScreenTest {
         state = HomeSamples.empty
         style = ClearlistStyle.LEDGER
         compose.waitForIdle()
-        compose.onNodeWithText("No lists yet").assertIsDisplayed()
-        compose.onNodeWithText("Create your first list to start\norganising your shopping.").assertIsDisplayed()
-        compose.onNodeWithTag(NEW_LIST_TAG).assertTextEquals("Create a list").performClick()
+        compose.onNodeWithText("No Lists Yet").assertIsDisplayed()
+        compose.onNodeWithText("Make a list for your shopping, a trip or anything else.").assertIsDisplayed()
+        compose.onNodeWithTag(NEW_LIST_TAG).assertTextEquals("New List").performClick()
         assertEquals(listOf("newList", "newList", "newList"), asked)
     }
 
@@ -465,12 +465,12 @@ class HomeScreenTest {
         compose.onNodeWithText("Trip to Lisbon detected!").assertIsDisplayed()
         compose.onNodeWithContentDescription("Dismiss trip suggestion").performClick()
         compose.onNodeWithText("Groceries is done!").assertIsDisplayed()
-        compose.onNodeWithText("All 4 items checked off. Ready to archive?").assertIsDisplayed()
+        compose.onNodeWithText("All 4 items checked off").assertIsDisplayed()
         compose.onNodeWithContentDescription("Dismiss").performClick()
         // F3 §6: the card has said why, so Archive files the list as Completed at once, with no reason dialog.
         compose.onNode(hasText("Archive") and hasAnyAncestorNotTag(ROW_MENU_TAG)).performClick()
         compose.waitForIdle()
-        assertTrue(compose.onAllNodes(hasText("Archive \"Groceries\"?")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("Archive “Groceries”?")).fetchSemanticsNodes().isEmpty())
         assertEquals(
             listOf(
                 "buyAgain:Tesco",
@@ -488,7 +488,7 @@ class HomeScreenTest {
     fun `section titles are headings, and the header says nothing while lists load`() {
         state = HomeState(false, HomeContent.EMPTY, "", null, null)
         show()
-        assertTrue(compose.onAllNodes(hasText("No lists yet")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("No Lists Yet")).fetchSemanticsNodes().isEmpty())
         state = HomeSamples.state()
         compose.waitForIdle()
         compose.onNode(hasContentDescription("Pinned") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
@@ -525,10 +525,10 @@ class HomeScreenTest {
         showWith(templateActions())
         val row = compose.onNodeWithContentDescription("Start a list from Weekly basics")
         assertTrue(shows("2 items"))
-        assertTrue(shows("Use"))
+        assertTrue(shows("Start List"))
 
         row.performClick()
-        compose.onNodeWithText("Start from Template").assertIsDisplayed()
+        compose.onNode(hasText("Start List") and hasAnyAncestorTag(DIALOG_TAG)).assertIsDisplayed()
         compose.onNodeWithText("Creates a new list with every item from Weekly basics, ready to tick off.").assertIsDisplayed()
         compose.onNodeWithTag(TEMPLATE_NAME_FIELD_TAG).assertTextEquals("Weekly basics")
         compose.onNodeWithTag(TEMPLATE_NAME_FIELD_TAG).performTextReplacement("Saturday shop")
@@ -591,7 +591,7 @@ class HomeScreenTest {
         menu("Delete Template")
         assertEquals("delete:Weekly basics", asked.last())
         menu("Start List")
-        compose.onNodeWithText("Start from Template").assertIsDisplayed()
+        compose.onNode(hasText("Start List") and hasAnyAncestorTag(DIALOG_TAG)).assertIsDisplayed()
         compose.onNodeWithText("Start").performClick()
         compose.waitForIdle()
         assertEquals(listOf("start:Weekly basics:Weekly basics", "open:Saturday shop"), asked.takeLast(2))

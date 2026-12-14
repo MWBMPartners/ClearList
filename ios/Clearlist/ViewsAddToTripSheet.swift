@@ -24,7 +24,7 @@ struct AddToTripSheet: View {
         NavigationStack {
             Group {
                 if roots.isEmpty {
-                    ContentUnavailableView("No trips yet", systemImage: "signpost.right.and.left",
+                    ContentUnavailableView("No Trips Yet", systemImage: "signpost.right.and.left",
                                            description: Text("Make a list a trip first, then add lists to it."))
                 } else {
                     List {
@@ -48,7 +48,11 @@ struct AddToTripSheet: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
+                }
+            }
         }
     }
 

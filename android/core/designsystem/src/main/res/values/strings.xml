@@ -20,12 +20,12 @@
     <!-- Components (M6b), verbatim from the iOS views each cites. -->
     <!--
         CheckboxButton (ViewsComponentsItemRow.swift:307-309): the value, and the hint after TalkBack's own "Double-tap
-        to" (VoiceOver's hint is "Double-tap to mark collected").
+        to" (VoiceOver's hint is "Double-tap to collect").
     -->
     <string name="checkbox_collected">Collected</string>
     <string name="checkbox_not_collected">Not collected</string>
-    <string name="checkbox_action_collect">mark collected</string>
-    <string name="checkbox_action_uncollect">mark not collected</string>
+    <string name="checkbox_action_collect">collect</string>
+    <string name="checkbox_action_uncollect">uncollect</string>
     <!-- ItemRow (ViewsComponentsItemRow.swift:62, :164, :193). -->
     <string name="item_has_photo">Has a photo</string>
     <string name="item_yours">Yours</string>
@@ -59,13 +59,16 @@
     <string name="add_bar_adding_link">Adding link</string>
     <!-- LinkChip (ViewsComponentsItemRow.swift:252). -->
     <string name="item_link_open_host">Open %1$s</string>
-    <!-- Undo bar and toasts (ViewsComponentsListDeletionUndo.swift:47, 143; ViewsListDetailView.swift:2663). -->
+    <!--
+        Undo bar and toasts (ViewsComponentsListDeletionUndo.swift:47, 137; ViewsListDetailView.swift:2049): a deleted item
+        is worded as a deleted list ("Deleted “Milk”").
+    -->
     <string name="undo">Undo</string>
     <string name="undo_available">%1$s. Undo available.</string>
-    <string name="item_deleted">%1$s deleted</string>
+    <string name="item_deleted">Deleted “%1$s”</string>
     <!-- SwipeableShoppingRow (ViewsComponentsSwipeableRow.swift:34, 81). -->
     <string name="shopping_collect">Collect</string>
-    <string name="shopping_uncollect">Mark Not Collected</string>
+    <string name="shopping_uncollect">Uncollect</string>
     <string name="shopping_done">Done</string>
     <!-- CountdownPill (ViewsListEventSheet.swift:105, 117). -->
     <string name="countdown_its_time">It\'s time!</string>

@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -136,7 +137,7 @@ internal fun DisplayNamePromptSheet(
                     name = ServerBounds.text(new, DisplayNames.MAX_LENGTH)
                     onEdited()
                 }, onDone = save)
-                prompt.error?.let { BasicText(it, style = appText(13f, tokens.system.red)) }
+                prompt.error?.let { BasicText(it, style = appText(13f, WarningText.color())) }
             }
         }
     }

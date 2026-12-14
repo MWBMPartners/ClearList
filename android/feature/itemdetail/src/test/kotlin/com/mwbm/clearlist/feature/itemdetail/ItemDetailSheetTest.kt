@@ -189,13 +189,13 @@ class ItemDetailSheetTest {
         show()
         emoji.performClick()
         compose.onNodeWithText("Emoji").assertIsDisplayed()
-        compose.onNodeWithText("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.").assertIsDisplayed()
+        compose.onNodeWithText("Pick any emoji from the keyboard. ClearList uses it for this item from now on.").assertIsDisplayed()
         gone("Remove Emoji")
 
         compose.onNodeWithText("🎂").performClick()
         compose.waitForIdle()
         assertEquals(listOf("emoji 🎂"), calls)
-        gone("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.")
+        gone("Pick any emoji from the keyboard. ClearList uses it for this item from now on.")
     }
 
     @Test
@@ -215,7 +215,7 @@ class ItemDetailSheetTest {
         emoji.performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
-        gone("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.")
+        gone("Pick any emoji from the keyboard. ClearList uses it for this item from now on.")
         assertTrue(calls.isEmpty())
     }
 
@@ -367,7 +367,7 @@ class ItemDetailSheetTest {
     fun `section titles are headings, and Info says when it was added, collected and by whom`() {
         state = ItemGallery.state(ItemGallery.groceries, ItemGallery.cheese, stats = ItemGallery.cheeseStats)
         show()
-        for (title in listOf("DETAILS", "PURCHASE INTELLIGENCE", "NOTES", "INFO")) {
+        for (title in listOf("DETAILS", "PRICE HISTORY", "NOTES", "INFO")) {
             compose.onNode(hasText(title) and isHeading()).performScrollTo().assertIsDisplayed()
         }
         compose.onNodeWithText("Avg. Price").performScrollTo()
@@ -378,16 +378,16 @@ class ItemDetailSheetTest {
         compose.onNodeWithText("25 Oct 2026 at 9:41").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Collected").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("28 Oct 2026 at 9:21").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Added by").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Added By").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Aleesha").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `without receipts there is no Purchase Intelligence, and an item nobody collected has no Collected row`() {
+    fun `without receipts there is no Price History, and an item nobody collected has no Collected row`() {
         show()
-        gone("PURCHASE INTELLIGENCE")
+        gone("PRICE HISTORY")
         gone("Collected")
-        gone("Added by")
+        gone("Added By")
         compose.onNodeWithText("Created").performScrollTo().assertIsDisplayed()
     }
 
@@ -418,7 +418,7 @@ class ItemDetailSheetTest {
     fun `Delete Item asks first, then deletes and closes the sheet`() {
         show()
         compose.onNodeWithText("Delete Item").performScrollTo().performClick()
-        compose.onNodeWithText("Delete \"The play that goes wrong\"?").assertIsDisplayed()
+        compose.onNodeWithText("Delete “The play that goes wrong”?").assertIsDisplayed()
         compose.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
         compose.waitForIdle()
         assertTrue(calls.isEmpty())
@@ -452,7 +452,7 @@ class ItemDetailSheetTest {
         val row = compose.onNodeWithTag("item-assignee")
         row.performScrollTo().assert(hasRole(Role.DropdownList)).assertIsEnabled()
         // The label, then the menu reading whose it is (iOS's two elements).
-        compose.onNodeWithText("Who's getting it").assertIsDisplayed()
+        compose.onNodeWithText("Who's Getting It").assertIsDisplayed()
         row.assert(hasText("Sam"))
         row.performClick()
         menuItem("You").assertIsDisplayed()
@@ -480,7 +480,7 @@ class ItemDetailSheetTest {
 
         state = ItemGallery.state(ItemGallery.example, ItemGallery.cake)
         compose.waitForIdle()
-        gone("Who's getting it")
+        gone("Who's Getting It")
     }
 
     @Test
@@ -493,7 +493,7 @@ class ItemDetailSheetTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
             .assert(hasText("Due"))
             .assertIsEnabled()
-        gone("Due by")
+        gone("Due By")
         toggle.performClick()
         assertEquals(listOf("due true"), calls)
     }
@@ -507,7 +507,7 @@ class ItemDetailSheetTest {
             .onNodeWithTag(ITEM_DUE_TOGGLE_TAG)
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
-        compose.onNodeWithText("Due by").assertIsDisplayed()
+        compose.onNodeWithText("Due By").assertIsDisplayed()
         val date = compose.onNode(hasText("29 Oct 2026") and hasRole(Role.Button))
         val time = compose.onNode(hasText("09:00") and hasRole(Role.Button))
         date.assertIsDisplayed().assertIsEnabled()

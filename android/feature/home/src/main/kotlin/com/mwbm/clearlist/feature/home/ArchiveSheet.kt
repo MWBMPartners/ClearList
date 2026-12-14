@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -199,7 +200,7 @@ internal fun ArchiveSheet(
     }
 }
 
-/** Done, then "Archive" as a large title, then the lists (or "Nothing archived"). */
+/** Done (top right), then "Archive" as a large title, then the lists (or "Nothing Archived"). */
 @Composable
 private fun ArchiveListContent(
     state: HomeState,
@@ -213,7 +214,8 @@ private fun ArchiveListContent(
     val entries = state.archive.entries
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar {
-            GlassCapsule(stringResource(R.string.archive_done), onDone, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
+            // iOS `.confirmationAction`: Done on the right, as every other sheet has it.
+            GlassCapsule(stringResource(R.string.archive_done), onDone, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
         }
         BasicText(
             title,
@@ -281,7 +283,7 @@ private fun ArchivedRow(
                 BasicText(
                     list.name,
                     style = appText(15f, colors.text, FontWeight.SemiBold),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -307,17 +309,23 @@ private fun ArchivedRow(
                     maxLines = 1,
                 )
             }
-            BasicText(
-                restoreLabel,
+            // The pill stays small; its tap target is 48 dp tall (iOS `.frame(minHeight: 44)`).
+            Box(
                 Modifier
                     .testTag(archivedRestoreTag(list.name))
-                    .clip(StyleMetrics.Capsule)
-                    .background(accent.copy(alpha = 0.1f), StyleMetrics.Capsule)
-                    .clickable(role = Role.Button) { onRestore(list) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                style = appText(13f, accent, FontWeight.SemiBold),
-                maxLines = 1,
-            )
+                    .heightIn(min = 48.dp)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { onRestore(list) },
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    restoreLabel,
+                    Modifier
+                        .background(accent.copy(alpha = 0.1f), StyleMetrics.Capsule)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = appText(13f, accent, FontWeight.SemiBold),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -336,20 +344,30 @@ private fun ArchiveReasonBadge(
     )
 }
 
-/** Nothing archived (ViewsArchivedListsView.swift:186-202): a thin archive box, a third of the way down. */
+/**
+ * Nothing Archived (iOS `ContentUnavailableView`, ViewsArchivedListsView.swift:188-191): the archive box, the title
+ * and what to do, centred, as the read-only view's "No items" and the app's other empty states draw it.
+ */
 @Composable
 private fun ArchiveEmptyState(modifier: Modifier) {
     val colors = ClearlistTheme.colors
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Spacer(Modifier.weight(1f))
-        Symbol("archivebox", 52f, colors.textSecondary)
-        BasicText(stringResource(R.string.archive_empty_title), style = appText(20f, colors.text, FontWeight.SemiBold))
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Symbol("archivebox", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.archive_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.archive_empty_message),
-            Modifier.padding(horizontal = 40.dp),
-            style = appText(14f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
-        Spacer(Modifier.weight(2f))
     }
 }
 

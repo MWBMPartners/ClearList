@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.BookingAddResult
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -279,10 +280,7 @@ internal fun BookingImportSheet(
             Prompt(
                 stringResource(R.string.booking_error_title),
                 onDismiss = actions.dismissFailure,
-                buttons = {
-                    PromptButton(stringResource(R.string.booking_try_again), actions.dismissFailure, bold = true)
-                    PromptButton(stringResource(R.string.booking_ok), actions.dismissFailure)
-                },
+                buttons = { PromptButton(stringResource(R.string.booking_ok), actions.dismissFailure, bold = true) },
             ) {
                 Column(Modifier.testTag("booking-error")) {
                     // The server's words, as they came, shown as plain text.
@@ -361,7 +359,7 @@ private fun SourceForm(
         )
         if (file == null && state.textIsCut) Note(stringResource(R.string.booking_text_cut), "booking-text-cut")
         if (file != null && file.locked) {
-            Note(stringResource(R.string.booking_pdf_locked), "booking-pdf-locked", ClearlistTheme.tokens.system.red)
+            Note(stringResource(R.string.booking_pdf_locked), "booking-pdf-locked", WarningText.color())
         } else if (file != null && file.firstPageOnly) {
             Note(stringResource(R.string.booking_pdf_first_page), "booking-pdf-first-page")
         }

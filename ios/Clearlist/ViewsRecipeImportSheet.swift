@@ -167,7 +167,7 @@ struct RecipeImportSheet: View {
                 .padding(.horizontal, 24)
 
             VStack(spacing: 12) {
-                TextField("https://example.com/recipe...", text: $urlText)
+                TextField("https://example.com/recipe…", text: $urlText)
                     .textFieldStyle(.roundedBorder)
                     #if canImport(UIKit)
                     .keyboardType(.URL)
@@ -179,7 +179,7 @@ struct RecipeImportSheet: View {
                 if let error = errorMessage {
                     Text(error)
                         .font(.app(size: 13))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.warningText)
                         .padding(.horizontal, 24)
                 }
 
@@ -306,7 +306,7 @@ struct RecipeImportSheet: View {
             Button {
                 addIngredientsToList(recipe)
             } label: {
-                Text("Add \(includedIngredients.count) Items to \(list.name)")
+                Text("Add ^[\(includedIngredients.count) Item](inflect: true) to \(list.name)")
                     .accentButton(color: includedIngredients.isEmpty ? Color.systemGray3 : AppTheme.brand)
             }
             .buttonStyle(.tactile)

@@ -19,7 +19,7 @@
     <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:994). -->
     <string name="menu_scan_receipt">Scan Receipt</string>
     <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
-    <string name="menu_start_from_template">Start List from Template</string>
+    <string name="menu_start_from_template">Start List</string>
     <!-- More ▸ Trips (ViewsListDetailView.swift:1213-1226; holiday plan M5, design 6.2). -->
     <string name="list_make_trip">Make This a Trip</string>
     <string name="list_add_to_trip">Add to Trip…</string>
@@ -137,18 +137,18 @@
     <!-- Item rows (ViewsListDetailView.swift:850-895). -->
     <string name="row_details">%1$s, details</string>
     <string name="swipe_collect">Collect</string>
-    <string name="swipe_restore">Restore</string>
+    <string name="swipe_uncollect">Uncollect</string>
     <string name="swipe_delete">Delete</string>
     <string name="menu_view_details">View Details</string>
     <!-- The row's long-press menu: Rename, right after View Details (ViewsListDetailView.swift:985). -->
     <string name="menu_rename">Rename</string>
-    <!-- The toast after a pasted link is added (UtilitiesLinkURL.swift:199) and its button (ViewsListDetailView.swift:3269). -->
+    <!-- The toast after a pasted link is added (UtilitiesLinkURL.swift:199) and its button (ViewsListDetailView.swift:3293). -->
     <string name="link_toast">Named from the link</string>
     <string name="link_toast_rename">Rename</string>
     <!-- The row's context menu and its accessibility action (ViewsListDetailView.swift:873, :903). -->
     <string name="menu_open_link">Open Link</string>
-    <string name="menu_mark_collected">Mark Collected</string>
-    <string name="menu_mark_uncollected">Mark Uncollected</string>
+    <string name="menu_mark_collected">Collect</string>
+    <string name="menu_mark_uncollected">Uncollect</string>
     <!-- Cross Out / Restore: the context menu's label and the row's accessibility action (ViewsListDetailView.swift:885, :924). -->
     <string name="menu_cross_out">Cross Out</string>
     <string name="menu_restore_crossed_out">Restore</string>
@@ -180,7 +180,7 @@
     <!-- Set Budget (ViewsListDetailView.swift:399-420). -->
     <string name="budget_alert_title">Set Budget</string>
     <string name="budget_alert_field">Budget (e.g. 80.00)</string>
-    <string name="budget_alert_message">Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.</string>
+    <string name="budget_alert_message">Enter a spending target for this list. Your estimated spend shows against it at the top of the list and in Shopping Mode.</string>
     <string name="budget_alert_save">Save</string>
     <string name="budget_alert_remove">Remove Budget</string>
     <string name="cancel">Cancel</string>
@@ -213,7 +213,7 @@
     <string name="menu_whos_getting_it">Who\'s Getting It</string>
     <string name="someone_else_title">Someone Else</string>
     <string name="someone_else_field">Name</string>
-    <string name="someone_else_message">For someone without Clearlist, like a child. Everyone on the list sees the name.</string>
+    <string name="someone_else_message">For someone without ClearList, like a child. Everyone on the list sees the name.</string>
     <string name="someone_else_add">Add</string>
     <string name="menu_clear_assignments">Clear Who\'s Getting What</string>
     <string name="clear_assignments_title">Clear Who\'s Getting What?</string>
@@ -258,7 +258,7 @@
         The AI hint under the header (ViewsListDetailView.swift:351-354). Android wording, an owner decision: iOS says
         "Add items with Siri"; the phrase works once M13c's App Actions do.
     -->
-    <string name="ai_hint_list">Add items with Google Assistant — try \"Add milk to my grocery list in Clearlist\"</string>
+    <string name="ai_hint_list">Add items with Google Assistant — try \"Add milk to my grocery list in ClearList\"</string>
     <!-- Voice input (ViewsListDetailView.swift:573-584, :1164-1172, :1209-1222) -->
     <string name="mic_tip">Tip: Tap %1$s to add multiple items at once</string>
     <!-- Android only: what TalkBack reads for the tip's mic, which VoiceOver reads from the SF Symbol itself (:575). -->
@@ -277,11 +277,11 @@
     <string name="shake_dismiss">Dismiss</string>
     <string name="shake_done" tools:ignore="PluralsCandidate">Done · %1$d added</string>
     <!--
-        Schedule & Reminders (ViewsListScheduleSheet.swift:17-120; More, ViewsListDetailView.swift:1006-1012), the
-        repeats' names (ModelsList.swift:179-182).
+        Schedule & Reminders (ViewsListScheduleSheet.swift:17-120; More, ViewsListDetailView.swift:1259-1263, with "On"
+        under it once the list has a schedule), the repeats' names (ModelsList.swift:179-182).
     -->
     <string name="menu_schedule">Schedule &amp; Reminders</string>
-    <string name="menu_schedule_set">Schedule &amp; Reminders ✓</string>
+    <string name="menu_schedule_on">On</string>
     <string name="schedule_title">Schedule &amp; Reminders</string>
     <string name="schedule_recurring">Recurring reset</string>
     <string name="schedule_repeat">Repeat</string>
@@ -307,23 +307,27 @@
     <string name="schedule_remind_me">Remind me to finish</string>
     <string name="schedule_remind_at">Remind at</string>
     <string name="schedule_reminder_footer">You\'ll only be alerted if items are still unticked — e.g. a nudge before you leave to check you\'ve packed everything.</string>
-    <string name="schedule_note">Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time.</string>
+    <string name="schedule_note">Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open ClearList after the scheduled time.</string>
     <string name="schedule_note_member">Reminders are delivered on this device. Only the list\'s owner can make a shared list repeat.</string>
     <!--
         Import Recipe (ViewsRecipeImportSheet.swift:39-200; More's entry, ViewsListDetailView.swift:989-991). iOS
-        doesn't pluralise its counts, and writes "..." in the field's prompt.
+        doesn't pluralise "selected", which has no noun.
     -->
     <string name="menu_import_recipe">Import Recipe</string>
     <string name="recipe_title">Import Recipe</string>
     <string name="recipe_prompt">Paste a recipe URL to import ingredients</string>
-    <string name="recipe_url_placeholder" tools:ignore="TypographyEllipsis">https://example.com/recipe...</string>
+    <string name="recipe_url_placeholder">https://example.com/recipe…</string>
     <string name="recipe_import">Import Recipe</string>
     <string name="recipe_prep">Prep: %1$s</string>
     <string name="recipe_cook">Cook: %1$s</string>
     <string name="recipe_selected" tools:ignore="PluralsCandidate">%1$d of %2$d selected</string>
     <string name="recipe_select_all">Select All</string>
     <string name="recipe_deselect_all">Deselect All</string>
-    <string name="recipe_add" tools:ignore="PluralsCandidate">Add %1$d Items to %2$s</string>
+    <!-- %2$s: the list's name. iOS inflects "Item" (ViewsRecipeImportSheet.swift:309). -->
+    <plurals name="recipe_add">
+        <item quantity="one">Add %1$d Item to %2$s</item>
+        <item quantity="other">Add %1$d Items to %2$s</item>
+    </plurals>
     <!-- Icon & Colour (ListLookSheet, ViewsComponentsListKinds.swift:245-330; More's entry, ViewsListDetailView.swift:986-988) -->
     <string name="menu_icon_colour">Icon &amp; Colour</string>
     <string name="look_title">Icon &amp; Colour</string>

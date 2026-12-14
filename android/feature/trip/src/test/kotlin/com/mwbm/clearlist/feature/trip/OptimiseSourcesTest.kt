@@ -118,18 +118,20 @@ class OptimiseSourcesTest {
             assertTrue("$prefix isn't in $sheet", ".accessibilityIdentifier(\"$prefix\\(plan.id)\")" in sheet)
             assertTrue("$prefix isn't a testTag", "\"$prefix\${plan.id}\"" in kotlin)
         }
-        // The toolbar button's identifier, label and symbol, after Map and before Previous Day.
+        // The toolbar's More menu entry: its identifier, label and symbol, in the menu after Map and before Previous Day.
         val day = swift("ViewsTripDayView.swift")
-        assertTrue("BarIcon(\"Optimise Day\", systemImage: \"wand.and.stars\")" in day)
+        assertTrue("Label(\"Optimise Day\", systemImage: \"wand.and.stars\")" in day)
         assertTrue(".accessibilityIdentifier(\"day-optimise\")" in day)
         assertTrue(
-            day.indexOf("day-map\")") < day.indexOf("day-optimise\")") && day.indexOf("day-optimise\")") < day.indexOf("day-previous"),
+            day.indexOf("day-map\")") < day.indexOf("day-optimise\")") && day.indexOf("day-optimise\")") < day.indexOf("day-more\")") &&
+                day.indexOf("day-more\")") < day.indexOf("day-previous"),
         )
         val screen = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
-        assertTrue("\"wand.and.stars\"" in screen && "testTag(\"day-optimise\")" in screen)
+        assertTrue("MenuEntry(optimiseTitle, \"wand.and.stars\", tag = \"day-optimise\")" in screen)
         assertTrue(
-            screen.indexOf("day-map\")") < screen.indexOf("day-optimise\")") &&
-                screen.indexOf("day-optimise\")") < screen.indexOf("day-previous\""),
+            screen.indexOf("day-map\")") < screen.indexOf("\"day-optimise\"") &&
+                screen.indexOf("\"day-optimise\"") < screen.indexOf("testTag(\"day-more\")") &&
+                screen.indexOf("testTag(\"day-more\")") < screen.indexOf("day-previous\""),
         )
         // The toast is the shrink toast's.
         assertTrue("trip-undo-message" in kotlin && "trip-undo\"" in kotlin)

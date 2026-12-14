@@ -134,7 +134,7 @@ class ReceiptsScreenTest : LondonTest() {
     fun `without receipts the screen says so, and Scan Receipt shows once scanning exists`() {
         showList(AnalyticsSamples.receiptsState(emptyList()))
         compose.onNodeWithText("No Receipts Yet").assertIsDisplayed()
-        compose.onNodeWithText("Scan your first receipt to start\ntracking your spending.").assertIsDisplayed()
+        compose.onNodeWithText("Scan your first receipt to start tracking your spending.").assertIsDisplayed()
         compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
         compose.onNodeWithContentDescription("Scan Receipt").assertDoesNotExist()
     }

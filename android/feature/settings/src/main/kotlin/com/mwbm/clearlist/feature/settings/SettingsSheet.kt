@@ -106,8 +106,6 @@ public class SettingsActions(
     public val signIn: () -> Unit = {},
     /** About ▸ Share ClearList: the Android share sheet with "Shop together with ClearList:" and the app's link. */
     public val shareApp: () -> Unit = {},
-    /** About ▸ Get ClearList: the app's link (https://clearl1st.mwbm.io/get). */
-    public val getApp: () -> Unit = {},
     /** About ▸ Send Feedback: an email to feedback@clearlist.app. */
     public val sendFeedback: () -> Unit = {},
     /** Shared List Alerts ▸ "Items given to me". */
@@ -120,7 +118,7 @@ public class SettingsActions(
     public val resetRoute: (String) -> Unit = {},
     /** "Clear Purchase History?" ▸ Clear. */
     public val clearHistory: () -> Unit = {},
-    /** Data ▸ Export Spending (CSV): Export Data over Settings. */
+    /** Data ▸ Export Spending…: Export Spending over Settings. */
     public val exportSpending: () -> Unit = {},
     /** Data ▸ Export All Lists (Text): the lists as text, then the Android share sheet with it. */
     public val exportLists: () -> Unit = {},
@@ -316,7 +314,6 @@ public fun SettingsSheet(
                     val text = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$message\n${ShareLinks.APP}")
                     shareSheet.launch(Intent.createChooser(text, null))
                 },
-                getApp = { context.open(Intent(Intent.ACTION_VIEW, ShareLinks.APP.toUri())) },
                 sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, viewModel.feedbackMail().toUri())) },
                 setItemsGiven = viewModel::setItemsGiven,
                 setItemsCollected = viewModel::setItemsCollected,
@@ -353,7 +350,7 @@ public fun SettingsSheet(
     )
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
-    // Data ▸ Export Spending (CSV): M11g's Export Data over Settings (iOS `ExportSheet()`).
+    // Data ▸ Export Spending…: M11g's Export Spending over Settings (iOS `ExportSheet()`).
     if (exportingSpending) ExportSheet(onDismiss = { exportingSpending = false })
 }
 
@@ -561,7 +558,9 @@ internal fun SettingsSheet(
         AlertDialog(
             onDismissRequest = { confirmingClear = false },
             title = { Text(stringResource(R.string.settings_clear_history_title)) },
-            text = { Text(stringResource(R.string.settings_clear_history_message, state.data.historyCount)) },
+            text = {
+                Text(pluralStringResource(R.plurals.settings_clear_history_message, state.data.historyCount, state.data.historyCount))
+            },
             confirmButton = {
                 TextButton({
                     confirmingClear = false
@@ -662,7 +661,7 @@ private fun Context.open(intent: Intent) {
 }
 
 /** iOS's Send Feedback link (ViewsSettingsView.swift:901); [SettingsViewModel.feedbackMail] adds the suggestion counts. */
-internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"
+internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=ClearList%20Feedback"
 
 private const val UNKNOWN = "—"
 private const val PUSH_MILLIS = 350

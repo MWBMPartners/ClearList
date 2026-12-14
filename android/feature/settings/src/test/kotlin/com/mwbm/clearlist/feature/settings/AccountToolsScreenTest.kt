@@ -43,18 +43,18 @@ class AccountToolsScreenTest {
     fun `Back Up Unassigned Personal Lists asks first, and backs up only when told to`() {
         show(SettingsSamples.account(ClearlistStyle.NATIVE, dark = false))
         button("Back Up Unassigned Personal Lists").performScrollTo().performClick()
-        compose.onNodeWithText("Back up unassigned personal lists?").assertIsDisplayed()
+        compose.onNodeWithText("Back Up Unassigned Personal Lists?").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "This sends personal lists that have no known backup account to the account currently signed in. Lists already " +
-                    "assigned to another account will not be uploaded.",
+                    "assigned to another account won't be uploaded.",
             ).assertIsDisplayed()
         button("Cancel").performClick()
         assertEquals(emptyList<String>(), calls)
         button("Back Up Unassigned Personal Lists").performClick()
         button("Back Up to This Account").performClick()
         assertEquals(listOf("back up"), calls)
-        assertEquals(0, compose.onAllNodesWithText("Back up unassigned personal lists?").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Back Up Unassigned Personal Lists?").fetchSemanticsNodes().size)
     }
 
     @Test

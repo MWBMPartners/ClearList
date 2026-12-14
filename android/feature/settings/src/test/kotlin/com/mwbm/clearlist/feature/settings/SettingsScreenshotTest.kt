@@ -107,12 +107,12 @@ class SettingsScreenshotTest(
     }
 
     /**
-     * Lists with Leave Reminders on and notifications refused for Clearlist, so the footnote shows under the toggle (M9a §2.6; iOS
-     * ViewsSettingsView.swift:782-789, no iOS capture of it): the header where Travel's sits, as `settings-lists`.
+     * Travel with Leave Reminders on and notifications refused for Clearlist, so the footnote shows under the toggle (M9a §2.6; iOS
+     * ViewsSettingsView.swift:764-770, no iOS capture of it): the header where `settings-travel` has it.
      */
     @Test
     fun leaveRemindersOff() {
-        scrolledTo("Lists", TRAVEL_HEADER_TOP, SettingsSamples.opened(style, dark), leaveRemindersRefused = true)
+        scrolledTo("Travel", TRAVEL_HEADER_TOP, SettingsSamples.opened(style, dark), leaveRemindersRefused = true)
         capture("settings-leave-reminders-off")
     }
 

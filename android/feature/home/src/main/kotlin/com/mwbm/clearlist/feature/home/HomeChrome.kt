@@ -352,8 +352,8 @@ internal fun NativeNewListButton(onNewList: () -> Unit) {
 }
 
 /**
- * No lists at all (iOS `EmptyStateView`, ViewsHomeView.swift:1813-1863): 📋 bobbing 6 pt on a 110 pt surface circle,
- * "No lists yet", the prompt, and a "Create a list" capsule in the call-to-action colour (`new-list`).
+ * No lists at all (iOS `EmptyStateView`, ViewsHomeView.swift:1782-1833): 📋 bobbing 6 pt on a 110 pt surface circle,
+ * "No Lists Yet" (a heading), the prompt, and a "New List" capsule in the call-to-action colour (`new-list`).
  */
 @Composable
 internal fun HomeEmptyState(
@@ -374,7 +374,11 @@ internal fun HomeEmptyState(
             BasicText("📋", Modifier.offset { IntOffset(0, bob.dp.roundToPx()) }, style = appText(56f, colors.text))
         }
         Spacer(Modifier.height(24.dp))
-        BasicText(stringResource(R.string.home_empty_title), style = appText(24f, colors.text, FontWeight.Bold))
+        BasicText(
+            stringResource(R.string.home_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(24f, colors.text, FontWeight.Bold),
+        )
         Spacer(Modifier.height(8.dp))
         BasicText(
             stringResource(R.string.home_empty_message),

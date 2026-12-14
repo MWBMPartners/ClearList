@@ -68,7 +68,7 @@ class ItemDetailScreenshotTest(
 
     /**
      * iOS `due-item-<style>-<mode>.png` (tools/ios_gallery_due.patch): the same item due tomorrow at 9, "Due" on and
-     * "Due by" with its date and time.
+     * "Due By" with its date and time.
      */
     @Test
     fun dueItem() =
@@ -82,7 +82,7 @@ class ItemDetailScreenshotTest(
 
     /**
      * iOS `assign-item-<style>-<mode>.png` (tools/ios_gallery_assign.patch): Item Details on the Example list's "Order
-     * the cake", Sam's, with "Who's getting it" at the top of Details.
+     * the cake", Sam's, with "Who's Getting It" at the top of Details.
      */
     @Test
     fun assignItem() =
@@ -103,7 +103,7 @@ class ItemDetailScreenshotTest(
 
 /**
  * The sheet's other states in each style, light: raised to large with everything filled in (an emoji, amount,
- * price, notes, Purchase Intelligence, who added and collected it), a photo, a view-only copy, and the delete
+ * price, notes, Price History, who added and collected it), a photo, a view-only copy, and the delete
  * confirmation. The iOS gallery doesn't seed these, so there is no iOS capture of them.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)

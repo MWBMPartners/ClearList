@@ -345,26 +345,21 @@ class LinkSourcesTest {
         assertTrue("TOAST_TEXT: String = \"Named from the link\"" in logic)
         assertTrue("if (voiceOver) 15.0 else 6.0" in logic)
 
+        // The app's one toast (`ToastBar`, as a deleted list's Undo bar): the link, the text and Rename.
         val toast = swift(screen).substringAfter("private struct LinkNamedToast").substringBefore("\n}\n")
         for (line in listOf(
-            "Text(LinkItemNaming.toastText)",
-            "Button(\"Rename\", action: onRename)",
-            ".padding(.horizontal, 14)",
-            ".padding(.vertical, 10)",
+            "ToastBar(message: LinkItemNaming.toastText, systemImage: \"link\"",
+            "actionTitle: \"Rename\", actionIdentifier: \"link-toast-rename\", action: onRename)",
+            ".accessibilityIdentifier(\"link-toast\")",
         )) {
             assertTrue("`$line` isn't in LinkNamedToast", line in toast)
         }
-        for (id in listOf("link-toast", "link-toast-rename")) {
-            assertTrue(
-                "$id isn't in LinkNamedToast",
-                "accessibilityIdentifier(\"$id\")" in toast,
-            )
-        }
         assertEquals("Rename", strings["link_toast_rename"])
         val panel = kotlin("feature/listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/AddPanel.kt")
-        val androidToast = panel.substringAfter("private fun LinkNamedToast")
-        for (id in listOf("link-toast", "link-toast-rename")) assertTrue("$id isn't tagged on Android", "testTag(\"$id\")" in androidToast)
-        assertTrue("padding(horizontal = 14.dp, vertical = 10.dp)" in androidToast)
+        val androidToast = panel.substringAfter("private fun LinkNamedToast").substringBefore("\n}\n")
+        assertTrue("ToastCard(" in androidToast)
+        assertTrue("symbol = \"link\"" in androidToast)
+        for (id in listOf("link-toast", "link-toast-rename")) assertTrue("$id isn't tagged on Android", "\"$id\"" in androidToast)
 
         // The row's menu: Rename with the pencil, after View Details and before Mark Collected, on lists that aren't read-only.
         val menu =

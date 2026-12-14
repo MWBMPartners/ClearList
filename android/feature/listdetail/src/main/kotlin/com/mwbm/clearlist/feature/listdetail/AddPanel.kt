@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
@@ -40,8 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,6 +56,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ItemCatalog
@@ -59,21 +64,23 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AddItemBar
-import com.mwbm.clearlist.core.designsystem.component.MessageToast
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.QuickAddChipsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
-import com.mwbm.clearlist.core.designsystem.component.UndoToast
+import com.mwbm.clearlist.core.designsystem.component.UndoBar
 import com.mwbm.clearlist.core.designsystem.component.glassPill
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
+import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /** The add bar's text and focus, which the screen owns (iOS `AddItemPanel`'s `text` and `@FocusState`). */
 internal class AddBarInput(
@@ -137,8 +144,7 @@ internal fun BottomBar(
                 Symbol("eye", 13f, colors.textSecondary)
                 BasicText(stringResource(R.string.viewer_footer), style = appText(13f, colors.textSecondary, FontWeight.Medium))
             }
-            // iOS shows the tip under the viewer's footer too (it sits outside the add bar's `if`).
-            MicTip(panel.showsMicTip)
+            // No mic tip: a viewer can't add (ViewsListDetailView.swift:1542).
             return@Column
         }
         // The chips give way to the typing strips while the bar is focused (spring 0.38, 0.78).
@@ -167,7 +173,11 @@ internal fun BottomBar(
         }
         ToastVisibility(pendingDelete != null) {
             val item = Latest(pendingDelete) ?: return@ToastVisibility
-            UndoToast(item.name, onUndo = actions.undoDelete, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            UndoBar(
+                stringResource(DesignR.string.item_deleted, item.name),
+                onUndo = actions.undoDelete,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
         }
         ToastVisibility(linkToast != null) {
             val item = Latest(linkToast) ?: return@ToastVisibility
@@ -380,15 +390,24 @@ private fun BoughtTogetherStrip(
                 )
             }
             item {
+                // The cards' ✕ (iOS `CardDismissButton`): a 24 dp circle in a 48 dp target, reaching 8 dp into the strip's
+                // padding above and below.
                 Box(
                     Modifier
-                        .size(22.dp)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val trim = 8.dp.roundToPx()
+                            layout(placeable.width, (placeable.height - 2 * trim).coerceAtLeast(0)) { placeable.placeRelative(0, -trim) }
+                        }.size(48.dp)
                         .clip(CircleShape)
-                        .background(tokens.system.fill, CircleShape)
                         .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onDismiss)
                         .semantics { contentDescription = dismiss },
                     contentAlignment = Alignment.Center,
-                ) { Symbol("xmark", 11f, colors.textTertiary, scales = false) }
+                ) {
+                    Box(Modifier.size(24.dp).background(tokens.system.fill, CircleShape), contentAlignment = Alignment.Center) {
+                        Symbol("xmark", 11f, colors.textSecondary, scales = false)
+                    }
+                }
             }
         }
     }
@@ -418,12 +437,12 @@ private fun ToastMessage(toast: ListToast?) {
                 ListToast.Kind.CHORES_DONE_MINE -> stringResource(R.string.chores_done_mine)
                 ListToast.Kind.CHORES_DONE -> stringResource(R.string.chores_done, shown.personName.orEmpty())
             }
-        MessageToast(message, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+        ToastCard(message, "checkmark.circle.fill", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     }
 }
 
 /**
- * "Named from the link" with a Rename button, in the undo toast's style (iOS `LinkNamedToast`, ViewsListDetailView.swift:3280-3304;
+ * "Named from the link" with a Rename button, in the app's one toast (iOS `LinkNamedToast`, ViewsListDetailView.swift:3287-3297;
  * `link-toast` and `link-toast-rename`). The text is announced as the toast arrives (a polite live region).
  */
 @Composable
@@ -431,31 +450,70 @@ private fun LinkNamedToast(
     onRename: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    ToastCard(
+        stringResource(R.string.link_toast),
+        symbol = "link",
+        modifier = modifier.testTag("link-toast"),
+        action = ToastAction(stringResource(R.string.link_toast_rename), "link-toast-rename", onRename),
+    )
+}
+
+/** A toast's one button: its label, its test tag and what it does. */
+private class ToastAction(
+    val label: String,
+    val tag: String,
+    val onClick: () -> Unit,
+)
+
+/**
+ * The app's one toast (iOS `ToastBar`, ViewsComponentsListDeletionUndo.swift), drawn as the design system's `UndoBar`:
+ * [symbol], [message] on up to two lines and, when there is one, a single [action] with a 44 dp target in the accent,
+ * on a floating surface card. TalkBack reads the message as it arrives (a polite live region).
+ */
+@Composable
+private fun ToastCard(
+    message: String,
+    symbol: String,
+    modifier: Modifier = Modifier,
+    action: ToastAction? = null,
+) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
-            .padding(bottom = 4.dp)
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag("link-toast"),
+            .dropShadow(shape, Shadow(radius = 12.dp, color = Color.Black.copy(alpha = 0.15f), offset = DpOffset(0.dp, 4.dp)))
+            .background(colors.surface, shape)
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+            .heightIn(min = 44.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Symbol(symbol, AppFont.size(tokens.style, AppTextStyle.BODY), colors.textSecondary)
         BasicText(
-            stringResource(R.string.link_toast),
+            message,
             Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-            style = appText(14f, colors.textSecondary),
-            maxLines = 1,
+            style = AppFont.app(tokens.style, AppTextStyle.SUBHEADLINE, FontWeight.Medium).copy(color = colors.text),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(16.dp))
-        BasicText(
-            stringResource(R.string.link_toast_rename),
-            Modifier
-                .testTag("link-toast-rename")
-                .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onRename),
-            style = appText(14f, tokens.system.blue, FontWeight.SemiBold),
-        )
+        if (action != null) {
+            // SwiftUI's Spacer(minLength: 8) before the button, inside HStack(spacing: 12).
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = action.onClick)
+                    .testTag(action.tag),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    action.label,
+                    style = AppFont.app(tokens.style, AppTextStyle.SUBHEADLINE, FontWeight.Bold).copy(color = tokens.brand),
+                )
+            }
+        }
     }
 }

@@ -102,7 +102,7 @@ final class BillUITests: XCTestCase {
         XCTAssertTrue(splitRest.waitForExistence(timeout: 5), "Split the Rest Evenly is offered")
         XCTAssertTrue(waitUntil { splitRest.isHittable }, "The menu has settled")
         splitRest.tap()
-        let alert = app.alerts["Split the rest evenly?"]
+        let alert = app.alerts["Split the Rest Evenly?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCTAssertTrue(alert.staticTexts.allElementsBoundByIndex.contains {
             $0.label.contains("leaving out anyone who didn't have a line.")

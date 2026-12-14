@@ -222,16 +222,12 @@ class SettingsEntryTest {
     }
 
     @Test
-    fun `Get ClearList opens the app's link, and Send Feedback writes to iOS's address`() {
+    fun `Send Feedback writes to iOS's address`() {
         show()
-        compose.onNodeWithText("Get ClearList").performScrollTo().performClick()
-        val link = startedActivity()
-        assertEquals(Intent.ACTION_VIEW, link.action)
-        assertEquals(Uri.parse("https://clearl1st.mwbm.io/get"), link.data)
         compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
         val mail = startedActivity()
         assertEquals(Intent.ACTION_SENDTO, mail.action)
-        assertEquals(Uri.parse("mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"), mail.data)
+        assertEquals(Uri.parse("mailto:feedback@clearlist.app?subject=ClearList%20Feedback"), mail.data)
     }
 
     /**
@@ -250,7 +246,7 @@ class SettingsEntryTest {
         assertEquals(Intent.ACTION_SENDTO, mail.action)
         assertEquals(
             Uri.parse(
-                "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback" +
+                "mailto:feedback@clearlist.app?subject=ClearList%20Feedback" +
                     "&body=%0A%0A%0A---%0ASuggestions%20kept%20as%20offered%3A%20hotel%20stops%201%20of%202.",
             ),
             mail.data,
@@ -288,7 +284,7 @@ class SettingsEntryTest {
         assertEquals(Intent.ACTION_SEND, shared.action)
         assertEquals("text/plain", shared.type)
         assertEquals(
-            "Clearlist Export\n\n🛒 Weekly Shop\n───────────────\n☐ 🥛 Milk (2 L)\n☑ 🥚 Eggs\n",
+            "ClearList Export\n\n🛒 Weekly Shop\n───────────────\n☐ 🥛 Milk (2 L)\n☑ 🥚 Eggs\n",
             shared.getStringExtra(Intent.EXTRA_TEXT),
         )
     }

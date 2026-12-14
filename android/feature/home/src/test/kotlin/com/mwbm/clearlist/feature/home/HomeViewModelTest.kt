@@ -900,7 +900,7 @@ class HomeViewModelTest {
             assertEquals("🥛", home.vm.rememberedEmoji()[EmojiMemory.key("Milk")])
         }
 
-    // Templates (ViewsHomeView.swift: template rows and menus, Start from Template)
+    // Templates (ViewsHomeView.swift: template rows and menus, the Start List prompt)
 
     @Test
     fun `a template starts a list with the typed name, or its own for a blank one, and stays as it was`() =

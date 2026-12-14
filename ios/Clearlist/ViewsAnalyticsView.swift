@@ -134,7 +134,7 @@ struct AnalyticsView: View {
             if #available(iOS 27.0, *) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showExportSheet = true } label: {
-                        Label("Export", systemImage: "square.and.arrow.up")
+                        Label("Export Spending", systemImage: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Export Spending")
                 }
@@ -1351,7 +1351,7 @@ struct AnalyticsView: View {
                 Text("Item Lookup")
                     .font(.app(size: 17, weight: .bold))
 
-                TextField("Search for an item...", text: $itemSearchText)
+                TextField("Search for an item", text: $itemSearchText)
                     .textFieldStyle(.roundedBorder)
 
                 if !itemSearchText.isEmpty, let lookup = itemLookup {

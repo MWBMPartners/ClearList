@@ -351,7 +351,7 @@ public class ClearlistIntents(
 
     /** iOS GrocerySpendingIntent. */
     private suspend fun grocerySpending(): String {
-        val summary = data.spendingSummary() ?: return "No spending data available yet. Open Clearlist and scan some receipts first."
+        val summary = data.spendingSummary() ?: return "No spending data available yet. Open ClearList and scan some receipts first."
         val trips = summary.thisMonthTripCount
         val tripsText = if (trips == 1) "1 shopping trip" else "$trips shopping trips"
         return "You've spent ${money(summary.thisMonthTotal)} on groceries this month across $tripsText."
@@ -380,7 +380,7 @@ public class ClearlistIntents(
         val itemNames = AppIntentHelpers.splitItemNames(items)
         api.createList(listName, listType ?: "general", itemNames)
         val countStr = if (itemNames.isEmpty()) "" else " with ${itemNames.size} items"
-        return "Creating $listName$countStr. Open Clearlist to see it."
+        return "Creating $listName$countStr. Open ClearList to see it."
     }
 
     /** iOS ReadListIntent: a list not found is the answer. */
@@ -421,7 +421,7 @@ public class ClearlistIntents(
                 rawText = "AI-generated packing list for $destination",
             ),
         )
-        return "Generating a $numDays-day packing list for $destination. Open Clearlist to see it."
+        return "Generating a $numDays-day packing list for $destination. Open ClearList to see it."
     }
 
     /** iOS AddItemsToListIntent. */
@@ -437,7 +437,7 @@ public class ClearlistIntents(
         api.addItems(list, names, recipe)
         val countStr = if (names.size == 1) "1 item" else "${names.size} items"
         val suffix = recipe?.let { " from $it" }.orEmpty()
-        return "Added $countStr$suffix to ${list.emoji} ${list.name}. Open Clearlist to see them."
+        return "Added $countStr$suffix to ${list.emoji} ${list.name}. Open ClearList to see them."
     }
 
     /** iOS CheckOffItemsIntent: a list not found, or no names, is the answer. */
@@ -476,7 +476,7 @@ public class ClearlistIntents(
 
     /** iOS GetSpendingDataIntent: the top three categories when the export has them. */
     private suspend fun getSpendingData(): String {
-        val summary = data.spendingSummary() ?: return "No spending data available. Scan some receipts in Clearlist first."
+        val summary = data.spendingSummary() ?: return "No spending data available. Scan some receipts in ClearList first."
         val trips = summary.thisMonthTripCount
         var msg =
             "This month: ${money(summary.thisMonthTotal)} across $trips trip${if (trips == 1) "" else "s"}. " +
@@ -507,7 +507,7 @@ public class ClearlistIntents(
                 .orEmpty()
         val min = prices.minOrNull()
         val max = prices.maxOrNull()
-        if (min == null || max == null) return "No price history found for \"$itemName\". Scan receipts in Clearlist to track prices."
+        if (min == null || max == null) return "No price history found for \"$itemName\". Scan receipts in ClearList to track prices."
         val avg = prices.fold(0.0, Double::plus) / prices.size
         return "$itemName: avg ${money(avg)}, range ${money(min)}–${money(max)} over ${prices.size} purchases."
     }
@@ -516,7 +516,7 @@ public class ClearlistIntents(
     private suspend fun getFullAnalyticsExport(): IntentReply {
         val json =
             data.aiExport()?.takeIf { it.isNotEmpty() }
-                ?: return IntentReply("No export data available. Open Clearlist to sync your data.", "")
+                ?: return IntentReply("No export data available. Open ClearList to sync your data.", "")
         return IntentReply("Export ready — ${json.toByteArray(Charsets.UTF_8).size} bytes of structured data.", json)
     }
 
@@ -524,7 +524,7 @@ public class ClearlistIntents(
     private suspend fun getNutritionProfile(): String {
         val profile =
             data.receiptSections()?.nutrition
-                ?: return "No nutrition data available. Scan receipts in Clearlist so it can analyse your purchases."
+                ?: return "No nutrition data available. Scan receipts in ClearList so it can analyse your purchases."
         val cal = AppIntentHelpers.spokenInt(profile.avgCaloriesPerShop)
         val p = AppIntentHelpers.spokenInt(profile.totalProtein)
         val c = AppIntentHelpers.spokenInt(profile.totalCarbs)

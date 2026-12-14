@@ -181,7 +181,7 @@ struct ItemDetailSheet: View {
             }
             #endif
             .confirmationDialog(
-                "Delete \"\(item.name)\"?",
+                "Delete \u{201C}\(item.name)\u{201D}?",
                 isPresented: $showDeleteConfirm,
                 titleVisibility: .visible
             ) {
@@ -390,7 +390,7 @@ struct ItemDetailSheet: View {
             .tint(accentColor)
             .accessibilityIdentifier("item-due-toggle")
             if item.dueDate != nil {
-                DatePicker("Due by", selection: Binding(
+                DatePicker("Due By", selection: Binding(
                     get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.dueDate ?? Self.defaultDue() : Self.defaultDue() },
                     set: { value in
                         guard !isReadOnly else { return }
@@ -413,7 +413,7 @@ struct ItemDetailSheet: View {
     private var assigneeRow: some View {
         let current = item.assigneeKey.flatMap { key in people.first { $0.id == key } }
         return HStack(spacing: 0) {
-            Text("Who's getting it")
+            Text("Who's Getting It")
                 .font(.app(size: 15))
                 .foregroundStyle(.secondary)
             Spacer()
@@ -554,7 +554,8 @@ struct ItemDetailSheet: View {
                             #if canImport(UIKit)
                             .keyboardType(.decimalPad)
                             #endif
-                            .frame(width: 70)
+                            .frame(minWidth: 70)
+                            .fixedSize(horizontal: true, vertical: false)
                             .multilineTextAlignment(.trailing)
                             .onChange(of: priceString) {
                                 guard !isReadOnly else { return }
@@ -572,11 +573,11 @@ struct ItemDetailSheet: View {
         }
     }
 
-    // MARK: - Purchase Intelligence
+    // MARK: - Price History
 
     private func purchaseIntelligenceSection(_ stats: ItemStats) -> some View {
         VStack(spacing: 0) {
-            sectionHeader("Purchase Intelligence")
+            sectionHeader("Price History")
 
             VStack(spacing: 12) {
                 statRow(label: "Avg. Price", value: stats.averagePrice.asCurrency)
@@ -671,7 +672,7 @@ struct ItemDetailSheet: View {
                     metadataRow(label: "Collected", value: checkedAt.formatted(date: .abbreviated, time: .shortened))
                 }
                 if let addedBy = item.addedBy {
-                    metadataRow(label: "Added by", value: addedBy)
+                    metadataRow(label: "Added By", value: addedBy)
                 }
             }
             .padding(16)

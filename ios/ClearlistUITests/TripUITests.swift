@@ -503,7 +503,7 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
     }
 
-    /// Day screen: the toolbar's calendar button opens the share sheet for that day. The test stops there.
+    /// Day screen: the toolbar's More menu has Export Day to Calendar, which opens the share sheet for that day. The test stops there.
     @MainActor
     func testExportDayOpensTheShareSheet() {
         let app = launch(seed: true)
@@ -513,8 +513,11 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
         XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
+        let more = app.buttons["day-more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "the Day toolbar has the More menu")
+        more.tap()
         let export = app.buttons["day-export-calendar"]
-        XCTAssertTrue(export.waitForExistence(timeout: 5), "the Day toolbar has the export button")
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "the Day's More menu has the export item")
         XCTAssertEqual(export.label, "Export Day to Calendar")
         export.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")

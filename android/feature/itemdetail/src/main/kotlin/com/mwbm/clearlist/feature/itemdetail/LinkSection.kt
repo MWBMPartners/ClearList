@@ -268,7 +268,7 @@ private fun LinkEditor(
             BasicText(
                 stringResource(R.string.item_link_invalid),
                 Modifier.testTag("item-link-error"),
-                style = appText(13f, tokens.system.red),
+                style = appText(13f, WarningText.color()),
             )
         }
     }

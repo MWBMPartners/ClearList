@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -245,24 +246,31 @@ private fun memberSince(
         .withZone(ZoneId.systemDefault())
         .format(at)
 
-/** "Household Members" (:141-156): three people (48) in the accent at 60%, the title and the hint, a third of the way down. */
+/**
+ * "Household Members" (iOS's `ContentUnavailableView`, ViewsHouseholdView.swift:140-141): three people, the title and the
+ * hint, centred as the app's other empty states draw it.
+ */
 @Composable
 private fun HouseholdEmpty(modifier: Modifier = Modifier) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
+    val colors = ClearlistTheme.colors
     Column(
-        modifier.fillMaxWidth().padding(start = 16.dp, top = PLAIN_VIEW_TOP, end = 16.dp, bottom = footInset()),
+        modifier.fillMaxWidth().padding(start = 32.dp, top = PLAIN_VIEW_TOP, end = 32.dp, bottom = footInset()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
         Spacer(Modifier.weight(1f))
-        Symbol("person.3.fill", 48f, tokens.brand.copy(alpha = 0.6f))
-        BasicText(stringResource(R.string.household_empty_title), style = appText(20f, colors.text, FontWeight.Bold))
+        Symbol("person.3.fill", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.household_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.household_empty_message),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
-        Spacer(Modifier.weight(1f))
         Spacer(Modifier.weight(1f))
     }
 }

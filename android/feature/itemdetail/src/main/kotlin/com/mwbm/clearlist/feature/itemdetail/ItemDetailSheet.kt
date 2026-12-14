@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -1005,8 +1004,8 @@ internal fun PickerRow(
 }
 
 /**
- * The price (iOS `TextField("0.00")` on the decimal pad, 70 wide, trailing): opened with the stored price, then every
- * change goes to [onChange], which keeps what parses.
+ * The price (iOS `TextField("0.00")` on the decimal pad, at least 70 wide and wider for a longer price, trailing): opened
+ * with the stored price, then every change goes to [onChange], which keeps what parses.
  */
 @Composable
 private fun PriceField(
@@ -1019,7 +1018,8 @@ private fun PriceField(
     var text by rememberSaveable { mutableStateOf(ItemDetail.priceText(price, locale)) }
     val style = systemText(labels.primary).copy(textAlign = TextAlign.End)
     // iOS's 70 points fit "0.00" at its fixed size; Android's text grows with the font size, and "0.00" split across
-    // two lines at the largest (M14a device check), so the field grows as its text does.
+    // two lines at the largest (M14a device check), so the field's least width grows as its text does, and a longer
+    // price widens it rather than being cut off (iOS `.frame(minWidth: 70)`).
     val density = LocalDensity.current
     val grows = with(density) { style.fontSize.toPx() / (style.fontSize.value * density.density) }.coerceAtLeast(1f)
     BasicTextField(
@@ -1030,7 +1030,7 @@ private fun PriceField(
                 onChange(new)
             }
         },
-        Modifier.width(PRICE_FIELD_WIDTH * grows),
+        Modifier.widthIn(min = PRICE_FIELD_WIDTH * grows),
         enabled = !readOnly,
         textStyle = style,
         singleLine = true,
@@ -1042,7 +1042,6 @@ private fun PriceField(
                     BasicText(
                         stringResource(R.string.item_price_placeholder),
                         style = systemText(ClearlistTheme.tokens.system.placeholder).copy(textAlign = TextAlign.End),
-                        modifier = Modifier.fillMaxWidth(),
                         maxLines = 1,
                     )
                 }
@@ -1052,7 +1051,7 @@ private fun PriceField(
     )
 }
 
-// Purchase Intelligence (iOS `purchaseIntelligenceSection`, :498-533)
+// Price History (iOS `purchaseIntelligenceSection`, :578-605)
 
 @Composable
 private fun PurchaseIntelligence(
@@ -1061,7 +1060,7 @@ private fun PurchaseIntelligence(
     locale: Locale,
 ) {
     fun money(value: Double) = CurrencyFormat.asCurrency(value, currencyCode, locale)
-    Section(stringResource(R.string.item_purchase_intelligence)) {
+    Section(stringResource(R.string.item_price_history)) {
         Card(Arrangement.spacedBy(12.dp)) {
             StatRow(stringResource(R.string.item_avg_price), money(stats.averagePrice))
             Divider()
@@ -1364,7 +1363,7 @@ private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 /** An iOS 26 menu picker's label: about 29 tall, so its row stands taller than its text (item-*.png). */
 private val PICKER_MIN_HEIGHT = 29.dp
 
-/** iOS's price field, `.frame(width: 70)` (ViewsItemDetailSheet.swift:557), at font scale 1.0. */
+/** iOS's price field's least width, `.frame(minWidth: 70)` (ViewsItemDetailSheet.swift:557), at font scale 1.0. */
 private val PRICE_FIELD_WIDTH = 70.dp
 
 /** iOS 26's bar at the medium detent: content 66 below the sheet's top, the title and Done 37 down (item-*.png). */

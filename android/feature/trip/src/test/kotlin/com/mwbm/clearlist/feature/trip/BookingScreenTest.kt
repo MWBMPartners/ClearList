@@ -199,7 +199,7 @@ class BookingScreenTest {
         compose.onNodeWithText("Couldn't Read the Booking").assertExists()
         compose.onNodeWithText("Couldn't read this booking.").assertExists()
         compose.onNodeWithText("This didn't use one of your free AI scans.").assertExists()
-        compose.onNodeWithText("Try Again").performClick()
+        compose.onNodeWithText("OK").performClick()
         assertEquals(listOf("dismissFailure"), harness.calls)
         assertEquals(BookingGallery.PASTED, harness.state.text)
     }
@@ -335,7 +335,7 @@ class BookingScreenTest {
         val harness = BookingHarness(BookingGallery.source(BookingGallery.PASTED).copy(isShared = true))
         show(harness)
         compose.onNodeWithTag("booking-cancel").performClick()
-        compose.onNodeWithText("Discard the shared booking?").assertExists()
+        compose.onNodeWithText("Discard the Shared Booking?").assertExists()
         compose.onNodeWithText("Keep for Later").assertExists()
         compose.onNodeWithText("Keep Editing").performClick()
         assertEquals(listOf("cancel", "keepEditing"), harness.calls)

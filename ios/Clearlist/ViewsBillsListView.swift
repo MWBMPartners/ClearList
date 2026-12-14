@@ -93,8 +93,9 @@ struct BillsListView: View {
         }
     }
 
+    /// Done top right, as on every other sheet.
     private var doneButton: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
+        ToolbarItem(placement: .confirmationAction) {
             BarButton("Done", systemImage: "checkmark") { dismiss() }
                 .accessibilityIdentifier("bills-done")
         }
@@ -184,7 +185,7 @@ struct BillsListView: View {
                 }
             }
         }
-        .alert("Delete this bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+        .alert("Delete This Bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete Bill", role: .destructive) {
                 if let deleting {
                     do { try store.delete(bill: deleting.id) } catch {

@@ -226,7 +226,7 @@ struct QuickAddMoreSheet: View {
                             Text("Seasonal")
                                 .font(.app(size: 11))
                         }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.warningText)
                     }
                 }
 

@@ -155,7 +155,7 @@ class HouseholdScreenTest {
     fun `with nobody it says so, and nothing shows before the members have been read`() {
         show(HouseholdSamples.EMPTY)
         compose.onNodeWithText("Household Members").assertExists()
-        compose.onNodeWithText("Track who does the shopping\nand compare spending per person.").assertExists()
+        compose.onNodeWithText("Track who does the shopping and compare spending per person.").assertExists()
         state = HouseholdState()
         compose.waitForIdle()
         compose.onAllNodesWithText("Household Members").assertCountEquals(0)

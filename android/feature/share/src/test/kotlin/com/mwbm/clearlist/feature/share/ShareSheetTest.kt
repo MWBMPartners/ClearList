@@ -54,7 +54,7 @@ class ShareSheetTest {
     @Test
     fun `the item form has iOS's sections, the grocery list chosen, and adds what's ticked`() {
         val state = show(ShareSamples.state(ShareSamples.items))
-        listOf("Add to Clearlist", "Add to", "List", "From recipe (optional)", "e.g. Tikka Masala", "Items to add", "Add item")
+        listOf("Add to ClearList", "Add to", "List", "From recipe (optional)", "e.g. Tikka Masala", "Items to add", "Add item")
             .forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Groceries").assertExists()
         // Each row's circle says what a tap does.
@@ -90,7 +90,7 @@ class ShareSheetTest {
     @Test
     fun `with no lists it says so and Add is off`() {
         show(ShareSamples.state(ShareSamples.items, lists = emptyList()))
-        compose.onNodeWithText("No lists found. Open Clearlist first to sync your lists.").assertExists()
+        compose.onNodeWithText("No lists found. Open ClearList first to sync your lists.").assertExists()
         compose.onNodeWithTag(SHARE_ADD_TAG).assertIsNotEnabled()
     }
 
@@ -118,7 +118,7 @@ class ShareSheetTest {
         compose.onNodeWithTag(SHARE_DESTINATION_TAG).performTextReplacement("")
         compose.onNodeWithTag(SHARE_CREATE_TAG).assertIsNotEnabled()
         compose.onNodeWithTag(SHARE_SWITCH_TAG).performClick()
-        compose.onNodeWithText("Add to Clearlist").assertExists()
+        compose.onNodeWithText("Add to ClearList").assertExists()
         compose.onNodeWithText("Items to add").assertExists()
     }
 
@@ -126,7 +126,7 @@ class ShareSheetTest {
     fun `account changed and a list gone are said as iOS says them`() {
         show(ShareSamples.state(ShareSamples.items).copy(error = ShareError.ACCOUNT_CHANGED))
         compose.onNodeWithText("Couldn’t Save Changes").assertExists()
-        compose.onNodeWithText("Your Clearlist account changed. Reopen this action and try again.").assertExists()
+        compose.onNodeWithText("Your ClearList account changed. Reopen this action and try again.").assertExists()
     }
 
     @Test

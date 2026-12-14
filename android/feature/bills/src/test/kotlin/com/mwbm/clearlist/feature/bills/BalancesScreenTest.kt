@@ -273,7 +273,7 @@ class BalancesScreenTest {
     fun `the cancel decline and remove alerts name who they concern`() {
         val row = waiting(payment(Ids.ME, Ids.SAM, 2340, list)).pending[0].payment
         show(balancesState(list = list).copy(cancelling = row))
-        compose.onNodeWithText("Cancel this payment?").assertExists()
+        compose.onNodeWithText("Cancel This Payment?").assertExists()
         compose.onNodeWithText("Sam won't be asked to confirm it.").assertExists()
         compose.onNodeWithText("Keep").performClick()
         compose.onNodeWithText("Cancel Payment").performClick()
@@ -284,7 +284,7 @@ class BalancesScreenTest {
     fun `the remove alert says which payment and brings balances back`() {
         val one = listOf(payment(Ids.SAM, Ids.ME, 1, list))
         show(balancesState(list = list).copy(removing = one))
-        compose.onNodeWithText("Remove this payment?").assertExists()
+        compose.onNodeWithText("Remove This Payment?").assertExists()
         compose.onNodeWithText("Balances go back to what they were before.").assertExists()
         compose.onNodeWithText("Remove").performClick()
         assertEquals(listOf("remove 1"), asked)

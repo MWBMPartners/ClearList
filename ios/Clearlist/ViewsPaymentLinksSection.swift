@@ -31,7 +31,7 @@ struct PaymentLinksSection: View {
                     .accessibilityIdentifier("payments-save-failed")
             }
         } header: {
-            Label("Payments", systemImage: "creditcard")
+            Text("Payments")
         } footer: {
             Text("Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can see them. ClearList never handles the money.")
         }

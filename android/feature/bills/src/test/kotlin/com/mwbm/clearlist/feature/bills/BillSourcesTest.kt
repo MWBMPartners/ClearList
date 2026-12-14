@@ -83,7 +83,7 @@ class BillSourcesTest {
             listOf("bill_close", "ViewsBillClaimView.swift", "Label(\"Close Bill\"", "Close Bill"),
             listOf("bill_reopen", "ViewsBillClaimView.swift", "Label(\"Reopen Bill\"", "Reopen Bill"),
             listOf("bill_delete", "ViewsBillClaimView.swift", "Label(\"Delete Bill\"", "Delete Bill"),
-            listOf("bill_split_rest_title", "ViewsBillClaimView.swift", ".alert(\"Split the rest evenly?\"", "Split the rest evenly?"),
+            listOf("bill_split_rest_title", "ViewsBillClaimView.swift", ".alert(\"Split the Rest Evenly?\"", "Split the Rest Evenly?"),
             // M9.10 (iOS 9bb2a7b4): the message moved to UtilitiesBillText.splitRestMessage and has two forms and an ending.
             listOf(
                 "bill_split_rest_message",
@@ -119,9 +119,9 @@ class BillSourcesTest {
             listOf("bill_line_none_theirs", "UtilitiesBillText.swift", ": \"\\(\$0.name) didn't have any\"", "%1\$s didn't have any"),
             listOf("bill_share_among_had_none", "ViewsBillShareAmongSheet.swift", "Text(\"Didn't have any\")", "Didn't have any"),
             listOf("bill_split_evenly", "ViewsBillClaimView.swift", "Button(\"Split Evenly\")", "Split Evenly"),
-            listOf("bill_close_title", "ViewsBillClaimView.swift", ".alert(\"Close this bill?\"", "Close this bill?"),
+            listOf("bill_close_title", "ViewsBillClaimView.swift", ".alert(\"Close This Bill?\"", "Close This Bill?"),
             listOf("bill_close_message", "ViewsBillClaimView.swift", "Close it anyway?", "%1\$s is still unclaimed. Close it anyway?"),
-            listOf("bill_delete_title", "ViewsBillClaimView.swift", ".alert(\"Delete this bill?\"", "Delete this bill?"),
+            listOf("bill_delete_title", "ViewsBillClaimView.swift", ".alert(\"Delete This Bill?\"", "Delete This Bill?"),
             listOf(
                 "bill_delete_shared",
                 "ViewsBillClaimView.swift",
@@ -129,7 +129,7 @@ class BillSourcesTest {
                 "It's removed for everyone on the list.",
             ),
             listOf("bill_delete_personal", "ViewsBillClaimView.swift", "This can't be undone.", "This can't be undone."),
-            listOf("bill_delete_line_title", "ViewsBillClaimView.swift", ".alert(\"Delete this line?\"", "Delete this line?"),
+            listOf("bill_delete_line_title", "ViewsBillClaimView.swift", ".alert(\"Delete This Line?\"", "Delete This Line?"),
             listOf(
                 "bill_delete_line_message",
                 "ViewsBillClaimView.swift",

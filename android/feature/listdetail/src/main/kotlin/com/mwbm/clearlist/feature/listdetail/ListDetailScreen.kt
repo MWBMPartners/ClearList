@@ -94,6 +94,7 @@ import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RsvpStatus
@@ -321,7 +322,7 @@ public fun ListDetailScreen(
     settlementRoute: @Composable (listId: UUID, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
     /** A bill's claim screen (iOS `BillClaimView(ref:)`): the pick banner's Pick, a saved bill, a notification's. */
     billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
-    /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
+    /** The caller shows something over this screen (the template's Start List prompt): a shake does nothing. */
     callerPresenting: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -753,8 +754,12 @@ internal fun ListDetailScreen(
                 initialSortMenuOpen = initialSortMenuOpen,
             )
             ListDetailHeader(content, actions.onShare)
-            // iOS `AIHintBanner` (ViewsListDetailView.swift:433-436): Siri's words, Android's assistant (an owner decision).
-            if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
+            // iOS `AIHintBanner` (ViewsListDetailView.swift:436-442): Siri's words, Android's assistant (an owner decision). The
+            // phrase adds to the grocery list, so only a grocery list this user can add to shows it.
+            val list = content.list
+            if (aiHint && list.listType == ListType.GROCERY && !list.isTemplate && !content.isReadOnly) {
+                AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
+            }
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
@@ -1095,12 +1100,12 @@ private fun TopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067): Clear Collected, Sort By and Reorder Items, Rename, Icon &
- * Colour, Import Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Add Event Details or
- * Event Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns
- * (once two people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a
- * template) or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or
- * Unmute Alerts; Schedule & Reminders (with ✓ once set) before the event.
+ * More (iOS `moreMenu`, ViewsListDetailView.swift:1183-1346): Sort By and Reorder Items, Rename, Icon & Colour, Import
+ * Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Schedule & Reminders ("On" under
+ * it once set) and Add Event Details or Event Details (not on a template or a view-only copy), Share Out Items… (off with
+ * nothing left to get) and Take Turns (once two people have items), Start List (a template) or Save Copy as Template, and
+ * on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts; then, last and on their own,
+ * Clear Collected and Clear Who's Getting What (once anything is someone's).
  */
 @Composable
 private fun MoreMenu(
@@ -1135,17 +1140,7 @@ private fun MoreMenu(
                 }
         } else {
             buildList {
-                if (content.offersClearCollected) {
-                    add(
-                        MenuEntry(
-                            stringResource(R.string.menu_clear_collected, content.collectedCount),
-                            "checkmark.circle.badge.xmark",
-                            destructive = true,
-                            onClick = onClearCollected,
-                        ),
-                    )
-                }
-                add(MenuEntry(sortTitle, "arrow.up.arrow.down", divided = true, subtitle = content.sortOrder.label) { sorting = true })
+                add(MenuEntry(sortTitle, "arrow.up.arrow.down", subtitle = content.sortOrder.label) { sorting = true })
                 if (content.offersReorder) {
                     add(
                         MenuEntry(stringResource(R.string.menu_reorder), "arrow.up.arrow.down.circle") {
@@ -1259,14 +1254,22 @@ private fun MoreMenu(
                 }
                 // Schedule & Reminders and the event, one section.
                 if (content.offersSchedule) {
-                    val title = stringResource(if (content.hasSchedule) R.string.menu_schedule_set else R.string.menu_schedule)
-                    add(MenuEntry(title, "bell.badge", divided = true, onClick = onOpenSchedule))
+                    val on = if (content.hasSchedule) stringResource(R.string.menu_schedule_on) else null
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_schedule),
+                            "bell.badge",
+                            divided = true,
+                            subtitle = on,
+                            onClick = onOpenSchedule,
+                        ),
+                    )
                 }
                 if (content.offersEventDetails) {
                     val title = stringResource(if (content.hasEventDetails) R.string.menu_event else R.string.menu_add_event)
                     add(MenuEntry(title, "calendar", divided = !content.offersSchedule, onClick = onOpenEvent))
                 }
-                // Who's getting what: Share Out, Take Turns and Clear, one section.
+                // Who's getting what: Share Out and Take Turns, one section (its Clear is with the clears, last).
                 if (content.offersShareOut) {
                     add(
                         MenuEntry(
@@ -1280,16 +1283,6 @@ private fun MoreMenu(
                 }
                 if (content.takeTurnsPlan != null) {
                     add(MenuEntry(stringResource(R.string.menu_take_turns), "arrow.triangle.2.circlepath", onClick = actions.takeTurns))
-                }
-                if (content.offersClearAssignments) {
-                    add(
-                        MenuEntry(
-                            stringResource(R.string.menu_clear_assignments),
-                            "person.crop.circle.badge.xmark",
-                            destructive = true,
-                            onClick = onClearAssignments,
-                        ),
-                    )
                 }
                 // "Make This a Trip" and "Add to Trip…" (ViewsListDetailView.swift:1278-1291, `tripActionsShown`, `addToTripShown`).
                 val list = content.list
@@ -1356,6 +1349,30 @@ private fun MoreMenu(
                             ) { setMuted(!alertsMuted) },
                         )
                     }
+                }
+                // The clears, last and on their own (ViewsListDetailView.swift:1325-1340): each asks first.
+                val clearsStart = size
+                if (content.offersClearCollected) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_clear_collected, content.collectedCount),
+                            "checkmark.circle.badge.xmark",
+                            divided = true,
+                            destructive = true,
+                            onClick = onClearCollected,
+                        ),
+                    )
+                }
+                if (content.offersClearAssignments) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_clear_assignments),
+                            "person.crop.circle.badge.xmark",
+                            divided = size == clearsStart,
+                            destructive = true,
+                            onClick = onClearAssignments,
+                        ),
+                    )
                 }
             }
         }

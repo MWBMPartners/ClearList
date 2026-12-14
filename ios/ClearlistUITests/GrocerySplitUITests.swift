@@ -141,7 +141,7 @@ final class GrocerySplitUITests: XCTestCase {
     /// Milk and Eggs match the list, so check-off asks first; the split follows its answer.
     @MainActor
     private func skipCheckOff(in app: XCUIApplication) {
-        let checkOff = app.alerts["Check off grocery items?"]
+        let checkOff = app.alerts["Check Off Grocery Items?"]
         XCTAssertTrue(checkOff.waitForExistence(timeout: 10), "The matching items are offered for check-off first")
         checkOff.buttons["Skip"].firstMatch.tap()
     }

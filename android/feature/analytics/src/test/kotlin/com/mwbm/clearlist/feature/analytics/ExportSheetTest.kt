@@ -34,9 +34,9 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 
 /**
- * Export Data as TalkBack and a tap reach it (iOS `ExportSheet`), over an iPhone-sized screen: the title and Close,
+ * Export Spending as TalkBack and a tap reach it (iOS `ExportSheet`), over an iPhone-sized screen: the title and Done,
  * the date pickers' hidden labels and days, each card as one button with its title and what it holds, "Preparing
- * export..." while a file is made, and "Export Failed" with its reason and OK.
+ * Export…" while a file is made, and "Couldn't Export Spending" with its reason and OK.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = ANALYTICS_QUALIFIERS)
@@ -70,10 +70,10 @@ class ExportSheetTest : LondonTest() {
     private fun hasRole(role: Role) = SemanticsMatcher.expectValue(SemanticsProperties.Role, role)
 
     @Test
-    fun `the sheet is titled Export Data, and Close closes it`() {
+    fun `the sheet is titled Export Spending, and Done closes it`() {
         show()
-        compose.onNode(hasText("Export Data") and isHeading()).assertIsDisplayed()
-        compose.onNodeWithText("Close").assert(hasRole(Role.Button)).performClick()
+        compose.onNode(hasText("Export Spending") and isHeading()).assertIsDisplayed()
+        compose.onNodeWithText("Done").assert(hasRole(Role.Button)).performClick()
         compose.waitForIdle()
         assertEquals(1, dismissed)
     }
@@ -122,14 +122,14 @@ class ExportSheetTest : LondonTest() {
     @Test
     fun `while a file is made it says so over the cards`() {
         show()
-        compose.onNodeWithContentDescription("Preparing export...").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Preparing Export…").assertDoesNotExist()
         state = state.copy(isExporting = true)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Preparing export...").assertIsDisplayed()
-        // The cards under it take no taps; Close, above it, still does.
+        compose.onNodeWithContentDescription("Preparing Export…").assertIsDisplayed()
+        // The cards under it take no taps; Done, above it, still does.
         compose.onNodeWithTag(ExportTags.option(SpendingExport.MONTHLY_SUMMARY)).performClick()
         assertEquals(emptyList<String>(), calls)
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Done").performClick()
         compose.waitForIdle()
         assertEquals(1, dismissed)
     }
@@ -138,7 +138,7 @@ class ExportSheetTest : LondonTest() {
     fun `a file that can't be written says why, and OK dismisses it`() {
         state = state.copy(failure = "write failed: ENOSPC (No space left on device)")
         show()
-        compose.onNodeWithText("Export Failed").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't Export Spending").assertIsDisplayed()
         compose.onNodeWithText("The export file couldn't be written. write failed: ENOSPC (No space left on device)").assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
         assertEquals(listOf("ok"), calls)

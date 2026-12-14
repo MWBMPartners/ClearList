@@ -254,12 +254,17 @@ class ShareListSheetTest {
     }
 
     @Test
-    fun `a refusal shows as Sharing Error, a failed revoke saying the link may still work`() {
+    fun `a failure is titled with what didn't happen, a failed revoke saying the link may still work`() {
         show(ShareListSamples.owner().copy(alert = SharingAlert("The network connection was lost.", revokeFailed = true)))
-        compose.onNodeWithText("Sharing Error").assertIsDisplayed()
-        compose.onNodeWithText("Couldn't revoke the link, so it may still work. The network connection was lost.").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't Revoke Link").assertIsDisplayed()
+        compose.onNodeWithText("The link may still work. The network connection was lost.").assertIsDisplayed()
         button("OK").performClick()
         assertEquals(listOf("ok"), calls)
+
+        state = state.copy(alert = SharingAlert("The network connection was lost.", step = SharingStep.LEAVE))
+        compose.waitForIdle()
+        compose.onNodeWithText("Couldn't Leave List").assertIsDisplayed()
+        compose.onNodeWithText("The network connection was lost.").assertIsDisplayed()
     }
 
     @Test

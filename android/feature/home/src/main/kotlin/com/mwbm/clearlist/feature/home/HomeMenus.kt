@@ -22,11 +22,11 @@ import com.mwbm.clearlist.core.model.ClearList
 internal const val ROW_MENU_TAG: String = "home-row-menu"
 
 /**
- * A list's long-press menu (iOS `HomeView.listMenu`, ViewsHomeView.swift:1247-1311): Rename (not on a view-only
- * copy), Pin or Unpin, Make or Remove Permanent (not view-only), Clear Collected (n) when something is collected on
- * a list that can be changed; then Save Copy as Template (a list with items) and Move to Templates (not a shared
- * list), under "Template" when both apply; then, unless the list is permanent, Archive and Delete. Destructive
- * entries are red, as iOS draws them.
+ * A list's long-press menu (iOS `HomeView.listMenu`, ViewsHomeView.swift:1219-1289): Rename (not on a view-only
+ * copy), Pin or Unpin, Make or Remove Permanent (not view-only); then Save Copy as Template (a list with items) and
+ * Move to Templates (not a shared list), under "Template" when both apply; then Archive unless the list is
+ * permanent; then, last and on their own, Clear Collected (n) when something is collected on a list that can be
+ * changed and Delete unless the list is permanent. Destructive entries are red, as iOS draws them.
  */
 @Composable
 internal fun ListMenu(
@@ -66,11 +66,6 @@ internal fun ListMenu(
                 if (list.isPermanent) "lock.open.fill" else "lock.fill",
             ) { run { actions.onTogglePermanent(list) } }
         }
-        if (collected > 0 && !list.isSharedViewer) {
-            MenuEntry(stringResource(R.string.home_clear_collected_menu, collected), "checkmark.circle.badge.xmark", red) {
-                run { requests.clearCollected(list) }
-            }
-        }
         // Copy (the list stays) or convert (the list becomes the template), each only where it applies; grouped
         // under "Template" only when both do, so a lone action stays one tap.
         val copy = actions.onSaveCopyAsTemplate?.takeIf { state.content.stats(list).totalCount > 0 }
@@ -89,13 +84,25 @@ internal fun ListMenu(
         if (!list.isPermanent) {
             HorizontalDivider()
             MenuEntry(stringResource(R.string.home_archive), "archivebox") { run { requests.archive(list) } }
-            MenuEntry(stringResource(R.string.home_delete), "trash", red) { run { actions.onDelete(list) } }
+        }
+        // The destructive ones, last and on their own.
+        val canClear = collected > 0 && !list.isSharedViewer
+        if (canClear || !list.isPermanent) {
+            HorizontalDivider()
+            if (canClear) {
+                MenuEntry(stringResource(R.string.home_clear_collected_menu, collected), "checkmark.circle.badge.xmark", red) {
+                    run { requests.clearCollected(list) }
+                }
+            }
+            if (!list.isPermanent) {
+                MenuEntry(stringResource(R.string.home_delete), "trash", red) { run { actions.onDelete(list) } }
+            }
         }
     }
 }
 
 /**
- * A template's long-press menu (ViewsHomeView.swift:1361-1391): Start List ("Start from Template"), Edit Template
+ * A template's long-press menu (ViewsHomeView.swift:1361-1391): Start List (the "Start List" prompt), Edit Template
  * (opens it), Rename, Move to Lists, then Delete Template.
  */
 @Composable
@@ -116,7 +123,7 @@ internal fun TemplateMenu(
             MenuEntry(stringResource(R.string.home_start_list), "plus.square.on.square") { run { requests.startFromTemplate(template) } }
         }
         MenuEntry(stringResource(R.string.home_edit_template), "pencil") { run { actions.onOpenList(template) } }
-        MenuEntry(stringResource(R.string.home_rename), "character.cursor.ibeam") { run { requests.rename(template) } }
+        MenuEntry(stringResource(R.string.home_rename), "pencil") { run { requests.rename(template) } }
         actions.onMoveToLists?.let { move ->
             MenuEntry(stringResource(R.string.home_move_to_lists), "arrow.uturn.backward") { run { move(template) } }
         }

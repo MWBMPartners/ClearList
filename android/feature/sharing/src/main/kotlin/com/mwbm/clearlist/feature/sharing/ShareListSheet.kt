@@ -351,12 +351,25 @@ internal fun ShareListSheet(
     state.alert?.let { alert ->
         AlertDialog(
             onDismissRequest = actions.dismissAlert,
-            title = { Text(stringResource(R.string.share_error_title)) },
+            title = { Text(stringResource(alert.step.title)) },
             text = { Text(if (alert.revokeFailed) stringResource(R.string.share_revoke_failed, alert.message) else alert.message) },
             confirmButton = { TextButton(actions.dismissAlert) { Text(stringResource(R.string.share_ok)) } },
         )
     }
 }
+
+/** The failure alert's title: what didn't happen. */
+private val SharingStep.title: Int
+    get() =
+        when (this) {
+            SharingStep.SHARE -> R.string.share_error_share
+            SharingStep.CREATE_LINK -> R.string.share_error_create_link
+            SharingStep.REVOKE_LINK -> R.string.share_error_revoke
+            SharingStep.CHANGE_ROLE -> R.string.share_error_role
+            SharingStep.REMOVE_MEMBER -> R.string.share_error_remove
+            SharingStep.STOP_SHARING -> R.string.share_error_stop
+            SharingStep.LEAVE -> R.string.share_error_leave
+        }
 
 /** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
 @Composable

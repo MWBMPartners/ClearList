@@ -99,7 +99,7 @@ final class BookingUITests: XCTestCase {
         XCTAssertTrue(alert.staticTexts["Couldn't read this booking.\n\nThis didn't use one of your free AI scans."].exists
                       || alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Couldn't read this booking.")).firstMatch.exists)
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "This didn't use one of your free AI scans.")).firstMatch.exists)
-        alert.buttons["Try Again"].tap()
+        alert.buttons["OK"].tap()
         XCTAssertFalse(element(app, "booking-review").exists)
         XCTAssertTrue(element(app, "booking-read").isEnabled, "Back to the source, kept")
         XCTAssertEqual((element(app, "booking-text").value as? String)?.hasPrefix("Booking confirmation"), true, "The text is kept")

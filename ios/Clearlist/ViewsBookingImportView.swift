@@ -83,12 +83,11 @@ struct BookingImportView: View {
         }
         .alert("Couldn't Read the Booking", isPresented: .init(
             get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
-            Button("Try Again") { model.failure = nil }
             Button("OK", role: .cancel) { model.failure = nil }
         } message: {
             Text(verbatim: errorMessage)
         }
-        .confirmationDialog("Discard the shared booking?", isPresented: $model.showDiscardDialog, titleVisibility: .visible) {
+        .confirmationDialog("Discard the Shared Booking?", isPresented: $model.showDiscardDialog, titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
                 model.discardShared()
                 finish()
@@ -169,7 +168,7 @@ struct BookingImportView: View {
                 if let file = model.file {
                     if file.locked {
                         Text("This PDF is locked or damaged, so it can't be read.")
-                            .font(.app(.footnote)).foregroundStyle(.red)
+                            .font(.app(.footnote)).foregroundStyle(Color.warningText)
                             .accessibilityIdentifier("booking-pdf-locked")
                     } else if file.firstPageOnly {
                         note("This PDF is long, so only its first page will be read.", id: "booking-pdf-first-page")
@@ -185,7 +184,7 @@ struct BookingImportView: View {
                             .accessibilityIdentifier("booking-allowance")
                     }
                 } else {
-                    Text("Sign in to import bookings. Reading one uses one of your free AI scans.")
+                    Text("Sign in to import bookings.")
                         .font(.app(.footnote)).foregroundStyle(.secondary)
                         .accessibilityIdentifier("booking-signed-out")
                 }

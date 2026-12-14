@@ -43,7 +43,7 @@ import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
-/** "Check off grocery items?" after Save Receipt: "Found [count] matching items in [listName]." */
+/** "Check Off Grocery Items?" after Save Receipt: "Found [count] matching item(s) in [listName]." */
 @Immutable
 public data class CheckOffPrompt(
     val count: Int,

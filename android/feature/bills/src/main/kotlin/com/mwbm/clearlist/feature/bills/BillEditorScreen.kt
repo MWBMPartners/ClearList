@@ -413,7 +413,7 @@ private fun linesSection(
                 BasicText(
                     BillStoreError.TooManyLines().message.orEmpty(),
                     Modifier.testTag(BillTags.TOO_MANY_LINES),
-                    style = billText(AppTextStyle.FOOTNOTE, ClearlistTheme.tokens.system.red),
+                    style = billText(AppTextStyle.FOOTNOTE, WarningText.color()),
                 )
             }
         }
@@ -695,7 +695,7 @@ private fun totalsSection(form: BillEditorForm): FormSection {
                         BasicText(
                             BillStoreError.TooLarge().message.orEmpty(),
                             Modifier.testTag(BillTags.TOO_LARGE),
-                            style = billText(AppTextStyle.FOOTNOTE, ClearlistTheme.tokens.system.red),
+                            style = billText(AppTextStyle.FOOTNOTE, WarningText.color()),
                         )
                     }
                 }

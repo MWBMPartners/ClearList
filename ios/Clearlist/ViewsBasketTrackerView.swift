@@ -117,7 +117,7 @@ struct BasketTrackerView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(basket.name)
                     .font(.app(size: 16, weight: .semibold))
-                Text("\(basket.trackedItems.count) items")
+                Text("^[\(basket.trackedItems.count) item](inflect: true)")
                     .font(.app(size: 13))
                     .foregroundStyle(.secondary)
             }
@@ -142,25 +142,15 @@ struct BasketTrackerView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "basket.fill")
-                .font(.app(size: 48))
-                .foregroundStyle(accentColor.opacity(0.6))
-            Text("Track Basket Costs")
-                .font(.app(size: 20, weight: .bold))
-            Text("Create a basket of items you buy regularly\nand track how the total cost changes.")
-                .font(.app(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView {
+            Label("Track Basket Costs", systemImage: "basket.fill")
+        } description: {
+            Text("Create a basket of items you buy regularly and track how the total cost changes.")
+        } actions: {
             Button { showCreateSheet = true } label: {
                 Label("Create Basket", systemImage: "plus")
-                    .accentButton(color: accentColor)
             }
-            .buttonStyle(.tactile)
-            .padding(.horizontal, 48)
-            Spacer()
-            Spacer()
+            .buttonStyle(.borderedProminent)
         }
     }
 }
@@ -199,7 +189,7 @@ private struct CreateBasketSheet: View {
                     }
     
                     Section("Items (\(selectedItems.count))") {
-                        TextField("Search receipt items...", text: $searchText)
+                        TextField("Search receipt items", text: $searchText)
     
                         if !searchText.isEmpty {
                             let matches = searchReceiptItems(query: searchText)

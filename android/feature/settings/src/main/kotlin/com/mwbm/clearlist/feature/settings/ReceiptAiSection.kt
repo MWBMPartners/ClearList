@@ -75,7 +75,6 @@ internal fun receiptAiSection(
             rows.balance?.let { balance -> { position: RowPosition -> ScansRow(position, balance, locale) } },
             { position: RowPosition -> KeyRow(position, rows, active, actions) },
         ),
-        headerSymbol = "doc.text.viewfinder",
         footer = stringResource(R.string.settings_receipt_ai_footer, ScanBalance.DEFAULT_PER_MONTH),
     )
 }

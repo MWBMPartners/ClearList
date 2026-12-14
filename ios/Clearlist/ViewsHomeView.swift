@@ -521,7 +521,7 @@ struct HomeView: View {
         content
             // Archive-reason picker — shown when user archives a list
             .confirmationDialog(
-                "Archive \"\(listToArchive?.name ?? "")\"?",
+                "Archive \u{201C}\(listToArchive?.name ?? "")\u{201D}?",
                 isPresented: .init(
                     get: { listToArchive != nil },
                     set: { if !$0 { listToArchive = nil } }
@@ -556,7 +556,7 @@ struct HomeView: View {
             }
             .startFromTemplateAlert($templateStart) { selectedList = $0 }
             .confirmationDialog(
-                "Clear collected items from \"\(listToClearCollected?.name ?? "")\"?",
+                "Clear collected items from \u{201C}\(listToClearCollected?.name ?? "")\u{201D}?",
                 isPresented: .init(
                     get: { listToClearCollected != nil },
                     set: { if !$0 { listToClearCollected = nil } }
@@ -585,11 +585,11 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(list.name) is done!")
                     .font(.app(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Text("All \(list.checkedCount) items checked off. Ready to archive?")
+                    .lineLimit(2)
+                Text("All ^[\(list.checkedCount) item](inflect: true) checked off")
                     .font(.app(size: 13))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
 
             Spacer()
@@ -612,18 +612,9 @@ struct HomeView: View {
             .buttonStyle(.plain)
 
             // Dismiss
-            Button {
+            CardDismissButton(label: "Dismiss") {
                 withAnimation { _ = dismissedNudgeIDs.insert(list.id.uuidString) }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .padding(.vertical, -10)
-            .accessibilityLabel("Dismiss")
         }
         .padding(12)
         .cardStyle()
@@ -673,16 +664,9 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
 
-            Button {
+            CardDismissButton(label: "Dismiss Buy Again") {
                 withAnimation { dismissedBuyAgainReceiptID = receipt.id.uuidString }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 24, height: 24)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss Buy Again")
         }
         .padding(12)
         .cardStyle()
@@ -701,7 +685,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Trip to \(trip.destination) detected!")
                         .font(.app(size: 15, weight: .semibold))
-                        .lineLimit(1)
+                        .lineLimit(2)
                     HStack(spacing: 4) {
                         Text(trip.startDate.formatted(date: .abbreviated, time: .omitted))
                         Text("–")
@@ -715,16 +699,9 @@ struct HomeView: View {
 
                 Spacer()
 
-                Button {
+                CardDismissButton(label: "Dismiss trip suggestion") {
                     withAnimation { trip.isDismissed = true }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.app(size: 12, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 24, height: 24)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss trip suggestion")
             }
 
             HStack(spacing: 12) {
@@ -796,17 +773,9 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
 
-            Button {
+            CardDismissButton(label: "Dismiss detected receipt") {
                 receiptDetector.dismissDetected()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(Color.systemGray4, in: Circle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss detected receipt")
         }
         .padding(12)
         .cardStyle()
@@ -1215,8 +1184,9 @@ struct HomeView: View {
                 Button {
                     withAnimation { togglePermanent(list) }
                 } label: {
+                    // The menu's words: "Lock" read as if the list couldn't be changed.
                     Label(
-                        list.isPermanent ? "Unlock" : "Lock",
+                        list.isPermanent ? "Remove Permanent" : "Make Permanent",
                         systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill"
                     )
                 }
@@ -1271,14 +1241,6 @@ struct HomeView: View {
                       systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill")
             }
         }
-        if !list.collectedItems.isEmpty && !list.isSharedViewer {
-            Button(role: .destructive) {
-                listToClearCollected = list
-            } label: {
-                Label("Clear Collected (\(list.collectedItems.count))",
-                      systemImage: "checkmark.circle.badge.xmark")
-            }
-        }
         Divider()
         // Copy (the list stays) vs convert (the list becomes the template);
         // grouped only when both apply, so a lone action stays one tap.
@@ -1303,10 +1265,25 @@ struct HomeView: View {
             } label: {
                 Label("Archive", systemImage: "archivebox")
             }
-            Button(role: .destructive) {
-                withAnimation { delete(list) }
-            } label: {
-                Label("Delete", systemImage: "trash")
+        }
+        // The destructive ones, last and on their own.
+        let canClear = !list.collectedItems.isEmpty && !list.isSharedViewer
+        if canClear || !list.isPermanent {
+            Divider()
+            if canClear {
+                Button(role: .destructive) {
+                    listToClearCollected = list
+                } label: {
+                    Label("Clear Collected (\(list.collectedItems.count))",
+                          systemImage: "checkmark.circle.badge.xmark")
+                }
+            }
+            if !list.isPermanent {
+                Button(role: .destructive) {
+                    withAnimation { delete(list) }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
             }
         }
     }
@@ -1327,15 +1304,15 @@ struct HomeView: View {
                     Text(template.name)
                         .font(.app(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text("\(template.totalCount) item\(template.totalCount == 1 ? "" : "s")")
+                        .lineLimit(2)
+                    Text("^[\(template.totalCount) item](inflect: true)")
                         .font(.app(size: 12))
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
-                Label("Use", systemImage: "plus")
+                Label("Start List", systemImage: "plus")
                     .font(.app(size: 12, weight: .semibold))
                     .foregroundStyle(theme.style == .ledger ? theme.text : colors.ink)
                     .padding(.horizontal, 10)
@@ -1373,7 +1350,7 @@ struct HomeView: View {
                 listToRename = template
                 showRenameAlert = true
             } label: {
-                Label("Rename", systemImage: "character.cursor.ibeam")
+                Label("Rename", systemImage: "pencil")
             }
             Button {
                 withAnimation {
@@ -1573,9 +1550,9 @@ enum ListDeletion {
     }
 }
 
-// MARK: - Start from Template
+// MARK: - Start List
 
-/// A "Start from Template" prompt in progress: the template and the name typed so far.
+/// A "Start List" prompt (from a template) in progress: the template and the name typed so far.
 struct TemplateStartRequest {
     let template: ClearList
     /// Captured up front: the prompt must not read a template sync has deleted.
@@ -1597,7 +1574,7 @@ struct TemplateStartRequest {
 }
 
 extension View {
-    /// The one "Start from Template" prompt (Home and the template's own screen):
+    /// The one "Start List" prompt (Home and the template's own screen):
     /// asks for a name, creates the list and hands it to `onStart` to open.
     func startFromTemplateAlert(_ request: Binding<TemplateStartRequest?>,
                                 onStart: @escaping (ClearList) -> Void) -> some View {
@@ -1611,7 +1588,7 @@ private struct StartFromTemplateAlert: ViewModifier {
     @Environment(\.modelContext) private var modelContext
 
     func body(content: Content) -> some View {
-        content.alert("Start from Template", isPresented: .init(
+        content.alert("Start List", isPresented: .init(
             get: { request != nil },
             set: { if !$0 { request = nil } }
         )) {
@@ -1835,18 +1812,19 @@ private struct EmptyStateView: View {
             }
             .padding(.bottom, 24)
 
-            Text("No lists yet")
+            Text("No Lists Yet")
                 .font(.app(size: 24, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 8)
 
-            Text("Create your first list to start\norganising your shopping.")
+            Text("Make a list for your shopping, a trip or anything else.")
                 .font(.app(size: 15))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 32)
 
             Button(action: onCreateList) {
-                Label("Create a list", systemImage: "plus")
+                Label("New List", systemImage: "plus")
                     .font(.app(size: 16, weight: .semibold))
                     .foregroundStyle(theme.onCTA)
                     .padding(.horizontal, 28)

@@ -309,7 +309,7 @@ class OcrScanFlowTest {
         compose.onNodeWithText("Take a Photo").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Camera Access Needed").assert(isHeading())
-        compose.onNodeWithText("Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.").assertIsDisplayed()
+        compose.onNodeWithText("ClearList uses the camera to scan barcodes, receipts, handwritten lists and recipes.").assertIsDisplayed()
         compose.onNodeWithText("Open Settings").assertHasClickAction()
         // The camera's Cancel, over the sheet's own.
         compose.onAllNodes(hasText("Cancel") and hasClickAction()).fetchSemanticsNodes().let { assertEquals(2, it.size) }

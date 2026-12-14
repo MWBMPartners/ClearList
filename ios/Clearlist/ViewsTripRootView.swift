@@ -515,7 +515,7 @@ private struct TripNodeContent: View {
         .sheet(isPresented: $showActivity) {
             ActivityFeedSheet(entries: engine.activityByList[engine.channelRootID(of: node)] ?? [])
         }
-        .confirmationDialog(stopToDelete.map { "Delete \($0.name)?" } ?? "", isPresented: .init(
+        .confirmationDialog(stopToDelete.map { "Delete “\($0.name)”?" } ?? "", isPresented: .init(
             get: { stopToDelete != nil }, set: { if !$0 { stopToDelete = nil } }), titleVisibility: .visible) {
             Button("Delete Stop", role: .destructive) { if let stop = stopToDelete { delete(stop) } }
             Button("Cancel", role: .cancel) {}
@@ -532,7 +532,7 @@ private struct TripNodeContent: View {
         .alert("Couldn't Move the Stop", isPresented: .init(get: { moveOutError != nil }, set: { if !$0 { moveOutError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(moveOutError ?? "") }
-        .alert("Move the trip's plans into \(firstStopPrompt?.name ?? "")?", isPresented: .init(
+        .alert("Move the Trip's Plans into \(firstStopPrompt?.name ?? "")?", isPresented: .init(
             get: { firstStopPrompt != nil }, set: { if !$0 { firstStopPrompt = nil } })) {
             Button("Move Plans") { if let prompt = firstStopPrompt { movePlans(into: prompt.stop, from: prompt.from) } }
             Button("Keep Them in the Trip", role: .cancel) {}
@@ -569,57 +569,69 @@ private struct TripNodeContent: View {
 
     private func moreMenu(children: [ClearList], billScope: [ClearList]) -> some View {
         Menu {
-            if access.canEdit {
-                Button { sheet = .editStop(node.id) } label: {
-                    Label(node.isStop ? "Stop Details" : "Trip Details", systemImage: "info.circle")
-                }
-                .accessibilityIdentifier("trip-details")
-                #if canImport(UIKit)
-                // Always into the whole trip, whichever stop this is (M9b §1.2).
-                Button { showImportBooking = true } label: { Label("Import Booking…", systemImage: "envelope.open") }
-                    .accessibilityIdentifier("trip-import-booking")
-                #endif
-                if TripSheet.offersStay(node, in: lists) {
-                    Button { sheet = .addStay(stop: node.id) } label: { Label("Add Stay…", systemImage: "bed.double") }
-                        .accessibilityIdentifier("trip-add-stay")
-                }
-            }
-            if access.canShape {
-                if TripTree.canAddChild(to: node, in: lists) {
-                    Button { sheet = .addStop(parent: node.id) } label: { Label("Add Stop", systemImage: "plus") }
-                }
-                if children.count > 1 {
-                    Button { withAnimation { reordering = true } } label: {
-                        Label("Reorder Stops", systemImage: "arrow.up.arrow.down.circle")
+            // Plan: what goes into this trip or stop.
+            Section {
+                if access.canEdit {
+                    Button { sheet = .editStop(node.id) } label: {
+                        Label(node.isStop ? "Stop Details" : "Trip Details", systemImage: "info.circle")
+                    }
+                    .accessibilityIdentifier("trip-details")
+                    #if canImport(UIKit)
+                    // Always into the whole trip, whichever stop this is (M9b §1.2).
+                    Button { showImportBooking = true } label: { Label("Import Booking…", systemImage: "envelope.open") }
+                        .accessibilityIdentifier("trip-import-booking")
+                    #endif
+                    if TripSheet.offersStay(node, in: lists) {
+                        Button { sheet = .addStay(stop: node.id) } label: { Label("Add Stay…", systemImage: "bed.double") }
+                            .accessibilityIdentifier("trip-add-stay")
                     }
                 }
+                if access.canShape {
+                    if TripTree.canAddChild(to: node, in: lists) {
+                        Button { sheet = .addStop(parent: node.id) } label: {
+                            Label(node.isStop ? "Add Sub-stop" : "Add Stop", systemImage: "plus")
+                        }
+                    }
+                    if children.count > 1 {
+                        Button { withAnimation { reordering = true } } label: {
+                            Label("Reorder Stops", systemImage: "arrow.up.arrow.down.circle")
+                        }
+                    }
+                }
+                Toggle(isOn: $shiftLater) { Label("Shift Later Plans", systemImage: "arrow.right.to.line") }
             }
             billItems(billScope: billScope)
-            Toggle(isOn: $shiftLater) { Label("Shift Later Plans", systemImage: "arrow.right.to.line") }
-            if root.isSharedRemotely {
-                Button { showActivity = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
-                Button { setAlertsMuted(!alertsMuted) } label: {
-                    Label(alertsMuted ? "Unmute Alerts" : "Mute Alerts", systemImage: alertsMuted ? "bell" : "bell.slash")
-                }
-                .accessibilityIdentifier("trip-mute")
-            }
-            #if canImport(UIKit)
-            // The whole trip, whichever stop this is, for every role: export only reads (M9b §2.1).
-            Button { exportScope = .trip } label: { Label("Export to Calendar", systemImage: "calendar.badge.plus") }
-                .accessibilityIdentifier("trip-export-calendar")
-            #endif
-            if access.canShape {
-                if !node.isStop, children.isEmpty {
-                    Button { turnBack() } label: { Label("Turn Back into a List", systemImage: "list.bullet") }
-                        .accessibilityIdentifier("trip-turn-back")
-                }
-                if node.isStop, children.isEmpty {
-                    Button { stopToMoveOut = node } label: {
-                        Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right")
+            // Share and export.
+            Section {
+                if root.isSharedRemotely {
+                    Button { showActivity = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                    Button { setAlertsMuted(!alertsMuted) } label: {
+                        Label(alertsMuted ? "Unmute Alerts" : "Mute Alerts", systemImage: alertsMuted ? "bell" : "bell.slash")
                     }
-                    .accessibilityIdentifier("trip-move-out")
+                    .accessibilityIdentifier("trip-mute")
                 }
-                if node.isStop {
+                #if canImport(UIKit)
+                // The whole trip, whichever stop this is, for every role: export only reads (M9b §2.1).
+                Button { exportScope = .trip } label: { Label("Export to Calendar", systemImage: "calendar.badge.plus") }
+                    .accessibilityIdentifier("trip-export-calendar")
+                #endif
+            }
+            // The trip itself: the owner's changes to its shape, then Delete last and alone.
+            if access.canShape, children.isEmpty {
+                Section {
+                    if !node.isStop {
+                        Button { turnBack() } label: { Label("Turn Back into a List", systemImage: "list.bullet") }
+                            .accessibilityIdentifier("trip-turn-back")
+                    } else {
+                        Button { stopToMoveOut = node } label: {
+                            Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                        .accessibilityIdentifier("trip-move-out")
+                    }
+                }
+            }
+            if access.canShape, node.isStop {
+                Section {
                     Button(role: .destructive) { stopToDelete = node } label: { Label("Delete Stop", systemImage: "trash") }
                 }
             }

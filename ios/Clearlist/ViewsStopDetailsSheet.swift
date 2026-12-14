@@ -256,6 +256,12 @@ struct StopDetailsSheet: View {
             RangeCalendar(pick: stayRangeSelection, today: TripTime.localDate(Date(), zone: zone))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
+                // What needs fixing comes first, above the fixed note.
+                if range.saved != nil, !TripStay.isInside(range, stopDays: stayDays) {
+                    Text("Pick nights within this stop's days.")
+                        .foregroundStyle(Color.warningText)
+                        .accessibilityIdentifier("stay-outside")
+                }
                 Text("Adds a check-in on the first day and a check-out on the last.")
                     .accessibilityIdentifier("stay-note")
                 if stayPick.isSuggestion, let stayLeg {
@@ -296,11 +302,6 @@ struct StopDetailsSheet: View {
                     // Not red: a stopover hotel between stops is fine.
                     Text("This hotel isn't near any of the trip's stops.")
                         .accessibilityIdentifier("stay-far")
-                }
-                if range.saved != nil, !TripStay.isInside(range, stopDays: stayDays) {
-                    Text("Pick nights within this stop's days.")
-                        .foregroundStyle(Color.red)
-                        .accessibilityIdentifier("stay-outside")
                 }
             }
         }

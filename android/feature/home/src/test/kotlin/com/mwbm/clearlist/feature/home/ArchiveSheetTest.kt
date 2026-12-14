@@ -222,7 +222,7 @@ class ArchiveSheetTest {
         val seed = HomeSamples.seed()
         state = HomeSamples.state(seed = seed.copy(lists = seed.lists.map { it.copy(isArchived = false) }))
         compose.waitForIdle()
-        compose.onNodeWithText("Nothing archived").assertIsDisplayed()
+        compose.onNodeWithText("Nothing Archived").assertIsDisplayed()
         compose.onNodeWithText("Swipe left on a list and tap Archive to store it here.").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("1 item · 1 collected").fetchSemanticsNodes().isEmpty())
     }
@@ -249,7 +249,7 @@ class ArchiveSheetTest {
                 pending = ListDeleter.Pending(weekendList, ListDeleter.message(weekendList)),
             )
         show()
-        compose.onNodeWithText("Nothing archived").assertIsDisplayed()
+        compose.onNodeWithText("Nothing Archived").assertIsDisplayed()
         assertEquals(1, compose.onAllNodesWithTag("undo-delete").fetchSemanticsNodes().size)
         compose.onNodeWithContentDescription("Deleted “Weekend away”. Undo available.").assertExists()
         compose.onNodeWithTag("undo-delete").performClick()

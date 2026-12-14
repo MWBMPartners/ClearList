@@ -149,7 +149,14 @@ public fun BillsSheet(
             BillsPage(
                 state,
                 title = stringResource(R.string.bills_title),
-                leading = {
+                leading = {},
+                onOpen = { pushed = it.encode() },
+                onScan = { showScanner = true },
+                onAdd = { showManual = true },
+                onDelete = viewModel::delete,
+                onDismissError = viewModel::dismissError,
+                more = more,
+                done = {
                     SheetButton(
                         stringResource(R.string.bill_done),
                         barButtonText(),
@@ -157,12 +164,6 @@ public fun BillsSheet(
                         onClick = close,
                     )
                 },
-                onOpen = { pushed = it.encode() },
-                onScan = { showScanner = true },
-                onAdd = { showManual = true },
-                onDelete = viewModel::delete,
-                onDismissError = viewModel::dismissError,
-                more = more,
             )
         }
     }
@@ -257,7 +258,10 @@ public fun PersonalBillsScreen(onBack: () -> Unit) {
     opened?.let(BillRef::decode)?.let { ref -> BillClaimSheet(ref) { opened = null } }
 }
 
-/** The bills page for [state]: its bar, the rows or the empty state, and the delete alert and the refusal alert over them. */
+/**
+ * The bills page for [state]: its bar, the rows or the empty state, and the delete alert and the refusal alert over them.
+ * [leading] is Back when pushed; a sheet's [done] goes last on the trailing side, as iOS's `.confirmationAction`.
+ */
 @Composable
 internal fun BillsPage(
     state: BillsListState,
@@ -271,6 +275,7 @@ internal fun BillsPage(
     initialDeleting: String? = null,
     more: BillsMore? = null,
     initialMoreOpen: Boolean = false,
+    done: (@Composable () -> Unit)? = null,
 ) {
     val colors = ClearlistTheme.colors
     val sentences = rememberBillSentences()
@@ -283,13 +288,14 @@ internal fun BillsPage(
             BAR_CENTRE,
             leading = leading,
             trailing = {
-                if (state.canCreate || more != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.canCreate || more != null || done != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (state.canCreate) {
                             BarIconButton("camera.fill", stringResource(R.string.bills_scan), onScan, Modifier.testTag(BillTags.BILLS_SCAN))
                             BarIconButton("plus", stringResource(R.string.bills_add), onAdd, Modifier.testTag(BillTags.BILLS_ADD))
                         }
                         if (more != null) BillsMoreMenu(more, initialMoreOpen)
+                        done?.invoke()
                     }
                 }
             },

@@ -66,7 +66,7 @@ Compose reaches past an element drawn smaller than 48 dp: a touch within the 48 
 | Compact's add bar mic | 40 points, 2 from the barcode button | 4 from it |
 | Compact's Quick Add chips | 30 tall, 8 above and below | 9 above and below |
 | Ledger's suggested words (and More…) | 36 tall, 2 above and below (More… its line) | 6 above and below (More… 36 tall) |
-| Settings ▸ Default Accent Color | 30-point circles 10 apart | 18 apart |
+| Settings ▸ Default Accent Colour | 30-point circles 10 apart | 18 apart |
 | Scan List's Select All / Deselect All (M12q) | its 13-point line in the section header, 47 points between the bar's buttons and the card | the header's 48 dp, 2 below the buttons so Rescan keeps its reach; the card 3 lower |
 
 `AccessibilityScreensTest` walks each main screen's semantics (Home, a list, Item Details, Settings, shopping mode, Analytics, a list in each of the other four styles, whose add panels, toolbars and rows are their own, and Scan List's sources and lines, M12q) and works out what Compose gives each element to touch, its neighbours taken into account; it fails on anything under 48 × 48 dp, on anything a person can tap, hold, type in or toggle that has no label, on anything tapped that has no role for TalkBack to say (button, tab, switch: VoiceOver says iOS's traits; a field and a toggle say what they are themselves), and on a screen with no heading (iOS's navigation titles and section headers are headers to VoiceOver). The window's top edge doesn't stop a reach (the status bar, drawn over edge to edge, takes touches for the app; Robolectric's windows have none).

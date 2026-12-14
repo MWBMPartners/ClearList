@@ -358,6 +358,32 @@ struct StyleIconLabel: View {
     }
 }
 
+// MARK: - Dismiss button
+
+/// The ✕ that dismisses a card or a strip: one look everywhere (a small glyph
+/// in a 24 pt circle) with a 44 × 44 pt tap area. `overhang` lets the target
+/// reach into the card's padding without making the card taller.
+struct CardDismissButton: View {
+    let label: LocalizedStringKey
+    var overhang: CGFloat = 10
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.app(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(Color.systemFill, in: Circle())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -overhang)
+        .accessibilityLabel(label)
+    }
+}
+
 // MARK: - Grouped rows
 
 /// Where a row sits in a group drawn as one card (Soft's "All lists").

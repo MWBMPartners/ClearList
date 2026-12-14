@@ -31,7 +31,7 @@ struct SwipeableShoppingRow<Content: View>: View {
         .clipped()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isChecked ? .isSelected : [])
-        .accessibilityAction(named: isChecked ? "Mark Not Collected" : "Collect") {
+        .accessibilityAction(named: isChecked ? "Uncollect" : "Collect") {
             guard isEnabled else { return }
             onSwipeConfirm()
         }

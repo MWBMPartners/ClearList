@@ -194,7 +194,7 @@ class LoyaltyCardsScreenTest {
     fun `with no cards it says so and Add Card opens Add Loyalty Card, as the bar's + does`() {
         show(LoyaltySamples.EMPTY)
         compose.onNodeWithText("No Loyalty Cards").assertExists()
-        compose.onNodeWithText("Add your loyalty cards to track\npoints earned from receipts.").assertExists()
+        compose.onNodeWithText("Add your loyalty cards to track points earned from receipts.").assertExists()
         compose.onNode(hasText("Add Card") and hasClickAction()).performClick()
         compose.waitUntil(3_000) { heading("Add Loyalty Card") }
         compose.onNodeWithText("Cancel").performClick()

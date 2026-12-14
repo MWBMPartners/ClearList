@@ -218,7 +218,7 @@ struct BillEditorView: View {
             if form.hasTooManyLines {
                 Text(BillStoreError.tooManyLines.errorDescription ?? "")
                     .font(.app(.footnote))
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("bill-too-many-lines")
             }
         }
@@ -403,7 +403,7 @@ struct BillEditorView: View {
                 case .tooLarge:
                     Text(BillStoreError.tooLarge.errorDescription ?? "")
                         .font(.app(.footnote))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.warningText)
                         .accessibilityIdentifier("bill-too-large")
                 default:
                     EmptyView()

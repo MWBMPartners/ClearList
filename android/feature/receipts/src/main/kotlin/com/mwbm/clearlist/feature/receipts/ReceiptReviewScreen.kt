@@ -192,7 +192,7 @@ internal class ReceiptReviewActions(
 /**
  * "Review Receipt" (iOS `ReceiptReviewView.body`, :79-123) for [state]: Cancel (off while saving) over the AI
  * fallback banner, Store Details, the items and the totals, which scroll; the bar at the foot with the lines left to
- * review, Mark All Verified and Save Receipt; and, after saving, "Check off grocery items?". The scanner's sheet can't
+ * review, Mark All Verified and Save Receipt; and, after saving, "Check Off Grocery Items?". The scanner's sheet can't
  * be swiped away meanwhile (iOS `interactiveDismissDisabled`). [listState] scrolls the content (screenshots of the foot).
  */
 @Composable
@@ -871,7 +871,7 @@ private fun RowScope.BarButton(
     ) { BasicText(title, style = style, maxLines = 1) }
 }
 
-/** "Check off grocery items?" (iOS's alert after saving): Check Off N Items, or Skip. Back skips. */
+/** "Check Off Grocery Items?" (iOS's alert after saving): Check Off N Item(s), or Skip. Back skips. */
 @Composable
 private fun CheckOffAlert(
     prompt: CheckOffPrompt,
@@ -881,8 +881,10 @@ private fun CheckOffAlert(
         onDismissRequest = actions.skipCheckOff,
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.review_check_off_title)) },
-        text = { Text(stringResource(R.string.review_check_off_message, prompt.count, prompt.listName)) },
-        confirmButton = { TextButton(onClick = actions.checkOff) { Text(stringResource(R.string.review_check_off, prompt.count)) } },
+        text = { Text(pluralStringResource(R.plurals.review_check_off_message, prompt.count, prompt.count, prompt.listName)) },
+        confirmButton = {
+            TextButton(onClick = actions.checkOff) { Text(pluralStringResource(R.plurals.review_check_off, prompt.count, prompt.count)) }
+        },
         dismissButton = { TextButton(onClick = actions.skipCheckOff) { Text(stringResource(R.string.review_skip)) } },
     )
 }

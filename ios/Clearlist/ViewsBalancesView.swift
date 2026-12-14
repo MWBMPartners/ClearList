@@ -164,10 +164,6 @@ struct BalancesView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        BarButton("Done", systemImage: "checkmark") { dismiss() }
-                            .accessibilityIdentifier("balances-done")
-                    }
                     if canAddExpense {
                         #if canImport(UIKit)
                         ToolbarItem(placement: .topBarTrailing) {
@@ -180,6 +176,11 @@ struct BalancesView: View {
                                 .accessibilityIdentifier("balances-add-expense")
                         }
                         #endif
+                    }
+                    // Done top right, as on every other sheet.
+                    ToolbarItem(placement: .confirmationAction) {
+                        BarButton("Done", systemImage: "checkmark") { dismiss() }
+                            .accessibilityIdentifier("balances-done")
                     }
                 }
         }
@@ -254,14 +255,14 @@ struct BalancesView: View {
         } message: { _ in
             Text("It won't count, and they can send it again.")
         }
-        .alert("Cancel this payment?", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
+        .alert("Cancel This Payment?", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
                presenting: cancelling) { row in
             Button("Cancel Payment", role: .destructive) { run { toast(try actions.cancel(row)) } }
             Button("Keep", role: .cancel) {}
         } message: { row in
             Text("\(row.confirmerName) won't be asked to confirm it.")
         }
-        .alert((removing?.count ?? 0) > 1 ? "Remove these payments?" : "Remove this payment?",
+        .alert((removing?.count ?? 0) > 1 ? "Remove These Payments?" : "Remove This Payment?",
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { payment in
             Button("Remove", role: .destructive) { run { toast(try actions.remove(payment)) } }
             Button("Cancel", role: .cancel) {}

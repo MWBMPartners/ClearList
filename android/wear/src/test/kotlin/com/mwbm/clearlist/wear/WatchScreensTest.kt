@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /** What the watch's empty Home asks (iOS WatchHomeView.swift:71, "your iPhone" there). */
-private const val ASKS = "Open Clearlist on\nyour phone to sync"
+private const val ASKS = "Open ClearList on\nyour phone to sync"
 
 /**
  * The watch's screens (iOS `WatchHomeView`, `WatchListDetailView`, `WatchCompletionView`), in iOS's words, on a screen
@@ -96,7 +96,7 @@ class WatchScreensTest {
     @Test
     fun `with no lists, Home asks to open Clearlist on the phone`() {
         show(WatchState())
-        compose.onNodeWithText("Open Clearlist on\nyour phone to sync").assertExists()
+        compose.onNodeWithText("Open ClearList on\nyour phone to sync").assertExists()
         compose.onNodeWithText("Other Lists").assertDoesNotExist()
     }
 
@@ -105,7 +105,7 @@ class WatchScreensTest {
     fun `with no lists, Home keeps its Clearlist title above what it asks`() {
         show(WatchState())
         compose.onNode(hasText("ClearList") and isHeading()).assertExists()
-        assertTrue(top("ClearList") < top("Open Clearlist on\nyour phone to sync"))
+        assertTrue(top("ClearList") < top("Open ClearList on\nyour phone to sync"))
     }
 
     /** The title takes room: with large text on a small square watch, what Home asks scrolls into view rather than being cut off. */

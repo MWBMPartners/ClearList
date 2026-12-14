@@ -45,7 +45,7 @@ class SwipeGesturesTest {
         assertTrue(swift.contains(".spring(response: 0.35, dampingFraction: 0.8)"))
         assertTrue(swift.contains("HapticFeedback.impact(.medium)"))
         for (text in listOf(
-            "\"Mark Not Collected\" : \"Collect\"",
+            "\"Uncollect\" : \"Collect\"",
             "Text(\"Done\")",
             "Text(\"Undo\")",
         )) {

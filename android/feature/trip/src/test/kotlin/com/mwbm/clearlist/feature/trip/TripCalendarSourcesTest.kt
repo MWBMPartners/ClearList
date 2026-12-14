@@ -28,8 +28,7 @@ class TripCalendarSourcesTest {
         val day = swift("ViewsTripDayView.swift")
         val export = swift("ServicesTripCalendarExport.swift")
         assertTrue(root.contains("Label(\"Export to Calendar\", systemImage: \"calendar.badge.plus\")"))
-        assertTrue(day.contains("BarIcon(\"Export Day to Calendar\", systemImage: \"calendar.badge.plus\")"))
-        assertTrue(day.contains(".accessibilityLabel(\"Export Day to Calendar\")"))
+        assertTrue(day.contains("Label(\"Export Day to Calendar\", systemImage: \"calendar.badge.plus\")"))
         assertTrue(export.contains(".alert(\"Nothing to Export\", isPresented: \$nothingToExport)"))
         assertTrue(export.contains("Text(\"Give plans a day first: plans in Ideas aren't exported.\")"))
         assertTrue(export.contains(".alert(\"Couldn't Export\", isPresented: \$failed)"))
@@ -49,7 +48,10 @@ class TripCalendarSourcesTest {
         assertTrue(swift("ViewsTripRootView.swift").contains(".accessibilityIdentifier(\"trip-export-calendar\")"))
         assertTrue(swift("ViewsTripDayView.swift").contains(".accessibilityIdentifier(\"day-export-calendar\")"))
         assertTrue(kotlin("TripScreen.kt").contains("tag = \"trip-export-calendar\""))
-        assertTrue(kotlin("TripScreen.kt").contains("Modifier.testTag(\"day-export-calendar\")"))
+        assertTrue(kotlin("TripScreen.kt").contains("tag = \"day-export-calendar\""))
+        // The Day screen's entry sits in its More menu (`day-more`), on both.
+        assertTrue(swift("ViewsTripDayView.swift").contains(".accessibilityIdentifier(\"day-more\")"))
+        assertTrue(kotlin("TripScreen.kt").contains("Modifier.testTag(\"day-more\")"))
         // iOS can't give an alert an identifier; Android's prompts carry these.
         assertTrue(kotlin("TripCalendarExporter.kt").contains("\"ics-nothing\""))
         assertTrue(kotlin("TripCalendarExporter.kt").contains("\"ics-failed\""))
@@ -72,9 +74,13 @@ class TripCalendarSourcesTest {
         assertTrue(screen.indexOf("day-export-calendar") < screen.indexOf("\"day-previous\""))
         // After Map and Optimise Day (M9a), as iOS's `buttons` order them; the Day screen's bar sits in a Box (the sheets and the toast).
         assertTrue(iosDay.indexOf("day-optimise\")") < iosDay.indexOf("day-export-calendar"))
-        assertTrue(screen.indexOf("day-optimise\")") < screen.indexOf("day-export-calendar"))
-        val exportButton = "if (!state.readOnly) {\n                    StyleIconButton(\n                        \"calendar.badge.plus\""
-        assertTrue(screen.contains(exportButton))
+        assertTrue(screen.indexOf("\"day-optimise\"") < screen.indexOf("day-export-calendar"))
+        // The More menu, Export in it, is hidden when read-only, as iOS's `if !readOnly { … Menu {`.
+        val iosMenu = iosDay.substring(iosDay.indexOf("if !readOnly {"))
+        assertTrue(iosMenu.indexOf("Menu {") in 0 until iosMenu.indexOf("day-export-calendar"))
+        assertTrue(iosMenu.indexOf("day-export-calendar") < iosMenu.indexOf(".accessibilityIdentifier(\"day-more\")"))
+        val menu = screen.substring(screen.indexOf("if (!state.readOnly) {\n                    val optimiseTitle"))
+        assertTrue(menu.indexOf("tag = \"day-export-calendar\"") in 0 until menu.indexOf("testTag(\"day-more\")"))
     }
 
     @Test

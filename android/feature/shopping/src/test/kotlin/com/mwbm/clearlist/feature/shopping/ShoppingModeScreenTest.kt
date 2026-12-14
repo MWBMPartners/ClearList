@@ -135,12 +135,12 @@ class ShoppingModeScreenTest {
     }
 
     @Test
-    fun `TalkBack collects a row with Collect and puts a collected one back with Mark Not Collected`() {
+    fun `TalkBack collects a row with Collect and puts a collected one back with Uncollect`() {
         show(ShoppingSamples.state())
         customAction("Milk", "Collect")
         compose.onNodeWithText("Show Collected (3)").performClick()
         compose.onNode(hasText("Eggs")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        customAction("Eggs", "Mark Not Collected")
+        customAction("Eggs", "Uncollect")
         assertEquals(listOf("collect Milk", "uncollect Eggs"), calls)
     }
 

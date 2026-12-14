@@ -65,7 +65,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** The prompts a row's actions open (the screen shows them): the archive reason, Rename List, Clear Collected, Start from Template. */
+/** The prompts a row's actions open (the screen shows them): the archive reason, Rename List, Clear Collected, Start List. */
 internal interface HomeRequests {
     fun archive(list: ClearList)
 
@@ -334,7 +334,7 @@ private fun ListRow(
             if (!list.isSharedViewer) {
                 add(
                     SwipeAction(
-                        stringResource(if (list.isPermanent) R.string.home_unlock else R.string.home_lock),
+                        stringResource(if (list.isPermanent) R.string.home_remove_permanent else R.string.home_make_permanent),
                         if (list.isPermanent) "lock.open.fill" else "lock.fill",
                         system.teal,
                     ) { actions.onTogglePermanent(list) },
@@ -523,7 +523,7 @@ private fun TemplateRow(
                         BasicText(
                             template.name,
                             style = appText(15f, tokens.colors.text, FontWeight.SemiBold),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         BasicText(
@@ -541,7 +541,7 @@ private fun TemplateRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Symbol("plus", 12f, ink)
-                        BasicText(stringResource(R.string.home_use), style = appText(12f, ink, FontWeight.SemiBold))
+                        BasicText(stringResource(R.string.home_start_list), style = appText(12f, ink, FontWeight.SemiBold))
                     }
                 }
             }

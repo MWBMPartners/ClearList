@@ -80,7 +80,7 @@ class RecipeImportScreenTest {
     fun `the URL view asks for a link, and Import Recipe answers only once something is typed`() {
         show(RecipeImportState(list = Gallery.groceries))
         compose.onNodeWithText("Paste a recipe URL to import ingredients").assertIsDisplayed()
-        compose.onNodeWithText("https://example.com/recipe...").assertIsDisplayed()
+        compose.onNodeWithText("https://example.com/recipe…").assertIsDisplayed()
         button("Import Recipe").assert(disabled).performClick()
         assertTrue(calls.isEmpty())
 

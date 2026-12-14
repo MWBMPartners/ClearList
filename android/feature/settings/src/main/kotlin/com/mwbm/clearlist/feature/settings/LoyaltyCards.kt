@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -203,31 +205,36 @@ private fun LoyaltyCardRow(
 }
 
 /**
- * "No Loyalty Cards" (:139-163): the card outline (48) in the accent at 60%, the title, the hint and Add Card on the
- * accent capsule, a third of the way down (iOS's one spacer above, two below).
+ * "No Loyalty Cards" (iOS's `ContentUnavailableView`, ViewsLoyaltyCardsView.swift:138-147): the card outline, the title, the
+ * hint and Add Card on the accent capsule, centred as the app's other empty states draw it.
  */
 @Composable
 private fun LoyaltyCardsEmpty(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
+    val colors = ClearlistTheme.colors
     Column(
         // Under the bar of a plain view and above the home indicator, as the card's detail lays out.
-        modifier.fillMaxWidth().padding(start = 16.dp, top = PLAIN_VIEW_TOP, end = 16.dp, bottom = footInset()),
+        modifier.fillMaxWidth().padding(start = 32.dp, top = PLAIN_VIEW_TOP, end = 32.dp, bottom = footInset()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(EMPTY_SPACING),
+        verticalArrangement = Arrangement.Center,
     ) {
         Spacer(Modifier.weight(1f))
-        Symbol("creditcard", 48f, tokens.brand.copy(alpha = 0.6f))
-        BasicText(stringResource(R.string.loyalty_empty_title), style = appText(20f, colors.text, FontWeight.Bold))
+        Symbol("creditcard", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.loyalty_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.loyalty_empty_message),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
+        Spacer(Modifier.height(16.dp))
         AccentCapsuleButton(stringResource(R.string.loyalty_add_card), "plus", onAdd)
-        Spacer(Modifier.weight(1f))
         Spacer(Modifier.weight(1f))
     }
 }
@@ -263,7 +270,6 @@ private val ROW_RADIUS = 14.dp
 private val ROW_SPACING = 14.dp
 private val TILE_SIZE = 44.dp
 private val TILE_RADIUS = 10.dp
-private val EMPTY_SPACING = 16.dp
 private const val CHEVRON_POINTS = 16f
 
 /** iOS's bar over a plain view (no Form or List) ends a little lower than over a Form: 71 below the sheet's top. */

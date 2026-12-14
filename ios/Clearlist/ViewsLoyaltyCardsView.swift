@@ -21,8 +21,6 @@ struct LoyaltyCardsView: View {
     @State private var selectedCard: LoyaltyCard?
     @State private var cardToDelete: LoyaltyCard?
 
-    private let accentColor = AppTheme.brand
-
     var body: some View {
         Group {
             if cards.isEmpty {
@@ -137,28 +135,15 @@ struct LoyaltyCardsView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "creditcard")
-                .font(.app(size: 48))
-                .foregroundStyle(accentColor.opacity(0.6))
-            Text("No Loyalty Cards")
-                .font(.app(size: 20, weight: .bold))
-            Text("Add your loyalty cards to track\npoints earned from receipts.")
-                .font(.app(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView {
+            Label("No Loyalty Cards", systemImage: "creditcard")
+        } description: {
+            Text("Add your loyalty cards to track points earned from receipts.")
+        } actions: {
             Button { showAddSheet = true } label: {
                 Label("Add Card", systemImage: "plus")
-                    .font(.app(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.current.onAccentFill)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(Theme.current.accentFill, in: Capsule())
             }
-            .buttonStyle(.plain)
-            Spacer()
-            Spacer()
+            .buttonStyle(.borderedProminent)
         }
     }
 }

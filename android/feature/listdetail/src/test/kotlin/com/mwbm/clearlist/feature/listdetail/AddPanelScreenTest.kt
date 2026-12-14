@@ -223,13 +223,13 @@ class AddPanelScreenTest {
         state = Gallery.state(Gallery.groceries, Gallery.groceryItems.drop(1), pendingDelete = Gallery.groceryItems.first())
         compose.waitForIdle()
         gone("Milk")
-        compose.onNodeWithText("Milk deleted").assertIsDisplayed()
+        compose.onNodeWithText("Deleted “Milk”").assertIsDisplayed()
         compose.onNodeWithText("Undo").performClick()
         assertEquals(listOf("delete Milk", "undo"), calls)
 
         state = Gallery.state(Gallery.groceries, Gallery.groceryItems)
         compose.waitForIdle()
-        gone("Milk deleted")
+        gone("Deleted “Milk”")
         compose.onNodeWithText("Milk").performTouchInput { longClick() }
         compose.onNodeWithText("Delete").performClick()
         assertEquals(listOf("delete Milk", "undo", "delete Milk"), calls)

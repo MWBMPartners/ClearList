@@ -181,7 +181,7 @@ class WatchAppTest {
         waitFor { shows("Groceries") }
         runBlocking { app.graph.session.toggleItem(WatchGallery.GROCERIES, "0A1B2C3D-0000-4000-8000-000000000001", false) }
         waitFor { shows("Couldn’t Sync Changes") }
-        assertTrue(shows("This list is read-only. Open Clearlist to refresh your access."))
+        assertTrue(shows("This list is read-only. Open ClearList to refresh your access."))
         compose.onNodeWithText("OK").performClick()
         waitFor { !shows("Couldn’t Sync Changes") }
         assertEquals(null, app.graph.session.state.value.syncError)

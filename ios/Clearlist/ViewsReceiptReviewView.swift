@@ -118,14 +118,15 @@ struct ReceiptReviewView: View {
         .task {
             await loadPriceDeltas()
         }
-        .alert("Check off grocery items?", isPresented: $showGroceryCheckOff) {
-            Button("Check Off \(matchedGroceryCount) Items") {
+        .alert("Check Off Grocery Items?", isPresented: $showGroceryCheckOff) {
+            // Resolved to a plain string, so "1 Item" agrees whatever the alert does with markdown.
+            Button(String(AttributedString(localized: "Check Off ^[\(matchedGroceryCount) Item](inflect: true)").characters)) {
                 checkOffGroceryItems()
                 continueAfterCheckOff()
             }
             Button("Skip", role: .cancel) { continueAfterCheckOff() }
         } message: {
-            Text("Found \(matchedGroceryCount) matching items in \(checkOffListName).")
+            Text(String(AttributedString(localized: "Found ^[\(matchedGroceryCount) matching item](inflect: true) in \(checkOffListName).").characters))
         }
         .grocerySplitPresentation(
             stage: $splitStage, request: $splitRequest,

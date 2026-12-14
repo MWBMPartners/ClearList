@@ -175,17 +175,18 @@ internal fun BalancesPage(
                 stringResource(R.string.balances_title),
                 BAR_HEIGHT,
                 BAR_CENTRE,
-                leading = {
-                    SheetButton(stringResource(R.string.bill_done), barButtonText(), Modifier.testTag(BalanceTags.DONE), onClick = onDone)
-                },
+                // Done top right, after Add Expense (iOS's `.confirmationAction`).
                 trailing = {
-                    if (state.canAddExpense) {
-                        BarIconButton(
-                            "plus",
-                            stringResource(R.string.expense_new),
-                            actions.onAddExpense,
-                            Modifier.testTag(BalanceTags.ADD_EXPENSE),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (state.canAddExpense) {
+                            BarIconButton(
+                                "plus",
+                                stringResource(R.string.expense_new),
+                                actions.onAddExpense,
+                                Modifier.testTag(BalanceTags.ADD_EXPENSE),
+                            )
+                        }
+                        SheetButton(stringResource(R.string.bill_done), barButtonText(), Modifier.testTag(BalanceTags.DONE), onClick = onDone)
                     }
                 },
             )

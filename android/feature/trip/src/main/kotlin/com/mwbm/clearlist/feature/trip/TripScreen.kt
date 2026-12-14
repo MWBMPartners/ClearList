@@ -673,10 +673,11 @@ internal fun TripTopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsTripRootView.swift; `trip-more`): Trip Details or Stop Details (`trip-details`), Import Booking…
- * (`trip-import-booking`), Add Stop, Reorder Stops, Scan Bill, Add Expense (`trip-add-expense`), Bills (n), Balances
- * (`trip-balances`), Shift Later Plans (a switch), Activity and Mute Alerts (`trip-mute`) on a shared trip, Export to Calendar
- * (`trip-export-calendar`), Turn Back into a List (`trip-turn-back`), Move Out of Trip (`trip-move-out`) and Delete Stop.
+ * More (iOS `moreMenu`, ViewsTripRootView.swift; `trip-more`), in iOS's sections: Trip Details or Stop Details (`trip-details`),
+ * Import Booking… (`trip-import-booking`), Add Stay… (`trip-add-stay`), Add Stop, Reorder Stops and Shift Later Plans (a switch);
+ * Scan Bill, Add Expense (`trip-add-expense`), Bills (n) and Balances (`trip-balances`); Activity and Mute Alerts (`trip-mute`) on a
+ * shared trip and Export to Calendar (`trip-export-calendar`); Turn Back into a List (`trip-turn-back`) or Move Out of Trip
+ * (`trip-move-out`); and Delete Stop, last and alone.
  */
 @Composable
 private fun MoreMenu(
@@ -704,7 +705,8 @@ private fun MoreMenu(
     val details = stringResource(if (node.isStop) R.string.stop_details else R.string.trip_details)
     val importBooking = stringResource(R.string.booking_import_menu)
     val addStay = stringResource(R.string.trip_add_stay)
-    val addStop = stringResource(R.string.trip_add_stop)
+    // A stop's own stops are its sub-stops, as its card's menu calls them.
+    val addStop = stringResource(if (node.isStop) R.string.trip_add_substop else R.string.trip_add_stop)
     val reorder = stringResource(R.string.trip_reorder_stops)
     val shift = stringResource(R.string.settings_shift_later)
     val activity = stringResource(R.string.trip_activity)
@@ -731,6 +733,11 @@ private fun MoreMenu(
                 if (TripTree.canAddChild(node, state.lists)) add(MenuEntry(addStop, "plus") { nodeActions.addStop(node) })
                 if (children.size > 1) add(MenuEntry(reorder, "arrow.up.arrow.down.circle", onClick = onReorder))
             }
+            add(
+                MenuEntry(shift, "arrow.right.to.line", checked = state.shiftLater, tag = "trip-shift-later") {
+                    actions.setShiftLater(!state.shiftLater)
+                },
+            )
             // Scan Bill (onto this node) and Bills (n) (its and its stops'), one section (iOS `billItems`, :403-424).
             val scan = bills.offersScan
             val expense = bills.offersExpense && onAddExpense != null
@@ -755,17 +762,7 @@ private fun MoreMenu(
                     ) { onShowBalances() },
                 )
             }
-            add(
-                MenuEntry(
-                    shift,
-                    "arrow.right.to.line",
-                    checked = state.shiftLater,
-                    divided = scan || expense || listed || balances,
-                    tag = "trip-shift-later",
-                ) {
-                    actions.setShiftLater(!state.shiftLater)
-                },
-            )
+            // Share and export, a section of their own.
             if (root.isSharedRemotely) {
                 add(MenuEntry(activity, "clock.arrow.circlepath", divided = true, onClick = onShowActivity))
                 add(
@@ -773,17 +770,26 @@ private fun MoreMenu(
                 )
             }
             // Export to Calendar (M9b §2.1): after Activity, for every role (the More menu itself is hidden when the trip is read-only).
-            add(MenuEntry(exportCalendar, "calendar.badge.plus", tag = "trip-export-calendar", onClick = onExportCalendar))
+            add(
+                MenuEntry(exportCalendar, "calendar.badge.plus", divided = !root.isSharedRemotely, tag = "trip-export-calendar") {
+                    onExportCalendar()
+                },
+            )
+            // The trip itself: the owner's changes to its shape, then Delete last and alone.
             if (access.canShape) {
                 if (!node.isStop &&
                     children.isEmpty()
                 ) {
-                    add(MenuEntry(turnBack, "list.bullet", tag = "trip-turn-back") { actions.turnBack(node.id) })
+                    add(MenuEntry(turnBack, "list.bullet", divided = true, tag = "trip-turn-back") { actions.turnBack(node.id) })
                 }
                 if (node.isStop && children.isEmpty()) {
-                    add(MenuEntry(moveOut, "rectangle.portrait.and.arrow.right", tag = "trip-move-out") { nodeActions.moveOut(node) })
+                    add(
+                        MenuEntry(moveOut, "rectangle.portrait.and.arrow.right", divided = true, tag = "trip-move-out") {
+                            nodeActions.moveOut(node)
+                        },
+                    )
                 }
-                if (node.isStop) add(MenuEntry(delete, "trash", destructive = true) { nodeActions.deleteStop(node) })
+                if (node.isStop) add(MenuEntry(delete, "trash", destructive = true, divided = true) { nodeActions.deleteStop(node) })
             }
         }
     Box {
@@ -921,6 +927,7 @@ private fun TripDayScreen(
     var showMap by rememberSaveable { mutableStateOf(startsOpen) }
     val now = LocalTripNow.current()
     var exportScope by remember { mutableStateOf<TripCalendar.Scope?>(null) }
+    var dayMenuOpen by remember { mutableStateOf(false) }
     var editingStop by rememberSaveable { mutableStateOf(false) }
     // Leaving the screen with the Optimise sheet open (Back, a link) stops its fetching.
     DisposableEffect(stop.id) { onDispose { actions.closeOptimise() } }
@@ -931,24 +938,31 @@ private fun TripDayScreen(
                 if (showsDayMapButton(state, stop, current)) {
                     StyleIconButton("map", stringResource(R.string.day_map), { showMap = true }, Modifier.testTag("day-map"))
                 }
-                // Optimise Day (M9a; iOS ViewsTripDayView.swift `buttons`): after Map, before Export Day to Calendar.
-                if (showsOptimiseButton(state, stop, current, now)) {
-                    StyleIconButton(
-                        "wand.and.stars",
-                        stringResource(R.string.optimise_day),
-                        { actions.optimise(stop.id, current) },
-                        Modifier.testTag("day-optimise"),
-                    )
-                }
-                // Export Day to Calendar (M9b; iOS `day-export-calendar`): after Optimise, before Previous and Next, hidden when
-                // read-only.
+                // More (iOS ViewsTripDayView.swift `buttons`, `day-more`): Optimise Day (M9a) when the day can be optimised, then
+                // Export Day to Calendar (M9b), so the bar keeps Map and the day arrows. Hidden when read-only, where neither applies.
                 if (!state.readOnly) {
-                    StyleIconButton(
-                        "calendar.badge.plus",
-                        stringResource(R.string.day_export_calendar),
-                        { exportScope = TripCalendar.Scope.Day(stop.id, current) },
-                        Modifier.testTag("day-export-calendar"),
-                    )
+                    val optimiseTitle = stringResource(R.string.optimise_day)
+                    val exportTitle = stringResource(R.string.day_export_calendar)
+                    val dayEntries =
+                        buildList {
+                            if (showsOptimiseButton(state, stop, current, now)) {
+                                add(MenuEntry(optimiseTitle, "wand.and.stars", tag = "day-optimise") { actions.optimise(stop.id, current) })
+                            }
+                            add(
+                                MenuEntry(exportTitle, "calendar.badge.plus", tag = "day-export-calendar") {
+                                    exportScope = TripCalendar.Scope.Day(stop.id, current)
+                                },
+                            )
+                        }
+                    Box {
+                        StyleIconButton(
+                            "ellipsis",
+                            stringResource(R.string.trip_more),
+                            { dayMenuOpen = true },
+                            Modifier.testTag("day-more"),
+                        )
+                        ContextMenu(dayMenuOpen, { dayMenuOpen = false }, dayEntries)
+                    }
                 }
                 StepButton("chevron.left", stringResource(R.string.day_previous), "day-previous", pager.currentPage > 0) { step(-1) }
                 StepButton("chevron.right", stringResource(R.string.day_next), "day-next", pager.currentPage < days.size - 1) { step(1) }

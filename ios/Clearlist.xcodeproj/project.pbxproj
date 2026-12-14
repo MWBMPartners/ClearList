@@ -754,7 +754,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "ClearlistWatch Watch App/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mwbm.Clearlist;
@@ -792,7 +792,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "ClearlistWatch Watch App/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mwbm.Clearlist;
@@ -928,6 +928,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Clearlist/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -978,6 +979,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Clearlist/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -1239,7 +1241,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistShare/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistShare;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1270,7 +1272,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistShare/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistShare;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1304,7 +1306,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWidget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWidget;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1337,7 +1339,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWidget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWidget;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (

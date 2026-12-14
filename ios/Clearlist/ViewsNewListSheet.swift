@@ -580,7 +580,7 @@ struct NewListSheet: View {
                 .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
 
-            Text("When set, a spend-vs-budget bar appears on your list card.")
+            Text("Shows your estimated spend against this at the top of the list and in Shopping Mode.")
                 .font(.app(size: 12))
                 .foregroundStyle(.tertiary)
         }

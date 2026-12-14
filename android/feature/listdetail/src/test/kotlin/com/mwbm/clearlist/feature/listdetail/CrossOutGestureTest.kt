@@ -159,7 +159,7 @@ class CrossOutGestureTest {
         compose.mainClock.autoAdvance = false
         row("Eggs, details").performClick()
         assertEquals(listOf("open Eggs"), calls)
-        assertEquals(listOf("Restore", "Delete"), row("Eggs, details").fetchSemanticsNode().actionLabels())
+        assertEquals(listOf("Uncollect", "Delete"), row("Eggs, details").fetchSemanticsNode().actionLabels())
         compose.mainClock.autoAdvance = true
         row("Eggs, details").performTouchInput { longClick() }
         assertTrue(compose.onAllNodes(hasText("Cross Out") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isEmpty())
@@ -187,7 +187,7 @@ class CrossOutGestureTest {
         assertEquals(listOf("Collect", "Delete", "Cross Out", "Open Link"), labels)
 
         row("Balloons, details").performTouchInput { longClick() }
-        val entries = listOf("View Details", "Mark Collected", "Cross Out", "Open Link", "Who's Getting It", "Delete")
+        val entries = listOf("View Details", "Collect", "Cross Out", "Open Link", "Who's Getting It", "Delete")
         val tops = entries.map { menuEntry(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals("menu order", tops.sorted(), tops)
     }

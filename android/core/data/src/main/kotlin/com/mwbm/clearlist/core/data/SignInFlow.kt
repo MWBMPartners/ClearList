@@ -154,7 +154,7 @@ public class SignInFlow(
     }
 
     public companion object {
-        public const val GOOGLE_UNAVAILABLE: String = "Sign in with Google isn't set up in this build of Clearlist."
+        public const val GOOGLE_UNAVAILABLE: String = "Sign in with Google isn't set up in this build of ClearList."
         public const val GOOGLE_INCOMPLETE: String = "Google sign-in returned incomplete credentials."
         public const val NO_GOOGLE_ACCOUNT: String = "There's no Google account on this device. Add one in Settings, then try again."
     }

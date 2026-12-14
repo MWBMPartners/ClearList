@@ -105,7 +105,7 @@ class CreditsTest {
         for (
         line in
         listOf(
-            "Clearlist is built with Jetpack Compose and Room.",
+            "ClearList is built with Jetpack Compose and Room.",
             "Icons from Material Symbols by Google, under the Apache License 2.0.",
             "OCR powered by ML Kit text recognition.",
             // iOS's "Voice input powered by Apple Speech framework.": the add bar's mic (M12l).

@@ -144,7 +144,7 @@ struct AuthView: View {
                         if let error = errorMessage {
                             Text(error)
                                 .font(.app(.callout))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.warningText)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

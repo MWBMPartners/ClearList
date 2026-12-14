@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS ShareView.swift: the item import form (ShareView.swift:105-180). -->
-    <string name="share_target_title">Add to Clearlist</string>
+    <string name="share_target_title">Add to ClearList</string>
     <string name="share_cancel">Cancel</string>
     <string name="share_add">Add</string>
     <string name="share_add_to">Add to</string>
     <string name="share_list">List</string>
-    <string name="share_no_lists">No lists found. Open Clearlist first to sync your lists.</string>
+    <string name="share_no_lists">No lists found. Open ClearList first to sync your lists.</string>
     <string name="share_from_recipe">From recipe (optional)</string>
     <string name="share_recipe_prompt">e.g. Tikka Masala</string>
     <string name="share_items_to_add">Items to add</string>
@@ -38,7 +38,7 @@
     <!-- iOS ShareView.swift's alert (ShareView.swift:55, :56), with iOS AppGroupInboxError.accountChanged (UtilitiesAppGroup.swift:349). -->
     <string name="share_target_error_title">Couldn’t Save Changes</string>
     <string name="share_ok">OK</string>
-    <string name="share_account_changed">Your Clearlist account changed. Reopen this action and try again.</string>
+    <string name="share_account_changed">Your ClearList account changed. Reopen this action and try again.</string>
     <!--
         iOS ContentView.swift processImportQueue: items whose list went were added to the primary list (ContentView.swift:493,
         :494, where the count's "item" and "it was" follow it inline).

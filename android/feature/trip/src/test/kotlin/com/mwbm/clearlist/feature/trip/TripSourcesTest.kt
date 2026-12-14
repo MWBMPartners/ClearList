@@ -49,7 +49,7 @@ class TripSourcesTest {
             listOf("trip_cancel", root, "Button(\"Cancel\", role: .cancel) {}", "Cancel"),
             listOf("now_next_directions", day, "Text(\"Directions\").foregroundStyle(theme.text)", "Directions"),
             listOf("now_next_directions_to", day, ".accessibilityLabel(\"Directions to \\(pin.name)\")", "Directions to %1\$s"),
-            listOf("trip_delete_stop_title", root, "\"Delete \\(\$0.name)?\"", "Delete %1\$s?"),
+            listOf("trip_delete_stop_title", root, "\"Delete “\\(\$0.name)”?\"", "Delete “%1\$s”?"),
             listOf(
                 "trip_delete_stop_shared",
                 root,
@@ -98,11 +98,17 @@ class TripSourcesTest {
             listOf("trip_undo", root, "var action: LocalizedStringKey = \"Undo\"", "Undo"),
             listOf("trip_countdown_label", overview, "Text(\"until the trip\")", "until the trip"),
             listOf("trip_progress", overview, "Text(\"Day \\(day) of \\(total)\")", "Day %1\$d of %2\$d"),
-            listOf("trip_add_stop", overview, "Label(\"Add Stop\", systemImage: \"plus.circle.fill\")", "Add Stop"),
+            listOf(
+                "trip_add_stop",
+                overview,
+                "Label(node.isStop ? \"Add Sub-stop\" : \"Add Stop\", systemImage: \"plus.circle.fill\")",
+                "Add Stop",
+            ),
             listOf("trip_owner_only", overview, "Text(\"Only the trip's owner can add stops.\")", "Only the trip's owner can add stops."),
             listOf("trip_not_in_stop", overview, "Text(\"Not in a Stop\")", "Not in a Stop"),
             listOf("stop_card_hint", overview, ".accessibilityHint(\"Opens the stop\")", "open the stop"),
-            listOf("trip_edit_stop", overview, "Label(\"Edit Stop\", systemImage: \"pencil\")", "Edit Stop"),
+            listOf("stop_details", overview, "Label(\"Stop Details\", systemImage: \"info.circle\")", "Stop Details"),
+            listOf("trip_add_substop", root, "Label(node.isStop ? \"Add Sub-stop\" : \"Add Stop\", systemImage: \"plus\")", "Add Sub-stop"),
             listOf("trip_add_substop", overview, "Label(\"Add Sub-stop\", systemImage: \"plus\")", "Add Sub-stop"),
             listOf("trip_move_up", overview, "Label(\"Move Up\", systemImage: \"arrow.up\")", "Move Up"),
             listOf("trip_move_down", overview, "Label(\"Move Down\", systemImage: \"arrow.down\")", "Move Down"),
@@ -159,9 +165,10 @@ class TripSourcesTest {
             listOf("day_next", day, ".accessibilityLabel(\"Next Day\")", "Next Day"),
             listOf("day_free_time", day, "Text(\"\\(TripText.duration(minutes: minutes)) free\")", "%1\$s free"),
             listOf("day_add_plan", day, "placeholder: \"Add a plan…\"", "Add a plan…"),
-            listOf("plan_any_time", day, "Text(minute.map(timeText) ?? \"Any time\")", "Any time"),
-            listOf("plan_any_time_button", day, "Button(\"Any Time\") { minute = nil; showTime = false }", "Any Time"),
-            listOf("day_time_any", day, "\"Time, any time\"", "Time, any time"),
+            // The add bar's time says "No Time", as the plan card's picker does (house style: one word for a plan without a time).
+            listOf("plan_no_time", day, "Text(minute.map(timeText) ?? \"No Time\")", "No Time"),
+            listOf("plan_no_time", day, "Button(\"No Time\") { minute = nil; showTime = false }", "No Time"),
+            listOf("day_time_none", day, "\"Time, no time\"", "Time, no time"),
             listOf("swipe_not_done", day, "Label(item.isChecked ? \"Not Done\" : \"Done\"", "Not Done"),
             listOf("plan_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Done"),
             listOf("plan_not_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Not done"),
@@ -235,7 +242,7 @@ class TripSourcesTest {
             listOf("trip_next_stay_message", root, "TripUndoToast(message: \"Stay added. Next: \\(nextStay)\"", "Stay added. Next: %1\$s"),
             listOf("trip_next_stay", root, "action: \"Add Next Stay\"", "Add Next Stay"),
             listOf("list_add_to_trip_title", addToTrip, ".navigationTitle(\"Add to Trip\")", "Add to Trip"),
-            listOf("list_add_to_trip_none", addToTrip, "ContentUnavailableView(\"No trips yet\"", "No trips yet"),
+            listOf("list_add_to_trip_none", addToTrip, "ContentUnavailableView(\"No Trips Yet\"", "No Trips Yet"),
             listOf(
                 "list_add_to_trip_none_message",
                 addToTrip,
@@ -337,6 +344,8 @@ class TripSourcesTest {
                 "day-add-plan",
                 "day-add-time",
                 "day-add-any-time",
+                "day-add-time-done",
+                "day-more",
                 "stop-name",
                 "stop-place",
                 "stop-place-remove",
@@ -589,26 +598,36 @@ class TripSourcesTest {
     }
 
     /**
-     * The More menu's bill and alert items (seams review S1, S2; `moreMenu`, ViewsTripRootView.swift:262-306): Scan Bill, Bills (n),
-     * then Shift Later Plans, Activity and Mute/Unmute Alerts, then the owner's Turn Back, Move Out and Delete Stop, in that order,
-     * with iOS's symbols; the toast lasts 2.5 s.
+     * The More menu's bill and alert items (seams review S1, S2; `moreMenu`, ViewsTripRootView.swift:570-640): Shift Later Plans
+     * ending the first section, then Scan Bill and Bills (n), then Activity and Mute/Unmute Alerts, then the owner's Turn Back or
+     * Move Out, and Delete Stop last, in that order, with iOS's symbols; the toast lasts 2.5 s.
      */
     @Test
     fun `the bill and alert items are in iOS's order with iOS's symbols`() {
         val ios = swift(root)
-        val order = listOf("billItems", "Shift Later Plans", "\"Activity\"", "trip-mute", "trip-turn-back", "trip-move-out")
-        val iosAt = order.map { ios.indexOf(it, ios.indexOf("private var moreMenu")) }
+        val order =
+            listOf(
+                "Shift Later Plans",
+                "billItems",
+                "\"Activity\"",
+                "trip-mute",
+                "trip-turn-back",
+                "trip-move-out",
+                "Label(\"Delete Stop\"",
+            )
+        val iosAt = order.map { ios.indexOf(it, ios.indexOf("private func moreMenu(")) }
         assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())
         val android = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
         val at =
             listOf(
+                "trip-shift-later",
                 "list-scan-bill",
                 "list-bills",
-                "trip-shift-later",
                 "clock.arrow.circlepath",
                 "trip-mute",
                 "trip-turn-back",
                 "trip-move-out",
+                "trash",
             ).map { android.indexOf("\"$it\"", android.indexOf("private fun MoreMenu")) }
         assertTrue("Android order: $at", at.all { it > 0 } && at == at.sorted())
         for (symbol in listOf("person.2.crop.square.stack", "list.bullet.rectangle", "bell.slash", "\"bell\"")) {
@@ -640,7 +659,7 @@ class TripSourcesTest {
         assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())
         val android = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
         val at =
-            listOf("list-scan-bill", "trip-add-expense", "list-bills", "trip-balances", "trip-shift-later")
+            listOf("trip-shift-later", "list-scan-bill", "trip-add-expense", "list-bills", "trip-balances")
                 .map { android.indexOf("\"$it\"", android.indexOf("private fun MoreMenu")) }
         assertTrue("Android order: $at", at.all { it > 0 } && at == at.sorted())
         assertTrue(

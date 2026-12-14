@@ -96,7 +96,7 @@ internal object ExportTags {
 }
 
 /**
- * Export Data (iOS `ExportSheet` in a sheet, from Analytics' Export Spending): its view model lives as long as this
+ * Export Spending (iOS `ExportSheet` in a sheet, from Analytics' Export Spending): its view model lives as long as this
  * showing does. A written export opens the Android share sheet; [onDismiss] runs once the sheet has slid away (Close,
  * a drag, Back).
  */
@@ -146,8 +146,9 @@ internal class ExportActions(
 )
 
 /**
- * The sheet for [state] (iOS `NavigationStack` at the large detent, no grabber): Close and "Export Data", the Date
- * Range card, the three option cards; "Preparing export..." over the content while a file is made; "Export Failed".
+ * The sheet for [state] (iOS `NavigationStack` at the large detent, no grabber): "Export Spending" and Done (top right,
+ * as every sheet that only shows information), the Date Range card, the three option cards; "Preparing Export…" over
+ * the content while a file is made; "Couldn't Export Spending".
  */
 @Composable
 internal fun ExportSheet(
@@ -185,9 +186,9 @@ internal fun ExportSheet(
                 Spacer(Modifier.height(20.dp))
                 BottomClearance()
             }
-            // Over the whole sheet, the bar's background too; Close and the title stay above it, as iOS's toolbar does.
+            // Over the whole sheet, the bar's background too; Done and the title stay above it, as iOS's toolbar does.
             if (state.isExporting) Preparing()
-            SheetBar(stringResource(R.string.export_title), stringResource(R.string.export_close), close)
+            SheetBar(stringResource(R.string.export_title), stringResource(R.string.export_done), close)
         }
     }
     state.failure?.let { reason ->
@@ -211,24 +212,24 @@ private fun BottomClearance() {
 }
 
 /**
- * The sheet's bar (iOS 26's inline title in a large sheet): 71 tall, Close on glass 16 in and the title centred, 38.5
- * below the sheet's top (export-*.png).
+ * The sheet's bar (iOS 26's inline title in a large sheet): 71 tall, Done on glass 16 in at the trailing edge
+ * (`.confirmationAction`) and the title centred, 38.5 below the sheet's top (export-*.png).
  */
 @Composable
 private fun SheetBar(
     title: String,
-    close: String,
-    onClose: () -> Unit,
+    done: String,
+    onDone: () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().height(SHEET_BAR_HEIGHT).padding(horizontal = 16.dp)) {
-        GlassButtons(Modifier.align(Alignment.TopStart).padding(top = SHEET_BAR_CENTRE - BAR_HEIGHT / 2)) {
+        GlassButtons(Modifier.align(Alignment.TopEnd).padding(top = SHEET_BAR_CENTRE - BAR_HEIGHT / 2)) {
             Box(
                 Modifier
                     .height(BAR_HEIGHT)
-                    .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClose)
+                    .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onDone)
                     .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.Center,
-            ) { BasicText(close, style = systemText(17f, SystemLabel.primary()), maxLines = 1) }
+            ) { BasicText(done, style = systemText(17f, SystemLabel.primary()), maxLines = 1) }
         }
         BasicText(
             title,
@@ -369,7 +370,7 @@ private fun Modifier.exportCard(
 }
 
 /**
- * "Preparing export..." (iOS's overlay): the sheet dimmed by black at 30% (`ignoresSafeArea`), and a spinner and the
+ * "Preparing Export…" (iOS's overlay): the sheet dimmed by black at 30% (`ignoresSafeArea`), and a spinner and the
  * words in white on a frosted panel (iOS's `.ultraThinMaterial`, drawn flat), centred between the bar and the foot.
  */
 @Composable

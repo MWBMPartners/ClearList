@@ -131,7 +131,7 @@ private struct DisplayNamePromptSheet: View {
                 if let errorMessage {
                     Text(errorMessage)
                         .font(.app(size: 13))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.warningText)
                 }
                 Spacer(minLength: 0)
             }

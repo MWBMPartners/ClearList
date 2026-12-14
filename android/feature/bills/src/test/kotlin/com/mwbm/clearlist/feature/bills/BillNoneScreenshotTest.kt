@@ -101,9 +101,10 @@ private fun NoneClaim(alert: String? = null) {
             state,
             BillClaimActions(),
             BillRef(bill.id, null, false),
-            leading = { SheetButton("Done", barButtonText(), onClick = close) },
+            leading = {},
             leave = {},
             initialAlert = alert,
+            done = { SheetButton("Done", barButtonText(), onClick = close) },
         )
     }
 }

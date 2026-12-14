@@ -80,15 +80,32 @@ extension View {
 
 /// The list side of a wide Lists screen when no list is open: a quiet note in
 /// the style's look, and New list. Never shown on a narrow screen, where Lists
-/// itself is all there is.
+/// itself is all there is. With no lists at all it is just the backdrop: Lists'
+/// own empty state beside it already says so and offers New List, and one
+/// empty state is enough.
 struct ListsEmptyDetail: View {
-    /// There are lists to choose from (else the note is about making one).
+    /// There are lists to choose from (else Lists' empty state says what to do).
     let hasLists: Bool
     let onNewList: () -> Void
 
     var body: some View {
+        Group {
+            if hasLists {
+                chooseAList
+            } else {
+                Color.clear
+            }
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Self.background.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lists-empty-detail")
+    }
+
+    private var chooseAList: some View {
         let theme = Theme.current
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             Image(systemName: "checklist")
                 .font(.app(size: 30, weight: .regular))
                 .foregroundStyle(theme.textTertiary)
@@ -101,13 +118,13 @@ struct ListsEmptyDetail: View {
                 .padding(.bottom, 20)
                 .accessibilityHidden(true)
 
-            Text(hasLists ? "Choose a list" : "No list open")
+            Text("Choose a list")
                 .font(.app(size: theme.style == .compact ? 20 : 22, weight: .bold))
                 .foregroundStyle(theme.text)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 6)
 
-            Text(hasLists ? "Pick one from Lists and it opens here." : "Make a list and it opens here.")
+            Text("Pick one from Lists and it opens here.")
                 .font(.app(size: 15))
                 .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -124,11 +141,6 @@ struct ListsEmptyDetail: View {
             .buttonStyle(.tactile)
             .accessibilityIdentifier("empty-detail-new-list")
         }
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Self.background.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("lists-empty-detail")
     }
 
     /// The same backdrop an open list has in this style (Tint's is the list's

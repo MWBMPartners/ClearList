@@ -143,7 +143,8 @@ private fun ColumnScope.GrocerySplitClaim(
     val viewModel = hiltViewModel<BillClaimViewModel, BillClaimViewModel.Factory>(owner, key = "bill-claim") { it.create(ref) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { viewModel.actions() }
-    BillClaimPage(state, actions, ref, leading = {
+    // Done top right (iOS's `.confirmationAction`, ViewsGrocerySplitSheet.swift:273).
+    BillClaimPage(state, actions, ref, leading = {}, leave = close, done = {
         SheetButton(stringResource(R.string.bill_done), barButtonText(semibold = true), Modifier.testTag(BillTags.DONE), onClick = close)
-    }, close)
+    })
 }

@@ -59,6 +59,7 @@ import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -177,8 +178,8 @@ private fun MoreRow(
             )
             if (item.isSeasonal) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Symbol("leaf.fill", 9f, tokens.system.orange)
-                    BasicText(stringResource(R.string.more_seasonal), style = appText(11f, tokens.system.orange))
+                    Symbol("leaf.fill", 9f, WarningText.color())
+                    BasicText(stringResource(R.string.more_seasonal), style = appText(11f, WarningText.color()))
                 }
             }
         }

@@ -104,13 +104,13 @@ class ComponentBehaviourTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not collected"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
-        assertEquals("mark collected", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        assertEquals("collect", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         box.performClick()
         assertTrue(checked)
         box
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collected"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
-        assertEquals("mark not collected", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        assertEquals("uncollect", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         box.performClick()
         assertFalse(checked)
     }
@@ -228,9 +228,9 @@ class ComponentBehaviourTest {
     }
 
     @Test
-    fun `a collected shopping row offers Mark Not Collected and reads as selected`() {
+    fun `a collected shopping row offers Uncollect and reads as selected`() {
         show { SwipeToConfirmRow(true, onSwipeConfirm = {}, modifier = Modifier.testTag("row")) { BasicText("Sourdough") } }
-        assertEquals(listOf("Mark Not Collected"), actionLabels("row"))
+        assertEquals(listOf("Uncollect"), actionLabels("row"))
         compose.onNodeWithTag("row").assertIsSelected()
     }
 

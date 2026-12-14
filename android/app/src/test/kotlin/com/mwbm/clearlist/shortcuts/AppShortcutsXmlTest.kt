@@ -204,9 +204,9 @@ class AppShortcutsXmlTest {
             }
         }
 
-    /** What [text] tells people to say: each quoted "Hey Google, … in Clearlist" (or a hint's "… in Clearlist"). */
+    /** What [text] tells people to say: each quoted "Hey Google, … in ClearList" (or a hint's "… in ClearList"). */
     private fun phrases(text: String): List<String> =
-        Regex("""(?:Hey Google, )?([^'"“”]+?) in Clearlist""").findAll(text).map { it.groupValues[1].trim() }.toList()
+        Regex("""(?:Hey Google, )?([^'"“”]+?) in ClearList""").findAll(text).map { it.groupValues[1].trim() }.toList()
 
     @Test
     fun `the phrases AI Shortcuts Pack and the AI hints give are App Actions`() {

@@ -86,7 +86,7 @@ class WatchScreenshotTest(
 
     /** iOS `alert`: Couldn’t Sync Changes. */
     @Test
-    fun alert() = capture("alert", WatchGallery.state(error = "This list is read-only. Open Clearlist to refresh your access."))
+    fun alert() = capture("alert", WatchGallery.state(error = "This list is read-only. Open ClearList to refresh your access."))
 
     /** iOS `notfound`. */
     @Test

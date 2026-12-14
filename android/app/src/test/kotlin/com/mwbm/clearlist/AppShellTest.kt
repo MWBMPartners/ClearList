@@ -411,7 +411,8 @@ class AppShellTest {
 
         // Tapping the template asks for a name; Start makes the list and opens it.
         compose.onNodeWithContentDescription("Start a list from Groceries").performClick()
-        waitFor { compose.onAllNodesWithText("Start from Template").fetchSemanticsNodes().isNotEmpty() }
+        // The prompt is titled Start List, as the row's capsule reads: wait for its own words.
+        waitFor { compose.onAllNodesWithText(GROCERIES_PROMPT).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Start").performClick()
         waitFor { homeLists().size == 2 }
         val started = homeLists().single { !it.isTemplate }
@@ -423,7 +424,7 @@ class AppShellTest {
         open("clearlist://list?id=${groceries.id}")
         waitFor { compose.onAllNodesWithText("Start List").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Start List").performClick()
-        waitFor { compose.onAllNodesWithText("Start from Template").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithText(GROCERIES_PROMPT).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Start").performClick()
         waitFor { homeLists().size == 3 }
         assertTrue(homeLists().single { it.id == groceries.id }.isTemplate)
@@ -642,3 +643,6 @@ class AppShellTest {
         return pixels.single()
     }
 }
+
+/** The Start List prompt's message for the Groceries template (iOS `StartFromTemplateAlert`). */
+private const val GROCERIES_PROMPT = "Creates a new list with every item from Groceries, ready to tick off."

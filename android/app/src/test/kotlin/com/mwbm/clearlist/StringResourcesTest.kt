@@ -58,8 +58,9 @@ class StringResourcesTest {
     private val swiftTexts = mutableMapOf<String, String>()
 
     /**
-     * A Swift file's code, its comment lines blanked (a string quoted in a comment isn't one the app shows) and its
-     * `\u{201C}` escapes written out.
+     * A Swift file's code, its comment lines blanked (a string quoted in a comment isn't one the app shows), its
+     * `\u{201C}` escapes written out, and its automatic grammar agreement (`^[\(n) item](inflect: true)`) read as the
+     * text it inflects (`\(n) item`), whose plural Android's `<plurals>` gives.
      */
     private fun swift(name: String): String? =
         swiftFiles[name]?.let { file ->
@@ -68,6 +69,7 @@ class StringResourcesTest {
                     .readLines()
                     .joinToString("\n") { line -> if (line.trimStart().startsWith("//")) "" else line }
                     .replace(Regex("""\\u\{([0-9A-Fa-f]{1,6})\}""")) { String(Character.toChars(it.groupValues[1].toInt(16))) }
+                    .replace(INFLECTED) { it.groupValues[1] }
             }
         }
 
@@ -341,6 +343,9 @@ class StringResourcesTest {
     private companion object {
         const val TOOLS = "http://schemas.android.com/tools"
 
+        /** Foundation's automatic grammar agreement in a Swift string: group 1 is the text it inflects. */
+        val INFLECTED = Regex("""\^\[([^\]\n]*)\]\(inflect: true\)""")
+
         /** A file of the iOS app a comment cites. */
         val SOURCE_FILE = Regex("""[A-Za-z][\w+-]*\.(?:swift|plist|pbxproj)""")
 
@@ -401,8 +406,8 @@ class StringResourcesTest {
                 "bill_summary_total_paid_by" to "total += \" · paid by \\(names.name(payer))\"",
                 "bill_summary_put_in" to "row += \" (put in \\(money(cash, currency, locale)))\"",
                 // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:389).
-                "checkbox_action_collect" to "\"Double-tap to mark collected\"",
-                "checkbox_action_uncollect" to "\"Double-tap to mark not collected\"",
+                "checkbox_action_collect" to "\"Double-tap to collect\"",
+                "checkbox_action_uncollect" to "\"Double-tap to uncollect\"",
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",

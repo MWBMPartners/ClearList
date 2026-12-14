@@ -164,14 +164,20 @@ class TripCalendarScreenTest {
         val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
         show(harness, listOf(TripRoute.Day(london.id, TripGallery.day(0))))
         compose.onNodeWithTag("trip-day").assertExists()
+        // In the Day screen's More menu (`day-more`), as on iOS.
+        assertEquals("More options", label("day-more"))
+        compose.onNodeWithTag("day-more").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("day-export-calendar").assertIsDisplayed()
-        assertEquals("Export Day to Calendar", label("day-export-calendar"))
+        compose.onNode(hasText("Export Day to Calendar")).assertIsDisplayed()
         compose.onNodeWithTag("day-export-calendar").performClick()
         compose.waitForIdle()
         assertEquals(listOf<TripCalendar.Scope>(TripCalendar.Scope.Day(london.id, TripGallery.day(0))), harness.exports)
         assertNotNull(startedChooser())
-        // The next day's button exports the next day.
+        // The next day's menu exports the next day.
         compose.onNodeWithTag("day-next").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("day-more").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("day-export-calendar").performClick()
         compose.waitForIdle()
@@ -184,6 +190,7 @@ class TripCalendarScreenTest {
         val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
         show(harness, listOf(TripRoute.Day(london.id, TripGallery.day(0))))
         compose.onNodeWithTag("trip-day").assertExists()
+        assertFalse("No More menu on an archived trip's day", shown("day-more"))
         assertFalse(shown("day-export-calendar"))
     }
 }

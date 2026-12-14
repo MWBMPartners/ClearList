@@ -121,7 +121,7 @@ On the emulator, then, the app's own start-up is about a tenth of the launch. A 
 
 ## 5. Release smoke run (emulator)
 
-After §1's debug-signed install: launch cold; Continue without signing in; open Groceries, add, tick and delete an item (Undo); New List; Settings (each section, Credits ▸ Open-Source Libraries, About ▸ Privacy Policy); Analytics and Receipts; the barcode scanner and the receipt scanner's camera; place the widget and tap a row; a launcher shortcut; share text to "Add to Clearlist". Then `adb logcat -d | grep -E 'ClassNotFound|NoSuchMethod|NoSuchField|SerializationException|Unable to instantiate|FATAL'` and the crash buffer (`adb logcat -b crash -d`) should find nothing.
+After §1's debug-signed install: launch cold; Continue without signing in; open Groceries, add, tick and delete an item (Undo); New List; Settings (each section, Credits ▸ Open-Source Libraries, About ▸ Privacy Policy); Analytics and Receipts; the barcode scanner and the receipt scanner's camera; place the widget and tap a row; a launcher shortcut; share text to "Add to ClearList". Then `adb logcat -d | grep -E 'ClassNotFound|NoSuchMethod|NoSuchField|SerializationException|Unable to instantiate|FATAL'` and the crash buffer (`adb logcat -b crash -d`) should find nothing.
 
 **Run (2026-10-31, iteration 112)** on `ClearList_Pixel_9_API_37`, the release built with the app's profile, R8 and `verifyReleaseR8Keeps` (39,870 input classes; 42 `@Serializable` classes, the Room database, the widget's worker and Glance callback, 61 classes the manifest names, 13 protobuf messages, all kept), installed fresh:
 - the sign-in gate, Continue without signing in, Home with Groceries;

@@ -24,7 +24,7 @@ class PaymentLinksSourcesTest {
     fun `every string is iOS's text`() {
         val table =
             listOf(
-                Triple("settings_payments", "Label(\"Payments\", systemImage: \"creditcard\")", "Payments"),
+                Triple("settings_payments", "Text(\"Payments\")", "Payments"),
                 Triple("settings_payments_username", "TextField(\"username\"", "username"),
                 Triple(
                     "settings_payments_monzo_rule",

@@ -293,7 +293,7 @@ private fun ActionButtons(
  * Shopping Mode's row (iOS `SwipeableShoppingRow`, ViewsComponentsSwipeableRow.swift): swipe right 80 dp to collect
  * the item (green, "Done"), left to put a collected one back (orange, "Undo"); a shorter swipe springs back. A
  * confirmed swipe plays a medium haptic, slides the row away, reports [onSwipeConfirm] and resets. Taps never
- * collect, so nothing is bought by accident. TalkBack offers "Collect" or "Mark Not Collected" as an action and
+ * collect, so nothing is bought by accident. TalkBack offers "Collect" or "Uncollect" as an action and
  * reads collected rows as selected, as VoiceOver does. [isEnabled] false leaves the row still (a viewer's copy).
  */
 @Composable

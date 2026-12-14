@@ -457,7 +457,7 @@ struct ListEventSheet: View {
         } header: {
             Text("Who's Coming")
         } footer: {
-            if replyFailed { Text("Couldn't save your reply. Check your connection.").foregroundStyle(.red) }
+            if replyFailed { Text("Couldn't save your reply. Check your connection.").foregroundStyle(Color.warningText) }
         }
     }
 

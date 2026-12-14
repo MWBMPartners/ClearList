@@ -115,7 +115,8 @@ class ShareOutScreenTest {
         compose.onNodeWithContentDescription("More options").performClick()
 
         menuEntry("Share Out Items…").assertIsEnabled()
-        menuEntry("Clear Who's Getting What").assertIsDisplayed()
+        // Clear is with the clears, last and on its own.
+        menuEntry("Clear Who's Getting What").performScrollTo().assertIsDisplayed()
         val titles =
             compose
                 .onAllNodes(
@@ -124,7 +125,7 @@ class ShareOutScreenTest {
                 ).fetchSemanticsNodes()
                 .map { it.config[SemanticsProperties.Text].single().text }
         assertEquals(listOf("Share Out Items…", "Take Turns", "Clear Who's Getting What"), titles)
-        menuEntry("Take Turns").performClick()
+        menuEntry("Take Turns").performScrollTo().performClick()
         assertEquals(listOf("take turns"), calls)
     }
 
@@ -254,7 +255,7 @@ class ShareOutScreenTest {
 
         button("Add Someone").performClick()
         compose.onNode(hasText("Add Someone") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        compose.onNodeWithText("For someone without Clearlist, like a child. Everyone on the list sees the name.").assertIsDisplayed()
+        compose.onNodeWithText("For someone without ClearList, like a child. Everyone on the list sees the name.").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and !hasTestTag("add-item")).performTextInput("Lily")
         compose.onNode(hasText("Add") and hasAnyAncestor(isDialog())).performClick()
 

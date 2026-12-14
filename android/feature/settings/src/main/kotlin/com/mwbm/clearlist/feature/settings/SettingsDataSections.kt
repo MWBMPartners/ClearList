@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
@@ -87,20 +88,21 @@ internal fun routesSection(
     return FormSection(
         stringResource(R.string.settings_routes),
         content,
-        headerSymbol = "mappin.circle",
         footer = stringResource(R.string.settings_routes_footer).takeIf { rows.routes.isNotEmpty() },
     )
 }
 
-/** iOS `confidenceBadge` (:527-536): "92%" at 12 semibold rounded in its colour, on a capsule of it at 12%. */
+/**
+ * iOS `confidenceBadge`: "92%" at 12 semibold rounded in its colour, on a capsule of it at 12%. Below 80% the text is the
+ * warning colour that passes contrast, not raw orange or red.
+ */
 @Composable
 private fun ConfidenceBadge(route: LearnedRoutes.Row) {
     val system = ClearlistTheme.tokens.system
     val color: Color =
         when (route.badge) {
             LearnedRoutes.Badge.GREEN -> system.green
-            LearnedRoutes.Badge.ORANGE -> system.orange
-            LearnedRoutes.Badge.RED -> system.red
+            LearnedRoutes.Badge.ORANGE, LearnedRoutes.Badge.RED -> WarningText.color()
         }
     BasicText(
         stringResource(R.string.settings_routes_percent, route.percent),
@@ -112,10 +114,10 @@ private fun ConfidenceBadge(route: LearnedRoutes.Row) {
 }
 
 /**
- * Data (:763-815): Clear Purchase History in red with its count ("N records", or "Empty", "Cleared" once cleared here),
- * off with nothing to clear and asking first ([onClearHistory]); Export Spending (CSV), which opens Export Data; Export
- * All Lists (Text) with how many lists, off without any. iOS's last row, iCloud Sync, reports the iCloud account and
- * CloudKit store, which Android doesn't have (PLAN §6.3): Android shows no row in its place, and so no footer.
+ * Data: Export Spending…, which opens Export Spending; Export All Lists (Text) with how many lists, off without any; and
+ * last, as destructive, Clear Purchase History in red with its count ("N records", or "Empty", "Cleared" once cleared
+ * here), off with nothing to clear and asking first ([onClearHistory]). iOS's iCloud Sync row reports the iCloud account
+ * and CloudKit store, which Android doesn't have (PLAN §6.3): Android shows no row in its place, and so no footer.
  */
 @Composable
 internal fun dataSection(
@@ -126,7 +128,7 @@ internal fun dataSection(
     val value = appText(13f, formSecondaryText())
     val history =
         when {
-            rows.historyCount > 0 -> stringResource(R.string.settings_history_records, rows.historyCount)
+            rows.historyCount > 0 -> pluralStringResource(R.plurals.settings_history_records, rows.historyCount, rows.historyCount)
             rows.historyCleared -> stringResource(R.string.settings_history_cleared)
             else -> stringResource(R.string.settings_history_empty)
         }
@@ -134,17 +136,6 @@ internal fun dataSection(
     return FormSection(
         stringResource(R.string.settings_data),
         listOf(
-            { position ->
-                ActionRow(
-                    position,
-                    stringResource(R.string.settings_clear_history),
-                    onClearHistory,
-                    enabled = rows.canClearHistory,
-                    titleStyle = formBody(ClearlistTheme.tokens.system.red),
-                    value = history,
-                    valueStyle = value,
-                )
-            },
             { position -> ActionRow(position, stringResource(R.string.settings_export_spending), actions.exportSpending) },
             { position ->
                 ActionRow(
@@ -153,6 +144,17 @@ internal fun dataSection(
                     actions.exportLists,
                     enabled = rows.canExportLists,
                     value = listCount,
+                    valueStyle = value,
+                )
+            },
+            { position ->
+                ActionRow(
+                    position,
+                    stringResource(R.string.settings_clear_history),
+                    onClearHistory,
+                    enabled = rows.canClearHistory,
+                    titleStyle = formBody(ClearlistTheme.tokens.system.red),
+                    value = history,
                     valueStyle = value,
                 )
             },

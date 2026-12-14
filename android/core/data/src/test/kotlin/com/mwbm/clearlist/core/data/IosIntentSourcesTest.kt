@@ -109,14 +109,14 @@ class IosIntentSourcesTest {
     @Test
     fun `iOS's refusals are AiPermissionException's words`() {
         val settings = File(IosSources.inputDir(), "UtilitiesAISettings.swift").readText()
-        assertTrue("\"AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.\"" in settings)
-        assertTrue("\"\\(action) is turned off. Enable it in Clearlist Settings → AI & Automation.\"" in settings)
+        assertTrue("\"AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.\"" in settings)
+        assertTrue("\"\\(action) is turned off. Enable it in ClearList Settings → AI & Automation.\"" in settings)
         assertEquals(
-            "AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.",
+            "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.",
             AiPermissionException.AiDisabled().message,
         )
         assertEquals(
-            "Reading lists is turned off. Enable it in Clearlist Settings → AI & Automation.",
+            "Reading lists is turned off. Enable it in ClearList Settings → AI & Automation.",
             AiPermissionException.FeatureDisabled("Reading lists").message,
         )
     }

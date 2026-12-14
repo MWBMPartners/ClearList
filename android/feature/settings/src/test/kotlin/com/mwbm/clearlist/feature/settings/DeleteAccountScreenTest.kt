@@ -82,7 +82,7 @@ class DeleteAccountScreenTest {
             ).performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()
-        compose.onNodeWithText("Delete your Clearlist account permanently?").assertIsDisplayed()
+        compose.onNodeWithText("Delete Your ClearList Account Permanently?").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists " +
@@ -122,7 +122,7 @@ class DeleteAccountScreenTest {
         compose.onNode(hasText("Confirm your Google Account") and isHeading()).assertIsDisplayed()
         compose
             .onNodeWithText(
-                "Continue with the Google Account linked to this Clearlist account to permanently delete your account, cloud " +
+                "Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud " +
                     "backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, " +
                     "receipts, and history stored on this device will remain.",
             ).assertIsDisplayed()

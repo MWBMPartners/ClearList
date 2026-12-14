@@ -141,7 +141,7 @@ class SignInFlowTest {
         runTest {
             val flow = flow(providers = SignInProviders())
             assertNull(flow.beginGoogle())
-            assertEquals("Sign in with Google isn't set up in this build of Clearlist.", flow.state.value.errorMessage)
+            assertEquals("Sign in with Google isn't set up in this build of ClearList.", flow.state.value.errorMessage)
             assertEquals(emptyList(), project.sent)
         }
 

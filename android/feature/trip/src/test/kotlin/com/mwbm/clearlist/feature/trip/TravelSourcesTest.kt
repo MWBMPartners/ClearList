@@ -54,7 +54,11 @@ class TravelSourcesTest {
             listOf(
                 Triple("travel_directions", gap, "?? \"Directions\")"),
                 Triple("travel_hint", gap, ".accessibilityHint(\"Change how you travel, or open directions\")"),
-                Triple("travel_apple_maps", gap, "Label(\"Directions in Apple Maps\", systemImage: \"map\")"),
+                Triple(
+                    "travel_apple_maps",
+                    gap,
+                    "Label(\"Directions in Apple Maps\", systemImage: \"arrow.triangle.turn.up.right.diamond\")",
+                ),
                 Triple(
                     "travel_google_maps",
                     gap,
@@ -95,10 +99,10 @@ class TravelSourcesTest {
         }
         val sentence = "The travel time between two plans with places is for the default travel mode unless you change it for that gap."
         assertTrue(sentence in settings)
-        // The footer's third paragraph; M9a's Leave Reminders paragraph follows it.
+        // The trip footer's second paragraph (under Travel); M9a's Leave Reminders paragraph follows it.
         assertTrue(
             settingsStrings
-                .getValue("settings_lists_footer")
+                .getValue("settings_trip_footer")
                 .contains("\\n\\n$sentence\\n\\nDuring a trip, Leave Reminders"),
         )
         assertTrue(

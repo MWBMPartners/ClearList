@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.SignInState
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -279,7 +280,7 @@ private fun Buttons(
             BasicText(
                 message,
                 Modifier.fillMaxWidth(),
-                style = AppFont.app(AppTextStyle.CALLOUT).copy(color = tokens.system.red, textAlign = TextAlign.Center),
+                style = AppFont.app(AppTextStyle.CALLOUT).copy(color = WarningText.color(), textAlign = TextAlign.Center),
             )
         }
         actions.continueWithoutSigningIn?.let { onContinue ->

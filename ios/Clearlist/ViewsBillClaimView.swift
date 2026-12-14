@@ -99,7 +99,7 @@ struct BillClaimView: View {
                 NavigationStack {
                     screen
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
+                            ToolbarItem(placement: .confirmationAction) {
                                 BarButton("Done", systemImage: "checkmark") { dismiss() }
                                     .accessibilityIdentifier("bill-done")
                             }
@@ -194,7 +194,7 @@ struct BillClaimView: View {
         .sheet(isPresented: $showExpenseEditor) {
             NavigationStack { QuickExpenseSheet(list: nil, editing: ref) { revision += 1; showExpenseEditor = false } }
         }
-        .alert("Split the rest evenly?", isPresented: $showSplitRest) {
+        .alert("Split the Rest Evenly?", isPresented: $showSplitRest) {
             Button("Split Evenly") {
                 act { store in
                     guard let current = store.bill(id: ref.id) else { return }
@@ -205,13 +205,13 @@ struct BillClaimView: View {
         } message: {
             Text(BillText.splitRestMessage(bill, result: result))
         }
-        .alert("Close this bill?", isPresented: $showClose) {
+        .alert("Close This Bill?", isPresented: $showClose) {
             Button("Close Bill") { act { store in try store.close(bill: ref.id) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("\(MinorUnits.text(result?.unclaimed.total ?? 0, code: bill.currency)) is still unclaimed. Close it anyway?")
         }
-        .alert("Delete this bill?", isPresented: $showDelete) {
+        .alert("Delete This Bill?", isPresented: $showDelete) {
             Button("Delete Bill", role: .destructive) {
                 act { store in try store.delete(bill: ref.id) }
                 dismiss()
@@ -220,7 +220,7 @@ struct BillClaimView: View {
         } message: {
             Text(ref.isShared ? "It's removed for everyone on the list." : "This can't be undone.")
         }
-        .alert("Delete this line?", isPresented: Binding(get: { lineToDelete != nil }, set: { if !$0 { lineToDelete = nil } })) {
+        .alert("Delete This Line?", isPresented: Binding(get: { lineToDelete != nil }, set: { if !$0 { lineToDelete = nil } })) {
             Button("Delete Line", role: .destructive) {
                 if let line = lineToDelete { act { store in try store.removeLine(line.id, bill: ref.id) } }
                 lineToDelete = nil

@@ -31,7 +31,7 @@
         :393) and iOS's camera usage description (Info.plist:24, NSCameraUsageDescription).
     -->
     <string name="camera_access_needed">Camera Access Needed</string>
-    <string name="camera_usage">Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
+    <string name="camera_usage">ClearList uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
     <string name="camera_open_settings">Open Settings</string>
 
     <!-- The receipt review (iOS ViewsReceiptReviewView.swift:100-198), word for word. -->
@@ -73,11 +73,17 @@
     </plurals>
     <string name="review_mark_all_verified">Mark All Verified</string>
     <string name="review_save">Save Receipt</string>
-    <string name="review_check_off_title">Check off grocery items?</string>
-    <!-- iOS's own words, "Items" whatever the count (ViewsReceiptReviewView.swift:115, :119, :121). -->
-    <string name="review_check_off" tools:ignore="PluralsCandidate">Check Off %1$d Items</string>
+    <!-- Save Receipt's check-off alert (ViewsReceiptReviewView.swift:121, :123, :127, :129). %2$s: the grocery list's name. -->
+    <string name="review_check_off_title">Check Off Grocery Items?</string>
+    <plurals name="review_check_off">
+        <item quantity="one">Check Off %1$d Item</item>
+        <item quantity="other">Check Off %1$d Items</item>
+    </plurals>
     <string name="review_skip">Skip</string>
-    <string name="review_check_off_message" tools:ignore="PluralsCandidate">Found %1$d matching items in %2$s.</string>
+    <plurals name="review_check_off_message">
+        <item quantity="one">Found %1$d matching item in %2$s.</item>
+        <item quantity="other">Found %1$d matching items in %2$s.</item>
+    </plurals>
 
     <!--
         TalkBack's words where VoiceOver reads a symbol iOS gives no label: the stepper's buttons, as Item Details names

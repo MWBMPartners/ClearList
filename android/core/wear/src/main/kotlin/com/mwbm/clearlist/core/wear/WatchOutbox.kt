@@ -22,11 +22,11 @@ public interface BlobStore {
 public enum class WatchInboxError(
     public val message: String,
 ) {
-    UNAVAILABLE("Open Clearlist before adding changes from another app."),
-    ACCOUNT_CHANGED("Your Clearlist account changed. Reopen this action and try again."),
-    READ_ONLY("This list is read-only. Open Clearlist to refresh your access."),
-    CORRUPT("Clearlist could not read its pending changes. The saved inbox has been preserved."),
-    UNSUPPORTED_VERSION("Update Clearlist to read these pending changes."),
+    UNAVAILABLE("Open ClearList before adding changes from another app."),
+    ACCOUNT_CHANGED("Your ClearList account changed. Reopen this action and try again."),
+    READ_ONLY("This list is read-only. Open ClearList to refresh your access."),
+    CORRUPT("ClearList could not read its pending changes. The saved inbox has been preserved."),
+    UNSUPPORTED_VERSION("Update ClearList to read these pending changes."),
 }
 
 public class WatchInboxException(

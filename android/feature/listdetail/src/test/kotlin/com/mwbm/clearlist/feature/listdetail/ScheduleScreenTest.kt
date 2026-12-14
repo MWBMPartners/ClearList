@@ -95,16 +95,17 @@ class ScheduleScreenTest {
     fun `More offers Schedule & Reminders, which opens the sheet`() {
         show(schedule = false, menu = true)
         compose.onNodeWithText("Schedule & Reminders").assertIsDisplayed()
+        compose.onNode(hasText("Schedule & Reminders") and hasText("On")).assertDoesNotExist()
         compose.onNodeWithText("Schedule & Reminders").performClick()
         compose.waitForIdle()
         compose.onNode(hasText("Repeat")).assertIsDisplayed()
     }
 
     @Test
-    fun `More ticks Schedule & Reminders once something's set`() {
+    fun `More shows On under Schedule & Reminders once something's set`() {
         list = list.copy(reminderEnabled = true)
         show(schedule = false, menu = true)
-        compose.onNodeWithText("Schedule & Reminders ✓").assertIsDisplayed()
+        compose.onNode(hasText("Schedule & Reminders") and hasText("On")).assertIsDisplayed()
     }
 
     @Test
@@ -120,7 +121,7 @@ class ScheduleScreenTest {
         compose
             .onNodeWithText(
                 "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open " +
-                    "Clearlist after the scheduled time.",
+                    "ClearList after the scheduled time.",
             ).assertIsDisplayed()
         assertTrue(!shows("Time") && !shows("Remind at"))
     }

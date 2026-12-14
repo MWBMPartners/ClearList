@@ -175,8 +175,9 @@ class ShakeFlowTest {
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${template.id}"))) }
         waitFor { shows("Weekly basics") && listening() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Start List from Template") and hasAnyAncestor(isPopup())).performClick()
-        waitFor { shows("Start from Template") }
+        compose.onNode(hasText("Start List") and hasAnyAncestor(isPopup())).performClick()
+        // The prompt is titled Start List, as the banner's button reads: wait for its own words.
+        waitFor { shows("Creates a new list with every item from Weekly basics, ready to tick off.") }
         waitFor { !listening() }
     }
 

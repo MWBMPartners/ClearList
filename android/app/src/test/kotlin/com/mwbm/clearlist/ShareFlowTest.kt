@@ -131,7 +131,7 @@ class ShareFlowTest {
         scenario = ActivityScenario.launch(share("Milk, Eggs"))
         waitFor { shown("share-add") && shown("share-item-name-1") }
         // iOS's title (ShareView.swift:183), not the share sheet's "Share List" from another module.
-        assertTrue(shows("Add to Clearlist"))
+        assertTrue(shows("Add to ClearList"))
         compose.onNodeWithTag("share-add").performClick()
         waitFor { runBlocking { store.items(groceries.key) }.size == 3 }
         val added = runBlocking { store.items(groceries.key) }.sortedBy { it.sortOrder }

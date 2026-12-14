@@ -83,7 +83,7 @@ final class AnalyticsUITests: XCTestCase {
     /// once the row has settled, again if need be.
     @MainActor
     private func choose(_ query: String, in app: XCUIApplication) {
-        let search = field("Search receipt items...", in: app)
+        let search = field("Search receipt items", in: app)
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText(query)

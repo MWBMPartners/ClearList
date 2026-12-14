@@ -214,9 +214,9 @@ class ReceiptReviewFlowTest {
         }
         waitFor { shows("Review Receipt") }
         inSheet("Save Receipt").performClick()
-        waitFor { shows("Check off grocery items?") }
-        compose.onNodeWithText("Found 1 matching items in Party.").assertExists()
-        compose.onNodeWithText("Check Off 1 Items").performClick()
+        waitFor { shows("Check Off Grocery Items?") }
+        compose.onNodeWithText("Found 1 matching item in Party.").assertExists()
+        compose.onNodeWithText("Check Off 1 Item").performClick()
         waitFor { !shows("Review Receipt") }
         waitFor { runBlocking { items.items("", party.id) }.single().isChecked }
         // The permanent list, which a scan with no list of its own checks off, keeps its bread.
@@ -240,9 +240,9 @@ class ReceiptReviewFlowTest {
         }
         scanFromReceipts()
         inSheet("Save Receipt").performClick()
-        waitFor { shows("Check off grocery items?") }
-        compose.onNodeWithText("Found 1 matching items in Weekly Shop.").assertExists()
-        compose.onNodeWithText("Check Off 1 Items").performClick()
+        waitFor { shows("Check Off Grocery Items?") }
+        compose.onNodeWithText("Found 1 matching item in Weekly Shop.").assertExists()
+        compose.onNodeWithText("Check Off 1 Item").performClick()
         waitFor { !shows("Review Receipt") }
         waitFor { runBlocking { items.items("", weekly.id) }.single { it.name == "Bread" }.isChecked }
         assertTrue(runBlocking { items.items("", weekly.id) }.single { it.name == "Eggs" }.let { !it.isChecked })

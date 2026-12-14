@@ -139,7 +139,7 @@ class SignInScreenTest {
         showGate(SignInHarness(SignInProviders()))
         button("Sign in with Google").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Sign in with Google isn't set up in this build of Clearlist.").assertIsDisplayed()
+        compose.onNodeWithText("Sign in with Google isn't set up in this build of ClearList.").assertIsDisplayed()
         assertEquals(emptyList<Any>(), launchers.googleRequests)
     }
 

@@ -141,7 +141,7 @@ struct ShareOutSheet: View {
             if helpers.count < 2 {
                 Text("Choose at least two people.")
                     .font(.app(.caption))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.warningText)
             }
         }
     }

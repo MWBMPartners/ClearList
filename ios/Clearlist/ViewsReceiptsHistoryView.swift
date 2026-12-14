@@ -27,8 +27,6 @@ struct ReceiptsHistoryView: View {
     @State private var pendingBill: BillRef?
     @State private var openBill: BillRef?
 
-    private let accentColor = AppTheme.brand
-
     private var filteredReceipts: [Receipt] {
         var result = allReceipts.filter { !$0.isDeleted }
 
@@ -224,35 +222,21 @@ struct ReceiptsHistoryView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             billsRow
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
-            Spacer()
-
-            Image(systemName: "doc.text.viewfinder")
-                .font(.app(size: 56))
-                .foregroundStyle(accentColor.opacity(0.6))
-
-            VStack(spacing: 8) {
-                Text("No Receipts Yet")
-                    .font(.app(size: 22, weight: .bold))
-                Text("Scan your first receipt to start\ntracking your spending.")
-                    .font(.app(size: 16))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+            ContentUnavailableView {
+                Label("No Receipts Yet", systemImage: "doc.text.viewfinder")
+            } description: {
+                Text("Scan your first receipt to start tracking your spending.")
+            } actions: {
+                Button { showScanner = true } label: {
+                    Label("Scan Receipt", systemImage: "camera.fill")
+                }
+                .buttonStyle(.borderedProminent)
             }
-
-            Button {
-                showScanner = true
-            } label: {
-                Label("Scan Receipt", systemImage: "camera.fill")
-                    .accentButton(color: accentColor)
-            }
-            .padding(.horizontal, 48)
-
-            Spacer()
         }
     }
 }
@@ -282,7 +266,7 @@ private struct ReceiptCardView: View {
                     Text("·")
                         .foregroundStyle(.tertiary)
 
-                    Text("\(receipt.itemCount) items")
+                    Text("^[\(receipt.itemCount) item](inflect: true)")
                         .font(.app(size: 13))
                         .foregroundStyle(.secondary)
                 }

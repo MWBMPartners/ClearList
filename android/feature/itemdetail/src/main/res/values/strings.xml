@@ -58,13 +58,13 @@
 
     <!-- Details (ViewsItemDetailSheet.swift:378-494). -->
     <string name="item_details">Details</string>
-    <!-- "Who's getting it" (ViewsItemDetailSheet.swift:334-375) -->
-    <string name="item_whos_getting_it">Who\'s getting it</string>
+    <!-- "Who's Getting It" (ViewsItemDetailSheet.swift:413-454) -->
+    <string name="item_whos_getting_it">Who\'s Getting It</string>
     <string name="item_nobody_yet">Nobody yet</string>
     <string name="item_assign_nobody">Nobody</string>
     <!-- "Due" and its date picker (ViewsItemDetailSheet.swift:298-327). -->
     <string name="item_due">Due</string>
-    <string name="item_due_by">Due by</string>
+    <string name="item_due_by">Due By</string>
     <string name="item_quantity">Quantity</string>
     <string name="item_decrease_quantity">Decrease Quantity</string>
     <string name="item_increase_quantity">Increase Quantity</string>
@@ -76,8 +76,8 @@
     <!-- iOS's placeholder is the same in every region (:474). -->
     <string name="item_price_placeholder" translatable="false">0.00</string>
 
-    <!-- Purchase Intelligence (:498-522). -->
-    <string name="item_purchase_intelligence">Purchase Intelligence</string>
+    <!-- Price History (ViewsItemDetailSheet.swift:578-605). -->
+    <string name="item_price_history">Price History</string>
     <string name="item_avg_price">Avg. Price</string>
     <string name="item_price_range">Price Range</string>
     <string name="item_price_range_value">%1$s – %2$s</string>
@@ -92,17 +92,17 @@
     <string name="item_info">Info</string>
     <string name="item_created">Created</string>
     <string name="item_collected">Collected</string>
-    <string name="item_added_by">Added by</string>
+    <string name="item_added_by">Added By</string>
 
     <!-- Delete (ViewsItemDetailSheet.swift:149-161, :586-596). -->
     <string name="item_delete">Delete Item</string>
-    <string name="item_delete_title">Delete \"%1$s\"?</string>
+    <string name="item_delete_title">Delete “%1$s”?</string>
     <!-- The emoji sheet's Cancel (ViewsComponentsEmojiPicker.swift:68), which Android's dialogs here use too. -->
     <string name="item_cancel">Cancel</string>
 
     <!-- The emoji sheet (ViewsComponentsEmojiPicker.swift:35, :42, :62). -->
     <string name="emoji_title">Emoji</string>
-    <string name="emoji_message">Pick any emoji from the keyboard. Clearlist uses it for this item from now on.</string>
+    <string name="emoji_message">Pick any emoji from the keyboard. ClearList uses it for this item from now on.</string>
     <string name="emoji_remove">Remove Emoji</string>
 
     <!-- Plan (ViewsPlanDetailsSection.swift:92-307; holiday plan M5, design 6.3). -->

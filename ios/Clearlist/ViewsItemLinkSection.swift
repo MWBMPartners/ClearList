@@ -105,7 +105,7 @@ struct ItemLinkSection: View {
             if showsError {
                 Text("Enter a link starting with https://")
                     .font(.app(size: 13))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("item-link-error")
             }
         }

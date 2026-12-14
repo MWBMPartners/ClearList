@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
@@ -282,7 +283,7 @@ private fun PlanRow(
     FormRow(position, vertical = 8.dp) {
         Box(
             Modifier
-                .size(width = 32.dp, height = 44.dp)
+                .size(48.dp)
                 .testTag("booking-row-toggle-$index")
                 .clickable(role = Role.Checkbox, onClick = flip)
                 .clearAndSetSemantics {
@@ -355,20 +356,20 @@ private fun PlanRow(
                     BasicText(
                         stringResource(R.string.booking_duplicate),
                         Modifier.testTag("booking-duplicate-$index"),
-                        style = formTextStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.orange),
+                        style = formTextStyle(AppTextStyle.CAPTION, WarningText.color()),
                     )
                 }
                 if (draft.flags.zoneGuessed) {
                     BasicText(
                         stringResource(R.string.booking_zone_guessed),
-                        style = formTextStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.orange),
+                        style = formTextStyle(AppTextStyle.CAPTION, WarningText.color()),
                     )
                 }
                 near?.let {
                     BasicText(
                         stringResource(R.string.booking_near_stop, it.name),
                         Modifier.testTag("booking-near-stop-$index"),
-                        style = formTextStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.orange),
+                        style = formTextStyle(AppTextStyle.CAPTION, WarningText.color()),
                     )
                 }
             }

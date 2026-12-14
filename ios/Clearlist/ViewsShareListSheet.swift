@@ -36,6 +36,8 @@ struct ShareListSheet: View {
     @State private var newInviteRole = "editor"
     @State private var isWorking = false
     @State private var errorMessage: String?
+    /// The failure alert's title: what didn't happen ("Couldn't <Verb> <Thing>").
+    @State private var errorTitle: LocalizedStringKey = "Couldn't Share List"
     /// Members / invite links couldn't be fetched; offer a retry instead of a spinner.
     @State private var loadFailed = false
     /// Balances this sheet's own `subscribe` when it goes away.
@@ -102,7 +104,7 @@ struct ShareListSheet: View {
             AuthView(returnToListID: list.id)
         }
         .displayNamePrompt(before: $shareAfterNamePrompt)
-        .alert("Sharing Error", isPresented: .init(
+        .alert(errorTitle, isPresented: .init(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
@@ -224,6 +226,16 @@ struct ShareListSheet: View {
         .styledList()
     }
 
+    /// Shows the failure alert, titled with what didn't happen and worded with why.
+    private func fail(_ title: LocalizedStringKey, _ message: String) {
+        errorTitle = title
+        errorMessage = message
+    }
+
+    private func fail(_ title: LocalizedStringKey, _ error: Error) {
+        fail(title, error.localizedDescription)
+    }
+
     private func shareNow() {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
         let listID = list.id
@@ -238,7 +250,7 @@ struct ShareListSheet: View {
                 send(invite)
                 do { try await engine.refreshMembers(listID: listID) } catch { loadFailed = true }
             } catch {
-                errorMessage = error.localizedDescription
+                fail("Couldn't Share List", error)
             }
         }
     }
@@ -353,7 +365,7 @@ struct ShareListSheet: View {
                         try await engine.revokeInvite(invite)
                         invites.removeAll { $0.id == invite.id }
                     } catch {
-                        errorMessage = "Couldn't revoke the link, so it may still work. \(error.localizedDescription)"
+                        fail("Couldn't Revoke Link", "The link may still work. \(error.localizedDescription)")
                     }
                 }
             } label: {
@@ -380,7 +392,7 @@ struct ShareListSheet: View {
                 invites = ShareInviteList.inserting(invite, into: invites)
                 send(invite)
             } catch {
-                errorMessage = error.localizedDescription
+                fail("Couldn't Create Link", error)
             }
         }
     }
@@ -420,7 +432,7 @@ struct ShareListSheet: View {
                 Task {
                     guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                     do { try await engine.removeMember(member, from: list) }
-                    catch { errorMessage = error.localizedDescription }
+                    catch { fail("Couldn't Remove Member", error) }
                 }
                 memberPendingRemoval = nil
             }
@@ -502,7 +514,7 @@ struct ShareListSheet: View {
         Task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             do { try await engine.updateRole(of: member, to: role, in: list) }
-            catch { errorMessage = error.localizedDescription }
+            catch { fail("Couldn't Change Role", error) }
         }
     }
 
@@ -551,7 +563,7 @@ struct ShareListSheet: View {
                                 try await engine.stopSharing(list)
                                 dismiss()
                             } catch {
-                                errorMessage = error.localizedDescription
+                                fail("Couldn't Stop Sharing", error)
                             }
                         }
                     }
@@ -577,7 +589,7 @@ struct ShareListSheet: View {
                                 dismiss()
                                 onLeave()
                             } catch {
-                                errorMessage = error.localizedDescription
+                                fail("Couldn't Leave List", error)
                             }
                         }
                     }

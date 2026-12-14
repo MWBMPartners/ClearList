@@ -5,6 +5,7 @@ import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Import Recipe's words against the Swift they come from (ViewsRecipeImportSheet.swift, ViewsListDetailView.swift), so
@@ -34,8 +35,8 @@ class RecipeSourcesTest {
             listOf(
                 "recipe_url_placeholder",
                 sheet,
-                "TextField(\"https://example.com/recipe...\", text: \$urlText)",
-                "https://example.com/recipe...",
+                "TextField(\"https://example.com/recipe…\", text: \$urlText)",
+                "https://example.com/recipe…",
             ),
             listOf("recipe_import", sheet, "Text(\"Import Recipe\")\n                            .accentButton", "Import Recipe"),
             listOf("recipe_prep", sheet, "Label(\"Prep: \\(prep)\", systemImage: \"clock\")", "Prep: %1\$s"),
@@ -48,7 +49,6 @@ class RecipeSourcesTest {
             ),
             listOf("recipe_select_all", sheet, "? \"Deselect All\" : \"Select All\"", "Select All"),
             listOf("recipe_deselect_all", sheet, "? \"Deselect All\" : \"Select All\"", "Deselect All"),
-            listOf("recipe_add", sheet, "Text(\"Add \\(includedIngredients.count) Items to \\(list.name)\")", "Add %1\$d Items to %2\$s"),
         )
 
     @Test
@@ -57,6 +57,15 @@ class RecipeSourcesTest {
             assertTrue("$name: not in $file: $swiftText", swiftText in swift(file))
             assertEquals(name, text, strings[name])
         }
+    }
+
+    @Test
+    fun `Add says Item for one ingredient and Items otherwise, as iOS inflects it`() {
+        assertTrue("Text(\"Add ^[\\(includedIngredients.count) Item](inflect: true) to \\(list.name)\")" in swift(sheet))
+        val xml = File("src/main/res/values/strings.xml").readText()
+        val plural = xml.substringAfter("<plurals name=\"recipe_add\">").substringBefore("</plurals>")
+        assertTrue(plural, "<item quantity=\"one\">Add %1\$d Item to %2\$s</item>" in plural)
+        assertTrue(plural, "<item quantity=\"other\">Add %1\$d Items to %2\$s</item>" in plural)
     }
 
     @Test

@@ -10,8 +10,15 @@
     <string name="share_title">Share List</string>
     <string name="share_title_shared">Shared List</string>
     <string name="share_done">Done</string>
-    <string name="share_error_title">Sharing Error</string>
     <string name="share_ok">OK</string>
+    <!-- The failure alert's titles, one for each step that can fail (ViewsShareListSheet.swift:253-592). -->
+    <string name="share_error_share">Couldn\'t Share List</string>
+    <string name="share_error_create_link">Couldn\'t Create Link</string>
+    <string name="share_error_revoke">Couldn\'t Revoke Link</string>
+    <string name="share_error_role">Couldn\'t Change Role</string>
+    <string name="share_error_remove">Couldn\'t Remove Member</string>
+    <string name="share_error_stop">Couldn\'t Stop Sharing</string>
+    <string name="share_error_leave">Couldn\'t Leave List</string>
     <!-- Android only: its dialogs' Cancel, which iOS's confirmationDialog adds itself. -->
     <string name="share_cancel">Cancel</string>
     <!-- Signed out (:142-167). -->
@@ -53,8 +60,8 @@
     <string name="share_invite_message">Tap to join %1$s on ClearList:</string>
     <string name="share_copy_link">Copy Link</string>
     <string name="share_revoke">Revoke</string>
-    <!-- %1$s: why, in the failed step's words (ViewsShareListSheet.swift:349). -->
-    <string name="share_revoke_failed">Couldn\'t revoke the link, so it may still work. %1$s</string>
+    <!-- %1$s: why, in the failed step's words (ViewsShareListSheet.swift:368), under "Couldn't Revoke Link". -->
+    <string name="share_revoke_failed">The link may still work. %1$s</string>
     <!-- Members (:382-492). -->
     <string name="share_members">Members</string>
     <string name="share_loading_members">Loading members…</string>

@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -282,7 +283,7 @@ private fun eventSections(
     val dateAndTime = stringResource(R.string.event_date_and_time)
     val endDate = stringResource(R.string.event_end_date)
     val remove = stringResource(R.string.event_remove)
-    val red = ClearlistTheme.tokens.system.red
+    val warning = WarningText.color()
     return buildList {
         add(
             FormSection(
@@ -350,7 +351,7 @@ private fun eventSections(
                         rows.forEach { (person, status) -> add { position -> PersonReplyRow(position, person, status) } }
                     },
                     footer = if (replyFailed) stringResource(R.string.event_reply_failed) else null,
-                    footerColor = red,
+                    footerColor = warning,
                 ),
             )
         }

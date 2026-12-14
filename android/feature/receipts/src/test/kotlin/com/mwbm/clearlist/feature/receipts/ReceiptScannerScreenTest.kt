@@ -228,7 +228,7 @@ class ReceiptScannerScreenTest {
     fun `a refused camera says why in iOS's words and opens the settings`() {
         camera(CameraAccess.DENIED)
         compose.onNodeWithText("Camera Access Needed").assert(isHeading())
-        compose.onNodeWithText("Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.").assertIsDisplayed()
+        compose.onNodeWithText("ClearList uses the camera to scan barcodes, receipts, handwritten lists and recipes.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Take Picture").assert(
             SemanticsMatcher("disabled") {
                 it.config.getOrNull(SemanticsProperties.Disabled) !=

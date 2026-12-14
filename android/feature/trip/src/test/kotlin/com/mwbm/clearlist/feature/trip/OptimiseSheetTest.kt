@@ -83,7 +83,14 @@ class OptimiseSheetTest {
 
     private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
+    /** Optimise Day sits in the Day screen's More menu (`day-more`), as on iOS. */
+    private fun openDayMenu() {
+        compose.onNodeWithTag("day-more").performClick()
+        compose.waitForIdle()
+    }
+
     private fun openOptimise() {
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").performClick()
         compose.waitForIdle()
     }
@@ -98,16 +105,14 @@ class OptimiseSheetTest {
     fun testOptimiseDayShowsSavingAndUndo() {
         val harness = harness()
         show(harness)
+        compose.onNodeWithTag("day-map").assertExists() // next to the More menu
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").assertIsDisplayed()
-        assertEquals(
-            "Three plans can move, so the button shows",
-            "Optimise Day",
-            description(compose.onNodeWithTag("day-optimise").fetchSemanticsNode()),
-        )
-        compose.onNodeWithTag("day-map").assertExists() // next to the Map button
+        assertEquals("Three plans can move, so the menu offers it", "Optimise Day", text("day-optimise"))
         assertEquals("The day starts in the seeded, deliberately bad order", original, dayOrder(harness))
 
-        openOptimise()
+        compose.onNodeWithTag("day-optimise").performClick()
+        compose.waitForIdle()
         val saved = checkNotNull(harness.optimise?.run).result.saved
         assertEquals("The minutes are floored", "Saves about ${TripText.duration((saved / 60).toInt())} of travel", text("optimise-saving"))
         val saving = text("optimise-saving")
@@ -171,7 +176,7 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-sheet").assertExists()
         compose.onNodeWithTag("optimise-close").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("day-optimise").assertExists()
+        compose.onNodeWithTag("day-more").assertExists()
         assertFalse(has("trip-undo-message"))
         assertFalse(has("optimise-sheet"))
         assertEquals(original, dayOrder(harness))
@@ -183,22 +188,27 @@ class OptimiseSheetTest {
     fun testOptimiseButtonIsHiddenWithoutTwoMovablePlans() {
         show(harness(), offset = 0)
         compose.onNodeWithTag("day-map").assertExists()
+        openDayMenu()
+        compose.onNodeWithTag("day-export-calendar").assertExists() // the menu is open
         assertFalse("The first day's plans are all timed, so there is nothing to optimise", has("day-optimise"))
     }
 
     @Test
     fun `the third day has the Optimise Day button`() {
         show(harness(), offset = 2)
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").assertExists()
     }
 
     @Test
-    fun `the button sits between Map and Previous Day`() {
+    fun `the More menu with Optimise Day sits between Map and Previous Day`() {
         show(harness())
         val map = bounds("day-map")
-        val optimise = bounds("day-optimise")
+        val more = bounds("day-more")
         val previous = bounds("day-previous")
-        assertTrue(map.right <= optimise.left && optimise.right <= previous.left)
+        assertTrue(map.right <= more.left && more.right <= previous.left)
+        compose.onNodeWithTag("day-more").assertHeightIsAtLeast(40.dp)
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").assertHeightIsAtLeast(40.dp)
     }
 

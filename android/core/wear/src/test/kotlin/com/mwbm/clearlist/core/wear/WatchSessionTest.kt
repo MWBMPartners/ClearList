@@ -230,7 +230,7 @@ class WatchSessionTest {
             // The watch's queue has moved to bob meanwhile: alice's tick can never be accepted.
             WatchOutbox(outboxStorage).activate("bob")
             session.receive(WatchMessage.Receipt(false, sent.operationId, "alice", WatchInboxError.ACCOUNT_CHANGED.message))
-            assertEquals("Your Clearlist account changed. Reopen this action and try again.", session.state.value.syncError)
+            assertEquals("Your ClearList account changed. Reopen this action and try again.", session.state.value.syncError)
             val outbox = WatchOutbox(outboxStorage)
             outbox.activate("alice")
             assertTrue(outbox.toggles("alice").isEmpty())
@@ -300,7 +300,7 @@ class WatchSessionTest {
             val session = session()
             session.activate(true, context(list(readOnly = true)))
             session.toggleItem("groceries", "milk", currentlyChecked = false)
-            assertEquals("This list is read-only. Open Clearlist to refresh your access.", session.state.value.syncError)
+            assertEquals("This list is read-only. Open ClearList to refresh your access.", session.state.value.syncError)
             assertFalse(session.checked("milk"))
             session.dismissSyncError()
 

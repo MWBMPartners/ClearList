@@ -56,13 +56,13 @@ struct ExportSheet: View {
                 .padding(.top, 8)
             }
             .background(Theme.current.canvas)
-            .navigationTitle("Export Data")
+            .navigationTitle("Export Spending")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Close", systemImage: "xmark") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
             .overlay {
@@ -72,7 +72,7 @@ struct ExportSheet: View {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .scaleEffect(1.2)
-                            Text("Preparing export...")
+                            Text("Preparing Export…")
                                 .font(.app(size: 15))
                                 .foregroundStyle(.white)
                         }
@@ -81,7 +81,7 @@ struct ExportSheet: View {
                     }
                 }
             }
-            .alert("Export Failed", isPresented: Binding(
+            .alert("Couldn't Export Spending", isPresented: Binding(
                 get: { exportError != nil },
                 set: { if !$0 { exportError = nil } }
             )) {

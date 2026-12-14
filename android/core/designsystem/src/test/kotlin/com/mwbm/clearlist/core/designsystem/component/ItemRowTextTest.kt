@@ -146,7 +146,7 @@ class ItemRowTextTest {
             "\"💬 \" + note",
             "isShared, !item.isChecked, theme.style != .compact",
             ".accessibilityValue(isChecked ? \"Collected\" : \"Not collected\")",
-            ".accessibilityHint(isChecked ? \"Double-tap to mark not collected\" : \"Double-tap to mark collected\")",
+            ".accessibilityHint(isChecked ? \"Double-tap to uncollect\" : \"Double-tap to collect\")",
             ".accessibilityIdentifier(\"item-toggle-\\(item.name)\")",
             "HapticFeedback.impact(isChecked ? .light : .medium)",
         )) {

@@ -187,7 +187,7 @@ final class ClearlistUITests: XCTestCase {
         // Confirm the opt-in row remains accessible after scrolling at the
         // largest text size; do not enable it or trigger system photo access.
         let photoOptIn = app.switches["auto-detect-receipts"]
-        for _ in 0..<8 where !photoOptIn.isHittable {
+        for _ in 0..<12 where !photoOptIn.isHittable {   // now in Receipt AI, one section further down
             app.dragContent(below: app.navigationBars["Settings"], by: -0.5)
         }
         XCTAssertTrue(photoOptIn.exists)
@@ -1148,7 +1148,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(save.isHittable, "Save Receipt can be reached")
         capture("Receipt review, Save, largest text", app: app)
         save.tap()
-        XCTAssertTrue(app.alerts["Check off grocery items?"].waitForExistence(timeout: 10), "Saving goes on to check-off")
+        XCTAssertTrue(app.alerts["Check Off Grocery Items?"].waitForExistence(timeout: 10), "Saving goes on to check-off")
     }
 
     // MARK: The share sheet (simplify run TB4, IOS-T29)
@@ -1185,7 +1185,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(waitForShareSheet(timeout: 10) { !editorLink.exists }, "The revoked link is gone")
         XCTAssertTrue(viewerLink.exists, "The other link stays")
         XCTAssertFalse(app.buttons["Send editor invite link"].exists)
-        XCTAssertFalse(app.alerts["Sharing Error"].exists, "Revoking didn't fail")
+        XCTAssertFalse(app.alerts["Couldn't Revoke Link"].exists, "Revoking didn't fail")
         capture("Share sheet: the editor link revoked", app: app)
 
         let jo = labelled("Jo, Viewer", in: app)

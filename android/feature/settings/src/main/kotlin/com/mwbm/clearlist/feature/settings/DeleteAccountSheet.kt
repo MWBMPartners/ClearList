@@ -48,6 +48,7 @@ import com.mwbm.clearlist.core.data.GoogleDeletionStart
 import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -286,7 +287,7 @@ private fun DeleteAccountContent(
             )
     }
     state.errorMessage?.let { message ->
-        BasicText(message, style = textStyle(AppTextStyle.CALLOUT, tokens.system.red).copy(textAlign = TextAlign.Center))
+        BasicText(message, style = textStyle(AppTextStyle.CALLOUT, WarningText.color()).copy(textAlign = TextAlign.Center))
     }
 }
 

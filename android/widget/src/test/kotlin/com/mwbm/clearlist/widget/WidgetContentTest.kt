@@ -210,6 +210,6 @@ class WidgetContentTest {
             setContext(context)
             setAppWidgetSize(medium)
             provideComposable { WidgetBody(WidgetData.EMPTY, null, now) }
-            onNode(hasText("Open Clearlist\nto sync lists")).assertExists()
+            onNode(hasText("Open ClearList\nto sync lists")).assertExists()
         }
 }

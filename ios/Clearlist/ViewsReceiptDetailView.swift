@@ -93,7 +93,8 @@ struct ReceiptDetailView: View {
             }
         }
         .background(Theme.current.canvas)
-        .navigationTitle(receipt.storeName)
+        // The header card names the store; the bar doesn't repeat it.
+        .navigationTitle("Receipt")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -273,11 +274,12 @@ struct ReceiptDetailView: View {
     private var itemsSection: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("ITEMS")
+                Text("Items")
+                    .textCase(.uppercase)
                     .font(.app(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(receipt.itemCount) items")
+                Text("^[\(receipt.itemCount) item](inflect: true)")
                     .font(.app(size: 13))
                     .foregroundStyle(.tertiary)
             }
@@ -321,7 +323,7 @@ struct ReceiptDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
                     .font(.app(size: 16, weight: .medium))
-                    .lineLimit(1)
+                    .lineLimit(2)
 
                 if item.quantity > 1 {
                     Text("\(item.quantity)x @ \(item.formattedUnitPrice)")
@@ -345,7 +347,8 @@ struct ReceiptDetailView: View {
     private var totalsCard: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("TOTALS")
+                Text("Totals")
+                    .textCase(.uppercase)
                     .font(.app(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -396,7 +399,8 @@ struct ReceiptDetailView: View {
         if !receiptNutritionData.isEmpty {
             VStack(spacing: 0) {
                 HStack {
-                    Text("NUTRITION (ESTIMATED)")
+                    Text("Nutrition (Estimated)")
+                        .textCase(.uppercase)
                         .font(.app(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer()

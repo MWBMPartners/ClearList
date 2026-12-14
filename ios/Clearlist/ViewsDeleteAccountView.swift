@@ -56,7 +56,7 @@ struct DeleteAccountView: View {
                     .accessibilityIdentifier("confirm-account-deletion-apple")
                 }
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).font(.app(.callout))
+                    Text(errorMessage).foregroundStyle(Color.warningText).font(.app(.callout))
                 }
             }
             .multilineTextAlignment(.center)

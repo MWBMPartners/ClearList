@@ -138,7 +138,11 @@ internal fun TripOverview(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Symbol("plus.circle.fill", 20f, accent)
-                    BasicText(stringResource(R.string.trip_add_stop), style = appText(17f, accent, FontWeight.SemiBold))
+                    // On a stop's own overview these are its sub-stops, as its card's menu calls them.
+                    BasicText(
+                        stringResource(if (node.isStop) R.string.trip_add_substop else R.string.trip_add_stop),
+                        style = appText(17f, accent, FontWeight.SemiBold),
+                    )
                 }
             } else if (access.showsOwnerOnlyNote) {
                 BasicText(
@@ -457,7 +461,7 @@ private fun WeatherRow(
     }
 }
 
-/** The stop card's menu (iOS `StopCard.menu`, :312-330). */
+/** The stop card's menu (iOS `StopCard.menu`), named as the stop's own More menu names the same actions; Delete last and alone. */
 @Composable
 private fun stopMenu(
     stop: ClearList,
@@ -467,7 +471,7 @@ private fun stopMenu(
     actions: TripActions,
     nodeActions: TripNodeActions,
 ): List<MenuEntry> {
-    val edit = stringResource(R.string.trip_edit_stop)
+    val details = stringResource(R.string.stop_details)
     val addSub = stringResource(R.string.trip_add_substop)
     val addStay = stringResource(R.string.trip_add_stay)
     val up = stringResource(R.string.trip_move_up)
@@ -476,12 +480,15 @@ private fun stopMenu(
     val delete = stringResource(R.string.trip_delete_stop)
     val subStops = state.children(stop.id).size
     return buildList {
-        add(MenuEntry(edit, "pencil") { nodeActions.editStop(stop) })
+        add(MenuEntry(details, "info.circle") { nodeActions.editStop(stop) })
         if (state.offersStay(stop)) add(MenuEntry(addStay, "bed.double") { nodeActions.addStay(stop) })
         if (TripTree.canAddChild(stop, state.lists)) add(MenuEntry(addSub, "plus") { nodeActions.addStop(stop) })
-        if (!isFirst) add(MenuEntry(up, "arrow.up") { actions.move(stop.id, true) })
-        if (!isLast) add(MenuEntry(down, "arrow.down") { actions.move(stop.id, false) })
-        if (subStops == 0) add(MenuEntry(out, "rectangle.portrait.and.arrow.right") { nodeActions.moveOut(stop) })
-        add(MenuEntry(delete, "trash", destructive = true) { nodeActions.deleteStop(stop) })
+        // Moving, a section of its own (iOS `Section`).
+        if (!isFirst) add(MenuEntry(up, "arrow.up", divided = true) { actions.move(stop.id, true) })
+        if (!isLast) add(MenuEntry(down, "arrow.down", divided = isFirst) { actions.move(stop.id, false) })
+        if (subStops == 0) {
+            add(MenuEntry(out, "rectangle.portrait.and.arrow.right", divided = isFirst && isLast) { nodeActions.moveOut(stop) })
+        }
+        add(MenuEntry(delete, "trash", destructive = true, divided = true) { nodeActions.deleteStop(stop) })
     }
 }

@@ -100,7 +100,7 @@ class BasketTrackerScreenTest : LondonTest() {
         tracker = BasketSamples.tracker(emptyList())
         showTracker()
         assertTrue(shows("Track Basket Costs"))
-        assertTrue(shows("Create a basket of items you buy regularly\nand track how the total cost changes."))
+        assertTrue(shows("Create a basket of items you buy regularly and track how the total cost changes."))
         compose.onNodeWithContentDescription("Create Basket").performClick()
         compose.onNode(hasText("Create Basket") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).performClick()
         assertEquals(listOf("create", "create"), calls)

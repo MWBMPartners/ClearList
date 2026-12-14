@@ -64,14 +64,14 @@ internal class ExportScreenshotTest(
         compose.captureRoot(path("export"))
     }
 
-    /** iOS `export-preparing-*`: "Preparing export..." over the cards. */
+    /** iOS `export-preparing-*`: "Preparing Export…" over the cards. */
     @Test
     fun preparing() {
         show(opened.copy(isExporting = true))
         compose.captureRoot(path("export-preparing"))
     }
 
-    /** iOS `export-failed-*`: "Export Failed" with the reason the patch gives. */
+    /** iOS `export-failed-*`: "Couldn't Export Spending" with the reason the patch gives. */
     @Test
     fun failed() {
         show(opened.copy(failure = "write failed: ENOSPC (No space left on device)"))

@@ -45,7 +45,7 @@ class BalanceSourcesTest {
                 "It won't count, and they can send it again.",
                 "It won't count, and they can send it again.",
             ),
-            listOf("balances_cancel_title", "ViewsBalancesView.swift", "\"Cancel this payment?\"", "Cancel this payment?"),
+            listOf("balances_cancel_title", "ViewsBalancesView.swift", "\"Cancel This Payment?\"", "Cancel This Payment?"),
             listOf(
                 "balances_cancel_message",
                 "ViewsBalancesView.swift",
@@ -53,8 +53,8 @@ class BalanceSourcesTest {
                 "%1\$s won't be asked to confirm it.",
             ),
             listOf("balances_keep", "ViewsBalancesView.swift", "Button(\"Keep\"", "Keep"),
-            listOf("balances_remove_title", "ViewsBalancesView.swift", "\"Remove this payment?\"", "Remove this payment?"),
-            listOf("balances_remove_title_many", "ViewsBalancesView.swift", "\"Remove these payments?\"", "Remove these payments?"),
+            listOf("balances_remove_title", "ViewsBalancesView.swift", "\"Remove This Payment?\"", "Remove This Payment?"),
+            listOf("balances_remove_title_many", "ViewsBalancesView.swift", "\"Remove These Payments?\"", "Remove These Payments?"),
             listOf("balances_remove", "ViewsBalancesView.swift", "Button(\"Remove\"", "Remove"),
             listOf(
                 "balances_remove_message",

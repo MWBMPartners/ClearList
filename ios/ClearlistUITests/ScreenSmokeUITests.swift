@@ -116,22 +116,22 @@ final class ScreenSmokeUITests: XCTestCase {
     @MainActor
     func testExportSheetOffersThreeCSVsAndCloses() {
         let app = launch(seedReceipts: true)
-        openSettingsRow("Export Spending (CSV)", in: app)
-        let bar = app.navigationBars["Export Data"]
+        openSettingsRow("Export Spending", in: app)
+        let bar = app.navigationBars["Export Spending"]
         XCTAssertTrue(bar.waitForExistence(timeout: 10), "The Export sheet opens")
         XCTAssertTrue(app.staticTexts["Date Range"].exists)
         for title in ["All Receipts", "Monthly Summary", "Item Prices"] {
             XCTAssertTrue(app.buttons.containing(.staticText, identifier: title).firstMatch.exists, title)
         }
-        // Close dismisses it.
-        app.navigationBars["Export Data"].buttons["Close"].tap()
-        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Close dismisses the sheet")
+        // Done dismisses it.
+        app.navigationBars["Export Spending"].buttons["Done"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Done dismisses the sheet")
 
         // A card prepares the file and hands it to the share sheet.
-        openSettingsRow("Export Spending (CSV)", in: app)
+        openSettingsRow("Export Spending", in: app)
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
         app.buttons.containing(.staticText, identifier: "Monthly Summary").firstMatch.tap()
-        XCTAssertFalse(app.alerts["Export Failed"].exists)
+        XCTAssertFalse(app.alerts["Couldn't Export Spending"].exists)
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 15) || app.buttons["Copy"].waitForExistence(timeout: 5),
                       "The share sheet opens with the file")

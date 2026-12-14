@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -31,7 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -180,7 +184,10 @@ private fun BasketCardRow(
                 BasicText(card.basket.emoji, style = appText(32f, colors.text))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Line(card.basket.name, appText(16f, colors.text, FontWeight.SemiBold))
-                    Line(stringResource(R.string.basket_items_count, card.itemCount), appText(13f, colors.textSecondary))
+                    Line(
+                        pluralStringResource(R.plurals.basket_items_count, card.itemCount, card.itemCount),
+                        appText(13f, colors.textSecondary),
+                    )
                 }
                 card.latestCost?.let { Line(money.of(it), digitsText(16f, tokens.brand, FontWeight.Bold)) }
                 Symbol("chevron.right", 13f, quaternaryLabel())
@@ -190,34 +197,36 @@ private fun BasketCardRow(
 }
 
 /**
- * No baskets (`emptyState`, :150-174): the basket glyph at 48 in the brand colour at 60%, "Track Basket Costs", what
- * a basket is for, and Create Basket in the brand colour, 48 in from the sides; a third of the way down, as iOS's one
- * spacer above and two below place it.
+ * No baskets (iOS's `ContentUnavailableView`, ViewsBasketTrackerView.swift:145-154): the basket glyph, "Track Basket Costs",
+ * what a basket is for, and Create Basket, centred as the app's other empty states draw it.
  */
 @Composable
 private fun BasketsEmptyState(
     onCreate: () -> Unit,
     modifier: Modifier,
 ) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val colors = ClearlistTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Spacer(Modifier.weight(1f))
-        Symbol("basket.fill", 48f, tokens.brand.copy(alpha = 0.6f))
-        BasicText(stringResource(R.string.basket_empty_title), style = appText(20f, colors.text, FontWeight.Bold))
+        Symbol("basket.fill", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.basket_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.basket_empty_message),
-            Modifier.padding(horizontal = 16.dp),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
-        AccentButton(
-            stringResource(R.string.basket_create),
-            onCreate,
-            Modifier.padding(horizontal = 48.dp),
-            color = tokens.brand,
-            symbol = "plus",
-        )
-        Spacer(Modifier.weight(2f))
+        Spacer(Modifier.height(16.dp))
+        AccentButton(stringResource(R.string.basket_create), onCreate, Modifier.padding(horizontal = 16.dp), symbol = "plus")
+        Spacer(Modifier.weight(1f))
     }
 }
 

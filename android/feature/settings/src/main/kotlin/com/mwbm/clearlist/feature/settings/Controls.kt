@@ -128,7 +128,7 @@ internal fun LightDarkPicker(
 }
 
 /**
- * "Default Accent Color" (ViewsSettingsView.swift:408-461): Auto, then the ten presets, as 30-point circles 10 apart,
+ * "Default Accent Colour" (ViewsSettingsView.swift:408-461): Auto, then the ten presets, as 30-point circles 10 apart,
  * swiped sideways within the row. Auto is grey with an "A"; the chosen one is ringed in the text colour at 35% and
  * ticked (in the text colour on Auto, white on a colour). TalkBack reads each colour's name and which is chosen.
  */

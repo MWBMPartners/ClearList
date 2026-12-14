@@ -193,7 +193,7 @@ class CombinedShoppingScreenTest {
         customAction("Milk", "Collect")
         compose.onNodeWithText("Show Collected (1)").performClick()
         compose.onNode(hasText("Crisps")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        customAction("Crisps", "Mark Not Collected")
+        customAction("Crisps", "Uncollect")
         assertEquals(listOf("collect 4:milkeach", "uncollect 6:crispseach"), calls)
     }
 

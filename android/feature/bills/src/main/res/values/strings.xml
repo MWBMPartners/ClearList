@@ -120,7 +120,7 @@
     <!-- ViewsBillClaimView.swift:463 -->
     <string name="bill_delete">Delete Bill</string>
     <!-- ViewsBillClaimView.swift:192 -->
-    <string name="bill_split_rest_title">Split the rest evenly?</string>
+    <string name="bill_split_rest_title">Split the Rest Evenly?</string>
     <!-- UtilitiesBillText.swift:435 -->
     <string name="bill_split_rest_message">The unclaimed %1$s is shared equally by everyone on the bill.</string>
     <!-- UtilitiesBillText.swift:434 -->
@@ -130,17 +130,17 @@
     <!-- ViewsBillClaimView.swift:193 -->
     <string name="bill_split_evenly">Split Evenly</string>
     <!-- ViewsBillClaimView.swift:203 -->
-    <string name="bill_close_title">Close this bill?</string>
+    <string name="bill_close_title">Close This Bill?</string>
     <!-- ViewsBillClaimView.swift:207 -->
     <string name="bill_close_message">%1$s is still unclaimed. Close it anyway?</string>
     <!-- ViewsBillClaimView.swift:209 -->
-    <string name="bill_delete_title">Delete this bill?</string>
+    <string name="bill_delete_title">Delete This Bill?</string>
     <!-- ViewsBillClaimView.swift:216 -->
     <string name="bill_delete_shared">It\'s removed for everyone on the list.</string>
     <!-- ViewsBillClaimView.swift:216 -->
     <string name="bill_delete_personal">This can\'t be undone.</string>
     <!-- ViewsBillClaimView.swift:218 -->
-    <string name="bill_delete_line_title">Delete this line?</string>
+    <string name="bill_delete_line_title">Delete This Line?</string>
     <!-- ViewsBillClaimView.swift:225 -->
     <string name="bill_delete_line_message">Its claims are removed with it.</string>
     <!-- ViewsBillClaimView.swift:199 -->
@@ -318,15 +318,15 @@
     <!-- ViewsBalancesView.swift:249 -->
     <string name="balances_decline_message">It won\'t count, and they can send it again.</string>
     <!-- ViewsBalancesView.swift:251 -->
-    <string name="balances_cancel_title">Cancel this payment?</string>
+    <string name="balances_cancel_title">Cancel This Payment?</string>
     <!-- ViewsBalancesView.swift:256 -->
     <string name="balances_cancel_message">%1$s won\'t be asked to confirm it.</string>
     <!-- ViewsBalancesView.swift:254 -->
     <string name="balances_keep">Keep</string>
     <!-- ViewsBalancesView.swift:258 -->
-    <string name="balances_remove_title">Remove this payment?</string>
+    <string name="balances_remove_title">Remove This Payment?</string>
     <!-- ViewsBalancesView.swift:258 -->
-    <string name="balances_remove_title_many">Remove these payments?</string>
+    <string name="balances_remove_title_many">Remove These Payments?</string>
     <!-- ViewsBalancesView.swift:260 -->
     <string name="balances_remove">Remove</string>
     <!-- ViewsBalancesView.swift:263 -->

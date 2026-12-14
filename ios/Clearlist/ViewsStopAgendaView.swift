@@ -321,8 +321,10 @@ struct StopAgendaView: View {
         let view = current
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 8, pinnedViews: [.sectionHeaders]) {
-                if days.isEmpty { noDatesCard }
-                if isEmptyTrip { emptyCard }
+                // One card, and only for someone who can add the dates: an empty trip's card already offers them.
+                if access.canShape {
+                    if isEmptyTrip { emptyCard } else if days.isEmpty { noDatesCard }
+                }
                 if view == nil || view == .ideas || view == .all {
                     Section {
                         ideasBody(ideas, showsVotes: showsVotes)
@@ -354,7 +356,8 @@ struct StopAgendaView: View {
     }
 
     @ViewBuilder private func ideasBody(_ ideas: [ListItem], showsVotes: Bool) -> some View {
-        if ideas.isEmpty {
+        // A tip about dragging, so only for someone who can drag.
+        if ideas.isEmpty, access.allowsDrag {
             Text("Ideas without a day go here. Drag one onto a day to plan it.")
                 .font(.app(.footnote))
                 .foregroundStyle(.secondary)
@@ -378,7 +381,7 @@ struct StopAgendaView: View {
             }
             if plans.isEmpty {
                 Text("Nothing planned")
-                    .font(.app(.footnote))
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("day-empty-\(day)")
@@ -479,11 +482,9 @@ struct StopAgendaView: View {
         HStack {
             Text("Add dates to plan by day").font(.app(.subheadline))
             Spacer()
-            if access.canShape {
-                Button("Add Dates") { actions.editStop(node) }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("stop-add-dates")
-            }
+            Button("Add Dates") { actions.editStop(node) }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("stop-add-dates")
         }
         .padding(12)
         .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -496,15 +497,13 @@ struct StopAgendaView: View {
             Text("Add the trip's place and dates, then plan by day or add stops.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
-            if access.canShape {
-                HStack {
-                    Button("Add Dates and Place") { actions.editStop(node) }
-                        .accessibilityIdentifier("trip-add-details")
-                    Button("Add Stop") { actions.addStop(node) }
-                        .accessibilityIdentifier("trip-add-stop")
-                }
-                .buttonStyle(.bordered)
+            HStack {
+                Button("Add Dates and Place") { actions.editStop(node) }
+                    .accessibilityIdentifier("trip-add-details")
+                Button("Add Stop") { actions.addStop(node) }
+                    .accessibilityIdentifier("trip-add-stop")
             }
+            .buttonStyle(.bordered)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)

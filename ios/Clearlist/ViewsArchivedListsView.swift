@@ -42,7 +42,7 @@ struct ArchivedListsView: View {
             .navigationBarTitleDisplayMode(.large)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
@@ -111,7 +111,7 @@ struct ArchivedListsView: View {
                         Text(list.name)
                             .font(.app(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(2)
 
                         HStack(spacing: 6) {
                             let total = list.countedCount
@@ -153,6 +153,8 @@ struct ArchivedListsView: View {
                     .padding(.vertical, 6)
                     .background(accentColor.opacity(0.1),
                                 in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -184,21 +186,8 @@ struct ArchivedListsView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "archivebox")
-                .font(.app(size: 52, weight: .thin))
-                .foregroundStyle(.secondary)
-            Text("Nothing archived")
-                .font(.app(size: 20, weight: .semibold))
-            Text("Swipe left on a list and tap Archive to store it here.")
-                .font(.app(size: 14))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-            Spacer()
-            Spacer()
-        }
+        ContentUnavailableView("Nothing Archived", systemImage: "archivebox",
+                               description: Text("Swipe left on a list and tap Archive to store it here."))
     }
 
     // MARK: Actions

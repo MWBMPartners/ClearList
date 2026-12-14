@@ -11,7 +11,7 @@
 //  Identifiers (ids use the earlier plan's lowercase uuid):
 //    gap-<from>                   the row (a menu button); its label is the spoken sentence
 //    gap-mode-<from>-<mode>       "Walk", "Drive", "Transit" in its menu
-//    gap-apple-<from>, gap-google-<from>   "Directions in Apple Maps" / "... Google Maps"
+//    gap-apple-<from>, gap-google-<from>   "Directions in Apple Maps" / "… Google Maps"
 //
 
 import SwiftData
@@ -126,8 +126,8 @@ struct TravelGapSlot: View {
                         .monospacedDigit()
                     switch verdict {
                     case .late(let late):
-                        Image(systemName: "exclamationmark.triangle.fill").imageScale(.small).foregroundStyle(.orange)
-                        Text(TravelText.late(minutes: late)).foregroundStyle(.orange)
+                        Image(systemName: "exclamationmark.triangle.fill").imageScale(.small).foregroundStyle(Color.warningText)
+                        Text(TravelText.late(minutes: late)).foregroundStyle(Color.warningText)
                     case .leaveBy:
                         if let leaveClock { Text("· " + TravelText.leaveBy(leaveClock)) }
                     case .none:
@@ -167,7 +167,7 @@ struct TravelGapSlot: View {
         if let request {
             Button {
                 if let url = TravelDirections.appleMaps(from: request.from, to: request.to, mode: mode) { TravelOpener.openAppleMaps(url) }
-            } label: { Label("Directions in Apple Maps", systemImage: "map") }
+            } label: { Label("Directions in Apple Maps", systemImage: "arrow.triangle.turn.up.right.diamond") }
                 .accessibilityIdentifier("gap-apple-\(fromID)")
             Button {
                 if let url = TravelDirections.googleMaps(from: request.from, to: request.to, mode: mode) { TravelOpener.openGoogleMaps(url) }

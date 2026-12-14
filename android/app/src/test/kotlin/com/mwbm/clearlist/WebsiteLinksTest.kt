@@ -50,7 +50,7 @@ class WebsiteLinksTest {
     fun `the website's pages the app links to exist`() {
         val links =
             mapOf(
-                "About ▸ Get ClearList and Share ClearList" to ShareLinks.APP,
+                "About ▸ Share ClearList" to ShareLinks.APP,
                 "About ▸ Privacy Policy" to ShareLinks.PRIVACY,
                 "an invite" to ShareLinks.listInvite("0123456789abcdef"),
             )
