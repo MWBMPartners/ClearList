@@ -146,6 +146,7 @@ class ClearlistIntentsPortTest {
     fun groceryCountSpeaksLeftDoneOrEmpty() =
         runTest {
             ai.set(AiSettings.MASTER, true)
+
             fun groceries(vararg items: WidgetItemSnapshot) = WidgetData(listOf(list("Groceries", items = items.toList())), "")
             data.lists = groceries(item("a"), item("b"), item("c", checked = true))
             assertEquals("You have 2 items left on your grocery list.", say(AppIntent.GROCERY_COUNT))
