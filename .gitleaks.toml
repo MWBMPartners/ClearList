@@ -1,0 +1,21 @@
+title = "ClearList gitleaks config"
+
+[extend]
+useDefault = true
+
+# Narrow allowlist: only the exact fake fixture values below and the public
+# Supabase anon key in the API contract. Whole directories are not exempted,
+# so a real secret added to a test or elsewhere is still caught.
+[[allowlists]]
+description = "Fake test fixtures"
+regexTarget = "match"
+regexes = [
+  '''0123456789abcdef0123456789abcdef''',
+  '''(raw|fresh)-nonce-\d+''',
+  '''tok-SECRET-123''',
+  '''0123abcd-4567-89ab-cdef-0123456789AB''',
+]
+
+[[allowlists]]
+description = "Supabase publishable (anon) key, public by design, documented in the API contract"
+paths = ['''android/docs/API_CONTRACT\.md''']
