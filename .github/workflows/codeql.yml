@@ -64,6 +64,14 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
           output: sarif-results
+      - name: Summarise findings in the log
+        if: always()
+        run: |
+          for f in sarif-results/*.sarif; do
+            echo "== $f"
+            jq -r '.runs[0] as $r | ($r.tool.driver.rules // [] | map({(.id): (.properties["security-severity"] // "-")}) | add // {}) as $sev
+              | $r.results[]? | "\($sev[.ruleId] // "-")\t\(.ruleId)\t\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)\t\(.message.text | gsub("\n";" ") | .[0:200])"' "$f" | sort -r
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
