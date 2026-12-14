@@ -79,9 +79,9 @@ test("list-notify bill: billId is required, the bill must be the list's, and APN
   assert.deepEqual(h.calls, [[list, bill, bob]]);
 
   const alert = { title: "🍛 Curry night", body: "Sam scanned a receipt at Dishoom Covent Garden — pick what you had" };
-  const apns = h.pushes.find(p => p.url.includes("api.push.apple.com"));
+  const apns = h.pushes.find(p => new URL(p.url).hostname === "api.push.apple.com");
   assert.deepEqual(apns.body, { aps: { alert, sound: "default", "thread-id": list }, listID: list, billID: bill });
-  const fcm = h.pushes.find(p => p.url.includes("fcm.googleapis.com"));
+  const fcm = h.pushes.find(p => new URL(p.url).hostname === "fcm.googleapis.com");
   assert.deepEqual(fcm.body.message.data, { listID: list, billID: bill });
   assert.deepEqual(fcm.body.message.notification, alert);
 });
@@ -110,9 +110,9 @@ test("other kinds' push payloads are unchanged", async () => {
   const res = await h.post({ listId: list, kind: "collected", billId: bill });
   assert.deepEqual(await res.json(), { sent: 2 });
   const alert = { title: "🎉 Party", body: "Bob collected Cake and Crisps" };
-  assert.equal(h.pushes.find(p => p.url.includes("api.push.apple.com")).init.body,
+  assert.equal(h.pushes.find(p => new URL(p.url).hostname === "api.push.apple.com").init.body,
     JSON.stringify({ aps: { alert, sound: "default", "thread-id": list }, listID: list }));
-  const fcm = h.pushes.find(p => p.url.includes("fcm.googleapis.com"));
+  const fcm = h.pushes.find(p => new URL(p.url).hostname === "fcm.googleapis.com");
   assert.equal(fcm.init.body, JSON.stringify({ message: { token: fcmToken("b"), notification: alert, data: { listID: list },
     android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: "shared_lists", sound: "default" } } } }));
 });
