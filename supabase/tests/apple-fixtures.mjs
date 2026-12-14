@@ -1,3 +1,4 @@
+import "./ref-abort-timeout.mjs";
 // Shared harness for the places and weather handler tests: a recording AppleStore, a P-256 test key, JWT
 // verification, and request helpers. Nothing here reaches a network.
 import assert from "node:assert/strict";

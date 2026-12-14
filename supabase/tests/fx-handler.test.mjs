@@ -1,3 +1,4 @@
+import "./ref-abort-timeout.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFxHandler, slot } from "../functions/fx/handler.ts";

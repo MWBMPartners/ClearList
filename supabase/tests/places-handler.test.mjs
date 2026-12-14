@@ -1,3 +1,4 @@
+import "./ref-abort-timeout.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
