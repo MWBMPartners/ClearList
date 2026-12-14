@@ -257,7 +257,7 @@ class ListDetailScreenTest {
                 .boundsInRoot.top
         val rename =
             compose
-                .onNodeWithText("Rename")
+                .onNodeWithText("Rename…")
                 .fetchSemanticsNode()
                 .boundsInRoot.top
         val collected =
@@ -267,7 +267,7 @@ class ListDetailScreenTest {
                 .boundsInRoot.top
         assertTrue("Rename follows View Details: $details, $rename", rename > details)
         assertTrue("and comes before Collect: $rename, $collected", rename < collected)
-        compose.onNodeWithText("Rename").performClick()
+        compose.onNodeWithText("Rename…").performClick()
         assertEquals(listOf("Milk"), renamed)
     }
 
@@ -279,7 +279,7 @@ class ListDetailScreenTest {
         )
         row(Gallery.viewerItems.first().name).performTouchInput { longClick() }
         compose.onNodeWithText("View Details").assertIsDisplayed()
-        assertTrue(compose.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Rename…").fetchSemanticsNodes().isEmpty())
         assertTrue(calls.isEmpty())
     }
 
@@ -324,12 +324,12 @@ class ListDetailScreenTest {
         compose.onNodeWithContentDescription("More options").performClick()
         assertTrue(compose.onAllNodesWithText("Save Copy as Template").fetchSemanticsNodes().isEmpty())
         // The banner's button says Start List too; this is the menu's.
-        menuEntry("Start List").assertIsEnabled().performClick()
+        menuEntry("Start List…").assertIsEnabled().performClick()
         assertEquals(listOf("start"), calls)
 
         state = Gallery.state(Gallery.groceries.copy(isTemplate = true), emptyList())
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Start List").assertIsNotEnabled()
+        menuEntry("Start List…").assertIsNotEnabled()
     }
 
     private val sharedActions =
@@ -392,7 +392,7 @@ class ListDetailScreenTest {
     fun `on a list with items, More offers Save Copy as Template, and the copy shows its toast`() {
         showWith(Gallery.state(Gallery.groceries, Gallery.groceryItems), templateActions)
         compose.onNodeWithContentDescription("More options").performClick()
-        noMenuEntry("Start List")
+        noMenuEntry("Start List…")
         compose.onNodeWithText("Save Copy as Template").performClick()
         assertEquals(listOf("copy"), calls)
 
@@ -445,9 +445,9 @@ class ListDetailScreenTest {
         show()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Reorder Items").assertIsDisplayed()
-        compose.onNodeWithText("Set Budget").assertIsDisplayed()
+        compose.onNodeWithText("Set Budget…").assertIsDisplayed()
         // The clears are last, on their own.
-        compose.onNodeWithText("Clear Collected (3)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Clear Collected (3)…").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Sort By").performScrollTo().performClick()
         compose.onNodeWithText("Date Added").assertIsDisplayed()
         compose.onNodeWithText("Name").performClick()
@@ -632,7 +632,7 @@ class ListDetailScreenTest {
         compose.onNodeWithText("4 items · Shared with Aleesha").assertIsDisplayed()
         compose.onNodeWithContentDescription("More options").performClick()
         assertTrue(compose.onAllNodesWithText("Reorder Items").fetchSemanticsNodes().isEmpty())
-        assertTrue(compose.onAllNodesWithText("Set Budget").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Set Budget…").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Sort By").assertIsDisplayed()
     }
 
@@ -890,7 +890,7 @@ class ListDetailScreenTest {
     fun `More offers Clear Who's Getting What once anything is someone's, and asks first`() {
         show(Gallery.state(Gallery.example, Gallery.exampleItems.map { it.copy(assignedTo = null) }, household = Gallery.household))
         compose.onNodeWithContentDescription("More options").performClick()
-        noMenuEntry("Clear Who's Getting What")
+        noMenuEntry("Clear Who's Getting What…")
         assertTrue(compose.onAllNodesWithTag("people-filter").fetchSemanticsNodes().isEmpty())
         menuEntry("Sort By").assertIsDisplayed()
     }
@@ -900,7 +900,7 @@ class ListDetailScreenTest {
         show(example)
 
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Clear Who's Getting What").performScrollTo().performClick()
+        menuEntry("Clear Who's Getting What…").performScrollTo().performClick()
         compose.onNodeWithText("Clear Who's Getting What?").assertIsDisplayed()
         compose.onNodeWithText("Every item goes back to nobody. Items stay on the list.").assertIsDisplayed()
         assertTrue(calls.isEmpty())
@@ -926,7 +926,7 @@ class ListDetailScreenTest {
         // The viewer still sees whose each item is, and can filter by them.
         compose.onNodeWithTag("people-filter").assertIsDisplayed()
         compose.onNodeWithContentDescription("More options").performClick()
-        noMenuEntry("Clear Who's Getting What")
+        noMenuEntry("Clear Who's Getting What…")
     }
 
     // More ▸ Scan Receipt (found by the parity audit, iteration 116)
@@ -945,24 +945,24 @@ class ListDetailScreenTest {
         // iOS's order: Import Recipe, Scan Receipt, then the budget (ViewsListDetailView.swift:988-1001).
         val entries =
             compose
-                .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Import Recipe") or hasText("Scan Receipt") or hasText("Set Budget")))
+                .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Import Recipe…") or hasText("Scan Receipt…") or hasText("Set Budget…")))
                 .fetchSemanticsNodes()
                 .map { it.config[SemanticsProperties.Text].first().text }
-        assertEquals(listOf("Import Recipe", "Scan Receipt", "Set Budget"), entries)
-        menuEntry("Scan Receipt").performClick()
+        assertEquals(listOf("Import Recipe…", "Scan Receipt…", "Set Budget…"), entries)
+        menuEntry("Scan Receipt…").performClick()
         assertEquals(1, scans)
 
         // A to-do list has none; nor has a view-only copy (the menu stays open as the list changes under it).
         screen = Gallery.state(Gallery.loml, Gallery.lomlItems)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Import Recipe").assertExists()
-        noMenuEntry("Scan Receipt")
+        menuEntry("Import Recipe…").assertExists()
+        noMenuEntry("Scan Receipt…")
         screen = Gallery.state(Gallery.viewerCopy.copy(listType = ListType.GROCERY), Gallery.sharedLomlItems)
         compose.waitForIdle()
         menuEntry("Sort By").assertExists()
-        noMenuEntry("Import Recipe")
-        noMenuEntry("Scan Receipt")
+        noMenuEntry("Import Recipe…")
+        noMenuEntry("Scan Receipt…")
         assertEquals(1, scans)
     }
 }

@@ -301,7 +301,7 @@ class DayMapSheetTest {
             (london.id to harness.items.getValue(london.id).map { if (it.place != null) it.copy(crossedOutAt = TripGallery.NOW) else it })
         compose.waitForIdle()
         compose.onNodeWithTag("day-map-empty").assertExists()
-        compose.onNode(hasText("No places on this day")).assertExists()
+        compose.onNode(hasText("No Places on This Day")).assertExists()
         compose.onNode(hasText("Add a place to a plan to see it on the map.")).assertExists()
         assertFalse(has("day-map-view"))
         assertTrue(nodes("day-map-row-").isEmpty())

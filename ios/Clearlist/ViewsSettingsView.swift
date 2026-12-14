@@ -281,7 +281,7 @@ struct SettingsView: View {
                     Image(systemName: "checkmark.icloud.fill")
                         .foregroundStyle(.green)
                 }
-                .font(.app(size: 15))
+                .appFont(size: 15)
 
                 HStack(spacing: 10) {
                     TextField("Display name", text: $displayNameDraft)
@@ -303,14 +303,14 @@ struct SettingsView: View {
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         Button("Save") { saveDisplayName() }
-                            .font(.app(size: 14, weight: .semibold))
+                            .appFont(size: 14, weight: .semibold)
                             .disabled(trimmedDisplayName.isEmpty || trimmedDisplayName == (supabase.cachedDisplayName ?? ""))
                     }
                 }
 
                 if let displayNameError {
                     Text(displayNameError)
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(Color.warningText)
                 }
 
@@ -329,17 +329,17 @@ struct SettingsView: View {
                         showQueueRecoveryConfirmation = true
                     }
                 }
-                Button("Back Up Unassigned Personal Lists") { showBackupConfirmation = true }
+                Button("Back Up Unassigned Personal Lists…") { showBackupConfirmation = true }
             } else {
                 Text("Sign in to use AI receipt scanning, cloud backup, and shared lists.")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
                 // AuthView has Apple's own Sign in with Apple button; this row only opens it.
                 Button {
                     showAuthSheet = true
                 } label: {
-                    Label("Sign In", systemImage: "person.crop.circle")
-                        .font(.app(size: 15, weight: .semibold))
+                    Label("Sign In…", systemImage: "person.crop.circle")
+                        .appFont(size: 15, weight: .semibold)
                 }
             }
         } header: {
@@ -356,14 +356,14 @@ struct SettingsView: View {
     private var accountActionsSection: some View {
         if supabase.isAuthenticated {
             Section {
-                Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
+                Button("Sign Out…", role: .destructive) { showSignOutConfirmation = true }
                     .disabled(supabase.hasPendingAccountDeletion)
                 if supabase.hasPendingAccountDeletion {
-                    Button("Resume Account Deletion") { showDeleteAccountSheet = true }
+                    Button("Resume Account Deletion…") { showDeleteAccountSheet = true }
                     Text("Deletion is in progress. Retry it before signing out or changing accounts; personal iCloud data remains available.")
                         .font(.app(.callout)).foregroundStyle(.secondary)
                 }
-                Button("Delete Account", role: .destructive) { showDeleteAccountConfirmation = true }
+                Button("Delete Account…", role: .destructive) { showDeleteAccountConfirmation = true }
                     .accessibilityIdentifier("delete-account")
             }
         }
@@ -417,7 +417,7 @@ struct SettingsView: View {
             // Default accent color
             VStack(alignment: .leading, spacing: 10) {
                 Text("Default Accent Colour")
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         // "Auto" swatch — removes global override, uses type default
@@ -500,8 +500,8 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(layout.storeName.capitalized)
-                                .font(.app(size: 15, weight: .medium))
-                            Text("\(layout.tripCount) trip\(layout.tripCount == 1 ? "" : "s") learned")
+                                .appFont(size: 15, weight: .medium)
+                            Text("^[\(layout.tripCount) trip](inflect: true) learned")
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
                         }
@@ -547,15 +547,17 @@ struct SettingsView: View {
         return Int((min(max(confidence, 0), 1) * 100).rounded())
     }
 
+    /// 80% and over in the secondary text colour; below, the warning colour on the orange tint it passes contrast on
+    /// (green text didn't).
     @ViewBuilder
     private func confidenceBadge(_ confidence: Double) -> some View {
-        let color: Color = confidence >= 0.8 ? .green : .warningText   // below 80%: the warning colour that passes contrast
+        let isLow = confidence < 0.8
         Text("\(Self.confidencePercent(confidence))%")
-            .font(.app(size: 12, weight: .semibold, design: .rounded))
-            .foregroundStyle(color)
+            .appFont(size: 12, weight: .semibold, design: .rounded)
+            .foregroundStyle(isLow ? Color.warningText : Color.secondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
+            .background((isLow ? Color.orange : Color.secondary).opacity(0.12), in: Capsule())
     }
 
     // MARK: – Features
@@ -611,24 +613,27 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(AppTheme.brand)
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                     Text("Anthropic API Key")
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                     Spacer()
                     if ClaudeReceiptService.isConfigured {
-                        Text("Active")
-                            .font(.app(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.green, in: Capsule())
+                        // A green tick beside the word: white on green didn't pass contrast.
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                                .accessibilityHidden(true)
+                            Text("Active")
+                                .foregroundStyle(.secondary)
+                        }
+                        .appFont(size: 12, weight: .semibold)
                     }
                 }
 
                 // Masked key field — shows last 4 chars when saved, editable on focus
                 HStack {
                     SecureField("sk-ant-api03-…", text: $anthropicAPIKey)
-                        .font(.app(size: 14, design: .monospaced))
+                        .appFont(size: 14, design: .monospaced)
                         #if canImport(UIKit)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -643,6 +648,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear Key")
                     }
                 }
                 .padding(10)
@@ -654,9 +660,19 @@ struct SettingsView: View {
                     Button {
                         saveAPIKey()
                     } label: {
-                        Text(apiKeySaved ? "Saved ✓" : "Save Key")
-                            .font(.app(size: 14, weight: .semibold))
-                            .foregroundStyle(apiKeySaved ? .green : AppTheme.brand)
+                        HStack(spacing: 4) {
+                            if apiKeySaved {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                    .accessibilityHidden(true)
+                                Text("Saved")
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Save Key")
+                                    .foregroundStyle(AppTheme.brand)
+                            }
+                        }
+                        .appFont(size: 14, weight: .semibold)
                     }
                     .buttonStyle(.plain)
                     .disabled(anthropicAPIKey.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -782,7 +798,7 @@ struct SettingsView: View {
         .alert("Calendar Scan Complete", isPresented: $showTravelScanAlert) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Found \(travelScanCount) new upcoming trip\(travelScanCount == 1 ? "" : "s").")
+            Text("Found ^[\(travelScanCount) new upcoming trip](inflect: true).")
         }
     }
 
@@ -838,8 +854,8 @@ struct SettingsView: View {
                     Text("Export All Lists (Text)")
                         .foregroundStyle(Color.primary)
                     Spacer()
-                    Text("\(allLists.count) list\(allLists.count == 1 ? "" : "s")")
-                        .font(.app(size: 13))
+                    Text("^[\(allLists.count) list](inflect: true)")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -848,9 +864,16 @@ struct SettingsView: View {
             HStack {
                 Text("iCloud Sync")
                 Spacer()
-                Text(iCloudStatus)
-                    .font(.app(size: 13))
-                    .foregroundStyle(iCloudStatusColor)
+                HStack(spacing: 4) {
+                    if iCloudStatus == "Connected" {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                    }
+                    Text(iCloudStatus)
+                        .foregroundStyle(iCloudStatusColor)
+                }
+                .appFont(size: 13)
             }
 
             // Destructive, so last in the section.
@@ -858,7 +881,7 @@ struct SettingsView: View {
                 showClearHistoryAlert = true
             } label: {
                 HStack {
-                    Text("Clear Purchase History")
+                    Text("Clear Purchase History…")
                     Spacer()
                     Group {
                         if historyCount == 0 {
@@ -867,7 +890,7 @@ struct SettingsView: View {
                             Text("^[\(historyCount) record](inflect: true)")
                         }
                     }
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(.secondary)
                 }
             }
@@ -881,11 +904,11 @@ struct SettingsView: View {
         }
     }
 
+    /// Connected has a green tick beside it (green text didn't pass contrast).
     private var iCloudStatusColor: Color {
-        if iCloudStatus.hasPrefix("Connected") { return .green }
         // Problems in the one warning colour that passes contrast as text.
-        if iCloudStatus == "Not being saved" { return .warningText }
-        if iCloudStatus == "On this iPhone only" { return .warningText }
+        if iCloudStatus == "Not Being Saved" { return .warningText }
+        if iCloudStatus == "On This iPhone Only" { return .warningText }
         if iCloudStatus == "No iCloud Account" { return .warningText }
         if iCloudStatus == "Restricted"        { return .warningText }
         return .secondary
@@ -916,7 +939,7 @@ struct SettingsView: View {
             // email, where the person sees them and can delete them; nothing is sent otherwise.
             Link(destination: URL(string: SuggestionTally.onDevice.feedbackMail(
                 "mailto:feedback@clearlist.app?subject=ClearList%20Feedback"))!) {
-                Label("Send Feedback", systemImage: "envelope")
+                Label("Send Feedback…", systemImage: "envelope")
                     .foregroundStyle(Color.primary)
             }
 
@@ -1002,12 +1025,12 @@ struct SettingsView: View {
 
     private func loadiCloudStatus() async {
         if let failure = StoreHealth.localStoreFailure {
-            iCloudStatus = "Not being saved"
+            iCloudStatus = "Not Being Saved"
             cloudKitNote = "ClearList couldn't open your saved data, so changes made now last only until the app closes. Your saved data hasn't been changed; restart ClearList, and if this keeps happening free up storage or update the app. (\(failure))"
             return
         }
         if let failure = UserDefaults.standard.string(forKey: StoreHealth.cloudKitFailureKey), !failure.isEmpty {
-            iCloudStatus = "On this iPhone only"
+            iCloudStatus = "On This iPhone Only"
             cloudKitNote = "Lists stay on this iPhone. iCloud couldn't open the store: \(failure)"
             return
         }
@@ -1017,7 +1040,7 @@ struct SettingsView: View {
             return
         }
         switch status {
-        case .available:               iCloudStatus = "Connected ✓"
+        case .available:               iCloudStatus = "Connected"
         case .noAccount:               iCloudStatus = "No iCloud Account"
         case .restricted:              iCloudStatus = "Restricted"
         case .temporarilyUnavailable:  iCloudStatus = "Temporarily Unavailable"

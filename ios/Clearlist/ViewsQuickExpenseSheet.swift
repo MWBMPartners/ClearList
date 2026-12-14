@@ -101,7 +101,7 @@ struct QuickExpenseSheet: View {
             .styledRow()
             Section {
                 ForEach($form.people) { $person in personRow($person, amounts: amounts) }
-                Button { showAddGuest = true } label: { Label("Add Guest", systemImage: "person.badge.plus") }
+                Button { showAddGuest = true } label: { Label("Add Guest…", systemImage: "person.badge.plus") }
                     .accessibilityIdentifier("expense-add-guest")
                 Picker("Split", selection: $form.byShares) {
                     Text("Equally").tag(false)

@@ -57,7 +57,7 @@ struct LoyaltyCardsView: View {
             LoyaltyCardDetailView(card: card)
         }
         .confirmationDialog(
-            "Delete \"\(cardToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.cardName : nil } ?? "card")\"?",
+            "Delete “\(cardToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.cardName : nil } ?? "card")”?",
             isPresented: Binding(
                 get: { cardToDelete != nil },
                 set: { if !$0 { cardToDelete = nil } }
@@ -111,9 +111,9 @@ struct LoyaltyCardsView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(card.cardName)
-                    .font(.app(size: 16, weight: .semibold))
+                    .appFont(size: 16, weight: .semibold)
                 Text(card.storeName)
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
             }
 
@@ -125,7 +125,7 @@ struct LoyaltyCardsView: View {
             }
 
             Image(systemName: "chevron.right")
-                .font(.app(size: 13, weight: .semibold))
+                .appFont(size: 13, weight: .semibold)
                 .foregroundStyle(.quaternary)
         }
         .padding(14)
@@ -141,7 +141,7 @@ struct LoyaltyCardsView: View {
             Text("Add your loyalty cards to track points earned from receipts.")
         } actions: {
             Button { showAddSheet = true } label: {
-                Label("Add Card", systemImage: "plus")
+                Label("Add Card…", systemImage: "plus")
             }
             .buttonStyle(.borderedProminent)
         }
@@ -179,9 +179,9 @@ private struct AddLoyaltyCardSheet: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     Text(template.emoji)
-                                        .font(.app(size: 24))
+                                        .appFont(size: 24)
                                     Text(template.cardName)
-                                        .font(.app(size: 15, weight: .medium))
+                                        .appFont(size: 15, weight: .medium)
                                         .foregroundStyle(Color.primary)
                                     Spacer()
                                     if selectedTemplate?.cardName == template.cardName {
@@ -204,9 +204,9 @@ private struct AddLoyaltyCardSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Text("📋")
-                                    .font(.app(size: 24))
+                                    .appFont(size: 24)
                                 Text("Custom")
-                                    .font(.app(size: 15, weight: .medium))
+                                    .appFont(size: 15, weight: .medium)
                                     .foregroundStyle(Color.primary)
                                 Spacer()
                                 if selectedTemplate == nil && !cardName.isEmpty {
@@ -338,14 +338,14 @@ private struct LoyaltyCardDetailView: View {
                 // Card visual
                 VStack(spacing: 16) {
                     Text(card.emoji)
-                        .font(.app(size: 64))
+                        .appFont(size: 64)
 
                     Text(card.cardName)
-                        .font(.app(size: 24, weight: .bold))
+                        .appFont(size: 24, weight: .bold)
                         .foregroundStyle(.white)
 
                     Text(card.storeName)
-                        .font(.app(size: 16))
+                        .appFont(size: 16)
                         .foregroundStyle(.white.opacity(0.8))
 
                     if let number = card.cardNumber {
@@ -368,7 +368,7 @@ private struct LoyaltyCardDetailView: View {
                             }
 
                             Text(number)
-                                .font(.app(size: 18, weight: .medium, design: .monospaced))
+                                .appFont(size: 18, weight: .medium, design: .monospaced)
                                 .foregroundStyle(.white)
                         }
                         .padding(.top, 8)
@@ -386,20 +386,20 @@ private struct LoyaltyCardDetailView: View {
                 // Points info
                 VStack(spacing: 8) {
                     Text(card.pointsName)
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                     HStack(spacing: 20) {
                         VStack {
                             Text("\(String(format: "%.1f", card.pointsPerPound))")
-                                .font(.app(size: 20, weight: .bold))
+                                .appFont(size: 20, weight: .bold)
                             Text("per \(1.0.asCurrencyWhole) spent")
-                                .font(.app(size: 12))
+                                .appFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
                         VStack {
                             Text(PointValue.text(card.pointValue))
-                                .font(.app(size: 20, weight: .bold))
+                                .appFont(size: 20, weight: .bold)
                             Text("per point")
-                                .font(.app(size: 12))
+                                .appFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
                     }

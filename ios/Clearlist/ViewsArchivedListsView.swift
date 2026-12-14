@@ -74,7 +74,7 @@ struct ArchivedListsView: View {
                 }
             } header: {
                 Text("\(archived.count) archived \(archived.count == 1 ? "list" : "lists")")
-                    .font(.app(size: 12, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.5)
@@ -109,14 +109,14 @@ struct ArchivedListsView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(list.name)
-                            .font(.app(size: 15, weight: .semibold))
+                            .appFont(size: 15, weight: .semibold)
                             .foregroundStyle(.primary)
                             .lineLimit(2)
 
                         HStack(spacing: 6) {
                             let total = list.countedCount
                             Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
-                                .font(.app(size: 13))
+                                .appFont(size: 13)
                                 .foregroundStyle(.secondary)
 
                             if let reason = list.archiveReason {
@@ -128,8 +128,8 @@ struct ArchivedListsView: View {
                         }
 
                         Text("Archived \(list.updatedAt.relativeFormatted)")
-                            .font(.app(size: 11))
-                            .foregroundStyle(.tertiary)
+                            .appFont(size: 11)
+                            .foregroundStyle(.secondary)
                     }
 
                     Spacer()
@@ -147,7 +147,7 @@ struct ArchivedListsView: View {
                 }
             } label: {
                 Text("Restore")
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(accentColor)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -217,7 +217,7 @@ struct ArchiveReasonBadge: View {
 
     var body: some View {
         Text(reason)
-            .font(.app(size: 12, weight: .medium))
+            .appFont(size: 12, weight: .medium)
             .foregroundStyle(color.opacity(0.8))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

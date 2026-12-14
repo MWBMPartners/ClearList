@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
@@ -180,16 +181,18 @@ private fun ThisMonthCard(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Line(money.of(overview.monthTotal), digitsText(34f, colors.text, FontWeight.Bold))
             if (overview.lastMonthToDateTotal > 0) {
-                val tint = if (change >= 0) system.red else system.green
+                // A rise in the warning colour, a fall with a green arrow: red and green text don't pass contrast (iOS).
+                val up = change >= 0
+                val arrow = if (up) WarningText.color() else system.green
                 Row(
                     Modifier
-                        .background(tint.copy(alpha = 0.12f), RoundedCornerShape(percent = 50))
+                        .background((if (up) system.orange else system.green).copy(alpha = 0.12f), RoundedCornerShape(percent = 50))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Symbol(if (change >= 0) "arrow.up.right" else "arrow.down.right", 13f, tint)
-                    Line(AnalyticsText.changePercent(change), appText(13f, tint, FontWeight.SemiBold))
+                    Symbol(if (up) "arrow.up.right" else "arrow.down.right", 13f, arrow)
+                    Line(AnalyticsText.changePercent(change), appText(13f, if (up) arrow else colors.text, FontWeight.SemiBold))
                 }
             }
         }
@@ -263,7 +266,12 @@ private fun EmptyAnalyticsCard(onScanReceipt: (() -> Unit)?) {
             style = appText(16f, tokens.colors.textSecondary, FontWeight.Medium).copy(textAlign = TextAlign.Center),
         )
         if (onScanReceipt != null) {
-            AccentButton(stringResource(R.string.scan_receipt), onScanReceipt, Modifier.padding(horizontal = 24.dp), symbol = "camera.fill")
+            AccentButton(
+                stringResource(R.string.scan_receipt_action),
+                onScanReceipt,
+                Modifier.padding(horizontal = 24.dp),
+                symbol = "camera.fill",
+            )
         }
     }
 }
@@ -309,7 +317,8 @@ internal fun SpendingSection(
                 changes.forEachIndexed { index, change ->
                     val colors = ClearlistTheme.colors
                     val up = change.changePercent > 0
-                    val tint = if (up) ClearlistTheme.tokens.system.red else ClearlistTheme.tokens.system.green
+                    // Dearer in the warning colour, cheaper with a green arrow (iOS): red and green text don't pass contrast.
+                    val tint = if (up) WarningText.color() else ClearlistTheme.tokens.system.green
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText(change.emoji, style = appText(24f, colors.text))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -321,7 +330,10 @@ internal fun SpendingSection(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                             Symbol(if (up) "arrow.up" else "arrow.down", 14f, tint)
-                            Line("${AnalyticsText.fixed(abs(change.changePercent), 0)}%", appText(14f, tint, FontWeight.SemiBold))
+                            Line(
+                                "${AnalyticsText.fixed(abs(change.changePercent), 0)}%",
+                                appText(14f, if (up) tint else colors.text, FontWeight.SemiBold),
+                            )
                         }
                     }
                     if (index < changes.lastIndex) Divider()

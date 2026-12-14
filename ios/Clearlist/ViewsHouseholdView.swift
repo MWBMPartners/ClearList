@@ -53,7 +53,7 @@ struct HouseholdView: View {
             AddHouseholdMemberSheet()
         }
         .confirmationDialog(
-            "Delete \"\(memberToDelete?.name ?? "member")\"?",
+            "Delete “\(memberToDelete?.name ?? "member")”?",
             isPresented: Binding(
                 get: { memberToDelete != nil },
                 set: { if !$0 { memberToDelete = nil } }
@@ -94,10 +94,10 @@ struct HouseholdView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(member.name)
-                                    .font(.app(size: 16, weight: .semibold))
+                                    .appFont(size: 16, weight: .semibold)
                                 if member.isCurrentUser {
                                     Text("You")
-                                        .font(.app(size: 12, weight: .medium))
+                                        .appFont(size: 12, weight: .medium)
                                         .foregroundStyle(Theme.current.onAccentFill)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 2)
@@ -105,7 +105,7 @@ struct HouseholdView: View {
                                 }
                             }
                             Text("Member since \(member.createdAt.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.app(size: 13))
+                                .appFont(size: 13)
                                 .foregroundStyle(.secondary)
                         }
     
@@ -137,7 +137,7 @@ struct HouseholdView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        ContentUnavailableView("Household Members", systemImage: "person.3.fill",
+        ContentUnavailableView("No Household Members", systemImage: "person.3.fill",
                                description: Text("Track who does the shopping and compare spending per person."))
     }
 }

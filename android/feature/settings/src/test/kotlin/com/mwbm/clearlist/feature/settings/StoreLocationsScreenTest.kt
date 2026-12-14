@@ -187,7 +187,7 @@ class StoreLocationsScreenTest {
         compose.runOnIdle { delete.action() }
         compose.waitForIdle()
         assertEquals(listOf("delete:b2"), calls)
-        compose.onNodeWithText("Delete \"Sainsbury's Local\"?").assertDoesNotExist()
+        compose.onNodeWithText("Delete “Sainsbury's Local”?").assertDoesNotExist()
     }
 
     @Test

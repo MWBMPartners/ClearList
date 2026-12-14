@@ -307,7 +307,8 @@ internal fun NewListContent(
             }
             Section(stringResource(R.string.new_list_type)) { ListKindPicker(state.form.kind, tint, actions.pickKind) }
             Section(stringResource(R.string.new_list_colour)) { ListColourSwatches(state.form.colorHex, actions.pickColor) }
-            BudgetSection(state, tint, actions.typeBudget, actions.useSuggestedBudget)
+            // A trip shows no budget anywhere (its spending is its bills), so it isn't asked for (iOS `if !makesTrip`).
+            if (!state.makesTrip) BudgetSection(state, tint, actions.typeBudget, actions.useSuggestedBudget)
         }
         Box(Modifier.fillMaxWidth().height(Dp.Hairline).background(separator()))
         CreateButton(state, tint, actions.create)
@@ -596,7 +597,7 @@ private fun BudgetSection(
                 )
             }
         }
-        BasicText(stringResource(R.string.new_list_budget_help), style = text(12f, colors.textTertiary))
+        BasicText(stringResource(R.string.new_list_budget_help), style = text(12f, colors.textSecondary))
     }
 }
 

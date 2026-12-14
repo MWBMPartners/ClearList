@@ -305,16 +305,11 @@ struct BookingAddedToast: View {
     let onDone: () -> Void
 
     var body: some View {
-        Text(verbatim: message)
-            .appFont(size: 14)
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        // The app's one toast (`ToastBar`, house style 12), read as one element: the message.
+        ToastBar(message: message, systemImage: "checkmark.circle.fill")
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("booking-added")
+            .onAppear { AccessibilityNotification.Announcement(message).post() }
             .task {
                 try? await Task.sleep(for: .seconds(5))
                 onDone()

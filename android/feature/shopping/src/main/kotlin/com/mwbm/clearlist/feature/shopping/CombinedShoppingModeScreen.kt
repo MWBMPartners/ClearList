@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -237,12 +238,12 @@ internal fun CombinedSummaryOverlay(
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText(
-                    stringResource(R.string.combined_summary_count, content.checkedCount, content.totalCount),
+                    pluralStringResource(R.plurals.combined_summary_count, content.totalCount, content.checkedCount, content.totalCount),
                     style = appText(17f, colors.textSecondary),
                 )
                 // `.tertiary` in the cover is UIKit's tertiary label, as on the shop's rows.
                 BasicText(
-                    stringResource(R.string.combined_summary_from, content.sourceLists.size),
+                    pluralStringResource(R.plurals.combined_summary_from, content.sourceLists.size, content.sourceLists.size),
                     style = appText(15f, tokens.system.placeholder),
                 )
                 if (content.clearsCollected) {

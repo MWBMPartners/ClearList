@@ -296,7 +296,7 @@ internal fun splitSection(
         { position ->
             FormActionRow(
                 position,
-                stringResource(R.string.bill_add_guest),
+                stringResource(R.string.bill_add_guest_action),
                 onClick = onAddGuest,
                 symbol = "person.badge.plus",
                 modifier = Modifier.testTag(tags.addGuest),

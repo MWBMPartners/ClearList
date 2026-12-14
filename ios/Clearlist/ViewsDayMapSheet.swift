@@ -61,14 +61,10 @@ struct DayMapSheet: View {
         NavigationStack {
             Group {
                 if pins.isEmpty {
-                    VStack(spacing: 6) {
-                        Text(DayMapText.emptyTitle).appFont(size: 17, weight: .semibold)
-                        Text(DayMapText.emptyMessage).appFont(size: 15).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("day-map-empty")
+                    // The app's empty state (house style 11), as the other empty screens draw it.
+                    ContentUnavailableView(DayMapText.emptyTitle, systemImage: "map", description: Text(DayMapText.emptyMessage))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("day-map-empty")
                 } else {
                     content(pins: pins, items: byID, unplaced: DayMap.unplacedCount(plans), selected: selected)
                 }

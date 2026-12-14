@@ -63,7 +63,7 @@ struct QuickAddChipsRow: View {
                 .foregroundStyle(theme.textSecondary)
                 .buttonStyle(.plain)
         }
-        .font(.app(size: 13))
+        .appFont(size: 13)
         .padding(.horizontal, 24)
         .padding(.vertical, 2)
     }
@@ -77,7 +77,7 @@ struct QuickAddChipsRow: View {
                 Group {
                     if checked {
                         Image(systemName: "checkmark")
-                            .font(.app(size: 11, weight: .bold))
+                            .appFont(size: 11, weight: .bold)
                             .foregroundStyle(accentColor)
                             .transition(.scale.combined(with: .opacity))
                     } else {
@@ -216,15 +216,15 @@ struct QuickAddMoreSheet: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(.app(size: 16, weight: .medium))
+                        .appFont(size: 16, weight: .medium)
                         .foregroundStyle(isAdded ? .secondary : .primary)
 
                     if item.isSeasonal {
                         HStack(spacing: 3) {
                             Image(systemName: "leaf.fill")
-                                .font(.app(size: 9))
+                                .appFont(size: 9)
                             Text("Seasonal")
-                                .font(.app(size: 11))
+                                .appFont(size: 11)
                         }
                         .foregroundStyle(Color.warningText)
                     }
@@ -234,12 +234,12 @@ struct QuickAddMoreSheet: View {
 
                 if isAdded {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.app(size: 20))
+                        .appFont(size: 20)
                         .foregroundStyle(accentColor)
                         .transition(.scale.combined(with: .opacity))
                 } else {
                     Image(systemName: "plus.circle")
-                        .font(.app(size: 20))
+                        .appFont(size: 20)
                         .foregroundStyle(accentColor)
                 }
             }

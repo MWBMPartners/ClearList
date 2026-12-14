@@ -51,7 +51,7 @@ import com.mwbm.clearlist.wear.R
 
 /**
  * A list on the watch (iOS `WatchListDetailView`): its name, then "2 of 5" with a bar in the list's colour, or, once
- * every item is ticked, the completion view; "To Get" and "Done (n)" with large rows to tick. Ticking needs the phone
+ * every item is ticked, the completion view; "To Get" and "Collected (n)" with large rows to tick. Ticking needs the phone
  * link up and a list this account can change; otherwise the rows show but can't be tapped. "List not found" for a list
  * the phone no longer sends.
  */

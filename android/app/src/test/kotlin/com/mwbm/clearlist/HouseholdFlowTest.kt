@@ -140,7 +140,7 @@ class HouseholdFlowTest {
 
         val delete = row("Sam").fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Delete" }
         compose.runOnIdle { delete.action() }
-        waitFor { shows("Delete \"Sam\"?") }
+        waitFor { shows("Delete “Sam”?") }
         compose.onNode(hasText("Delete") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         waitFor { runBlocking { members.all() }.size == 1 }
         waitFor { !shows("Sam") }

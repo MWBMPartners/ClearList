@@ -305,7 +305,7 @@ private fun ArchivedRow(
                 }
                 BasicText(
                     stringResource(R.string.archive_archived, relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale())),
-                    style = appText(11f, colors.textTertiary),
+                    style = appText(11f, colors.textSecondary),
                     maxLines = 1,
                 )
             }
@@ -346,7 +346,7 @@ private fun ArchiveReasonBadge(
 
 /**
  * Nothing Archived (iOS `ContentUnavailableView`, ViewsArchivedListsView.swift:188-191): the archive box, the title
- * and what to do, centred, as the read-only view's "No items" and the app's other empty states draw it.
+ * and what to do, centred, as the read-only view's "No Items" and the app's other empty states draw it.
  */
 @Composable
 private fun ArchiveEmptyState(modifier: Modifier) {
@@ -531,7 +531,7 @@ private fun ArchivedItemRow(
     }
 }
 
-/** `ContentUnavailableView("No items", systemImage: "tray")`. */
+/** `ContentUnavailableView("No Items", systemImage: "tray")`. */
 @Composable
 private fun NoItems() {
     val colors = ClearlistTheme.colors
@@ -541,7 +541,11 @@ private fun NoItems() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Symbol("tray", 44f, colors.textSecondary)
-        BasicText(stringResource(R.string.archive_no_items), style = appText(22f, colors.text, FontWeight.Bold))
+        BasicText(
+            stringResource(R.string.archive_no_items_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold),
+        )
     }
 }
 

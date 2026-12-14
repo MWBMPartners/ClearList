@@ -110,7 +110,7 @@ private struct PlanDetailsFields: View {
                 placeRows
                 Divider()
                 HStack {
-                    Text("Booking reference").appFont(size: 15).foregroundStyle(.secondary)
+                    Text("Booking Reference").appFont(size: 15).foregroundStyle(.secondary)
                     Spacer()
                     TextField("Optional", text: Binding(get: { item.bookingRef ?? "" }, set: { setBooking($0) }))
                         .multilineTextAlignment(.trailing)

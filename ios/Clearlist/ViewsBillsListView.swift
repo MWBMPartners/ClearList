@@ -231,7 +231,7 @@ struct BillsListView: View {
         let recurring = isShared && !isTrip && SharedBills.shared.balancesAvailable == true
         return Menu {
             if expense {
-                Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                Button { showExpense = true } label: { Label("Add Expense…", systemImage: "plus.circle") }
                     .accessibilityIdentifier("bills-add-expense")
             }
             Button { showBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }

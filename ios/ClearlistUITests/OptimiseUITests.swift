@@ -102,7 +102,7 @@ final class OptimiseUITests: XCTestCase {
         XCTAssertTrue(app.buttons["day-map"].exists, "Next to the More menu")
         let button = optimiseItem(in: app)
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Three plans can move, so the menu offers it")
-        XCTAssertEqual(button.label, "Optimise Day")
+        XCTAssertEqual(button.label, "Optimise Day…", "It opens the sheet's choice, so the menu item ends in an ellipsis")
 
         button.tap()
         let saving = element(app, "optimise-saving")
@@ -131,7 +131,7 @@ final class OptimiseUITests: XCTestCase {
         XCTAssertNotEqual(proposed, original, "The saving comes from a different order")
         XCTAssertEqual(Set(proposed), Set(original))
         XCTAssertTrue(rows.dropFirst().contains { $0.label.hasSuffix(", moved") }, "Moved plans say so: \(rows.map(\.label))")
-        XCTAssertTrue(rows.dropFirst().allSatisfy { $0.label.contains(", any time") }, "Untimed plans read Any time")
+        XCTAssertTrue(rows.dropFirst().allSatisfy { $0.label.contains(", no time") }, "Untimed plans read No time")
 
         capture("Optimise Day", app: app)
 
@@ -235,20 +235,25 @@ final class OptimiseUITests: XCTestCase {
         capture("Optimise Day, right to left", app: app)
     }
 
-    /// A day with fewer than two plans that can move has no Optimise Day in its More menu.
+    /// A day with fewer than two plans that can move has no Optimise Day, and no More menu of one item either: Export Day
+    /// to Calendar is a toolbar button of its own.
     @MainActor
     func testOptimiseButtonIsHiddenWithoutTwoMovablePlans() {
         let app = launch()
         openOptimiseDay(in: app) // the third day has the item
         XCTAssertTrue(optimiseItem(in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["day-export-calendar"].waitForExistence(timeout: 5), "The menu holds Export Day too")
+        XCTAssertEqual(app.buttons["day-export-calendar"].label, "Export Day to Calendar…")
         dismissMenu(in: app)
         // The first day's plans are all timed.
         let previous = app.buttons["day-previous"]
         previous.tap()
         previous.tap()
         XCTAssertTrue(element(app, "day-page-\(day(0))").waitForExistence(timeout: 10))
-        app.buttons["day-more"].tap()
-        XCTAssertTrue(app.buttons["day-export-calendar"].waitForExistence(timeout: 5), "The menu is open")
+        let export = app.buttons["day-export-calendar"]
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "Export Day to Calendar is in the toolbar, one tap")
+        XCTAssertEqual(export.label, "Export Day to Calendar")
+        XCTAssertFalse(app.buttons["day-more"].exists, "No More menu of one item")
         XCTAssertFalse(app.buttons["day-optimise"].waitForExistence(timeout: 2), "Timed plans don't move, so there is nothing to optimise")
     }
 }

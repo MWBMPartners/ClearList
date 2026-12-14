@@ -153,7 +153,7 @@ public data class ReceiptDetailState(
     val splitLists: List<ClearList> = emptyList(),
     /** `Split With` is open: several lists could take the split. */
     val choosingList: Boolean = false,
-    /** "This receipt is already split." over the screen: Open Split shows the bill there. */
+    /** "Receipt Already Split" over the screen: Open Split shows the bill there. */
     val alreadySplit: GrocerySplitRequest? = null,
     /** The split sheet to show (the app's): taken once with [ReceiptDetailViewModel.requestHandled]. */
     val splitRequest: GrocerySplitRequest? = null,

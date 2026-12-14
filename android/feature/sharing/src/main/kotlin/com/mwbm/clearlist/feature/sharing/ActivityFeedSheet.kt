@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,7 +55,7 @@ import java.time.ZoneId
  * The activity feed (iOS `ActivityFeedSheet`, ViewsComponentsCollaborationUI.swift:51-130), from a shared list's
  * More ▸ "Activity": at the medium and large detents with a grabber, "Activity" and Done; the list's entries newest
  * first, each with its author's avatar, their name and what they did in iOS's words ([ActivityEntry.description]),
- * and how long ago; or "No activity yet". [entries] are the engine's feed (the newest 50, added to as they happen),
+ * and how long ago; or "No Activity Yet". [entries] are the engine's feed (the newest 50, added to as they happen),
  * so the sheet follows it while it shows.
  */
 @Composable
@@ -157,17 +160,26 @@ private fun FeedRow(
     }
 }
 
-/** "No activity yet" (iOS `emptyState`), centred in the sheet. */
+/**
+ * "No Activity Yet" (iOS `ContentUnavailableView`, ViewsComponentsCollaborationUI.swift `emptyState`): the clock, the
+ * title and what will show, centred, as the app's other empty states draw it (Archive's "Nothing Archived").
+ */
 @Composable
 private fun EmptyFeed(modifier: Modifier) {
     val colors = ClearlistTheme.colors
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Symbol("clock.arrow.circlepath", 44f, colors.textTertiary)
-        BasicText(stringResource(R.string.activity_empty_title), style = appText(17f, colors.text, FontWeight.SemiBold))
+        Symbol("clock.arrow.circlepath", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.activity_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.activity_empty_message),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),

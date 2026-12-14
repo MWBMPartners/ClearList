@@ -243,7 +243,7 @@ private fun TargetRow(
             }
     Box {
         FormRow(position, Modifier.clickable(role = Role.Button) { open = true }.testTag("booking-target")) {
-            BasicText(stringResource(R.string.booking_add_to), Modifier.weight(1f), style = formBody(ClearlistTheme.colors.text))
+            BasicText(stringResource(R.string.booking_target_row), Modifier.weight(1f), style = formBody(ClearlistTheme.colors.text))
             Spacer(Modifier.width(8.dp))
             BasicText(shown, style = formBody(formSecondaryText()), maxLines = 1)
             Spacer(Modifier.width(8.dp))

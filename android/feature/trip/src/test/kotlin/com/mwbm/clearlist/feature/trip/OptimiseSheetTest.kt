@@ -108,7 +108,7 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("day-map").assertExists() // next to the More menu
         openDayMenu()
         compose.onNodeWithTag("day-optimise").assertIsDisplayed()
-        assertEquals("Three plans can move, so the menu offers it", "Optimise Day", text("day-optimise"))
+        assertEquals("Three plans can move, so the menu offers it", "Optimise Day…", text("day-optimise"))
         assertEquals("The day starts in the seeded, deliberately bad order", original, dayOrder(harness))
 
         compose.onNodeWithTag("day-optimise").performClick()
@@ -129,7 +129,7 @@ class OptimiseSheetTest {
         assertNotEquals("The saving comes from a different order", original, proposed)
         assertEquals(original.toSet(), proposed.toSet())
         assertTrue(rows.drop(1).any { description(it)!!.endsWith(", moved") })
-        assertTrue("Untimed plans read any time", rows.drop(1).all { description(it)!!.contains(", any time") })
+        assertTrue("Untimed plans read no time", rows.drop(1).all { description(it)!!.contains(", no time") })
 
         // The footnotes: the rule, and the estimates (some or all of the times are straight-line guesses).
         assertEquals(
@@ -183,13 +183,16 @@ class OptimiseSheetTest {
         assertFalse("Cancelling applies nothing", harness.calls.any { it.startsWith("optimise applied") })
     }
 
-    /** iOS testOptimiseButtonIsHiddenWithoutTwoMovablePlans: a day with fewer than two plans that can move has no button. */
+    /**
+     * iOS testOptimiseButtonIsHiddenWithoutTwoMovablePlans: a day with fewer than two plans that can move has no Optimise Day, and
+     * no one-item More menu either: Export Day to Calendar is a button in the bar, one tap.
+     */
     @Test
     fun testOptimiseButtonIsHiddenWithoutTwoMovablePlans() {
         show(harness(), offset = 0)
         compose.onNodeWithTag("day-map").assertExists()
-        openDayMenu()
-        compose.onNodeWithTag("day-export-calendar").assertExists() // the menu is open
+        compose.onNodeWithTag("day-export-calendar").assertIsDisplayed()
+        assertFalse("No one-item More menu", has("day-more"))
         assertFalse("The first day's plans are all timed, so there is nothing to optimise", has("day-optimise"))
     }
 
@@ -198,6 +201,8 @@ class OptimiseSheetTest {
         show(harness(), offset = 2)
         openDayMenu()
         compose.onNodeWithTag("day-optimise").assertExists()
+        // With two entries the menu stays; both ask something first (the sheet's choice, the share sheet), so both end in "…".
+        assertEquals("Export Day to Calendar…", text("day-export-calendar"))
     }
 
     @Test

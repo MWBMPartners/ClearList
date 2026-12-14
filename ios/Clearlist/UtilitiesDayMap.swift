@@ -97,6 +97,6 @@ nonisolated enum DayMapText {
     /// A pin's and a row's spoken label: "Plan 2, Lunch".
     static func pinLabel(number: Int, text: String) -> String { "Plan \(number), \(text)" }
 
-    static let emptyTitle = "No places on this day"
+    static let emptyTitle = "No Places on This Day"
     static let emptyMessage = "Add a place to a plan to see it on the map."
 }

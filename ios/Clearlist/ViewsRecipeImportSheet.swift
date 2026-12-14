@@ -89,13 +89,13 @@ struct RecipeImportSheet: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: "list.bullet.clipboard")
-                    .font(.app(size: 34))
+                    .appFont(size: 34)
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
                 Text("Ingredients appear here")
-                    .font(.app(size: 17, weight: .semibold))
+                    .appFont(size: 17, weight: .semibold)
                 Text("Import a recipe above and its ingredients are listed here, ready to add to \(list.name).")
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -123,21 +123,21 @@ struct RecipeImportSheet: View {
                 recipeHeader(recipe)
                 if let host = URL(string: recipe.sourceURL)?.host() {
                     Label(host, systemImage: "link")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
                 if !recipe.instructions.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Method")
-                            .font(.app(size: 15, weight: .semibold))
+                            .appFont(size: 15, weight: .semibold)
                         ForEach(recipe.instructions.indices, id: \.self) { index in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text("\(index + 1).")
-                                    .font(.app(size: 14, weight: .semibold))
+                                    .appFont(size: 14, weight: .semibold)
                                     .foregroundStyle(accentColor)
                                     .monospacedDigit()
                                 Text(recipe.instructions[index])
-                                    .font(.app(size: 14))
+                                    .appFont(size: 14)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -157,11 +157,11 @@ struct RecipeImportSheet: View {
             Spacer()
 
             Image(systemName: "fork.knife.circle")
-                .font(.app(size: 56))
+                .appFont(size: 56)
                 .foregroundStyle(accentColor)
 
             Text("Paste a recipe URL to import ingredients")
-                .font(.app(size: 16))
+                .appFont(size: 16)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
@@ -178,7 +178,7 @@ struct RecipeImportSheet: View {
 
                 if let error = errorMessage {
                     Text(error)
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(Color.warningText)
                         .padding(.horizontal, 24)
                 }
@@ -225,22 +225,22 @@ struct RecipeImportSheet: View {
     private func recipeHeader(_ recipe: ParsedRecipe) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(recipe.name)
-                .font(.app(size: 22, weight: .bold))
+                .appFont(size: 22, weight: .bold)
 
             HStack(spacing: 16) {
                 if let servings = recipe.servings {
                     Label(servings, systemImage: "person.2")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
                 if let prep = recipe.prepTime {
                     Label("Prep: \(prep)", systemImage: "clock")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
                 if let cook = recipe.cookTime {
                     Label("Cook: \(cook)", systemImage: "flame")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -251,7 +251,7 @@ struct RecipeImportSheet: View {
     private func ingredientRows(_ recipe: ParsedRecipe) -> some View {
         HStack {
             Text("\(includedIngredients.count) of \(recipe.ingredients.count) selected")
-                .font(.app(size: 14))
+                .appFont(size: 14)
                 .foregroundStyle(.secondary)
             Spacer()
             Button(includedIngredients.count == recipe.ingredients.count ? "Deselect All" : "Select All") {
@@ -261,7 +261,7 @@ struct RecipeImportSheet: View {
                     includedIngredients = Set(0..<recipe.ingredients.count)
                 }
             }
-            .font(.app(size: 14, weight: .medium))
+            .appFont(size: 14, weight: .medium)
         }
         .padding(.horizontal, 20)
 
@@ -281,7 +281,7 @@ struct RecipeImportSheet: View {
                         .foregroundStyle(isSelected ? accentColor : Color.systemGray4)
 
                     Text(recipe.ingredients[index])
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
 

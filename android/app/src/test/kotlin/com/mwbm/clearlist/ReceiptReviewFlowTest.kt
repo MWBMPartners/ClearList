@@ -203,7 +203,7 @@ class ReceiptReviewFlowTest {
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${party.id}"))) }
         waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Scan Receipt") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText("Scan Receipt…") and hasAnyAncestor(isPopup())).performClick()
         waitFor { shows("Add Receipt") }
         compose.onNodeWithText("Upload Screenshot or Photo").performClick()
         compose.waitForIdle()

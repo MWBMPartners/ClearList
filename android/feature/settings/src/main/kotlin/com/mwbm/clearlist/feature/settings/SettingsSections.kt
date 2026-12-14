@@ -197,7 +197,7 @@ private fun accountActionsSection(
 ): FormSection? {
     if (!rows.isSignedIn) return null
     val signOut: @Composable (RowPosition) -> Unit = { position ->
-        ActionRow(position, stringResource(R.string.settings_sign_out), onSignOut, enabled = !rows.signOutBlocked)
+        ActionRow(position, stringResource(R.string.settings_sign_out_action), onSignOut, enabled = !rows.signOutBlocked)
     }
     val resume: (@Composable (RowPosition) -> Unit)? =
         if (rows.deletionPending) {
@@ -219,7 +219,7 @@ private fun accountActionsSection(
             null
         }
     val delete: @Composable (RowPosition) -> Unit = { position ->
-        ActionRow(position, stringResource(R.string.settings_delete_account), onDeleteAccount, Modifier.tagged(DELETE_ACCOUNT_TAG))
+        ActionRow(position, stringResource(R.string.settings_delete_account_action), onDeleteAccount, Modifier.tagged(DELETE_ACCOUNT_TAG))
     }
     return FormSection(null, listOfNotNull(signOut, resume, resumeNote, delete))
 }

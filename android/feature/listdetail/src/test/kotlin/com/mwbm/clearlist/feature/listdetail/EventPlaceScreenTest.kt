@@ -92,7 +92,7 @@ class EventPlaceScreenTest {
 
     private fun openEventSheet() {
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Add Event Details") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText("Add Event Details…") and hasAnyAncestor(isPopup())).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("When").fetchSemanticsNodes().isNotEmpty() }
         compose
             .onNode(hasText("Date & Time") and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState))

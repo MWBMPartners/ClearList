@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -393,7 +394,7 @@ private fun Header(
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                stringResource(R.string.shopping_mode_count, checkedCount, totalCount),
+                pluralStringResource(R.plurals.shopping_mode_count, totalCount, checkedCount, totalCount),
                 style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Normal),
             )
             headerAction?.invoke()
@@ -450,7 +451,7 @@ private fun ProgressBar(
     val colors = ClearlistTheme.colors
     val progress by animateFloatAsState(fraction.toFloat(), ClearlistMotion.standard(), label = "shopping progress")
     val label = stringResource(R.string.shopping_mode_progress)
-    val value = stringResource(R.string.shopping_mode_progress_value, checkedCount, totalCount)
+    val value = pluralStringResource(R.plurals.shopping_mode_progress_value, totalCount, checkedCount, totalCount)
     Box(
         Modifier
             .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
@@ -802,7 +803,10 @@ internal fun ShoppingSummaryOverlay(
                     stringResource(R.string.shopping_summary_count, summary.collectedCount, summary.totalCount),
                     style = appText(32f, colors.text, FontWeight.Bold),
                 )
-                BasicText(stringResource(R.string.shopping_summary_items_collected), style = appText(18f, colors.textSecondary))
+                // iOS: `totalCount == 1 ? "item collected" : "items collected"`.
+                val collected =
+                    if (summary.totalCount == 1) R.string.shopping_summary_item_collected else R.string.shopping_summary_items_collected
+                BasicText(stringResource(collected), style = appText(18f, colors.textSecondary))
                 if (summary.clearsCollected) {
                     BasicText(
                         stringResource(R.string.shopping_summary_clears),

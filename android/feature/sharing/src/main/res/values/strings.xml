@@ -26,7 +26,7 @@
     <string name="share_sign_in_message">Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.</string>
     <string name="share_sign_in">Sign In</string>
     <!-- Not shared yet (:171-215). %1$s: the list's name; %2$d: its items. -->
-    <string name="share_together">Shopping together</string>
+    <string name="share_together">Shopping Together</string>
     <string name="share_together_live">Everyone sees changes live</string>
     <string name="share_together_checked">See who checked off each item</string>
     <string name="share_together_links">Single-use invite links, 7-day expiry</string>
@@ -74,21 +74,23 @@
     <!-- TalkBack: "Alex, Editor" (ViewsShareListSheet.swift:396-467). -->
     <string name="share_member_label">%1$s, %2$s</string>
     <string name="share_manage_member">Manage %1$s</string>
+    <!-- The member menu's item opens the question, so it ends in "…" (:485); the question's button doesn't (:430). -->
+    <string name="share_remove_from_list_menu">Remove from List…</string>
     <string name="share_remove_from_list">Remove from List</string>
     <string name="share_remove_title">Remove %1$s?</string>
     <string name="share_remove_title_unnamed">Remove member?</string>
     <string name="share_remove_message">They\'ll lose access immediately. Their copy moves to Archived on their devices as a read-only list.</string>
     <!-- Recent activity (:496-515). -->
     <string name="share_recent_activity">Recent Activity</string>
-    <!-- Stop Sharing and Leave (:519-574). %1$s: the list's name, in iOS's straight quotes. -->
+    <!-- Stop Sharing and Leave (:548-593). %1$s: the list's name, in curly quotes. -->
     <string name="share_stop_sharing">Stop Sharing</string>
-    <string name="share_stop_sharing_title">Stop sharing \"%1$s\"?</string>
+    <string name="share_stop_sharing_title">Stop Sharing “%1$s”?</string>
     <string name="share_stop_sharing_message">All members lose access. You keep this list; members keep a read-only copy in their Archived lists.</string>
     <string name="share_leave">Leave List</string>
-    <string name="share_leave_title">Leave \"%1$s\"?</string>
+    <string name="share_leave_title">Leave “%1$s”?</string>
     <string name="share_leave_message">The list will be removed from your device. The owner and other members keep it.</string>
     <!-- The activity feed (ActivityFeedSheet, ViewsComponentsCollaborationUI.swift:51-131). -->
     <string name="activity_title">Activity</string>
-    <string name="activity_empty_title">No activity yet</string>
-    <string name="activity_empty_message">Collaborator activity will appear here</string>
+    <string name="activity_empty_title">No Activity Yet</string>
+    <string name="activity_empty_message">Collaborator activity will appear here.</string>
 </resources>

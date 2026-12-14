@@ -712,25 +712,25 @@ struct ListDetailView: View {
                 // Left: icon + label
                 HStack(spacing: 5) {
                     Image(systemName: list.budget != nil ? CurrencyFormat.symbolName + ".fill" : CurrencyFormat.symbolName)
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(list.budget != nil
                             ? statusColor
                             : accentColor.opacity(0.7))
 
                     if let spent {
                         Text("\((spent).asCurrency)")
-                            .font(.app(size: 13, weight: .semibold))
+                            .appFont(size: 13, weight: .semibold)
                             .foregroundStyle(.primary)
                     }
 
                     if let budget = list.budget {
                         Text("of \((budget).asCurrency) budget")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.secondary)
                     } else {
                         // Viewers can't set a budget: just label the total.
                         Text(isReadOnlyShare ? "estimated" : "Tap to set a budget")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -742,7 +742,7 @@ struct ListDetailView: View {
                     let barColor = statusColor
                     if ratio >= 1.0 {
                         Text("Over budget")
-                            .font(.app(size: 11, weight: .semibold))
+                            .appFont(size: 11, weight: .semibold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -755,7 +755,7 @@ struct ListDetailView: View {
                     }
                 } else if !isReadOnlyShare {
                     Image(systemName: "chevron.right")
-                        .font(.app(size: 11))
+                        .appFont(size: 11)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -776,18 +776,18 @@ struct ListDetailView: View {
     private var templateBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "square.on.square")
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(accentColor)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Template")
-                    .font(.app(size: 14, weight: .semibold))
+                    .appFont(size: 14, weight: .semibold)
                 Text("Edit it here. Starting a list copies these items.")
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Button("Start List") { templateStart = TemplateStartRequest(list) }
-            .font(.app(size: 13, weight: .semibold))
+            .appFont(size: 13, weight: .semibold)
             .buttonStyle(.borderedProminent)
             .tint(accentColor)
             .disabled(list.items.isEmpty)
@@ -803,7 +803,7 @@ struct ListDetailView: View {
         VStack(spacing: 20) {
             Spacer()
             Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
-                .font(.app(size: 56, weight: .light))
+                .appFont(size: 56, weight: .light)
                 .foregroundStyle(accentColor)
                 .offset(y: emojiBobbing ? -8 : 0)
                 .animation(
@@ -812,12 +812,12 @@ struct ListDetailView: View {
                 )
                 .onAppear { emojiBobbing = true }
             Text("Your list is empty")
-                .font(.app(size: 22, weight: .bold))
+                .appFont(size: 22, weight: .bold)
             Text("Tap below to start adding items")
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
             Image(systemName: "arrow.down")
-                .font(.app(size: 22, weight: .medium))
+                .appFont(size: 22, weight: .medium)
                 .foregroundStyle(accentColor)
             Spacer()
             Spacer()
@@ -997,7 +997,7 @@ struct ListDetailView: View {
             }
             if !isReadOnlyShare {
                 Button { rename(item) } label: {
-                    Label("Rename", systemImage: "pencil")
+                    Label("Rename…", systemImage: "pencil")
                 }
             }
             if !isReadOnlyShare {
@@ -1210,25 +1210,25 @@ struct ListDetailView: View {
                         renameText = list.name
                         showRename = true
                     } label: {
-                        Label("Rename", systemImage: "pencil")
+                        Label("Rename…", systemImage: "pencil")
                     }
                     .accessibilityIdentifier("list-rename")
                     Button { showLookSheet = true } label: {
-                        Label("Icon & Colour", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
+                        Label("Icon & Colour…", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
                     }
                     Button { showRecipeImport = true } label: {
-                        Label("Import Recipe", systemImage: "fork.knife")
+                        Label("Import Recipe…", systemImage: "fork.knife")
                     }
                     if list.listType == .grocery {
                         Button { showReceiptScanner = true } label: {
-                            Label("Scan Receipt", systemImage: "doc.text.viewfinder")
+                            Label("Scan Receipt…", systemImage: "doc.text.viewfinder")
                         }
                     }
                     Button {
                         budgetEditText = list.budget.map { String(format: "%.2f", $0) } ?? ""
                         showBudgetEdit = true
                     } label: {
-                        Label(list.budget == nil ? "Set Budget" : "Edit Budget", systemImage: CurrencyFormat.symbolName)
+                        Label(list.budget == nil ? "Set Budget…" : "Edit Budget…", systemImage: CurrencyFormat.symbolName)
                     }
                 }
             }
@@ -1237,12 +1237,12 @@ struct ListDetailView: View {
                 Section {
                     if billScanShown {
                         Button { showBillScanner = true } label: {
-                            Label("Scan Bill", systemImage: "person.2.crop.square.stack")
+                            Label("Scan Bill…", systemImage: "person.2.crop.square.stack")
                         }
                         .accessibilityIdentifier("list-scan-bill")
                     }
                     if expenseShown {
-                        Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                        Button { showExpense = true } label: { Label("Add Expense…", systemImage: "plus.circle") }
                             .accessibilityIdentifier("list-add-expense")
                     }
                     if billCount > 0 {
@@ -1261,11 +1261,11 @@ struct ListDetailView: View {
             if !list.isTemplate && !isReadOnlyShare {
                 Section {
                     Button { showScheduleSheet = true } label: {
-                        Label("Schedule & Reminders", systemImage: "bell.badge")
+                        Label("Schedule & Reminders…", systemImage: "bell.badge")
                         if list.hasSchedule { Text("On") }
                     }
                     Button { showEventSheet = true } label: {
-                        Label(list.eventDate == nil && list.eventPlace == nil ? "Add Event Details" : "Event Details",
+                        Label(list.eventDate == nil && list.eventPlace == nil ? "Add Event Details…" : "Event Details…",
                               systemImage: "calendar")
                     }
                 }
@@ -1303,7 +1303,7 @@ struct ListDetailView: View {
             Section {
                 if list.isTemplate {
                     Button { templateStart = TemplateStartRequest(list) } label: {
-                        Label("Start List", systemImage: "plus.square.on.square")
+                        Label("Start List…", systemImage: "plus.square.on.square")
                     }
                     .disabled(list.items.isEmpty)
                 } else if !list.items.isEmpty {
@@ -1332,12 +1332,12 @@ struct ListDetailView: View {
                         Button(role: .destructive) {
                             showClearCollectedConfirm = true
                         } label: {
-                            Label("Clear Collected (\(list.collectedItems.count))", systemImage: "checkmark.circle.badge.xmark")
+                            Label("Clear Collected (\(list.collectedItems.count))…", systemImage: "checkmark.circle.badge.xmark")
                         }
                     }
                     if list.items.contains(where: { $0.assigneeKey != nil }) {
                         Button(role: .destructive) { showClearAssignments = true } label: {
-                            Label("Clear Who's Getting What", systemImage: "person.crop.circle.badge.xmark")
+                            Label("Clear Who's Getting What…", systemImage: "person.crop.circle.badge.xmark")
                         }
                     }
                 }
@@ -1481,7 +1481,7 @@ struct ListDetailView: View {
                     }
                 } label: {
                     Label("Start Shopping", systemImage: "cart")
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(theme.style == .tint ? colors.ink : theme.style == .ledger ? theme.text : colors.base)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -1508,9 +1508,9 @@ struct ListDetailView: View {
                 Divider()
                 HStack(spacing: 6) {
                     Image(systemName: "eye")
-                        .font(.app(size: 13, weight: .semibold))
+                        .appFont(size: 13, weight: .semibold)
                     Text("View only — ask the owner for edit access")
-                        .font(.app(size: 13, weight: .medium))
+                        .appFont(size: 13, weight: .medium)
                 }
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -1541,7 +1541,7 @@ struct ListDetailView: View {
             // Tip label — shown the first 5 times the view is opened, to someone who can add
             if tipShownCount <= 5 && !addBarFocused && !isReadOnlyShare {
                 Text("Tip: Tap \(Image(systemName: "mic")) to add multiple items at once")
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.horizontal, 16)
@@ -1590,9 +1590,9 @@ struct ListDetailView: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                 Text("Added \(voiceAddedCount) item\(voiceAddedCount == 1 ? "" : "s")")
-                    .font(.app(size: 14, weight: .medium))
+                    .appFont(size: 14, weight: .medium)
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -2264,7 +2264,7 @@ private struct CollectedSectionHeader: View {
                 HStack(spacing: 6) {
                     StyleSectionTitle(title: "Collected", detail: "\(count)")
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.app(size: 11, weight: .semibold))
+                        .appFont(size: 11, weight: .semibold)
                         .foregroundStyle(theme.textSecondary)
                 }
                 .contentShape(Rectangle())
@@ -2275,7 +2275,7 @@ private struct CollectedSectionHeader: View {
 
             if let onClear {
                 Button("Clear", action: onClear)
-                    .font(.app(size: 12, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(.red)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
@@ -2406,7 +2406,7 @@ private struct ListDetailHeader: View {
                 VStack(alignment: .leading, spacing: 6) {
                     title(size: 30, weight: .bold, tracking: -0.3, color: colors.title)
                     Text(nativeLine(total: total, checked: checked))
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(theme.textSecondary)
                 }
                 .padding(.horizontal, 20)
@@ -2417,7 +2417,7 @@ private struct ListDetailHeader: View {
                     title(size: 30, weight: .medium, tracking: -0.5, color: theme.text)
                     if !participants.isEmpty {
                         sharedButton { avatars(size: 24); Text("With \(others)") }
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(theme.textSecondary)
                     }
                 }
@@ -2430,7 +2430,7 @@ private struct ListDetailHeader: View {
                     title(size: 28, weight: .bold, tracking: -0.5, color: theme.text)
                         .padding(.top, 14)
                     Text(tintLine(total: total, checked: checked))
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                         .foregroundStyle(colors.ink)
                         .padding(.top, 6)
                 }
@@ -2442,17 +2442,17 @@ private struct ListDetailHeader: View {
                     HStack(spacing: 8) {
                         ListMarker(list: list)
                         Text("\(checked) of \(total) done")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(theme.textSecondary)
                     }
                     title(size: 28, weight: .bold, tracking: -0.5, color: theme.text)
                     if !participants.isEmpty {
                         sharedButton { avatars(size: 28); Text("Shared with \(others)") }
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(theme.textSecondary)
                             .padding(.leading, 4)
                             .padding(.trailing, 12)
-                            .frame(height: 36)
+                            .frame(minHeight: 36)
                             .background(theme.surface, in: Capsule())
                             .padding(.top, 4)
                     }
@@ -2465,7 +2465,7 @@ private struct ListDetailHeader: View {
                     HStack {
                         if !participants.isEmpty {
                             sharedButton { avatars(size: 22); Text("You & \(others)") }
-                                .font(.app(size: 13))
+                                .appFont(size: 13)
                                 .foregroundStyle(theme.textSecondary)
                         }
                         Spacer()
@@ -2485,7 +2485,7 @@ private struct ListDetailHeader: View {
 
     private func title(size: CGFloat, weight: Font.Weight, tracking: CGFloat, color: Color) -> some View {
         Text(list.name)
-            .font(.app(size: size, weight: weight))
+            .appFont(size: size, weight: weight)
             .tracking(tracking)
             .foregroundStyle(color)
             .lineLimit(3)
@@ -2661,9 +2661,9 @@ private struct PeopleFilterBar: View {
             HStack(spacing: 6) {
                 icon()
                 Text(label)
-                    .font(.app(size: 14, weight: .semibold))
+                    .appFont(size: 14, weight: .semibold)
                 Text(detail)
-                    .font(.app(size: 12, weight: .medium))
+                    .appFont(size: 12, weight: .medium)
                     .foregroundStyle(isSelected ? Theme.current.onListColor.opacity(0.85) : .secondary)
             }
             .foregroundStyle(isSelected ? Theme.current.onListColor : .primary)
@@ -3058,7 +3058,7 @@ private struct AddItemBar: View {
             TextField(theme.style == .tint ? "Add something…" : "Add an item…", text: $text)
                 .accessibilityIdentifier("add-item")
                 .disabled(isBusy)
-                .font(.app(size: theme.style == .compact ? 15 : 16))
+                .appFont(size: theme.style == .compact ? 15 : 16)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(onSubmit)
@@ -3080,7 +3080,8 @@ private struct AddItemBar: View {
         }
         .padding(.leading, theme.style == .ledger ? 0 : 12)
         .padding(.trailing, theme.style == .ledger ? 0 : 6)
-        .frame(height: height(theme))
+        // At least the style's height; taller when a large text size needs it.
+        .frame(minHeight: height(theme))
         .background {
             switch theme.style {
             case .ledger: EmptyView()
@@ -3169,7 +3170,7 @@ private struct SuggestionStrip: View {
                         onSelect(suggestion)
                     } label: {
                         Text(suggestion.name)
-                            .font(.app(size: 14, weight: .medium))
+                            .appFont(size: 14, weight: .medium)
                             .foregroundStyle(.primary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -3206,9 +3207,9 @@ private struct ReceiptVariantStrip: View {
                     // Header label
                     HStack(spacing: 4) {
                         Image(systemName: "clock.arrow.circlepath")
-                            .font(.app(size: 11))
+                            .appFont(size: 11)
                         Text("From receipts:")
-                            .font(.app(size: 12, weight: .medium))
+                            .appFont(size: 12, weight: .medium)
                     }
                     .foregroundStyle(.secondary)
                     .padding(.trailing, 2)
@@ -3216,7 +3217,7 @@ private struct ReceiptVariantStrip: View {
                     ForEach(variants, id: \.self) { variant in
                         Button { onSelect(variant) } label: {
                             Text(variant)
-                                .font(.app(size: 13, weight: .medium))
+                                .appFont(size: 13, weight: .medium)
                                 .foregroundStyle(accentColor)
                                 .lineLimit(1)
                                 .padding(.horizontal, 12)
@@ -3256,9 +3257,9 @@ private struct FrequentlyBoughtStrip: View {
                     // Label
                     HStack(spacing: 4) {
                         Image(systemName: "cart.badge.plus")
-                            .font(.app(size: 11))
+                            .appFont(size: 11)
                         Text("Often with \(sourceName):")
-                            .font(.app(size: 12, weight: .medium))
+                            .appFont(size: 12, weight: .medium)
                             .lineLimit(1)
                     }
                     .foregroundStyle(.secondary)
@@ -3269,7 +3270,7 @@ private struct FrequentlyBoughtStrip: View {
                             onSelect(item)
                         } label: {
                             Text(item.name)
-                                .font(.app(size: 13, weight: .medium))
+                                .appFont(size: 13, weight: .medium)
                                 .foregroundStyle(accentColor)
                                 .lineLimit(1)
                             .padding(.horizontal, 10)
@@ -3317,9 +3318,9 @@ private struct QuantitySuggestionBar: View {
         Button(action: onTap) {
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.app(size: 11, weight: .medium))
+                    .appFont(size: 11, weight: .medium)
                 Text("You usually buy \(quantityLabel) — tap to use")
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
             }
             .foregroundStyle(accentColor)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -3369,7 +3370,7 @@ private struct BulkAddSheet: View {
                                     }
                                 } label: {
                                     Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
-                                        .font(.app(size: 22))
+                                        .appFont(size: 22)
                                         .foregroundStyle(item.isSelected ? accentColor : Color.secondary)
                                 }
                                 .buttonStyle(.plain)
@@ -3378,7 +3379,7 @@ private struct BulkAddSheet: View {
                                 .accessibilityAddTraits(item.isSelected ? .isSelected : [])
     
                                 Text(item.name.prefix(1).uppercased() + item.name.dropFirst())
-                                    .font(.app(size: 16))
+                                    .appFont(size: 16)
                                     .strikethrough(!item.isSelected, color: .secondary)
                                     .foregroundStyle(item.isSelected ? Color.primary : Color.secondary)
                                     .animation(.easeInOut(duration: 0.15), value: item.isSelected)
@@ -3386,9 +3387,7 @@ private struct BulkAddSheet: View {
                             }
                         }
                     } header: {
-                        Text("DETECTED ITEMS")
-                            .font(.app(size: 11, weight: .semibold))
-                            .tracking(0.6)
+                        Text("Detected Items")
                     }
                 }
                 .styledRow()

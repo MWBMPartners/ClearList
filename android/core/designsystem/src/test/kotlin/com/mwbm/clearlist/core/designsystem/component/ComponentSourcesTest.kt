@@ -34,7 +34,7 @@ class ComponentSourcesTest {
             listOf("chips_more", "ViewsComponentsQuickAddChips.swift", "Text(\"More\")", "More"),
             listOf("tab_lists", "ViewsComponentsStyleKit.swift", "(\"Lists\", \"list.bullet\")", "Lists"),
             listOf("tab_analytics", "ViewsComponentsStyleKit.swift", "(\"Analytics\", \"chart.bar\")", "Analytics"),
-            listOf("new_list", "ViewsComponentsStyleKit.swift", "Label(\"New list\", systemImage: \"plus\")", "New list"),
+            listOf("new_list", "ViewsComponentsStyleKit.swift", "Label(\"New List\", systemImage: \"plus\")", "New List"),
             listOf("add_bar_placeholder", "ViewsListDetailView.swift", "\"Add an item…\"", "Add an item…"),
             listOf("add_bar_placeholder_tint", "ViewsListDetailView.swift", "\"Add something…\"", "Add something…"),
             listOf("add_bar_camera", "ViewsListDetailView.swift", "\"camera\", label: \"Scan text with camera\"", "Scan text with camera"),

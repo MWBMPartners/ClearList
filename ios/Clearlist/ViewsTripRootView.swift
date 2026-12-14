@@ -394,6 +394,7 @@ private struct TripNodeContent: View {
     @State private var showTripBalances = false
     @State private var openBill: BillRef?
     @State private var toast: String?
+    @State private var toastImage = "checkmark.circle.fill"
     @State private var toastTask: Task<Void, Never>?
     /// F7 §4: after a stay is added, the leg the next one would go in, offered with Add Next Stay for a few seconds.
     @State private var nextStay: String?
@@ -444,7 +445,7 @@ private struct TripNodeContent: View {
         .toolbar { toolbar(children: children, billScope: billScope) }
         .overlay(alignment: .bottom) {
             if let undo {
-                TripUndoToast(message: undo.message) {
+                TripUndoToast(message: undo.message, systemImage: "lightbulb") {
                     if let stop = lists.first(where: { $0.id == undo.stopID }) { TripPlanEdits.undo(undo, on: stop) }
                     dismissUndo()
                 }
@@ -454,7 +455,7 @@ private struct TripNodeContent: View {
             } else if let nextStay {
                 // F7 §4: a suggestion, never a step: it goes by itself, and Add Stay opens on the trip, which suggests
                 // the next leg with nights left (`TripStay.Pick.opening`).
-                TripUndoToast(message: "Stay added. Next: \(nextStay)", action: "Add Next Stay",
+                TripUndoToast(message: "Stay added. Next: \(nextStay)", systemImage: "bed.double", action: "Add Next Stay",
                               actionID: "trip-next-stay") {
                     dismissNextStay()
                     sheet = .addStay(stop: root.id)
@@ -463,7 +464,7 @@ private struct TripNodeContent: View {
                 .padding(.bottom, 72)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let toast {
-                TripToast(message: toast)
+                TripToast(message: toast, systemImage: toastImage)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 72)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -573,7 +574,7 @@ private struct TripNodeContent: View {
             Section {
                 if access.canEdit {
                     Button { sheet = .editStop(node.id) } label: {
-                        Label(node.isStop ? "Stop Details" : "Trip Details", systemImage: "info.circle")
+                        Label(node.isStop ? "Stop Details…" : "Trip Details…", systemImage: "info.circle")
                     }
                     .accessibilityIdentifier("trip-details")
                     #if canImport(UIKit)
@@ -589,7 +590,7 @@ private struct TripNodeContent: View {
                 if access.canShape {
                     if TripTree.canAddChild(to: node, in: lists) {
                         Button { sheet = .addStop(parent: node.id) } label: {
-                            Label(node.isStop ? "Add Sub-stop" : "Add Stop", systemImage: "plus")
+                            Label(node.isStop ? "Add Sub-stop…" : "Add Stop…", systemImage: "plus")
                         }
                     }
                     if children.count > 1 {
@@ -612,7 +613,7 @@ private struct TripNodeContent: View {
                 }
                 #if canImport(UIKit)
                 // The whole trip, whichever stop this is, for every role: export only reads (M9b §2.1).
-                Button { exportScope = .trip } label: { Label("Export to Calendar", systemImage: "calendar.badge.plus") }
+                Button { exportScope = .trip } label: { Label("Export to Calendar…", systemImage: "calendar.badge.plus") }
                     .accessibilityIdentifier("trip-export-calendar")
                 #endif
             }
@@ -624,7 +625,7 @@ private struct TripNodeContent: View {
                             .accessibilityIdentifier("trip-turn-back")
                     } else {
                         Button { stopToMoveOut = node } label: {
-                            Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right")
+                            Label("Move Out of Trip…", systemImage: "rectangle.portrait.and.arrow.right")
                         }
                         .accessibilityIdentifier("trip-move-out")
                     }
@@ -632,7 +633,7 @@ private struct TripNodeContent: View {
             }
             if access.canShape, node.isStop {
                 Section {
-                    Button(role: .destructive) { stopToDelete = node } label: { Label("Delete Stop", systemImage: "trash") }
+                    Button(role: .destructive) { stopToDelete = node } label: { Label("Delete Stop…", systemImage: "trash") }
                 }
             }
         } label: { BarIcon("More options", systemImage: "ellipsis") }
@@ -673,12 +674,12 @@ private struct TripNodeContent: View {
             Section {
                 if scan {
                     Button { showBillScanner = true } label: {
-                        Label("Scan Bill", systemImage: "person.2.crop.square.stack")
+                        Label("Scan Bill…", systemImage: "person.2.crop.square.stack")
                     }
                     .accessibilityIdentifier("list-scan-bill")
                 }
                 if expense {
-                    Button { showTripExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                    Button { showTripExpense = true } label: { Label("Add Expense…", systemImage: "plus.circle") }
                         .accessibilityIdentifier("trip-add-expense")
                 }
                 if count > 0 {
@@ -705,14 +706,16 @@ private struct TripNodeContent: View {
                 try await engine.setAlertsMuted(muted, listID: listID)
                 show(toast: muted ? "Alerts muted for this trip" : "Alerts back on for this trip")
             } catch {
-                show(toast: "Couldn't change alerts. Check your connection.")
+                show(toast: "Couldn't change alerts. Check your connection.", systemImage: "exclamationmark.triangle")
             }
         }
     }
 
-    private func show(toast message: String) {
+    private func show(toast message: String, systemImage: String = "checkmark.circle.fill") {
         toastTask?.cancel()
+        toastImage = systemImage
         toast = message
+        AccessibilityNotification.Announcement(message).post()
         toastTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
             guard !Task.isCancelled else { return }
@@ -767,6 +770,7 @@ private struct TripNodeContent: View {
     private func show(_ value: TripPlanEdits.Undo) {
         undoTask?.cancel()
         undo = value
+        TripUndoToast.announce(value.message)
         undoTask = Task {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -783,6 +787,7 @@ private struct TripNodeContent: View {
     private func offerNextStay(_ leg: String) {
         nextStayTask?.cancel()
         nextStay = leg
+        TripUndoToast.announce("Stay added. Next: \(leg)", action: "Add Next Stay")
         nextStayTask = Task {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
@@ -879,47 +884,54 @@ private struct TripNodeBills: ViewModifier {
     }
 }
 
-/// "Alerts muted for this trip" (the list screens' toast style).
+/// "Alerts muted for this trip": the app's one toast (`ToastBar`, house style 12), read as one element.
 struct TripToast: View {
     let message: String
+    var systemImage = "checkmark.circle.fill"
 
     var body: some View {
-        Label(message, systemImage: "checkmark.circle.fill")
-            .font(.app(size: 14, weight: .medium))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        ToastBar(message: message, systemImage: systemImage)
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("trip-toast")
     }
 }
 
-/// "Moved 3 plans to Ideas" with Undo (the list screens' undo toast style). F7 §4: "Stay added. Next: Cape Town" with
-/// Add Next Stay, in the same style.
+/// "Moved 3 plans to Ideas" with Undo, drawn as the app's one toast (`ToastBar`, house style 12: its symbol, the message,
+/// the action in the brand colour), keeping its own identifiers on the message and the action. F7 §4: "Stay added. Next:
+/// Cape Town" with Add Next Stay, in the same design.
 struct TripUndoToast: View {
     let message: String
+    var systemImage = "arrow.uturn.backward"
     var action: LocalizedStringKey = "Undo"
     var actionID = "trip-undo"
     let onUndo: () -> Void
 
     var body: some View {
-        HStack {
-            Text(message)
-                .appFont(size: 14)
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.app(.subheadline, weight: .medium))
                 .lineLimit(2)
                 .accessibilityIdentifier("trip-undo-message")
-            Spacer()
+            Spacer(minLength: 8)
             Button(action, action: onUndo)
-                .appFont(size: 14, weight: .semibold)
-                .foregroundStyle(.blue)
-                .frame(minHeight: 44)
+                .font(.app(.subheadline, weight: .bold))
+                .foregroundStyle(AppTheme.brand)
+                .frame(minWidth: 44, minHeight: 44)
                 .accessibilityIdentifier(actionID)
         }
-        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
         .padding(.vertical, 4)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+    }
+
+    /// What VoiceOver hears when the toast appears, as the list screens' undo toast says it.
+    static func announce(_ message: String, action: String = "Undo") {
+        AccessibilityNotification.Announcement("\(message). \(action) available.").post()
     }
 }

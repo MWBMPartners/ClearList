@@ -134,18 +134,18 @@ class WatchScreensTest {
     }
 
     @Test
-    fun `a list opens from Home with its progress, To Get and Done, and a row's tap asks to tick it`() {
+    fun `a list opens from Home with its progress, To Get and Collected, and a row's tap asks to tick it`() {
         show(WatchGallery.state())
         compose.onNodeWithText("Groceries").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("2 of 5").assertExists()
         compose.onNode(hasText("To Get") and isHeading()).assertExists()
-        compose.onNode(hasText("Done (2)") and isHeading()).assertExists()
+        compose.onNode(hasText("Collected (2)") and isHeading()).assertExists()
         compose.onNodeWithText("2 L").assertExists()
         compose.onNodeWithText("200 g").assertExists()
         assertTrue(top("To Get") < top("Milk"))
-        assertTrue(top("Cheddar") < top("Done (2)"))
-        assertTrue(top("Done (2)") < top("Sourdough"))
+        assertTrue(top("Cheddar") < top("Collected (2)"))
+        assertTrue(top("Collected (2)") < top("Sourdough"))
 
         val milk = compose.onNode(hasText("Milk", substring = true) and hasClickAction())
         milk.assertIsEnabled().assertIsOff()
@@ -170,13 +170,13 @@ class WatchScreensTest {
     }
 
     @Test
-    fun `every item ticked shows All Done above the Done section, which can still untick`() {
+    fun `every item ticked shows All Done above the Collected section, which can still untick`() {
         show(WatchGallery.state(done = true), open = WatchGallery.GROCERIES)
         compose.onNodeWithText("All Done!").assertExists()
         compose.onNodeWithText("Groceries is complete").assertExists()
         compose.onNodeWithText("2 of 5").assertDoesNotExist()
         compose.onNode(hasText("To Get")).assertDoesNotExist()
-        assertTrue(top("All Done!") < top("Done (5)"))
+        assertTrue(top("All Done!") < top("Collected (5)"))
         compose
             .onNode(hasText("Cheddar", substring = true) and hasClickAction())
             .assertIsEnabled()

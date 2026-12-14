@@ -71,7 +71,7 @@ class ListLookScreenTest {
 
     private fun openLook() {
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Icon & Colour") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText("Icon & Colour…") and hasAnyAncestor(isPopup())).performClick()
         compose.waitUntil(5_000) { shows("ICON") && shows("COLOUR") }
     }
 
@@ -83,10 +83,10 @@ class ListLookScreenTest {
             compose
                 .onAllNodes(
                     hasAnyAncestor(isPopup()) and
-                        (hasText("Sort By") or hasText("Icon & Colour") or hasText("Import Recipe") or hasText("Set Budget")),
+                        (hasText("Sort By") or hasText("Icon & Colour…") or hasText("Import Recipe…") or hasText("Set Budget…")),
                 ).fetchSemanticsNodes()
                 .map { it.config[SemanticsProperties.Text].first().text }
-        assertEquals(listOf("Sort By", "Icon & Colour", "Import Recipe", "Set Budget"), entries)
+        assertEquals(listOf("Sort By", "Icon & Colour…", "Import Recipe…", "Set Budget…"), entries)
     }
 
     @Test
@@ -128,7 +128,7 @@ class ListLookScreenTest {
     fun `a view-only copy offers no Icon & Colour`() {
         show(Gallery.state(Gallery.viewerCopy, Gallery.sharedLomlItems))
         compose.onNodeWithContentDescription("More options").performClick()
-        assertTrue(compose.onAllNodes(hasText("Icon & Colour") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("Icon & Colour…") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isEmpty())
         assertTrue(shows("Sort By"))
     }
 }

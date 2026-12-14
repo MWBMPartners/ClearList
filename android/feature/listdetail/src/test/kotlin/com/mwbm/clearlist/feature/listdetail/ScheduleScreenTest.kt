@@ -94,9 +94,9 @@ class ScheduleScreenTest {
     @Test
     fun `More offers Schedule & Reminders, which opens the sheet`() {
         show(schedule = false, menu = true)
-        compose.onNodeWithText("Schedule & Reminders").assertIsDisplayed()
-        compose.onNode(hasText("Schedule & Reminders") and hasText("On")).assertDoesNotExist()
-        compose.onNodeWithText("Schedule & Reminders").performClick()
+        compose.onNodeWithText("Schedule & Reminders…").assertIsDisplayed()
+        compose.onNode(hasText("Schedule & Reminders…") and hasText("On")).assertDoesNotExist()
+        compose.onNodeWithText("Schedule & Reminders…").performClick()
         compose.waitForIdle()
         compose.onNode(hasText("Repeat")).assertIsDisplayed()
     }
@@ -105,7 +105,7 @@ class ScheduleScreenTest {
     fun `More shows On under Schedule & Reminders once something's set`() {
         list = list.copy(reminderEnabled = true)
         show(schedule = false, menu = true)
-        compose.onNode(hasText("Schedule & Reminders") and hasText("On")).assertIsDisplayed()
+        compose.onNode(hasText("Schedule & Reminders…") and hasText("On")).assertIsDisplayed()
     }
 
     @Test

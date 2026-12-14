@@ -36,7 +36,8 @@
 
     <!-- The receipt review (iOS ViewsReceiptReviewView.swift:100-198), word for word. -->
     <string name="review_title">Review Receipt</string>
-    <string name="review_store_details">STORE DETAILS</string>
+    <!-- Section titles in Title Case; SectionLabel shows them in capitals (iOS `.textCase(.uppercase)`). -->
+    <string name="review_store_details">Store Details</string>
     <string name="review_store">Store</string>
     <string name="review_store_placeholder">Store name</string>
     <string name="review_date">Date</string>
@@ -48,7 +49,7 @@
     <string name="review_by_nobody" translatable="false">—</string>
     <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-487). -->
     <string name="review_emoji_name">%1$s %2$s</string>
-    <string name="review_items">ITEMS (%1$d)</string>
+    <string name="review_items">Items (%1$d)</string>
     <string name="review_new_item">New Item</string>
     <string name="review_quantity_at">%1$dx @ %2$s</string>
     <string name="review_add_missing">Add Missing Item</string>
@@ -60,7 +61,7 @@
     <string name="review_category">Category</string>
     <string name="review_verified">Verified</string>
     <string name="review_remove_item">Remove Item</string>
-    <string name="review_totals">TOTALS</string>
+    <string name="review_totals">Totals</string>
     <string name="review_subtotal">Subtotal</string>
     <string name="review_tax">Tax/VAT</string>
     <string name="review_total">Total</string>
@@ -172,18 +173,20 @@
     <!-- ViewsReceiptScannerView.swift:274 -->
     <string name="scanner_no_lines_message">We couldn\'t read any lines on this bill. Try a sharper photo, or enter it by hand.</string>
     <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
-    <!-- ViewsGrocerySplitSheet.swift:203 -->
-    <string name="receipt_split_title">Split this shop?</string>
-    <!-- ViewsGrocerySplitSheet.swift:209 -->
-    <string name="receipt_split_message">Items go to whoever they\'re assigned to, or whoever added them. You can check before saving.</string>
-    <!-- ViewsGrocerySplitSheet.swift:204 -->
-    <string name="receipt_split">Split Receipt</string>
-    <!-- ViewsGrocerySplitSheet.swift:206 -->
-    <string name="receipt_split_not_now">Not Now</string>
     <!-- ViewsGrocerySplitSheet.swift:211 -->
-    <string name="receipt_already_split">This receipt is already split.</string>
-    <!-- ViewsGrocerySplitSheet.swift:213 -->
+    <string name="receipt_split_title">Split This Shop?</string>
+    <!-- ViewsGrocerySplitSheet.swift:217 -->
+    <string name="receipt_split_message">Items go to whoever they\'re assigned to, or whoever added them. You can check before saving.</string>
+    <!-- ViewsGrocerySplitSheet.swift:212 -->
+    <string name="receipt_split">Split Receipt</string>
+    <!-- ViewsGrocerySplitSheet.swift:214 -->
+    <string name="receipt_split_not_now">Not Now</string>
+    <!-- ViewsGrocerySplitSheet.swift:219 -->
+    <string name="receipt_already_split">Receipt Already Split</string>
+    <!-- ViewsGrocerySplitSheet.swift:225 -->
+    <string name="receipt_already_split_message">This receipt has a split on this list. Open it to see who had what.</string>
+    <!-- ViewsGrocerySplitSheet.swift:221 -->
     <string name="receipt_open_split">Open Split</string>
-    <!-- ViewsGrocerySplitSheet.swift:215 -->
+    <!-- ViewsGrocerySplitSheet.swift:223 -->
     <string name="receipt_already_split_ok">OK</string>
 </resources>

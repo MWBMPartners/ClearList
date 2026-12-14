@@ -80,7 +80,7 @@ private struct TripDayContent: View {
             }
             .overlay(alignment: .bottom) {
                 if let undo = optimiseUndo {
-                    TripUndoToast(message: undo.message) {
+                    TripUndoToast(message: undo.message, systemImage: "wand.and.stars") {
                         DayOptimiseEdits.undo(undo, stop: stop, context: modelContext)
                         dismissUndo()
                     }
@@ -130,20 +130,25 @@ private struct TripDayContent: View {
                 .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
         }
-        if !readOnly {
-            // Optimise Day (when the day can be optimised) and Export Day to Calendar in a menu, so the bar keeps Map and the day arrows.
+        if !readOnly, canOptimise {
+            // Optimise Day and Export Day to Calendar in a menu, so the bar keeps Map and the day arrows.
             Menu {
-                if canOptimise {
-                    Button { showOptimise = true } label: { Label("Optimise Day", systemImage: "wand.and.stars") }
-                        .accessibilityIdentifier("day-optimise")
-                }
+                Button { showOptimise = true } label: { Label("Optimise Day…", systemImage: "wand.and.stars") }
+                    .accessibilityIdentifier("day-optimise")
                 Button { exportScope = .day(node: stop.id, day: current) } label: {
-                    Label("Export Day to Calendar", systemImage: "calendar.badge.plus")
+                    Label("Export Day to Calendar…", systemImage: "calendar.badge.plus")
                 }
                 .accessibilityIdentifier("day-export-calendar")
             } label: { BarIcon("More options", systemImage: "ellipsis") }
             .accessibilityLabel("More options")
             .accessibilityIdentifier("day-more")
+        } else if !readOnly {
+            // A day that can't be optimised would leave the menu one item, so Export Day to Calendar is one tap.
+            Button { exportScope = .day(node: stop.id, day: current) } label: {
+                BarIcon("Export Day to Calendar", systemImage: "calendar.badge.plus")
+            }
+            .accessibilityLabel("Export Day to Calendar")
+            .accessibilityIdentifier("day-export-calendar")
         }
         Button { step(-1) } label: { BarIcon("Previous Day", systemImage: "chevron.left").flipsForRightToLeftLayoutDirection(true) }
             .disabled((index ?? 0) == 0)
@@ -164,6 +169,7 @@ private struct TripDayContent: View {
     private func showUndo(_ undo: OptimiseUndo) {
         undoTask?.cancel()
         optimiseUndo = undo
+        TripUndoToast.announce(undo.message)
         undoTask = Task {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -500,7 +506,12 @@ struct DayQuickAddBar: View {
                                          name: { $0.name }, crossedOut: { $0.isCrossedOut })
         PlanAddBar(text: $text, placeholder: "Add a plan…", identifier: "day-add-plan", accentHex: accentHex, ideas: ideas,
                    ideaDay: day, onPickIdea: { plan($0, minute: typed.startMinute ?? minute) }, onSubmit: submit) {
-            Button { showTime = true } label: {
+            Button {
+                // The wheel opens at the time already chosen, else 09:00 on this day (the plan card's `beginTimeEdit`), each
+                // time. Nothing is chosen until the wheel turns or Done is tapped.
+                picked = TripTime.instant(day: day, minute: minute ?? 540, zone: zone) ?? Date()
+                showTime = true
+            } label: {
                 Text(minute.map(timeText) ?? "No Time")
                     .appFont(size: 14, weight: .medium)
                     .padding(.horizontal, 10)

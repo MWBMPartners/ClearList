@@ -216,7 +216,7 @@ private sealed interface SheetExit {
  * The Start Shopping sheet (iOS `CombineShoppingSheet`) at the medium and large detents with a grabber: Cancel; the
  * current list (locked, ticked) under "Current List"; the other grocery lists to shop with it under "Combine With",
  * each ticked or not with a tap ([StartShoppingViewModel.toggle]), and the merge rule under them; with two or more
- * chosen, "Summary" (Lists, Total items). At the foot, "Start Combined (n items)" in the style's brand colour once two
+ * chosen, "Summary" (Lists, Total Items). At the foot, "Start Combined (n items)" in the style's brand colour once two
  * or more are chosen ([onStartCombined] with their ids, the current list first), and the solo start
  * (`start-shopping-solo`): "Start Shopping (n items)" in the brand colour, or "Just {name}" once combining
  * ([onStartSolo]). The sheet slides away before either starts. The list going closes it.

@@ -688,7 +688,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 Text(title)
                     .font(.app(.title2, weight: .bold))
                     .lineLimit(2)
-                Text("\(checkedCount) of \(totalCount) items")
+                Text("\(checkedCount) of ^[\(totalCount) item](inflect: true)")
                     .font(.app(.body))
                     .foregroundStyle(.secondary)
                 if let headerAction {
@@ -742,7 +742,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
         .padding(.bottom, 16)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Shopping progress")
-        .accessibilityValue("\(checkedCount) of \(totalCount) items collected")
+        .accessibilityValue(Text("\(checkedCount) of ^[\(totalCount) item](inflect: true) collected"))
     }
 
     private var learnedRouteIndicator: some View {
@@ -807,7 +807,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                                 Spacer()
                                 Image(systemName: showCollected ? "chevron.up" : "chevron.down")
                             }
-                            .font(.app(size: 15, weight: .medium))
+                            .appFont(size: 15, weight: .medium)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 14)
@@ -853,18 +853,18 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 let subtotal = prices.moneySum
                 HStack {
                     Label("Basket", systemImage: "cart.fill")
-                        .font(.app(size: 14, weight: .medium))
+                        .appFont(size: 14, weight: .medium)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(subtotal.asCurrency)
-                        .font(.app(size: 22, weight: .bold))
+                        .appFont(size: 22, weight: .bold)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: subtotal)
 
                     if let budget, budget > 0 {
                         Text("of \(budget.asCurrencyWhole)")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -956,7 +956,7 @@ private struct ShoppingSectionHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(category.displayName)
-                .font(.app(size: 20, weight: .bold))
+                .appFont(size: 20, weight: .bold)
             Spacer()
         }
         .padding(.horizontal, 20)
@@ -1008,9 +1008,9 @@ private struct ShoppingSummaryView: View {
 
             VStack(spacing: 8) {
                 Text("\(collectedCount) of \(totalCount)")
-                    .font(.app(size: 32, weight: .bold))
-                Text("items collected")
-                    .font(.app(size: 18))
+                    .appFont(size: 32, weight: .bold)
+                Text(totalCount == 1 ? "item collected" : "items collected")
+                    .appFont(size: 18)
                     .foregroundStyle(.secondary)
                 if clearsCollected {
                     Text("Finishing clears collected items from this list. The trip is saved in Archive.")
@@ -1027,7 +1027,7 @@ private struct ShoppingSummaryView: View {
                 if isGrocery {
                     Button(action: onScanReceipt) {
                         Label("Scan Receipt", systemImage: "doc.text.viewfinder")
-                            .font(.app(size: 16, weight: .semibold))
+                            .appFont(size: 16, weight: .semibold)
                             .foregroundStyle(accentColor)
                             .padding(.horizontal, 32)
                             .padding(.vertical, 12)
@@ -1038,7 +1038,7 @@ private struct ShoppingSummaryView: View {
 
                 Button(action: onDismiss) {
                     Text("Finish")
-                        .font(.app(size: 17, weight: .semibold))
+                        .appFont(size: 17, weight: .semibold)
                         .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
                         .padding(.horizontal, 52)
                         .padding(.vertical, 14)
@@ -1047,7 +1047,7 @@ private struct ShoppingSummaryView: View {
                 .buttonStyle(.plain)
 
                 Button("Keep Shopping", action: onKeepShopping)
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                     .foregroundStyle(.secondary)
                     .frame(minHeight: 44)
             }

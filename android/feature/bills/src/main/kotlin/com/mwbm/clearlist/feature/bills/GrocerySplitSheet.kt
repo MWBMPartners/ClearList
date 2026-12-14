@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.data.GrocerySplitRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
+import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -103,7 +104,7 @@ internal fun GrocerySplitContent(
                         close()
                     }, bold = true)
                 },
-            ) {}
+            ) { PromptMessage(stringResource(R.string.bill_split_already_message)) }
         }
     }
 }

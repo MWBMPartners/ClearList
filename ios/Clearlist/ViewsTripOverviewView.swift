@@ -340,23 +340,23 @@ struct StopCard: View {
     @ViewBuilder
     private var menu: some View {
         Section {
-            Button { actions.editStop(stop) } label: { Label("Stop Details", systemImage: "info.circle") }
+            Button { actions.editStop(stop) } label: { Label("Stop Details…", systemImage: "info.circle") }
             if TripSheet.offersStay(stop, in: lists) {
                 Button { actions.addStay(stop) } label: { Label("Add Stay…", systemImage: "bed.double") }
             }
             if TripTree.canAddChild(to: stop, in: lists) {
-                Button { actions.addStop(stop) } label: { Label("Add Sub-stop", systemImage: "plus") }
+                Button { actions.addStop(stop) } label: { Label("Add Sub-stop…", systemImage: "plus") }
             }
         }
         Section {
             if !isFirst { Button { move(true) } label: { Label("Move Up", systemImage: "arrow.up") } }
             if !isLast { Button { move(false) } label: { Label("Move Down", systemImage: "arrow.down") } }
             if subStops == 0 {
-                Button { actions.moveOut(stop) } label: { Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right") }
+                Button { actions.moveOut(stop) } label: { Label("Move Out of Trip…", systemImage: "rectangle.portrait.and.arrow.right") }
             }
         }
         Section {
-            Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop", systemImage: "trash") }
+            Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop…", systemImage: "trash") }
         }
     }
 }

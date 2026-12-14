@@ -118,21 +118,21 @@ class EventScreenTest {
     fun `More offers Add Event Details, Event Details once there is one, never on a template or a view-only copy`() {
         show(Gallery.state(Gallery.loml, Gallery.lomlItems))
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Add Event Details").assertIsDisplayed()
-        noMenuEntry("Event Details")
+        menuEntry("Add Event Details…").assertIsDisplayed()
+        noMenuEntry("Event Details…")
         compose.onNodeWithContentDescription("More options").performClick()
 
         state = Gallery.state(Gallery.eventLoml, Gallery.lomlItems)
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Event Details").assertIsDisplayed()
-        noMenuEntry("Add Event Details")
+        menuEntry("Event Details…").assertIsDisplayed()
+        noMenuEntry("Add Event Details…")
         compose.onNodeWithContentDescription("More options").performClick()
 
         for (list in listOf(Gallery.eventLoml.copy(isTemplate = true), Gallery.eventShared.copy(shareRole = ShareRole.VIEWER))) {
             state = Gallery.state(list, Gallery.lomlItems)
             compose.onNodeWithContentDescription("More options").performClick()
-            noMenuEntry("Event Details")
-            noMenuEntry("Add Event Details")
+            noMenuEntry("Event Details…")
+            noMenuEntry("Add Event Details…")
             compose.onNodeWithContentDescription("More options").performClick()
         }
     }
@@ -163,7 +163,7 @@ class EventScreenTest {
     @Test
     fun `a new event's switch shows Starts at 7 pm, the place shows Open in Maps, and Done saves the form`() {
         show(Gallery.state(Gallery.loml, Gallery.lomlItems))
-        openFromMenu("Add Event Details")
+        openFromMenu("Add Event Details…")
         assertEquals(listOf("shown"), calls)
         dateSwitch.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off)).assert(role(Role.Switch))
         assertTrue(!shows("Starts"))
@@ -194,7 +194,7 @@ class EventScreenTest {
     @Test
     fun `Remove Event Details saves no date and no place and closes the sheet`() {
         show(Gallery.state(Gallery.eventLoml, Gallery.lomlItems))
-        openFromMenu("Event Details")
+        openFromMenu("Event Details…")
         dateSwitch.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
         compose.onNodeWithText("1 Nov 2026").assertIsDisplayed()
         compose

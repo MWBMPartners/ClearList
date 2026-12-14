@@ -199,8 +199,8 @@ class LinkFlowTest {
         pass(7)
         waitFor { !shows("link-toast") }
         compose.onNodeWithText("example.com").performTouchInput { longClick() }
-        waitFor { compose.onAllNodesWithText("Rename").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Rename").performClick()
+        waitFor { compose.onAllNodesWithText("Rename…").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Rename…").performClick()
         replaceNameAndFinish("Kettle", listId)
     }
 

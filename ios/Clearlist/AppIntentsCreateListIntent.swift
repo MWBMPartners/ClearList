@@ -33,7 +33,7 @@ struct CreateListIntent: AppIntent {
         let itemNames = splitItemNames(items)
         try ClearlistLocalAPI().createList(name: listName, type: listType ?? "general", items: itemNames)
 
-        let countStr = itemNames.isEmpty ? "" : " with \(itemNames.count) items"
+        let countStr = itemNames.isEmpty ? "" : " with \(spokenItems(itemNames.count))"
         return .result(dialog: "Creating \(listName)\(countStr). Open ClearList to see it.")
     }
 }

@@ -234,7 +234,7 @@ private fun LoyaltyCardsEmpty(
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
         Spacer(Modifier.height(16.dp))
-        AccentCapsuleButton(stringResource(R.string.loyalty_add_card), "plus", onAdd)
+        AccentCapsuleButton(stringResource(R.string.loyalty_add_card_action), "plus", onAdd)
         Spacer(Modifier.weight(1f))
     }
 }

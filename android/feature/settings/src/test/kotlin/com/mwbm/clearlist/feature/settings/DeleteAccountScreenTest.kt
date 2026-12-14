@@ -91,28 +91,29 @@ class DeleteAccountScreenTest {
         button("Cancel").performClick()
         assertEquals(0, compose.onAllNodesWithText("Confirm your Google Account").fetchSemanticsNodes().size)
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()
-        compose.onAllNodesWithText("Delete Account")[1].performClick()
+        // The row asks first ("Delete Account…"); the question's button opens the sheet.
+        compose.onNodeWithText("Delete Account").performClick()
         compose.onNodeWithText("Confirm your Google Account").assertIsDisplayed()
     }
 
     @Test
     fun `a pending deletion turns Sign Out off and Resume Account Deletion opens the sheet`() {
         settings(pending = true)
-        compose.onNodeWithText("Sign Out").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Sign Out…").performScrollTo().assertIsNotEnabled()
         compose
             .onNodeWithText(
                 "Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.",
             ).performScrollTo()
             .assertIsDisplayed()
-        button("Resume Account Deletion").performScrollTo().performClick()
+        button("Resume Account Deletion…").performScrollTo().performClick()
         compose.onNodeWithText("Confirm your Google Account").assertIsDisplayed()
     }
 
     @Test
     fun `nothing pending, no Resume`() {
         settings()
-        assertEquals(0, compose.onAllNodesWithText("Resume Account Deletion").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Sign Out").performScrollTo().assertIsEnabled()
+        assertEquals(0, compose.onAllNodesWithText("Resume Account Deletion…").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Sign Out…").performScrollTo().assertIsEnabled()
     }
 
     @Test

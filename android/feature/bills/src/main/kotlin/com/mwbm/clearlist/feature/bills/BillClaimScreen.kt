@@ -457,9 +457,9 @@ private fun optionsEntries(
     return buildList {
         // A quick expense is edited as one, closed or not (iOS `bill-edit-expense`, ViewsBillClaimView.swift:438-443).
         if (manages && bill.source == BillSource.EXPENSE) {
-            add(MenuEntry(stringResource(R.string.expense_edit), "pencil", tag = BalanceTags.BILL_EDIT_EXPENSE) { edit() })
+            add(MenuEntry(stringResource(R.string.bill_menu_edit_expense), "pencil", tag = BalanceTags.BILL_EDIT_EXPENSE) { edit() })
         } else if (manages && bill.isOpen) {
-            add(MenuEntry(stringResource(R.string.bill_edit), "pencil", tag = BillTags.EDIT) { edit() })
+            add(MenuEntry(stringResource(R.string.bill_menu_edit), "pencil", tag = BillTags.EDIT) { edit() })
         }
         // Offered when it would change something (M9.10: a line nobody had stays unclaimed, so unclaimed money alone isn't enough).
         if (BillText.offersSplitTheRest(bill, manages)) {
@@ -477,7 +477,7 @@ private fun optionsEntries(
             } else {
                 add(MenuEntry(stringResource(R.string.bill_reopen), "lock.open", tag = BillTags.REOPEN) { reopen() })
             }
-            add(MenuEntry(stringResource(R.string.bill_delete), "trash", destructive = true, tag = BillTags.DELETE) { delete() })
+            add(MenuEntry(stringResource(R.string.bill_menu_delete), "trash", destructive = true, tag = BillTags.DELETE) { delete() })
         }
     }
 }

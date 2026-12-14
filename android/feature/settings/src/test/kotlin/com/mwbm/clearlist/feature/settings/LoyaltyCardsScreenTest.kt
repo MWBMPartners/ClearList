@@ -134,7 +134,7 @@ class LoyaltyCardsScreenTest {
     fun `Delete asks first, names the card, and deletes it only once confirmed`() {
         show()
         customAction(row("Lidl Plus"), "Delete")
-        compose.onNodeWithText("Delete \"Lidl Plus\"?").assertExists()
+        compose.onNodeWithText("Delete “Lidl Plus”?").assertExists()
         compose.onNodeWithText("The card number and points settings will be removed. This can't be undone.").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
@@ -153,7 +153,7 @@ class LoyaltyCardsScreenTest {
         customAction(row("Lidl Plus"), "Delete")
         state = state.copy(cards = state.cards - LoyaltySamples.LIDL)
         compose.waitForIdle()
-        compose.onNodeWithText("Delete \"card\"?").assertExists()
+        compose.onNodeWithText("Delete “card”?").assertExists()
     }
 
     @Test
@@ -195,7 +195,7 @@ class LoyaltyCardsScreenTest {
         show(LoyaltySamples.EMPTY)
         compose.onNodeWithText("No Loyalty Cards").assertExists()
         compose.onNodeWithText("Add your loyalty cards to track points earned from receipts.").assertExists()
-        compose.onNode(hasText("Add Card") and hasClickAction()).performClick()
+        compose.onNode(hasText("Add Card…") and hasClickAction()).performClick()
         compose.waitUntil(3_000) { heading("Add Loyalty Card") }
         compose.onNodeWithText("Cancel").performClick()
         compose.waitUntil(3_000) { !heading("Add Loyalty Card") }

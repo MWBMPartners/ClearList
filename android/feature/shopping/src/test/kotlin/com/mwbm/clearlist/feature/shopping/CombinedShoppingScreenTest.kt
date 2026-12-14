@@ -115,7 +115,7 @@ class CombinedShoppingScreenTest {
             .onNode(hasText("Party") and hasText("3 items"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
         compose.onNode(hasText("Lists") and hasText("2")).assertExists()
-        compose.onNode(hasText("Total items") and hasText("4")).assertExists()
+        compose.onNode(hasText("Total Items") and hasText("4")).assertExists()
         compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Just Groceries")
 
         compose.onNodeWithText("Start Combined (4 items)").performClick()
@@ -138,7 +138,7 @@ class CombinedShoppingScreenTest {
         showSheet(one.copy(items = one.items.map { it.copy(isChecked = true) }))
         compose.onNodeWithText("Start Combined (1 item)").assertExists()
         // The current list has nothing left to get: only Party's one item.
-        compose.onNode(hasText("Total items") and hasText("1")).assertExists()
+        compose.onNode(hasText("Total Items") and hasText("1")).assertExists()
 
         val nothing = ShoppingSamples.combineState(selected = true, combinable = listOf(ShoppingChoice(ShoppingSamples.party, 0)))
         sheet = nothing.copy(items = nothing.items.map { it.copy(isChecked = true) })

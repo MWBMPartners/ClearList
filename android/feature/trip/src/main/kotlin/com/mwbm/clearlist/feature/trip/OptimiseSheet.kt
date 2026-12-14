@@ -244,7 +244,7 @@ internal fun rowNumber(
     return order.take(index + 1).count { id -> plans[id]?.let(DayOptimise::isWaypoint) == true }
 }
 
-/** A row's one spoken label: "2, Tate Modern, any time", plus ", moved". Rows without a number start at the name (iOS `OptimiseText.rowLabel`). */
+/** A row's one spoken label: "2, Tate Modern, no time", plus ", moved". Rows without a number start at the name (iOS `OptimiseText.rowLabel`). */
 internal fun optimiseRowLabel(
     number: Int?,
     name: String,

@@ -385,7 +385,7 @@ final class StylesAndKindsUITests: XCTestCase {
     @MainActor
     private func openIconAndColour(in app: XCUIApplication) {
         app.buttons["More options"].tap()
-        let item = app.buttons["Icon & Colour"]
+        let item = app.buttons["Icon & Colour…"]
         XCTAssertTrue(item.waitForExistence(timeout: 5))
         item.tap()
         XCTAssertTrue(app.navigationBars["Icon & Colour"].waitForExistence(timeout: 5))

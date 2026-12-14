@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 // Receipt details' grocery split (holiday plan M9.9; new baselines only, src/test/screenshots/analytics/): Split This Receipt at the foot of a
-// receipt, `Split With`, and "This receipt is already split.". iOS: ViewsReceiptDetailView.swift:623-637, ViewsGrocerySplitSheet.swift:354-386.
+// receipt, `Split With`, and "Receipt Already Split". iOS: ViewsReceiptDetailView.swift:623-637, ViewsGrocerySplitSheet.swift:354-386.
 
 private val splitFlat = ClearList(name = "Flat", emoji = "🏠", isSharedRemotely = true)
 private val splitWeekend = ClearList(name = "Weekend", emoji = "🏕️", isSharedRemotely = true)

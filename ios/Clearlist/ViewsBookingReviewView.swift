@@ -63,10 +63,10 @@ struct BookingReviewView: View {
 
     // MARK: Sections
 
-    /// "Add to": the person's trips, then New Trip.
+    /// "Add to": the person's trips, then New Trip. The row says "Trip", so the header isn't said twice.
     private var targetSection: some View {
         Section("Add to") {
-            Picker("Add to", selection: Binding(get: { model.tripChoice },
+            Picker("Trip", selection: Binding(get: { model.tripChoice },
                                                 set: { choice in Task { await model.choose(choice, lists: lists) } })) {
                 ForEach(BookingTripContext.importableTrips(in: lists), id: \.id) { trip in
                     Text(verbatim: trip.name).tag(BookingTripChoice.trip(trip.id))

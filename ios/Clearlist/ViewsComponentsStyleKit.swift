@@ -81,7 +81,7 @@ struct StyleTabBar: View {
                 // (beside an open list on a wide screen).
                 ViewThatFits(in: .horizontal) {
                     newListButton(onNewList) {
-                        Label("New list", systemImage: "plus")
+                        Label("New List", systemImage: "plus")
                             .font(.app(size: 15, weight: .medium))
                             .padding(.horizontal, 20)
                             .frame(height: 48)
@@ -96,7 +96,7 @@ struct StyleTabBar: View {
                             .frame(width: 48, height: 48)
                             .background(theme.cta, in: Circle())
                     }
-                    .accessibilityLabel("New list")
+                    .accessibilityLabel("New List")
                 }
             }
         }
@@ -109,7 +109,7 @@ struct StyleTabBar: View {
         VStack(spacing: 6) {
             if let onNewList {
                 newListButton(onNewList) {
-                    Label("New list", systemImage: "plus")
+                    Label("New List", systemImage: "plus")
                         .font(.app(size: 16, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -159,7 +159,7 @@ struct StyleTabBar: View {
                         .frame(width: 56, height: 56)
                         .background(theme.accentFill, in: Circle())
                 }
-                .accessibilityLabel("New list")
+                .accessibilityLabel("New List")
             }
         }
         .padding(.horizontal, 20)
@@ -386,7 +386,7 @@ struct CardDismissButton: View {
 
 // MARK: - Grouped rows
 
-/// Where a row sits in a group drawn as one card (Soft's "All lists").
+/// Where a row sits in a group drawn as one card (Soft's "All Lists").
 enum RowPosition {
     case only, first, middle, last
 

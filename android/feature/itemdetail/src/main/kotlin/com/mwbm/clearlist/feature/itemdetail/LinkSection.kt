@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -356,6 +357,8 @@ private fun LinkRow(
                         }
                     }
                     if (!readOnly) {
+                        // The destructive one, last and on its own (iOS's Divider).
+                        HorizontalDivider()
                         LinkMenuItem(stringResource(R.string.item_remove_link), "trash", tokens.system.red) {
                             menuOpen = false
                             onRemove()

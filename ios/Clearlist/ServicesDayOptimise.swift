@@ -353,7 +353,7 @@ enum OptimiseText {
     static let loading = "Checking travel times…"
     static let newOrder = "New order"
     static let moved = "Moved"
-    static let anyTime = "Any time"
+    static let anyTime = "No time"
     static let apply = "Use This Order"
     static let keep = "Keep Current Order"
     static let done = "Done"
@@ -370,7 +370,7 @@ enum OptimiseText {
     /// The toast after Apply.
     static func undoMessage(seconds: Int) -> String { "New order saves about \(TripText.duration(minutes: seconds / 60))" }
 
-    /// A row's one VoiceOver label: "2, Tate Modern, any time", plus ", moved". Rows without a number (placeless and
+    /// A row's one VoiceOver label: "2, Tate Modern, no time", plus ", moved". Rows without a number (placeless and
     /// crossed-out plans) start at the name.
     static func rowLabel(number: Int?, name: String, time: String?, moved: Bool) -> String {
         var parts: [String] = []

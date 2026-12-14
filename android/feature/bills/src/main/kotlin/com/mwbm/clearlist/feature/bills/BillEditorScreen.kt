@@ -265,7 +265,7 @@ internal fun BillEditorPage(
                 PromptButton(stringResource(R.string.bill_cancel), actions.cancelRemoval)
                 PromptButton(stringResource(R.string.bill_remove), actions.confirmRemoval, color = ClearlistTheme.tokens.system.red)
             },
-        ) {}
+        ) { PromptMessage(stringResource(R.string.bill_remove_person_message)) }
     }
     state.skippedNote?.let { note ->
         Prompt(
@@ -769,7 +769,7 @@ private fun peopleSection(
     rows += { position ->
         FormActionRow(
             position,
-            stringResource(R.string.bill_add_guest),
+            stringResource(R.string.bill_add_guest_action),
             onClick = addGuest,
             symbol = "person.badge.plus",
             modifier = Modifier.testTag(BillTags.ADD_GUEST),

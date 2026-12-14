@@ -19,6 +19,15 @@
     <string name="trip_turn_back">Turn Back into a List</string>
     <string name="trip_move_out">Move Out of Trip</string>
     <string name="trip_delete_stop">Delete Stop</string>
+    <!-- The menus' entries that ask something first end in "…" (house style §18): the More menu's (ViewsTripRootView.swift:576,
+         :592, :627, :635) and the stop card's (ViewsTripOverviewView.swift:343, :348, :355, :359). The sheets' titles, the alert's
+         title and the dialog's button above keep the plain words. -->
+    <string name="stop_details_menu">Stop Details…</string>
+    <string name="trip_details_menu">Trip Details…</string>
+    <string name="trip_add_stop_menu">Add Stop…</string>
+    <string name="trip_add_substop_menu">Add Sub-stop…</string>
+    <string name="trip_move_out_menu">Move Out of Trip…</string>
+    <string name="trip_delete_stop_menu">Delete Stop…</string>
 
     <!-- Alerts and the undo toast (ViewsTripRootView.swift:204-250, :330-355). -->
     <string name="trip_cancel">Cancel</string>
@@ -33,6 +42,9 @@
     <string name="trip_first_stop_move">Move Plans</string>
     <string name="trip_first_stop_keep">Keep Them in the Trip</string>
     <string name="trip_undo">Undo</string>
+    <!-- What TalkBack hears with the undo toast, as VoiceOver's announcement: the message, then the action (iOS
+         `TripUndoToast.announce`, ViewsTripRootView.swift). -->
+    <string name="trip_toast_available">%1$s. %2$s available.</string>
 
     <!-- Why Move Out of Trip failed (seams review S3): TripMoveOut (UtilitiesTripBills.swift:83) and SharedListError.stopHasBills
          (ServicesSharedListSyncEngine.swift:66), a stop that holds bills staying in its trip. -->
@@ -40,8 +52,8 @@
     <string name="trip_move_out_has_bills">This stop has bills, so it can\'t move out of the trip.</string>
 
     <!-- Bills on trips and stops (seams review S1) and the trip's alerts (S2), as a list's More menu has them. -->
-    <!-- ViewsTripRootView.swift:412 -->
-    <string name="trip_scan_bill">Scan Bill</string>
+    <!-- ViewsTripRootView.swift:676 -->
+    <string name="trip_scan_bill">Scan Bill…</string>
     <!-- ViewsTripRootView.swift:418 -->
     <string name="trip_bills">Bills (%1$d)</string>
     <!-- ViewsTripRootView.swift:364 -->
@@ -120,9 +132,9 @@
     <string name="plan_move_later">Move Later</string>
     <!-- The move menus (F2 §9.1): ViewsPlanCard.swift:340-384 (`PlanMoveMenus`). -->
     <string name="plan_move_to_today">Move to Today</string>
-    <string name="plan_move_to_day">Move to Day…</string>
+    <string name="plan_move_to_day">Move to Day</string>
     <string name="plan_move_to_ideas">Move to Ideas</string>
-    <string name="plan_move_to_stop">Move to Stop…</string>
+    <string name="plan_move_to_stop">Move to Stop</string>
     <string name="plan_move_to_action">Move to %1$s</string>
     <!-- The card's time button, its menu entry and its picker (F2 §4.1): ViewsPlanCard.swift:127-289. -->
     <string name="plan_set_time">Set Time…</string>
@@ -200,7 +212,7 @@
         <item quantity="one">%1$d plan without a place isn\'t on the map.</item>
         <item quantity="other">%1$d plans without a place aren\'t on the map.</item>
     </plurals>
-    <string name="day_map_empty_title">No places on this day</string>
+    <string name="day_map_empty_title">No Places on This Day</string>
     <string name="day_map_empty_message">Add a place to a plan to see it on the map.</string>
     <string name="day_map_no_time">No time</string>
 
@@ -215,7 +227,9 @@
     <!-- Optimise Day (holiday plan M9a §4.6): the toolbar button's label and the sheet's words (ServicesDayOptimise.swift OptimiseText :341-:360, the sheet's
          "Cancel" and "OK" ViewsOptimiseDaySheet.swift:56, :69). -->
     <string name="optimise_day">Optimise Day</string>
-    <string name="plan_any_time">Any time</string>
+    <!-- The Day screen's More menu entry, which opens the sheet's choice (ViewsTripDayView.swift:136). -->
+    <string name="optimise_day_menu">Optimise Day…</string>
+    <string name="plan_any_time">No time</string>
     <string name="optimise_close">Cancel</string>
     <string name="optimise_loading">Checking travel times…</string>
     <string name="optimise_saving">Saves about %1$s of travel</string>
@@ -273,6 +287,8 @@
     <string name="booking_review_note">Read by AI from what you shared. Check times and places before you travel.</string>
     <string name="booking_truncated">Only the first 20 bookings were read.</string>
     <string name="booking_add_to">Add to</string>
+    <!-- The row under "Add to" (ViewsBookingReviewView.swift:69), so the header isn't said twice. -->
+    <string name="booking_target_row">Trip</string>
     <string name="booking_new_trip">New Trip</string>
     <string name="booking_trip_dates_header">Trip Dates</string>
     <string name="booking_trip_dates">Set the trip\'s dates to %1$s</string>
@@ -326,17 +342,20 @@
     <string name="trip_zone_none">Times follow this phone\'s time zone.</string>
     <string name="trip_zone_add_place">Add a Place</string>
 
-    <!-- Export to Calendar (ViewsTripRootView.swift:375, ViewsTripDayView.swift:112-114; the alerts ServicesTripCalendarExport.swift:121-129). -->
-    <string name="trip_export_calendar">Export to Calendar</string>
+    <!-- Export to Calendar, which opens the share sheet: the More menu's (ViewsTripRootView.swift:615), the Day screen's button
+         when the day can't be optimised (ViewsTripDayView.swift:148-150) and its menu entry when it can (:139); the alerts
+         ServicesTripCalendarExport.swift:121-129. -->
+    <string name="trip_export_calendar">Export to Calendar…</string>
     <string name="day_export_calendar">Export Day to Calendar</string>
+    <string name="day_export_calendar_menu">Export Day to Calendar…</string>
     <string name="trip_export_nothing_title">Nothing to Export</string>
     <string name="trip_export_nothing_message">Give plans a day first: plans in Ideas aren\'t exported.</string>
     <string name="trip_export_failed_title">Couldn\'t Export</string>
     <string name="trip_export_failed_message">The calendar file couldn\'t be written.</string>
 
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
-    <!-- ViewsTripRootView.swift:473 -->
-    <string name="trip_add_expense">Add Expense</string>
+    <!-- ViewsTripRootView.swift:681 -->
+    <string name="trip_add_expense">Add Expense…</string>
     <!-- ViewsTripRootView.swift:483 -->
     <string name="trip_balances">Balances</string>
 </resources>

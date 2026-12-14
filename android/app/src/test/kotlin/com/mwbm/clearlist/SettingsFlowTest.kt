@@ -150,12 +150,12 @@ class SettingsFlowTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         waitFor { settingsShown() }
         compose.onNodeWithText("Sign in to use AI receipt scanning, cloud backup, and shared lists.").assertExists()
-        compose.onNodeWithText("Sign In").performClick()
+        compose.onNodeWithText("Sign In…").performClick()
         waitFor { shows("Sign in with Google") }
         compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
         compose.onNodeWithText("Cancel").performClick()
         waitFor { !shows("Sign in with Google") }
-        compose.onNodeWithText("Sign In").performScrollTo()
+        compose.onNodeWithText("Sign In…").performScrollTo()
     }
 
     /** M12b: Data counts the lists this account sees, and Export Spending… opens M11g's Export Spending sheet over Settings. */
@@ -167,7 +167,7 @@ class SettingsFlowTest {
         // The starter Groceries.
         compose.onNodeWithText("Export All Lists (Text)").performScrollTo()
         waitFor { shows("1 list") }
-        compose.onNodeWithText("Clear Purchase History").performScrollTo()
+        compose.onNodeWithText("Clear Purchase History…").performScrollTo()
         compose.onNodeWithText("Empty").assertExists()
         compose.onNodeWithText("Export Spending…").performScrollTo().performClick()
         waitFor { shows("Export Spending") }

@@ -70,7 +70,7 @@ struct WatchListDetailView: View {
 
                     // Checked items
                     if !checked.isEmpty {
-                        Section("Done (\(checked.count))") {
+                        Section("Collected (\(checked.count))") {
                             ForEach(checked) { item in
                                 WatchItemRow(
                                     item: item,

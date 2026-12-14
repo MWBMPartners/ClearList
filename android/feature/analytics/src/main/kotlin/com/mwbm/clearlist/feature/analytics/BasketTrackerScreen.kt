@@ -225,7 +225,7 @@ private fun BasketsEmptyState(
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
         Spacer(Modifier.height(16.dp))
-        AccentButton(stringResource(R.string.basket_create), onCreate, Modifier.padding(horizontal = 16.dp), symbol = "plus")
+        AccentButton(stringResource(R.string.basket_create_action), onCreate, Modifier.padding(horizontal = 16.dp), symbol = "plus")
         Spacer(Modifier.weight(1f))
     }
 }

@@ -77,7 +77,7 @@ internal interface HomeRequests {
 }
 
 /**
- * The lists (ViewsHomeView.swift `listContent`): the style's header (not while searching), Pinned, Lists ("All lists" in
+ * The lists (ViewsHomeView.swift `listContent`): the style's header (not while searching), Pinned, Lists ("All Lists" in
  * Soft), Templates and the search's "Items in Lists", each titled the style's way, then breathing room above the
  * bottom bar. [appeared] remembers which rows have played their entrance, by list id.
  */

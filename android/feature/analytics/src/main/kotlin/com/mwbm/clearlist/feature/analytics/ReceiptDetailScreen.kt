@@ -179,6 +179,7 @@ internal fun ReceiptDetailFrame(
         AlertDialog(
             onDismissRequest = actions.dismissAlreadySplit,
             title = { Text(stringResource(R.string.receipt_already_split)) },
+            text = { Text(stringResource(R.string.receipt_already_split_message)) },
             confirmButton = {
                 TextButton(onClick = actions.openExistingSplit, modifier = Modifier.testTag(AnalyticsTags.OPEN_SPLIT)) {
                     Text(stringResource(R.string.receipt_open_split))

@@ -118,24 +118,24 @@ struct ListsEmptyDetail: View {
                 .padding(.bottom, 20)
                 .accessibilityHidden(true)
 
-            Text("Choose a list")
-                .font(.app(size: theme.style == .compact ? 20 : 22, weight: .bold))
+            Text("Choose a List")
+                .appFont(size: theme.style == .compact ? 20 : 22, weight: .bold)
                 .foregroundStyle(theme.text)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 6)
 
             Text("Pick one from Lists and it opens here.")
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 24)
 
             Button(action: onNewList) {
-                Label(theme.style == .native ? "New List" : "New list", systemImage: "plus")
-                    .font(.app(size: 16, weight: .semibold))
+                Label("New List", systemImage: "plus")
+                    .appFont(size: 16, weight: .semibold)
                     .foregroundStyle(theme.onCTA)
                     .padding(.horizontal, 24)
-                    .frame(height: 48)
+                    .frame(minHeight: 48)
                     .background(theme.cta, in: Capsule())
             }
             .buttonStyle(.tactile)

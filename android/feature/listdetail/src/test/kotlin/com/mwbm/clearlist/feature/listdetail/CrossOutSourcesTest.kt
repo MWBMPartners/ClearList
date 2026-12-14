@@ -142,7 +142,7 @@ class CrossOutSourcesTest {
         val itemRow = swift(row)
         assertTrue("ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil)" in itemRow)
         val line = itemRow.substringAfter("ItemAttribution.crossedOutText(").substringBefore("} else if")
-        assertTrue(".font(.app(size: 12))" in line && ".foregroundStyle(theme.textTertiary)" in line)
+        assertTrue(".appFont(size: 12)" in line && ".foregroundStyle(theme.textTertiary)" in line)
         assertTrue("color: item.isCrossedOut ? theme.text : theme.textSecondary" in itemRow)
         assertTrue("assignee?.isMe == true && !item.isChecked && !item.isCrossedOut" in itemRow)
         assertTrue(".animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)" in itemRow)

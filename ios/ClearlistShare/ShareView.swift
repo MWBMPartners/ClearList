@@ -146,12 +146,12 @@ struct ShareView: View {
             }
 
             // ── Recipe attribution ────────────────────────────────────
-            Section("From recipe (optional)") {
+            Section("From Recipe (Optional)") {
                 TextField("e.g. Tikka Masala", text: $recipeName)
             }
 
             // ── Items ─────────────────────────────────────────────────
-            Section("Items to add") {
+            Section("Items to Add") {
                 ForEach($items) { $item in
                     HStack {
                         Button {
@@ -170,7 +170,7 @@ struct ShareView: View {
                     }
                 }
 
-                Button("Add item") {
+                Button("Add Item") {
                     let item = EditableItem(name: "")
                     items.append(item)
                     focusedItemID = item.id
@@ -333,7 +333,7 @@ struct ShareView: View {
 
     // MARK: - Add
 
-    /// Ticked rows with a name; blank rows (e.g. an unused "Add item") are ignored.
+    /// Ticked rows with a name; blank rows (e.g. an unused "Add Item") are ignored.
     private var selectedItemNames: [String] {
         items.filter(\.isSelected)
             .map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }

@@ -403,7 +403,10 @@ internal fun HomeEmptyState(
     }
 }
 
-/** A search with nothing found (ViewsHomeView.swift:920-934): a thin magnifying glass, the query and a hint, a little above centre. */
+/**
+ * A search with nothing found (iOS `ContentUnavailableView`, ViewsHomeView.swift:890-894): the magnifying glass,
+ * "No Results for “…”" as a heading and what to try, centred, as the archive's and the app's other empty states draw it.
+ */
 @Composable
 internal fun HomeNoResults(
     query: String,
@@ -411,19 +414,22 @@ internal fun HomeNoResults(
 ) {
     val colors = ClearlistTheme.colors
     Column(
-        modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier.fillMaxSize().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.weight(1f))
-        Symbol("magnifyingglass", 40f, colors.textSecondary)
+        Symbol("magnifyingglass", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
         BasicText(
             stringResource(R.string.home_no_results_title, query),
-            Modifier.padding(horizontal = 16.dp),
-            style = appText(17f, colors.text, FontWeight.SemiBold).copy(textAlign = TextAlign.Center),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
         )
-        BasicText(stringResource(R.string.home_no_results_message), style = appText(14f, colors.textSecondary))
-        Spacer(Modifier.weight(2f))
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            stringResource(R.string.home_no_results_message),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
     }
 }
 

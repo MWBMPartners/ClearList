@@ -32,7 +32,7 @@ public class ReceiptAiSettings(
 
     /**
      * Saves [entered], trimmed of spaces and tabs; nothing left removes the key (iOS `saveAPIKey`). Finishes even if
-     * Settings closes. False when it couldn't be stored, so Settings never says "Saved ✓" for a key that wasn't.
+     * Settings closes. False when it couldn't be stored, so Settings never says "Saved" for a key that wasn't.
      */
     public suspend fun saveKey(entered: String): Boolean =
         withContext(io + NonCancellable) {

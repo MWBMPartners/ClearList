@@ -72,7 +72,7 @@ public object GrocerySplitFlow {
         /** No offer: not a shared list you can bill, no extras server, or nothing to owe. */
         public data object None : Offer
 
-        /** "Split this shop?". */
+        /** "Split This Shop?". */
         public data object Ask : Offer
 
         /** "This receipt is already split." */
@@ -228,7 +228,7 @@ public object GrocerySplitFlow {
 
     // Routing
 
-    /** The offer for [receipt] on [target]: none, "Split this shop?", or "already split" with the bill there (iOS `offer(receipt:target:)`). */
+    /** The offer for [receipt] on [target]: none, "Split This Shop?", or "already split" with the bill there (iOS `offer(receipt:target:)`). */
     public suspend fun offer(
         receipt: GrocerySplit.Receipt,
         target: ClearList?,

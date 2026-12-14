@@ -462,7 +462,7 @@ private fun BillsMoreMenu(
                     if (more.addExpense) {
                         add(
                             MenuEntry(
-                                stringResource(R.string.expense_new),
+                                stringResource(R.string.expense_new_menu),
                                 "plus.circle",
                                 tag = BalanceTags.BILLS_ADD_EXPENSE,
                             ) { more.onAddExpense() },

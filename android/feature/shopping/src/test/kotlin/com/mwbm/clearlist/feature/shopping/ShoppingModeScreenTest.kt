@@ -215,6 +215,15 @@ class ShoppingModeScreenTest {
     }
 
     @Test
+    fun `a summary of one item says item collected, as iOS does`() {
+        show(ShoppingSamples.state(summary = ShoppingSummary(1, 1, isGrocery = true, clearsCollected = false)))
+        settle()
+        compose.onNodeWithText("1 of 1").assertExists()
+        compose.onNodeWithText("item collected").assertExists()
+        compose.onNodeWithText("items collected").assertDoesNotExist()
+    }
+
+    @Test
     fun `shopping mode keeps the screen awake while it shows, as Keep Screen On says`() {
         var keep by mutableStateOf(true)
         var shown by mutableStateOf(true)

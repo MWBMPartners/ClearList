@@ -164,7 +164,7 @@ class LinkSourcesTest {
             "cornerRadius: 3",
             ".frame(maxWidth: 140)",
             "isChecked ? 0.45 : 1",
-            ".app(size: 12, weight: .medium)",
+            ".appFont(size: 12, weight: .medium)",
         )) {
             assertTrue("`$line` isn't in LinkChip", line in chip)
         }
@@ -176,7 +176,7 @@ class LinkSourcesTest {
         // The card shows its price again (M9e §5.1): in the accent colour, semibold 15, after the title.
         for (line in listOf(
             "Text(MinorUnits.text(price.amountMinor, code: price.currency))",
-            ".font(.app(size: 15, weight: .semibold))",
+            ".appFont(size: 15, weight: .semibold)",
             ".foregroundStyle(accentColor)",
         )) {
             assertTrue("`$line` isn't in LinkPreviewCard", line in card)
@@ -216,8 +216,9 @@ class LinkSourcesTest {
         val linkSection = swift(section).substringBefore("struct LinkPreviewCard")
         for (line in listOf(
             "VStack(alignment: .leading, spacing: 8)",
-            ".font(.app(size: 15, weight: .semibold))",
-            ".font(.app(size: 13))",
+            // Scaled with Dynamic Type (§17): `.appFont` is `.font(.app(…))` behind a @ScaledMetric.
+            ".appFont(size: 15, weight: .semibold)",
+            ".appFont(size: 13)",
             "VStack(alignment: .leading, spacing: 4)",
             "Image(systemName: mark == .down ? \"arrow.down\" : \"arrow.up\")",
             // The arrow: a drop's in the accent, a rise's in the warning colour (§5.3); the words take the line's colour.
@@ -367,8 +368,8 @@ class LinkSourcesTest {
                 screen,
             ).substringAfter("Label(\"View Details\", systemImage: \"info.circle\")").substringBefore("toggleCheck(item)")
         assertTrue("if !isReadOnlyShare {" in menu)
-        assertTrue("Label(\"Rename\", systemImage: \"pencil\")" in menu)
-        assertEquals("Rename", strings["menu_rename"])
+        assertTrue("Label(\"Rename…\", systemImage: \"pencil\")" in menu)
+        assertEquals("Rename…", strings["menu_rename"])
         val items = kotlin("feature/listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/ListDetailItems.kt")
         val androidMenu = items.substringAfter("R.string.menu_view_details").substringBefore("R.string.menu_mark_collected")
         assertTrue("!content.isReadOnly" in androidMenu)

@@ -25,22 +25,24 @@ class GrocerySplitOfferSourcesTest {
     fun `the alerts' words are iOS's`() {
         val table =
             listOf(
-                "receipt_split_title" to ".alert(\"Split this shop?\"",
+                "receipt_split_title" to ".alert(\"Split This Shop?\"",
                 "receipt_split_message" to
                     "Text(\"Items go to whoever they're assigned to, or whoever added them. You can check before saving.\")",
                 "receipt_split" to "Button(\"Split Receipt\", action: split)",
                 "receipt_split_not_now" to "Button(\"Not Now\", role: .cancel, action: declined)",
-                "receipt_already_split" to ".alert(\"This receipt is already split.\"",
+                "receipt_already_split" to ".alert(\"Receipt Already Split\"",
+                "receipt_already_split_message" to "Text(\"This receipt has a split on this list. Open it to see who had what.\")",
                 "receipt_open_split" to "Button(\"Open Split\", action: openSplit)",
                 "receipt_already_split_ok" to "Button(\"OK\", role: .cancel, action: declined)",
             )
         val android =
             mapOf(
-                "receipt_split_title" to "Split this shop?",
+                "receipt_split_title" to "Split This Shop?",
                 "receipt_split_message" to "Items go to whoever they're assigned to, or whoever added them. You can check before saving.",
                 "receipt_split" to "Split Receipt",
                 "receipt_split_not_now" to "Not Now",
-                "receipt_already_split" to "This receipt is already split.",
+                "receipt_already_split" to "Receipt Already Split",
+                "receipt_already_split_message" to "This receipt has a split on this list. Open it to see who had what.",
                 "receipt_open_split" to "Open Split",
                 "receipt_already_split_ok" to "OK",
             )

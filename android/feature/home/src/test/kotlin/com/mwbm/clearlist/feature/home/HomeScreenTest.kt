@@ -178,7 +178,7 @@ class HomeScreenTest {
         // Nor renamed, made permanent or cleared from its menu.
         row("Groceries").performTouchInput { longClick() }
         compose.waitForIdle()
-        for (absent in listOf("Rename", "Make Permanent", "Clear Collected (3)")) {
+        for (absent in listOf("Rename…", "Make Permanent", "Clear Collected (3)…")) {
             assertTrue(absent, compose.onAllNodes(hasText(absent) and hasAnyAncestorTag(ROW_MENU_TAG)).fetchSemanticsNodes().isEmpty())
         }
         compose.onNode(hasText("Unpin") and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
@@ -228,10 +228,10 @@ class HomeScreenTest {
         show()
         row("Groceries").performTouchInput { longClick() }
         compose.waitForIdle()
-        for (entry in listOf("Rename", "Unpin", "Make Permanent", "Clear Collected (3)", "Archive", "Delete")) {
+        for (entry in listOf("Rename…", "Unpin", "Make Permanent", "Clear Collected (3)…", "Archive…", "Delete")) {
             compose.onNode(hasText(entry) and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
         }
-        compose.onNodeWithText("Rename").performClick()
+        compose.onNodeWithText("Rename…").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Rename List").assertIsDisplayed()
         compose.onNodeWithTag(RENAME_FIELD_TAG).assertTextEquals("Groceries")
@@ -248,7 +248,7 @@ class HomeScreenTest {
         val withoutGroceries = lists.copy(lists = lists.lists.filter { it.name != "Groceries" })
         show()
         row("Groceries").performTouchInput { longClick() }
-        compose.onNodeWithText("Rename").performClick()
+        compose.onNodeWithText("Rename…").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Rename List").assertIsDisplayed()
         state = HomeSamples.state(seed = withoutGroceries)
@@ -256,7 +256,7 @@ class HomeScreenTest {
         assertTrue(compose.onAllNodesWithText("Rename List").fetchSemanticsNodes().isEmpty())
 
         row("Example").performTouchInput { longClick() }
-        compose.onNodeWithText("Rename").performClick()
+        compose.onNodeWithText("Rename…").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(RENAME_FIELD_TAG).assertTextEquals("Example")
         // Another list going leaves it up.
@@ -272,7 +272,7 @@ class HomeScreenTest {
     fun `Clear Collected asks first, naming how many go`() {
         show()
         row("Groceries").performTouchInput { longClick() }
-        compose.onNodeWithText("Clear Collected (3)").performClick()
+        compose.onNodeWithText("Clear Collected (3)…").performClick()
         compose.onNodeWithText("Clear collected items from “Groceries”?").assertIsDisplayed()
         compose.onNodeWithText("Items you still need stay on the list.").assertIsDisplayed()
         compose.onNodeWithText("Clear 3 Collected").performClick()
@@ -289,7 +289,7 @@ class HomeScreenTest {
         row("Example").performTouchInput { longClick() }
         compose.waitForIdle()
         compose.onNode(hasText("Remove Permanent") and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
-        for (absent in listOf("Archive", "Delete")) {
+        for (absent in listOf("Archive…", "Delete")) {
             assertTrue(absent, compose.onAllNodes(hasText(absent) and hasAnyAncestorTag(ROW_MENU_TAG)).fetchSemanticsNodes().isEmpty())
         }
         assertTrue(compose.onAllNodes(hasText("Clear Collected", substring = true)).fetchSemanticsNodes().isEmpty())
@@ -317,14 +317,14 @@ class HomeScreenTest {
     @Test
     fun `the toolbar's buttons carry iOS's labels, the archive only once something is archived`() {
         show()
-        compose.onNodeWithContentDescription("Archived lists (1)").performClick()
+        compose.onNodeWithContentDescription("Archived Lists (1)").performClick()
         compose.onNodeWithContentDescription("Settings").performClick()
         assertEquals(listOf("archive sheet", "settings"), asked)
 
         val lists = seed
         state = HomeSamples.state(seed = lists.copy(lists = lists.lists.filter { !it.isArchived }))
         compose.waitForIdle()
-        assertTrue(compose.onAllNodes(hasContentDescription("Archived lists", substring = true)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasContentDescription("Archived Lists", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -335,7 +335,7 @@ class HomeScreenTest {
         compose.waitForIdle()
         val compact = compose.onAllNodesWithTag(NEW_LIST_TAG).fetchSemanticsNodes()
         assertEquals(2, compact.size)
-        compose.onNodeWithContentDescription("New list").performClick()
+        compose.onNodeWithContentDescription("New List").performClick()
         state = HomeSamples.empty
         style = ClearlistStyle.LEDGER
         compose.waitForIdle()
@@ -352,7 +352,7 @@ class HomeScreenTest {
         assertEquals(listOf("search:xyz"), asked)
         state = HomeSamples.state(query = "xyz")
         compose.waitForIdle()
-        compose.onNodeWithText("No results for \"xyz\"").assertIsDisplayed()
+        compose.onNodeWithText("No Results for “xyz”").assertIsDisplayed()
         compose.onNodeWithText("Try a different list name or item.").assertIsDisplayed()
 
         state = HomeSamples.state(query = "in")
@@ -397,7 +397,7 @@ class HomeScreenTest {
         assertEquals(2, compose.onAllNodes(hasContentDescription("Pinned")).fetchSemanticsNodes().size)
         style = ClearlistStyle.SOFT
         compose.waitForIdle()
-        for (line in listOf("Good afternoon", "Your lists", "1 item", "Empty", "0/8", "0/4")) assertTrue(line, shows(line))
+        for (line in listOf("Good afternoon", "Your Lists", "1 item", "Empty", "0/8", "0/4")) assertTrue(line, shows(line))
         style = ClearlistStyle.COMPACT
         compose.waitForIdle()
         assertTrue(shows("13 open"))
@@ -580,7 +580,7 @@ class HomeScreenTest {
         }
         row.performTouchInput { longClick() }
         compose.waitForIdle()
-        for (entry in listOf("Start List", "Edit Template", "Rename", "Move to Lists", "Delete Template")) {
+        for (entry in listOf("Start List…", "Edit Template", "Rename…", "Move to Lists", "Delete Template")) {
             compose.onNode(hasText(entry) and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
         }
         compose.onNodeWithText("Edit Template").performClick()
@@ -590,7 +590,7 @@ class HomeScreenTest {
         assertEquals("moveToLists:Weekly basics", asked.last())
         menu("Delete Template")
         assertEquals("delete:Weekly basics", asked.last())
-        menu("Start List")
+        menu("Start List…")
         compose.onNode(hasText("Start List") and hasAnyAncestorTag(DIALOG_TAG)).assertIsDisplayed()
         compose.onNodeWithText("Start").performClick()
         compose.waitForIdle()

@@ -26,10 +26,18 @@ class BalanceSourcesTest {
         listOf(
             listOf("balances_title", "ViewsBalancesView.swift", ".navigationTitle(\"Balances\")", "Balances"),
             listOf("balances_settle_up", "ViewsBalancesView.swift", "Text(\"Settle Up\")", "Settle Up"),
+            // A row's button opens the Settle Up sheet, so it ends in an ellipsis (§18).
+            listOf("balances_settle_up_action", "ViewsBalancesView.swift", "Button(\"Settle Up…\")", "Settle Up…"),
             listOf("balances_pending_title", "ViewsBalancesView.swift", "Text(\"Waiting to Be Confirmed\")", "Waiting to Be Confirmed"),
             listOf("balances_declined_dismiss", "ViewsBalancesView.swift", "Button(\"Dismiss\")", "Dismiss"),
             listOf("balances_confirm", "ViewsBalancesView.swift", "Button(\"Confirm\")", "Confirm"),
-            listOf("balances_cancel_payment", "ViewsBalancesView.swift", "Button(\"Cancel Payment\")", "Cancel Payment"),
+            listOf(
+                "balances_cancel_payment",
+                "ViewsBalancesView.swift",
+                "Button(\"Cancel Payment\", role: .destructive)",
+                "Cancel Payment",
+            ),
+            listOf("balances_cancel_payment_action", "ViewsBalancesView.swift", "Button(\"Cancel Payment…\")", "Cancel Payment…"),
             listOf("balances_former_title", "ViewsBalancesView.swift", "Text(\"Former Members\")", "Former Members"),
             listOf("balances_show_bills", "ViewsBalancesView.swift", "Button(\"Show Bills\")", "Show Bills"),
             listOf("balances_history_title", "ViewsBalancesView.swift", "Text(\"Payments\")", "Payments"),
@@ -114,6 +122,8 @@ class BalanceSourcesTest {
                 "Pay with %1\$s, opens %2\$s",
             ),
             listOf("expense_new", "ViewsQuickExpenseSheet.swift", "\"Add Expense\"", "Add Expense"),
+            listOf("expense_new_menu", "ViewsBalancesView.swift", "Button(\"Add Expense…\")", "Add Expense…"),
+            listOf("expense_new_menu", "ViewsBillsListView.swift", "Label(\"Add Expense…\"", "Add Expense…"),
             listOf("expense_edit", "ViewsQuickExpenseSheet.swift", "\"Edit Expense\"", "Edit Expense"),
             listOf("expense_name", "ViewsQuickExpenseSheet.swift", "TextField(\"What was it for?\"", "What was it for?"),
             listOf("expense_save", "ViewsQuickExpenseSheet.swift", "Button(\"Save\"", "Save"),

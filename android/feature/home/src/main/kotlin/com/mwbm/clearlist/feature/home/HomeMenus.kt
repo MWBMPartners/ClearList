@@ -22,11 +22,12 @@ import com.mwbm.clearlist.core.model.ClearList
 internal const val ROW_MENU_TAG: String = "home-row-menu"
 
 /**
- * A list's long-press menu (iOS `HomeView.listMenu`, ViewsHomeView.swift:1219-1289): Rename (not on a view-only
+ * A list's long-press menu (iOS `HomeView.listMenu`, ViewsHomeView.swift:1209-1279): Rename… (not on a view-only
  * copy), Pin or Unpin, Make or Remove Permanent (not view-only); then Save Copy as Template (a list with items) and
- * Move to Templates (not a shared list), under "Template" when both apply; then Archive unless the list is
- * permanent; then, last and on their own, Clear Collected (n) when something is collected on a list that can be
- * changed and Delete unless the list is permanent. Destructive entries are red, as iOS draws them.
+ * Move to Templates (not a shared list), under "Template" when both apply; then Archive… unless the list is
+ * permanent; then, last and on their own, Clear Collected (n)… when something is collected on a list that can be
+ * changed and Delete unless the list is permanent. Destructive entries are red, as iOS draws them. "…" marks the
+ * entries that ask something before they act (a name, a reason, a confirmation).
  */
 @Composable
 internal fun ListMenu(
@@ -83,7 +84,7 @@ internal fun ListMenu(
         }
         if (!list.isPermanent) {
             HorizontalDivider()
-            MenuEntry(stringResource(R.string.home_archive), "archivebox") { run { requests.archive(list) } }
+            MenuEntry(stringResource(R.string.home_archive_menu), "archivebox") { run { requests.archive(list) } }
         }
         // The destructive ones, last and on their own.
         val canClear = collected > 0 && !list.isSharedViewer
@@ -102,8 +103,8 @@ internal fun ListMenu(
 }
 
 /**
- * A template's long-press menu (ViewsHomeView.swift:1361-1391): Start List (the "Start List" prompt), Edit Template
- * (opens it), Rename, Move to Lists, then Delete Template.
+ * A template's long-press menu (ViewsHomeView.swift:1329-1360): Start List… (the "Start List" prompt), Edit Template
+ * (opens it), Rename…, Move to Lists, then Delete Template.
  */
 @Composable
 internal fun TemplateMenu(
@@ -120,7 +121,9 @@ internal fun TemplateMenu(
             action()
         }
         if (actions.onStartFromTemplate != null) {
-            MenuEntry(stringResource(R.string.home_start_list), "plus.square.on.square") { run { requests.startFromTemplate(template) } }
+            MenuEntry(stringResource(R.string.home_start_list_menu), "plus.square.on.square") {
+                run { requests.startFromTemplate(template) }
+            }
         }
         MenuEntry(stringResource(R.string.home_edit_template), "pencil") { run { actions.onOpenList(template) } }
         MenuEntry(stringResource(R.string.home_rename), "pencil") { run { requests.rename(template) } }

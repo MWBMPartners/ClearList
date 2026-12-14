@@ -101,7 +101,7 @@ class BalancesScreenTest {
         show(owing())
         val node = config("balances-transfer-You-Sam-GBP")
         assertEquals(listOf("You owe Sam £10.00"), node.getOrNull(SemanticsProperties.ContentDescription))
-        assertEquals(listOf("Settle Up"), actionLabels("balances-transfer-You-Sam-GBP"))
+        assertEquals(listOf("Settle Up…"), actionLabels("balances-transfer-You-Sam-GBP"))
         assertEquals("settle up", node.getOrNull(SemanticsActions.OnClick)?.label)
         compose.onNodeWithTag("balances-settle-You-Sam-GBP").assertExists()
         compose.onNodeWithTag("balances-transfer-You-Sam-GBP").performClick()
@@ -165,7 +165,7 @@ class BalancesScreenTest {
     @Test
     fun `a payment I recorded can only be cancelled and says it is waiting`() {
         show(waiting(payment(Ids.ME, Ids.SAM, 2340, list)))
-        assertEquals(listOf("Cancel Payment"), actionLabels("balances-pending-0"))
+        assertEquals(listOf("Cancel Payment…"), actionLabels("balances-pending-0"))
         val label = config("balances-pending-0").getOrNull(SemanticsProperties.ContentDescription).orEmpty().single()
         assertTrue("A waiting payment never reads as paid: $label", label.startsWith("£23.40 sent, waiting for Sam to confirm"))
         compose.onNodeWithTag("balances-pending-cancel-0").performClick()

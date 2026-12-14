@@ -198,12 +198,12 @@ class ReceiptSplitScreenTest : LondonTest() {
     fun `Split This Receipt shows between Buy Again and Delete when a list can take it, and tapping starts the split`() {
         show(ReceiptSamples.detail().copy(splitLists = listOf(flat)))
         compose.onNodeWithTag(AnalyticsTags.DETAIL_SPLIT).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Split This Receipt").assertIsDisplayed()
+        compose.onNodeWithText("Split This Receipt…").assertIsDisplayed()
         compose.onNodeWithTag(AnalyticsTags.DETAIL_SPLIT).performClick()
         assertEquals(listOf<Any>("split"), asked)
         val buy =
             compose
-                .onNodeWithText("Buy Again")
+                .onNodeWithText("Buy Again…")
                 .fetchSemanticsNode()
                 .positionInRoot.y
         val split =
@@ -213,7 +213,7 @@ class ReceiptSplitScreenTest : LondonTest() {
                 .positionInRoot.y
         val delete =
             compose
-                .onNodeWithText("Delete Receipt")
+                .onNodeWithText("Delete Receipt…")
                 .fetchSemanticsNode()
                 .positionInRoot.y
         assertTrue("Buy Again, then Split, then Delete: $buy $split $delete", buy < split && split < delete)
@@ -251,7 +251,8 @@ class ReceiptSplitScreenTest : LondonTest() {
     fun `already split offers Open Split and OK`() {
         val request = GrocerySplitRequest(flat, GrocerySplitRequest.Kind.Open(UUID.randomUUID()))
         show(ReceiptSamples.detail().copy(alreadySplit = request))
-        compose.onNodeWithText("This receipt is already split.").assertIsDisplayed()
+        compose.onNodeWithText("Receipt Already Split").assertIsDisplayed()
+        compose.onNodeWithText("This receipt has a split on this list. Open it to see who had what.").assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
         compose.onNodeWithTag(AnalyticsTags.OPEN_SPLIT).performClick()
         assertEquals(listOf<Any>("ok", "open"), asked)

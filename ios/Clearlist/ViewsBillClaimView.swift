@@ -436,14 +436,14 @@ struct BillClaimView: View {
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 if manages, bill.source == .expense {
-                    Button { showExpenseEditor = true } label: { Label("Edit Expense", systemImage: "pencil") }
+                    Button { showExpenseEditor = true } label: { Label("Edit Expense…", systemImage: "pencil") }
                         .accessibilityIdentifier("bill-edit-expense")
                 } else if manages, bill.isOpen {
-                    Button { showEditor = true } label: { Label("Edit Bill", systemImage: "pencil") }
+                    Button { showEditor = true } label: { Label("Edit Bill…", systemImage: "pencil") }
                         .accessibilityIdentifier("bill-edit")
                 }
                 if BillText.offersSplitTheRest(bill, manages: manages) {
-                    Button { showSplitRest = true } label: { Label("Split the Rest Evenly", systemImage: "divide.circle") }
+                    Button { showSplitRest = true } label: { Label("Split the Rest Evenly…", systemImage: "divide.circle") }
                         .accessibilityIdentifier("bill-split-rest")
                 }
                 Button { showTotals = true } label: { Label("Everyone's Totals", systemImage: "person.2") }
@@ -477,7 +477,7 @@ struct BillClaimView: View {
                         }
                         .accessibilityIdentifier("bill-reopen")
                     }
-                    Button(role: .destructive) { showDelete = true } label: { Label("Delete Bill", systemImage: "trash") }
+                    Button(role: .destructive) { showDelete = true } label: { Label("Delete Bill…", systemImage: "trash") }
                         .accessibilityIdentifier("bill-delete")
                 }
             } label: {

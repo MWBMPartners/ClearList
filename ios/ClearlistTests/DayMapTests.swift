@@ -127,7 +127,7 @@ private func plan(_ id: String, at point: TravelPoint? = TravelPoint(lat: 51.5, 
         #expect(DayMapText.unplaced(1) == "1 plan without a place isn't on the map.")
         #expect(DayMapText.unplaced(2) == "2 plans without a place aren't on the map.")
         #expect(DayMapText.pinLabel(number: 3, text: "Tower") == "Plan 3, Tower")
-        #expect(DayMapText.emptyTitle == "No places on this day")
+        #expect(DayMapText.emptyTitle == "No Places on This Day")
         #expect(DayMapText.emptyMessage == "Add a place to a plan to see it on the map.")
     }
 }

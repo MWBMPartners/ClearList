@@ -247,7 +247,7 @@ private fun memberSince(
         .format(at)
 
 /**
- * "Household Members" (iOS's `ContentUnavailableView`, ViewsHouseholdView.swift:140-141): three people, the title and the
+ * "No Household Members" (iOS's `ContentUnavailableView`, ViewsHouseholdView.swift:140-141): three people, the title and the
  * hint, centred as the app's other empty states draw it.
  */
 @Composable

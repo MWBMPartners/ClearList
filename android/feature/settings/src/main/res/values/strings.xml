@@ -15,25 +15,29 @@
     <!-- Signing out (ViewsSettingsView.swift:177-178, :320). -->
     <string name="settings_sign_out">Sign Out</string>
     <string name="settings_sign_out_title">Sign Out of Collaboration?</string>
+    <!-- The row, which asks first, so it ends in an ellipsis (ViewsSettingsView.swift:359). -->
+    <string name="settings_sign_out_action">Sign Out…</string>
     <!-- Android wording: personal data stays on this device (iOS: "belong to this device and iCloud"). -->
     <string name="settings_sign_out_message">Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device, and will remain available.</string>
     <!-- Signed out (ViewsSettingsView.swift:330). -->
     <string name="settings_sign_in_prompt">Sign in to use AI receipt scanning, cloud backup, and shared lists.</string>
     <!-- iOS's row, which opens the sign-in sheet (ViewsSettingsView.swift:341); Android's sheet offers Google. -->
-    <string name="settings_sign_in">Sign In</string>
+    <string name="settings_sign_in">Sign In…</string>
     <!-- Android wording: iOS says "belong to your device and iCloud". -->
     <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in ClearList account. Your display name appears beside edits in shared lists.</string>
-    <!-- The account's tools (ViewsSettingsView.swift:190-195, :319, :323). -->
-    <string name="settings_backup">Back Up Unassigned Personal Lists</string>
+    <!-- The account's tools; a row that asks first or opens a sheet ends in an ellipsis (ViewsSettingsView.swift:332, :198, :362). -->
+    <string name="settings_backup">Back Up Unassigned Personal Lists…</string>
     <string name="settings_backup_title">Back Up Unassigned Personal Lists?</string>
     <string name="settings_backup_message">This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account won\'t be uploaded.</string>
     <string name="settings_backup_confirm">Back Up to This Account</string>
-    <string name="settings_resume_deletion">Resume Account Deletion</string>
+    <string name="settings_resume_deletion">Resume Account Deletion…</string>
     <!-- Android wording: iOS ends "personal iCloud data remains available". -->
     <string name="settings_resume_deletion_note">Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.</string>
     <!-- Delete Account and its question (ViewsSettingsView.swift:171, :172). -->
     <string name="settings_delete_account">Delete Account</string>
     <string name="settings_delete_title">Delete Your ClearList Account Permanently?</string>
+    <!-- The row, which asks first (ViewsSettingsView.swift:366). -->
+    <string name="settings_delete_account_action">Delete Account…</string>
     <!--
         Android wording: iOS says "Personal device and iCloud data will remain. You will confirm with Apple before
         deletion."; Android accounts sign in with Google only, so they confirm with Google.
@@ -87,7 +91,7 @@
     <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-536). -->
     <string name="settings_routes">Learned Shopping Routes</string>
     <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store</string>
-    <!-- iOS writes "\(n) trip\(n == 1 ? "" : "s") learned" (ViewsSettingsView.swift:481). -->
+    <!-- iOS writes "^[\(n) trip](inflect: true) learned" (ViewsSettingsView.swift:504). -->
     <plurals name="settings_routes_trips">
         <item quantity="one">%1$d trip learned</item>
         <item quantity="other">%1$d trips learned</item>
@@ -110,7 +114,7 @@
     <string name="settings_key_active">Active</string>
     <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
     <string name="settings_save_key">Save Key</string>
-    <string name="settings_key_saved">Saved ✓</string>
+    <string name="settings_key_saved">Saved</string>
     <!-- TalkBack: the field's clear button (iOS draws xmark.circle.fill with no label; UIKit's words for a field's clear button). -->
     <string name="settings_clear_key">Clear text</string>
     <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
@@ -264,7 +268,7 @@
         counterpart (PLAN §6.3).
     -->
     <string name="settings_data">Data</string>
-    <string name="settings_clear_history">Clear Purchase History</string>
+    <string name="settings_clear_history">Clear Purchase History…</string>
     <!-- iOS writes "^[n record](inflect: true)" (ViewsSettingsView.swift:867). -->
     <plurals name="settings_history_records">
         <item quantity="one">%1$d record</item>
@@ -281,7 +285,7 @@
     <string name="settings_clear">Clear</string>
     <string name="settings_export_spending">Export Spending…</string>
     <string name="settings_export_lists">Export All Lists (Text)</string>
-    <!-- iOS writes "\(n) list\(n == 1 ? "" : "s")" (ViewsSettingsView.swift:794). -->
+    <!-- iOS writes "^[\(n) list](inflect: true)" (ViewsSettingsView.swift:856). -->
     <plurals name="settings_export_lists_count">
         <item quantity="one">%1$d list</item>
         <item quantity="other">%1$d lists</item>
@@ -293,7 +297,7 @@
     <string name="settings_version_value">%1$s (%2$s)</string>
     <string name="settings_share_app">Share ClearList</string>
     <string name="settings_share_app_message">Shop together with ClearList:</string>
-    <string name="settings_send_feedback">Send Feedback</string>
+    <string name="settings_send_feedback">Send Feedback…</string>
     <!--
         Android only (M14d): Play's User Data policy wants the privacy policy linked inside the app; iOS's About has no
         such row (owner decision: add it to iOS too, as App Review guideline 5.1.1(i) asks the same).
@@ -349,11 +353,13 @@
     <!-- Features ▸ Loyalty Cards (ViewsLoyaltyCardsView.swift:15-164). -->
     <string name="loyalty_title">Loyalty Cards</string>
     <string name="loyalty_add_card">Add Card</string>
+    <!-- The empty state's button, which opens the form (ViewsLoyaltyCardsView.swift:144). -->
+    <string name="loyalty_add_card_action">Add Card…</string>
     <string name="loyalty_empty_title">No Loyalty Cards</string>
     <string name="loyalty_empty_message">Add your loyalty cards to track points earned from receipts.</string>
     <string name="loyalty_delete">Delete</string>
     <!-- %1$s: the card's name, or loyalty_delete_fallback once it has gone (ViewsLoyaltyCardsView.swift:62, :77). -->
-    <string name="loyalty_delete_title">Delete \"%1$s\"?</string>
+    <string name="loyalty_delete_title">Delete “%1$s”?</string>
     <string name="loyalty_delete_fallback">card</string>
     <string name="loyalty_delete_message">The card number and points settings will be removed. This can\'t be undone.</string>
     <!-- Add Loyalty Card (ViewsLoyaltyCardsView.swift:168-323). -->
@@ -384,11 +390,11 @@
     <!-- %1$s: the day they were added, "1 Mar 2026" (ViewsHouseholdView.swift:66, :109). -->
     <string name="household_member_since">Member since %1$s</string>
     <!-- Household's empty state (ViewsHouseholdView.swift:140-141, a ContentUnavailableView). -->
-    <string name="household_empty_title">Household Members</string>
+    <string name="household_empty_title">No Household Members</string>
     <string name="household_empty_message">Track who does the shopping and compare spending per person.</string>
     <string name="household_delete">Delete</string>
     <!-- %1$s: the member's name (ViewsHouseholdView.swift:58, :72). -->
-    <string name="household_delete_title">Delete \"%1$s\"?</string>
+    <string name="household_delete_title">Delete “%1$s”?</string>
     <string name="household_delete_message">They\'ll be removed from your household. This can\'t be undone.</string>
     <!-- Add Member (:182-283). -->
     <string name="household_name">Name</string>

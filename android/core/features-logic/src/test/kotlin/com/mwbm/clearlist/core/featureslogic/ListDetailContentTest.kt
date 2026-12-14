@@ -269,7 +269,7 @@ class ListDetailContentTest {
         val plain = ListDetailContent.of(groceries, emptyList())
         assertTrue(plain.offersEventDetails)
         assertFalse(plain.hasEventDetails)
-        // iOS checks for nil, so an empty place still reads "Event Details".
+        // iOS checks for nil, so an empty place still reads "Event Details…".
         assertTrue(ListDetailContent.of(groceries.copy(eventPlace = ""), emptyList()).hasEventDetails)
         assertFalse(ListDetailContent.of(groceries.copy(isTemplate = true), emptyList()).offersEventDetails)
         val viewer = groceries.copy(isSharedRemotely = true, sharedAccountScope = "me", shareRole = ShareRole.VIEWER)

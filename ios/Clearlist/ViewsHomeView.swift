@@ -398,7 +398,7 @@ struct HomeView: View {
 
     // MARK: Toolbar
 
-    private func archiveLabel(_ count: Int) -> String { "Archived lists (\(count))" }
+    private func archiveLabel(_ count: Int) -> String { "Archived Lists (\(count))" }
 
     @ToolbarContentBuilder
     private func homeToolbar(_ theme: Theme, archivedCount: Int) -> some ToolbarContent {
@@ -426,7 +426,7 @@ struct HomeView: View {
             if theme.style == .compact {
                 // Also at the foot of its lists, which can be a long scroll away.
                 ToolbarItem(placement: .topBarTrailing) {
-                    StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
+                    StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                         .accessibilityIdentifier("new-list")
                 }
                 .sharedBackgroundVisibility(.hidden)
@@ -450,7 +450,7 @@ struct HomeView: View {
     @ViewBuilder
     private func listsRailHeader(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .compact {
-            StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
+            StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
         if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
@@ -490,7 +490,7 @@ struct HomeView: View {
                 HStack {
                     Button { showNewListSheet = true } label: {
                         Label {
-                            Text("New List").font(.app(size: 17, weight: .semibold))
+                            Text("New List").appFont(size: 17, weight: .semibold)
                         } icon: {
                             Image(systemName: "plus")
                                 .font(.app(size: 13, weight: .bold))
@@ -580,14 +580,14 @@ struct HomeView: View {
     private func completionNudgeCard(for list: ClearList) -> some View {
         HStack(spacing: 12) {
             Text("🎉")
-                .font(.app(size: 24))
+                .appFont(size: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(list.name) is done!")
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                     .lineLimit(2)
                 Text("All ^[\(list.checkedCount) item](inflect: true) checked off")
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -603,7 +603,7 @@ struct HomeView: View {
                 }
             } label: {
                 Text("Archive")
-                    .font(.app(size: 12, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(Theme.current.onListColor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -647,13 +647,13 @@ struct HomeView: View {
             } label: {
                 HStack(spacing: 12) {
                     Text("🔄")
-                        .font(.app(size: 24))
+                        .appFont(size: 24)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Buy Again")
-                            .font(.app(size: 15, weight: .semibold))
+                            .appFont(size: 15, weight: .semibold)
                         Text("From \(receipt.storeName) · \(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -680,11 +680,11 @@ struct HomeView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(trip.tripType.emoji)
-                    .font(.app(size: 28))
+                    .appFont(size: 28)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Trip to \(trip.destination) detected!")
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .lineLimit(2)
                     HStack(spacing: 4) {
                         Text(trip.startDate.formatted(date: .abbreviated, time: .omitted))
@@ -693,7 +693,7 @@ struct HomeView: View {
                         Text("·")
                         Text(trip.tripType.displayName)
                     }
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.secondary)
                 }
 
@@ -709,7 +709,7 @@ struct HomeView: View {
                     createPackingList(for: trip)
                 } label: {
                     Text("Create Packing List")
-                        .font(.app(size: 14, weight: .semibold))
+                        .appFont(size: 14, weight: .semibold)
                         .foregroundStyle(Theme.current.onCTA)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -752,9 +752,9 @@ struct HomeView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Receipt detected")
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                 Text("Found a receipt in your photos")
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(.secondary)
             }
 
@@ -765,7 +765,7 @@ struct HomeView: View {
                 showReceiptScanner = true
             } label: {
                 Text("Scan")
-                    .font(.app(size: 14, weight: .semibold))
+                    .appFont(size: 14, weight: .semibold)
                     .foregroundStyle(Theme.current.onCTA)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
@@ -813,7 +813,7 @@ struct HomeView: View {
             switch theme.style {
             case .native:
                 Text("\(totals.remaining) \(itemWord) to get across \(totals.lists) \(listWord)")
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(theme.textSecondary)
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
             case .ledger:
@@ -824,7 +824,7 @@ struct HomeView: View {
                         .contentTransition(.numericText())
                         .animation(AppTheme.Motion.snappy, value: totals.remaining)
                     Text("\(itemWord) to get\nacross \(totals.lists) \(listWord)")
-                        .font(.app(size: 17))
+                        .appFont(size: 17)
                         .foregroundStyle(theme.textSecondary)
                 }
                 .padding(.top, 12)
@@ -834,11 +834,11 @@ struct HomeView: View {
             case .tint:
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ClearList")
-                        .font(.app(size: 30, weight: .bold))
+                        .appFont(size: 30, weight: .bold)
                         .tracking(-0.6)
                         .accessibilityAddTraits(.isHeader)
                     Text("\(totals.remaining) \(totals.remaining == 1 ? "thing" : "things") left across \(totals.lists) \(listWord)")
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(theme.textSecondary)
                 }
                 .padding(.bottom, 14)
@@ -847,20 +847,20 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(heroGreeting)
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(theme.textSecondary)
-                        Text("Your lists")
-                            .font(.app(size: 28, weight: .bold))
+                        Text("Your Lists")
+                            .appFont(size: 28, weight: .bold)
                             .tracking(-0.5)
                             .accessibilityAddTraits(.isHeader)
                     }
                     HStack {
                         Text("\(Text("\(totals.remaining)").font(.app(size: 22, weight: .bold)).foregroundStyle(theme.text)) \(itemWord) to get across \(totals.lists) \(listWord)")
-                            .font(.app(size: 15))
+                            .appFont(size: 15)
                             .foregroundStyle(theme.textSecondary)
                         Spacer(minLength: 8)
                         Image(systemName: totals.remaining == 0 ? "checkmark.circle" : "cart")
-                            .font(.app(size: 19))
+                            .appFont(size: 19)
                             .foregroundStyle(theme.accent)
                             .accessibilityHidden(true)
                     }
@@ -888,20 +888,9 @@ struct HomeView: View {
                              _ theme: Theme) -> some View {
         Group {
             if !searchText.isEmpty && sections.isEmpty {
-                VStack(spacing: 14) {
-                    Spacer()
-                    Image(systemName: "magnifyingglass")
-                        .font(.app(size: 40, weight: .thin))
-                        .foregroundStyle(.secondary)
-                    Text("No results for \"\(searchText)\"")
-                        .font(.app(size: 17, weight: .semibold))
-                    Text("Try a different list name or item.")
-                        .font(.app(size: 14))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
+                // As the app's other searches say it (Currency): Title Case, the query in curly quotes.
+                ContentUnavailableView("No Results for \u{201C}\(searchText)\u{201D}", systemImage: "magnifyingglass",
+                                       description: Text("Try a different list name or item."))
             } else {
                 // Only Compact highlights the quick-add target; resolve it once per
                 // render instead of re-scanning `lists` for every row.
@@ -929,7 +918,7 @@ struct HomeView: View {
                     }
 
                     if !sections.regular.isEmpty || theme.style == .compact {
-                        listSection(theme.style == .soft ? "All lists" : "Lists", theme: theme,
+                        listSection(theme.style == .soft ? "All Lists" : "Lists", theme: theme,
                                     showsTitle: !sections.pinned.isEmpty || theme.style != .native) {
                             ForEach(Array(sections.regular.enumerated()), id: \.element.persistentModelID) { position, list in
                                 listRow(for: list, position: sections.pinned.count + position,
@@ -1045,8 +1034,8 @@ struct HomeView: View {
     /// Compact puts New list at the foot of its lists.
     private func compactNewListRow(_ theme: Theme) -> some View {
         Button { showNewListSheet = true } label: {
-            Label("New list", systemImage: "plus")
-                .font(.app(size: 15, weight: .semibold))
+            Label("New List", systemImage: "plus")
+                .appFont(size: 15, weight: .semibold)
                 .foregroundStyle(theme.textTertiary)
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .padding(.horizontal, 12)
@@ -1080,7 +1069,7 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(list.name)
-                        .font(.app(size: 14, weight: .semibold))
+                        .appFont(size: 14, weight: .semibold)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
 
@@ -1088,7 +1077,7 @@ struct HomeView: View {
                     HStack(spacing: 6) {
                         ForEach(Array(matchingItems.prefix(3)), id: \.persistentModelID) { item in
                             Text(item.name)
-                                .font(.app(size: 13, weight: .medium))
+                                .appFont(size: 13, weight: .medium)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             .padding(.horizontal, 7)
@@ -1097,7 +1086,7 @@ struct HomeView: View {
                         }
                         if matchingItems.count > 3 {
                             Text("+\(matchingItems.count - 3)")
-                                .font(.app(size: 12))
+                                .appFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -1105,7 +1094,7 @@ struct HomeView: View {
 
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.tertiary)
             }
             .padding(.vertical, 10)
@@ -1224,7 +1213,7 @@ struct HomeView: View {
                 listToRename = list
                 showRenameAlert = true
             } label: {
-                Label("Rename", systemImage: "pencil")
+                Label("Rename…", systemImage: "pencil")
             }
         }
         Button {
@@ -1260,10 +1249,11 @@ struct HomeView: View {
         }
         if !list.isPermanent {
             Divider()
+            // "…": it asks for a reason first.
             Button {
                 withAnimation { archiveList(list) }
             } label: {
-                Label("Archive", systemImage: "archivebox")
+                Label("Archive…", systemImage: "archivebox")
             }
         }
         // The destructive ones, last and on their own.
@@ -1274,7 +1264,7 @@ struct HomeView: View {
                 Button(role: .destructive) {
                     listToClearCollected = list
                 } label: {
-                    Label("Clear Collected (\(list.collectedItems.count))",
+                    Label("Clear Collected (\(list.collectedItems.count))…",
                           systemImage: "checkmark.circle.badge.xmark")
                 }
             }
@@ -1302,18 +1292,18 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(template.name)
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                     Text("^[\(template.totalCount) item](inflect: true)")
-                        .font(.app(size: 12))
+                        .appFont(size: 12)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Label("Start List", systemImage: "plus")
-                    .font(.app(size: 12, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(theme.style == .ledger ? theme.text : colors.ink)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -1340,7 +1330,7 @@ struct HomeView: View {
             Button {
                 templateStart = TemplateStartRequest(template)
             } label: {
-                Label("Start List", systemImage: "plus.square.on.square")
+                Label("Start List…", systemImage: "plus.square.on.square")
             }
             Button { selectedList = template } label: {
                 Label("Edit Template", systemImage: "pencil")
@@ -1350,7 +1340,7 @@ struct HomeView: View {
                 listToRename = template
                 showRenameAlert = true
             } label: {
-                Label("Rename", systemImage: "pencil")
+                Label("Rename…", systemImage: "pencil")
             }
             Button {
                 withAnimation {
@@ -1731,11 +1721,11 @@ private struct CompactQuickAdd: View {
         let theme = Theme.current
         HStack(spacing: 8) {
             Image(systemName: "plus")
-                .font(.app(size: 15, weight: .bold))
+                .appFont(size: 15, weight: .bold)
                 .foregroundStyle(theme.accent)
                 .accessibilityHidden(true)
             TextField("Quick add…", text: $text)
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(add)
@@ -1756,12 +1746,12 @@ private struct CompactQuickAdd: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(target.name).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.app(size: 11, weight: .bold))
+                        Image(systemName: "chevron.down").appFont(size: 11, weight: .bold)
                     }
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 10)
-                    .frame(height: 34)
+                    .frame(minHeight: 34)
                     .background(theme.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .accessibilityLabel("Add to \(target.name)")
@@ -1769,7 +1759,7 @@ private struct CompactQuickAdd: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
-        .frame(height: 48)
+        .frame(minHeight: 48)
         .background(theme.addBar, in: RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous)
             .strokeBorder(theme.separator, lineWidth: 1))
@@ -1813,19 +1803,19 @@ private struct EmptyStateView: View {
             .padding(.bottom, 24)
 
             Text("No Lists Yet")
-                .font(.app(size: 24, weight: .bold))
+                .appFont(size: 24, weight: .bold)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 8)
 
             Text("Make a list for your shopping, a trip or anything else.")
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 32)
 
             Button(action: onCreateList) {
                 Label("New List", systemImage: "plus")
-                    .font(.app(size: 16, weight: .semibold))
+                    .appFont(size: 16, weight: .semibold)
                     .foregroundStyle(theme.onCTA)
                     .padding(.horizontal, 28)
                     .padding(.vertical, 15)

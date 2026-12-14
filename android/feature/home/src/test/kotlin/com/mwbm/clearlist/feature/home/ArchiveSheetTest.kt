@@ -234,7 +234,7 @@ class ArchiveSheetTest {
         assertTrue(shows("No items"))
         row().performClick()
         compose.waitForIdle()
-        assertTrue(shows("No items"))
+        assertTrue(shows("No Items"))
         assertTrue(compose.onAllNodes(hasText("collected", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 

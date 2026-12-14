@@ -57,11 +57,11 @@ struct ShakeSuggestSheet: View {
             // ── Header ────────────────────────────────────────────────────
             VStack(spacing: 4) {
                 Text("Forgotten something? 🤔")
-                    .font(.app(size: 20, weight: .bold))
+                    .appFont(size: 20, weight: .bold)
                 Text(isPersonalized
                      ? "Based on your past purchases"
                      : "Common items people forget")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
             }
             .padding(.top, 16)
@@ -89,7 +89,7 @@ struct ShakeSuggestSheet: View {
             let addedCount = items.filter(\.isAdded).count
             Button(action: onDismiss) {
                 Text(addedCount == 0 ? "Dismiss" : "Done · \(addedCount) added")
-                    .font(.app(size: 16, weight: .semibold))
+                    .appFont(size: 16, weight: .semibold)
                     .foregroundStyle(addedCount == 0 ? Color.secondary : .white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -131,9 +131,9 @@ private struct ShakeChip: View {
                 .frame(width: 22)
 
                 Text(item.name)
-                    .font(.app(size: 15, weight: item.isAdded ? .semibold : .regular))
+                    .appFont(size: 15, weight: item.isAdded ? .semibold : .regular)
                     .foregroundStyle(item.isAdded ? Theme.current.onListColor : .primary)
-                    .lineLimit(1)
+                    .lineLimit(2)
 
                 Spacer(minLength: 0)
             }

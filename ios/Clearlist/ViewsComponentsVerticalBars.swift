@@ -388,7 +388,7 @@ struct StyleRail<Header: View>: View {
                 .background(soft ? theme.accentFill : theme.cta, in: Circle())
         }
         .buttonStyle(.tactile)
-        .accessibilityLabel("New list")
+        .accessibilityLabel("New List")
         .accessibilityIdentifier("new-list")
     }
 }

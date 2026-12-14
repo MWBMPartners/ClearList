@@ -176,17 +176,17 @@ class RecipeImportScreenTest {
         compose.onNodeWithContentDescription("More options").performClick()
         val entries =
             compose
-                .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Sort By") or hasText("Import Recipe") or hasText("Set Budget")))
+                .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Sort By") or hasText("Import Recipe…") or hasText("Set Budget…")))
                 .fetchSemanticsNodes()
                 .map { it.config[SemanticsProperties.Text].first().text }
-        assertEquals(listOf("Sort By", "Import Recipe", "Set Budget"), entries)
-        compose.onNode(hasText("Import Recipe") and hasAnyAncestor(isPopup())).performClick()
+        assertEquals(listOf("Sort By", "Import Recipe…", "Set Budget…"), entries)
+        compose.onNode(hasText("Import Recipe…") and hasAnyAncestor(isPopup())).performClick()
         assertEquals(1, opened)
 
         screen = Gallery.state(Gallery.viewerCopy, Gallery.sharedLomlItems)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("More options").performClick()
-        assertTrue(compose.onAllNodes(hasText("Import Recipe") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("Import Recipe…") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isEmpty())
         assertTrue(shows("Sort By"))
     }
 }

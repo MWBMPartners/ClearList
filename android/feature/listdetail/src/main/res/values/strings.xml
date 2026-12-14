@@ -11,15 +11,15 @@
     <string name="list_more">More options</string>
 
     <!-- The More menu (ViewsListDetailView.swift:955-1067). -->
-    <string name="menu_clear_collected">Clear Collected (%1$d)</string>
+    <string name="menu_clear_collected">Clear Collected (%1$d)…</string>
     <string name="menu_sort_by">Sort By</string>
     <string name="menu_reorder">Reorder Items</string>
-    <string name="menu_set_budget">Set Budget</string>
-    <string name="menu_edit_budget">Edit Budget</string>
+    <string name="menu_set_budget">Set Budget…</string>
+    <string name="menu_edit_budget">Edit Budget…</string>
     <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:994). -->
-    <string name="menu_scan_receipt">Scan Receipt</string>
+    <string name="menu_scan_receipt">Scan Receipt…</string>
     <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
-    <string name="menu_start_from_template">Start List</string>
+    <string name="menu_start_from_template">Start List…</string>
     <!-- More ▸ Trips (ViewsListDetailView.swift:1213-1226; holiday plan M5, design 6.2). -->
     <string name="list_make_trip">Make This a Trip</string>
     <string name="list_add_to_trip">Add to Trip…</string>
@@ -62,8 +62,8 @@
     <string name="event_card_hint">show the event details</string>
 
     <!-- More's event entry (ViewsListDetailView.swift:1012-1015). -->
-    <string name="menu_add_event">Add Event Details</string>
-    <string name="menu_event">Event Details</string>
+    <string name="menu_add_event">Add Event Details…</string>
+    <string name="menu_event">Event Details…</string>
 
     <!-- The Event sheet (ViewsListEventSheet.swift:171-336). -->
     <string name="event_title">Event</string>
@@ -141,7 +141,7 @@
     <string name="swipe_delete">Delete</string>
     <string name="menu_view_details">View Details</string>
     <!-- The row's long-press menu: Rename, right after View Details (ViewsListDetailView.swift:985). -->
-    <string name="menu_rename">Rename</string>
+    <string name="menu_rename">Rename…</string>
     <!-- The toast after a pasted link is added (UtilitiesLinkURL.swift:199) and its button (ViewsListDetailView.swift:3293). -->
     <string name="link_toast">Named from the link</string>
     <string name="link_toast_rename">Rename</string>
@@ -174,7 +174,7 @@
 
     <!-- Bulk Add (ViewsListDetailView.swift:2763, 2772, 2778). -->
     <string name="bulk_title">Bulk Add</string>
-    <string name="bulk_header">DETECTED ITEMS</string>
+    <string name="bulk_header">Detected Items</string>
     <string name="bulk_add">Add %1$d</string>
 
     <!-- Set Budget (ViewsListDetailView.swift:399-420). -->
@@ -185,7 +185,7 @@
     <string name="budget_alert_remove">Remove Budget</string>
     <string name="cancel">Cancel</string>
     <!-- More ▸ Rename (F3 §3; ViewsListDetailView.swift, the More menu's Rename and its alert, as ViewsHomeView.swift:546-556) -->
-    <string name="menu_rename_list">Rename</string>
+    <string name="menu_rename_list">Rename…</string>
     <string name="rename_alert_title">Rename List</string>
     <string name="rename_alert_field">List name</string>
     <string name="rename_alert_save">Save</string>
@@ -215,7 +215,7 @@
     <string name="someone_else_field">Name</string>
     <string name="someone_else_message">For someone without ClearList, like a child. Everyone on the list sees the name.</string>
     <string name="someone_else_add">Add</string>
-    <string name="menu_clear_assignments">Clear Who\'s Getting What</string>
+    <string name="menu_clear_assignments">Clear Who\'s Getting What…</string>
     <string name="clear_assignments_title">Clear Who\'s Getting What?</string>
     <string name="clear_assignments_message">Every item goes back to nobody. Items stay on the list.</string>
     <string name="clear_assignments_confirm">Clear</string>
@@ -280,7 +280,7 @@
         Schedule & Reminders (ViewsListScheduleSheet.swift:17-120; More, ViewsListDetailView.swift:1259-1263, with "On"
         under it once the list has a schedule), the repeats' names (ModelsList.swift:179-182).
     -->
-    <string name="menu_schedule">Schedule &amp; Reminders</string>
+    <string name="menu_schedule">Schedule &amp; Reminders…</string>
     <string name="menu_schedule_on">On</string>
     <string name="schedule_title">Schedule &amp; Reminders</string>
     <string name="schedule_recurring">Recurring reset</string>
@@ -313,7 +313,7 @@
         Import Recipe (ViewsRecipeImportSheet.swift:39-200; More's entry, ViewsListDetailView.swift:989-991). iOS
         doesn't pluralise "selected", which has no noun.
     -->
-    <string name="menu_import_recipe">Import Recipe</string>
+    <string name="menu_import_recipe">Import Recipe…</string>
     <string name="recipe_title">Import Recipe</string>
     <string name="recipe_prompt">Paste a recipe URL to import ingredients</string>
     <string name="recipe_url_placeholder">https://example.com/recipe…</string>
@@ -329,7 +329,7 @@
         <item quantity="other">Add %1$d Items to %2$s</item>
     </plurals>
     <!-- Icon & Colour (ListLookSheet, ViewsComponentsListKinds.swift:245-330; More's entry, ViewsListDetailView.swift:986-988) -->
-    <string name="menu_icon_colour">Icon &amp; Colour</string>
+    <string name="menu_icon_colour">Icon &amp; Colour…</string>
     <string name="look_title">Icon &amp; Colour</string>
     <string name="look_icon">Icon</string>
     <string name="look_colour">Colour</string>
@@ -342,7 +342,7 @@
 
     <!-- Bills (holiday plan M7): the More menu and the pick banner. -->
     <!-- ViewsListDetailView.swift:1208 -->
-    <string name="menu_scan_bill">Scan Bill</string>
+    <string name="menu_scan_bill">Scan Bill…</string>
     <!-- ViewsListDetailView.swift:1214 -->
     <string name="menu_bills">Bills (%1$d)</string>
     <!-- UtilitiesBillText.swift:264 -->
@@ -356,7 +356,7 @@
 
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
     <!-- ViewsListDetailView.swift:1219 -->
-    <string name="menu_add_expense">Add Expense</string>
+    <string name="menu_add_expense">Add Expense…</string>
     <!-- ViewsListDetailView.swift:1229 -->
     <string name="menu_balances">Balances</string>
 </resources>

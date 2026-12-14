@@ -224,7 +224,7 @@ class SettingsEntryTest {
     @Test
     fun `Send Feedback writes to iOS's address`() {
         show()
-        compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
+        compose.onNodeWithText("Send Feedback…").performScrollTo().performClick()
         val mail = startedActivity()
         assertEquals(Intent.ACTION_SENDTO, mail.action)
         assertEquals(Uri.parse("mailto:feedback@clearlist.app?subject=ClearList%20Feedback"), mail.data)
@@ -241,7 +241,7 @@ class SettingsEntryTest {
             SuggestionTallyStore.record(settings, SuggestionTally.Kind.HOTEL_STOP, kept = false)
         }
         show()
-        compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
+        compose.onNodeWithText("Send Feedback…").performScrollTo().performClick()
         val mail = startedActivity()
         assertEquals(Intent.ACTION_SENDTO, mail.action)
         assertEquals(

@@ -20,7 +20,7 @@ class BillMenuSourcesTest {
     /** Each string: its name, the Swift file, the Swift text there, and the Android text. */
     private val table =
         listOf(
-            listOf("menu_scan_bill", "ViewsListDetailView.swift", "Label(\"Scan Bill\"", "Scan Bill"),
+            listOf("menu_scan_bill", "ViewsListDetailView.swift", "Label(\"Scan Bill…\"", "Scan Bill…"),
             listOf("menu_bills", "ViewsListDetailView.swift", "Label(\"Bills (", "Bills (%1\$d)"),
             listOf("bill_pick_banner_at", "UtilitiesBillText.swift", "\"Pick what you had at", "Pick what you had at %1\$s"),
             listOf("bill_pick_banner", "UtilitiesBillText.swift", "\"Pick what you had\"", "Pick what you had"),
@@ -28,7 +28,12 @@ class BillMenuSourcesTest {
             listOf("bill_pick", "ViewsBillsListView.swift", "Button(\"Pick\", action: onPick)", "Pick"),
             listOf("bill_pick_dismiss", "ViewsBillsListView.swift", "accessibilityLabel(\"Dismiss\")", "Dismiss"),
             // M8 §9.2: the list's More menu.
-            listOf("menu_add_expense", "ViewsListDetailView.swift", "Label(\"Add Expense\", systemImage: \"plus.circle\")", "Add Expense"),
+            listOf(
+                "menu_add_expense",
+                "ViewsListDetailView.swift",
+                "Label(\"Add Expense…\", systemImage: \"plus.circle\")",
+                "Add Expense…",
+            ),
             listOf(
                 "menu_balances",
                 "ViewsListDetailView.swift",

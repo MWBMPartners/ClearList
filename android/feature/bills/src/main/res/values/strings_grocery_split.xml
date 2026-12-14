@@ -21,10 +21,12 @@
     <string name="bill_assign_shared" tools:ignore="PluralsCandidate">Shared by %1$d</string>
     <!-- ViewsBillEditorView.swift:345: TalkBack's "Double-tap to" starts the hint -->
     <string name="bill_assign_hint">choose who had it</string>
-    <!-- ViewsGrocerySplitSheet.swift:276 -->
+    <!-- ViewsGrocerySplitSheet.swift:293 -->
     <string name="bill_split_open">Open Split</string>
-    <!-- ViewsGrocerySplitSheet.swift:275 -->
-    <string name="bill_split_already">This receipt is already split.</string>
-    <!-- ViewsGrocerySplitSheet.swift:278 -->
+    <!-- ViewsGrocerySplitSheet.swift:292 -->
+    <string name="bill_split_already">Receipt Already Split</string>
+    <!-- ViewsGrocerySplitSheet.swift:297 -->
+    <string name="bill_split_already_message">This receipt has a split on this list. Open it to see who had what.</string>
+    <!-- ViewsGrocerySplitSheet.swift:295 -->
     <string name="bill_split_already_ok">OK</string>
 </resources>

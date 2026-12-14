@@ -101,10 +101,13 @@
     <string name="bill_claim_unit_fewer">Claim a Whole Unit Fewer</string>
     <!-- ViewsBillClaimView.swift:469 -->
     <string name="bill_options">Bill Options</string>
-    <!-- ViewsBillClaimView.swift:425 -->
+    <!-- The bill editor's title (ViewsBillEditorView.swift:112). -->
     <string name="bill_edit">Edit Bill</string>
-    <!-- ViewsBillClaimView.swift:429 -->
-    <string name="bill_split_rest">Split the Rest Evenly</string>
+    <!-- Bill Options' items that open a form or ask first end in an ellipsis (ViewsBillClaimView.swift:439, :442, :446, :480). -->
+    <string name="bill_menu_edit_expense">Edit Expense…</string>
+    <string name="bill_menu_edit">Edit Bill…</string>
+    <string name="bill_split_rest">Split the Rest Evenly…</string>
+    <string name="bill_menu_delete">Delete Bill…</string>
     <!-- ViewsBillClaimView.swift:432 -->
     <string name="bill_everyone">Everyone\'s Totals</string>
     <!-- ViewsBillClaimView.swift:447 -->
@@ -117,7 +120,7 @@
     <string name="bill_close">Close Bill</string>
     <!-- ViewsBillClaimView.swift:459 -->
     <string name="bill_reopen">Reopen Bill</string>
-    <!-- ViewsBillClaimView.swift:463 -->
+    <!-- The question's button (ViewsBillClaimView.swift:215). -->
     <string name="bill_delete">Delete Bill</string>
     <!-- ViewsBillClaimView.swift:192 -->
     <string name="bill_split_rest_title">Split the Rest Evenly?</string>
@@ -235,16 +238,20 @@
     <string name="bill_you">You</string>
     <!-- ViewsBillEditorView.swift:74 -->
     <string name="bill_member">Member</string>
-    <!-- ViewsBillEditorView.swift:341 -->
+    <!-- The name prompt's title (ViewsBillEditorView.swift:136). -->
     <string name="bill_add_guest">Add Guest</string>
+    <!-- The row that opens it (ViewsBillEditorView.swift:423, ViewsQuickExpenseSheet.swift:104). -->
+    <string name="bill_add_guest_action">Add Guest…</string>
     <!-- ViewsBillEditorView.swift:122 -->
     <string name="bill_guest_name">Name</string>
     <!-- ViewsBillEditorView.swift:123 -->
     <string name="bill_guest_add">Add</string>
     <!-- UtilitiesBillText.swift:74 -->
     <string name="bill_former_member">Former member</string>
-    <!-- ViewsBillEditorView.swift:129 -->
-    <string name="bill_remove_person">Remove %1$s? Their claims become unclaimed.</string>
+    <!-- ViewsBillEditorView.swift:144 -->
+    <string name="bill_remove_person">Remove %1$s?</string>
+    <!-- ViewsBillEditorView.swift:153 -->
+    <string name="bill_remove_person_message">Their claims become unclaimed.</string>
     <!-- ViewsBillEditorView.swift:132 -->
     <string name="bill_remove">Remove</string>
     <!-- ViewsBillEditorView.swift:383 -->
@@ -287,16 +294,20 @@
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
     <!-- ViewsBalancesView.swift:158 -->
     <string name="balances_title">Balances</string>
-    <!-- ViewsBalancesView.swift:355 -->
+    <!-- ViewsBalancesView.swift:356 -->
     <string name="balances_settle_up">Settle Up</string>
+    <!-- A row's button, which opens the Settle Up sheet (ViewsBalancesView.swift:410). -->
+    <string name="balances_settle_up_action">Settle Up…</string>
     <!-- ViewsBalancesView.swift:467 -->
     <string name="balances_pending_title">Waiting to Be Confirmed</string>
     <!-- ViewsBalancesView.swift:437 -->
     <string name="balances_declined_dismiss">Dismiss</string>
     <!-- ViewsBalancesView.swift:235 -->
     <string name="balances_confirm">Confirm</string>
-    <!-- ViewsBalancesView.swift:436 -->
+    <!-- The question's button (ViewsBalancesView.swift:260). -->
     <string name="balances_cancel_payment">Cancel Payment</string>
+    <!-- A waiting row's button, which asks first (ViewsBalancesView.swift:451). -->
+    <string name="balances_cancel_payment_action">Cancel Payment…</string>
     <!-- ViewsBalancesView.swift:489 -->
     <string name="balances_former_title">Former Members</string>
     <!-- ViewsBalancesView.swift:508 -->
@@ -373,9 +384,11 @@
     <string name="settle_disclaimer">ClearList doesn\'t handle payments. Links open the provider\'s own app or website.</string>
     <!-- ViewsSettleUpSheet.swift:256 -->
     <string name="settle_pay_label">Pay with %1$s, opens %2$s</string>
-    <!-- ViewsQuickExpenseSheet.swift:114 -->
+    <!-- ViewsQuickExpenseSheet.swift:121 -->
     <string name="expense_new">Add Expense</string>
-    <!-- ViewsQuickExpenseSheet.swift:114 -->
+    <!-- More's item and Balances' empty-state button, which open the expense form (ViewsBillsListView.swift:234, ViewsBalancesView.swift:281). -->
+    <string name="expense_new_menu">Add Expense…</string>
+    <!-- ViewsQuickExpenseSheet.swift:121 -->
     <string name="expense_edit">Edit Expense</string>
     <!-- ViewsQuickExpenseSheet.swift:62 -->
     <string name="expense_name">What was it for?</string>

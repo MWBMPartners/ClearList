@@ -162,7 +162,7 @@ class ScheduleFlowTest {
         // A thing to tick, so the reminder has something left.
         runBlocking { repository.get().addItem(groceries(), ListItem(name = "Tea")) }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Schedule & Reminders").performClick()
+        compose.onNodeWithText("Schedule & Reminders…").performClick()
         waitFor { shows("Recurring reset") }
         pick("Repeat", "Daily")
         compose.onNodeWithText("Remind me to finish").performClick()

@@ -166,14 +166,14 @@ class AnalyticsScreenTest : LondonTest() {
         show(AnalyticsSamples.state(AnalyticsSection.OVERVIEW, inputs = AnalyticsInputs()))
         compose.onNodeWithText("Scan receipts to unlock analytics").assertIsDisplayed()
         compose.onAllNodesWithText("£0.00").assertCountEquals(3)
-        compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+        compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
     }
 
     @Test
     fun `scan receipt starts the scanner`() {
         var scans = 0
         show(AnalyticsSamples.state(AnalyticsSection.OVERVIEW, inputs = AnalyticsInputs()), recording(onScanReceipt = { scans++ }))
-        compose.onNodeWithText("Scan Receipt").performClick()
+        compose.onNodeWithText("Scan Receipt…").performClick()
         assertEquals(1, scans)
     }
 

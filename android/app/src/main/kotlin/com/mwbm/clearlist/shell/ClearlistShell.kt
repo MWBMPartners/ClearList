@@ -261,7 +261,7 @@ fun ClearlistAppShell(
                                     closeSheets()
                                     openList(id)
                                 }
-                                // "Start from Template" over the template's screen; Start opens the new list in its place
+                                // The "Start List" prompt over the template's screen; Start opens the new list in its place
                                 // (iOS sets `openListID`, ViewsListDetailView.swift:518).
                                 templateStartId?.let(Ids::parse)?.let { templateId ->
                                     StartFromTemplatePrompt(

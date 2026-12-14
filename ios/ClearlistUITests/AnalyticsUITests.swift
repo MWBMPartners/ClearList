@@ -102,7 +102,7 @@ final class AnalyticsUITests: XCTestCase {
     /// Swipe ▸ Delete ▸ the dialog's Delete. A swipe sometimes doesn't open the row's buttons, so it swipes again.
     @MainActor
     private func delete(_ card: XCUIElement, named basket: String, in app: XCUIApplication) {
-        let title = app.staticTexts["Delete \"\(basket)\"?"]
+        let title = app.staticTexts["Delete “\(basket)”?"]
         let shown = app.buttons["Delete"].firstMatch
         for _ in 0..<3 where !title.exists {
             card.swipeLeft()

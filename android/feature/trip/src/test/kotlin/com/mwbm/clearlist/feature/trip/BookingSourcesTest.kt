@@ -181,4 +181,16 @@ class BookingSourcesTest {
             assertTrue(message, kotlin.contains("\"$message\""))
         }
     }
+
+    /** The "Add to" section's row says "Trip", so the header isn't said twice (UI clean-up pass 2). */
+    @Test
+    fun `the trip row under Add to says Trip, as on iOS`() {
+        val review = swift("ViewsBookingReviewView.swift")
+        assertTrue(review.contains("Section(\"Add to\") {"))
+        assertTrue(review.contains("Picker(\"Trip\", selection:"))
+        val strings = File("src/main/res/values/strings.xml").readText()
+        assertTrue(strings.contains("<string name=\"booking_add_to\">Add to</string>"))
+        assertTrue(strings.contains("<string name=\"booking_target_row\">Trip</string>"))
+        assertTrue(kotlin("BookingReviewScreen.kt").contains("stringResource(R.string.booking_target_row)"))
+    }
 }

@@ -188,7 +188,7 @@ class AddPanelScreenTest {
         bar.performTextReplacement("")
         bar.performTextInput("chopped tomatoes, Basil, mozzarella")
         compose.onNodeWithText("Bulk Add").assertIsDisplayed()
-        compose.onNodeWithText("DETECTED ITEMS").assertIsDisplayed()
+        compose.onNodeWithText("Detected Items").assertIsDisplayed()
         bar.assert(hasEditableText(""))
 
         val selected = SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)

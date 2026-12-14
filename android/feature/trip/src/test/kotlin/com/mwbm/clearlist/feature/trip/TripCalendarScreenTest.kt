@@ -99,7 +99,7 @@ class TripCalendarScreenTest {
     fun testTheOwnersMoreMenuOfASharedTripOffersExportAfterActivity() {
         assertEquals(true, exportItem(sharedAs(ShareRole.OWNER)))
         val tops =
-            listOf("Activity", "Export to Calendar").map { text ->
+            listOf("Activity", "Export to Calendar…").map { text ->
                 compose
                     .onNode(hasText(text))
                     .fetchSemanticsNode()
@@ -114,7 +114,7 @@ class TripCalendarScreenTest {
         show(harness)
         compose.onNodeWithTag("trip-more").performClick()
         compose.onNodeWithTag("trip-export-calendar").assertIsDisplayed()
-        compose.onNode(hasText("Export to Calendar")).assertExists()
+        compose.onNode(hasText("Export to Calendar…")).assertExists()
         compose.onNodeWithTag("trip-export-calendar").performClick()
         compose.waitForIdle()
         assertEquals(listOf<TripCalendar.Scope>(TripCalendar.Scope.Trip), harness.exports)
@@ -164,20 +164,17 @@ class TripCalendarScreenTest {
         val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
         show(harness, listOf(TripRoute.Day(london.id, TripGallery.day(0))))
         compose.onNodeWithTag("trip-day").assertExists()
-        // In the Day screen's More menu (`day-more`), as on iOS.
-        assertEquals("More options", label("day-more"))
-        compose.onNodeWithTag("day-more").performClick()
-        compose.waitForIdle()
+        // The first day's plans are all timed, so it can't be optimised: rather than a More menu of one item, Export Day to
+        // Calendar is a button in the bar, one tap, as on iOS.
+        assertFalse("No one-item More menu", shown("day-more"))
         compose.onNodeWithTag("day-export-calendar").assertIsDisplayed()
-        compose.onNode(hasText("Export Day to Calendar")).assertIsDisplayed()
+        assertEquals("Export Day to Calendar", label("day-export-calendar"))
         compose.onNodeWithTag("day-export-calendar").performClick()
         compose.waitForIdle()
         assertEquals(listOf<TripCalendar.Scope>(TripCalendar.Scope.Day(london.id, TripGallery.day(0))), harness.exports)
         assertNotNull(startedChooser())
-        // The next day's menu exports the next day.
+        // The next day's button exports the next day.
         compose.onNodeWithTag("day-next").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("day-more").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("day-export-calendar").performClick()
         compose.waitForIdle()

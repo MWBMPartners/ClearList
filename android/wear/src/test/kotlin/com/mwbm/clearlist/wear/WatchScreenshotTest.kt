@@ -72,7 +72,7 @@ class WatchScreenshotTest(
     @Test
     fun detail() = capture("detail", WatchGallery.state(), WatchGallery.GROCERIES)
 
-    /** iOS `detail-done`: All Done! over Done (5). */
+    /** iOS `detail-done`: All Done! over Collected (5). */
     @Test
     fun detailDone() = capture("detail-done", WatchGallery.state(done = true), WatchGallery.GROCERIES)
 

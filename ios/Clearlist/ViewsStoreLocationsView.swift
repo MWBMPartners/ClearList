@@ -93,7 +93,7 @@ struct StoreLocationsView: View {
                     Section {
                         VStack(spacing: 12) {
                             Image(systemName: "mappin.circle")
-                                .font(.app(size: 36))
+                                .appFont(size: 36)
                                 .foregroundStyle(.secondary)
                             Text("No saved stores")
                                 .font(.app(.subheadline))
@@ -173,7 +173,7 @@ struct StoreLocationsView: View {
                 Image(systemName: "mappin.circle.fill")
                     .foregroundStyle(.red)
                 Text(store.name)
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                 Spacer()
                 if let visited = store.lastVisitedAt {
                     Text(visited, style: .relative)

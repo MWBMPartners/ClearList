@@ -404,7 +404,7 @@ struct ScannerCameraArea: View {
     private func message(title: String, text: String, systemImage: String) -> some View {
         VStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.app(size: 34))
+                .appFont(size: 34)
                 .foregroundStyle(.white.opacity(0.8))
                 .accessibilityHidden(true)
             Text(title)
@@ -437,7 +437,7 @@ struct ScannerPhotoArea: View {
                     .accessibilityLabel("The photo being read")
             } else {
                 Image(systemName: "photo")
-                    .font(.app(size: 34))
+                    .appFont(size: 34)
                     .foregroundStyle(.white.opacity(0.5))
                     .accessibilityHidden(true)
             }
@@ -484,9 +484,9 @@ struct ScannerCaptureControls: View {
             Spacer(minLength: 0)
             VStack(spacing: 6) {
                 Text(title)
-                    .font(.app(size: 20, weight: .bold))
+                    .appFont(size: 20, weight: .bold)
                 Text(message)
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }

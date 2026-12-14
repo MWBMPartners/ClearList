@@ -303,7 +303,7 @@ public class TripViewModel
             viewModelScope.launch { repository.deleteItem(stop, itemId) }
         }
 
-        /** "Move to Day…", a drop on a header or chip, "Move to Ideas" (iOS `moveToDay`). */
+        /** "Move to Day", a drop on a header or chip, "Move to Ideas" (iOS `moveToDay`). */
         public fun moveToDay(
             stopId: UUID,
             itemId: UUID,
@@ -400,7 +400,7 @@ public class TripViewModel
             viewModelScope.launch { write(stop, before, after) }
         }
 
-        /** "Move to Stop…": a copy in the target (its day kept when the target has it) and a delete, then the target's day re-flowed. */
+        /** "Move to Stop": a copy in the target (its day kept when the target has it) and a delete, then the target's day re-flowed. */
         public fun moveToStop(
             fromId: UUID,
             itemId: UUID,

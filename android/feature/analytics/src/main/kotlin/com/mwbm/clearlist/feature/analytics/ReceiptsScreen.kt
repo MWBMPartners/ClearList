@@ -353,7 +353,12 @@ private fun ReceiptsEmptyState(
         )
         if (onScanReceipt != null) {
             Spacer(Modifier.height(16.dp))
-            AccentButton(stringResource(R.string.scan_receipt), onScanReceipt, Modifier.padding(horizontal = 16.dp), symbol = "camera.fill")
+            AccentButton(
+                stringResource(R.string.scan_receipt_action),
+                onScanReceipt,
+                Modifier.padding(horizontal = 16.dp),
+                symbol = "camera.fill",
+            )
         }
         Spacer(Modifier.weight(1f))
     }

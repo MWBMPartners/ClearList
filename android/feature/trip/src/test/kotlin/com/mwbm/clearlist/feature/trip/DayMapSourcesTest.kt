@@ -89,8 +89,8 @@ class DayMapSourcesTest {
             listOf("%1\$d plan without a place isn't on the map.", "%1\$d plans without a place aren't on the map."),
             plurals["day_map_unplaced"],
         )
-        assertTrue("static let emptyTitle = \"No places on this day\"" in rules)
-        assertEquals("No places on this day", words["day_map_empty_title"])
+        assertTrue("static let emptyTitle = \"No Places on This Day\"" in rules)
+        assertEquals("No Places on This Day", words["day_map_empty_title"])
         assertTrue("static let emptyMessage = \"Add a place to a plan to see it on the map.\"" in rules)
         assertEquals("Add a place to a plan to see it on the map.", words["day_map_empty_message"])
     }

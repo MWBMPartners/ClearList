@@ -140,14 +140,14 @@ struct CombinedShoppingModeView: View {
                 .font(.app(size: 64))
 
             Text("Shopping Complete!")
-                .font(.app(size: 24, weight: .bold))
+                .appFont(size: 24, weight: .bold)
 
             VStack(spacing: 8) {
-                Text("\(session.checkedCount) of \(session.totalCount) items collected")
-                    .font(.app(size: 17))
+                Text("\(session.checkedCount) of ^[\(session.totalCount) item](inflect: true) collected")
+                    .appFont(size: 17)
                     .foregroundStyle(.secondary)
-                Text("From \(session.sourceLists.count) lists")
-                    .font(.app(size: 15))
+                Text("From ^[\(session.sourceLists.count) list](inflect: true)")
+                    .appFont(size: 15)
                     .foregroundStyle(.tertiary)
                 if clearsCollected {
                     Text("Finishing clears collected items from permanent lists. The trip is saved in Archive.")
@@ -181,7 +181,7 @@ struct CombinedShoppingModeView: View {
                 withAnimation { showSummary = false }
                 startLiveActivity()
             }
-            .font(.app(size: 15, weight: .medium))
+            .appFont(size: 15, weight: .medium)
             .foregroundStyle(.secondary)
             .frame(minHeight: 44)
 

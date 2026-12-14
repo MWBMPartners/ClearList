@@ -172,7 +172,7 @@ private fun ShakeChip(
             suggestion.name,
             Modifier.weight(1f),
             style = appText(15f, if (added) tokens.onListColor else colors.text, if (added) FontWeight.SemiBold else FontWeight.Normal),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

@@ -14,7 +14,7 @@ struct DeleteAccountView: View {
         NavigationStack {
             VStack(spacing: 24) {
                 Image(systemName: "person.crop.circle.badge.minus")
-                    .font(.app(size: 48)).foregroundStyle(.red)
+                    .appFont(size: 48).foregroundStyle(.red)
                 Text("Confirm your Apple ID")
                     .font(.app(.title2, weight: .bold))
                 Text("Continue with the Apple ID linked to this ClearList account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device and in iCloud will remain.")

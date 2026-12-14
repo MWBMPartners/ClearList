@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -157,7 +159,7 @@ internal fun showsDayMapButton(
 /**
  * The Day map (iOS `DayMapSheet`, ViewsDayMapSheet.swift:41-; `day-map-sheet`), titled as the Day screen is, with Done (`day-map-done`).
  * The selection starts on the next stop and survives edits while its pin exists, else it goes back to the next stop. When the plans
- * change to no pins while it is open, the map and list give way to "No places on this day" (`day-map-empty`).
+ * change to no pins while it is open, the map and list give way to "No Places on This Day" (`day-map-empty`).
  */
 @Composable
 internal fun DayMapSheet(
@@ -230,19 +232,30 @@ internal fun DayMapSheet(
     }
 }
 
+/**
+ * "No Places on This Day" (iOS `ContentUnavailableView`, ViewsDayMapSheet.swift:63-67): the map symbol, the title and what to
+ * do, centred, as the app's other empty states draw it.
+ */
 @Composable
 private fun DayMapEmpty() {
     val colors = ClearlistTheme.colors
     Column(
         Modifier
             .fillMaxSize()
-            .padding(24.dp)
+            .padding(horizontal = 32.dp)
             .semantics(mergeDescendants = true) {}
             .testTag("day-map-empty"),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BasicText(stringResource(R.string.day_map_empty_title), style = appText(17f, colors.text, FontWeight.SemiBold))
+        Symbol("map", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.day_map_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.day_map_empty_message),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),

@@ -149,7 +149,7 @@ class ComponentBehaviourTest {
     @Test
     fun `soft's round New list button is labelled`() {
         show(ClearlistStyle.SOFT) { StyleTabBar(ClearlistTab.LISTS, onSelect = {}, onNewList = {}) }
-        compose.onNodeWithTag("new-list").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("New list")))
+        compose.onNodeWithTag("new-list").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("New List")))
     }
 
     @Test

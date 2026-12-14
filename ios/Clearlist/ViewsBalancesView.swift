@@ -278,7 +278,7 @@ struct BalancesView: View {
             Text("Add a bill or an expense to see who owes whom.")
         } actions: {
             if canAddExpense {
-                Button("Add Expense") { showExpense = true }
+                Button("Add Expense…") { showExpense = true }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("balances-empty-add")
             }
@@ -403,11 +403,11 @@ struct BalancesView: View {
             .accessibilityAddTraits(canSettle ? .isButton : [])
             // A row I can't record has no action at all (an empty-named one would still be offered, §9.9).
             .accessibilityActions {
-                if canSettle { Button("Settle Up") { settle = SettleRequest(row: row) } }
+                if canSettle { Button("Settle Up…") { settle = SettleRequest(row: row) } }
             }
             .accessibilityIdentifier(BalanceText.identifier("balances-transfer", row, names: names, ledger: ledger))
             if canSettle {
-                Button("Settle Up") { settle = SettleRequest(row: row) }
+                Button("Settle Up…") { settle = SettleRequest(row: row) }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier(BalanceText.identifier("balances-settle", row, names: names, ledger: ledger))
             }
@@ -434,7 +434,7 @@ struct BalancesView: View {
                             Button("Confirm") { run { toast(try actions.confirm(row)) } }
                             Button(row.declineLabel) { declining = row }
                         }
-                        if row.canCancel { Button("Cancel Payment") { cancelling = row } }
+                        if row.canCancel { Button("Cancel Payment…") { cancelling = row } }
                         if row.canDismiss { Button("Dismiss") { sharedStore.dismissDeclined(row.rows.map(\.id)) } }
                     }
                     .accessibilityIdentifier("balances-pending-\(index)")
@@ -448,7 +448,7 @@ struct BalancesView: View {
                                 .accessibilityIdentifier("balances-pending-decline-\(index)")
                         }
                         if row.canCancel {
-                            Button("Cancel Payment") { cancelling = row }
+                            Button("Cancel Payment…") { cancelling = row }
                                 .buttonStyle(.bordered)
                                 .accessibilityIdentifier("balances-pending-cancel-\(index)")
                         }
@@ -459,6 +459,8 @@ struct BalancesView: View {
                         }
                     }
                     .buttonStyle(.borderless)
+                    // Large capsules, so each button is at least 44 pt tall (§13).
+                    .controlSize(.large)
                     .font(.app(.subheadline, weight: .semibold))
                 }
                 .id(row.id)

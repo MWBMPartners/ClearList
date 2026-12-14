@@ -52,10 +52,10 @@ public data class CheckOffPrompt(
 
 /** What the grocery split offer is asking (iOS `GrocerySplitStage`). */
 public sealed interface SplitStage {
-    /** "Split this shop?": Split Receipt or Not Now. */
+    /** "Split This Shop?": Split Receipt or Not Now. */
     public data object Offer : SplitStage
 
-    /** "This receipt is already split.": Open Split (the bill there) or OK. */
+    /** "Receipt Already Split": Open Split (the bill there) or OK. */
     public data class AlreadySplit(
         val billId: UUID,
     ) : SplitStage

@@ -50,7 +50,7 @@ struct ArchivedListDetailView: View {
             header(accentColor: accentColor)
 
             if sections.isEmpty {
-                ContentUnavailableView("No items", systemImage: "tray")
+                ContentUnavailableView("No Items", systemImage: "tray")
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }

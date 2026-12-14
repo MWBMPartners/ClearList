@@ -47,7 +47,7 @@
     <!-- StyleTabBar (ViewsComponentsStyleKit.swift:20, 56). -->
     <string name="tab_lists">Lists</string>
     <string name="tab_analytics">Analytics</string>
-    <string name="new_list">New list</string>
+    <string name="new_list">New List</string>
     <!-- AddItemBar (ViewsListDetailView.swift:2425, 2434-2435, 2500). -->
     <string name="add_bar_placeholder">Add an item…</string>
     <string name="add_bar_placeholder_tint">Add something…</string>

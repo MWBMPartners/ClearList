@@ -58,6 +58,21 @@ class TripSourcesTest {
             ),
             listOf("trip_delete_stop_personal", root, "\"Its plans and sub-stops are deleted.\"", "Its plans and sub-stops are deleted."),
             listOf("trip_move_out", root, ".alert(\"Move Out of Trip\"", "Move Out of Trip"),
+            // The menus' entries ask first (an alert, a dialog, a form), so they end in "…"; the alert and dialog keep the plain words.
+            listOf(
+                "trip_move_out_menu",
+                root,
+                "Label(\"Move Out of Trip…\", systemImage: \"rectangle.portrait.and.arrow.right\")",
+                "Move Out of Trip…",
+            ),
+            listOf(
+                "trip_move_out_menu",
+                overview,
+                "Label(\"Move Out of Trip…\", systemImage: \"rectangle.portrait.and.arrow.right\")",
+                "Move Out of Trip…",
+            ),
+            listOf("trip_delete_stop_menu", root, "label: { Label(\"Delete Stop…\", systemImage: \"trash\") }", "Delete Stop…"),
+            listOf("trip_delete_stop_menu", overview, "label: { Label(\"Delete Stop…\", systemImage: \"trash\") }", "Delete Stop…"),
             listOf("trip_move_out_confirm", root, "Button(\"Move Out\")", "Move Out"),
             listOf("trip_move_out_failed_title", root, ".alert(\"Couldn't Move the Stop\"", "Couldn't Move the Stop"),
             listOf(
@@ -74,16 +89,19 @@ class TripSourcesTest {
             ),
             listOf("trip_first_stop_move", root, "Button(\"Move Plans\")", "Move Plans"),
             listOf("trip_first_stop_keep", root, "Button(\"Keep Them in the Trip\", role: .cancel) {}", "Keep Them in the Trip"),
-            listOf("stop_details", root, "node.isStop ? \"Stop Details\" : \"Trip Details\"", "Stop Details"),
-            listOf("trip_details", root, "node.isStop ? \"Stop Details\" : \"Trip Details\"", "Trip Details"),
+            listOf("stop_details_menu", root, "node.isStop ? \"Stop Details…\" : \"Trip Details…\"", "Stop Details…"),
+            listOf("trip_details_menu", root, "node.isStop ? \"Stop Details…\" : \"Trip Details…\"", "Trip Details…"),
+            // The sheet's own title keeps the plain words.
+            listOf("stop_details", stop, "return node.isStop ? \"Stop Details\" : \"Trip Details\"", "Stop Details"),
+            listOf("trip_details", stop, "return node.isStop ? \"Stop Details\" : \"Trip Details\"", "Trip Details"),
             listOf("trip_reorder_stops", root, "Label(\"Reorder Stops\", systemImage: \"arrow.up.arrow.down.circle\")", "Reorder Stops"),
             listOf("settings_shift_later", root, "Label(\"Shift Later Plans\", systemImage: \"arrow.right.to.line\")", "Shift Later Plans"),
             listOf("trip_activity", root, "Label(\"Activity\", systemImage: \"clock.arrow.circlepath\")", "Activity"),
             listOf("trip_turn_back", root, "Label(\"Turn Back into a List\", systemImage: \"list.bullet\")", "Turn Back into a List"),
-            listOf("trip_scan_bill", root, "Label(\"Scan Bill\", systemImage: \"person.2.crop.square.stack\")", "Scan Bill"),
+            listOf("trip_scan_bill", root, "Label(\"Scan Bill…\", systemImage: \"person.2.crop.square.stack\")", "Scan Bill…"),
             listOf("trip_bills", root, "Label(\"Bills (\\(count))\", systemImage: \"list.bullet.rectangle\")", "Bills (%1\$d)"),
             // M8 §9.2: the trip's More menu holds Add Expense and Balances beside the bills.
-            listOf("trip_add_expense", root, "Label(\"Add Expense\", systemImage: \"plus.circle\")", "Add Expense"),
+            listOf("trip_add_expense", root, "Label(\"Add Expense…\", systemImage: \"plus.circle\")", "Add Expense…"),
             listOf("trip_balances", root, "Label(\"Balances\", systemImage: \"arrow.left.arrow.right\")", "Balances"),
             listOf("trip_mute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Mute Alerts"),
             listOf("trip_unmute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Unmute Alerts"),
@@ -96,6 +114,13 @@ class TripSourcesTest {
                 "Couldn't change alerts. Check your connection.",
             ),
             listOf("trip_undo", root, "var action: LocalizedStringKey = \"Undo\"", "Undo"),
+            // The undo toast's announcement (house style 12), the list screens' "… Undo available." with the toast's own action.
+            listOf(
+                "trip_toast_available",
+                root,
+                "AccessibilityNotification.Announcement(\"\\(message). \\(action) available.\").post()",
+                "%1\$s. %2\$s available.",
+            ),
             listOf("trip_countdown_label", overview, "Text(\"until the trip\")", "until the trip"),
             listOf("trip_progress", overview, "Text(\"Day \\(day) of \\(total)\")", "Day %1\$d of %2\$d"),
             listOf(
@@ -107,9 +132,27 @@ class TripSourcesTest {
             listOf("trip_owner_only", overview, "Text(\"Only the trip's owner can add stops.\")", "Only the trip's owner can add stops."),
             listOf("trip_not_in_stop", overview, "Text(\"Not in a Stop\")", "Not in a Stop"),
             listOf("stop_card_hint", overview, ".accessibilityHint(\"Opens the stop\")", "open the stop"),
-            listOf("stop_details", overview, "Label(\"Stop Details\", systemImage: \"info.circle\")", "Stop Details"),
-            listOf("trip_add_substop", root, "Label(node.isStop ? \"Add Sub-stop\" : \"Add Stop\", systemImage: \"plus\")", "Add Sub-stop"),
-            listOf("trip_add_substop", overview, "Label(\"Add Sub-stop\", systemImage: \"plus\")", "Add Sub-stop"),
+            listOf("stop_details_menu", overview, "Label(\"Stop Details…\", systemImage: \"info.circle\")", "Stop Details…"),
+            listOf(
+                "trip_add_substop_menu",
+                root,
+                "Label(node.isStop ? \"Add Sub-stop…\" : \"Add Stop…\", systemImage: \"plus\")",
+                "Add Sub-stop…",
+            ),
+            listOf(
+                "trip_add_stop_menu",
+                root,
+                "Label(node.isStop ? \"Add Sub-stop…\" : \"Add Stop…\", systemImage: \"plus\")",
+                "Add Stop…",
+            ),
+            listOf("trip_add_substop_menu", overview, "Label(\"Add Sub-stop…\", systemImage: \"plus\")", "Add Sub-stop…"),
+            // The overview's button on a stop (a button, not a menu entry: no "…").
+            listOf(
+                "trip_add_substop",
+                overview,
+                "Label(node.isStop ? \"Add Sub-stop\" : \"Add Stop\", systemImage: \"plus.circle.fill\")",
+                "Add Sub-stop",
+            ),
             listOf("trip_move_up", overview, "Label(\"Move Up\", systemImage: \"arrow.up\")", "Move Up"),
             listOf("trip_move_down", overview, "Label(\"Move Down\", systemImage: \"arrow.down\")", "Move Down"),
             listOf("trip_move_stop_up", overview, ".accessibilityLabel(\"Move \\(stop.name) Up\")", "Move %1\$s Up"),
@@ -176,14 +219,15 @@ class TripSourcesTest {
             listOf("plan_move_earlier", card, "Label(\"Move Earlier\", systemImage: \"arrow.up\")", "Move Earlier"),
             listOf("plan_move_later", card, "Label(\"Move Later\", systemImage: \"arrow.down\")", "Move Later"),
             listOf("plan_move_to_today", card, "Label(\"Move to Today\", systemImage: \"sun.max\")", "Move to Today"),
-            listOf("plan_move_to_day", card, "Label(\"Move to Day…\", systemImage: \"calendar\")", "Move to Day…"),
+            // Move to Day and Move to Stop are submenus, so no "…".
+            listOf("plan_move_to_day", card, "Label(\"Move to Day\", systemImage: \"calendar\")", "Move to Day"),
             listOf("plan_move_to_ideas", card, "Label(\"Move to Ideas\", systemImage: \"lightbulb\")", "Move to Ideas"),
             listOf("trip_today_in", overview, "Text(\"Today in \\(today.name)\")", "Today in %1\$s"),
             listOf("trip_today_hint", overview, ".accessibilityHint(\"Opens today's stop\")", "open today's stop"),
             listOf("plan_set_time", card, "Label(\"Set Time…\", systemImage: \"clock\")", "Set Time…"),
             listOf("plan_no_time", card, "Button(\"No Time\")", "No Time"),
             listOf("plan_change_time", card, "\"Change time, \\(TripText.time(start, zone: zone))\"", "Change time, %1\$s"),
-            listOf("plan_move_to_stop", card, "Label(\"Move to Stop…\", systemImage: \"arrow.right.circle\")", "Move to Stop…"),
+            listOf("plan_move_to_stop", card, "Label(\"Move to Stop\", systemImage: \"arrow.right.circle\")", "Move to Stop"),
             listOf("plan_move_to_action", card, "Button(\"Move to \\(TripText.headerDate(day))\")", "Move to %1\$s"),
             listOf("plan_delete", card, "Label(\"Delete\", systemImage: \"trash\")", "Delete"),
             listOf("stop_name", stop, "TextField(\"Name\", text: \$name)", "Name"),
@@ -613,7 +657,7 @@ class TripSourcesTest {
                 "trip-mute",
                 "trip-turn-back",
                 "trip-move-out",
-                "Label(\"Delete Stop\"",
+                "Label(\"Delete Stop…\"",
             )
         val iosAt = order.map { ios.indexOf(it, ios.indexOf("private func moreMenu(")) }
         assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())

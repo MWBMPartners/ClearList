@@ -80,10 +80,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -537,7 +539,10 @@ private fun StatusIcon(
     Symbol(symbol, 18f, tint)
 }
 
-/** The price alert (≥ 5% against the six-month median): ↑ in red for dearer, ↓ in green for cheaper, on a capsule. */
+/**
+ * The price alert (≥ 5% against the six-month median) on a capsule, as Analytics' change: dearer ↑ in the warning colour,
+ * cheaper with a green ↓ (red and green text don't pass contrast).
+ */
 @Composable
 private fun PriceAlert(
     delta: Double,
@@ -545,19 +550,20 @@ private fun PriceAlert(
 ) {
     val system = ClearlistTheme.tokens.system
     val up = delta > 0
-    val tint = if (up) system.red else system.green
+    val tint = if (up) WarningText.color() else system.green
+    val fill = if (up) system.orange else system.green
     val percent = ReceiptReviewText.pricePercent(delta, locale)
     val label = stringResource(if (up) R.string.review_price_up else R.string.review_price_down, percent)
     Row(
         Modifier
-            .background(tint.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .background(fill.copy(alpha = 0.12f), RoundedCornerShape(50))
             .padding(horizontal = 5.dp, vertical = 2.dp)
             .semantics(mergeDescendants = true) { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol(if (up) "arrow.up" else "arrow.down", 9f, tint)
-        BasicText(percent, style = appText(10f, tint, FontWeight.SemiBold))
+        BasicText(percent, style = appText(10f, if (up) tint else ClearlistTheme.colors.text, FontWeight.SemiBold))
     }
 }
 
@@ -634,14 +640,19 @@ private fun ItemEditor(
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(system.green, RoundedCornerShape(50))
+                    // A green tick beside the word on a green tint: white on green is too faint to read.
+                    .background(system.green.copy(alpha = 0.15f), RoundedCornerShape(50))
                     .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onVerify)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Symbol("checkmark.circle.fill", 14f, Color.White)
-                BasicText(stringResource(R.string.review_verified), style = appText(14f, Color.White, FontWeight.SemiBold), maxLines = 1)
+                Symbol("checkmark.circle.fill", 14f, system.green)
+                BasicText(
+                    stringResource(R.string.review_verified),
+                    style = appText(14f, SystemLabel.primary(), FontWeight.SemiBold),
+                    maxLines = 1,
+                )
             }
         }
         Row(
@@ -891,11 +902,11 @@ private fun CheckOffAlert(
 
 // Shared parts
 
-/** A section's capitals title (iOS `sectionLabel`): 13 semibold, secondary, 20 in, 20 above and 8 below. */
+/** A section's title in capitals (iOS `sectionLabel`, `.textCase(.uppercase)`): 13 semibold, secondary, 20 in, 20 above and 8 below. */
 @Composable
 private fun SectionLabel(title: String) {
     BasicText(
-        title,
+        title.uppercase(currentLocale()),
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
         style = appText(13f, SystemLabel.secondary(), FontWeight.SemiBold),
         maxLines = 1,

@@ -116,7 +116,7 @@
     <string name="plan_length_end">Ends At</string>
     <string name="plan_length_duration">Duration</string>
     <string name="plan_ends">Ends</string>
-    <string name="plan_booking_ref">Booking reference</string>
+    <string name="plan_booking_ref">Booking Reference</string>
     <string name="plan_booking_placeholder">Optional</string>
     <string name="plan_cost">Cost</string>
     <string name="plan_cost_placeholder" translatable="false">0.00</string>

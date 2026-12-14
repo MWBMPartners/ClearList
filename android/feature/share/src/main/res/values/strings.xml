@@ -7,11 +7,11 @@
     <string name="share_add_to">Add to</string>
     <string name="share_list">List</string>
     <string name="share_no_lists">No lists found. Open ClearList first to sync your lists.</string>
-    <string name="share_from_recipe">From recipe (optional)</string>
+    <string name="share_from_recipe">From Recipe (Optional)</string>
     <string name="share_recipe_prompt">e.g. Tikka Masala</string>
-    <string name="share_items_to_add">Items to add</string>
+    <string name="share_items_to_add">Items to Add</string>
     <string name="share_item_name">Item name</string>
-    <string name="share_add_item">Add item</string>
+    <string name="share_add_item">Add Item</string>
     <!-- A row's circle for TalkBack: iOS's accessibilityLabel (ShareView.swift:156). -->
     <string name="share_dont_add">Don’t add %1$s</string>
     <string name="share_add_named">Add %1$s</string>

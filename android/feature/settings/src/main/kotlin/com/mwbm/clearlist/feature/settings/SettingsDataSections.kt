@@ -93,21 +93,21 @@ internal fun routesSection(
 }
 
 /**
- * iOS `confidenceBadge`: "92%" at 12 semibold rounded in its colour, on a capsule of it at 12%. Below 80% the text is the
- * warning colour that passes contrast, not raw orange or red.
+ * iOS `confidenceBadge`: "92%" at 12 semibold rounded on a capsule at 12%. 80% and over in the secondary text colour
+ * (green text didn't pass contrast); below, the warning colour that passes contrast, on the orange tint.
  */
 @Composable
 private fun ConfidenceBadge(route: LearnedRoutes.Row) {
     val system = ClearlistTheme.tokens.system
-    val color: Color =
+    val (color: Color, tint: Color) =
         when (route.badge) {
-            LearnedRoutes.Badge.GREEN -> system.green
-            LearnedRoutes.Badge.ORANGE, LearnedRoutes.Badge.RED -> WarningText.color()
+            LearnedRoutes.Badge.GREEN -> formSecondaryText() to formSecondaryText()
+            LearnedRoutes.Badge.ORANGE, LearnedRoutes.Badge.RED -> WarningText.color() to system.orange
         }
     BasicText(
         stringResource(R.string.settings_routes_percent, route.percent),
         Modifier
-            .background(color.copy(alpha = 0.12f), StyleMetrics.Capsule)
+            .background(tint.copy(alpha = 0.12f), StyleMetrics.Capsule)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         style = appText(12f, color, FontWeight.SemiBold, FontDesign.ROUNDED),
     )

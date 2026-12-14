@@ -875,9 +875,12 @@ private fun RoleMenu(
                         stringResource(R.string.share_invite_role_viewer),
                         if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
                     ) { actions.setRole(member, InviteRole.VIEWER) },
-                    MenuEntry(stringResource(R.string.share_remove_from_list), "person.badge.minus", destructive = true, divided = true) {
-                        onRemove(member)
-                    },
+                    MenuEntry(
+                        stringResource(R.string.share_remove_from_list_menu),
+                        "person.badge.minus",
+                        destructive = true,
+                        divided = true,
+                    ) { onRemove(member) },
                 ),
         )
     }
@@ -928,7 +931,7 @@ private fun ActivitySection(
                             entry.description,
                             Modifier.weight(1f),
                             style = appText(14f, colors.text),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.width(8.dp))

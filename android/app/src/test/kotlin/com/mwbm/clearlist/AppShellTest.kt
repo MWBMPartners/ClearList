@@ -299,15 +299,15 @@ class AppShellTest {
         localOnly()
         launch()
         waitFor { homeShows("Groceries") }
-        assertTrue(compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithContentDescription("Archived Lists (1)").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
         compose.waitForIdle()
-        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText("Archive…").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Seasonal").performClick()
         waitFor { !homeShows("Groceries") && homeLists().single().isArchived }
         assertEquals("Seasonal", homeLists().single().archiveReason)
-        waitFor { compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithContentDescription("Archived Lists (1)").fetchSemanticsNodes().isNotEmpty() }
     }
 
     /**
@@ -334,12 +334,12 @@ class AppShellTest {
         for (action in listOf("Restore", "Delete")) {
             compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
             compose.waitForIdle()
-            compose.onNodeWithText("Archive").performClick()
+            compose.onNodeWithText("Archive…").performClick()
             compose.waitForIdle()
             compose.onNodeWithText("Seasonal").performClick()
             waitFor { !homeShows("Groceries") }
 
-            compose.onNodeWithContentDescription("Archived lists (1)").performClick()
+            compose.onNodeWithContentDescription("Archived Lists (1)").performClick()
             waitFor { compose.onAllNodesWithTag(row).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag(row).performClick()
 

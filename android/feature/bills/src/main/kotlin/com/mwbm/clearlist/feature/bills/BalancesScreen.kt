@@ -246,7 +246,7 @@ private fun BalancesMessage(
         )
         if (onAdd != null) {
             PillButton(
-                stringResource(R.string.expense_new),
+                stringResource(R.string.expense_new_menu),
                 Modifier.padding(top = 16.dp).testTag(BalanceTags.EMPTY_ADD),
                 prominent = true,
                 onClick = onAdd,
@@ -352,7 +352,7 @@ private fun SettleRow(
 ) {
     val colors = ClearlistTheme.colors
     val hint = stringResource(R.string.balances_row_hint)
-    val settleUp = stringResource(R.string.balances_settle_up)
+    val settleUp = stringResource(R.string.balances_settle_up_action)
     FormRow(position) {
         Column(
             Modifier
@@ -414,7 +414,7 @@ private fun PendingRow(
     val colors = ClearlistTheme.colors
     val payment = entry.payment
     val confirm = stringResource(R.string.balances_confirm)
-    val cancelPayment = stringResource(R.string.balances_cancel_payment)
+    val cancelPayment = stringResource(R.string.balances_cancel_payment_action)
     val dismiss = stringResource(R.string.balances_declined_dismiss)
     FormRow(position, Modifier.bringIntoViewRequester(requester)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -687,7 +687,7 @@ private fun BalancesAlerts(
 
 /**
  * SwiftUI's `.bordered` (a field-coloured capsule in the accent) or `.borderedProminent` (an accent capsule): a text button that
- * is at least 44 tall.
+ * is at least 48 tall (Android's minimum tap target).
  */
 @Composable
 internal fun PillButton(
@@ -703,7 +703,7 @@ internal fun PillButton(
     val ink = if (prominent) ClearlistTheme.tokens.onListColor else colors.accent
     Box(
         modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .background(fill.let { if (enabled) it else it.copy(alpha = 0.4f) }, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),

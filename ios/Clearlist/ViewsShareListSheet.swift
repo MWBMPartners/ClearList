@@ -155,13 +155,13 @@ struct ShareListSheet: View {
         VStack(spacing: 18) {
             Spacer()
             Image(systemName: "person.2.circle")
-                .font(.app(size: 56))
+                .appFont(size: 56)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             Text("Sign in to share lists")
-                .font(.app(size: 20, weight: .bold, design: .rounded))
+                .appFont(size: 20, weight: .bold, design: .rounded)
             Text("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -189,10 +189,10 @@ struct ShareListSheet: View {
                         Label("See who checked off each item", systemImage: "checkmark.circle")
                         Label("Single-use invite links, 7-day expiry", systemImage: "link")
                     }
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Shopping together")
+                    Text("Shopping Together")
                 }
     
                 Section {
@@ -211,7 +211,7 @@ struct ShareListSheet: View {
                                 ProgressView()
                             } else {
                                 Label("Share This List", systemImage: "person.badge.plus")
-                                    .font(.app(size: 16, weight: .semibold))
+                                    .appFont(size: 16, weight: .semibold)
                             }
                             Spacer()
                         }
@@ -280,7 +280,7 @@ struct ShareListSheet: View {
     private var loadErrorSection: some View {
         Section {
             Label("Couldn't load sharing details. Check your connection.", systemImage: "exclamationmark.triangle")
-                .font(.app(size: 14))
+                .appFont(size: 14)
                 .foregroundStyle(.secondary)
             Button("Try Again") {
                 Task { await loadSharedState() }
@@ -305,7 +305,7 @@ struct ShareListSheet: View {
                 }
             } label: {
                 Label("New Invite Link", systemImage: "plus.circle.fill")
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
             }
             .disabled(isWorking)
         } header: {
@@ -322,14 +322,14 @@ struct ShareListSheet: View {
             : expiryLabel(for: invite)
         return HStack(spacing: 10) {
             Image(systemName: "link")
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(kind) link")
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                 Text(detail)
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
@@ -410,7 +410,7 @@ struct ShareListSheet: View {
         Section {
             if members.isEmpty && !loadFailed {
                 Text("Loading members…")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
             }
             ForEach(members) { member in
@@ -461,9 +461,9 @@ struct ShareListSheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(shownName)
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                 Text(isOnline ? "Online now" : roleLabel(member.role))
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(isOnline ? .green : .secondary)
             }
             .accessibilityElement(children: .ignore)
@@ -482,11 +482,11 @@ struct ShareListSheet: View {
                     }
                     Divider()
                     Button(role: .destructive) { memberPendingRemoval = member } label: {
-                        Label("Remove from List", systemImage: "person.badge.minus")
+                        Label("Remove from List…", systemImage: "person.badge.minus")
                     }
                 } label: {
                     Text(roleLabel(member.role))
-                        .font(.app(size: 12, weight: .semibold))
+                        .appFont(size: 12, weight: .semibold)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.systemFill, in: Capsule())
@@ -495,7 +495,7 @@ struct ShareListSheet: View {
                 .accessibilityValue(roleLabel(member.role))
             } else {
                 Text(roleLabel(member.role))
-                    .font(.app(size: 12, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
@@ -525,13 +525,13 @@ struct ShareListSheet: View {
             ForEach(recentActivity) { entry in
                 HStack(spacing: 8) {
                     Text(entry.collaboratorName)
-                        .font(.app(size: 14, weight: .semibold))
+                        .appFont(size: 14, weight: .semibold)
                     Text(entry.description)
-                        .font(.app(size: 14))
-                        .lineLimit(1)
+                        .appFont(size: 14)
+                        .lineLimit(2)
                     Spacer()
                     Text(entry.timestamp.relativeFormatted)
-                        .font(.app(size: 12))
+                        .appFont(size: 12)
                         .foregroundStyle(.tertiary)
                 }
                 .accessibilityElement(children: .combine)
@@ -552,7 +552,7 @@ struct ShareListSheet: View {
                     Label("Stop Sharing", systemImage: "person.2.slash")
                 }
                 .confirmationDialog(
-                    "Stop sharing \"\(list.name)\"?",
+                    "Stop Sharing “\(list.name)”?",
                     isPresented: $showStopSharingConfirm,
                     titleVisibility: .visible
                 ) {
@@ -577,7 +577,7 @@ struct ShareListSheet: View {
                     Label("Leave List", systemImage: "rectangle.portrait.and.arrow.right")
                 }
                 .confirmationDialog(
-                    "Leave \"\(list.name)\"?",
+                    "Leave “\(list.name)”?",
                     isPresented: $showLeaveConfirm,
                     titleVisibility: .visible
                 ) {

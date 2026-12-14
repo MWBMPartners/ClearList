@@ -43,6 +43,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -713,6 +714,7 @@ private fun AssigneeRow(
                 }
                 if (current != null) {
                     val red = tokens.system.red
+                    HorizontalDivider()
                     DropdownMenuItem(
                         text = { BasicText(stringResource(R.string.item_assign_nobody), style = systemText(red), maxLines = 1) },
                         onClick = { pick(null) },
@@ -1200,7 +1202,7 @@ private data class CaretView(
  */
 internal val LocalItemDetailZone: ProvidableCompositionLocal<ZoneId?> = staticCompositionLocalOf { null }
 
-/** Created, Collected (once it is) and Added by (on a shared list), 13 in tertiary and secondary. */
+/** Created, Collected (once it is) and Added by (on a shared list), 13 in secondary (tertiary was too faint). */
 @Composable
 private fun InfoSection(
     item: ListItem,
@@ -1225,7 +1227,7 @@ private fun InfoRow(
     LabelValueRow(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
         },
-        label = { BasicText(label, style = appText(13f, labels.tertiary)) },
+        label = { BasicText(label, style = appText(13f, labels.secondary)) },
     ) {
         BasicText(value, style = appText(13f, labels.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
