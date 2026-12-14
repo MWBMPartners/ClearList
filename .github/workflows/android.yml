@@ -2,11 +2,12 @@ name: Android CI
 
 # Manual by default (android/PLAN.md §10 D2): Actions minutes on this private
 # repo are billed. Run from Actions → Android CI → Run workflow, or label a PR
-# `run-ci` (only PRs that touch android/ start a run).
+# `run-ci` (only PRs that touch android/ start a run). Dependabot PRs that touch
+# android/ run without the label so dependabot-auto-merge.yml can gate on them.
 on:
   workflow_dispatch:
   pull_request:
-    types: [labeled, synchronize]
+    types: [opened, labeled, synchronize]
     paths:
       - 'android/**'
       - 'ios/ClearlistTests/**'
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-ci')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-ci') || github.event.pull_request.user.login == 'dependabot[bot]'
     name: Gradle check
     runs-on: ubuntu-latest
     timeout-minutes: 30

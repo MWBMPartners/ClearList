@@ -1,0 +1,127 @@
+# Dependabot auto-merge (same design as MWBMPartners/MeedyaDL).
+#
+# Squash-merges a Dependabot PR once EVERY check on it has passed. Covers
+# version updates against alpha, beta, release-candidate, work-in-progress and
+# main, and security updates (which GitHub always opens against `main`).
+# Security PRs merged to main then trigger dependabot-security-backport.yml.
+#
+# WHY `workflow_run`: it runs in the trusted base-repo context, never checks out
+# or runs PR code (only calls the `gh` API), and is not itself a PR check, so
+# `gh pr checks --watch` cannot wait on this job. It fires after "CI" or
+# "Android CI" (both start automatically for Dependabot PRs only, see ci.yml and
+# android.yml), then waits for ALL checks on the PR before merging.
+#
+# SECRET: `RELEASE_PAT` (contents + pull requests write). It is used instead of
+# GITHUB_TOKEN because merges made with GITHUB_TOKEN do not trigger other
+# workflows, and the backport workflow must see the merge to `main`. Without the
+# secret the run only warns.
+#
+# BRANCH RULES ARE NOT BYPASSED. `main` requires one approving review
+# (.github/rulesets/main.json). This workflow never approves a PR, so a
+# Dependabot PR into `main` merges only once a person has approved it (or the
+# ruleset is relaxed for Dependabot); until then the merge is refused and the run
+# says so. PRs into alpha, beta, release-candidate and work-in-progress have no
+# ruleset and merge as soon as every check is green. A PR that is behind its base
+# is updated and merged on the CI run that follows.
+name: Dependabot auto-merge
+
+on:
+  workflow_run:
+    workflows: ['CI', 'Android CI']
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    steps:
+      - name: Resolve the PR and decide eligibility
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          PR_JSON=$(gh pr list --repo "$REPO" --head "$HEAD_BRANCH" --state open \
+            --json number,author,baseRefName,url,headRefOid --jq '.[0] // empty')
+          if [ -z "$PR_JSON" ]; then
+            echo "::notice::No open PR for '$HEAD_BRANCH'; nothing to merge."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          NUMBER=$(jq -r '.number' <<<"$PR_JSON")
+          AUTHOR=$(jq -r '.author.login' <<<"$PR_JSON")
+          BASE=$(jq -r '.baseRefName' <<<"$PR_JSON")
+          URL=$(jq -r '.url' <<<"$PR_JSON")
+          HEAD_OID=$(jq -r '.headRefOid' <<<"$PR_JSON")
+
+          # GraphQL calls Dependabot "app/dependabot", REST "dependabot[bot]".
+          case "$AUTHOR" in
+            "dependabot[bot]"|"app/dependabot") : ;;
+            *) echo "::notice::PR #$NUMBER author is '$AUTHOR', not Dependabot; skipping."
+               echo "proceed=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          case "$BASE" in
+            alpha|beta|release-candidate|work-in-progress|main) : ;;
+            *) echo "::notice::PR #$NUMBER targets '$BASE'; leaving for review."
+               echo "proceed=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          # The head must still be the commit CI ran on; a newer run will follow.
+          if [ "$HEAD_OID" != "$HEAD_SHA" ]; then
+            echo "::notice::PR #$NUMBER head moved past the CI commit; waiting for the newer run."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          {
+            echo "proceed=true"
+            echo "pr_url=$URL"
+            echo "pr_number=$NUMBER"
+            echo "base=$BASE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Wait for every check, then squash-merge
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          PR_URL: ${{ steps.gate.outputs.pr_url }}
+          PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
+          BASE: ${{ steps.gate.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::warning::RELEASE_PAT is not set; cannot auto-merge PR #$PR_NUMBER. Merge it by hand."
+            exit 0
+          fi
+
+          # Fires once per workflow (CI, Android CI): the other run may have merged it.
+          state() { gh pr view "$PR_URL" --json state --jq .state; }
+          [ "$(state)" = "OPEN" ] || { echo "PR #$PR_NUMBER is no longer open."; exit 0; }
+
+          echo "Waiting for all checks on PR #$PR_NUMBER ..."
+          gh pr checks "$PR_URL" --watch --fail-fast --interval 30
+          [ "$(state)" = "OPEN" ] || { echo "PR #$PR_NUMBER was merged meanwhile."; exit 0; }
+
+          # Keep the branch current (`main` requires it). The new head starts CI
+          # again and this workflow runs for it.
+          if [ "$(gh pr view "$PR_URL" --json mergeStateStatus --jq .mergeStateStatus)" = "BEHIND" ]; then
+            echo "PR #$PR_NUMBER is behind $BASE; updating the branch."
+            gh pr update-branch "$PR_URL"
+            exit 0
+          fi
+
+          echo "All checks passed; squash-merging PR #$PR_NUMBER into $BASE."
+          if ! gh pr merge "$PR_URL" --squash --delete-branch; then
+            echo "::warning::PR #$PR_NUMBER into $BASE was not merged. If $BASE requires a review (main does), approve the PR and merge it, or relax the rule for Dependabot."
+          fi

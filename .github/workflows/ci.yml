@@ -1,9 +1,15 @@
 name: CI
 
-# Manual only (Actions → CI → Run workflow): Actions minutes on this private
-# repo are billed, so pushes and pull requests don't start runs.
+# Manual (Actions → CI → Run workflow), plus automatically for Dependabot pull
+# requests only, so dependabot-auto-merge.yml has checks to wait for. Actions
+# minutes on this private repo are billed, so other pushes and pull requests
+# don't start runs, and the macOS iOS job never runs for Dependabot PRs (none
+# of its ecosystems touch ios/); it reports as skipped, which satisfies the
+# required check on `main`.
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main, alpha, beta, release-candidate, work-in-progress]
 
 permissions:
   contents: read
@@ -15,6 +21,7 @@ concurrency:
 jobs:
   secrets:
     name: Secret scan
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -34,6 +41,7 @@ jobs:
 
   website:
     name: Website tests and build
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -58,6 +66,7 @@ jobs:
 
   apple:
     name: iOS tests and Apple builds
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -86,6 +95,7 @@ jobs:
 
   backend:
     name: Backend security tests
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

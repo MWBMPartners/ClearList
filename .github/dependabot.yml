@@ -29,8 +29,10 @@
 # If the default branch is ever changed, add `target-branch: main` copies of
 # the untargeted entries and review that workflow's trigger.
 #
-# CI is manual here (billed Actions minutes): start CI by hand on a Dependabot
-# PR before merging; `main` also needs one approval (.github/rulesets/main.json).
+# Dependabot PRs run CI automatically (ci.yml / android.yml) and are squash-merged
+# once every check passes (.github/workflows/dependabot-auto-merge.yml, needs the
+# RELEASE_PAT secret). `main` still needs one human approval
+# (.github/rulesets/main.json). All other CI stays manual (billed Actions minutes).
 #
 # GitHub rejects a group that spans several ecosystems and then ignores the
 # WHOLE file; every group below is scoped to one ecosystem.
