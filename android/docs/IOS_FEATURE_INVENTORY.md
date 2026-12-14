@@ -140,7 +140,7 @@ Presentation key: **Push** = navigation push; **Sheet** = bottom sheet (iOS dete
 Join flow: confirmation sheet (Confirm / Cancel) → display-name prompt, when one is needed (that prompt is not the confirmation) → `SharedListSyncEngine.joinList(token)` → open list. Outgoing invite links are temporarily "suppressed" so the share sheet echo doesn't self-join (`OutgoingShare`). The sheet is required whether or not AI & Automation is on.
 
 Android equivalents:
-- `<intent-filter>` hosts are the lowercase forms of `joinList`, `list`, `addItems`, `recipe`, and `shortcut` with a path. `android.net.Uri` lowercases the host. The app still parses case-insensitively (`DeepLink.parse`, `LinkIntake`).
+- `<intent-filter>` hosts are the lowercase spellings of `joinList`, `list`, `addItems`, `recipe`, and `shortcut` with a path. `android.net.Uri` does not lowercase the host. `IntentFilter` matches the host without regard to case (`AppLinkFiltersTest`), so `clearlist://addItems` and `clearlist://joinList` still open the app. The parser (`DeepLink.parse`, `LinkIntake`) also accepts any case.
 - Android App Links: `https://clearl1st.mwbm.io/join` with `autoVerify="true"`; requires `/.well-known/assetlinks.json` on the web host (iOS uses AASA in `web/`).
 - Notification taps: `PendingIntent` with `listID` extra → navigate.
 - Launcher shortcuts and App Actions (M13c, Android's own): `clearlist://shortcut/<Intent>?…` runs one of iOS's App Intents (§5.18), unless a web page opened it.

@@ -126,9 +126,14 @@ enum PendingLinkAction: Equatable {
 }
 
 /// What a link asks the app to do. A malformed or unknown link is nil. http joins are nil.
-/// `clearlist://list?id=` is navigation when the id is a UUID, either case. The AI setting is not an input.
+/// `clearlist://list?id=` is navigation when the id is a UUID. Either case is accepted (widgets and alerts
+/// emit iOS's uppercase form) and the id is then lowercase. The AI setting is not an input.
 enum LinkIntake {
-    /// A UUID, either case. Widgets and alerts use iOS's uppercase form. Short groups are not one.
+    /// A UUID in the 8-4-4-4-12 form, either case, returned lowercase. Short groups such as `1-2-3-4-5` are not one.
+    static func canonicalListID(_ value: String) -> String? {
+        guard UUID(uuidString: value) != nil else { return nil }
+        return value.lowercased()
+    }
 
     static func parse(_ url: URL, listName: (String) -> String? = { _ in nil }) -> IncomingLink? {
         if let token = ClearlistApp.joinToken(from: url) {
@@ -141,7 +146,7 @@ enum LinkIntake {
         comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
         switch url.host?.lowercased() {
         case "additems":
-            guard let listID = params["listId"], isListID(listID),
+            guard let listID = params["listId"].flatMap({ canonicalListID($0) }),
                   let itemsParam = params["items"], !itemsParam.isEmpty else { return nil }
             let recipe = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
             let items = itemsParam
@@ -154,7 +159,7 @@ enum LinkIntake {
             let summary = LinkConfirmationCopy.addItems(count: items.count, listName: listName(listID), recipe: recipe)
             return .pending(.addItems(listID: listID, itemsParam: itemsParam, items: items, recipe: recipe, summary: summary))
         case "list":
-            guard let id = params["id"], isListID(id) else { return nil }
+            guard let id = params["id"].flatMap({ canonicalListID($0) }) else { return nil }
             return .openList(id: id, stop: params["stop"], day: params["day"])
         case "recipe":
             guard let code = params["code"], !code.isEmpty else { return nil }
@@ -163,8 +168,6 @@ enum LinkIntake {
             return nil
         }
     }
-
-    static func isListID(_ value: String) -> Bool { UUID(uuidString: value) != nil }
 }
 
 /// Holds a write until the button for that exact action is pressed. Receiving a link does not call a writer.

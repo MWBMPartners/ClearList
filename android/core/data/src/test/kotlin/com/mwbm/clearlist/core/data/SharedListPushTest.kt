@@ -60,7 +60,7 @@ class SharedListPushTest {
             val router = AppLinkRouter(settings, OutgoingShare(), InviteRedemption(auth, settings, engine, backgroundScope))
             router.open(link)
             assertEquals(bill.toString(), settings[AppSetting.OPEN_BILL_ID])
-            assertEquals(list.toString().uppercase(), settings[AppSetting.OPEN_LIST_ID])
+            assertEquals(list.toString(), settings[AppSetting.OPEN_LIST_ID])
             // A plain list's link leaves the bill alone.
             settings.set(AppSetting.OPEN_BILL_ID, "")
             router.open(SharedListPush.link(list, null))

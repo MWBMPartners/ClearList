@@ -247,7 +247,10 @@ final class CompanionInboxApplier {
     /// to this account and writable. Names are trimmed and blanks dropped.
     static func addLinkedItems(listID: String, itemsParam: String, recipe: String?, accountScope: String, in context: ModelContext) {
         let allLists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
-        guard let list = allLists.first(where: { $0.id.uuidString == listID && $0.isVisible(in: accountScope) && mayFile(into: $0) }) else { return }
+        let wanted = listID.lowercased()
+        guard let list = allLists.first(where: {
+            $0.id.uuidString.lowercased() == wanted && $0.isVisible(in: accountScope) && mayFile(into: $0)
+        }) else { return }
         let names = itemsParam
             .components(separatedBy: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }

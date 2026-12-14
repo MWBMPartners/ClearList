@@ -79,7 +79,12 @@ final class LinkWriteGateTests: XCTestCase {
         guard case .openList(let upper, _, _) = LinkIntake.parse(try XCTUnwrap(URL(string: "clearlist://list?id=\(Self.groceries.uppercased())"))) else {
             return XCTFail("uppercase id")
         }
-        XCTAssertEqual(upper, Self.groceries.uppercased())
+        XCTAssertEqual(upper, Self.groceries, "an uppercase widget id is stored lowercase")
+        let added = try XCTUnwrap(URL(string: "clearlist://addItems?listId=\(Self.groceries.uppercased())&items=Milk"))
+        guard case .pending(.addItems(let listID, _, _, _, _)) = LinkIntake.parse(added) else {
+            return XCTFail("uppercase add")
+        }
+        XCTAssertEqual(listID, Self.groceries)
         XCTAssertNil(gate.pending)
     }
 

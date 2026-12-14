@@ -186,7 +186,11 @@ class LinkWriteGateTest {
         runTest {
             val router = router(signedIn = false)
             assertIs<LinkDecision.OpenList>(LinkIntake.decide("clearlist://list?id=$groceries"))
-            assertIs<LinkDecision.OpenList>(LinkIntake.decide("clearlist://list?id=${groceries.uppercase()}"))
+            val upper = LinkIntake.decide("clearlist://list?id=${groceries.uppercase()}")
+            assertEquals(groceries, (upper as LinkDecision.OpenList).link.listId)
+            val added = LinkIntake.decide("clearlist://addItems?listId=${groceries.uppercase()}&items=Milk")
+            val add = (added as LinkDecision.Pending).action as PendingLinkAction.AddItems
+            assertEquals(groceries, add.link.listId)
             assertNull(LinkIntake.decide("clearlist://list?id=ABC"))
             router.open("clearlist://list?id=$groceries")
             assertNull(router.pending.value)

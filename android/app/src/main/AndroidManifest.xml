@@ -40,9 +40,11 @@
             <!--
                 The hosts the app opens, and no others (iOS CFBundleURLSchemes "clearlist"): joinList, list, addItems,
                 recipe, shortcut, and the widget links add, shop, review, scan, inbox, group and directions.
-                The app writes those hosts in lowercase, and the filter spells them the same way.
-                shortcut is its own filter: a path on one data element would apply to every host in the same filter.
-                clearlist://settings and any other host are not delivered. The parser still checks what arrives.
+                The filter spells them in lowercase. android.net.Uri does not lowercase the host (AppLinkFiltersTest:
+                getHost returns addItems, joinList and ADDITEMS as spelled). IntentFilter matches the host without
+                regard to case, so clearlist://addItems and clearlist://joinList still arrive. shortcut is its own
+                filter: a path on one data element would apply to every host in the same filter. clearlist://settings
+                and any other host are not delivered. The parser still checks what arrives.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

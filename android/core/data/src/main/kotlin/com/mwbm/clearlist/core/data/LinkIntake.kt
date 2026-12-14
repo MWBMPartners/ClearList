@@ -224,8 +224,9 @@ public class VisibleListNames(
  * null. A shortcut a web page opened is null: iOS's intents can't be run from a page. A shortcut the app doesn't
  * know, or that omits a parameter it requires, is null. A join is `clearlist://joinList` or https on the site
  * ([com.mwbm.clearlist.core.network.ShareLinks.joinToken]); http is not. A list id is a UUID (8-4-4-4-12, either
- * case: alerts and widgets use iOS's uppercase form). An add-items link with too many names, or a name past
- * [LinkConfirmationCopy.MAX_ITEM_LENGTH], is refused whole.
+ * case: widgets and alerts emit iOS's uppercase form). The id is then the canonical lowercase
+ * ([com.mwbm.clearlist.core.common.Ids.wire]) before it is stored or compared. An add-items link with too many
+ * names, or a name past [LinkConfirmationCopy.MAX_ITEM_LENGTH], is refused whole.
  * The AI & Automation setting is not an input.
  */
 public object LinkIntake {
@@ -244,15 +245,17 @@ public object LinkIntake {
                 } else {
                     LinkDecision.Pending(PendingLinkAction.Join(route.token, LinkConfirmationCopy.JOIN))
                 }
-            is DeepLink.OpenList -> LinkDecision.OpenList(route)
+            is DeepLink.OpenList -> LinkDecision.OpenList(route.copy(listId = canonicalListId(route.listId)))
             is DeepLink.Widget -> LinkDecision.Widget(route)
-            is DeepLink.AddItems ->
+            is DeepLink.AddItems -> {
+                val normalized = route.copy(listId = canonicalListId(route.listId))
                 LinkDecision.Pending(
                     PendingLinkAction.AddItems(
-                        route,
-                        LinkConfirmationCopy.addItems(route.items.size, null, route.recipe),
+                        normalized,
+                        LinkConfirmationCopy.addItems(normalized.items.size, null, normalized.recipe),
                     ),
                 )
+            }
             is DeepLink.Recipe ->
                 LinkDecision.Pending(PendingLinkAction.Recipe(route, LinkConfirmationCopy.recipe(route.code)))
             is DeepLink.Shortcut -> {
@@ -272,6 +275,9 @@ public object LinkIntake {
             }
         }
     }
+
+    /** Lowercase 8-4-4-4-12. [Ids.parse] has already required that shape, in either case. */
+    private fun canonicalListId(raw: String): String = Ids.wire(checkNotNull(Ids.parse(raw)))
 
     /** False when the list id is not a UUID, or the names are too many or any one is too long. */
     private fun acceptableItems(route: DeepLink.AddItems): Boolean {

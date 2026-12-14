@@ -163,7 +163,7 @@ class AppLinksTest {
             assertEquals("", settings[AppSetting.OPEN_TRIP_DAY])
             assertEquals(listId, settings[AppSetting.OPEN_LIST_ID], "The list itself still opens")
             app.router.open("clearlist://list?id=${listId.uppercase()}")
-            assertEquals(listId.uppercase(), settings[AppSetting.OPEN_LIST_ID], "Alerts use iOS's uppercase id")
+            assertEquals(listId, settings[AppSetting.OPEN_LIST_ID], "An uppercase id is stored lowercase")
         }
 
     @Test

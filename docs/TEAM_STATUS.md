@@ -28,7 +28,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 ## In review
 | Item | Owner | State |
 |---|---|---|
-| [PR #15](https://github.com/MWBMPartners/ClearList/pull/15) Deep-link write gate (M14h), Android and iOS | Engineer | In review. clearlist:// stays exported; every write is confirmed. Compliance accepted that deviation. |
+| [PR #15](https://github.com/MWBMPartners/ClearList/pull/15) Deep-link write gate (M14h), Android and iOS | Engineer | In review. clearlist:// stays exported; every write is confirmed. Compliance accepted that deviation. List ids accept either case of the 8-4-4-4-12 form and are stored lowercase. Pending Compliance acceptance. |
 
 ## In progress
 | Item | Owner | State |
@@ -40,7 +40,7 @@ Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) is not schedul
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: merged (d7d9770).
 3. **Web deploy safety**: merged ([PR #12](https://github.com/MWBMPartners/ClearList/pull/12), f5f8d2b). Not deployed. Policy wording stays hidden until Xavier approves it.
-4. **Deep-link write gate (M14h), Android and iOS**: in review, [PR #15](https://github.com/MWBMPartners/ClearList/pull/15). Deviation, accepted by Compliance: clearlist:// stays exported, and every write is confirmed, instead of an https-only exported activity plus a non-exported ShortcutActivity. The manifest split waits on item 8. Accepted residual: iOS App Intents, Shortcuts, widget and Watch writes still bypass the sheet.
+4. **Deep-link write gate (M14h), Android and iOS**: in review, [PR #15](https://github.com/MWBMPartners/ClearList/pull/15). Deviation, accepted by Compliance: clearlist:// stays exported, and every write is confirmed, instead of an https-only exported activity plus a non-exported ShortcutActivity. The manifest split waits on item 8. Further deviation, pending Compliance: a list id may be either case of the 8-4-4-4-12 form, because widgets and alerts emit iOS's uppercase UUIDs, and the id is stored and compared in canonical lowercase. Booking inbox ids stay lowercase-only. Accepted residual: iOS App Intents, Shortcuts, widget and Watch writes still bypass the sheet.
 5. **AI consent before first receipt scan or booking import (both platforms, pre-launch)**: confirmed open High, App Store 5.1.2(i). Receipt scans on iOS (ClaudeReceiptService) and Android (ReceiptScannerViewModel). The sheet names Anthropic and says what's sent (image and OCR text), and is shown before the first send in receipt, bill and booking modes on both platforms. Bills (Android BillScanner, iOS BillScanService) share the same AI allowance and must be covered by the consent sheet too. Both scans and booking import store a revocable consent record, with a settings toggle to withdraw. The existing booking footnote stays as an extra reminder. Required tests: no upload before consent, a decline sends nothing, withdrawing re-gates.
 6. **iOS recipe-import SSRF** (residual Medium): port Android RecipePageFetcher/PublicAddress logic. Check the resolved IP, not just the hostname (to stop DNS rebinding or a public name resolving to a private IP), on every redirect. Enforce the 5 MB cap while streaming, not after buffering. Send the AsyncImage preview URL in the recipe import sheet through isPublicHost. Blocks iOS launch while Import Recipe ships.
 
