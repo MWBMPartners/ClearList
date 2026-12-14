@@ -18,6 +18,13 @@ One repository for the iOS app, the Android app and everything they share.
 - When a feature needs app and backend changes, make them together in one commit or PR.
 - Commit messages use Conventional Commit prefixes (`feat:`, `fix:`, `perf:`, `test:`, `docs:`, `ci:`). Name the platform in the scope when a commit touches only one: `feat(android): …`, `fix(ios): …`, `feat(supabase): …`.
 
+## Dependency and security updates
+
+- **One pull request per branch and ecosystem.** Dependabot, GitHub Security and any hand-made dependency update land as a single grouped PR that carries every update for that target branch (npm, Gradle and GitHub Actions each get their own, because Dependabot cannot mix ecosystems). Never open one PR per package: separate PRs against the same lockfile race each other when merged.
+- `.github/dependabot.yml` enforces this with an all-packages version group, an all-packages security group and `open-pull-requests-limit: 1` per entry. Keep those when editing it.
+- Merge a branch's dependency PRs one at a time and let the next rebase before merging it. Do not merge several at once.
+- When you fix an advisory by hand, fold it into the branch's open dependency PR, or into one combined PR, rather than opening another.
+
 ## Build and test
 
 | Area | Command |

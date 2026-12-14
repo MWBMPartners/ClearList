@@ -3,28 +3,38 @@
 #
 # Modelled on the MWBMPartners/MeedyaDL and MWBMPartners/iHymns setups.
 #
+# STANDING RULE (also in CLAUDE.md): dependency and security updates for a
+# branch arrive as ONE pull request per ecosystem, never one per package, so
+# updates cannot race each other when merged (conflicting lockfiles, stale
+# bases). Every entry below therefore has two groups that match every package:
+#   - a version-updates group  (weekly bumps)
+#   - a security-updates group (Dependabot security fixes)
+# `open-pull-requests-limit: 1` backs this up. Dependabot cannot put different
+# ecosystems (npm, Gradle, Actions) into one PR, so a branch can have at most
+# one open dependency PR per ecosystem. npm covers /web and /supabase/tests
+# together through `directories`. Merge a branch's open dependency PRs one at
+# a time and let the next one rebase.
+#
 # Dependabot does TWO distinct things; only one is configured by this file.
 #
-#  1. VERSION updates (this file). Weekly, grouped, minor/patch bumps. Each
-#     ecosystem is repeated once per long-lived branch: the first entry has no
+#  1. VERSION updates. Weekly, grouped, minor/patch bumps. Each ecosystem is
+#     repeated once per long-lived branch: the first entry has no
 #     `target-branch` (it follows the default branch, `main`), the rest target
-#     `alpha`, `beta`, `release-candidate` and `work-in-progress`, so every
-#     branch gets its own bump instead of waiting for a promotion. Entries
+#     `alpha`, `beta`, `release-candidate` and `work-in-progress`. Entries
 #     differ only in `target-branch`. (If a promotion step ever force-resets
-#     branches to one source, as iHymns does, keep only that branch's entries:
-#     updates opened against a branch that is overwritten are wasted PRs.)
+#     branches to one source, as iHymns does, keep only that branch's entries.)
 #       - `cooldown` waits 7 days after a release before proposing it, which
 #         blunts "a version published an hour ago is compromised". It does not
 #         delay security updates.
-#       - Major versions are ignored for npm and Gradle (AGP, Compose, Vite…
+#       - Major versions are ignored for npm and Gradle (AGP, Compose, Vite...
 #         need a manual migration). `ignore` never blocks security updates.
-#       - `applies-to: version-updates` keeps security PRs out of the groups.
 #
-#  2. SECURITY updates (NOT configurable here). GitHub opens these immediately
-#     when an alert fires, ONLY against the default branch (`main`), and ignores
-#     `target-branch`. `.github/workflows/dependabot-security-backport.yml`
-#     cherry-picks a merged security fix onto alpha, beta, release-candidate
-#     and work-in-progress.
+#  2. SECURITY updates. GitHub opens these immediately when an alert fires,
+#     ONLY against the default branch (`main`), and ignores `target-branch`.
+#     The `*-security` groups put them in one PR per ecosystem.
+#     `.github/workflows/dependabot-security-backport.yml` cherry-picks a
+#     merged security fix onto alpha, beta, release-candidate and
+#     work-in-progress (one backport PR per target branch per merged PR).
 #
 # If the default branch is ever changed, add `target-branch: main` copies of
 # the untargeted entries and review that workflow's trigger.
@@ -45,12 +55,15 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     groups:
       actions-all:
         applies-to: version-updates
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
     commit-message:
       prefix: "ci"
@@ -62,12 +75,15 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     groups:
       actions-all:
         applies-to: version-updates
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
     commit-message:
       prefix: "ci"
@@ -79,12 +95,15 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     groups:
       actions-all:
         applies-to: version-updates
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
     commit-message:
       prefix: "ci"
@@ -96,12 +115,15 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     groups:
       actions-all:
         applies-to: version-updates
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
     commit-message:
       prefix: "ci"
@@ -113,23 +135,28 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     groups:
       actions-all:
         applies-to: version-updates
         patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: "ci"
     labels: ["dependencies", "github-actions"]
 
   - package-ecosystem: "npm"
-    directory: "/web"
+    directories:
+      - "/web"
+      - "/supabase/tests"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -139,17 +166,22 @@ updates:
       npm-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
-      prefix: "chore(web)"
-    labels: ["dependencies", "web"]
+      prefix: "chore(deps)"
+    labels: ["dependencies", "npm"]
 
   - package-ecosystem: "npm"
-    directory: "/web"
+    directories:
+      - "/web"
+      - "/supabase/tests"
     target-branch: "alpha"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -159,17 +191,22 @@ updates:
       npm-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
-      prefix: "chore(web)"
-    labels: ["dependencies", "web"]
+      prefix: "chore(deps)"
+    labels: ["dependencies", "npm"]
 
   - package-ecosystem: "npm"
-    directory: "/web"
+    directories:
+      - "/web"
+      - "/supabase/tests"
     target-branch: "beta"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -179,17 +216,22 @@ updates:
       npm-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
-      prefix: "chore(web)"
-    labels: ["dependencies", "web"]
+      prefix: "chore(deps)"
+    labels: ["dependencies", "npm"]
 
   - package-ecosystem: "npm"
-    directory: "/web"
+    directories:
+      - "/web"
+      - "/supabase/tests"
     target-branch: "release-candidate"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -199,17 +241,22 @@ updates:
       npm-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
-      prefix: "chore(web)"
-    labels: ["dependencies", "web"]
+      prefix: "chore(deps)"
+    labels: ["dependencies", "npm"]
 
   - package-ecosystem: "npm"
-    directory: "/web"
+    directories:
+      - "/web"
+      - "/supabase/tests"
     target-branch: "work-in-progress"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -219,115 +266,19 @@ updates:
       npm-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
-      prefix: "chore(web)"
-    labels: ["dependencies", "web"]
-
-  - package-ecosystem: "npm"
-    directory: "/supabase/tests"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-    groups:
-      npm-minor-patch:
-        applies-to: version-updates
-        update-types: ["minor", "patch"]
-    commit-message:
-      prefix: "chore(supabase)"
-    labels: ["dependencies", "supabase"]
-
-  - package-ecosystem: "npm"
-    directory: "/supabase/tests"
-    target-branch: "alpha"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-    groups:
-      npm-minor-patch:
-        applies-to: version-updates
-        update-types: ["minor", "patch"]
-    commit-message:
-      prefix: "chore(supabase)"
-    labels: ["dependencies", "supabase"]
-
-  - package-ecosystem: "npm"
-    directory: "/supabase/tests"
-    target-branch: "beta"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-    groups:
-      npm-minor-patch:
-        applies-to: version-updates
-        update-types: ["minor", "patch"]
-    commit-message:
-      prefix: "chore(supabase)"
-    labels: ["dependencies", "supabase"]
-
-  - package-ecosystem: "npm"
-    directory: "/supabase/tests"
-    target-branch: "release-candidate"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-    groups:
-      npm-minor-patch:
-        applies-to: version-updates
-        update-types: ["minor", "patch"]
-    commit-message:
-      prefix: "chore(supabase)"
-    labels: ["dependencies", "supabase"]
-
-  - package-ecosystem: "npm"
-    directory: "/supabase/tests"
-    target-branch: "work-in-progress"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-    groups:
-      npm-minor-patch:
-        applies-to: version-updates
-        update-types: ["minor", "patch"]
-    commit-message:
-      prefix: "chore(supabase)"
-    labels: ["dependencies", "supabase"]
+      prefix: "chore(deps)"
+    labels: ["dependencies", "npm"]
 
   - package-ecosystem: "gradle"
     directory: "/android"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -337,6 +288,9 @@ updates:
       gradle-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      gradle-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: "chore(android)"
     labels: ["dependencies", "android"]
@@ -347,7 +301,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -357,6 +311,9 @@ updates:
       gradle-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      gradle-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: "chore(android)"
     labels: ["dependencies", "android"]
@@ -367,7 +324,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -377,6 +334,9 @@ updates:
       gradle-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      gradle-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: "chore(android)"
     labels: ["dependencies", "android"]
@@ -387,7 +347,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -397,6 +357,9 @@ updates:
       gradle-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      gradle-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: "chore(android)"
     labels: ["dependencies", "android"]
@@ -407,7 +370,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 7
     ignore:
@@ -417,6 +380,9 @@ updates:
       gradle-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+      gradle-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: "chore(android)"
     labels: ["dependencies", "android"]
