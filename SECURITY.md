@@ -10,5 +10,7 @@ Expect an acknowledgement within a few working days.
 ## What is checked automatically
 
 - Dependabot alerts and update PRs (`.github/dependabot.yml`)
-- CodeQL code scanning (`.github/workflows/codeql.yml`)
-- Gitleaks secret scan in CI (`.github/workflows/ci.yml`)
+- Dependabot security updates, backported to every long-lived branch (`.github/workflows/dependabot-security-backport.yml`)
+- Weekly `npm audit` of every long-lived branch (`.github/workflows/security-audit.yml`)
+- actionlint on workflow changes (`.github/workflows/lint.yml`)
+- Gitleaks secret scan in CI (`.github/workflows/ci.yml`, allowlist in `.gitleaks.toml`)

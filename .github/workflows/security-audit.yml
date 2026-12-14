@@ -1,0 +1,39 @@
+# Weekly dependency vulnerability audit of every long-lived branch, using only
+# free tooling: `npm audit` reads package-lock.json and the npm advisory
+# database. It needs no GitHub Advanced Security, which private repos must pay
+# for (CodeQL, dependency review). A red run emails the repo watchers.
+#
+# Each branch is judged on its own, never against `main`, so a branch that lags
+# behind a Dependabot security fix (or whose backport PR is unmerged) shows up.
+# Complements Dependabot alerts/updates and the Gitleaks secret scan in ci.yml.
+name: Security audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: npm audit (${{ matrix.branch }}, ${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, alpha, beta, release-candidate, work-in-progress]
+        dir: [web, supabase/tests]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Audit the lockfile for high and critical advisories
+        working-directory: ${{ matrix.dir }}
+        run: npm audit --audit-level=high --package-lock-only

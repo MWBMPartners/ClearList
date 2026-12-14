@@ -1,0 +1,22 @@
+# Gitleaks configuration for the CI "Secret scan" (.github/workflows/ci.yml).
+#
+# Keeps every default rule and allowlists only the places where the scan was
+# verified to flag non-secrets (all 23 findings on `main` on 2026-12-14):
+#   - fixtures in unit tests (fake tokens, example invite links, sample keys)
+#   - the Supabase *anon* key quoted in the API contract: it is public by
+#     design and access is enforced by row-level security
+#   - an iOS-sources patch that contains the same kind of test fixtures
+# Everything else, including real source and config files, is still scanned.
+title = "ClearList"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures and the public anon key; verified not to be secrets"
+paths = [
+  '''(^|/)android/.*/src/test/''',
+  '''(^|/)supabase/tests/''',
+  '''(^|/)android/docs/API_CONTRACT\.md$''',
+  '''(^|/)android/tools/ios_gallery_sharing\.patch$''',
+]
