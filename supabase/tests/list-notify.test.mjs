@@ -426,6 +426,6 @@ test("list-notify: Android devices go through FCM with a service-account token; 
   const androidOnly = harness({ apns: null, fcm }, send);
   androidOnly.apns = google;
   assert.deepEqual(await (await androidOnly.post({ listId: list, kind: "collected" })).json(), { sent: 1 });
-  assert.equal(androidOnly.pushes.some(p => new URL(p.url).hostname.endsWith("push.apple.com")), false);
+  assert.equal(androidOnly.pushes.some(p => /(^|\.)push\.apple\.com$/.test(new URL(p.url).hostname)), false);
   assert.deepEqual(androidOnly.forgotten, [fcmToken("d")]);
 });
