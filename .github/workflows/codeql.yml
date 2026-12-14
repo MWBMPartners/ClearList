@@ -14,7 +14,7 @@ name: CodeQL
 on:
   workflow_dispatch:
   push:
-    branches: [main, alpha, beta, release-candidate, work-in-progress, claude/funny-turing-j8gz72] # TEMP: first run on this branch; remove before merging
+    branches: [main, alpha, beta, release-candidate, work-in-progress]
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
