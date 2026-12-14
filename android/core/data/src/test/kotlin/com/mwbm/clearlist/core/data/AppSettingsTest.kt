@@ -72,7 +72,7 @@ class AppSettingsTest {
             // ClearlistApp.swift:81
             "clearlist.pendingInviteToken" to Row("", StoredValue.Text::class, backedUp = false),
             // PendingInviteStore.swift (the moment the token was stored, seconds since 1970).
-            "clearlist.pendingInviteSavedAt" to Row(0, StoredValue.Whole::class, backedUp = false),
+            "clearlist.pendingInviteSavedAt" to Row(0L, StoredValue.Wide::class, backedUp = false),
             // ContentView.swift:33
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
             // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:178 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
@@ -111,6 +111,7 @@ class AppSettingsTest {
         when (val default = setting.default) {
             is Boolean -> !default
             is Int -> default + 7
+            is Long -> default + 7
             is Double -> 1_761_652_800.25
             is AppStyle -> AppStyle.COMPACT
             is AppColorScheme -> AppColorScheme.DARK
@@ -171,6 +172,7 @@ class AppSettingsTest {
                 when (storedOther(setting)) {
                     is StoredValue.Bool -> "true"
                     is StoredValue.Whole -> 3.0
+                    is StoredValue.Wide -> "3"
                     is StoredValue.Decimal -> 3
                     is StoredValue.Text -> true
                     null -> error("unreachable")
@@ -208,6 +210,17 @@ class AppSettingsTest {
         // Numbers that aren't finite.
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.NaN))
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun `an invite time is stored as a long, and an older int still reads`() {
+        val setting = AppSetting.PENDING_INVITE_SAVED_AT
+        val past2038 = 4_102_444_800L
+        assertEquals(0L, setting.default)
+        assertEquals(StoredValue.Wide(past2038), setting.encode(past2038))
+        assertEquals(1_700_000_000L, setting.decode(1_700_000_000))
+        assertEquals(past2038, setting.decode(past2038))
+        assertEquals(0L, setting.decode("1700000000"))
     }
 
     /** iOS `CrossOutModelTests.crossOutGestureDefaultsToDoubleTap` (CrossOutTests.swift:591-600), as the setting reads it. */

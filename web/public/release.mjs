@@ -43,7 +43,9 @@ export function assetLinks(fingerprints) {
 }
 
 export function inviteToken(value) {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(value) ? value : null;
+  // `$` matches before a trailing newline, so the match has to cover the whole string.
+  if (typeof value !== "string" || /[\r\n]/.test(value)) return null;
+  return /^[A-Za-z0-9_-]{1,200}$/.test(value) ? value : null;
 }
 
 export function invitationLink(value) {

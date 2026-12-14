@@ -12,6 +12,8 @@ import Foundation
 
 enum PendingInviteStore {
     static let ttl: TimeInterval = 24 * 60 * 60
+    /// The old `@AppStorage` key. A launch removes it so a leftover token is not backed up.
+    static let legacyDefaultsKey = "clearlist.pendingInviteToken"
     private static let fileName = "pending-invite"
 
     private struct Record: Codable {
@@ -21,7 +23,8 @@ enum PendingInviteStore {
 
     static func token(now: Date = Date()) -> String? {
         guard let record = read() else { return nil }
-        if now.timeIntervalSince(record.savedAt) > ttl {
+        let age = now.timeIntervalSince(record.savedAt)
+        if age < 0 || age > ttl {
             clear()
             return nil
         }
@@ -34,6 +37,10 @@ enum PendingInviteStore {
             return
         }
         write(Record(token: token, savedAt: now))
+    }
+
+    static func purgeLegacyDefaults(_ defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: legacyDefaultsKey)
     }
 
     static func clear() {

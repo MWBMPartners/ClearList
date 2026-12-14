@@ -52,6 +52,7 @@ public class InviteRedemption(
     private val engine: SharedListSyncEngine,
     private val scope: CoroutineScope,
     private val nameGate: DisplayNameGate = DisplayNameGate.NONE,
+    private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
     private val mutableNotice = MutableStateFlow<JoinNotice?>(null)
 
@@ -71,7 +72,7 @@ public class InviteRedemption(
         engine.configure()
         if (!auth.isAuthenticated) {
             settings.set(AppSetting.PENDING_INVITE_TOKEN, token)
-            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, (System.currentTimeMillis() / 1000L).toInt())
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, clock() / 1000L)
             mutableNotice.value = JoinNotice.SignInToJoin
             return
         }
@@ -298,11 +299,8 @@ public class AppLinkRouter(
         val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return null
         val saved = settings[AppSetting.PENDING_INVITE_SAVED_AT]
         val now = clock() / 1000L
-        if (saved == 0) {
-            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, now.toInt())
-            return token
-        }
-        if (now - saved > LinkConfirmationCopy.INVITE_TTL_SECONDS) {
+        // A missing time, a clock that moved backwards, or more than 24 hours: drop it. Never restart the window.
+        if (saved == 0L || now < saved || now - saved > LinkConfirmationCopy.INVITE_TTL_SECONDS) {
             clearToken()
             return null
         }
@@ -311,12 +309,12 @@ public class AppLinkRouter(
 
     private suspend fun rememberToken(token: String) {
         settings.set(AppSetting.PENDING_INVITE_TOKEN, token)
-        settings.set(AppSetting.PENDING_INVITE_SAVED_AT, (clock() / 1000L).toInt())
+        settings.set(AppSetting.PENDING_INVITE_SAVED_AT, clock() / 1000L)
     }
 
     private suspend fun clearToken() {
         settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
-        settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 0)
+        settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 0L)
     }
 
     private fun show(action: PendingLinkAction) {

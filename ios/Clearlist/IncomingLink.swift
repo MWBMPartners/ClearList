@@ -12,12 +12,16 @@ import SwiftUI
 
 enum LinkConfirmationCopy {
     static let cancel = "Cancel"
-    static let signInToJoin = "You'll be asked to tap Join before you join."
+    static let signInToJoin = "Sign in to join this shared list. Open Settings → Account to sign in, then tap Join."
     /// An add-items link with more names than this, or any name longer than `maxItemLength`, is rejected.
     /// The same numbers are in LinkIntake.kt. Nothing is truncated: the link is refused.
     static let maxLinkItems = 100
-    /// One item name. The same cap as a bill line (`ServerBounds.BILL_LINE_NAME_LENGTH`).
+    /// One item name, in graphemes. The same cap as a bill line (`ServerBounds.BILL_LINE_NAME_LENGTH`).
     static let maxItemLength = 200
+    /// One item name, in UTF-16 code units. A grapheme can be one character plus a long run of combining marks.
+    static let maxItemUtf16 = 1000
+    /// Every item name in one link or shortcut, in UTF-16 code units. Over this, the whole link is refused.
+    static let maxItemsUtf16 = 8_000
     /// Untrusted text on the sheet is kept to this many characters, then an ellipsis.
     static let quotedLimit = 40
 
@@ -37,7 +41,30 @@ enum LinkConfirmationCopy {
         return "Import a recipe from \(host)"
     }
 
-    static func shortcut(title: String) -> String { "Run the \(quote(title) ?? "shortcut") shortcut" }
+    /// `count` when the shortcut names items. The sentence stays the same and the count is added.
+    static func shortcut(title: String, count: Int? = nil) -> String {
+        let name = quote(title) ?? "shortcut"
+        let items: String
+        switch count {
+        case nil: items = ""
+        case 1: items = ", 1 item"
+        default: items = ", \(count!) items"
+        }
+        return "Run the \(name) shortcut\(items)"
+    }
+
+    /// False when the names are too many, any name is too long, or together they are too big. Empty is fine.
+    static func acceptableItemNames(_ names: [String]) -> Bool {
+        guard names.count <= maxLinkItems else { return false }
+        var total = 0
+        for name in names {
+            let units = name.utf16.count
+            if name.count > maxItemLength || units > maxItemUtf16 { return false }
+            total += units
+            if total > maxItemsUtf16 { return false }
+        }
+        return true
+    }
 
     /// One line, in curly quotes. Walks scalars so an emoji is not split. Control characters, bidi overrides and
     /// isolates, and U+200B, U+200C and U+FEFF are removed. A ZWJ stays only inside an emoji grapheme.
@@ -174,9 +201,7 @@ enum LinkIntake {
                 .components(separatedBy: ",")
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
-            guard !items.isEmpty,
-                  items.count <= LinkConfirmationCopy.maxLinkItems,
-                  items.allSatisfy({ $0.count <= LinkConfirmationCopy.maxItemLength }) else { return nil }
+            guard !items.isEmpty, LinkConfirmationCopy.acceptableItemNames(items) else { return nil }
             let summary = LinkConfirmationCopy.addItems(count: items.count, listName: listName(listID), recipe: recipe)
             return .pending(.addItems(listID: listID, itemsParam: itemsParam, items: items, recipe: recipe, summary: summary))
         case "list":

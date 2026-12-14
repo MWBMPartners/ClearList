@@ -67,7 +67,7 @@ the list".
 (each link is single use).
 **Also, with a new link each time** (Invite Links → New Invite Link): after `adb shell pm clear com.mwbm.clearlist`,
 open it on Android's sign-in screen: nothing shows, and signing in asks to confirm before it joins and opens the
-list. Again, but tap Continue without signing in first: "Couldn't Join List" / "You'll be asked to tap Join before you join."; sign in from any list's Share →
+list. Again, but tap Continue without signing in first: "Couldn't Join List" / "Sign in to join this shared list. Open Settings → Account to sign in, then tap Join."; sign in from any list's Share →
 **Sign In** (Android's Settings → Account comes with M12), confirm, and it joins.
 **Look:** `list_shares` has a row for A on the list, role `editor`; `share_invites` shows the link used.
 

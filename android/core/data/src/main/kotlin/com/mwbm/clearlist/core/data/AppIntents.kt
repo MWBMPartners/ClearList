@@ -343,6 +343,13 @@ public class ClearlistIntents(
     /** A required parameter ([AppIntentRequest.of] only makes requests that have them). */
     private fun AppIntentRequest.value(name: String): String = parameters[name].orEmpty()
 
+    /** Split names, refused whole when they are over the link caps. Nothing is truncated. */
+    private fun cappedNames(text: String?): List<String> {
+        val names = AppIntentHelpers.splitItemNames(text)
+        if (!LinkConfirmationCopy.acceptableNames(names)) throw ClearlistIntentError.TooManyItems()
+        return names
+    }
+
     private fun money(value: Double): String = CurrencyFormat.asCurrency(value, currency(), locale())
 
     private fun spoken(names: List<String>): String = AppIntentHelpers.spokenList(names, joinNames)
@@ -359,7 +366,7 @@ public class ClearlistIntents(
     /** iOS AddToGroceryListIntent. */
     private suspend fun addToGroceryList(itemNames: String): String {
         val list = AppIntentHelpers.grocerySnapshot(data.lists(), writable = true)
-        val names = AppIntentHelpers.splitItemNames(itemNames)
+        val names = cappedNames(itemNames)
         if (names.isEmpty()) throw ClearlistIntentError.NoItems()
         api.addItems(list, names, null)
         api.openList(list.id)
@@ -400,6 +407,7 @@ public class ClearlistIntents(
     /** iOS CheckOffItemIntent. */
     private suspend fun checkOffItem(itemName: String): String {
         val snapshot = AppIntentHelpers.grocerySnapshot(data.lists(), writable = true)
+        if (!LinkConfirmationCopy.acceptableNames(listOf(itemName))) throw ClearlistIntentError.TooManyItems()
         val item = api.checkOff(listOf(itemName), snapshot).firstOrNull()
         api.openList(snapshot.id)
         if (item == null) return "I couldn't find \"$itemName\" on your grocery list."
@@ -419,7 +427,7 @@ public class ClearlistIntents(
         listType: String?,
         items: String?,
     ): String {
-        val itemNames = AppIntentHelpers.splitItemNames(items)
+        val itemNames = cappedNames(items)
         api.createList(listName, listType ?: "general", itemNames)
         val countStr = if (itemNames.isEmpty()) "" else " with ${counted(itemNames.size, "item")}"
         return "Creating $listName$countStr. Open ClearList to see it."
@@ -473,7 +481,7 @@ public class ClearlistIntents(
         recipeSource: String?,
     ): String {
         val list = AppIntentHelpers.listSnapshot(listName, data.lists().lists, writable = true)
-        val names = AppIntentHelpers.splitItemNames(itemNames)
+        val names = cappedNames(itemNames)
         if (names.isEmpty()) throw ClearlistIntentError.NoItems()
         val recipe = recipeSource?.takeIf { it.isNotEmpty() }
         api.addItems(list, names, recipe)
@@ -493,7 +501,7 @@ public class ClearlistIntents(
             } catch (e: ClearlistIntentError) {
                 return e.message.orEmpty()
             }
-        val names = AppIntentHelpers.splitItemNames(itemNames)
+        val names = cappedNames(itemNames)
         if (names.isEmpty()) return "${ClearlistIntentError.NoItems().message} Say the items to check off, separated by commas."
         val matches = api.checkOff(names, list)
         val checked = names.zip(matches).filter { it.second != null }.map { it.first }

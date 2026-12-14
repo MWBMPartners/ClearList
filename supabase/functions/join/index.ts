@@ -12,9 +12,11 @@ const SITE_JOIN = "https://clearl1st.mwbm.io/join";
 const TOKEN = /^[A-Za-z0-9_-]{1,200}$/;
 
 Deno.serve((req: Request) => {
-  const token = new URL(req.url).searchParams.get("token")?.trim() ?? "";
+  const raw = new URL(req.url).searchParams.get("token") ?? "";
+  const token = raw.trim();
   const target = new URL(SITE_JOIN);
-  if (TOKEN.test(token)) target.searchParams.set("token", token);
+  // trim() would hide a trailing newline, and `$` matches before one. A newline is not a token.
+  if (!/[\r\n]/.test(raw) && TOKEN.test(token)) target.searchParams.set("token", token);
   return new Response(null, {
     status: 302,
     headers: { Location: target.href, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },

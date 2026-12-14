@@ -132,7 +132,7 @@ class LinkWriteGateTest {
                     "https://clearl1st.mwbm.io/join?token=abc" to "Join this shared list",
                     "clearlist://addItems?listId=$groceries&items=$items" to "Add 12 items to \u201CGroceries\u201D",
                     "clearlist://recipe?code=XYZ" to "Import this shared recipe",
-                    "clearlist://shortcut/AddToGroceryList?itemNames=milk" to "Run the \u201CAdd to Grocery List\u201D shortcut",
+                    "clearlist://shortcut/AddToGroceryList?itemNames=milk" to "Run the \u201CAdd to Grocery List\u201D shortcut, 1 item",
                 )
             for ((link, summary) in cases) {
                 router.open(link)
@@ -384,7 +384,19 @@ class LinkWriteGateTest {
             assertNull(router.pending.value)
             assertFalse(router.confirm(shown))
             router.open("clearlist://joinList?token=aged")
-            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 1)
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 1L)
+            router.abandon()
+            router.presentStoredInvite()
+            assertNull(router.pending.value)
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            router.open("clearlist://joinList?token=zero")
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 0L)
+            router.abandon()
+            router.presentStoredInvite()
+            assertNull(router.pending.value)
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            router.open("clearlist://joinList?token=future")
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 4_102_444_800L)
             router.abandon()
             router.presentStoredInvite()
             assertNull(router.pending.value)
@@ -445,6 +457,27 @@ class LinkWriteGateTest {
             assertNull(router.pending.value)
             assertEquals(2, shortcuts.size)
         }
+
+    @Test
+    fun `an oversized link or shortcut is refused whole, including a long combining run`() {
+        val many = (1..101).joinToString(",") { "Item$it" }
+        assertNull(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$many"))
+        assertNull(LinkIntake.decide("clearlist://shortcut/AddToGroceryList?itemNames=$many"))
+        val long = "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH + 1)
+        assertNull(LinkIntake.decide("clearlist://addItems?listId=$groceries&items=$long"))
+        val zalgo = "a" + "\u0301".repeat(LinkConfirmationCopy.MAX_ITEM_UTF16)
+        assertEquals(1, LinkConfirmationCopy.graphemeCount(zalgo))
+        assertTrue(zalgo.length > LinkConfirmationCopy.MAX_ITEM_UTF16)
+        assertFalse(LinkConfirmationCopy.acceptableNames(listOf(zalgo)))
+        val bulky = List(50) { "a".repeat(LinkConfirmationCopy.MAX_ITEM_LENGTH) }
+        assertTrue(bulky.sumOf { it.length } > LinkConfirmationCopy.MAX_ITEMS_UTF16)
+        assertFalse(LinkConfirmationCopy.acceptableNames(bulky))
+        val decision = LinkIntake.decide("clearlist://shortcut/AddToGroceryList?itemNames=milk,eggs")
+        assertEquals(
+            "Run the \u201CAdd to Grocery List\u201D shortcut, 2 items",
+            (decision as LinkDecision.Pending).action.summary,
+        )
+    }
 
     @Test
     fun `a new shortcut is confirmed unless it is marked read-only`() {

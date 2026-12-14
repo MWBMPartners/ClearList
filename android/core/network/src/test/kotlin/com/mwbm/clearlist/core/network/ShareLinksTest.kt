@@ -58,14 +58,15 @@ class ShareLinksTest {
             return Regex(""""([^"]*)"""").findAll(body).map { it.groupValues[1] }.toList()
         }
         val accepted = array("accepted")
-        val refused = array("refused")
+        val refused = array("refused").map { it.replace("\\n", "\n").replace("\\r", "\r") }
         assertEquals(6, accepted.size)
-        assertEquals(10, refused.size)
+        assertEquals(11, refused.size)
+        assertTrue(refused.any { it.contains('\n') })
         for (token in accepted) {
             val encoded = URLEncoder.encode(token, Charsets.UTF_8.name())
             assertEquals(token, ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token=$encoded"), token)
         }
-        for (token in refused + "token\n") {
+        for (token in refused) {
             val encoded = URLEncoder.encode(token, Charsets.UTF_8.name())
             assertNull(ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token=$encoded"), token)
         }

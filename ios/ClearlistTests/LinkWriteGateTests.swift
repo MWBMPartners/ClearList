@@ -211,6 +211,9 @@ final class LinkWriteGateTests: XCTestCase {
         let aged = Date().addingTimeInterval(-(PendingInviteStore.ttl + 60))
         PendingInviteStore.store("aged", now: aged)
         XCTAssertNil(PendingInviteStore.token(now: Date()))
+        let ahead = Date().addingTimeInterval(120)
+        PendingInviteStore.store("ahead", now: ahead)
+        XCTAssertNil(PendingInviteStore.token(now: Date()))
         PendingInviteStore.store("fresh")
         let offer = try XCTUnwrap(StoredInviteOffer.sheet(token: PendingInviteStore.token()))
         XCTAssertEqual(offer.joinToken, "fresh")
@@ -224,6 +227,57 @@ final class LinkWriteGateTests: XCTestCase {
         XCTAssertEqual(LinkedListWrite.classify(isVisible: true, isSharedViewer: true, name: "Groceries"), .viewOnly)
         XCTAssertEqual(LinkedListWrite.classify(isVisible: true, isSharedViewer: false, name: "  "), .writable(name: nil))
         XCTAssertEqual(LinkedListWrite.classify(isVisible: true, isSharedViewer: false, name: "Groceries"), .writable(name: "Groceries"))
+    }
+
+    func testASecondConfirmWritesNothing() throws {
+        var gate = LinkWriteGate()
+        let url = try XCTUnwrap(URL(string: "clearlist://addItems?listId=\(Self.groceries)&items=Milk"))
+        guard case .pending(let action) = gate.receive(url) else { return XCTFail("pending") }
+        XCTAssertNotNil(gate.confirm(action))
+        XCTAssertNil(gate.pending)
+        XCTAssertNil(gate.confirm(action))
+    }
+
+    func testInviteTokenVectorsIncludeATrailingNewline() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("supabase/tests/invite-token-vectors.json")
+        let data = try Data(contentsOf: url)
+        let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let accepted = try XCTUnwrap(json["accepted"] as? [String])
+        let refused = try XCTUnwrap(json["refused"] as? [String])
+        XCTAssertTrue(refused.contains { $0.contains("\n") })
+        for token in accepted {
+            let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token
+            let link = try XCTUnwrap(URL(string: "https://clearl1st.mwbm.io/join?token=\(encoded)"))
+            XCTAssertEqual(ClearlistApp.joinToken(from: link), token, token)
+        }
+        for token in refused {
+            let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+            let link = URL(string: "https://clearl1st.mwbm.io/join?token=\(encoded)")
+            XCTAssertNil(link.flatMap(ClearlistApp.joinToken(from:)), token)
+        }
+    }
+
+    func testLegacyInviteTokenIsRemovedFromUserDefaults() {
+        let defaults = UserDefaults(suiteName: "clearlist.pendingInviteToken.purge")!
+        defaults.removePersistentDomain(forName: "clearlist.pendingInviteToken.purge")
+        defaults.set("leftover", forKey: PendingInviteStore.legacyDefaultsKey)
+        PendingInviteStore.purgeLegacyDefaults(defaults)
+        XCTAssertNil(defaults.object(forKey: PendingInviteStore.legacyDefaultsKey))
+    }
+
+    func testACombiningRunOverTheUtf16CapIsRefused() {
+        let zalgo = "a" + String(repeating: "\u{0301}", count: LinkConfirmationCopy.maxItemUtf16)
+        XCTAssertEqual(zalgo.count, 1)
+        XCTAssertGreaterThan(zalgo.utf16.count, LinkConfirmationCopy.maxItemUtf16)
+        XCTAssertFalse(LinkConfirmationCopy.acceptableItemNames([zalgo]))
+        XCTAssertEqual(
+            LinkConfirmationCopy.shortcut(title: "Add to Grocery List", count: 2),
+            "Run the \u{201C}Add to Grocery List\u{201D} shortcut, 2 items"
+        )
     }
 
     private static let groceries = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"

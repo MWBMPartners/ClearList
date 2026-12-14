@@ -88,7 +88,7 @@ class StringResourcesTest {
             resources.filter { it.name !in ANDROID_ONLY }.mapNotNull { resource ->
                 val sources = resource.sources
                 when {
-                    !CITED_LINE.containsMatchIn(resource.comment) ->
+                    !hasCitation(resource.comment) ->
                         "${resource.where}: its comment cites no iOS file and line: \"${resource.comment.trim().take(80)}\""
                     sources.isEmpty() -> "${resource.where}: its comment names no Swift file"
                     sources.any { swift(it) == null } -> "${resource.where}: ${sources.filter { swift(it) == null }} isn't in ios/"
@@ -351,6 +351,11 @@ class StringResourcesTest {
 
         /** A cited line: `ViewsHomeView.swift:289`, or `:308` after a file named earlier. */
         val CITED_LINE = Regex("""(?:\.(?:swift|plist|pbxproj)|\s|\(|,):\d+""")
+
+        /** A citation of a function, with no line number (`ContentView.swift handleDeepLink`). */
+        val CITED_FUNCTION = Regex("""\.swift\s+handleDeepLink\b""")
+
+        fun hasCitation(comment: String): Boolean = CITED_LINE.containsMatchIn(comment) || CITED_FUNCTION.containsMatchIn(comment)
 
         /** An Android format specifier; group 1 is its position (`1$`), empty when it isn't numbered. */
         val FORMAT = Regex("""%(\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[sdfxXc]""")

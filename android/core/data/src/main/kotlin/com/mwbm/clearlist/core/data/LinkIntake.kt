@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.featureslogic.AppIntentHelpers
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
 import java.io.IOException
@@ -31,8 +32,14 @@ public object LinkConfirmationCopy {
      */
     public const val MAX_LINK_ITEMS: Int = 100
 
-    /** One item name in an add-items link. The same cap as a bill line ([com.mwbm.clearlist.core.common.ServerBounds.BILL_LINE_NAME_LENGTH]). */
+    /** One item name, in graphemes. The same cap as a bill line ([com.mwbm.clearlist.core.common.ServerBounds.BILL_LINE_NAME_LENGTH]). */
     public const val MAX_ITEM_LENGTH: Int = 200
+
+    /** One item name, in UTF-16 code units. A grapheme can be one character plus a long run of combining marks. */
+    public const val MAX_ITEM_UTF16: Int = 1000
+
+    /** Every item name in one link or shortcut, in UTF-16 code units. Over this, the whole link is refused. */
+    public const val MAX_ITEMS_UTF16: Int = 8_000
 
     /** Untrusted text in a sheet is kept to this many characters, then an ellipsis. */
     public const val QUOTED_LIMIT: Int = 40
@@ -54,7 +61,51 @@ public object LinkConfirmationCopy {
         return "Import a recipe from $host"
     }
 
-    public fun shortcut(title: String): String = "Run the ${quote(title) ?: "shortcut"} shortcut"
+    /**
+     * [count] when the shortcut names items. The sentence stays the same and the count is added, the way
+     * [addItems] states how many.
+     */
+    public fun shortcut(
+        title: String,
+        count: Int? = null,
+    ): String {
+        val name = quote(title) ?: "shortcut"
+        val items =
+            when (count) {
+                null -> ""
+                1 -> ", 1 item"
+                else -> ", $count items"
+            }
+        return "Run the $name shortcut$items"
+    }
+
+    /**
+     * False when [names] are too many, any name is over [MAX_ITEM_LENGTH] graphemes or [MAX_ITEM_UTF16] code units,
+     * or the names together are over [MAX_ITEMS_UTF16]. Empty is fine. Nothing is truncated.
+     */
+    public fun acceptableNames(names: List<String>): Boolean {
+        if (names.size > MAX_LINK_ITEMS) return false
+        var total = 0
+        for (name in names) {
+            if (graphemeCount(name) > MAX_ITEM_LENGTH || name.length > MAX_ITEM_UTF16) return false
+            total += name.length
+            if (total > MAX_ITEMS_UTF16) return false
+        }
+        return true
+    }
+
+    /** The same count as iOS `String.count`: one grapheme, so an emoji is one and is not split. */
+    public fun graphemeCount(text: String): Int {
+        val breaks = BreakIterator.getCharacterInstance(Locale.ROOT)
+        breaks.setText(text)
+        var count = 0
+        var end = breaks.next()
+        while (end != BreakIterator.DONE) {
+            count++
+            end = breaks.next()
+        }
+        return count
+    }
 
     public fun button(action: PendingLinkAction): String =
         when (action) {
@@ -348,12 +399,15 @@ public object LinkIntake {
                     null
                 } else {
                     AppIntentRequest.of(route)?.let { request ->
+                        val names = shortcutItemNames(request)
+                        if (names != null && !LinkConfirmationCopy.acceptableNames(names)) return null
+                        val counted = names?.takeIf { it.isNotEmpty() }
                         if (request.intent.writes) {
                             val summary =
-                                if (request.intent == AppIntent.GET_FULL_ANALYTICS_EXPORT) {
-                                    LinkConfirmationCopy.EXPORT
-                                } else {
-                                    LinkConfirmationCopy.shortcut(request.intent.title)
+                                when {
+                                    request.intent == AppIntent.GET_FULL_ANALYTICS_EXPORT -> LinkConfirmationCopy.EXPORT
+                                    counted != null -> LinkConfirmationCopy.shortcut(request.intent.title, counted.size)
+                                    else -> LinkConfirmationCopy.shortcut(request.intent.title)
                                 }
                             LinkDecision.Pending(PendingLinkAction.Shortcut(route, summary))
                         } else {
@@ -371,21 +425,16 @@ public object LinkIntake {
     /** False when the list id is not a UUID, or the names are too many or any one is too long. */
     private fun acceptableItems(route: DeepLink.AddItems): Boolean {
         if (Ids.parse(route.listId) == null) return false
-        if (route.items.isEmpty() || route.items.size > LinkConfirmationCopy.MAX_LINK_ITEMS) return false
-        return route.items.all { graphemeCount(it) <= LinkConfirmationCopy.MAX_ITEM_LENGTH }
+        if (route.items.isEmpty()) return false
+        return LinkConfirmationCopy.acceptableNames(route.items)
     }
 
-    /** The same count as iOS `String.count`: one grapheme, so an emoji is one and is not split. */
-    private fun graphemeCount(text: String): Int {
-        val breaks = BreakIterator.getCharacterInstance(Locale.ROOT)
-        breaks.setText(text)
-        var count = 0
-        var end = breaks.next()
-        while (end != BreakIterator.DONE) {
-            count++
-            end = breaks.next()
-        }
-        return count
+    /** Item names a shortcut would split, or null when it doesn't take any. */
+    private fun shortcutItemNames(request: AppIntentRequest): List<String>? {
+        val phrase = request.parameters["itemNames"] ?: request.parameters["items"]
+        if (phrase != null) return AppIntentHelpers.splitItemNames(phrase)
+        val one = request.parameters["itemName"] ?: return null
+        return listOf(one)
     }
 
     /** [present] is whether the extra was on the intent. A missing extra is [BookingIntake.Absent], not a rejection. */

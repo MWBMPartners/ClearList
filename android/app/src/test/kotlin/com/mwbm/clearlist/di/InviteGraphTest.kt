@@ -191,7 +191,7 @@ class InviteGraphTest {
         waitFor { shows("Couldn't Join List") }
         compose
             .onNodeWithText(
-                "You'll be asked to tap Join before you join.",
+                "Sign in to join this shared list. Open Settings → Account to sign in, then tap Join.",
             ).assertExists()
         assertEquals("t1", settings[AppSetting.PENDING_INVITE_TOKEN])
         compose.onNodeWithText("OK").performClick()

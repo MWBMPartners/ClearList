@@ -155,6 +155,7 @@ struct ClearlistApp: App {
     @ObservedObject private var supabase = SupabaseManager.shared
 
     init() {
+        PendingInviteStore.purgeLegacyDefaults()
         AppFonts.register()
         Theme.applyChrome()
         StyleStore.mirrorToWidgets()

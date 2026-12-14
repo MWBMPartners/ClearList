@@ -227,6 +227,7 @@ class AppLinksTest {
         runTest {
             val app = app(signedIn = true)
             settings.set(AppSetting.PENDING_INVITE_TOKEN, "t1")
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, System.currentTimeMillis() / 1000L)
             backend.acceptResult = AcceptInviteResult(error = "This invite has expired")
             app.router.presentStoredInvite()
             assertEquals("t1", settings[AppSetting.PENDING_INVITE_TOKEN])

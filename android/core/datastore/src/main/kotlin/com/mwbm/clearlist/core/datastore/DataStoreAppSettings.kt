@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -101,6 +102,10 @@ public class DataStoreAppSettings private constructor(
                 // Keys are equal by name, so each of these replaces a value of any other type under the key.
                 is StoredValue.Bool -> preferences[booleanPreferencesKey(key)] = stored.value
                 is StoredValue.Whole -> preferences[intPreferencesKey(key)] = stored.value
+                is StoredValue.Wide -> {
+                    preferences.remove(intPreferencesKey(key))
+                    preferences[longPreferencesKey(key)] = stored.value
+                }
                 is StoredValue.Decimal -> preferences[doublePreferencesKey(key)] = stored.value
                 is StoredValue.Text -> preferences[stringPreferencesKey(key)] = stored.value
             }

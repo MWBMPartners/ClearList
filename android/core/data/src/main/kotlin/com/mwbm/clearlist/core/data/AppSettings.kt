@@ -34,7 +34,7 @@ public interface AppSettings {
     public suspend fun remove(setting: AppSetting<*>)
 }
 
-/** What a setting is stored as: the four kinds of value a preferences file holds. */
+/** What a setting is stored as: the kinds of value a preferences file holds. */
 public sealed interface StoredValue {
     public val value: Any
 
@@ -44,6 +44,11 @@ public sealed interface StoredValue {
 
     public data class Whole(
         override val value: Int,
+    ) : StoredValue
+
+    /** A whole number that does not fit in an [Int], such as seconds since 1970. An older file may still hold an [Int]. */
+    public data class Wide(
+        override val value: Long,
     ) : StoredValue
 
     public data class Decimal(
@@ -171,7 +176,7 @@ public class AppSetting<T> private constructor(
          * When [PENDING_INVITE_TOKEN] was stored, in seconds since 1970. The token is dropped after 24 hours
          * (PendingInviteStore.swift). This device only, and never logged.
          */
-        public val PENDING_INVITE_SAVED_AT: AppSetting<Int> = whole("clearlist.pendingInviteSavedAt", 0, backedUp = false)
+        public val PENDING_INVITE_SAVED_AT: AppSetting<Long> = wide("clearlist.pendingInviteSavedAt", 0L, backedUp = false)
 
         /** A list Home should open (widgets, intents, a template; ContentView.swift:33, ViewsHomeView.swift:156). One-shot, this device only. */
         public val OPEN_LIST_ID: AppSetting<String> = text("clearlist.openListID", "", backedUp = false)
@@ -357,6 +362,25 @@ public class AppSetting<T> private constructor(
             default: Int,
             backedUp: Boolean = true,
         ) = AppSetting(key, default, backedUp, { it as? Int }, StoredValue::Whole)
+
+        /** [Int] still reads: a build that stored seconds in an int leaves that value behind. */
+        private fun wide(
+            key: String,
+            default: Long,
+            backedUp: Boolean = true,
+        ) = AppSetting(
+            key,
+            default,
+            backedUp,
+            { raw ->
+                when (raw) {
+                    is Long -> raw
+                    is Int -> raw.toLong()
+                    else -> null
+                }
+            },
+            StoredValue::Wide,
+        )
 
         private fun decimal(
             key: String,
