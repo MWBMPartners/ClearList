@@ -9,7 +9,8 @@
 # or runs PR code (only calls the `gh` API), and is not itself a PR check, so
 # `gh pr checks --watch` cannot wait on this job. It fires after "CI" or
 # "Android CI" (both start automatically for Dependabot PRs only, see ci.yml and
-# android.yml), then waits for ALL checks on the PR before merging.
+# android.yml), then waits for all checks on the PR before merging. Xcode Cloud
+# checks (`Clearlist | …`) are ignored: they don't gate the merge.
 #
 # SECRET: `RELEASE_PAT` (contents + pull requests write). It is used instead of
 # GITHUB_TOKEN because merges made with GITHUB_TOKEN do not trigger other
@@ -98,6 +99,8 @@ jobs:
           PR_URL: ${{ steps.gate.outputs.pr_url }}
           PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
           BASE: ${{ steps.gate.outputs.base }}
+          # Regex of check names that never gate the merge (Xcode Cloud).
+          IGNORED_CHECKS: '^Clearlist \|'
         run: |
           set -euo pipefail
           if [ -z "${GH_TOKEN:-}" ]; then
@@ -109,8 +112,28 @@ jobs:
           state() { gh pr view "$PR_URL" --json state --jq .state; }
           [ "$(state)" = "OPEN" ] || { echo "PR #$PR_NUMBER is no longer open."; exit 0; }
 
-          echo "Waiting for all checks on PR #$PR_NUMBER ..."
-          gh pr checks "$PR_URL" --watch --fail-fast --interval 30
+          # Wait for every check except the ignored ones, then require them green.
+          # Xcode Cloud reports as "Clearlist | <workflow> | <action>" and is not a
+          # required check; it never gates the merge, whether it passes, fails or
+          # is still running.
+          echo "Waiting for all checks on PR #$PR_NUMBER (ignoring /$IGNORED_CHECKS/) ..."
+          for _ in $(seq 1 110); do
+            CHECKS=$(gh pr checks "$PR_URL" --json name,bucket 2>/dev/null || echo '[]')
+            REL=$(jq -c --arg re "$IGNORED_CHECKS" '[.[] | select(.name | test($re) | not)]' <<<"$CHECKS")
+            if jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$REL" >/dev/null; then
+              echo "::notice::A check on PR #$PR_NUMBER failed; not merging:"
+              jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "  - " + .name' <<<"$REL"
+              exit 1
+            fi
+            if [ "$(jq 'length' <<<"$REL")" -gt 0 ] && ! jq -e 'any(.[]; .bucket == "pending")' <<<"$REL" >/dev/null; then
+              break
+            fi
+            sleep 30
+          done
+          if [ "$(jq 'length' <<<"$REL")" -eq 0 ] || jq -e 'any(.[]; .bucket == "pending")' <<<"$REL" >/dev/null; then
+            echo "::warning::Checks on PR #$PR_NUMBER did not finish in time; not merging."
+            exit 1
+          fi
           [ "$(state)" = "OPEN" ] || { echo "PR #$PR_NUMBER was merged meanwhile."; exit 0; }
 
           # Keep the branch current (`main` requires it). The new head starts CI
