@@ -1,0 +1,165 @@
+# Backport Dependabot security fixes from `main` to the other long-lived
+# branches (alpha, beta, release-candidate, work-in-progress).
+#
+# WHY: GitHub opens Dependabot SECURITY updates only against the default branch
+# (`main`) and ignores `target-branch` in dependabot.yml, so a fix merged there
+# would never reach the other branches. When a qualifying PR lands on `main`,
+# this cherry-picks it onto each target and opens a PR there. A conflict opens a
+# tracking issue instead of a broken PR. (Pattern from MeedyaDL's
+# forward-port-security.yml and iHymns' dependabot-security-backport.yml.)
+#
+# WHAT QUALIFIES a PR merged to `main`:
+#   * opened by Dependabot and not a routine grouped update (those have their
+#     own per-branch entries in dependabot.yml), or
+#   * labelled `security` or `backport`, or
+#   * run by hand: Actions → this workflow → pr_number.
+#
+# TRIGGER: a push to `main` (not pull_request_target). A PR closed by
+# `dependabot[bot]` gets a read-only token; a push to the default branch is
+# always full-trust and only ever handles code that is already merged.
+#
+# CI on the backport PRs: PRs opened with GITHUB_TOKEN do not start
+# `pull_request` workflows, and CI here is manual anyway. Run CI by hand on
+# them. A `BACKPORT_PAT` secret (contents + pull-requests write) is used when
+# present, which makes the PRs behave like ones opened by a person.
+name: Backport security fixes
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Merged PR number on main to backport'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: backport-${{ github.event.inputs.pr_number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Decide whether to backport
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+      pr: ${{ steps.decide.outputs.pr }}
+      sha: ${{ steps.decide.outputs.sha }}
+      parents: ${{ steps.decide.outputs.parents }}
+    steps:
+      - name: Evaluate qualification
+        id: decide
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const isDispatch = context.eventName === 'workflow_dispatch';
+            let pr, sha;
+            if (isDispatch) {
+              pr = (await github.rest.pulls.get({ owner, repo, pull_number: Number(context.payload.inputs.pr_number) })).data;
+              sha = pr.merge_commit_sha;
+            } else {
+              sha = context.sha;
+              const prs = (await github.rest.repos.listPullRequestsForCommit({ owner, repo, commit_sha: sha })).data
+                .filter(p => p.merged_at && p.base.ref === 'main');
+              pr = prs[0];
+            }
+            const no = (why) => { core.info(why); core.setOutput('go', 'false'); };
+            if (!pr) return no(`No merged PR found for ${sha}; nothing to backport.`);
+            if (!pr.merged_at) return no(`PR #${pr.number} is not merged.`);
+            const author = (pr.user && pr.user.login) || '';
+            const head = (pr.head && pr.head.ref) || '';
+            const labels = (pr.labels || []).map(l => (l.name || l).toLowerCase());
+            const isDependabot = ['dependabot[bot]', 'app/dependabot'].includes(author);
+            // Routine grouped updates carry the group name in the branch; a
+            // security update branch never does. Only trust it on Dependabot's PRs.
+            const routine = isDependabot && /(-minor-patch|\/actions-all)(-|$)/.test(head);
+            const labelled = labels.includes('security') || labels.includes('backport');
+            const qualifies = isDispatch || labelled || (isDependabot && !routine);
+            core.info(`PR #${pr.number} author=${author} head=${head} labels=${labels.join(',')} routine=${routine} -> backport=${qualifies}`);
+            const commit = (await github.rest.repos.getCommit({ owner, repo, ref: sha })).data;
+            core.setOutput('go', qualifies ? 'true' : 'false');
+            core.setOutput('pr', String(pr.number));
+            core.setOutput('sha', sha);
+            core.setOutput('parents', String(commit.parents.length));
+
+  backport:
+    name: Backport to ${{ matrix.target }}
+    needs: qualify
+    if: needs.qualify.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true # one target failing must not block the others
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [alpha, beta, release-candidate, work-in-progress]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.BACKPORT_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Backport onto ${{ matrix.target }}
+        env:
+          GH_TOKEN: ${{ secrets.BACKPORT_PAT || secrets.GITHUB_TOKEN }}
+          TARGET: ${{ matrix.target }}
+          PR: ${{ needs.qualify.outputs.pr }}
+          SHA: ${{ needs.qualify.outputs.sha }}
+          PARENTS: ${{ needs.qualify.outputs.parents }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if ! git ls-remote --exit-code --heads origin "refs/heads/${TARGET}" >/dev/null 2>&1; then
+            echo "::notice title=Backport skipped::Branch '${TARGET}' does not exist."
+            exit 0
+          fi
+          git fetch origin "${TARGET}"
+
+          if git merge-base --is-ancestor "${SHA}" "origin/${TARGET}"; then
+            echo "::notice::${TARGET} already contains ${SHA}; nothing to do."
+            exit 0
+          fi
+
+          for l in security backport dependencies; do
+            gh label create "$l" --force >/dev/null 2>&1 || true
+          done
+
+          BRANCH="backport/${TARGET}/pr-${PR}"
+          git switch -c "${BRANCH}" "origin/${TARGET}"
+
+          PICK=(git cherry-pick -x)
+          if [ "${PARENTS}" -gt 1 ]; then PICK+=(-m 1); fi
+          if ! "${PICK[@]}" "${SHA}"; then
+            if [ -z "$(git status --porcelain)" ]; then
+              echo "::notice::Change from ${SHA} is already present on ${TARGET}; nothing to do."
+              git cherry-pick --abort 2>/dev/null || git cherry-pick --skip || true
+              exit 0
+            fi
+            echo "::warning::Cherry-pick of ${SHA} onto ${TARGET} conflicted."
+            git cherry-pick --abort || true
+            gh issue create \
+              --title "Manual backport needed: PR #${PR} to ${TARGET} (security fix)" \
+              --label "security,backport,dependencies" \
+              --body "The automated cherry-pick of the security fix merged in #${PR} (commit \`${SHA}\`) onto \`${TARGET}\` conflicted. Backport it by hand: \`git switch -c backport/${TARGET}/pr-${PR} origin/${TARGET} && git cherry-pick -x ${SHA}\`, fix the lockfile, and open a PR." || true
+            exit 0
+          fi
+
+          git push origin "${BRANCH}"
+          gh pr create \
+            --base "${TARGET}" --head "${BRANCH}" \
+            --title "chore(security): backport #${PR} to ${TARGET}" \
+            --label "security,backport,dependencies" \
+            --body "Automated backport of the security/dependency fix merged in #${PR} (commit \`${SHA}\`) onto \`${TARGET}\`.
+
+          Opened by \`.github/workflows/dependabot-security-backport.yml\` because Dependabot security fixes only target the default branch. CI is manual in this repo: run it on this PR before merging." \
+            || echo "::warning::gh pr create failed for ${TARGET} (a PR may already exist)."
