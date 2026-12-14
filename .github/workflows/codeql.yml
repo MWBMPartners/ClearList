@@ -1,0 +1,55 @@
+name: CodeQL
+
+# Weekly scan plus manual runs (Actions → CodeQL → Run workflow). It does not
+# run on pushes or pull requests because Actions minutes on this private repo
+# are billed (same policy as ci.yml). Add `pull_request` / `push` triggers
+# below if you want findings before merge.
+#
+# Swift (ios/) is not scanned: it needs a macOS runner (10x minutes) and a full
+# Xcode build. Add a `swift` matrix entry with `runs-on: macos-latest` and
+# `build-mode: manual` if that trade-off is wanted.
+#
+# Code scanning on a private repo needs GitHub Code Security enabled
+# (Settings → Advanced Security). Results appear under Security → Code scanning.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript # web/, proxy/, supabase/ (Edge functions, tests)
+            build-mode: none
+          - language: java-kotlin # android/
+            build-mode: none
+          - language: actions # .github/workflows
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

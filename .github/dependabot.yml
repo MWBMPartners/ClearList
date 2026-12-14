@@ -1,0 +1,58 @@
+# Dependabot version and security updates.
+#
+# Security updates open as soon as an advisory lands (they ignore the schedule
+# and the PR limit below). Version updates run weekly and are grouped so each
+# ecosystem produces few PRs. Actions minutes are billed on this private repo
+# and CI is manual, so start CI by hand on a Dependabot PR before merging
+# (Actions → CI / Android CI; or label an android/ PR `run-ci`).
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci'
+    labels: [dependencies]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      web-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(web)'
+    labels: [dependencies, web]
+
+  - package-ecosystem: npm
+    directory: /supabase/tests
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      backend-tests-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(supabase)'
+    labels: [dependencies, supabase]
+
+  # Reads android/gradle/libs.versions.toml and the build scripts.
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      android-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(android)'
+    labels: [dependencies, android]
