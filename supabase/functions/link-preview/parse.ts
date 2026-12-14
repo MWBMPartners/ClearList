@@ -200,14 +200,23 @@ function typeNames(node: Json): string[] {
   return list.filter((t): t is string => typeof t === "string").map(t => t.slice(Math.max(t.lastIndexOf("/"), t.lastIndexOf(":")) + 1));
 }
 
+const JSON_LD_OPENERS = ["<!--", "<![CDATA["];
+const JSON_LD_CLOSERS = ["--!>", "-->", "]]>"];
+
+/** Peel comment/CDATA wrappers off the ends of a JSON-LD body. Only the ends are touched, so no
+ *  removal can splice a new wrapper together from the text around it. */
 function stripJsonLdWrappers(input: string): string {
-  let prev: string;
-  let curr = input;
-  do {
-    prev = curr;
-    curr = curr.replace(/<!--|--!?>/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
-  } while (curr !== prev);
-  return curr;
+  let body = input.trim();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const open of JSON_LD_OPENERS) {
+      if (body.startsWith(open)) { body = body.slice(open.length).trimStart(); changed = true; }
+    }
+    for (const close of JSON_LD_CLOSERS) {
+      if (body.endsWith(close)) { body = body.slice(0, -close.length).trimEnd(); changed = true; }
+    }
+  }
+  return body;
 }
 
 function jsonLdNodes(scan: Scan): Json[] {
