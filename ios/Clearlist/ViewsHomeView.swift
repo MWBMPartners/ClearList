@@ -556,7 +556,7 @@ struct HomeView: View {
             }
             .startFromTemplateAlert($templateStart) { selectedList = $0 }
             .confirmationDialog(
-                "Clear collected items from \u{201C}\(listToClearCollected?.name ?? "")\u{201D}?",
+                "Clear Collected Items from \u{201C}\(listToClearCollected?.name ?? "")\u{201D}?",
                 isPresented: .init(
                     get: { listToClearCollected != nil },
                     set: { if !$0 { listToClearCollected = nil } }
@@ -1249,11 +1249,11 @@ struct HomeView: View {
         }
         if !list.isPermanent {
             Divider()
-            // "…": it asks for a reason first.
+            // No "…": its dialog only confirms (the reason is optional).
             Button {
                 withAnimation { archiveList(list) }
             } label: {
-                Label("Archive…", systemImage: "archivebox")
+                Label("Archive", systemImage: "archivebox")
             }
         }
         // The destructive ones, last and on their own.
@@ -1264,7 +1264,7 @@ struct HomeView: View {
                 Button(role: .destructive) {
                     listToClearCollected = list
                 } label: {
-                    Label("Clear Collected (\(list.collectedItems.count))…",
+                    Label("Clear Collected (\(list.collectedItems.count))",
                           systemImage: "checkmark.circle.badge.xmark")
                 }
             }

@@ -135,6 +135,22 @@ class NewListFormTest {
     }
 
     @Test
+    fun `a budget typed before choosing Trip isn't saved, as a trip never shows one`() {
+        val typed = grocery.typing("Rome").withBudgetText("80")
+        assertEquals(80.0, typed.budget(Locale.UK))
+        val trip = typed.picking(kind("trip"))
+        assertTrue(trip.makesTrip)
+        assertNull(trip.budget(Locale.UK))
+        assertNull(trip.newList(null, emptyList(), now, Locale.UK)!!.first.budget)
+        // Back to a list kind, the budget typed is the list's again.
+        assertEquals(80.0, trip.picking(kind("groceries")).budget(Locale.UK))
+        // From a template the Trip kind makes a list, not a trip, so its budget stays.
+        val fromTemplate = trip.choosing(groceries).picking(kind("trip")).withBudgetText("80")
+        assertFalse(fromTemplate.makesTrip)
+        assertEquals(80.0, fromTemplate.budget(Locale.UK))
+    }
+
+    @Test
     fun `Create needs a name with more than spaces and line breaks`() {
         assertFalse(grocery.typing("   ").canCreate)
         assertFalse(grocery.typing(" \n\t ").canCreate)

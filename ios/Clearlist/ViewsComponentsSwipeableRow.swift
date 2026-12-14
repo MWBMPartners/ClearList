@@ -78,7 +78,7 @@ struct SwipeableShoppingRow<Content: View>: View {
                     .appFont(size: 28, weight: .bold)
                     .foregroundStyle(.white)
                 if dragOffset >= checkThreshold {
-                    Text("Done")
+                    Text("Collect")
                         .appFont(size: 17, weight: .bold)
                         .foregroundStyle(.white)
                 }
@@ -91,7 +91,7 @@ struct SwipeableShoppingRow<Content: View>: View {
             HStack(spacing: 12) {
                 Spacer()
                 if dragOffset <= uncheckThreshold {
-                    Text("Undo")
+                    Text("Uncollect")
                         .appFont(size: 17, weight: .bold)
                         .foregroundStyle(.white)
                 }

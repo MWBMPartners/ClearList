@@ -121,7 +121,7 @@ class DeleteAccountFlowTest {
             val outcome = deletion.deleteWithGoogle(deletion.lease, deletion.askGoogle(), "google-id-token").await()
             assertEquals(
                 DeletionOutcome.Failed(
-                    "Deletion could not be completed. Your personal device data is preserved. " +
+                    "Deletion couldn't be completed. Your personal device data is preserved. " +
                         "Supabase error 502: Google verification is unavailable. Please try again.",
                 ),
                 outcome,
@@ -141,7 +141,7 @@ class DeleteAccountFlowTest {
             val outcome = deletion.deleteWithGoogle(deletion.lease, deletion.askGoogle(), "someone-else").await()
             assertEquals(
                 DeletionOutcome.Failed(
-                    "Deletion could not be completed. Your personal device data is preserved. " +
+                    "Deletion couldn't be completed. Your personal device data is preserved. " +
                         "Supabase error 409: Use the Google account linked to this ClearList account.",
                 ),
                 outcome,
@@ -215,7 +215,7 @@ class DeleteAccountFlowTest {
             val outcome =
                 assertIs<DeletionOutcome.Failed>(deletion.deleteWithGoogle(deletion.lease, deletion.askGoogle(), "google-id-token").await())
             assertEquals(
-                "Deletion could not be completed. Your personal device data is preserved. ${NetworkErrorText.of(IOException("offline"))}",
+                "Deletion couldn't be completed. Your personal device data is preserved. ${NetworkErrorText.of(IOException("offline"))}",
                 outcome.message,
             )
             // Sent and unanswered: the proof stays for a retry (API_CONTRACT §3.11).

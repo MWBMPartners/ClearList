@@ -341,13 +341,14 @@ class ClearlistIntentsTest {
                     ListItem(name = "Bread", sortOrder = 2, isChecked = true),
                 )
             data.lists = WidgetSnapshots.of(listOf(list), mapOf(list.key to items), emptyMap(), "alice", list.id.toString())
-            assertEquals("You have 1 items: Milk.", say(AppIntent.READ_GROCERY_LIST))
-            assertEquals("You have 1 items left on your grocery list.", say(AppIntent.GROCERY_COUNT))
-            assertEquals("🛒 Groceries — 1 items remaining: Milk.", say(AppIntent.READ_LIST, "listName" to "Groceries"))
+            // One item is said in the singular (iOS recommended change 1.10).
+            assertEquals("You have 1 item: Milk.", say(AppIntent.READ_GROCERY_LIST))
+            assertEquals("You have 1 item left on your grocery list.", say(AppIntent.GROCERY_COUNT))
+            assertEquals("🛒 Groceries — 1 item remaining: Milk.", say(AppIntent.READ_LIST, "listName" to "Groceries"))
             assertEquals("I couldn't find \"Cheese\" on your grocery list.", say(AppIntent.CHECK_OFF_ITEM, "itemName" to "Cheese"))
             data.lists =
                 WidgetSnapshots.of(listOf(list), mapOf(list.key to items.drop(1)), emptyMap(), "alice", list.id.toString())
-            assertEquals("All 1 items are checked off. You're all done!", say(AppIntent.GROCERY_COUNT))
+            assertEquals("Your 1 item is checked off. You're all done!", say(AppIntent.GROCERY_COUNT))
         }
 
     @Test
@@ -413,6 +414,11 @@ class ClearlistIntentsTest {
             assertEquals(
                 listOf(Triple("Camping", "Packing", listOf("tent", "torch")), Triple("Chores", "general", emptyList())),
                 api.created,
+            )
+            // One item is said in the singular (iOS recommended change 1.10).
+            assertEquals(
+                "Creating Gift with 1 item. Open ClearList to see it.",
+                say(AppIntent.CREATE_LIST, "listName" to "Gift", "items" to "card"),
             )
         }
 
@@ -586,6 +592,13 @@ class ClearlistIntentsTest {
                 "Milk: avg £1.20, range £1.10–£1.30 over 3 purchases.",
                 say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "Milk"),
             )
+            // One purchase is said in the singular (iOS recommended change 1.10).
+            data.sections = sections(prices = mapOf("milk" to listOf(AiExport.PricePoint(day, 1.10))))
+            assertEquals(
+                "Milk: avg £1.10, range £1.10–£1.10 over 1 purchase.",
+                say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "Milk"),
+            )
+            data.sections = sections(prices = mapOf("milk" to listOf(1.10, 1.30, 1.20).map { AiExport.PricePoint(day, it) }))
             assertEquals(
                 "No price history found for \"cheese\". Scan receipts in ClearList to track prices.",
                 say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "cheese"),
@@ -626,7 +639,7 @@ class ClearlistIntentsTest {
                     nutrition = Analytics.NutritionSummary(Double.NaN, Double.POSITIVE_INFINITY, 1e300, -0.5, emptyMap(), emptyMap(), 1),
                 )
             assertEquals(
-                "Avg 0 cal/shop. Total macros: ${Long.MAX_VALUE}g protein, ${Long.MAX_VALUE}g carbs, 0g fat across 1 receipts.",
+                "Avg 0 cal/shop. Total macros: ${Long.MAX_VALUE}g protein, ${Long.MAX_VALUE}g carbs, 0g fat across 1 receipt.",
                 say(AppIntent.GET_NUTRITION_PROFILE),
             )
             data.sections = sections()

@@ -498,7 +498,7 @@ final class TripUITests: XCTestCase {
         element(app, "trip-more").tap()
         let item = element(app, "trip-export-calendar")
         XCTAssertTrue(item.waitForExistence(timeout: 5), "More has Export to Calendar")
-        XCTAssertEqual(item.label, "Export to Calendar…", "It opens the share sheet, so the menu item ends in an ellipsis")
+        XCTAssertEqual(item.label, "Export to Calendar", "It opens the share sheet, which acts at once, so no ellipsis")
         item.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
     }

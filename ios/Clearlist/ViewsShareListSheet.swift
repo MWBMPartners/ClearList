@@ -420,7 +420,7 @@ struct ShareListSheet: View {
             Text("Members")
         }
         .confirmationDialog(
-            "Remove \(memberPendingRemoval?.displayName ?? "member")?",
+            "Remove \(memberPendingRemoval?.displayName ?? "Member")?",
             isPresented: .init(
                 get: { memberPendingRemoval != nil },
                 set: { if !$0 { memberPendingRemoval = nil } }
@@ -482,7 +482,7 @@ struct ShareListSheet: View {
                     }
                     Divider()
                     Button(role: .destructive) { memberPendingRemoval = member } label: {
-                        Label("Remove from List…", systemImage: "person.badge.minus")
+                        Label("Remove from List", systemImage: "person.badge.minus")
                     }
                 } label: {
                     Text(roleLabel(member.role))

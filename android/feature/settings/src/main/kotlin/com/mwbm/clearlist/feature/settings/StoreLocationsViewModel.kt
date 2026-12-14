@@ -43,7 +43,7 @@ public data class LocationAsk(
 public data class StoreLocationsState(
     /** The saved stores, most recently visited first, each with its Linked List choices. */
     val rows: List<StoreLocationRow> = emptyList(),
-    /** False until the stores have been read, so "No saved stores" doesn't flash up before them. */
+    /** False until the stores have been read, so "No Saved Stores" doesn't flash up before them. */
     val loaded: Boolean = false,
     /** Where location access stands (iOS `locationService.authorizationStatus`), which decides the banner. */
     val access: LocationAccess = LocationAccess.NOT_DETERMINED,

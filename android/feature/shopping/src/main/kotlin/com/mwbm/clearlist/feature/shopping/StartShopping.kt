@@ -216,7 +216,7 @@ private sealed interface SheetExit {
  * The Start Shopping sheet (iOS `CombineShoppingSheet`) at the medium and large detents with a grabber: Cancel; the
  * current list (locked, ticked) under "Current List"; the other grocery lists to shop with it under "Combine With",
  * each ticked or not with a tap ([StartShoppingViewModel.toggle]), and the merge rule under them; with two or more
- * chosen, "Summary" (Lists, Total Items). At the foot, "Start Combined (n items)" in the style's brand colour once two
+ * chosen, "Summary" (Lists). At the foot, "Start Combined (n items)" in the style's brand colour once two
  * or more are chosen ([onStartCombined] with their ids, the current list first), and the solo start
  * (`start-shopping-solo`): "Start Shopping (n items)" in the brand colour, or "Just {name}" once combining
  * ([onStartSolo]). The sheet slides away before either starts. The list going closes it.
@@ -443,7 +443,7 @@ private fun ListChoiceRow(
     }
 }
 
-/** "Summary" with two or more lists chosen (iOS `Section("Summary")`): how many lists, and how much there is to get. */
+/** "Summary" with two or more lists chosen (iOS `Section("Summary")`): how many lists (Start Combined says the items). */
 @Composable
 private fun SummarySection(
     state: StartShoppingState,
@@ -453,8 +453,6 @@ private fun SummarySection(
     SectionTitle(stringResource(R.string.start_shopping_summary), top = if (afterFooter) SUMMARY_AFTER_FOOTER else SECTION_GAP, docked)
     Card {
         SummaryRow(stringResource(R.string.start_shopping_summary_lists), state.selectedLists.size)
-        CardSeparator(16.dp)
-        SummaryRow(stringResource(R.string.start_shopping_summary_total), state.totalUnchecked)
     }
 }
 

@@ -434,9 +434,9 @@ class ListDetailScreenTest {
         assertEquals(listOf("Uncollect"), row("Eggs").fetchSemanticsNode().actionLabels())
 
         compose.onNodeWithContentDescription("Clear 3 collected items").performClick()
-        compose.onNodeWithText("Clear 3 collected items?").assertIsDisplayed()
+        compose.onNodeWithText("Clear Collected Items?").assertIsDisplayed()
         compose.onNodeWithText("They're removed from this list. Items still to get stay put.").assertIsDisplayed()
-        compose.onNodeWithText("Clear Collected").performClick()
+        compose.onNodeWithText("Clear 3 Collected").performClick()
         assertEquals(listOf("expanded true", "clear"), calls)
     }
 
@@ -447,7 +447,7 @@ class ListDetailScreenTest {
         compose.onNodeWithText("Reorder Items").assertIsDisplayed()
         compose.onNodeWithText("Set Budget…").assertIsDisplayed()
         // The clears are last, on their own.
-        compose.onNodeWithText("Clear Collected (3)…").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Clear Collected (3)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Sort By").performScrollTo().performClick()
         compose.onNodeWithText("Date Added").assertIsDisplayed()
         compose.onNodeWithText("Name").performClick()
@@ -890,7 +890,7 @@ class ListDetailScreenTest {
     fun `More offers Clear Who's Getting What once anything is someone's, and asks first`() {
         show(Gallery.state(Gallery.example, Gallery.exampleItems.map { it.copy(assignedTo = null) }, household = Gallery.household))
         compose.onNodeWithContentDescription("More options").performClick()
-        noMenuEntry("Clear Who's Getting What…")
+        noMenuEntry("Clear Who's Getting What")
         assertTrue(compose.onAllNodesWithTag("people-filter").fetchSemanticsNodes().isEmpty())
         menuEntry("Sort By").assertIsDisplayed()
     }
@@ -900,7 +900,7 @@ class ListDetailScreenTest {
         show(example)
 
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Clear Who's Getting What…").performScrollTo().performClick()
+        menuEntry("Clear Who's Getting What").performScrollTo().performClick()
         compose.onNodeWithText("Clear Who's Getting What?").assertIsDisplayed()
         compose.onNodeWithText("Every item goes back to nobody. Items stay on the list.").assertIsDisplayed()
         assertTrue(calls.isEmpty())
@@ -926,7 +926,7 @@ class ListDetailScreenTest {
         // The viewer still sees whose each item is, and can filter by them.
         compose.onNodeWithTag("people-filter").assertIsDisplayed()
         compose.onNodeWithContentDescription("More options").performClick()
-        noMenuEntry("Clear Who's Getting What…")
+        noMenuEntry("Clear Who's Getting What")
     }
 
     // More ▸ Scan Receipt (found by the parity audit, iteration 116)

@@ -178,7 +178,7 @@ class HomeScreenTest {
         // Nor renamed, made permanent or cleared from its menu.
         row("Groceries").performTouchInput { longClick() }
         compose.waitForIdle()
-        for (absent in listOf("Rename…", "Make Permanent", "Clear Collected (3)…")) {
+        for (absent in listOf("Rename…", "Make Permanent", "Clear Collected (3)")) {
             assertTrue(absent, compose.onAllNodes(hasText(absent) and hasAnyAncestorTag(ROW_MENU_TAG)).fetchSemanticsNodes().isEmpty())
         }
         compose.onNode(hasText("Unpin") and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
@@ -228,7 +228,7 @@ class HomeScreenTest {
         show()
         row("Groceries").performTouchInput { longClick() }
         compose.waitForIdle()
-        for (entry in listOf("Rename…", "Unpin", "Make Permanent", "Clear Collected (3)…", "Archive…", "Delete")) {
+        for (entry in listOf("Rename…", "Unpin", "Make Permanent", "Clear Collected (3)", "Archive", "Delete")) {
             compose.onNode(hasText(entry) and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
         }
         compose.onNodeWithText("Rename…").performClick()
@@ -272,8 +272,8 @@ class HomeScreenTest {
     fun `Clear Collected asks first, naming how many go`() {
         show()
         row("Groceries").performTouchInput { longClick() }
-        compose.onNodeWithText("Clear Collected (3)…").performClick()
-        compose.onNodeWithText("Clear collected items from “Groceries”?").assertIsDisplayed()
+        compose.onNodeWithText("Clear Collected (3)").performClick()
+        compose.onNodeWithText("Clear Collected Items from “Groceries”?").assertIsDisplayed()
         compose.onNodeWithText("Items you still need stay on the list.").assertIsDisplayed()
         compose.onNodeWithText("Clear 3 Collected").performClick()
         compose.waitForIdle()
@@ -289,7 +289,7 @@ class HomeScreenTest {
         row("Example").performTouchInput { longClick() }
         compose.waitForIdle()
         compose.onNode(hasText("Remove Permanent") and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
-        for (absent in listOf("Archive…", "Delete")) {
+        for (absent in listOf("Archive", "Delete")) {
             assertTrue(absent, compose.onAllNodes(hasText(absent) and hasAnyAncestorTag(ROW_MENU_TAG)).fetchSemanticsNodes().isEmpty())
         }
         assertTrue(compose.onAllNodes(hasText("Clear Collected", substring = true)).fetchSemanticsNodes().isEmpty())

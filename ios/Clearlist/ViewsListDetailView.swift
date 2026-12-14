@@ -612,11 +612,11 @@ struct ListDetailView: View {
             }
         }
         .confirmationDialog(
-            "Clear \(list.collectedItems.count) collected item\(list.collectedItems.count == 1 ? "" : "s")?",
+            "Clear Collected Items?",
             isPresented: $showClearCollectedConfirm,
             titleVisibility: .visible
         ) {
-            Button("Clear Collected", role: .destructive) { clearCollected() }
+            Button("Clear \(list.collectedItems.count) Collected", role: .destructive) { clearCollected() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(list.isSharedRemotely
@@ -1332,12 +1332,12 @@ struct ListDetailView: View {
                         Button(role: .destructive) {
                             showClearCollectedConfirm = true
                         } label: {
-                            Label("Clear Collected (\(list.collectedItems.count))…", systemImage: "checkmark.circle.badge.xmark")
+                            Label("Clear Collected (\(list.collectedItems.count))", systemImage: "checkmark.circle.badge.xmark")
                         }
                     }
                     if list.items.contains(where: { $0.assigneeKey != nil }) {
                         Button(role: .destructive) { showClearAssignments = true } label: {
-                            Label("Clear Who's Getting What…", systemImage: "person.crop.circle.badge.xmark")
+                            Label("Clear Who's Getting What", systemImage: "person.crop.circle.badge.xmark")
                         }
                     }
                 }

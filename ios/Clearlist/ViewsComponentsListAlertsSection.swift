@@ -35,8 +35,8 @@ struct ListAlertsSection: View {
                 }
             }
             Group {
-                Toggle("Items given to me", isOn: binding(\.itemsGiven))
-                Toggle("Items others collect", isOn: binding(\.itemsCollected))
+                Toggle("Items Given to Me", isOn: binding(\.itemsGiven))
+                Toggle("Items Others Collect", isOn: binding(\.itemsCollected))
             }
             .disabled(!loaded)
             if loadFailed || saveFailed {

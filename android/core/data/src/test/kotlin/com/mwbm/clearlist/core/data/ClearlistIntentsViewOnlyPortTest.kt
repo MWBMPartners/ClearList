@@ -110,8 +110,14 @@ class ClearlistIntentsViewOnlyPortTest {
     @Test
     fun `read list reads a view only list`() =
         runTest {
-            val intents = intents(list("Shared", readOnly = true, items = listOf(item("Tea"), item("Jam"))))
+            val intents =
+                intents(
+                    list("Shared", readOnly = true, items = listOf(item("Tea"), item("Jam"))),
+                    list("Pantry", readOnly = true, items = listOf(item("Salt"))),
+                )
             assertEquals("🛒 Shared — 2 items remaining: Tea and Jam.", intents.say(AppIntent.READ_LIST, "listName" to "Shared"))
+            // One item is said in the singular (iOS recommended change 1.10).
+            assertEquals("🛒 Pantry — 1 item remaining: Salt.", intents.say(AppIntent.READ_LIST, "listName" to "Pantry"))
         }
 
     @Test

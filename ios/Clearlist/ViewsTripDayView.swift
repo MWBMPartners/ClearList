@@ -136,7 +136,7 @@ private struct TripDayContent: View {
                 Button { showOptimise = true } label: { Label("Optimise Day…", systemImage: "wand.and.stars") }
                     .accessibilityIdentifier("day-optimise")
                 Button { exportScope = .day(node: stop.id, day: current) } label: {
-                    Label("Export Day to Calendar…", systemImage: "calendar.badge.plus")
+                    Label("Export Day to Calendar", systemImage: "calendar.badge.plus")
                 }
                 .accessibilityIdentifier("day-export-calendar")
             } label: { BarIcon("More options", systemImage: "ellipsis") }

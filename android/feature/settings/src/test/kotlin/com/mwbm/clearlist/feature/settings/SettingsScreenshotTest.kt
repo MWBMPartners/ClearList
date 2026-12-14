@@ -62,7 +62,7 @@ class SettingsScreenshotTest(
 
     /**
      * iOS `settings-alerts-<style>-<mode>.png` (tools/ios_gallery_alerts.patch): Shared List Alerts under Account,
-     * notifications not asked for yet ("Turn On Notifications"), "Items given to me" on, "Items others collect" off.
+     * notifications not asked for yet ("Turn On Notifications"), "Items Given to Me" on, "Items Others Collect" off.
      */
     @Test
     fun alerts() {

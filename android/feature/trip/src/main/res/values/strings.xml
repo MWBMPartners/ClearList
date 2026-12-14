@@ -6,30 +6,30 @@
     <!-- Android only: the back button, which UIKit's navigation bar labels "Back" itself. -->
     <string name="list_back">Back</string>
 
-    <!-- The trip's toolbar and More menu (ViewsTripRootView.swift:262-306). -->
+    <!-- The trip's toolbar and More menu (ViewsTripRootView.swift:561-640). Move Out of Trip and Delete Stop only ask to confirm,
+         so the menus' entries and the alert's title and the dialog's button are one string each (:521, :527, :628, :636). -->
     <string name="trip_reorder_done">Done</string>
     <string name="trip_share">Share</string>
     <string name="trip_more">More options</string>
-    <string name="stop_details">Stop Details</string>
-    <string name="trip_details">Trip Details</string>
-    <string name="trip_add_stop">Add Stop</string>
     <string name="trip_reorder_stops">Reorder Stops</string>
     <string name="settings_shift_later">Shift Later Plans</string>
     <string name="trip_activity">Activity</string>
     <string name="trip_turn_back">Turn Back into a List</string>
     <string name="trip_move_out">Move Out of Trip</string>
     <string name="trip_delete_stop">Delete Stop</string>
-    <!-- The menus' entries that ask something first end in "…" (house style §18): the More menu's (ViewsTripRootView.swift:576,
-         :592, :627, :635) and the stop card's (ViewsTripOverviewView.swift:343, :348, :355, :359). The sheets' titles, the alert's
-         title and the dialog's button above keep the plain words. -->
+    <!-- The menus' entries that open the Stop Details sheet end in "…" (house style §18): the More menu's
+         (ViewsTripRootView.swift:577, :593) and the stop card's (ViewsTripOverviewView.swift:343, :348). -->
     <string name="stop_details_menu">Stop Details…</string>
     <string name="trip_details_menu">Trip Details…</string>
     <string name="trip_add_stop_menu">Add Stop…</string>
     <string name="trip_add_substop_menu">Add Sub-stop…</string>
-    <string name="trip_move_out_menu">Move Out of Trip…</string>
-    <string name="trip_delete_stop_menu">Delete Stop…</string>
+    <!-- The sheet's titles keep the plain words (ViewsStopDetailsSheet.swift:127-128), as does the Add Stop button on the overview
+         and the agenda (ViewsTripOverviewView.swift:41, ViewsStopAgendaView.swift:503). -->
+    <string name="stop_details">Stop Details</string>
+    <string name="trip_details">Trip Details</string>
+    <string name="trip_add_stop">Add Stop</string>
 
-    <!-- Alerts and the undo toast (ViewsTripRootView.swift:204-250, :330-355). -->
+    <!-- Alerts and the undo toast (ViewsTripRootView.swift:519-540, :902-935). -->
     <string name="trip_cancel">Cancel</string>
     <string name="trip_delete_stop_title">Delete “%1$s”?</string>
     <string name="trip_delete_stop_shared">Its plans and sub-stops are deleted for everyone on the trip.</string>
@@ -43,7 +43,7 @@
     <string name="trip_first_stop_keep">Keep Them in the Trip</string>
     <string name="trip_undo">Undo</string>
     <!-- What TalkBack hears with the undo toast, as VoiceOver's announcement: the message, then the action (iOS
-         `TripUndoToast.announce`, ViewsTripRootView.swift). -->
+         `TripUndoToast.announce`, ViewsTripRootView.swift:935). -->
     <string name="trip_toast_available">%1$s. %2$s available.</string>
 
     <!-- Why Move Out of Trip failed (seams review S3): TripMoveOut (UtilitiesTripBills.swift:83) and SharedListError.stopHasBills
@@ -224,11 +224,12 @@
         <item quantity="other">Map of %1$d plans</item>
     </plurals>
 
-    <!-- Optimise Day (holiday plan M9a §4.6): the toolbar button's label and the sheet's words (ServicesDayOptimise.swift OptimiseText :341-:360, the sheet's
-         "Cancel" and "OK" ViewsOptimiseDaySheet.swift:56, :69). -->
-    <string name="optimise_day">Optimise Day</string>
-    <!-- The Day screen's More menu entry, which opens the sheet's choice (ViewsTripDayView.swift:136). -->
+    <!-- Optimise Day (holiday plan M9a §4.6): the Day screen's More menu entry, which opens the sheet's choice
+         (ViewsTripDayView.swift:136). -->
     <string name="optimise_day_menu">Optimise Day…</string>
+    <!-- The sheet's title and words (ServicesDayOptimise.swift:352-371, `OptimiseText`), and its "Cancel" and "OK"
+         (ViewsOptimiseDaySheet.swift:56, :69). -->
+    <string name="optimise_day">Optimise Day</string>
     <string name="plan_any_time">No time</string>
     <string name="optimise_close">Cancel</string>
     <string name="optimise_loading">Checking travel times…</string>
@@ -320,10 +321,10 @@
     <string name="booking_duplicate_label">, already in the trip</string>
     <string name="booking_zone_guessed_label">, check the time: the time zone was guessed</string>
     <!-- A hotel near another stop than its dates (F8 §2, docs/plans/designs/F8-suggestions-you-can-trust.md): the row's line and
-         what it reads aloud (ViewsBookingReviewView.swift:191, ServicesBookingImportService.swift:843); its action and the
-         editor's button, and the editor's note (ViewsBookingReviewView.swift:155, :235, :242). -->
+         what it reads aloud after the row's label (ViewsBookingReviewView.swift:191, ServicesBookingImportService.swift:843); its
+         action and the editor's button, and the editor's note (ViewsBookingReviewView.swift:155, :235, :242). -->
     <string name="booking_near_stop">Near %1$s: check the stop</string>
-    <string name="booking_near_stop_label">, near %1$s: check the stop</string>
+    <string name="booking_near_stop_label">%1$s, near %2$s: check the stop</string>
     <string name="booking_move_to_stop">Move to %1$s</string>
     <string name="booking_near_stop_note">The hotel is near %1$s, not the stop its dates are in.</string>
     <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:278). -->
@@ -342,12 +343,11 @@
     <string name="trip_zone_none">Times follow this phone\'s time zone.</string>
     <string name="trip_zone_add_place">Add a Place</string>
 
-    <!-- Export to Calendar, which opens the share sheet: the More menu's (ViewsTripRootView.swift:615), the Day screen's button
-         when the day can't be optimised (ViewsTripDayView.swift:148-150) and its menu entry when it can (:139); the alerts
-         ServicesTripCalendarExport.swift:121-129. -->
-    <string name="trip_export_calendar">Export to Calendar…</string>
+    <!-- Export to Calendar, which opens the share sheet and so has no "…" (house style §18): the More menu's
+         (ViewsTripRootView.swift:616), the Day screen's button when the day can't be optimised (ViewsTripDayView.swift:148-150) and
+         its menu entry when it can (:139); the alerts ServicesTripCalendarExport.swift:121-129. -->
+    <string name="trip_export_calendar">Export to Calendar</string>
     <string name="day_export_calendar">Export Day to Calendar</string>
-    <string name="day_export_calendar_menu">Export Day to Calendar…</string>
     <string name="trip_export_nothing_title">Nothing to Export</string>
     <string name="trip_export_nothing_message">Give plans a day first: plans in Ideas aren\'t exported.</string>
     <string name="trip_export_failed_title">Couldn\'t Export</string>

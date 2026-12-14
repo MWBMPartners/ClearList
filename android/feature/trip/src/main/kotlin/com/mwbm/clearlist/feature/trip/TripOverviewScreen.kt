@@ -476,8 +476,8 @@ private fun stopMenu(
     val addStay = stringResource(R.string.trip_add_stay)
     val up = stringResource(R.string.trip_move_up)
     val down = stringResource(R.string.trip_move_down)
-    val out = stringResource(R.string.trip_move_out_menu)
-    val delete = stringResource(R.string.trip_delete_stop_menu)
+    val out = stringResource(R.string.trip_move_out)
+    val delete = stringResource(R.string.trip_delete_stop)
     val subStops = state.children(stop.id).size
     return buildList {
         add(MenuEntry(details, "info.circle") { nodeActions.editStop(stop) })

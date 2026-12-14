@@ -147,7 +147,7 @@ struct OCRScanSheet: View {
     private var pickSourceView: some View {
         ImageSourcePicker(
             title: "Scan a List",
-            message: "Take a photo or choose a screenshot\nto import items automatically.",
+            message: "Take a photo or choose a screenshot to import items automatically.",
             accentColor: accentColor,
             cameraTitle: "Take a Photo",
             libraryTitle: "Choose from Library"
@@ -260,28 +260,20 @@ struct OCRScanSheet: View {
     // MARK: - No Text
 
     private var noTextView: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "text.viewfinder")
-                .appFont(size: 56)
-                .foregroundStyle(.secondary)
-            VStack(spacing: 8) {
-                Text("No Text Found")
-                    .appFont(size: 20, weight: .bold)
-                Text("Couldn't find any text in that photo.\nTry a clearer image with better lighting.")
-                    .appFont(size: 15)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+        ContentUnavailableView {
+            Label("No Text Found", systemImage: "text.viewfinder")
+        } description: {
+            Text("Couldn't find any text in that photo. Try a clearer image with better lighting.")
+        } actions: {
+            // The list colour's own ink, as Take a Photo's: readable in every style.
             Button("Try Again") {
                 photo = nil
                 phase = .pickSource
             }
-                .buttonStyle(.borderedProminent)
-                .tint(accentColor)
-            Spacer()
+            .buttonStyle(.borderedProminent)
+            .tint(accentColor)
+            .foregroundStyle(Theme.current.onListColor)
         }
-        .padding(.horizontal, 32)
     }
 
     // MARK: - Vision OCR

@@ -643,7 +643,7 @@ struct ReceiptDetailView: View {
             Button(role: .destructive) {
                 showDeleteAlert = true
             } label: {
-                Label("Delete Receipt…", systemImage: "trash")
+                Label("Delete Receipt", systemImage: "trash")
                     .appFont(size: 15, weight: .medium)
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)

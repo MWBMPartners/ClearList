@@ -145,7 +145,7 @@ class StoreLocationsScreenTest {
         compose.onNodeWithText("3 days, 4 hrs").assertExists()
         picker("Groceries").assertExists()
         picker("None").assertExists()
-        picker("Unavailable list").assertExists()
+        picker("Unavailable List").assertExists()
         val tops =
             listOf("Tesco Extra", "Sainsbury's Local", "Corner Shop").map {
                 compose
@@ -159,7 +159,7 @@ class StoreLocationsScreenTest {
     @Test
     fun `the linked list picker offers none, the grocery lists and the unavailable one, and picks`() {
         show()
-        picker("Unavailable list").performClick()
+        picker("Unavailable List").performClick()
         compose.waitForIdle()
         compose
             .onNode(
@@ -193,15 +193,15 @@ class StoreLocationsScreenTest {
     @Test
     fun `no stores says how to save one`() {
         show(StoreLocationsSamples.state(stores = emptyList()))
-        compose.onNodeWithText("No saved stores").assertExists()
-        compose.onNodeWithText("Stores can be saved after completing a shopping session, or added manually below.").assertExists()
+        compose.onNodeWithText("No Saved Stores").assertExists()
+        compose.onNodeWithText("Stores can be saved after completing a shopping session, or added with the + button.").assertExists()
         assertTrue(!heading("Saved Stores"))
     }
 
     @Test
     fun `plus opens Add Store, which uses the current location under the name typed`() {
         show()
-        compose.onNodeWithContentDescription("Add").assert(isButton()).performClick()
+        compose.onNodeWithContentDescription("Add Store").assert(isButton()).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Save your current location as a store for arrival notifications.").assertExists()
         compose.onNode(hasText("Store name")).performTextInput("Waitrose")
@@ -211,12 +211,12 @@ class StoreLocationsScreenTest {
         compose.onNodeWithText("Add Store").assertDoesNotExist()
 
         // Cancel closes it with nothing done, and the name typed is gone next time.
-        compose.onNodeWithContentDescription("Add").performClick()
+        compose.onNodeWithContentDescription("Add Store").performClick()
         compose.waitForIdle()
         compose.onNode(hasText("Store name")).performTextInput("Lidl")
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Add").performClick()
+        compose.onNodeWithContentDescription("Add Store").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Lidl").assertDoesNotExist()
         assertEquals(listOf("add", "use:Waitrose", "add", "add"), calls)
@@ -226,7 +226,7 @@ class StoreLocationsScreenTest {
     fun `refused, plus opens nothing`() {
         canAdd = false
         show(StoreLocationsSamples.state(LocationAccess.DENIED))
-        compose.onNodeWithContentDescription("Add").performClick()
+        compose.onNodeWithContentDescription("Add Store").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Add Store").assertDoesNotExist()
     }

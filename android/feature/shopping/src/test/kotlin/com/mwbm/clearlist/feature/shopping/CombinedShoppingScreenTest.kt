@@ -115,7 +115,8 @@ class CombinedShoppingScreenTest {
             .onNode(hasText("Party") and hasText("3 items"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
         compose.onNode(hasText("Lists") and hasText("2")).assertExists()
-        compose.onNode(hasText("Total Items") and hasText("4")).assertExists()
+        // The items to get show once, on Start Combined, not again in the summary.
+        compose.onNodeWithText("Total Items").assertDoesNotExist()
         compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Just Groceries")
 
         compose.onNodeWithText("Start Combined (4 items)").performClick()
@@ -136,9 +137,8 @@ class CombinedShoppingScreenTest {
     fun `with nothing to get across the chosen lists, Start Combined can't start, and says item for one`() {
         val one = ShoppingSamples.combineState(selected = true, combinable = listOf(ShoppingChoice(ShoppingSamples.party, 1)))
         showSheet(one.copy(items = one.items.map { it.copy(isChecked = true) }))
-        compose.onNodeWithText("Start Combined (1 item)").assertExists()
         // The current list has nothing left to get: only Party's one item.
-        compose.onNode(hasText("Total Items") and hasText("1")).assertExists()
+        compose.onNodeWithText("Start Combined (1 item)").assertExists()
 
         val nothing = ShoppingSamples.combineState(selected = true, combinable = listOf(ShoppingChoice(ShoppingSamples.party, 0)))
         sheet = nothing.copy(items = nothing.items.map { it.copy(isChecked = true) })
@@ -214,9 +214,10 @@ class CombinedShoppingScreenTest {
         settle()
         // Under the summary the shop is out of TalkBack's reach, as it's out of sight.
         compose.onNode(hiddenShop).assertExists()
-        compose.onNodeWithText("🎉").assertExists()
-        compose.onNodeWithText("Shopping Complete!").assertExists()
-        compose.onNodeWithText("1 of 3 items collected").assertExists()
+        // Said as solo's summary says it: not "complete", as two of the three are still to get.
+        compose.onNodeWithText("✅").assertExists()
+        compose.onNodeWithText("1 of 3").assertExists()
+        compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("From 2 lists").assertExists()
         compose.onNodeWithText("Finishing clears collected items from permanent lists. The trip is saved in Archive.").assertDoesNotExist()
         compose.onNodeWithText("Finish").performClick()

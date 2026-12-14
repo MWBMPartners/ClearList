@@ -98,7 +98,7 @@ class OcrScanSheetTest {
         show(OcrScanState())
         compose.onNodeWithText("Scan List").assert(isHeading())
         compose.onNodeWithText("Scan a List").assert(isHeading())
-        compose.onNodeWithText("Take a photo or choose a screenshot\nto import items automatically.").assertIsDisplayed()
+        compose.onNodeWithText("Take a photo or choose a screenshot to import items automatically.").assertIsDisplayed()
         compose.onNode(hasText("Take a Photo") and hasClickAction()).assert(hasRole(Role.Button)).performClick()
         compose.onNode(hasText("Choose from Library") and hasClickAction()).assert(hasRole(Role.Button)).performClick()
         // Only the preview has Rescan; Scan List has no Files.
@@ -187,7 +187,7 @@ class OcrScanSheetTest {
     fun `no text found says why and offers Try Again`() {
         show(OcrScanState(phase = OcrScanPhase.NO_TEXT))
         compose.onNodeWithText("No Text Found").assert(isHeading())
-        compose.onNodeWithText("Couldn't find any text in that photo.\nTry a clearer image with better lighting.").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't find any text in that photo. Try a clearer image with better lighting.").assertIsDisplayed()
         compose.onNode(hasText("Try Again") and hasClickAction()).assert(hasRole(Role.Button)).performClick()
         compose.onNodeWithText("Rescan").assertDoesNotExist()
         assertEquals(listOf("again"), calls)

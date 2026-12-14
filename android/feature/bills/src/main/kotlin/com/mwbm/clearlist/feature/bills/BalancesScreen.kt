@@ -414,7 +414,7 @@ private fun PendingRow(
     val colors = ClearlistTheme.colors
     val payment = entry.payment
     val confirm = stringResource(R.string.balances_confirm)
-    val cancelPayment = stringResource(R.string.balances_cancel_payment_action)
+    val cancelPayment = stringResource(R.string.balances_cancel_payment)
     val dismiss = stringResource(R.string.balances_declined_dismiss)
     FormRow(position, Modifier.bringIntoViewRequester(requester)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

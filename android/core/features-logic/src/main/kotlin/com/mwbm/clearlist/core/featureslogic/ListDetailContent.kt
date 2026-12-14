@@ -79,7 +79,7 @@ public data class ListDetailContent(
     /** The people filter bar, once anything is given to someone. */
     val showsPeopleFilter: Boolean get() = items.any { it.assigneeKey != null }
 
-    /** More ▸ "Clear Who's Getting What…": once anything is someone's, for someone who can give items out. */
+    /** More ▸ "Clear Who's Getting What": once anything is someone's, for someone who can give items out. */
     val offersClearAssignments: Boolean get() = !isReadOnly && !list.isTemplate && showsPeopleFilter
 
     /**
@@ -116,7 +116,7 @@ public data class ListDetailContent(
     /** The Collected group's red Clear: not for viewers, nor templates, whose ticked items are part of them. */
     val offersClearInCollected: Boolean get() = !isReadOnly && !list.isTemplate
 
-    /** More ▸ "Clear Collected (n)…". */
+    /** More ▸ "Clear Collected (n)". */
     val offersClearCollected: Boolean get() = collectedCount > 0 && offersClearInCollected
 
     /** More ▸ "Reorder Items": by hand only while sorted by category, and only for someone who can edit. */

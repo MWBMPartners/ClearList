@@ -87,11 +87,11 @@ class SharedListAlertsSectionTest {
     @Test
     fun `the switches read as switches with the account's choices and change them`() {
         show(loaded)
-        switch("Items given to me")
+        switch("Items Given to Me")
             .assertIsEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
             .performClick()
-        switch("Items others collect")
+        switch("Items Others Collect")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
             .performClick()
         assertEquals(listOf("given false", "collected true"), calls)
@@ -100,8 +100,8 @@ class SharedListAlertsSectionTest {
     @Test
     fun `until the choices are read the switches are off, and a failed read or save says why in red`() {
         show(AlertRows(isShown = true))
-        switch("Items given to me").assertIsNotEnabled().performClick()
-        switch("Items others collect").assertIsNotEnabled()
+        switch("Items Given to Me").assertIsNotEnabled().performClick()
+        switch("Items Others Collect").assertIsNotEnabled()
         assertTrue(calls.isEmpty())
         state = state.copy(alerts = AlertRows(isShown = true, loadFailed = true))
         compose.onNodeWithText("Alert settings aren't available right now.").assertIsDisplayed()

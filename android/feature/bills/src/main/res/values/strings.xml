@@ -74,27 +74,29 @@
     <string name="bill_line_none_theirs">%1$s didn\'t have any</string>
     <!-- ViewsBillShareAmongSheet.swift:39 -->
     <string name="bill_share_among_had_none">Didn\'t have any</string>
-    <!-- ViewsComponentsBillLineRow.swift:137 -->
+    <!-- ViewsComponentsBillLineRow.swift:222 -->
     <string name="bill_claim_all">Claim All</string>
-    <!-- ViewsComponentsBillLineRow.swift:143 -->
+    <!-- ViewsComponentsBillLineRow.swift:228 -->
     <string name="bill_claim_part">Claim Part</string>
-    <!-- ViewsComponentsBillLineRow.swift:139 -->
+    <!-- ViewsComponentsBillLineRow.swift:224 -->
     <string name="bill_part_half">Half</string>
-    <!-- ViewsComponentsBillLineRow.swift:140 -->
+    <!-- ViewsComponentsBillLineRow.swift:225 -->
     <string name="bill_part_third">A Third</string>
-    <!-- ViewsComponentsBillLineRow.swift:141 -->
+    <!-- ViewsComponentsBillLineRow.swift:226 -->
     <string name="bill_part_quarter">A Quarter</string>
-    <!-- ViewsComponentsBillLineRow.swift:146 -->
+    <!-- ViewsComponentsBillLineRow.swift:236 -->
     <string name="bill_share_among">Share Among…</string>
-    <!-- ViewsComponentsBillLineRow.swift:149 -->
+    <!-- ViewsComponentsBillLineRow.swift:239 -->
     <string name="bill_unclaim">Unclaim</string>
-    <!-- ViewsComponentsBillLineRow.swift:152 -->
+    <!-- The line's menu item, which opens Edit Line (ViewsComponentsBillLineRow.swift:242). -->
+    <string name="bill_edit_line_action">Edit Line…</string>
+    <!-- The Edit Line sheet's title (ViewsBillClaimView.swift:628). -->
     <string name="bill_edit_line">Edit Line</string>
-    <!-- ViewsComponentsBillLineRow.swift:155 -->
+    <!-- It asks first, so no ellipsis (ViewsComponentsBillLineRow.swift:247). -->
     <string name="bill_delete_line">Delete Line</string>
-    <!-- ViewsComponentsBillLineRow.swift:69 -->
+    <!-- ViewsComponentsBillLineRow.swift:89 -->
     <string name="bill_claim_one_more">Claim One More</string>
-    <!-- ViewsComponentsBillLineRow.swift:59 -->
+    <!-- ViewsComponentsBillLineRow.swift:79 -->
     <string name="bill_line_hint">claim one more</string>
     <!-- Android only: TalkBack's custom actions for VoiceOver's adjust gesture (ViewsComponentsBillLineRow.swift:62-68), whole units. -->
     <string name="bill_claim_unit_more">Claim a Whole Unit More</string>
@@ -103,11 +105,11 @@
     <string name="bill_options">Bill Options</string>
     <!-- The bill editor's title (ViewsBillEditorView.swift:112). -->
     <string name="bill_edit">Edit Bill</string>
-    <!-- Bill Options' items that open a form or ask first end in an ellipsis (ViewsBillClaimView.swift:439, :442, :446, :480). -->
+    <!-- Bill Options' items that open a form end in an ellipsis (ViewsBillClaimView.swift:439, :442). -->
     <string name="bill_menu_edit_expense">Edit Expense…</string>
     <string name="bill_menu_edit">Edit Bill…</string>
-    <string name="bill_split_rest">Split the Rest Evenly…</string>
-    <string name="bill_menu_delete">Delete Bill…</string>
+    <!-- It only asks first, so no ellipsis (ViewsBillClaimView.swift:446). -->
+    <string name="bill_split_rest">Split the Rest Evenly</string>
     <!-- ViewsBillClaimView.swift:432 -->
     <string name="bill_everyone">Everyone\'s Totals</string>
     <!-- ViewsBillClaimView.swift:447 -->
@@ -120,7 +122,7 @@
     <string name="bill_close">Close Bill</string>
     <!-- ViewsBillClaimView.swift:459 -->
     <string name="bill_reopen">Reopen Bill</string>
-    <!-- The question's button (ViewsBillClaimView.swift:215). -->
+    <!-- Bill Options' item, and the question's button (ViewsBillClaimView.swift:480, :215). -->
     <string name="bill_delete">Delete Bill</string>
     <!-- ViewsBillClaimView.swift:192 -->
     <string name="bill_split_rest_title">Split the Rest Evenly?</string>
@@ -304,10 +306,8 @@
     <string name="balances_declined_dismiss">Dismiss</string>
     <!-- ViewsBalancesView.swift:235 -->
     <string name="balances_confirm">Confirm</string>
-    <!-- The question's button (ViewsBalancesView.swift:260). -->
+    <!-- A waiting row's button, which asks first, and the question's button (ViewsBalancesView.swift:451, :260). -->
     <string name="balances_cancel_payment">Cancel Payment</string>
-    <!-- A waiting row's button, which asks first (ViewsBalancesView.swift:451). -->
-    <string name="balances_cancel_payment_action">Cancel Payment…</string>
     <!-- ViewsBalancesView.swift:489 -->
     <string name="balances_former_title">Former Members</string>
     <!-- ViewsBalancesView.swift:508 -->

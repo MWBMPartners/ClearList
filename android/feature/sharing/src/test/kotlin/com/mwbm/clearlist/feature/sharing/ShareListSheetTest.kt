@@ -197,7 +197,7 @@ class ShareListSheetTest {
         labelled("Manage Alex").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Editor")).performClick()
         compose.onNodeWithText("View only").performClick()
         labelled("Manage Alex").performClick()
-        compose.onNodeWithText("Remove from List…").performClick()
+        compose.onNodeWithText("Remove from List").performClick()
         compose.onNodeWithText("Remove Alex?").assertIsDisplayed()
         compose
             .onNodeWithText("They'll lose access immediately. Their copy moves to Archived on their devices as a read-only list.")

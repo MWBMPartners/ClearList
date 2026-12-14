@@ -37,7 +37,13 @@ class BalanceSourcesTest {
                 "Button(\"Cancel Payment\", role: .destructive)",
                 "Cancel Payment",
             ),
-            listOf("balances_cancel_payment_action", "ViewsBalancesView.swift", "Button(\"Cancel Payment…\")", "Cancel Payment…"),
+            // A waiting row's button only asks first, so no ellipsis (§21).
+            listOf(
+                "balances_cancel_payment",
+                "ViewsBalancesView.swift",
+                "Button(\"Cancel Payment\") { cancelling = row }",
+                "Cancel Payment",
+            ),
             listOf("balances_former_title", "ViewsBalancesView.swift", "Text(\"Former Members\")", "Former Members"),
             listOf("balances_show_bills", "ViewsBalancesView.swift", "Button(\"Show Bills\")", "Show Bills"),
             listOf("balances_history_title", "ViewsBalancesView.swift", "Text(\"Payments\")", "Payments"),

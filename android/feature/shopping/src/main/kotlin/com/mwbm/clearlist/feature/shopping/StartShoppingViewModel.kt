@@ -57,7 +57,7 @@ public data class StartShoppingState(
     /** Two or more lists chosen: the Summary, Start Combined, and "Just {name}" for the solo start. */
     val isCombining: Boolean = selectedLists.size > 1
 
-    /** "Total Items" and "Start Combined (n items)": what's still to get across the chosen lists (iOS `totalUnchecked`). */
+    /** "Start Combined (n items)": what's still to get across the chosen lists (iOS `totalUnchecked`). */
     val totalUnchecked: Int = selectedLists.sumOf { it.uncheckedCount }
 
     /** Start Combined works with something to get (iOS `.disabled(totalUnchecked == 0)`). */

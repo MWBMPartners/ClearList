@@ -243,7 +243,7 @@ final class OptimiseUITests: XCTestCase {
         openOptimiseDay(in: app) // the third day has the item
         XCTAssertTrue(optimiseItem(in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["day-export-calendar"].waitForExistence(timeout: 5), "The menu holds Export Day too")
-        XCTAssertEqual(app.buttons["day-export-calendar"].label, "Export Day to Calendar…")
+        XCTAssertEqual(app.buttons["day-export-calendar"].label, "Export Day to Calendar")
         dismissMenu(in: app)
         // The first day's plans are all timed.
         let previous = app.buttons["day-previous"]

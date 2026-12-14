@@ -89,38 +89,38 @@ class DeleteAccountScreenTest {
                     "you own. Personal device data will remain. You will confirm with Google before deletion.",
             ).assertIsDisplayed()
         button("Cancel").performClick()
-        assertEquals(0, compose.onAllNodesWithText("Confirm your Google Account").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Confirm Your Google Account").fetchSemanticsNodes().size)
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()
         // The row asks first ("Delete Account…"); the question's button opens the sheet.
         compose.onNodeWithText("Delete Account").performClick()
-        compose.onNodeWithText("Confirm your Google Account").assertIsDisplayed()
+        compose.onNodeWithText("Confirm Your Google Account").assertIsDisplayed()
     }
 
     @Test
     fun `a pending deletion turns Sign Out off and Resume Account Deletion opens the sheet`() {
         settings(pending = true)
-        compose.onNodeWithText("Sign Out…").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Sign Out").performScrollTo().assertIsNotEnabled()
         compose
             .onNodeWithText(
                 "Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.",
             ).performScrollTo()
             .assertIsDisplayed()
         button("Resume Account Deletion…").performScrollTo().performClick()
-        compose.onNodeWithText("Confirm your Google Account").assertIsDisplayed()
+        compose.onNodeWithText("Confirm Your Google Account").assertIsDisplayed()
     }
 
     @Test
     fun `nothing pending, no Resume`() {
         settings()
         assertEquals(0, compose.onAllNodesWithText("Resume Account Deletion…").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Sign Out…").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Sign Out").performScrollTo().assertIsEnabled()
     }
 
     @Test
     fun `a Google account continues with Google`() {
         showSheet(DeleteAccountState())
         compose.onNode(hasText("Delete Account") and isHeading()).assertIsDisplayed()
-        compose.onNode(hasText("Confirm your Google Account") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Confirm Your Google Account") and isHeading()).assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud " +

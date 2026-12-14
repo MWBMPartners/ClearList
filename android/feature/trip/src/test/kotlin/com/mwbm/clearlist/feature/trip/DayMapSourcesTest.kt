@@ -65,7 +65,7 @@ class DayMapSourcesTest {
 
     @Test
     fun `the sheet's words are iOS's`() {
-        assertTrue("Button(\"Done\")" in sheet)
+        assertTrue("BarButton(\"Done\", systemImage: \"checkmark\")" in sheet)
         assertEquals("Done", words["day_map_done"])
         assertTrue("Label(\"Directions\"" in sheet)
         assertEquals("Directions", words["day_map_open"])

@@ -213,7 +213,7 @@ class ReceiptSplitScreenTest : LondonTest() {
                 .positionInRoot.y
         val delete =
             compose
-                .onNodeWithText("Delete Receipt…")
+                .onNodeWithText("Delete Receipt")
                 .fetchSemanticsNode()
                 .positionInRoot.y
         assertTrue("Buy Again, then Split, then Delete: $buy $split $delete", buy < split && split < delete)

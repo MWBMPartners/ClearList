@@ -116,15 +116,15 @@ class ShareOutScreenTest {
 
         menuEntry("Share Out Items…").assertIsEnabled()
         // Clear is with the clears, last and on its own.
-        menuEntry("Clear Who's Getting What…").performScrollTo().assertIsDisplayed()
+        menuEntry("Clear Who's Getting What").performScrollTo().assertIsDisplayed()
         val titles =
             compose
                 .onAllNodes(
                     hasAnyAncestor(isPopup()) and
-                        (hasText("Share Out Items…") or hasText("Take Turns") or hasText("Clear Who's Getting What…")),
+                        (hasText("Share Out Items…") or hasText("Take Turns") or hasText("Clear Who's Getting What")),
                 ).fetchSemanticsNodes()
                 .map { it.config[SemanticsProperties.Text].single().text }
-        assertEquals(listOf("Share Out Items…", "Take Turns", "Clear Who's Getting What…"), titles)
+        assertEquals(listOf("Share Out Items…", "Take Turns", "Clear Who's Getting What"), titles)
         menuEntry("Take Turns").performScrollTo().performClick()
         assertEquals(listOf("take turns"), calls)
     }

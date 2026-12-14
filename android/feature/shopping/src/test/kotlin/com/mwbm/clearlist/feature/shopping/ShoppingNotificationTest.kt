@@ -63,6 +63,15 @@ class ShoppingNotificationTest : ShoppingTestBase() {
         }
 
     @Test
+    fun `a list of one item counts it as one item, as iOS's grammar agreement does`() =
+        runTest {
+            val shop = shop { it.insertList(groceries, listOf(bananas)) }
+            shop.vm.shown()
+            runCurrent()
+            assertEquals("0 of 1 item · 🥬 Produce", text(notices.shopping).detail)
+        }
+
+    @Test
     fun `each collection moves it on to the next aisle`() =
         runTest {
             val shop = shop { it.insertList(groceries, shopItems) }

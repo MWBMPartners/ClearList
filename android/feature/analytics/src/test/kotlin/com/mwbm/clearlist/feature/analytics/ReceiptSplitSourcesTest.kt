@@ -48,7 +48,7 @@ class ReceiptSplitSourcesTest {
 
     @Test
     fun `the button sits between Buy Again and Delete, where a list can take the split`() {
-        val actions = detail.substringAfter("Label(\"Buy Again\"")
+        val actions = detail.substringAfter("Label(\"Buy Again…\"")
         assertTrue(actions.indexOf("if !splitLists.isEmpty {") in 0 until actions.indexOf("Button(role: .destructive)"))
         // (The iOS review passes the store explicitly, `bills: .shared`, instead of a nonisolated default argument.)
         val eligible = Regex("""splitLists = GrocerySplitFlow\.eligibleLists\(storedLists, receipt: splitReceipt(, bills: \.shared)?\)""")

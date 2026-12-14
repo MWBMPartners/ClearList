@@ -74,11 +74,10 @@
     <!-- TalkBack: "Alex, Editor" (ViewsShareListSheet.swift:396-467). -->
     <string name="share_member_label">%1$s, %2$s</string>
     <string name="share_manage_member">Manage %1$s</string>
-    <!-- The member menu's item opens the question, so it ends in "…" (:485); the question's button doesn't (:430). -->
-    <string name="share_remove_from_list_menu">Remove from List…</string>
+    <!-- The member menu's item and the question's button, alike: it only confirms, so no "…" (:430, :485). -->
     <string name="share_remove_from_list">Remove from List</string>
     <string name="share_remove_title">Remove %1$s?</string>
-    <string name="share_remove_title_unnamed">Remove member?</string>
+    <string name="share_remove_title_unnamed">Remove Member?</string>
     <string name="share_remove_message">They\'ll lose access immediately. Their copy moves to Archived on their devices as a read-only list.</string>
     <!-- Recent activity (:496-515). -->
     <string name="share_recent_activity">Recent Activity</string>

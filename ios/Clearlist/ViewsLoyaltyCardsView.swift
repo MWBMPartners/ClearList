@@ -241,7 +241,7 @@ private struct AddLoyaltyCardSheet: View {
                                 .frame(width: 80)
                         }
                         HStack {
-                            Text("Point value (\(PointValue.unit))")
+                            Text("Point Value (\(PointValue.unit))")
                                 .foregroundStyle(.secondary)
                             Spacer()
                             TextField("1.0", text: $pointValue)

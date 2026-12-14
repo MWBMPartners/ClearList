@@ -233,7 +233,7 @@ class StoreLocationsFlowTest {
         val row = compose.onNode(hasText("Tesco Extra") and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
         val delete = row.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Delete" }
         compose.runOnIdle { delete.action() }
-        waitFor { runBlocking { stores.all() }.isEmpty() && shows("No saved stores") }
+        waitFor { runBlocking { stores.all() }.isEmpty() && shows("No Saved Stores") }
         waitFor { geofencing.monitored.isEmpty() }
     }
 

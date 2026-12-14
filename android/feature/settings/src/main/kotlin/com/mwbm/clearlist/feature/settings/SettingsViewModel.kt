@@ -422,10 +422,10 @@ public class SettingsViewModel
             mutableState.update { it.copy(alerts = it.alerts.copy(prefs = prefs, loaded = true)) }
         }
 
-        /** "Items given to me". */
+        /** "Items Given to Me". */
         public fun setItemsGiven(on: Boolean): Unit = setAlertPrefs { it.copy(itemsGiven = on) }
 
-        /** "Items others collect". */
+        /** "Items Others Collect". */
         public fun setItemsCollected(on: Boolean): Unit = setAlertPrefs { it.copy(itemsCollected = on) }
 
         /**

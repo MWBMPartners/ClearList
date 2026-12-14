@@ -182,12 +182,12 @@ class ReceiptsScreenTest : LondonTest() {
     @Test
     fun `delete asks first, and only Delete deletes`() {
         showDetail()
-        compose.onNodeWithText("Delete Receipt…").performScrollTo().performClick()
+        compose.onNodeWithText("Delete Receipt").performScrollTo().performClick()
         compose.onNodeWithText("Delete Receipt?").assertIsDisplayed()
         compose.onNodeWithText("This will permanently remove this receipt and all its items.").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertTrue(asked.isEmpty())
-        compose.onNodeWithText("Delete Receipt…").performScrollTo().performClick()
+        compose.onNodeWithText("Delete Receipt").performScrollTo().performClick()
         compose.onNodeWithText("Delete").performClick()
         assertEquals(listOf<Any>("delete"), asked)
     }

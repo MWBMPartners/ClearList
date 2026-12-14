@@ -166,7 +166,7 @@ class AppShellTest {
         // The start-up pipeline waits for the tabs, as iOS's waits for ContentView.
         assertTrue(homeLists().isEmpty())
         // Below the fold on Robolectric's small screen: the sign-in screen scrolls, as iOS's does.
-        compose.onNodeWithText("Continue without signing in").performScrollTo().performClick()
+        compose.onNodeWithText("Continue Without Signing In").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(settings[AppSetting.SKIPPED_AUTH])
         tab("Lists").assertIsSelected()
@@ -178,7 +178,7 @@ class AppShellTest {
         launch("clearlist://joinList?token=test")
         waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "test" }
         compose.onNodeWithText("Couldn't Join List").assertDoesNotExist()
-        compose.onNodeWithText("Continue without signing in").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Continue Without Signing In").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -302,7 +302,7 @@ class AppShellTest {
         assertTrue(compose.onAllNodesWithContentDescription("Archived Lists (1)").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
         compose.waitForIdle()
-        compose.onNodeWithText("Archive…").performClick()
+        compose.onNodeWithText("Archive").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Seasonal").performClick()
         waitFor { !homeShows("Groceries") && homeLists().single().isArchived }
@@ -334,7 +334,7 @@ class AppShellTest {
         for (action in listOf("Restore", "Delete")) {
             compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
             compose.waitForIdle()
-            compose.onNodeWithText("Archive…").performClick()
+            compose.onNodeWithText("Archive").performClick()
             compose.waitForIdle()
             compose.onNodeWithText("Seasonal").performClick()
             waitFor { !homeShows("Groceries") }

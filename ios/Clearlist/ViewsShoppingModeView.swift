@@ -1007,11 +1007,7 @@ private struct ShoppingSummaryView: View {
                 .animation(.spring(response: 0.5, dampingFraction: 0.6), value: appeared)
 
             VStack(spacing: 8) {
-                Text("\(collectedCount) of \(totalCount)")
-                    .appFont(size: 32, weight: .bold)
-                Text(totalCount == 1 ? "item collected" : "items collected")
-                    .appFont(size: 18)
-                    .foregroundStyle(.secondary)
+                ShoppingSummaryCount(collectedCount: collectedCount, totalCount: totalCount)
                 if clearsCollected {
                     Text("Finishing clears collected items from this list. The trip is saved in Archive.")
                         .font(.app(.footnote))
@@ -1036,15 +1032,7 @@ private struct ShoppingSummaryView: View {
                     .buttonStyle(.plain)
                 }
 
-                Button(action: onDismiss) {
-                    Text("Finish")
-                        .appFont(size: 17, weight: .semibold)
-                        .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
-                        .padding(.horizontal, 52)
-                        .padding(.vertical, 14)
-                        .background(accentColor, in: Capsule())
-                }
-                .buttonStyle(.plain)
+                ShoppingSummaryFinishButton(accentColor: accentColor, action: onDismiss)
 
                 Button("Keep Shopping", action: onKeepShopping)
                     .appFont(size: 15, weight: .medium)
@@ -1063,6 +1051,42 @@ private struct ShoppingSummaryView: View {
         .padding(.vertical, compact ? 12 : 0)
         .scaleEffect(appeared ? 1 : 0.88)
         .animation(.spring(response: 0.45, dampingFraction: 0.72), value: appeared)
+    }
+}
+
+// MARK: - Summary Parts (solo and combined alike)
+
+/// The summary's count: "3 of 4" over "items collected". Solo and combined shopping both say it this way.
+struct ShoppingSummaryCount: View {
+    let collectedCount: Int
+    let totalCount: Int
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("\(collectedCount) of \(totalCount)")
+                .appFont(size: 32, weight: .bold)
+            Text(totalCount == 1 ? "item collected" : "items collected")
+                .appFont(size: 18)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The summary's Finish: a capsule in the list's colour with its own ink. Solo and combined shopping alike.
+struct ShoppingSummaryFinishButton: View {
+    let accentColor: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Finish")
+                .appFont(size: 17, weight: .semibold)
+                .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
+                .padding(.horizontal, 52)
+                .padding(.vertical, 14)
+                .background(accentColor, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -46,7 +46,9 @@ class ComponentSourcesTest {
             listOf("item_deleted", "ViewsListDetailView.swift", "\"Deleted \\u{201C}\\(name)\\u{201D}\"", "Deleted “%1\$s”"),
             listOf("shopping_collect", "ViewsComponentsSwipeableRow.swift", ": \"Collect\")", "Collect"),
             listOf("shopping_uncollect", "ViewsComponentsSwipeableRow.swift", "\"Uncollect\"", "Uncollect"),
-            listOf("shopping_done", "ViewsComponentsSwipeableRow.swift", "Text(\"Done\")", "Done"),
+            // What a swipe reveals says the action's word too.
+            listOf("shopping_collect", "ViewsComponentsSwipeableRow.swift", "Text(\"Collect\")", "Collect"),
+            listOf("shopping_uncollect", "ViewsComponentsSwipeableRow.swift", "Text(\"Uncollect\")", "Uncollect"),
             listOf("countdown_its_time", "ViewsListEventSheet.swift", "\"It's time!\"", "It's time!"),
             listOf("countdown_label", "ViewsListEventSheet.swift", "\"Countdown: \\($0)\"", "Countdown: %1\$s"),
             listOf("countdown_reached", "ViewsListEventSheet.swift", "\"Event time reached\"", "Event time reached"),

@@ -42,7 +42,7 @@ class AccountToolsScreenTest {
     @Test
     fun `Back Up Unassigned Personal Lists asks first, and backs up only when told to`() {
         show(SettingsSamples.account(ClearlistStyle.NATIVE, dark = false))
-        button("Back Up Unassigned Personal Lists…").performScrollTo().performClick()
+        button("Back Up Unassigned Personal Lists").performScrollTo().performClick()
         compose.onNodeWithText("Back Up Unassigned Personal Lists?").assertIsDisplayed()
         compose
             .onNodeWithText(
@@ -51,7 +51,7 @@ class AccountToolsScreenTest {
             ).assertIsDisplayed()
         button("Cancel").performClick()
         assertEquals(emptyList<String>(), calls)
-        button("Back Up Unassigned Personal Lists…").performClick()
+        button("Back Up Unassigned Personal Lists").performClick()
         button("Back Up to This Account").performClick()
         assertEquals(listOf("back up"), calls)
         assertEquals(0, compose.onAllNodesWithText("Back Up Unassigned Personal Lists?").fetchSemanticsNodes().size)
@@ -60,7 +60,7 @@ class AccountToolsScreenTest {
     @Test
     fun `signed out there's no account to back up to`() {
         show(SettingsSamples.opened(ClearlistStyle.NATIVE, dark = false))
-        assertEquals(0, compose.onAllNodesWithText("Back Up Unassigned Personal Lists…").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Back Up Unassigned Personal Lists").fetchSemanticsNodes().size)
     }
 
     @Test

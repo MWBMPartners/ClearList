@@ -11,7 +11,7 @@
     <string name="list_more">More options</string>
 
     <!-- The More menu (ViewsListDetailView.swift:955-1067). -->
-    <string name="menu_clear_collected">Clear Collected (%1$d)…</string>
+    <string name="menu_clear_collected">Clear Collected (%1$d)</string>
     <string name="menu_sort_by">Sort By</string>
     <string name="menu_reorder">Reorder Items</string>
     <string name="menu_set_budget">Set Budget…</string>
@@ -190,12 +190,9 @@
     <string name="rename_alert_field">List name</string>
     <string name="rename_alert_save">Save</string>
 
-    <!-- Clear Collected (ViewsListDetailView.swift:503-514). -->
-    <plurals name="clear_collected_title">
-        <item quantity="one">Clear %1$d collected item?</item>
-        <item quantity="other">Clear %1$d collected items?</item>
-    </plurals>
-    <string name="clear_collected_confirm">Clear Collected</string>
+    <!-- Clear Collected (ViewsListDetailView.swift:614-626): as Home's, the count on the button. -->
+    <string name="clear_collected_title">Clear Collected Items?</string>
+    <string name="clear_collected_confirm" tools:ignore="PluralsCandidate">Clear %1$d Collected</string>
     <string name="clear_collected_shared">They\'re removed for everyone on this list. Items still to get stay put.</string>
     <string name="clear_collected_personal">They\'re removed from this list. Items still to get stay put.</string>
     <!--
@@ -215,7 +212,7 @@
     <string name="someone_else_field">Name</string>
     <string name="someone_else_message">For someone without ClearList, like a child. Everyone on the list sees the name.</string>
     <string name="someone_else_add">Add</string>
-    <string name="menu_clear_assignments">Clear Who\'s Getting What…</string>
+    <string name="menu_clear_assignments">Clear Who\'s Getting What</string>
     <string name="clear_assignments_title">Clear Who\'s Getting What?</string>
     <string name="clear_assignments_message">Every item goes back to nobody. Items stay on the list.</string>
     <string name="clear_assignments_confirm">Clear</string>

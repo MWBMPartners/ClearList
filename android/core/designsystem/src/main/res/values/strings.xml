@@ -66,10 +66,9 @@
     <string name="undo">Undo</string>
     <string name="undo_available">%1$s. Undo available.</string>
     <string name="item_deleted">Deleted “%1$s”</string>
-    <!-- SwipeableShoppingRow (ViewsComponentsSwipeableRow.swift:34, 81). -->
+    <!-- SwipeableShoppingRow: its action and the words a swipe reveals (ViewsComponentsSwipeableRow.swift:34, 81, 94). -->
     <string name="shopping_collect">Collect</string>
     <string name="shopping_uncollect">Uncollect</string>
-    <string name="shopping_done">Done</string>
     <!-- CountdownPill (ViewsListEventSheet.swift:105, 117). -->
     <string name="countdown_its_time">It\'s time!</string>
     <string name="countdown_label">Countdown: %1$s</string>

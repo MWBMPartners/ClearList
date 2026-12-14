@@ -319,6 +319,15 @@ public class ClearlistIntents(
 
     private fun spoken(names: List<String>): String = AppIntentHelpers.spokenList(names, joinNames)
 
+    /**
+     * "1 item", "3 items": iOS's automatic grammar agreement (`^[\(n) item](inflect: true)`, `spokenItems` in
+     * AppIntentsGroceryHelpers.swift:51), in English as the replies are. [noun] takes an "s" (item, purchase, receipt).
+     */
+    private fun counted(
+        count: Int,
+        noun: String,
+    ): String = if (count == 1) "1 $noun" else "$count ${noun}s"
+
     /** iOS AddToGroceryListIntent. */
     private suspend fun addToGroceryList(itemNames: String): String {
         val list = AppIntentHelpers.grocerySnapshot(data.lists(), writable = true)
@@ -334,7 +343,7 @@ public class ClearlistIntents(
         val snapshot = AppIntentHelpers.grocerySnapshot(data.lists())
         val unchecked = snapshot.items.filter { !it.isChecked }
         if (unchecked.isEmpty()) return "Your grocery list is empty. Nothing left to get!"
-        return "You have ${unchecked.size} items: ${spoken(unchecked.map { it.name })}."
+        return "You have ${counted(unchecked.size, "item")}: ${spoken(unchecked.map { it.name })}."
     }
 
     /** iOS GroceryCountIntent. */
@@ -343,9 +352,11 @@ public class ClearlistIntents(
         val unchecked = snapshot.items.count { !it.isChecked }
         val total = snapshot.items.size
         return when {
+            // "All 1 item are" doesn't agree, so one item says it its own way.
+            unchecked == 0 && total == 1 -> "Your 1 item is checked off. You're all done!"
             unchecked == 0 && total > 0 -> "All $total items are checked off. You're all done!"
             total == 0 -> "Your grocery list is empty."
-            else -> "You have $unchecked items left on your grocery list."
+            else -> "You have ${counted(unchecked, "item")} left on your grocery list."
         }
     }
 
@@ -379,7 +390,7 @@ public class ClearlistIntents(
     ): String {
         val itemNames = AppIntentHelpers.splitItemNames(items)
         api.createList(listName, listType ?: "general", itemNames)
-        val countStr = if (itemNames.isEmpty()) "" else " with ${itemNames.size} items"
+        val countStr = if (itemNames.isEmpty()) "" else " with ${counted(itemNames.size, "item")}"
         return "Creating $listName$countStr. Open ClearList to see it."
     }
 
@@ -392,8 +403,8 @@ public class ClearlistIntents(
                 return e.message.orEmpty()
             }
         val unchecked = list.items.filter { !it.isChecked }
-        if (unchecked.isEmpty()) return "${list.emoji} ${list.name} is all done! ${list.checkedCount} items checked off."
-        return "${list.emoji} ${list.name} — ${unchecked.size} items remaining: ${spoken(unchecked.map { it.name })}."
+        if (unchecked.isEmpty()) return "${list.emoji} ${list.name} is all done! ${counted(list.checkedCount, "item")} checked off."
+        return "${list.emoji} ${list.name} — ${counted(unchecked.size, "item")} remaining: ${spoken(unchecked.map { it.name })}."
     }
 
     /**
@@ -471,7 +482,7 @@ public class ClearlistIntents(
                 return e.message.orEmpty()
             }
         val pct = AppIntentHelpers.spokenInt(list.progress * 100)
-        return "${list.emoji} ${list.name}: ${list.totalCount} items total, ${list.checkedCount} done ($pct% complete)."
+        return "${list.emoji} ${list.name}: ${counted(list.totalCount, "item")} total, ${list.checkedCount} done ($pct% complete)."
     }
 
     /** iOS GetSpendingDataIntent: the top three categories when the export has them. */
@@ -509,7 +520,7 @@ public class ClearlistIntents(
         val max = prices.maxOrNull()
         if (min == null || max == null) return "No price history found for \"$itemName\". Scan receipts in ClearList to track prices."
         val avg = prices.fold(0.0, Double::plus) / prices.size
-        return "$itemName: avg ${money(avg)}, range ${money(min)}–${money(max)} over ${prices.size} purchases."
+        return "$itemName: avg ${money(avg)}, range ${money(min)}–${money(max)} over ${counted(prices.size, "purchase")}."
     }
 
     /** iOS GetFullAnalyticsExportIntent: the JSON is the value, for whatever comes next (Android: the share sheet). */
@@ -529,6 +540,6 @@ public class ClearlistIntents(
         val p = AppIntentHelpers.spokenInt(profile.totalProtein)
         val c = AppIntentHelpers.spokenInt(profile.totalCarbs)
         val f = AppIntentHelpers.spokenInt(profile.totalFat)
-        return "Avg $cal cal/shop. Total macros: ${p}g protein, ${c}g carbs, ${f}g fat across ${profile.receiptCount} receipts."
+        return "Avg $cal cal/shop. Total macros: ${p}g protein, ${c}g carbs, ${f}g fat across ${counted(profile.receiptCount, "receipt")}."
     }
 }

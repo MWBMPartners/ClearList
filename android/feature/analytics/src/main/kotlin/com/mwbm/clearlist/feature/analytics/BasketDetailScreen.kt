@@ -40,7 +40,6 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
-import com.mwbm.clearlist.core.featureslogic.BasketDetail
 import com.mwbm.clearlist.core.featureslogic.BasketDetailFigures
 import com.mwbm.clearlist.core.featureslogic.BasketItemPrice
 import com.mwbm.clearlist.core.featureslogic.BasketTracker
@@ -138,7 +137,7 @@ private fun CostOverTimeCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Line(money.of(latest), digitsText(28f, colors.text, FontWeight.Bold))
                 figures.change?.let { change ->
-                    // As Analytics' change (iOS): red and green text don't pass contrast.
+                    // As Analytics' change (iOS), capped at "999%+": red and green text don't pass contrast.
                     val up = change >= 0
                     val tint = if (up) WarningText.color() else tokens.system.green
                     val fill = if (up) tokens.system.orange else tokens.system.green
@@ -151,7 +150,7 @@ private fun CostOverTimeCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Symbol(if (change >= 0) "arrow.up.right" else "arrow.down.right", 13f, tint)
-                        Line(BasketDetail.changeText(change), appText(13f, if (up) tint else colors.text, FontWeight.SemiBold))
+                        Line(AnalyticsText.changePercent(change), appText(13f, if (up) tint else colors.text, FontWeight.SemiBold))
                     }
                 }
             }
@@ -255,7 +254,7 @@ private fun HighlightRow(
         Line("${change.emoji} ${AnalyticsText.capitalized(change.name)}", appText(15f, colors.text, FontWeight.Medium), Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
             Symbol(if (up) "arrow.up" else "arrow.down", 14f, if (up) warning else ClearlistTheme.tokens.system.green)
-            Line(BasketDetail.changeText(change.change), appText(14f, if (up) warning else colors.text, FontWeight.SemiBold))
+            Line(AnalyticsText.changePercent(change.change), appText(14f, if (up) warning else colors.text, FontWeight.SemiBold))
         }
     }
 }

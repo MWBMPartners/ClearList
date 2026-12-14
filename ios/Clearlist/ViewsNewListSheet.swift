@@ -715,9 +715,12 @@ struct NewListSheet: View {
             AccountDataMigration.bindNewPersonalList(newList)
             modelContext.insert(newList)
         }
-        // Parse optional budget — ignore empty / non-numeric input
-        let budgetValue = CurrencyFormat.parseInput(budgetText)
-        newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
+        // Parse optional budget — ignore empty / non-numeric input. A trip never shows a budget (its section is
+        // hidden), so one typed before choosing Trip isn't saved.
+        if !makesTrip {
+            let budgetValue = CurrencyFormat.parseInput(budgetText)
+            newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
+        }
         dismiss()
         onCreate(newList)
     }

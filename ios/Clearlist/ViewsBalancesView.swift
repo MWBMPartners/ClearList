@@ -434,7 +434,7 @@ struct BalancesView: View {
                             Button("Confirm") { run { toast(try actions.confirm(row)) } }
                             Button(row.declineLabel) { declining = row }
                         }
-                        if row.canCancel { Button("Cancel Payment…") { cancelling = row } }
+                        if row.canCancel { Button("Cancel Payment") { cancelling = row } }
                         if row.canDismiss { Button("Dismiss") { sharedStore.dismissDeclined(row.rows.map(\.id)) } }
                     }
                     .accessibilityIdentifier("balances-pending-\(index)")
@@ -448,7 +448,7 @@ struct BalancesView: View {
                                 .accessibilityIdentifier("balances-pending-decline-\(index)")
                         }
                         if row.canCancel {
-                            Button("Cancel Payment…") { cancelling = row }
+                            Button("Cancel Payment") { cancelling = row }
                                 .buttonStyle(.bordered)
                                 .accessibilityIdentifier("balances-pending-cancel-\(index)")
                         }

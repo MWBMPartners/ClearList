@@ -147,7 +147,7 @@ class DeleteAccountViewModelTest {
             runCurrent()
             assertFalse(sheet.state.value.isDeleting)
             assertEquals(
-                "Deletion could not be completed. Your personal device data is preserved. " +
+                "Deletion couldn't be completed. Your personal device data is preserved. " +
                     "Supabase error 502: Google verification is unavailable. Please try again.",
                 sheet.state.value.errorMessage,
             )
@@ -179,7 +179,7 @@ class DeleteAccountViewModelTest {
             assertFalse(sheet.state.value.pending)
             assertFalse(sheet.state.value.isDeleting)
             assertEquals(
-                "Deletion could not be completed. Your personal device data is preserved. " +
+                "Deletion couldn't be completed. Your personal device data is preserved. " +
                     "Supabase error 409: Use the Google account linked to this ClearList account.",
                 sheet.state.value.errorMessage,
             )

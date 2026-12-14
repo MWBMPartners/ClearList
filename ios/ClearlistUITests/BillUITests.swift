@@ -309,7 +309,7 @@ final class BillUITests: XCTestCase {
         let analytics = app.analyticsTab
         // The first launch after an install can sit on the welcome screen; go past it, then wait as long as it takes.
         if !analytics.waitForExistence(timeout: 15) {
-            let skip = app.buttons["Continue without signing in"]
+            let skip = app.buttons["Continue Without Signing In"]
             if skip.exists { skip.tap() }
         }
         XCTAssertTrue(analytics.waitForExistence(timeout: 60))

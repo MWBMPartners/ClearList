@@ -7,16 +7,14 @@
 
     <!-- Account (ViewsSettingsView.swift:177-347). -->
     <string name="settings_account">Account</string>
-    <string name="settings_signed_in">Signed in</string>
+    <string name="settings_signed_in">Signed In</string>
     <string name="settings_display_name">Display name</string>
     <string name="settings_save">Save</string>
     <!-- Android only: TalkBack's word for the tick shown once the name is saved, a symbol iOS leaves unlabelled. -->
     <string name="settings_name_saved">Saved</string>
-    <!-- Signing out (ViewsSettingsView.swift:177-178, :320). -->
+    <!-- Signing out: the row, which only asks first, so no ellipsis, and its question (ViewsSettingsView.swift:359, :185-186). -->
     <string name="settings_sign_out">Sign Out</string>
     <string name="settings_sign_out_title">Sign Out of Collaboration?</string>
-    <!-- The row, which asks first, so it ends in an ellipsis (ViewsSettingsView.swift:359). -->
-    <string name="settings_sign_out_action">Sign Out…</string>
     <!-- Android wording: personal data stays on this device (iOS: "belong to this device and iCloud"). -->
     <string name="settings_sign_out_message">Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device, and will remain available.</string>
     <!-- Signed out (ViewsSettingsView.swift:330). -->
@@ -25,18 +23,24 @@
     <string name="settings_sign_in">Sign In…</string>
     <!-- Android wording: iOS says "belong to your device and iCloud". -->
     <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in ClearList account. Your display name appears beside edits in shared lists.</string>
-    <!-- The account's tools; a row that asks first or opens a sheet ends in an ellipsis (ViewsSettingsView.swift:332, :198, :362). -->
-    <string name="settings_backup">Back Up Unassigned Personal Lists…</string>
+    <!--
+        The account's tools (ViewsSettingsView.swift:332, :198, :362): Back Up only asks first, so no ellipsis; Resume Account
+        Deletion opens its sheet, so it has one.
+    -->
+    <string name="settings_backup">Back Up Unassigned Personal Lists</string>
     <string name="settings_backup_title">Back Up Unassigned Personal Lists?</string>
     <string name="settings_backup_message">This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account won\'t be uploaded.</string>
     <string name="settings_backup_confirm">Back Up to This Account</string>
     <string name="settings_resume_deletion">Resume Account Deletion…</string>
     <!-- Android wording: iOS ends "personal iCloud data remains available". -->
     <string name="settings_resume_deletion_note">Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.</string>
-    <!-- Delete Account and its question (ViewsSettingsView.swift:171, :172). -->
+    <!-- Delete Account and its question (ViewsSettingsView.swift:180, :179). -->
     <string name="settings_delete_account">Delete Account</string>
     <string name="settings_delete_title">Delete Your ClearList Account Permanently?</string>
-    <!-- The row, which asks first (ViewsSettingsView.swift:366). -->
+    <!--
+        The row: it asks first, then a sheet asks you to confirm with your account, so it ends in an ellipsis
+        (ViewsSettingsView.swift:366).
+    -->
     <string name="settings_delete_account_action">Delete Account…</string>
     <!--
         Android wording: iOS says "Personal device and iCloud data will remain. You will confirm with Apple before
@@ -46,8 +50,8 @@
 
     <!-- The Delete Account sheet (ViewsDeleteAccountView.swift:18, :64). -->
     <string name="delete_account_title">Delete Account</string>
-    <!-- Android: iOS's "Confirm your Apple ID" for Google ("Google Account" is Google's own term). -->
-    <string name="delete_account_heading_google">Confirm your Google Account</string>
+    <!-- Android: iOS's "Confirm Your Apple ID" for Google ("Google Account" is Google's own term). -->
+    <string name="delete_account_heading_google">Confirm Your Google Account</string>
     <!-- Android wording: iOS names the Apple ID and ends "stored on this device and in iCloud will remain". -->
     <string name="delete_account_body_google">Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device will remain.</string>
     <!-- Android only: Google's own button text for this (its sign-in branding guidelines). -->
@@ -61,8 +65,8 @@
     <string name="settings_alerts">Shared List Alerts</string>
     <string name="settings_alerts_turn_on">Turn On Notifications</string>
     <string name="settings_alerts_turn_on_in_settings">Turn On Notifications in Settings</string>
-    <string name="settings_alerts_given">Items given to me</string>
-    <string name="settings_alerts_collected">Items others collect</string>
+    <string name="settings_alerts_given">Items Given to Me</string>
+    <string name="settings_alerts_collected">Items Others Collect</string>
     <string name="settings_alerts_unavailable">Alert settings aren\'t available right now.</string>
     <string name="settings_alerts_save_failed">Couldn\'t save that. Check your connection and try again.</string>
     <string name="settings_alerts_footer">Grouped, never one per item: “James collected 5 items” once they stop for a minute or so, or “…Everything\'s done” when the list is finished.</string>
@@ -90,7 +94,7 @@
 
     <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-536). -->
     <string name="settings_routes">Learned Shopping Routes</string>
-    <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store</string>
+    <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store.</string>
     <!-- iOS writes "^[\(n) trip](inflect: true) learned" (ViewsSettingsView.swift:504). -->
     <plurals name="settings_routes_trips">
         <item quantity="one">%1$d trip learned</item>
@@ -109,14 +113,14 @@
 
     <!-- Receipt AI (ViewsSettingsView.swift:573-660). -->
     <string name="settings_receipt_ai">Receipt AI</string>
-    <string name="settings_ai_scans">AI scans</string>
+    <string name="settings_ai_scans">AI Scans</string>
     <string name="settings_anthropic_key">Anthropic API Key</string>
     <string name="settings_key_active">Active</string>
     <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
     <string name="settings_save_key">Save Key</string>
     <string name="settings_key_saved">Saved</string>
-    <!-- TalkBack: the field's clear button (iOS draws xmark.circle.fill with no label; UIKit's words for a field's clear button). -->
-    <string name="settings_clear_key">Clear text</string>
+    <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:656). -->
+    <string name="settings_clear_key">Clear Key</string>
     <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
     <string name="settings_receipt_ai_footer" tools:ignore="PluralsCandidate">Signed-in accounts get %1$d free AI receipt scans a month; after that, receipts are read on your phone until the 1st. A personal Anthropic key is optional: it\'s used once your AI scans run out and is stored encrypted on this device. Without a sign-in or a key, scanning uses on-device text recognition.</string>
 
@@ -268,7 +272,7 @@
         counterpart (PLAN §6.3).
     -->
     <string name="settings_data">Data</string>
-    <string name="settings_clear_history">Clear Purchase History…</string>
+    <string name="settings_clear_history">Clear Purchase History</string>
     <!-- iOS writes "^[n record](inflect: true)" (ViewsSettingsView.swift:867). -->
     <plurals name="settings_history_records">
         <item quantity="one">%1$d record</item>
@@ -376,7 +380,7 @@
     <!-- %1$s: one unit of the app's currency, "£1" (ViewsLoyaltyCardsView.swift:248). -->
     <string name="loyalty_points_per">Points per %1$s</string>
     <!-- %1$s: "pence" or "cents" (ViewsLoyaltyCardsView.swift:179, :259). -->
-    <string name="loyalty_point_value">Point value (%1$s)</string>
+    <string name="loyalty_point_value">Point Value (%1$s)</string>
     <string name="loyalty_rate_placeholder" translatable="false">1.0</string>
     <!-- The card's detail (:327-444). %1$s: "£1". -->
     <string name="loyalty_per_spent">per %1$s spent</string>
@@ -404,8 +408,8 @@
     <string name="household_add">Add</string>
     <!-- Features ▸ Store Locations (ViewsStoreLocationsView.swift:121). -->
     <string name="stores_title">Store Locations</string>
-    <!-- Android only: the toolbar's plus, which iOS draws with no label and VoiceOver reads "Add" from the symbol. -->
-    <string name="stores_add">Add</string>
+    <!-- The toolbar's plus, as VoiceOver names it (ViewsStoreLocationsView.swift:127). -->
+    <string name="stores_add">Add Store</string>
     <!-- No location access, or no arrival alerts (ViewsStoreLocationsView.swift:52-78). -->
     <string name="stores_access_required">Location Access Required</string>
     <string name="stores_access_required_message">Enable location access to get notified when you arrive at a saved store.</string>
@@ -415,12 +419,12 @@
     <string name="stores_alerts_off_message">Arrival alerts need location set to “Allow all the time” so ClearList can notice when you reach a store.</string>
     <!-- The saved stores (ViewsStoreLocationsView.swift:78-194). -->
     <string name="stores_turn_on_alerts">Turn On Arrival Alerts</string>
-    <string name="stores_empty_title">No saved stores</string>
-    <string name="stores_empty_message">Stores can be saved after completing a shopping session, or added manually below.</string>
+    <string name="stores_empty_title">No Saved Stores</string>
+    <string name="stores_empty_message">Stores can be saved after completing a shopping session, or added with the + button.</string>
     <string name="stores_saved">Saved Stores</string>
     <string name="stores_linked_list">Linked List</string>
     <string name="stores_linked_none">None</string>
-    <string name="stores_linked_unavailable">Unavailable list</string>
+    <string name="stores_linked_unavailable">Unavailable List</string>
     <!-- Android only: a store's swipe, which iOS's onDelete labels "Delete" itself. -->
     <string name="stores_delete">Delete</string>
     <!-- "Add Store" (ViewsStoreLocationsView.swift:138-148). -->

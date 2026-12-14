@@ -256,7 +256,7 @@ struct BookingRowEditor: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")
                 }
             }
             .onAppear {

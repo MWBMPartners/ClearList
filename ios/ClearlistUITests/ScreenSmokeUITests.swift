@@ -87,11 +87,11 @@ final class ScreenSmokeUITests: XCTestCase {
         let app = launch()
         openSettingsRow("Store Locations", in: app)
         XCTAssertTrue(app.navigationBars["Store Locations"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["No saved stores"].waitForExistence(timeout: 5), "No stores are saved yet")
+        XCTAssertTrue(app.staticTexts["No Saved Stores"].waitForExistence(timeout: 5), "No stores are saved yet")
         // Not asking for access: the Enable Location button would raise the system prompt.
         XCTAssertTrue(app.buttons["Enable Location"].exists || app.buttons["Turn On Arrival Alerts"].exists
                       || app.staticTexts["Arrival Alerts Off"].exists || app.staticTexts["Location Access Required"].exists
-                      || app.staticTexts["No saved stores"].exists)
+                      || app.staticTexts["No Saved Stores"].exists)
 
         let add = app.navigationBars["Store Locations"].buttons.firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))

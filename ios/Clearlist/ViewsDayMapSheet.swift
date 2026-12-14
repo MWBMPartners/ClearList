@@ -76,7 +76,7 @@ struct DayMapSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("day-map-done")
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }.accessibilityIdentifier("day-map-done")
                 }
             }
         }

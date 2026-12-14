@@ -477,7 +477,12 @@ private fun optionsEntries(
             } else {
                 add(MenuEntry(stringResource(R.string.bill_reopen), "lock.open", tag = BillTags.REOPEN) { reopen() })
             }
-            add(MenuEntry(stringResource(R.string.bill_menu_delete), "trash", destructive = true, tag = BillTags.DELETE) { delete() })
+            // Destructive, so last, in a section of its own (iOS `Section`).
+            add(
+                MenuEntry(stringResource(R.string.bill_delete), "trash", destructive = true, divided = true, tag = BillTags.DELETE) {
+                    delete()
+                },
+            )
         }
     }
 }

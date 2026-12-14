@@ -133,20 +133,18 @@
     <string name="archive_back">Back</string>
 
     <!--
-        Row actions: swipes and the long-press menu, which say Permanent alike (ViewsHomeView.swift:1161-1279). The
-        menu's entries that ask something first end in "…" (Rename, Archive, Clear Collected; :1216, :1256, :1267);
-        the swipe's Archive doesn't.
+        Row actions: swipes and the long-press menu, which say Permanent alike (ViewsHomeView.swift:1161-1279). Only
+        Rename ends in "…" (:1216), as it asks for a name; Archive and Clear Collected only confirm (:1256, :1267).
     -->
     <string name="home_pin">Pin</string>
     <string name="home_unpin">Unpin</string>
     <string name="home_rename">Rename…</string>
     <string name="home_make_permanent">Make Permanent</string>
     <string name="home_remove_permanent">Remove Permanent</string>
-    <string name="home_clear_collected_menu">Clear Collected (%1$d)…</string>
+    <string name="home_clear_collected_menu">Clear Collected (%1$d)</string>
     <string name="home_save_copy_as_template">Save Copy as Template</string>
     <string name="home_move_to_templates">Move to Templates</string>
     <string name="home_archive">Archive</string>
-    <string name="home_archive_menu">Archive…</string>
     <string name="home_delete">Delete</string>
 
     <!-- Dialogs (ViewsHomeView.swift:390-441; ViewsComponentsListDeletionUndo.swift:120-127). -->
@@ -156,7 +154,7 @@
     <string name="home_rename_title">Rename List</string>
     <string name="home_list_name">List name</string>
     <string name="home_save">Save</string>
-    <string name="home_clear_collected_title">Clear collected items from “%1$s”?</string>
+    <string name="home_clear_collected_title">Clear Collected Items from “%1$s”?</string>
     <string name="home_clear_collected_button" tools:ignore="PluralsCandidate">Clear %1$d Collected</string>
     <string name="home_clear_collected_message">Items you still need stay on the list.</string>
     <string name="home_couldnt_delete">Couldn\'t Delete List</string>

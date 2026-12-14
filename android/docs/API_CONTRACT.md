@@ -863,7 +863,7 @@ Request body `{}`. Returns `{"itemsGiven":bool,"itemsCollected":bool}`, both def
 
 ### 3.6 `clearlist_set_notification_prefs(p_items_given bool, p_items_collected bool) → json`
 
-Request `{"p_items_given":true,"p_items_collected":false}`. Returns the same object as §3.5 (`20261018120000:103-122`; `ServicesSupabaseManager.swift:777-781`). Settings UI labels: "Items given to me" (`itemsGiven`) and "Items others collect" (`itemsCollected`) (`ViewsComponentsListAlertsSection.swift:37-38`).
+Request `{"p_items_given":true,"p_items_collected":false}`. Returns the same object as §3.5 (`20261018120000:103-122`; `ServicesSupabaseManager.swift:777-781`). Settings UI labels: "Items Given to Me" (`itemsGiven`) and "Items Others Collect" (`itemsCollected`) (`ViewsComponentsListAlertsSection.swift:38-39`).
 
 ### 3.7 `clearlist_set_list_muted(p_list uuid, p_muted bool) → boolean`
 

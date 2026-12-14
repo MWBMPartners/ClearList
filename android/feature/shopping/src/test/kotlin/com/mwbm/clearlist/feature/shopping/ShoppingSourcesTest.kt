@@ -65,11 +65,17 @@ class ShoppingSourcesTest {
             ),
             listOf("start_shopping_summary", sheet, "Section(\"Summary\")", "Summary"),
             listOf("start_shopping_summary_lists", sheet, "Text(\"Lists\")", "Lists"),
-            listOf("start_shopping_summary_total", sheet, "Text(\"Total Items\")", "Total Items"),
             listOf("start_shopping_just", sheet, "Text(\"Just \\(primaryList.name)\")", "Just %1\$s"),
             listOf("combined_shopping_lists_combined", session, "\"\\(sourceLists.count) lists combined\"", "%1\$d lists combined"),
-            listOf("combined_summary_emoji", combined, "Text(\"🎉\")", "🎉"),
-            listOf("combined_summary_title", combined, "Text(\"Shopping Complete!\")", "Shopping Complete!"),
+            // The combined summary says its count as solo's does, with the same ✅ and Finish.
+            listOf("shopping_summary_emoji", combined, "Text(\"✅\")", "✅"),
+            listOf(
+                "shopping_summary_count",
+                combined,
+                "ShoppingSummaryCount(collectedCount: session.checkedCount, totalCount: session.totalCount)",
+                "%1\$d of %2\$d",
+            ),
+            listOf("shopping_summary_finish", combined, "ShoppingSummaryFinishButton(accentColor: accentColor)", "Finish"),
             listOf(
                 "combined_summary_clears",
                 combined,
@@ -174,13 +180,6 @@ class ShoppingSourcesTest {
                     "%1\$d of %2\$d items collected",
                 ),
                 listOf(
-                    "combined_summary_count",
-                    combined,
-                    "Text(\"\\(session.checkedCount) of ^[\\(session.totalCount) item](inflect: true) collected\")",
-                    "%1\$d of %2\$d item collected",
-                    "%1\$d of %2\$d items collected",
-                ),
-                listOf(
                     "combined_summary_from",
                     combined,
                     "Text(\"From ^[\\(session.sourceLists.count) list](inflect: true)\")",
@@ -206,7 +205,9 @@ class ShoppingSourcesTest {
 
     @Test
     fun `combined shopping's summary takes Finish and Keep Shopping from the solo summary's words`() {
-        assertTrue(swift(combined).contains("Text(\"Finish\")"))
+        // Finish is the solo summary's own button, shared.
+        assertTrue(swift(shopping).substringAfter("struct ShoppingSummaryFinishButton: View {").contains("Text(\"Finish\")"))
+        assertTrue(swift(combined).contains("ShoppingSummaryFinishButton(accentColor: accentColor)"))
         assertTrue(swift(combined).contains("Button(\"Keep Shopping\")"))
         assertEquals("Finish", strings["shopping_summary_finish"])
         assertEquals("Keep Shopping", strings["shopping_summary_keep_shopping"])

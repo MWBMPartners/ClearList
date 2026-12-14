@@ -132,7 +132,9 @@ struct BuyAgainSheet: View {
                                 .appFont(size: 10)
                                 .foregroundStyle(.secondary)
                         }
-                        .frame(width: 80)
+                        // As wide as the store's name needs, never narrower than before.
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 80)
                         .padding(.vertical, 8)
                         .background(
                             isSelected ? accentColor.opacity(0.12) : Theme.current.field,
@@ -144,6 +146,8 @@ struct BuyAgainSheet: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    // VoiceOver says which receipt is showing, as Android's selectable chip does.
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
@@ -232,32 +236,13 @@ struct BuyAgainSheet: View {
     // MARK: - Empty States
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Text("🧾")
-                .appFont(size: 48)
-            Text("No Receipts Yet")
-                .appFont(size: 18, weight: .semibold)
-            Text("Scan a receipt to start building\nyour Buy Again suggestions.")
-                .appFont(size: 14)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
+        ContentUnavailableView("No Receipts Yet", systemImage: "doc.text.viewfinder",
+                               description: Text("Scan a receipt to start building your Buy Again suggestions."))
     }
 
     private var alreadyOnListState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Text("✅")
-                .appFont(size: 48)
-            Text("All items already on list")
-                .appFont(size: 16, weight: .medium)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
+        ContentUnavailableView("Nothing New to Add", systemImage: "checkmark.circle",
+                               description: Text("Everything on this receipt is already on the list."))
     }
 
     // MARK: - Logic

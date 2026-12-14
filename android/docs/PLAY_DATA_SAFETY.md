@@ -8,7 +8,7 @@ Play's terms, as this sheet uses them (Play Console Help, "Provide information f
 - **Collected:** sent off the phone by the app or a library in it, to anyone. Data that stays on the phone isn't collected, and needn't be declared.
 - **Shared:** handed to a third party. Not sharing: a **service provider** processing it for us (Supabase, Anthropic through our `parse-receipt`, Google's Firebase), a transfer the person starts and expects (sharing an invite link or an export through the share sheet, using their own Anthropic key), and data shown to people the person invited to a list.
 - **Ephemeral:** kept in memory only as long as one request needs it. Declared, but not shown on the listing.
-- **Optional:** the person can use the app without it (ClearList works fully signed out: "Continue without signing in").
+- **Optional:** the person can use the app without it (ClearList works fully signed out: "Continue Without Signing In").
 
 ---
 

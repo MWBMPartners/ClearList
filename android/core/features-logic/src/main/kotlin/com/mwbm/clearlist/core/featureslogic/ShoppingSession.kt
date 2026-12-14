@@ -439,6 +439,6 @@ public class ShoppingPresentation(
         get() {
             val progress = "$collected of $total collected"
             nextItem?.let { return "Next item: ${it.name}, $progress" }
-            return if (isComplete) "All $total items collected" else "$listName, $progress"
+            return if (isComplete) (if (total == 1) "All 1 item collected" else "All $total items collected") else "$listName, $progress"
         }
 }

@@ -27,9 +27,10 @@ class TripCalendarSourcesTest {
         val root = swift("ViewsTripRootView.swift")
         val day = swift("ViewsTripDayView.swift")
         val export = swift("ServicesTripCalendarExport.swift")
-        // The menu entries open the share sheet, so they end in "…"; the Day screen's own button is an icon with a plain label.
-        assertTrue(root.contains("Label(\"Export to Calendar…\", systemImage: \"calendar.badge.plus\")"))
-        assertTrue(day.contains("Label(\"Export Day to Calendar…\", systemImage: \"calendar.badge.plus\")"))
+        // The menu entries open the share sheet, which acts at once, so no "…" (house style §18); the Day screen's own button is an
+        // icon with the same words as its label.
+        assertTrue(root.contains("Label(\"Export to Calendar\", systemImage: \"calendar.badge.plus\")"))
+        assertTrue(day.contains("Label(\"Export Day to Calendar\", systemImage: \"calendar.badge.plus\")"))
         assertTrue(day.contains("BarIcon(\"Export Day to Calendar\", systemImage: \"calendar.badge.plus\")"))
         assertTrue(day.contains(".accessibilityLabel(\"Export Day to Calendar\")"))
         assertTrue(export.contains(".alert(\"Nothing to Export\", isPresented: \$nothingToExport)"))
@@ -37,9 +38,9 @@ class TripCalendarSourcesTest {
         assertTrue(export.contains(".alert(\"Couldn't Export\", isPresented: \$failed)"))
         assertTrue(export.contains("Text(\"The calendar file couldn't be written.\")"))
         assertTrue(export.contains("Button(\"OK\", role: .cancel) {}"))
-        assertEquals("Export to Calendar…", strings["trip_export_calendar"])
+        assertEquals("Export to Calendar", strings["trip_export_calendar"])
         assertEquals("Export Day to Calendar", strings["day_export_calendar"])
-        assertEquals("Export Day to Calendar…", strings["day_export_calendar_menu"])
+        assertFalse("The menu entry and the button are one string", strings.containsKey("day_export_calendar_menu"))
         assertEquals("Nothing to Export", strings["trip_export_nothing_title"])
         assertEquals("Give plans a day first: plans in Ideas aren't exported.", strings["trip_export_nothing_message"])
         assertEquals("Couldn't Export", strings["trip_export_failed_title"])
@@ -64,8 +65,8 @@ class TripCalendarSourcesTest {
     @Test
     fun `the menu item follows Activity for every role and the Day button comes before Previous and is hidden read-only`() {
         val root = swift("ViewsTripRootView.swift")
-        assertTrue(root.indexOf("\"Activity\", systemImage") < root.indexOf("\"Export to Calendar…\", systemImage"))
-        assertTrue(root.indexOf("\"Export to Calendar…\", systemImage") < root.indexOf("Label(\"Turn Back into a List\""))
+        assertTrue(root.indexOf("\"Activity\", systemImage") < root.indexOf("\"Export to Calendar\", systemImage"))
+        assertTrue(root.indexOf("\"Export to Calendar\", systemImage") < root.indexOf("Label(\"Turn Back into a List\""))
         val screen = kotlin("TripScreen.kt")
         assertTrue(screen.indexOf("MenuEntry(activity,") < screen.indexOf("MenuEntry(exportCalendar,"))
         assertTrue(screen.indexOf("MenuEntry(exportCalendar,") < screen.indexOf("MenuEntry(turnBack,"))

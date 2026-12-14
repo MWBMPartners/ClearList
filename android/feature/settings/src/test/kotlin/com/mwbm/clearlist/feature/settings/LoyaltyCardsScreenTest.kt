@@ -258,7 +258,7 @@ class LoyaltyCardsScreenTest {
         compose.onNodeWithContentDescription("Add Card").performClick()
         compose.waitUntil(3_000) { heading("Add Loyalty Card") }
         compose.onNodeWithText("Points per €1").performScrollTo().assertExists()
-        compose.onNodeWithText("Point value (cents)").assertExists()
+        compose.onNodeWithText("Point Value (cents)").assertExists()
     }
 
     @Test

@@ -64,7 +64,9 @@ class BillSourcesTest {
             listOf("bill_part_quarter", "ViewsComponentsBillLineRow.swift", "Button(\"A Quarter\")", "A Quarter"),
             listOf("bill_share_among", "ViewsComponentsBillLineRow.swift", "Label(\"Share Among…\"", "Share Among…"),
             listOf("bill_unclaim", "ViewsComponentsBillLineRow.swift", "Label(\"Unclaim\"", "Unclaim"),
-            listOf("bill_edit_line", "ViewsComponentsBillLineRow.swift", "Label(\"Edit Line\"", "Edit Line"),
+            // Edit Line opens the editor, so its menu item ends in an ellipsis; Delete Line only asks first (§18, §21).
+            listOf("bill_edit_line_action", "ViewsComponentsBillLineRow.swift", "Label(\"Edit Line…\"", "Edit Line…"),
+            listOf("bill_edit_line", "ViewsBillClaimView.swift", ".navigationTitle(\"Edit Line\")", "Edit Line"),
             listOf("bill_delete_line", "ViewsComponentsBillLineRow.swift", "Label(\"Delete Line\"", "Delete Line"),
             listOf("bill_claim_one_more", "ViewsComponentsBillLineRow.swift", "named: \"Claim One More\"", "Claim One More"),
             listOf(
@@ -75,10 +77,10 @@ class BillSourcesTest {
             ),
             listOf("bill_options", "ViewsBillClaimView.swift", "accessibilityLabel(\"Bill Options\")", "Bill Options"),
             listOf("bill_edit", "ViewsBillEditorView.swift", ": \"Edit Bill\")", "Edit Bill"),
-            // The items that open a form or ask first end in an ellipsis (§18).
+            // The items that open a form end in an ellipsis; those that only ask first don't (§18, §21).
             listOf("bill_menu_edit_expense", "ViewsBillClaimView.swift", "Label(\"Edit Expense…\"", "Edit Expense…"),
             listOf("bill_menu_edit", "ViewsBillClaimView.swift", "Label(\"Edit Bill…\"", "Edit Bill…"),
-            listOf("bill_split_rest", "ViewsBillClaimView.swift", "Label(\"Split the Rest Evenly…\"", "Split the Rest Evenly…"),
+            listOf("bill_split_rest", "ViewsBillClaimView.swift", "Label(\"Split the Rest Evenly\"", "Split the Rest Evenly"),
             listOf("bill_everyone", "ViewsBillClaimView.swift", "Label(\"Everyone's Totals\"", "Everyone's Totals"),
             listOf("bill_share_summary", "ViewsBillClaimView.swift", "Label(\"Share Summary\"", "Share Summary"),
             listOf("bill_share_text", "ViewsBillClaimView.swift", "Label(\"Share as Text\"", "Share as Text"),
@@ -86,7 +88,7 @@ class BillSourcesTest {
             listOf("bill_close", "ViewsBillClaimView.swift", "Label(\"Close Bill\"", "Close Bill"),
             listOf("bill_reopen", "ViewsBillClaimView.swift", "Label(\"Reopen Bill\"", "Reopen Bill"),
             listOf("bill_delete", "ViewsBillClaimView.swift", "Button(\"Delete Bill\", role: .destructive)", "Delete Bill"),
-            listOf("bill_menu_delete", "ViewsBillClaimView.swift", "Label(\"Delete Bill…\"", "Delete Bill…"),
+            listOf("bill_delete", "ViewsBillClaimView.swift", "Label(\"Delete Bill\"", "Delete Bill"),
             listOf("bill_split_rest_title", "ViewsBillClaimView.swift", ".alert(\"Split the Rest Evenly?\"", "Split the Rest Evenly?"),
             // M9.10 (iOS 9bb2a7b4): the message moved to UtilitiesBillText.splitRestMessage and has two forms and an ending.
             listOf(

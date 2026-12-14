@@ -352,11 +352,11 @@ struct StopCard: View {
             if !isFirst { Button { move(true) } label: { Label("Move Up", systemImage: "arrow.up") } }
             if !isLast { Button { move(false) } label: { Label("Move Down", systemImage: "arrow.down") } }
             if subStops == 0 {
-                Button { actions.moveOut(stop) } label: { Label("Move Out of Trip…", systemImage: "rectangle.portrait.and.arrow.right") }
+                Button { actions.moveOut(stop) } label: { Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right") }
             }
         }
         Section {
-            Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop…", systemImage: "trash") }
+            Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop", systemImage: "trash") }
         }
     }
 }

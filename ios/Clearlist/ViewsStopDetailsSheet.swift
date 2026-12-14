@@ -180,9 +180,9 @@ struct StopDetailsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(node == nil ? "Add" : "Done") { save() }
+                    BarButton(node == nil ? "Add" : "Done", systemImage: node == nil ? "plus" : "checkmark") { save() }
                         .fontWeight(.semibold)
                         .disabled(!canSave)
                         .accessibilityIdentifier("stop-save")

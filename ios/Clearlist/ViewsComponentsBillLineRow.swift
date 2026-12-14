@@ -239,10 +239,13 @@ struct BillLineRow: View {
             Button(action: unclaim) { Label("Unclaim", systemImage: "xmark.circle") }
         }
         if let edit = actions.edit {
-            Button(action: edit) { Label("Edit Line", systemImage: "pencil") }
+            Button(action: edit) { Label("Edit Line…", systemImage: "pencil") }
         }
+        // Destructive, so last, in a section of its own.
         if let delete = actions.delete {
-            Button(role: .destructive, action: delete) { Label("Delete Line", systemImage: "trash") }
+            Section {
+                Button(role: .destructive, action: delete) { Label("Delete Line", systemImage: "trash") }
+            }
         }
     }
 }

@@ -80,7 +80,7 @@ public class SignInActions(
 /**
  * The screen the app opens on when nobody is signed in and local-only use wasn't chosen (iOS `AuthView(isAppGate:
  * true)`, ViewsAuthView.swift:91-170): the app mark, the feature rows, Sign in with Google in iOS's Sign in with Apple's
- * place (Android signs in with Google only), and "Continue without signing in". A sign-in that succeeds changes the
+ * place (Android signs in with Google only), and "Continue Without Signing In". A sign-in that succeeds changes the
  * account, and the app shell then shows the tabs.
  */
 @Composable
@@ -262,7 +262,7 @@ private fun FeatureRow(
 
 /**
  * Sign in with Google (52 tall, corners 12, as iOS's Sign in with Apple), or "Signing in…" while Google's answer is
- * exchanged; the error in red; on the gate, "Continue without signing in" (44 at least). 12 apart.
+ * exchanged; the error in red; on the gate, "Continue Without Signing In" (44 at least). 12 apart.
  */
 @Composable
 private fun Buttons(

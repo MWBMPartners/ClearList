@@ -186,7 +186,7 @@ internal fun StartFromTemplateDialog(
     }
 }
 
-/** `Clear collected items from “{name}”?` → "Clear {n} Collected" (destructive) or Cancel (ViewsHomeView.swift:558-573). */
+/** `Clear Collected Items from “{name}”?` → "Clear {n} Collected" (destructive) or Cancel (ViewsHomeView.swift:558-573). */
 @Composable
 internal fun ClearCollectedDialog(
     name: String,

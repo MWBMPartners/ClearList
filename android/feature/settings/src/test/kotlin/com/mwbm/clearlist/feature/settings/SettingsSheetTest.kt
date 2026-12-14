@@ -415,7 +415,7 @@ class SettingsSheetTest {
     fun `signed out, Account explains signing in and Sign In opens the sign-in sheet`() {
         show()
         compose.onNodeWithText("Sign in to use AI receipt scanning, cloud backup, and shared lists.").assertIsDisplayed()
-        compose.onNodeWithText("Sign Out…").assertDoesNotExist()
+        compose.onNodeWithText("Sign Out").assertDoesNotExist()
         compose.onNodeWithText("Display name").assertDoesNotExist()
         compose.onNodeWithText("Sign In…").performClick()
         assertEquals(listOf("sign in"), calls)
@@ -424,7 +424,7 @@ class SettingsSheetTest {
     @Test
     fun `signed in, the name saves only once changed, and Sign Out asks first`() {
         show(SettingsSamples.signedIn(ClearlistStyle.NATIVE, dark = false))
-        compose.onNodeWithText("Signed in").assertIsDisplayed()
+        compose.onNodeWithText("Signed In").assertIsDisplayed()
         compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Display name").performTextReplacement("Sam Jones")
         assertEquals("name Sam Jones", calls.last())
@@ -435,7 +435,7 @@ class SettingsSheetTest {
         compose.onNodeWithContentDescription("Saved").assertIsDisplayed()
         compose.onNodeWithText("Save").assertDoesNotExist()
 
-        compose.onNodeWithText("Sign Out…").performScrollTo().performClick()
+        compose.onNodeWithText("Sign Out").performScrollTo().performClick()
         compose.onNodeWithText("Sign Out of Collaboration?").assertIsDisplayed()
         compose
             .onNodeWithText(
@@ -444,9 +444,9 @@ class SettingsSheetTest {
             ).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertTrue("sign out" !in calls)
-        // The row asks first ("Sign Out…"); the question's button signs out.
-        compose.onNodeWithText("Sign Out…").performClick()
+        // The row asks first; the question's button, of the same name, signs out.
         compose.onNodeWithText("Sign Out").performClick()
+        compose.onNode(hasText("Sign Out") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         assertEquals("sign out", calls.last())
     }
 
@@ -455,7 +455,7 @@ class SettingsSheetTest {
         val signedIn = SettingsSamples.signedIn(ClearlistStyle.NATIVE, dark = false)
         show(signedIn.copy(account = signedIn.account.copy(error = "The network connection was lost.", deletionPending = true)))
         compose.onNodeWithText("The network connection was lost.").assertIsDisplayed()
-        compose.onNodeWithText("Sign Out…").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Sign Out").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
@@ -487,7 +487,7 @@ class SettingsSheetTest {
         show()
         compose
             .onNodeWithText(
-                "Shop a list 3+ times and ClearList will learn your route through the store",
+                "Shop a list 3+ times and ClearList will learn your route through the store.",
             ).performScrollTo()
             .assertIsDisplayed()
         compose.onNodeWithText("Swipe to reset one", substring = true).assertDoesNotExist()
@@ -547,7 +547,7 @@ class SettingsSheetTest {
     @Test
     fun `with no purchase history, Clear Purchase History is off and says Empty, or Cleared once cleared`() {
         show()
-        compose.onNodeWithText("Clear Purchase History…").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Clear Purchase History").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Empty").assertIsDisplayed()
         // (A new state scrolls the test's frame back to the top.)
         state = state.copy(data = state.data.copy(historyCleared = true))
@@ -558,7 +558,7 @@ class SettingsSheetTest {
     @Test
     fun `Clear Purchase History asks with the count, and Clear clears with the success haptic`() {
         show(SettingsSamples.withData(ClearlistStyle.NATIVE, dark = false))
-        val row = compose.onNodeWithText("Clear Purchase History…").performScrollTo()
+        val row = compose.onNodeWithText("Clear Purchase History").performScrollTo()
         compose.onNodeWithText("12 records").assertIsDisplayed()
         row.assertIsEnabled().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
         compose.onNodeWithText("Clear Purchase History?").assertIsDisplayed()
@@ -569,7 +569,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Cancel").performClick()
         assertTrue("clear history" !in calls)
 
-        compose.onNodeWithText("Clear Purchase History…").performClick()
+        compose.onNodeWithText("Clear Purchase History").performClick()
         compose.onNodeWithText("Clear").performClick()
         assertEquals(listOf("clear history"), calls)
         assertEquals(HapticFeedbackConstants.CONFIRM, lastHaptic())
@@ -603,7 +603,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Active").assertDoesNotExist()
         compose.onNodeWithText("sk-ant-api03-…").assertExists()
         compose.onNodeWithText("Save Key").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Clear text").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear Key").assertDoesNotExist()
         compose
             .onNodeWithText(
                 "Signed-in accounts get 4 free AI receipt scans a month; after that, receipts are read on your phone until the 1st. " +
@@ -617,7 +617,7 @@ class SettingsSheetTest {
     fun `the month's AI scans carry iOS's identifier and read as one row, and a saved key shows masked and Active`() {
         show(SettingsSamples.receiptAi(ClearlistStyle.NATIVE, dark = false))
         val scans = compose.onNodeWithTag(RECEIPT_SCANS_TAG).performScrollTo()
-        scans.assert(hasText("AI scans") and hasText("3 of 4 left this month") and hasText("Resets 1 Nov"))
+        scans.assert(hasText("AI Scans") and hasText("3 of 4 left this month") and hasText("Resets 1 Nov"))
         compose.onNodeWithText("Active").performScrollTo().assertIsDisplayed()
         val field = compose.onNodeWithTag(ANTHROPIC_KEY_TAG)
         field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
@@ -650,7 +650,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Saved").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Save Key").assertDoesNotExist()
         compose.onNodeWithText("Active").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Clear text").performClick()
+        compose.onNodeWithContentDescription("Clear Key").performClick()
         assertEquals("clear key", calls.last())
     }
 

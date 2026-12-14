@@ -406,7 +406,8 @@ struct BasketDetailView: View {
                         HStack(spacing: 3) {
                             Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .foregroundStyle(change >= 0 ? Color.warningText : Color.green)
-                            Text("\(String(format: "%.0f", abs(change)))%")
+                            // Capped as Analytics caps it, so a tiny first cost can't show "39900%".
+                            Text(abs(change) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(change)))%")
                         }
                         .appFont(size: 13, weight: .semibold)
                         .foregroundStyle(change >= 0 ? Color.warningText : Color.primary)
@@ -544,7 +545,7 @@ struct BasketDetailView: View {
                             Spacer()
                             HStack(spacing: 3) {
                                 Image(systemName: "arrow.up")
-                                Text("\(String(format: "%.0f", biggest.change))%")
+                                Text(biggest.change >= 1000 ? "999%+" : "\(String(format: "%.0f", biggest.change))%")
                             }
                             .appFont(size: 14, weight: .semibold)
                             .foregroundStyle(Color.warningText)

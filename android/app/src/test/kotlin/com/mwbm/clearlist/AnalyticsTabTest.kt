@@ -174,8 +174,8 @@ class AnalyticsTabTest {
 
         // Deleting from the receipt returns to a history without it.
         compose.onNodeWithTag(card(cornerShop.storeName)).performClick()
-        waitFor { compose.onAllNodes(hasText("Delete Receipt…")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Delete Receipt…").performScrollTo().performClick()
+        waitFor { compose.onAllNodes(hasText("Delete Receipt")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Delete Receipt").performScrollTo().performClick()
         compose.onNodeWithText("Delete").performClick()
         waitFor { shows(card(superstore.storeName)) && !shows(card(cornerShop.storeName)) }
         assertNull(runBlocking { receipts.receipt(cornerShop.id) })

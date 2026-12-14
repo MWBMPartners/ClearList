@@ -876,7 +876,7 @@ private fun RoleMenu(
                         if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
                     ) { actions.setRole(member, InviteRole.VIEWER) },
                     MenuEntry(
-                        stringResource(R.string.share_remove_from_list_menu),
+                        stringResource(R.string.share_remove_from_list),
                         "person.badge.minus",
                         destructive = true,
                         divided = true,

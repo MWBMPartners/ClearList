@@ -108,9 +108,9 @@ public class SettingsActions(
     public val shareApp: () -> Unit = {},
     /** About ▸ Send Feedback: an email to feedback@clearlist.app. */
     public val sendFeedback: () -> Unit = {},
-    /** Shared List Alerts ▸ "Items given to me". */
+    /** Shared List Alerts ▸ "Items Given to Me". */
     public val setItemsGiven: (Boolean) -> Unit = {},
-    /** Shared List Alerts ▸ "Items others collect". */
+    /** Shared List Alerts ▸ "Items Others Collect". */
     public val setItemsCollected: (Boolean) -> Unit = {},
     /** "Turn On Notifications": Android asks (13+); "… in Settings": Android's notification settings for the app. */
     public val turnOnNotifications: () -> Unit = {},

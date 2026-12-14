@@ -164,7 +164,8 @@ class AnalyticsScreenTest : LondonTest() {
     @Test
     fun `with no receipts the overview asks for one, and Scan Receipt shows once scanning exists`() {
         show(AnalyticsSamples.state(AnalyticsSection.OVERVIEW, inputs = AnalyticsInputs()))
-        compose.onNodeWithText("Scan receipts to unlock analytics").assertIsDisplayed()
+        compose.onNodeWithText("No Receipts Yet").assertIsDisplayed()
+        compose.onNodeWithText("Scan receipts to unlock analytics.").assertIsDisplayed()
         compose.onAllNodesWithText("£0.00").assertCountEquals(3)
         compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
     }
@@ -248,7 +249,7 @@ class AnalyticsScreenTest : LondonTest() {
         val state = AnalyticsSamples.state(AnalyticsSection.NUTRITION, inputs = AnalyticsInputs())
         assertEquals(AnalyticsSectionData.Nutrition(null), state.data)
         show(state)
-        compose.onNodeWithText("No nutrition data yet").assertIsDisplayed()
+        compose.onNodeWithText("No Nutrition Data Yet").assertIsDisplayed()
     }
 
     @Test

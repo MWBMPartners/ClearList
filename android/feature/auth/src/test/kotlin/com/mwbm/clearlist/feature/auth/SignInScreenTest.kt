@@ -70,7 +70,7 @@ class SignInScreenTest {
     private fun button(label: String) = compose.onNode(hasText(label) and hasClickAction())
 
     @Test
-    fun `the gate reads as iOS's AuthView, and Continue without signing in goes on without an account`() {
+    fun `the gate reads as iOS's AuthView, and Continue Without Signing In goes on without an account`() {
         var continued = 0
         showGate(onContinue = { continued++ })
         compose.onNodeWithText("ClearList").assertIsDisplayed().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
@@ -84,14 +84,14 @@ class SignInScreenTest {
         ).forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         // Android signs in with Google only: no Sign in with Apple.
         compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
-        button("Continue without signing in").assertIsDisplayed().performClick()
+        button("Continue Without Signing In").assertIsDisplayed().performClick()
         assertEquals(1, continued)
     }
 
     @Test
     fun `Google's is one button TalkBack reads by its label, and its logo and the mark aren't read`() {
         showGate()
-        for (label in listOf("Sign in with Google", "Continue without signing in")) {
+        for (label in listOf("Sign in with Google", "Continue Without Signing In")) {
             button(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         }
         // No image on the screen has a description: the app mark and the providers' logos are decorative.
@@ -174,7 +174,7 @@ class SignInScreenTest {
             }
         }
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithText("Continue without signing in").assertDoesNotExist()
+        compose.onNodeWithText("Continue Without Signing In").assertDoesNotExist()
         compose.onNodeWithText("Sign in with Google").assertIsDisplayed()
         compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
         state = SignInState(isSigningIn = true)

@@ -78,8 +78,8 @@ internal fun receiptAiSection(
 }
 
 /**
- * iOS `LabeledContent { Text(resets) } label: { Label("AI scans", systemImage: "sparkles"); Text(summary) }`: the
- * sparkles beside "AI scans" over "3 of 4 left this month", and "Resets 1 Nov" (the UTC date) at the trailing edge.
+ * iOS `LabeledContent { Text(resets) } label: { Label("AI Scans", systemImage: "sparkles"); Text(summary) }`: the
+ * sparkles beside "AI Scans" over "3 of 4 left this month", and "Resets 1 Nov" (the UTC date) at the trailing edge.
  */
 @Composable
 private fun ScansRow(

@@ -276,7 +276,7 @@ struct SettingsView: View {
         Section {
             if supabase.isAuthenticated {
                 HStack {
-                    Label("Signed in", systemImage: "person.crop.circle.badge.checkmark")
+                    Label("Signed In", systemImage: "person.crop.circle.badge.checkmark")
                     Spacer()
                     Image(systemName: "checkmark.icloud.fill")
                         .foregroundStyle(.green)
@@ -329,7 +329,7 @@ struct SettingsView: View {
                         showQueueRecoveryConfirmation = true
                     }
                 }
-                Button("Back Up Unassigned Personal Lists…") { showBackupConfirmation = true }
+                Button("Back Up Unassigned Personal Lists") { showBackupConfirmation = true }
             } else {
                 Text("Sign in to use AI receipt scanning, cloud backup, and shared lists.")
                     .appFont(size: 14)
@@ -356,7 +356,7 @@ struct SettingsView: View {
     private var accountActionsSection: some View {
         if supabase.isAuthenticated {
             Section {
-                Button("Sign Out…", role: .destructive) { showSignOutConfirmation = true }
+                Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
                     .disabled(supabase.hasPendingAccountDeletion)
                 if supabase.hasPendingAccountDeletion {
                     Button("Resume Account Deletion…") { showDeleteAccountSheet = true }
@@ -491,7 +491,7 @@ struct SettingsView: View {
                 HStack {
                     Image(systemName: "mappin.and.ellipse")
                         .foregroundStyle(.secondary)
-                    Text("Shop a list 3+ times and ClearList will learn your route through the store")
+                    Text("Shop a list 3+ times and ClearList will learn your route through the store.")
                         .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
@@ -592,7 +592,7 @@ struct SettingsView: View {
                 LabeledContent {
                     Text(ScanBalanceText.resets(balance))
                 } label: {
-                    Label("AI scans", systemImage: "sparkles")
+                    Label("AI Scans", systemImage: "sparkles")
                     Text(ScanBalanceText.summary(balance))
                 }
                 .accessibilityIdentifier("receipt-scans")
@@ -646,6 +646,11 @@ struct SettingsView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
+                                // A 44 pt tap target that reaches into the field's own padding, so the field
+                                // stays as tall as it was.
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                                .padding(-12)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Clear Key")
@@ -881,7 +886,7 @@ struct SettingsView: View {
                 showClearHistoryAlert = true
             } label: {
                 HStack {
-                    Text("Clear Purchase History…")
+                    Text("Clear Purchase History")
                     Spacer()
                     Group {
                         if historyCount == 0 {

@@ -58,21 +58,22 @@ class TripSourcesTest {
             ),
             listOf("trip_delete_stop_personal", root, "\"Its plans and sub-stops are deleted.\"", "Its plans and sub-stops are deleted."),
             listOf("trip_move_out", root, ".alert(\"Move Out of Trip\"", "Move Out of Trip"),
-            // The menus' entries ask first (an alert, a dialog, a form), so they end in "…"; the alert and dialog keep the plain words.
+            // The menus' Move Out of Trip and Delete Stop only ask to confirm (an alert, a dialog), so no "…" (house style §21): one
+            // string each for the entry and the alert's title or the dialog's button.
             listOf(
-                "trip_move_out_menu",
+                "trip_move_out",
                 root,
-                "Label(\"Move Out of Trip…\", systemImage: \"rectangle.portrait.and.arrow.right\")",
-                "Move Out of Trip…",
+                "Label(\"Move Out of Trip\", systemImage: \"rectangle.portrait.and.arrow.right\")",
+                "Move Out of Trip",
             ),
             listOf(
-                "trip_move_out_menu",
+                "trip_move_out",
                 overview,
-                "Label(\"Move Out of Trip…\", systemImage: \"rectangle.portrait.and.arrow.right\")",
-                "Move Out of Trip…",
+                "Label(\"Move Out of Trip\", systemImage: \"rectangle.portrait.and.arrow.right\")",
+                "Move Out of Trip",
             ),
-            listOf("trip_delete_stop_menu", root, "label: { Label(\"Delete Stop…\", systemImage: \"trash\") }", "Delete Stop…"),
-            listOf("trip_delete_stop_menu", overview, "label: { Label(\"Delete Stop…\", systemImage: \"trash\") }", "Delete Stop…"),
+            listOf("trip_delete_stop", root, "label: { Label(\"Delete Stop\", systemImage: \"trash\") }", "Delete Stop"),
+            listOf("trip_delete_stop", overview, "label: { Label(\"Delete Stop\", systemImage: \"trash\") }", "Delete Stop"),
             listOf("trip_move_out_confirm", root, "Button(\"Move Out\")", "Move Out"),
             listOf("trip_move_out_failed_title", root, ".alert(\"Couldn't Move the Stop\"", "Couldn't Move the Stop"),
             listOf(
@@ -110,7 +111,7 @@ class TripSourcesTest {
             listOf(
                 "trip_alerts_failed",
                 root,
-                "show(toast: \"Couldn't change alerts. Check your connection.\")",
+                "show(toast: \"Couldn't change alerts. Check your connection.\", systemImage: \"exclamationmark.triangle\")",
                 "Couldn't change alerts. Check your connection.",
             ),
             listOf("trip_undo", root, "var action: LocalizedStringKey = \"Undo\"", "Undo"),
@@ -233,7 +234,12 @@ class TripSourcesTest {
             listOf("stop_name", stop, "TextField(\"Name\", text: \$name)", "Name"),
             listOf("stop_place", stop, "Section(\"Place\")", "Place"),
             listOf("stop_dates_toggle", stop, "Toggle(\"Add Dates\", isOn: \$hasDates)", "Add Dates"),
-            listOf("stop_add", stop, "Button(node == nil ? \"Add\" : \"Done\")", "Add"),
+            listOf(
+                "stop_add",
+                stop,
+                "BarButton(node == nil ? \"Add\" : \"Done\", systemImage: node == nil ? \"plus\" : \"checkmark\")",
+                "Add",
+            ),
             listOf("event_find_on_map", stop, "Label(\"Find on Map\", systemImage: \"magnifyingglass\")", "Find on Map"),
             listOf("trip_add_stay", root, "Label(\"Add Stay…\", systemImage: \"bed.double\")", "Add Stay…"),
             listOf("stay_title", stop, "if stayFrom != nil { return \"Add Stay\" }", "Add Stay"),
@@ -657,7 +663,7 @@ class TripSourcesTest {
                 "trip-mute",
                 "trip-turn-back",
                 "trip-move-out",
-                "Label(\"Delete Stop…\"",
+                "Label(\"Delete Stop\"",
             )
         val iosAt = order.map { ios.indexOf(it, ios.indexOf("private func moreMenu(")) }
         assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())

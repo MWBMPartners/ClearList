@@ -117,7 +117,9 @@ nonisolated struct ShoppingActivityPresentation {
     var accessibilityLabel: String {
         let progress = "\(collected) of \(total) collected"
         if let nextItem { return "Next item: \(nextItem.name), \(progress)" }
-        return isComplete ? "All \(total) items collected" : "\(listName), \(progress)"
+        // "All 1 item collected" for a list of one (automatic grammar agreement).
+        let all = String(AttributedString(localized: "All ^[\(total) item](inflect: true) collected").characters)
+        return isComplete ? all : "\(listName), \(progress)"
     }
 }
 

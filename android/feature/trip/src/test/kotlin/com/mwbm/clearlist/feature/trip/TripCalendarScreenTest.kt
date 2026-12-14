@@ -99,7 +99,7 @@ class TripCalendarScreenTest {
     fun testTheOwnersMoreMenuOfASharedTripOffersExportAfterActivity() {
         assertEquals(true, exportItem(sharedAs(ShareRole.OWNER)))
         val tops =
-            listOf("Activity", "Export to Calendar…").map { text ->
+            listOf("Activity", "Export to Calendar").map { text ->
                 compose
                     .onNode(hasText(text))
                     .fetchSemanticsNode()
@@ -114,7 +114,7 @@ class TripCalendarScreenTest {
         show(harness)
         compose.onNodeWithTag("trip-more").performClick()
         compose.onNodeWithTag("trip-export-calendar").assertIsDisplayed()
-        compose.onNode(hasText("Export to Calendar…")).assertExists()
+        compose.onNode(hasText("Export to Calendar")).assertExists()
         compose.onNodeWithTag("trip-export-calendar").performClick()
         compose.waitForIdle()
         assertEquals(listOf<TripCalendar.Scope>(TripCalendar.Scope.Trip), harness.exports)

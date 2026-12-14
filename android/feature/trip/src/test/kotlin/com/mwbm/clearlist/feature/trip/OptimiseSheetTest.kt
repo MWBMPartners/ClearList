@@ -201,8 +201,8 @@ class OptimiseSheetTest {
         show(harness(), offset = 2)
         openDayMenu()
         compose.onNodeWithTag("day-optimise").assertExists()
-        // With two entries the menu stays; both ask something first (the sheet's choice, the share sheet), so both end in "…".
-        assertEquals("Export Day to Calendar…", text("day-export-calendar"))
+        // With two entries the menu stays; Optimise Day… asks (the sheet's choice), Export Day to Calendar opens the share sheet at once.
+        assertEquals("Export Day to Calendar", text("day-export-calendar"))
     }
 
     @Test
@@ -281,6 +281,7 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-already").assertExists()
         assertEquals("Your plans are already in the quickest order.", text("optimise-already"))
         assertFalse(has("optimise-saving") || has("optimise-apply") || has("optimise-cancel") || nodes("optimise-row-").isNotEmpty())
+        assertFalse("Done is the one way out: no Cancel beside it", has("optimise-close"))
         compose.onNodeWithTag("optimise-rules").assertExists()
         compose.onNodeWithTag("optimise-done").performClick()
         compose.waitForIdle()

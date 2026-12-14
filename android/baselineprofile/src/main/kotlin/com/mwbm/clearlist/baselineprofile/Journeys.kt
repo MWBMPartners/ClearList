@@ -15,7 +15,7 @@ private const val STARTER_LIST = "Groceries"
 private const val WAIT_MS = 10_000L
 
 /**
- * From a cold start to Home: on a fresh install the sign-in gate shows first, and "Continue without signing in" (iOS
+ * From a cold start to Home: on a fresh install the sign-in gate shows first, and "Continue Without Signing In" (iOS
  * ViewsAuthView.swift:153-155) opens the Lists tab, where the first launch has seeded Groceries. Signed out, so no
  * request reaches the backend. testTags are resource ids in the app (`testTagsAsResourceId`), as iOS's
  * accessibility identifiers are (inventory §6): a list row is `list-<name>`.
@@ -23,7 +23,7 @@ private const val WAIT_MS = 10_000L
 internal fun MacrobenchmarkScope.reachHome() {
     val device = device
     val starter = By.res("list-$STARTER_LIST")
-    val gate = By.text("Continue without signing in")
+    val gate = By.text("Continue Without Signing In")
     device.wait(Until.hasObject(By.pkg(PACKAGE_NAME).depth(0)), WAIT_MS)
     if (!device.hasObject(starter) && device.wait(Until.hasObject(gate), WAIT_MS)) {
         device.findObject(gate).click()

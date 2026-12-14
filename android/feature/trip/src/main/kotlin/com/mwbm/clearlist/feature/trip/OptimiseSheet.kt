@@ -94,7 +94,8 @@ internal fun optimiseDetents(accessible: Boolean): List<SheetDetent> =
 /**
  * The sheet (`optimise-sheet`), titled "Optimise Day" with Cancel (`optimise-close`): "Checking travel times…" while the run is out, then
  * the saving and the day in its new order with "Use This Order" and "Keep Current Order", or "Your plans are already in the quickest order."
- * with Done. [OptimiseUi.changed] adds the "The Day Changed" alert, whose OK closes the sheet.
+ * with Done, its one way out (Cancel would do the same, so the bar drops it). [OptimiseUi.changed] adds the "The Day Changed" alert, whose
+ * OK closes the sheet.
  */
 @Composable
 internal fun OptimiseSheet(
@@ -120,6 +121,7 @@ internal fun OptimiseSheet(
         }
     }
     val title = stringResource(R.string.optimise_day)
+    val alreadyQuickest = ui.run?.let { !DayOptimise.isWorthApplying(it.result) } == true
     LocalSheetWindow.current.Show(sheet, { close() }, showsGrabber = false, containerColor = colors.canvas) {
         Column(Modifier.fillMaxSize().testTag("optimise-sheet").semantics { paneTitle = title }) {
             SheetBar(
@@ -127,11 +129,13 @@ internal fun OptimiseSheet(
                 height = FORM_BAR_HEIGHT,
                 centre = FORM_BAR_CENTRE,
                 leading = {
-                    SheetButton(
-                        stringResource(R.string.optimise_close),
-                        appText(17f, colors.text),
-                        modifier = Modifier.testTag("optimise-close"),
-                    ) { dismiss() }
+                    if (!alreadyQuickest) {
+                        SheetButton(
+                            stringResource(R.string.optimise_close),
+                            appText(17f, colors.text),
+                            modifier = Modifier.testTag("optimise-close"),
+                        ) { dismiss() }
+                    }
                 },
             )
             val run = ui.run

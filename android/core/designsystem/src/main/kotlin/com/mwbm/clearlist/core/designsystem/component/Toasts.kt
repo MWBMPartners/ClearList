@@ -87,9 +87,10 @@ public fun UndoBar(
         )
         // SwiftUI's Spacer(minLength: 8) before the button, inside HStack(spacing: 12).
         Spacer(Modifier.width(8.dp))
+        // Android's 48 dp touch target (iOS's is 44 pt).
         Box(
             Modifier
-                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.Button, onClick = onUndo)
                 .testTag("undo-delete"),

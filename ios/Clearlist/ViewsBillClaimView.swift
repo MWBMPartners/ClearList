@@ -443,7 +443,7 @@ struct BillClaimView: View {
                         .accessibilityIdentifier("bill-edit")
                 }
                 if BillText.offersSplitTheRest(bill, manages: manages) {
-                    Button { showSplitRest = true } label: { Label("Split the Rest Evenly…", systemImage: "divide.circle") }
+                    Button { showSplitRest = true } label: { Label("Split the Rest Evenly", systemImage: "divide.circle") }
                         .accessibilityIdentifier("bill-split-rest")
                 }
                 Button { showTotals = true } label: { Label("Everyone's Totals", systemImage: "person.2") }
@@ -477,8 +477,11 @@ struct BillClaimView: View {
                         }
                         .accessibilityIdentifier("bill-reopen")
                     }
-                    Button(role: .destructive) { showDelete = true } label: { Label("Delete Bill…", systemImage: "trash") }
-                        .accessibilityIdentifier("bill-delete")
+                    // Destructive, so last, in a section of its own.
+                    Section {
+                        Button(role: .destructive) { showDelete = true } label: { Label("Delete Bill", systemImage: "trash") }
+                            .accessibilityIdentifier("bill-delete")
+                    }
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

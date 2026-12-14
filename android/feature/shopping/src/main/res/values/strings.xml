@@ -16,7 +16,6 @@
     <string name="start_shopping_combine_footer">Items with the same name will be merged and quantities added together.</string>
     <string name="start_shopping_summary">Summary</string>
     <string name="start_shopping_summary_lists">Lists</string>
-    <string name="start_shopping_summary_total">Total Items</string>
     <plurals name="start_shopping_combined">
         <item quantity="one">Start Combined (%1$d item)</item>
         <item quantity="other">Start Combined (%1$d items)</item>
@@ -62,17 +61,11 @@
     <string name="shopping_summary_keep_shopping">Keep Shopping</string>
 
     <!--
-        Combined shopping mode (ViewsCombinedShoppingModeView.swift:145-159, ModelsCombinedSession.swift:50); its Finish
-        and Keep Shopping are the summary's above. "n lists combined" shows only for two or more, so it stays a string;
-        the summary's counts agree with their number, as iOS's automatic grammar agreement does.
+        Combined shopping mode (ViewsCombinedShoppingModeView.swift:140-155, ModelsCombinedSession.swift:50); its ✅,
+        count, Finish and Keep Shopping are the summary's above. "n lists combined" shows only for two or more, so it
+        stays a string; "From n lists" agrees with its number, as iOS's automatic grammar agreement does.
     -->
     <string name="combined_shopping_lists_combined" tools:ignore="PluralsCandidate">%1$d lists combined</string>
-    <string name="combined_summary_emoji" translatable="false">🎉</string>
-    <string name="combined_summary_title">Shopping Complete!</string>
-    <plurals name="combined_summary_count">
-        <item quantity="one">%1$d of %2$d item collected</item>
-        <item quantity="other">%1$d of %2$d items collected</item>
-    </plurals>
     <plurals name="combined_summary_from">
         <item quantity="one">From %1$d list</item>
         <item quantity="other">From %1$d lists</item>

@@ -73,7 +73,6 @@ class HomeSearchTest {
         assertTrue(HomeListSections.showsNoResults("zebra", none))
         assertFalse(HomeListSections.showsNoResults("", none))
         assertFalse(HomeListSections.showsNoResults("milk", sections("milk")))
-        assertEquals("No results for \"zebra\"", HomeListSections.noResultsTitle("zebra"))
     }
 
     @Test

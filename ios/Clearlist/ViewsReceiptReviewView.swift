@@ -390,8 +390,11 @@ struct ReceiptReviewView: View {
                     Image(systemName: "minus.circle.fill")
                         .appFont(size: 24)
                         .foregroundStyle(item.wrappedValue.quantity > 1 ? accentColor : Color.systemGray4)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Decrease Quantity")
 
                 Text("\(item.wrappedValue.quantity)")
                     .appFont(size: 17, weight: .semibold)
@@ -406,8 +409,11 @@ struct ReceiptReviewView: View {
                     Image(systemName: "plus.circle.fill")
                         .appFont(size: 24)
                         .foregroundStyle(accentColor)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Increase Quantity")
 
                 Spacer()
 

@@ -76,7 +76,7 @@ it on Sign Out.
 - **Showing alerts:** in the background FCM shows them itself on the channel the server names (`shared_lists`,
   "Shared lists", high importance); while the app is open the app posts them the same way (iOS shows them while open
   too). A tap opens the list in `data.listID`.
-- **Choices:** Settings ▸ Shared List Alerts reads and saves "Items given to me" and "Items others collect" on the
+- **Choices:** Settings ▸ Shared List Alerts reads and saves "Items Given to Me" and "Items Others Collect" on the
   server (`clearlist_notification_prefs`, `clearlist_set_notification_prefs`), for every device of the account.
 - **Muted lists:** More ▸ Mute Alerts sets the member's `alerts_muted`; the server leaves muted members out of every
   send, so a muted list sends this account nothing on any device.

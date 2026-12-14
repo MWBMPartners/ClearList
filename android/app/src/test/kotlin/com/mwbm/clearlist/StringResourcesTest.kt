@@ -415,6 +415,9 @@ class StringResourcesTest {
                 "weather_day_hint" to ".accessibilityHint(\"Shows the day's weather\")",
                 // Import Booking's row label: the range's second time is itself an interpolation (ServicesBookingImportService.swift:820).
                 "booking_time_range" to "\"\\(from) to \\(TripText.time(",
+                // F8 §2: iOS appends the near stop to the row's spoken label (ServicesBookingImportService.swift:843); Android has one
+                // string around the label.
+                "booking_near_stop_label" to "text += \", near \\(nearStop): check the stop\"",
                 // Trips (ViewsTripOverviewView.swift, ViewsStopAgendaView.swift): hints worded to follow TalkBack's "Double-tap to".
                 "stop_card_hint" to ".accessibilityHint(\"Opens the stop\")",
                 "day_chip_hint" to ".accessibilityHint(\"Shows the day\")",
@@ -464,7 +467,7 @@ class StringResourcesTest {
                 "archive_count" to "\"\\(archived.count) archived \\(archived.count == 1 ? \"list\" : \"lists\")\"",
                 "review_need_review" to
                     "\"\\(reviewCount) item\\(reviewCount == 1 ? \"\" : \"s\") need\\(reviewCount == 1 ? \"s\" : \"\") review\"",
-                "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"member\")?\"",
+                "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"Member\")?\"",
                 // An item row's note (ViewsComponentsItemRow.swift:207) and a people chip's spoken label (ViewsListDetailView.swift:2092).
                 "item_note" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
                 "item_note_beside_due" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
@@ -516,7 +519,6 @@ class StringResourcesTest {
                 "reorder_item" to "UIKit's reorder control reads \"Reorder\" and the row itself",
                 "mic_tip_symbol" to "VoiceOver reads the tip's mic from the SF Symbol itself",
                 "receipt_share" to "VoiceOver reads ShareLink's symbol itself",
-                "stores_add" to "VoiceOver reads the toolbar's plus as \"Add\" from the symbol",
                 "settings_name_saved" to "TalkBack's word for the tick after saving the name, a symbol iOS leaves unlabelled",
                 "ai_shortcuts_expanded" to "TalkBack's state for an expanded card (iOS's DisclosureGroup speaks its own)",
                 "chart_point" to "TalkBack's reading of a chart, where Swift Charts read each mark to VoiceOver themselves",
@@ -611,7 +613,6 @@ class StringResourcesTest {
                 "reorder_down" to "TalkBack's actions for moving a row (VoiceOver drags with its own gestures)",
                 "currency_clear" to "The search field's clear button, which iOS's searchable draws itself",
                 "home_search_clear" to "Home's search field's clear button, which iOS's searchable draws itself",
-                "settings_clear_key" to "The field's clear button, which iOS's text field draws itself",
                 "currency_no_results" to "iOS's ContentUnavailableView.search, the system's own words",
                 "currency_no_results_hint" to "iOS's ContentUnavailableView.search, the system's own words",
                 "ai_shortcuts_collapsed" to "TalkBack's state for a collapsed card (iOS's DisclosureGroup speaks its own)",

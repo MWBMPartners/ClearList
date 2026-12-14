@@ -167,7 +167,7 @@ class SettingsFlowTest {
         // The starter Groceries.
         compose.onNodeWithText("Export All Lists (Text)").performScrollTo()
         waitFor { shows("1 list") }
-        compose.onNodeWithText("Clear Purchase History…").performScrollTo()
+        compose.onNodeWithText("Clear Purchase History").performScrollTo()
         compose.onNodeWithText("Empty").assertExists()
         compose.onNodeWithText("Export Spending…").performScrollTo().performClick()
         waitFor { shows("Export Spending") }

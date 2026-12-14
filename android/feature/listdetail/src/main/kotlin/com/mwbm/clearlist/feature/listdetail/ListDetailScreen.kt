@@ -50,7 +50,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1524,7 +1523,7 @@ private fun BudgetAlert(
     )
 }
 
-/** "Clear 3 collected items?" (ViewsListDetailView.swift:598-609), saying whether it's for everyone on the list. */
+/** "Clear Collected Items?" → "Clear 3 Collected" (ViewsListDetailView.swift:614-626), saying whether it's for everyone on the list. */
 @Composable
 private fun ClearCollectedAlert(
     count: Int,
@@ -1535,13 +1534,13 @@ private fun ClearCollectedAlert(
     val red = ClearlistTheme.tokens.system.red
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(pluralStringResource(R.plurals.clear_collected_title, count, count)) },
+        title = { Text(stringResource(R.string.clear_collected_title)) },
         text = { Text(stringResource(if (isShared) R.string.clear_collected_shared else R.string.clear_collected_personal)) },
         confirmButton = {
             TextButton({
                 onConfirm()
                 onDismiss()
-            }) { Text(stringResource(R.string.clear_collected_confirm), color = red) }
+            }) { Text(stringResource(R.string.clear_collected_confirm, count), color = red) }
         },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

@@ -726,8 +726,8 @@ private fun MoreMenu(
     val activity = stringResource(R.string.trip_activity)
     val exportCalendar = stringResource(R.string.trip_export_calendar)
     val turnBack = stringResource(R.string.trip_turn_back)
-    val moveOut = stringResource(R.string.trip_move_out_menu)
-    val delete = stringResource(R.string.trip_delete_stop_menu)
+    val moveOut = stringResource(R.string.trip_move_out)
+    val delete = stringResource(R.string.trip_delete_stop)
     val scanBill = stringResource(R.string.trip_scan_bill)
     val billsTitle = stringResource(R.string.trip_bills, bills.count)
     val addExpenseTitle = stringResource(R.string.trip_add_expense)
@@ -952,12 +952,12 @@ private fun TripDayScreen(
                 if (showsDayMapButton(state, stop, current)) {
                     StyleIconButton("map", stringResource(R.string.day_map), { showMap = true }, Modifier.testTag("day-map"))
                 }
-                // More (iOS ViewsTripDayView.swift `buttons`, `day-more`): Optimise Day… (M9a) and Export Day to Calendar… (M9b), so
+                // More (iOS ViewsTripDayView.swift `buttons`, `day-more`): Optimise Day… (M9a) and Export Day to Calendar (M9b), so
                 // the bar keeps Map and the day arrows. A day that can't be optimised would leave the menu one item, so there Export
                 // Day to Calendar is a button of its own, one tap. Hidden when read-only, where neither applies.
                 if (!state.readOnly) {
                     val optimiseTitle = stringResource(R.string.optimise_day_menu)
-                    val exportTitle = stringResource(R.string.day_export_calendar_menu)
+                    val exportTitle = stringResource(R.string.day_export_calendar)
                     val exportDay = { exportScope = TripCalendar.Scope.Day(stop.id, current) }
                     if (showsOptimiseButton(state, stop, current, now)) {
                         val dayEntries =

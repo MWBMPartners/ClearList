@@ -41,7 +41,7 @@ public object SwipeToConfirm {
             else -> Outcome.CANCEL
         }
 
-    /** Whether the revealed background says "Done" or "Undo" yet: the swipe has gone far enough. */
+    /** Whether the revealed background says "Collect" or "Uncollect" yet: the swipe has gone far enough. */
     public fun showsLabel(
         isChecked: Boolean,
         offset: Float,
@@ -102,17 +102,29 @@ public class SwipeActionsGeometry(
     }
 
     /**
-     * Each revealed button's width on one side when the row is at [offset]: shared out evenly while opening (and
-     * stretching), or the first button across the whole gap once a full swipe is armed.
+     * Each revealed button's width on one side when the row is at [offset], for [count] buttons of one width: shared
+     * out evenly while opening (and stretching), or the first button across the whole gap once a full swipe is armed.
      */
     public fun buttonWidths(
         offset: Float,
         count: Int,
+    ): List<Float> = buttonWidths(offset, List(count) { 1f })
+
+    /**
+     * Each revealed button's width on one side when the row is at [offset], for buttons [natural] wide when open (a
+     * long label makes a wider button): shared out in those proportions while opening (and stretching), or the first
+     * button across the whole gap once a full swipe is armed.
+     */
+    public fun buttonWidths(
+        offset: Float,
+        natural: List<Float>,
     ): List<Float> {
-        if (count == 0) return emptyList()
+        if (natural.isEmpty()) return emptyList()
         val revealed = abs(offset)
-        if (isFullSwipe(offset)) return listOf(revealed) + List(count - 1) { 0f }
-        return List(count) { revealed / count }
+        if (isFullSwipe(offset)) return listOf(revealed) + List(natural.size - 1) { 0f }
+        val total = natural.sum()
+        if (total <= 0f) return List(natural.size) { revealed / natural.size }
+        return natural.map { revealed * it / total }
     }
 
     public companion object {

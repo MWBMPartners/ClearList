@@ -527,25 +527,18 @@ struct AnalyticsView: View {
         .analyticsCard()
     }
 
+    /// No receipts yet: the app's empty state, as Receipts draws it.
     private var emptyAnalyticsCard: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "chart.bar.xaxis")
-                .appFont(size: 40)
-                .foregroundStyle(accentColor.opacity(0.6))
-
-            Text("Scan receipts to unlock analytics")
-                .appFont(size: 16, weight: .medium)
-                .foregroundStyle(.secondary)
-
+        ContentUnavailableView {
+            Label("No Receipts Yet", systemImage: "chart.bar.xaxis")
+        } description: {
+            Text("Scan receipts to unlock analytics.")
+        } actions: {
             Button { showReceiptScanner = true } label: {
                 Label("Scan Receipt…", systemImage: "camera.fill")
-                    .accentButton(color: accentColor)
             }
-            .buttonStyle(.tactile)
-            .padding(.horizontal, 24)
+            .buttonStyle(.borderedProminent)
         }
-        .frame(maxWidth: .infinity)
-        .analyticsCard(padding: 24)
     }
 
     // MARK: - Nutrition Section
@@ -804,20 +797,12 @@ struct AnalyticsView: View {
                 .padding(16)
                 .background(Theme.current.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
             } else if snapshot.nutrition != nil {
-                // No data state
-                VStack(spacing: 12) {
-                    Image(systemName: "leaf")
-                        .appFont(size: 40)
-                        .foregroundStyle(.tertiary)
-                    Text("No nutrition data yet")
-                        .font(.app(.headline))
-                    Text("Nutrition profiles will appear here once you scan receipts and items have been matched with Open Food Facts.")
-                        .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .analyticsCard(padding: 32)
+                // No data yet: the app's empty state.
+                ContentUnavailableView(
+                    "No Nutrition Data Yet",
+                    systemImage: "leaf",
+                    description: Text("Nutrition profiles will appear here once you scan receipts and items have been matched with Open Food Facts.")
+                )
             }
         }
     }

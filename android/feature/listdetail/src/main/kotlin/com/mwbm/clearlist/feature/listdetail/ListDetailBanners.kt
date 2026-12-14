@@ -233,7 +233,7 @@ internal fun EventCard(
         list.eventPlace?.takeIf { it.isNotEmpty() }?.let { place ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Symbol("mappin.and.ellipse", style.fontSize.value, colors.text)
-                BasicText(place, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(place, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         rsvpSummary?.let { summary ->

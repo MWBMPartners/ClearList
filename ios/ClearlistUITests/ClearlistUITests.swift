@@ -12,7 +12,7 @@ final class ClearlistUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "NO"]
         app.launch()
-        let skip = app.buttons["Continue without signing in"]
+        let skip = app.buttons["Continue Without Signing In"]
         XCTAssertTrue(skip.waitForExistence(timeout: 10))
         capture("Welcome", app: app)
         XCTAssertTrue(skip.isHittable)
@@ -226,7 +226,7 @@ final class ClearlistUITests: XCTestCase {
         for action in ["Restore", "Delete"] {
             XCTAssertTrue(card.waitForExistence(timeout: 5))
             card.press(forDuration: 1.2)
-            let archive = app.buttons["Archive…"].firstMatch
+            let archive = app.buttons["Archive"].firstMatch
             XCTAssertTrue(archive.waitForExistence(timeout: 5))
             archive.tap()
             let reason = app.buttons["Seasonal"].firstMatch
@@ -864,7 +864,7 @@ final class ClearlistUITests: XCTestCase {
             let corner = receiptCard("UI Test Corner Shop", in: app)
             XCTAssertTrue(corner.waitForExistence(timeout: 5))
             openDetail(corner, store: "UI Test Corner Shop", in: app)
-            let deleteReceipt = app.buttons["Delete Receipt…"]
+            let deleteReceipt = app.buttons["Delete Receipt"]
             for _ in 0..<8 where !(deleteReceipt.exists && deleteReceipt.isHittable) {
                 scrollDetail(of: "UI Test Corner Shop", in: app)
             }
@@ -1122,9 +1122,9 @@ final class ClearlistUITests: XCTestCase {
         capture("Share sheet, members, largest text", app: app)
         manage.tap()
         // Manage's menu: the two roles and Remove from List, each reachable at this size.
-        let remove = app.buttons["Remove from List…"].firstMatch
+        let remove = app.buttons["Remove from List"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "Manage Jo opens its menu")
-        for choice in ["Can add & check items", "View only", "Remove from List…"] {
+        for choice in ["Can add & check items", "View only", "Remove from List"] {
             XCTAssertTrue(app.buttons[choice].firstMatch.isHittable, "\(choice) can be reached")
         }
     }

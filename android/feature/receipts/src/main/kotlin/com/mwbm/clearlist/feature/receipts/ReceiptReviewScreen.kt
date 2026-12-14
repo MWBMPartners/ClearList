@@ -691,9 +691,10 @@ private fun StepperButton(
     tint: Color,
     onClick: () -> Unit,
 ) {
+    // 48 to tap (iOS's 44 pt frame); the glyph stays 24.
     Box(
         Modifier
-            .size(32.dp)
+            .size(48.dp)
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

@@ -132,23 +132,19 @@ struct CombinedShoppingModeView: View {
 
     // MARK: Summary
 
+    /// Says what was collected, as solo's summary does (not "complete": some items may still be to get).
     private var summaryOverlay: some View {
         VStack(spacing: 24) {
             Spacer()
 
-            Text("🎉")
+            Text("✅")
                 .font(.app(size: 64))
 
-            Text("Shopping Complete!")
-                .appFont(size: 24, weight: .bold)
-
             VStack(spacing: 8) {
-                Text("\(session.checkedCount) of ^[\(session.totalCount) item](inflect: true) collected")
-                    .appFont(size: 17)
-                    .foregroundStyle(.secondary)
+                ShoppingSummaryCount(collectedCount: session.checkedCount, totalCount: session.totalCount)
                 Text("From ^[\(session.sourceLists.count) list](inflect: true)")
                     .appFont(size: 15)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 if clearsCollected {
                     Text("Finishing clears collected items from permanent lists. The trip is saved in Archive.")
                         .font(.app(.footnote))
@@ -159,7 +155,7 @@ struct CombinedShoppingModeView: View {
                 }
             }
 
-            Button {
+            ShoppingSummaryFinishButton(accentColor: accentColor) {
                 if !tripFinished {
                     tripFinished = true
                     ShoppingTrip.finish(
@@ -171,11 +167,7 @@ struct CombinedShoppingModeView: View {
                     checkOffSequence = []
                 }
                 dismiss()
-            } label: {
-                Text("Finish")
-                    .accentButton(color: AppTheme.brand)
             }
-            .padding(.horizontal, 20)
 
             Button("Keep Shopping") {
                 withAnimation { showSummary = false }

@@ -150,7 +150,7 @@ Place coordinates are a different path, and Data safety ticks both Location type
 **All or some functionality is restricted** (shared lists, cloud backup and AI receipt scans need sign-in). Instructions to paste:
 
 ```
-Most of ClearList works without an account: choose "Continue without signing in". To test shared lists, cloud backup and AI receipt scanning, open Settings > Account > Sign In and sign in with any Google account. No ClearList username or password exists. To test joining a shared list, sign in on a second device or account and open an invitation link created from a list's Share button.
+Most of ClearList works without an account: choose "Continue Without Signing In". To test shared lists, cloud backup and AI receipt scanning, open Settings > Account > Sign In and sign in with any Google account. No ClearList username or password exists. To test joining a shared list, sign in on a second device or account and open an invitation link created from a list's Share button.
 ```
 
 ### 5.2 Ads

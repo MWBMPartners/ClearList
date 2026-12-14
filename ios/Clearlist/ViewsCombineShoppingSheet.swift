@@ -109,7 +109,7 @@ struct CombineShoppingSheet: View {
                         }
                     }
     
-                    // Preview
+                    // Preview (the items to get show once, on Start Combined)
                     if selectedLists.count > 1 {
                         Section("Summary") {
                             HStack {
@@ -117,13 +117,6 @@ struct CombineShoppingSheet: View {
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text("\(selectedLists.count)")
-                                    .fontWeight(.semibold)
-                            }
-                            HStack {
-                                Text("Total Items")
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Text("\(totalUnchecked)")
                                     .fontWeight(.semibold)
                             }
                         }

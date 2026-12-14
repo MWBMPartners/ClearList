@@ -613,7 +613,7 @@ private struct TripNodeContent: View {
                 }
                 #if canImport(UIKit)
                 // The whole trip, whichever stop this is, for every role: export only reads (M9b §2.1).
-                Button { exportScope = .trip } label: { Label("Export to Calendar…", systemImage: "calendar.badge.plus") }
+                Button { exportScope = .trip } label: { Label("Export to Calendar", systemImage: "calendar.badge.plus") }
                     .accessibilityIdentifier("trip-export-calendar")
                 #endif
             }
@@ -625,7 +625,7 @@ private struct TripNodeContent: View {
                             .accessibilityIdentifier("trip-turn-back")
                     } else {
                         Button { stopToMoveOut = node } label: {
-                            Label("Move Out of Trip…", systemImage: "rectangle.portrait.and.arrow.right")
+                            Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right")
                         }
                         .accessibilityIdentifier("trip-move-out")
                     }
@@ -633,7 +633,7 @@ private struct TripNodeContent: View {
             }
             if access.canShape, node.isStop {
                 Section {
-                    Button(role: .destructive) { stopToDelete = node } label: { Label("Delete Stop…", systemImage: "trash") }
+                    Button(role: .destructive) { stopToDelete = node } label: { Label("Delete Stop", systemImage: "trash") }
                 }
             }
         } label: { BarIcon("More options", systemImage: "ellipsis") }
