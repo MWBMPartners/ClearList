@@ -228,10 +228,19 @@ function jsonLdNodes(scan: Scan): Json[] {
     if (!type.startsWith("application/ld+json")) continue;
     if (++blocks > MAX_JSON_LD_BLOCKS) break;
     if (closing.start - bodyStart > MAX_JSON_LD_BYTES) continue;
-    const body = text.slice(bodyStart, closing.start).replace(/<!--|-->/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
+    const body = stripMarkers(text.slice(bodyStart, closing.start));
     try { add(JSON.parse(body), 0, 0); } catch { /* not JSON */ }
   }
   return nodes;
+}
+
+/** Drops HTML comment and CDATA markers from a JSON-LD body. Repeats until nothing is left to drop, so nested input such as `<!<!---->--` cannot reassemble a marker, and `--!>` (also a comment end) goes too. */
+function stripMarkers(s: string): string {
+  for (let prev = ""; prev !== s;) {
+    prev = s;
+    s = s.replace(/<!--|--!?>|<!\[CDATA\[|\]\]>/g, "");
+  }
+  return s;
 }
 
 function asString(v: unknown): string | undefined {

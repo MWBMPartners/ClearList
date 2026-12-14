@@ -31,9 +31,6 @@ jobs:
         with:
           ref: ${{ matrix.branch }}
           persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
       - name: Audit the lockfile for high and critical advisories
         working-directory: ${{ matrix.dir }}
         run: npm audit --audit-level=high --package-lock-only

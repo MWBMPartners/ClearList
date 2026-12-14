@@ -17,7 +17,9 @@ import { appName, appStoreUrl, developerName, supportEmail } from "./config";
 function render(page: ComponentType) {
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(page)));
 }
-const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+// Repeats until no tag is left, so a tag cannot be rebuilt from the pieces around a removed one.
+const stripTags = (html: string) => { for (let prev = ""; prev !== html;) { prev = html; html = html.replace(/<[^>]*>/g, ""); } return html; };
+const text = (html: string) => stripTags(html).replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("account deletion page", () => {
   const html = render(DeleteAccountPage);

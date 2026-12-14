@@ -74,7 +74,7 @@ test("Google (Android) proof: verified against Google's keys, no Apple call, the
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { deleted: true });
   assert.deepEqual(h.events, ["user", "remember", "sessions", "storage", "handover", "release", "delete", "finish"]);
-  assert.equal(h.calls.some(url => url.includes("apple.com")), false);
+  assert.equal(h.calls.some(url => new URL(url).hostname.endsWith("apple.com")), false);
   const before = h.events.length;
   assert.equal((await h.post(proof)).status, 200);
   assert.equal(h.events.length, before);
