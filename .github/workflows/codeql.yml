@@ -1,9 +1,14 @@
 name: CodeQL
 
-# Weekly scan plus manual runs (Actions → CodeQL → Run workflow). It does not
-# run on pushes or pull requests because Actions minutes on this private repo
-# are billed (same policy as ci.yml). Add `pull_request` / `push` triggers
-# below if you want findings before merge.
+# Runs on pushes to the release-line branches (main, alpha, beta,
+# release-candidate) and work-in-progress, weekly on the default branch, and by
+# hand (Actions → CodeQL → Run workflow, pick the branch). Scheduled runs only
+# ever execute on the default branch, so the branch pushes are what cover the
+# others. This file must exist on each branch for its pushes to trigger a run:
+# merge it into alpha, beta, release-candidate and work-in-progress.
+# Actions minutes are billed on this private repo, so docs-only pushes are
+# skipped and a newer push cancels the run for the same branch. Add a
+# `pull_request` trigger with the same `branches` if you want findings before merge.
 #
 # Swift (ios/) is not scanned: it needs a macOS runner (10x minutes) and a full
 # Xcode build. Add a `swift` matrix entry with `runs-on: macos-latest` and
@@ -13,6 +18,11 @@ name: CodeQL
 # (Settings → Advanced Security). Results appear under Security → Code scanning.
 on:
   workflow_dispatch:
+  push:
+    branches: [main, alpha, beta, release-candidate, work-in-progress]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   schedule:
     - cron: '23 4 * * 1'
 

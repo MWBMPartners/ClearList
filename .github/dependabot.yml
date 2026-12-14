@@ -1,10 +1,20 @@
 # Dependabot version and security updates.
 #
+# Branch coverage: the first block of each ecosystem has no `target-branch`, so
+# it follows the repository's DEFAULT branch (currently `main`) and is also the
+# only entry that drives Dependabot *security* updates, which GitHub only
+# raises against the default branch. The other blocks add weekly *version*
+# updates for alpha, beta, release-candidate and work-in-progress through
+# `target-branch`. If the default branch is ever changed, move the untargeted
+# block's coverage by adding a `target-branch: main` copy.
+#
 # Security updates open as soon as an advisory lands (they ignore the schedule
-# and the PR limit below). Version updates run weekly and are grouped so each
-# ecosystem produces few PRs. Actions minutes are billed on this private repo
-# and CI is manual, so start CI by hand on a Dependabot PR before merging
-# (Actions → CI / Android CI; or label an android/ PR `run-ci`).
+# and the PR limit). Version updates run weekly and are grouped. Actions
+# minutes are billed on this private repo and CI is manual, so start CI by
+# hand on a Dependabot PR before merging.
+#
+# Generated shape: 4 ecosystems x 5 branches. Dependabot has no YAML anchors,
+# hence the repetition.
 version: 2
 
 updates:
@@ -20,6 +30,58 @@ updates:
       prefix: 'ci'
     labels: [dependencies]
 
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: alpha
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-alpha:
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci'
+    labels: [dependencies, alpha]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: beta
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-beta:
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci'
+    labels: [dependencies, beta]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: release-candidate
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-release-candidate:
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci'
+    labels: [dependencies, release-candidate]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: work-in-progress
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-work-in-progress:
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci'
+    labels: [dependencies, work-in-progress]
+
   - package-ecosystem: npm
     directory: /web
     schedule:
@@ -33,6 +95,58 @@ updates:
     labels: [dependencies, web]
 
   - package-ecosystem: npm
+    directory: /web
+    target-branch: alpha
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      web-minor-patch-alpha:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(web)'
+    labels: [dependencies, web, alpha]
+
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: beta
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      web-minor-patch-beta:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(web)'
+    labels: [dependencies, web, beta]
+
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: release-candidate
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      web-minor-patch-release-candidate:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(web)'
+    labels: [dependencies, web, release-candidate]
+
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: work-in-progress
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      web-minor-patch-work-in-progress:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(web)'
+    labels: [dependencies, web, work-in-progress]
+
+  - package-ecosystem: npm
     directory: /supabase/tests
     schedule:
       interval: weekly
@@ -44,7 +158,58 @@ updates:
       prefix: 'chore(supabase)'
     labels: [dependencies, supabase]
 
-  # Reads android/gradle/libs.versions.toml and the build scripts.
+  - package-ecosystem: npm
+    directory: /supabase/tests
+    target-branch: alpha
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      backend-tests-minor-patch-alpha:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(supabase)'
+    labels: [dependencies, supabase, alpha]
+
+  - package-ecosystem: npm
+    directory: /supabase/tests
+    target-branch: beta
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      backend-tests-minor-patch-beta:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(supabase)'
+    labels: [dependencies, supabase, beta]
+
+  - package-ecosystem: npm
+    directory: /supabase/tests
+    target-branch: release-candidate
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      backend-tests-minor-patch-release-candidate:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(supabase)'
+    labels: [dependencies, supabase, release-candidate]
+
+  - package-ecosystem: npm
+    directory: /supabase/tests
+    target-branch: work-in-progress
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      backend-tests-minor-patch-work-in-progress:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(supabase)'
+    labels: [dependencies, supabase, work-in-progress]
+
   - package-ecosystem: gradle
     directory: /android
     schedule:
@@ -56,3 +221,55 @@ updates:
     commit-message:
       prefix: 'chore(android)'
     labels: [dependencies, android]
+
+  - package-ecosystem: gradle
+    directory: /android
+    target-branch: alpha
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      android-minor-patch-alpha:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(android)'
+    labels: [dependencies, android, alpha]
+
+  - package-ecosystem: gradle
+    directory: /android
+    target-branch: beta
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      android-minor-patch-beta:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(android)'
+    labels: [dependencies, android, beta]
+
+  - package-ecosystem: gradle
+    directory: /android
+    target-branch: release-candidate
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      android-minor-patch-release-candidate:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(android)'
+    labels: [dependencies, android, release-candidate]
+
+  - package-ecosystem: gradle
+    directory: /android
+    target-branch: work-in-progress
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      android-minor-patch-work-in-progress:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'chore(android)'
+    labels: [dependencies, android, work-in-progress]
