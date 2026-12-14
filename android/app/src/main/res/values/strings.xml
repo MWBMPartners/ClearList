@@ -8,10 +8,14 @@
     <!-- A join that couldn't happen (ContentView.swift:198-205, :691, :711). -->
     <string name="join_failed_title">Couldn\'t Join List</string>
     <!-- The notice while signed out, before confirmation (IncomingLink.swift:15). -->
-    <string name="join_sign_in_message">Sign in to join this shared list — open Settings → Account to sign in. You\'ll be asked to confirm before you join.</string>
-    <!-- An add-items link whose list is not on this device (ContentView.swift:600). -->
+    <string name="join_sign_in_message">You\'ll be asked to tap Join before you join.</string>
+    <!-- An add-items link whose list is not on this device (ContentView.swift:576). -->
     <string name="list_not_on_device_title">Couldn\'t Add Items</string>
     <string name="list_not_on_device">That list isn\'t on this device.</string>
+    <!-- A view-only list (ContentView.swift:580). -->
+    <string name="list_view_only">You can only view this list.</string>
+    <!-- The list could not be read, so nothing was added (ContentView.swift:584). -->
+    <string name="list_link_failed">Couldn\'t check that list. Nothing was added.</string>
     <!-- OK, and a recipe import that failed (ContentView.swift:244). -->
     <string name="ok">OK</string>
     <string name="recipe_import_failed_title">Couldn\'t Import Recipe</string>

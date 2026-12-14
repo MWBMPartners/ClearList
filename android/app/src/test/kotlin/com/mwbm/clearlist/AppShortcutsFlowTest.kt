@@ -250,6 +250,9 @@ class AppShortcutsFlowTest {
         aiOn()
         launch()
         open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link())
+        compose.waitUntil(5_000) { shows("Export your analytics data") }
+        compose.onNodeWithText("Export").performClick()
+        compose.waitForIdle()
         var chooser: Intent? = null
         waitFor {
             scenario!!.onActivity { chooser = chooser ?: shadowOf(it).nextStartedActivity }
@@ -263,6 +266,17 @@ class AppShortcutsFlowTest {
         val json = send.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
         assertTrue(json, json.contains("\"lists\"") && json.contains("\"Groceries\"") && json.contains("\"exportedAt\""))
         assertFalse(shows("Export Analytics Data"))
+    }
+
+    @Test
+    fun `cancelling an analytics export opens no share sheet`() {
+        aiOn()
+        launch()
+        open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link())
+        compose.waitUntil(5_000) { shows("Export") }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        scenario!!.onActivity { assertNull(shadowOf(it).nextStartedActivity) }
     }
 
     // The launcher

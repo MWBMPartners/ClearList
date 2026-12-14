@@ -6,6 +6,8 @@ import com.mwbm.clearlist.core.network.DeepLink
 import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
+import java.text.BreakIterator
+import java.util.Locale
 
 /**
  * The words on the confirmation sheet, the same on Android and iOS. Cancel is the escape: nothing is written until
@@ -14,8 +16,14 @@ import java.net.URISyntaxException
 public object LinkConfirmationCopy {
     public const val CANCEL: String = "Cancel"
 
-    /** Used when the list name and the sharer are not already on this device. */
-    public const val JOIN: String = "Join this shared list?"
+    /** The join sheet. The list name and the sharer are not on it. */
+    public const val JOIN: String = "Join this shared list"
+
+    /** Export Analytics Data. A statement, like the other sheet titles. */
+    public const val EXPORT: String = "Export your analytics data"
+
+    /** A stored invite is dropped after this many seconds. The invite's own expiry is not known on the device. */
+    public const val INVITE_TTL_SECONDS: Int = 24 * 60 * 60
 
     /**
      * An add-items link with more names than this, or any name longer than [MAX_ITEM_LENGTH], is rejected.
@@ -40,22 +48,6 @@ public object LinkConfirmationCopy {
         return "Add $count $noun$from to $list"
     }
 
-    /**
-     * [listName] and [sharedBy] only when the app already holds them. No network read. Otherwise [JOIN].
-     */
-    public fun join(
-        listName: String? = null,
-        sharedBy: String? = null,
-    ): String {
-        val list = quote(listName)
-        val by = quote(sharedBy)
-        return when {
-            list != null && by != null -> "Join list $list shared by $by"
-            list != null -> "Join list $list"
-            else -> JOIN
-        }
-    }
-
     /** The host of [code] when [code] is an http(s) URL, parsed locally. Otherwise one generic sentence. */
     public fun recipe(code: String): String {
         val host = quote(httpHost(code)) ?: return "Import this shared recipe"
@@ -70,47 +62,105 @@ public object LinkConfirmationCopy {
             is PendingLinkAction.AddItems ->
                 if (action.link.items.size == 1) "Add 1 item" else "Add ${action.link.items.size} items"
             is PendingLinkAction.Recipe -> "Import recipe"
-            is PendingLinkAction.Shortcut -> "Run shortcut"
+            is PendingLinkAction.Shortcut ->
+                if (action.link.name.equals(AppIntent.GET_FULL_ANALYTICS_EXPORT.id, ignoreCase = true)) {
+                    "Export"
+                } else {
+                    "Run shortcut"
+                }
         }
 
     /**
-     * One line, quoted. Control, format (bidi overrides) and newline characters are removed. Remaining whitespace
-     * collapses to a single space. Longer than [QUOTED_LIMIT] ends with an ellipsis inside the quotes.
+     * One line, quoted. Walks code points, so an emoji is not split into surrogate halves. Control characters,
+     * bidi overrides and isolates (U+202A–202E, U+2066–2069), and U+200B, U+200C and U+FEFF are removed. A ZWJ
+     * (U+200D) stays only inside an emoji grapheme. Whitespace collapses to a single space. Longer than
+     * [QUOTED_LIMIT] graphemes ends with an ellipsis inside curly quotes.
      */
     public fun quote(raw: String?): String? {
         if (raw == null) return null
         val kept =
             buildString {
                 var pendingSpace = false
-                for (ch in raw) {
-                    if (dropped(ch)) continue
-                    if (ch.isWhitespace()) {
-                        pendingSpace = isNotEmpty()
+                var index = 0
+                while (index < raw.length) {
+                    val codePoint = raw.codePointAt(index)
+                    index += Character.charCount(codePoint)
+                    if (codePoint == ZWJ) {
+                        appendCodePoint(codePoint)
+                        pendingSpace = false
+                        continue
+                    }
+                    if (dropped(codePoint)) continue
+                    if (Character.isWhitespace(codePoint)) {
+                        if (isNotEmpty()) pendingSpace = true
                         continue
                     }
                     if (pendingSpace) append(' ')
                     pendingSpace = false
-                    append(ch)
+                    appendCodePoint(codePoint)
                 }
-            }.trim()
-        if (kept.isEmpty()) return null
-        val capped =
-            if (kept.length <= QUOTED_LIMIT) {
-                kept
-            } else {
-                kept.take(QUOTED_LIMIT - 1) + "…"
             }
-        return "\"$capped\""
+        val text = dropZwjOutsideEmoji(kept).trim()
+        if (text.isEmpty()) return null
+        return "\u201C${capGraphemes(text, QUOTED_LIMIT)}\u201D"
     }
 
-    private fun dropped(ch: Char): Boolean {
-        if (ch.isWhitespace()) return false
-        val type = Character.getType(ch).toByte()
+    private const val ZWJ: Int = 0x200D
+    private const val ZWSP: Int = 0x200B
+    private const val ZWNJ: Int = 0x200C
+    private const val BOM: Int = 0xFEFF
+
+    private fun dropped(codePoint: Int): Boolean {
+        if (codePoint == ZWSP || codePoint == ZWNJ || codePoint == BOM) return true
+        if (codePoint in 0x202A..0x202E || codePoint in 0x2066..0x2069) return true
+        if (Character.isWhitespace(codePoint)) return false
+        val type = Character.getType(codePoint).toByte()
         return type == Character.CONTROL ||
             type == Character.FORMAT ||
             type == Character.SURROGATE ||
-            type == Character.PRIVATE_USE ||
-            ch == '\uFEFF'
+            type == Character.PRIVATE_USE
+    }
+
+    /** A ZWJ between letters is removed. A ZWJ inside an emoji grapheme, such as a family, stays. */
+    private fun dropZwjOutsideEmoji(text: String): String {
+        val breaks = BreakIterator.getCharacterInstance(Locale.ROOT)
+        breaks.setText(text)
+        val out = StringBuilder()
+        var start = breaks.first()
+        var end = breaks.next()
+        while (end != BreakIterator.DONE) {
+            val grapheme = text.substring(start, end)
+            out.append(if (grapheme.indexOf('\u200D') >= 0 && !emojiGrapheme(grapheme)) grapheme.replace("\u200D", "") else grapheme)
+            start = end
+            end = breaks.next()
+        }
+        return out.toString()
+    }
+
+    private fun emojiGrapheme(grapheme: String): Boolean {
+        var index = 0
+        while (index < grapheme.length) {
+            val codePoint = grapheme.codePointAt(index)
+            if (codePoint != ZWJ && codePoint != 0xFE0F && Character.isEmoji(codePoint)) return true
+            index += Character.charCount(codePoint)
+        }
+        return false
+    }
+
+    private fun capGraphemes(
+        text: String,
+        limit: Int,
+    ): String {
+        val breaks = BreakIterator.getCharacterInstance(Locale.ROOT)
+        breaks.setText(text)
+        val ends = ArrayList<Int>()
+        var end = breaks.next()
+        while (end != BreakIterator.DONE) {
+            ends.add(end)
+            end = breaks.next()
+        }
+        if (ends.size <= limit) return text
+        return text.substring(0, ends[limit - 2]) + "…"
     }
 
     private fun httpHost(code: String): String? {
@@ -189,32 +239,67 @@ public sealed interface BookingIntake {
     public data object Rejected : BookingIntake
 }
 
+/** Whether an add-items link may write, and the name the sheet may show. */
+public sealed interface ListAccess {
+    /** [name] is null when the list's name is empty. The sheet then says "this list", and Confirm still adds. */
+    public data class Writable(
+        val name: String?,
+    ) : ListAccess
+
+    /** No visible copy. Hidden is the same as missing. */
+    public data object Missing : ListAccess
+
+    /** A visible copy the account can only view. */
+    public data object ViewOnly : ListAccess
+
+    /** The lookup could not be read. Nothing is added, and it is not reported as written. */
+    public data object Unavailable : ListAccess
+}
+
 /** The list name a confirmation can show ("Add 12 items to Groceries"). Unknown names read as "this list". */
 public fun interface LinkListNames {
     public suspend fun name(listId: String): String?
+
+    /** [name] mapped to a writable list, or [ListAccess.Missing] when [name] is null. */
+    public suspend fun access(listId: String): ListAccess =
+        when (val found = name(listId)) {
+            null -> ListAccess.Missing
+            else -> ListAccess.Writable(found.ifBlank { null })
+        }
 
     public companion object {
         public val UNKNOWN: LinkListNames = LinkListNames { null }
     }
 }
 
-/** The visible, writable copy's name (the same copy [ListLinkImports] would add to). */
+/** The copy [ListLinkImports] would add to, or why it will not. */
 public class VisibleListNames(
     private val store: ListStore,
     private val auth: AuthClient,
 ) : LinkListNames {
-    override suspend fun name(listId: String): String? {
-        val id = Ids.parse(listId) ?: return null
+    override suspend fun name(listId: String): String? =
+        when (val access = access(listId)) {
+            is ListAccess.Writable -> access.name
+            else -> null
+        }
+
+    override suspend fun access(listId: String): ListAccess {
+        val id = Ids.parse(listId) ?: return ListAccess.Missing
         return try {
-            store
-                .copies(id)
-                .sortedBy { if (it.isSharedRemotely) 0 else 1 }
-                .firstOrNull { it.isVisible(auth.accountScope) && !it.isSharedViewer }
-                ?.name
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+            val visible = store.copies(id).filter { it.isVisible(auth.accountScope) }
+            if (visible.isEmpty()) return ListAccess.Missing
+            val writable = visible.filter { !it.isSharedViewer }
+            if (writable.isEmpty()) return ListAccess.ViewOnly
+            val name =
+                writable
+                    .sortedBy { if (it.isSharedRemotely) 0 else 1 }
+                    .first()
+                    .name
+                    .trim()
+                    .ifEmpty { null }
+            ListAccess.Writable(name)
         } catch (_: IOException) {
-            null
+            ListAccess.Unavailable
         }
     }
 }
@@ -264,9 +349,13 @@ public object LinkIntake {
                 } else {
                     AppIntentRequest.of(route)?.let { request ->
                         if (request.intent.writes) {
-                            LinkDecision.Pending(
-                                PendingLinkAction.Shortcut(route, LinkConfirmationCopy.shortcut(request.intent.title)),
-                            )
+                            val summary =
+                                if (request.intent == AppIntent.GET_FULL_ANALYTICS_EXPORT) {
+                                    LinkConfirmationCopy.EXPORT
+                                } else {
+                                    LinkConfirmationCopy.shortcut(request.intent.title)
+                                }
+                            LinkDecision.Pending(PendingLinkAction.Shortcut(route, summary))
                         } else {
                             LinkDecision.RunShortcut(route)
                         }
@@ -283,7 +372,20 @@ public object LinkIntake {
     private fun acceptableItems(route: DeepLink.AddItems): Boolean {
         if (Ids.parse(route.listId) == null) return false
         if (route.items.isEmpty() || route.items.size > LinkConfirmationCopy.MAX_LINK_ITEMS) return false
-        return route.items.all { it.length <= LinkConfirmationCopy.MAX_ITEM_LENGTH }
+        return route.items.all { graphemeCount(it) <= LinkConfirmationCopy.MAX_ITEM_LENGTH }
+    }
+
+    /** The same count as iOS `String.count`: one grapheme, so an emoji is one and is not split. */
+    private fun graphemeCount(text: String): Int {
+        val breaks = BreakIterator.getCharacterInstance(Locale.ROOT)
+        breaks.setText(text)
+        var count = 0
+        var end = breaks.next()
+        while (end != BreakIterator.DONE) {
+            count++
+            end = breaks.next()
+        }
+        return count
     }
 
     /** [present] is whether the extra was on the intent. A missing extra is [BookingIntake.Absent], not a rejection. */

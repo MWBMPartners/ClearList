@@ -71,6 +71,8 @@ class AppSettingsTest {
             "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
             // ClearlistApp.swift:81
             "clearlist.pendingInviteToken" to Row("", StoredValue.Text::class, backedUp = false),
+            // PendingInviteStore.swift (the moment the token was stored, seconds since 1970).
+            "clearlist.pendingInviteSavedAt" to Row(0, StoredValue.Whole::class, backedUp = false),
             // ContentView.swift:33
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
             // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:178 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
@@ -248,6 +250,7 @@ class AppSettingsTest {
         assertEquals(
             setOf(
                 "clearlist.pendingInviteToken",
+                "clearlist.pendingInviteSavedAt",
                 "clearlist.openListID",
                 // Widgets P2: what a widget link asks of the list it opens, and the surfaces it opens, one-shot.
                 "clearlist.openListAction",

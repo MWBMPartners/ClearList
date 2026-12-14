@@ -72,14 +72,15 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // A booking another app shared waits in the inbox until it is added or discarded (M9b design §1.12): this also covers a
         // share whose launch intent the system didn't deliver to the running app.
+        if (!isChangingConfigurations) shell.restorePendingInvite()
         shell.drainBookingInbox()
     }
 
     override fun onStop() {
         super.onStop()
-        // A write that was waiting is dropped when the app leaves the foreground. The launcher icon follows the
-        // style, changed once the app is off screen (LauncherIcon).
-        shell.abandonPendingLink()
+        // Leaving the foreground drops the sheet and keeps a stored invite, which [onStart] offers again. Rotation
+        // is a configuration change: the sheet stays. The launcher icon follows the style once the app is off screen.
+        if (!isChangingConfigurations) shell.abandonPendingLink()
         LauncherIcon.apply(this, shell.theme.value.style)
     }
 

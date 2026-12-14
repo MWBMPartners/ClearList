@@ -171,7 +171,7 @@ class InviteGraphTest {
         waitFor { auth.get().isAuthenticated }
 
         // Sign-in shows the confirmation. Nothing is joined until Confirm.
-        waitFor { shows("Join this shared list?") }
+        waitFor { shows("Join this shared list") }
         assertTrue(accepts().isEmpty())
         compose.onNodeWithText("Join").performClick()
         waitFor { accepts().isNotEmpty() }
@@ -191,7 +191,7 @@ class InviteGraphTest {
         waitFor { shows("Couldn't Join List") }
         compose
             .onNodeWithText(
-                "Sign in to join this shared list — open Settings → Account to sign in. You'll be asked to confirm before you join.",
+                "You'll be asked to tap Join before you join.",
             ).assertExists()
         assertEquals("t1", settings[AppSetting.PENDING_INVITE_TOKEN])
         compose.onNodeWithText("OK").performClick()
@@ -203,7 +203,7 @@ class InviteGraphTest {
         onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-jwt", "nonce") }
         waitFor { tabsShown() }
         val prompter = prompters.get()
-        waitFor { shows("Join this shared list?") }
+        waitFor { shows("Join this shared list") }
         assertEquals("t1", settings[AppSetting.PENDING_INVITE_TOKEN])
         assertTrue(accepts().isEmpty())
         assertTrue(prompter.prompt.value == null)
@@ -224,7 +224,7 @@ class InviteGraphTest {
         sessions.saveState(PersistedAuthState(SupabaseSession("a", "ra", 4_102_444_800, ACCOUNT_B.uppercase())))
         project.accept = { HttpResponse(200, """{"success":false,"error":"This invite has expired"}""") }
         launch("https://clearl1st.mwbm.io/join?token=old")
-        waitFor { shows("Join this shared list?") }
+        waitFor { shows("Join this shared list") }
         assertTrue(accepts().isEmpty())
         compose.onNodeWithText("Join").performClick()
         waitFor { shows("This invite has expired") }
@@ -236,7 +236,7 @@ class InviteGraphTest {
         // No reply: the alert says what iOS says for a phone that is offline (`ErrorText`), not the exception's text.
         project.accept = { throw UnknownHostException("Unable to resolve host \"awflqeelefizohkgcopn.supabase.co\"") }
         open("clearlist://joinList?token=t2")
-        waitFor { shows("Join this shared list?") }
+        waitFor { shows("Join this shared list") }
         compose.onNodeWithText("Join").performClick()
         waitFor { shows("Check your connection and try again.") }
         compose.onNodeWithText("Couldn't Join List").assertExists()

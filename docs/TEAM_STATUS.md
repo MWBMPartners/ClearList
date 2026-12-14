@@ -1,7 +1,7 @@
 # ClearList team status
 
 Team work queue; verdicts and owner steps live in [VERIFICATION.md](../VERIFICATION.md).
-Last updated: 2026-12-07 (PR #12 and #14 merged; deep-link write gate in review as PR #15; #13 stays off the release-blocker queue).
+Last updated: 2026-12-14 (PR #12 and #14 merged; deep-link write gate in review as PR #15; #13 stays off the release-blocker queue).
 
 ## Rules
 - Work happens on feature branches and goes in through PRs. Every PR needs QA, Lean and Compliance sign-off (and UX for UI changes) before Xavier reviews it.
@@ -28,7 +28,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 ## In review
 | Item | Owner | State |
 |---|---|---|
-| [PR #15](https://github.com/MWBMPartners/ClearList/pull/15) Deep-link write gate (M14h), Android and iOS | Engineer | In review. clearlist:// stays exported; every write is confirmed. Compliance accepted that deviation. List ids accept either case of the 8-4-4-4-12 form and are stored lowercase. Pending Compliance acceptance. |
+| [PR #15](https://github.com/MWBMPartners/ClearList/pull/15) | Engineer | In review |
 
 ## In progress
 | Item | Owner | State |
@@ -40,7 +40,7 @@ Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) is not schedul
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: merged (d7d9770).
 3. **Web deploy safety**: merged ([PR #12](https://github.com/MWBMPartners/ClearList/pull/12), f5f8d2b). Not deployed. Policy wording stays hidden until Xavier approves it.
-4. **Deep-link write gate (M14h), Android and iOS**: in review, [PR #15](https://github.com/MWBMPartners/ClearList/pull/15). Deviation, accepted by Compliance: clearlist:// stays exported, and every write is confirmed, instead of an https-only exported activity plus a non-exported ShortcutActivity. The manifest split waits on item 8. Further deviation, pending Compliance: a list id may be either case of the 8-4-4-4-12 form, because widgets and alerts emit iOS's uppercase UUIDs, and the id is stored and compared in canonical lowercase. Booking inbox ids stay lowercase-only. Accepted residual: iOS App Intents, Shortcuts, widget and Watch writes still bypass the sheet.
+4. **Deep-link write gate (M14h), Android and iOS**: in review, [PR #15](https://github.com/MWBMPartners/ClearList/pull/15). Deviation, accepted by Compliance at 2f66ee0: clearlist:// stays exported, and every write is confirmed, instead of an https-only exported activity plus a non-exported ShortcutActivity. The manifest split waits on item 8. Also accepted at 2f66ee0: a list id may be either case of the 8-4-4-4-12 form, because widgets and alerts emit iOS's uppercase UUIDs, and the id is stored and compared in canonical lowercase. Booking inbox ids stay lowercase-only. A stored invite token is kept when the sheet is dropped, replaced only by a new join, and offered again only as a fresh Join sheet. It expires after 24 hours. It is not backed up and it is not logged. Follow-ups for this gate are on item 8.
 5. **AI consent before first receipt scan or booking import (both platforms, pre-launch)**: confirmed open High, App Store 5.1.2(i). Receipt scans on iOS (ClaudeReceiptService) and Android (ReceiptScannerViewModel). The sheet names Anthropic and says what's sent (image and OCR text), and is shown before the first send in receipt, bill and booking modes on both platforms. Bills (Android BillScanner, iOS BillScanService) share the same AI allowance and must be covered by the consent sheet too. Both scans and booking import store a revocable consent record, with a settings toggle to withdraw. The existing booking footnote stays as an extra reminder. Required tests: no upload before consent, a decline sends nothing, withdrawing re-gates.
 6. **iOS recipe-import SSRF** (residual Medium): port Android RecipePageFetcher/PublicAddress logic. Check the resolved IP, not just the hostname (to stop DNS rebinding or a public name resolving to a private IP), on every redirect. Enforce the 5 MB cap while streaming, not after buffering. Send the AsyncImage preview URL in the recipe import sheet through isPublicHost. Blocks iOS launch while Import Recipe ships.
 
@@ -51,7 +51,7 @@ After queue items 4 to 6. Spec is in UX's re-check. Do not build these here.
 - A signed-out join after a skipped sign-in opens sign-in in place, 6 to 3 taps.
 
 7. **Background location** (policy, declaration and video script): merged with PR #6 (d7d9770).
-8. **assetlinks.json**: add once the owner supplies the real signing fingerprint (no placeholder). Once that fingerprint is published, split the manifest: https-only App Links, plus a non-exported ShortcutActivity. Not in PR #15.
+8. **assetlinks.json**: add once the owner supplies the real signing fingerprint (no placeholder). Once that fingerprint is published, split the manifest: https-only App Links, plus a non-exported ShortcutActivity. Not in PR #15. That non-exported ShortcutActivity would let the analytics-export confirmation be dropped, so the split has to keep the Export sheet. iOS App Intents, Shortcuts, the widget and the Watch still bypass the sheet. A new Android shortcut is confirmed unless it is marked read-only. iOS XCTest needs a green run before release. Follow-ups: an iPad outside tap on the confirmation popover should cancel, without also cancelling a link that replaced the sheet (the dialog's isPresented setter stays a no-op until that can be checked on a device); a composed test that an obscured Confirm touch is ignored; the link item cap (100 names, 200 graphemes) is on add-items links, and shortcut item text still uses ItemNameSplitting with no such cap; the Android cold-start repro (force-stop, then ten VIEW launches) still needs a device or an emulator.
 
 CI, deploy facts, test baseline and release verdict: see [VERIFICATION.md](../VERIFICATION.md). Today no PR gets automatic checks.
 

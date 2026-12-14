@@ -11,32 +11,37 @@ import XCTest
 
 final class LinkWriteGateTests: XCTestCase {
     func testTheSheetSaysWhatWillHappen() throws {
-        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 12, listName: "Groceries", recipe: nil), "Add 12 items to \"Groceries\"")
-        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 1, listName: "Groceries", recipe: nil), "Add 1 item to \"Groceries\"")
-        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 12, listName: "Groceries", recipe: "Pancakes"), "Add 12 items from \"Pancakes\" to \"Groceries\"")
+        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 12, listName: "Groceries", recipe: nil), "Add 12 items to \u{201C}Groceries\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 1, listName: "Groceries", recipe: nil), "Add 1 item to \u{201C}Groceries\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 12, listName: "Groceries", recipe: "Pancakes"), "Add 12 items from \u{201C}Pancakes\u{201D} to \u{201C}Groceries\u{201D}")
         XCTAssertEqual(LinkConfirmationCopy.addItems(count: 2, listName: nil, recipe: nil), "Add 2 items to this list")
-        XCTAssertEqual(LinkConfirmationCopy.join(), "Join this shared list?")
-        XCTAssertEqual(LinkConfirmationCopy.join(listName: "Holiday", sharedBy: "Sam"), "Join list \"Holiday\" shared by \"Sam\"")
+        XCTAssertEqual(LinkConfirmationCopy.join, "Join this shared list")
         XCTAssertEqual(LinkConfirmationCopy.recipe(code: "XYZ"), "Import this shared recipe")
-        XCTAssertEqual(LinkConfirmationCopy.recipe(code: "https://recipes.example/pancakes"), "Import a recipe from \"recipes.example\"")
-        XCTAssertEqual(LinkConfirmationCopy.shortcut(title: "Start Shopping"), "Run the \"Start Shopping\" shortcut")
+        XCTAssertEqual(LinkConfirmationCopy.recipe(code: "https://recipes.example/pancakes"), "Import a recipe from \u{201C}recipes.example\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.shortcut(title: "Start Shopping"), "Run the \u{201C}Start Shopping\u{201D} shortcut")
         XCTAssertEqual(PendingLinkAction.join(token: "t", summary: "").button, "Join")
         XCTAssertEqual(PendingLinkAction.addItems(listID: Self.groceries, itemsParam: "Milk", items: ["Milk"], recipe: nil, summary: "").button, "Add 1 item")
         XCTAssertEqual(PendingLinkAction.recipe(code: "c", summary: "").button, "Import recipe")
         XCTAssertEqual(LinkConfirmationCopy.cancel, "Cancel")
-        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 1, listName: "Milk\nBuy gold", recipe: nil), "Add 1 item to \"Milk Buy gold\"")
-        XCTAssertEqual(LinkConfirmationCopy.quote("Hello\u{202E}"), "\"Hello\"")
-        XCTAssertEqual(LinkConfirmationCopy.quote("A\u{202E}B"), "\"AB\"")
+        XCTAssertEqual(LinkConfirmationCopy.addItems(count: 1, listName: "Milk\nBuy gold", recipe: nil), "Add 1 item to \u{201C}Milk Buy gold\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("Hello\u{202E}"), "\u{201C}Hello\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("A\u{202E}B"), "\u{201C}AB\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("Hello\u{2066}"), "\u{201C}Hello\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("A\u{200B}B"), "\u{201C}AB\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("A\u{200C}B"), "\u{201C}AB\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("A\u{FEFF}B"), "\u{201C}AB\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("A\u{200D}B"), "\u{201C}AB\u{201D}")
+        XCTAssertEqual(LinkConfirmationCopy.quote("👨‍👩‍👧"), "\u{201C}👨‍👩‍👧\u{201D}")
         let quoted = try XCTUnwrap(LinkConfirmationCopy.quote(String(repeating: "a", count: 80)))
-        XCTAssertTrue(quoted.hasSuffix("…\""))
+        XCTAssertTrue(quoted.hasSuffix("…\u{201D}"))
         XCTAssertEqual(quoted.count, LinkConfirmationCopy.quotedLimit + 2)
         XCTAssertFalse(quoted.contains("\n"))
     }
 
     func testEachWriteLinkStaysPendingUntilConfirmAndCancelWritesNothing() throws {
         let cases = [
-            ("clearlist://joinList?token=abc", "Join this shared list?"),
-            ("https://clearl1st.mwbm.io/join?token=abc", "Join this shared list?"),
+            ("clearlist://joinList?token=abc", "Join this shared list"),
+            ("https://clearl1st.mwbm.io/join?token=abc", "Join this shared list"),
             ("clearlist://addItems?listId=\(Self.groceries)&items=Milk,Eggs", "Add 2 items to this list"),
             ("clearlist://recipe?code=XYZ", "Import this shared recipe"),
         ]
@@ -67,7 +72,7 @@ final class LinkWriteGateTests: XCTestCase {
         guard case .pending(let action) = LinkIntake.parse(url, listName: { _ in "Groceries" }) else {
             return XCTFail("add items")
         }
-        XCTAssertEqual(action.summary, "Add 12 items to \"Groceries\"")
+        XCTAssertEqual(action.summary, "Add 12 items to \u{201C}Groceries\u{201D}")
     }
 
     func testListLinkIsNavigationOnly() throws {
@@ -113,6 +118,7 @@ final class LinkWriteGateTests: XCTestCase {
         XCTAssertEqual(ClearlistApp.joinToken(from: https), "abc")
         XCTAssertEqual(ClearlistApp.joinToken(from: custom), "abc")
         XCTAssertNil(ClearlistApp.joinToken(from: try XCTUnwrap(URL(string: "http://clearl1st.mwbm.io/join?token=abc"))))
+        XCTAssertNil(ClearlistApp.joinToken(from: try XCTUnwrap(URL(string: "clearlist://joinList?token=abc%0A"))))
     }
 
     func testAnOutgoingShareIsNotAJoin() throws {
@@ -126,7 +132,7 @@ final class LinkWriteGateTests: XCTestCase {
     func testAStagedInviteIsNotAWriteUntilConfirm() {
         var gate = LinkWriteGate()
         var writes = 0
-        let staged = PendingLinkAction.join(token: "t1", summary: LinkConfirmationCopy.join())
+        let staged = PendingLinkAction.join(token: "t1", summary: LinkConfirmationCopy.join)
         gate.stage(staged)
         XCTAssertEqual(writes, 0)
         gate.cancel()
@@ -168,9 +174,9 @@ final class LinkWriteGateTests: XCTestCase {
         let other = try XCTUnwrap(URL(string: "clearlist://addItems?listId=\(Self.pantry)&items=A,B"))
         let names = { (id: String) -> String? in id == Self.groceries ? "Groceries" : "Pantry" }
         guard case .pending(let first) = gate.receive(milk, listName: names) else { return XCTFail("milk") }
-        XCTAssertEqual(first.summary, "Add 1 item to \"Groceries\"")
+        XCTAssertEqual(first.summary, "Add 1 item to \u{201C}Groceries\u{201D}")
         guard case .pending(let second) = gate.receive(other, listName: names) else { return XCTFail("pantry") }
-        XCTAssertEqual(second.summary, "Add 2 items to \"Pantry\"")
+        XCTAssertEqual(second.summary, "Add 2 items to \u{201C}Pantry\u{201D}")
         XCTAssertNil(gate.confirm(first), "the button for Milk does nothing once Pantry is on the sheet")
         XCTAssertEqual(gate.pending, second)
         guard case .addItems(let listID, _, let items, _, _) = gate.confirm(second) else { return XCTFail("confirm pantry") }
@@ -188,22 +194,36 @@ final class LinkWriteGateTests: XCTestCase {
         XCTAssertNotNil(LinkIntake.parse(try XCTUnwrap(URL(string: "clearlist://addItems?listId=\(Self.groceries)&items=\(kept)"))))
     }
 
-    /// The calls ContentView.handleDeepLink and confirmPendingLink make. The dialog, VoiceOver and the
-    /// list screen need a simulator, which this machine does not have.
-    func testContentViewClearsAReplacedJoinAndConfirmsOnlyTheActionOnScreen() throws {
+    /// PendingInviteStore is what ContentView and ClearlistApp write. A list link does not clear it.
+    /// Re-offering only stages a Join sheet. The dialog and an iPad outside tap need a device.
+    func testStoredInviteIsReplacedExpiredAndClearedWithoutAutoJoin() throws {
+        PendingInviteStore.clear()
+        defer { PendingInviteStore.clear() }
+        XCTAssertEqual(InviteHold.after(current: "stashed", incomingJoin: nil), "stashed")
+        XCTAssertEqual(InviteHold.after(current: "stashed", incomingJoin: "abc"), "abc")
+        XCTAssertEqual(InviteHold.afterCancel(current: "abc", sheetWasJoin: true), "")
+        XCTAssertEqual(InviteHold.afterCancel(current: "abc", sheetWasJoin: false), "abc")
+        PendingInviteStore.store("stashed")
+        PendingInvitePolicy.clearOnLeaving(scope: PendingInvitePolicy.guestScope)
+        XCTAssertEqual(PendingInviteStore.token(), "stashed")
+        PendingInvitePolicy.clearOnLeaving(scope: "user-a")
+        XCTAssertNil(PendingInviteStore.token())
+        let aged = Date().addingTimeInterval(-(PendingInviteStore.ttl + 60))
+        PendingInviteStore.store("aged", now: aged)
+        XCTAssertNil(PendingInviteStore.token(now: Date()))
+        PendingInviteStore.store("fresh")
+        let offer = try XCTUnwrap(StoredInviteOffer.sheet(token: PendingInviteStore.token()))
+        XCTAssertEqual(offer.joinToken, "fresh")
+        XCTAssertEqual(offer.summary, "Join this shared list")
         var gate = LinkWriteGate()
-        var token = "stashed"
-        let join = try XCTUnwrap(URL(string: "clearlist://joinList?token=abc"))
-        token = ""
-        guard case .pending(let first) = gate.receive(join) else { return XCTFail("join") }
-        if let joinToken = first.joinToken { token = joinToken }
-        XCTAssertEqual(token, "abc")
-        let list = try XCTUnwrap(URL(string: "clearlist://list?id=\(Self.groceries)"))
-        token = ""
-        guard case .openList = gate.receive(list) else { return XCTFail("list") }
-        XCTAssertNil(gate.pending)
-        XCTAssertEqual(token, "")
-        XCTAssertNil(gate.confirm(first))
+        gate.stage(offer)
+        XCTAssertEqual(gate.pending, offer)
+        XCTAssertNil(gate.confirm(PendingLinkAction.join(token: "other", summary: offer.summary)))
+        XCTAssertEqual(gate.pending, offer)
+        XCTAssertEqual(LinkedListWrite.classify(isVisible: false, isSharedViewer: false, name: "Groceries"), .missing)
+        XCTAssertEqual(LinkedListWrite.classify(isVisible: true, isSharedViewer: true, name: "Groceries"), .viewOnly)
+        XCTAssertEqual(LinkedListWrite.classify(isVisible: true, isSharedViewer: false, name: "  "), .writable(name: nil))
+        XCTAssertEqual(LinkedListWrite.classify(isVisible: true, isSharedViewer: false, name: "Groceries"), .writable(name: "Groceries"))
     }
 
     private static let groceries = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"

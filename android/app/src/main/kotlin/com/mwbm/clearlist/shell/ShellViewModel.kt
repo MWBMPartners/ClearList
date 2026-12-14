@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
+import com.mwbm.clearlist.core.data.FirstLeaseGuard
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.LinkWriteNotice
@@ -22,6 +23,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
@@ -101,6 +103,14 @@ class ShellViewModel
         /** Ranks a shortcut after the person confirms it. */
         private val launcherShortcuts: LauncherShortcuts,
     ) : ViewModel() {
+        private val leases = FirstLeaseGuard(ClearList.GUEST_SCOPE) { router.accountChanged() }
+
+        init {
+            viewModelScope.launch {
+                auth.account.collect { leases.shown(it.lease.scope) }
+            }
+        }
+
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
                 ThemeChoice(style.clearlistStyle(), scheme)
@@ -248,9 +258,14 @@ class ShellViewModel
             saving { router.cancel() }
         }
 
-        /** The app left the foreground: the sheet is dropped, and a join token it held is forgotten. */
+        /** The app left the foreground: the sheet is dropped. A stored invite token is kept. */
         fun abandonPendingLink() {
             saving { router.abandon() }
+        }
+
+        /** Back in the foreground: a stored invite is offered again, on a fresh sheet. */
+        fun restorePendingInvite() {
+            saving { router.presentStoredInvite() }
         }
 
         fun dismissLinkNotice() = router.dismissLinkNotice()
@@ -269,12 +284,11 @@ class ShellViewModel
         fun shortcutExportShared() = shortcuts.exportShared()
 
         /**
-         * The tabs appeared for [lease]. Any sheet from the previous account is dropped first, then the start-up
-         * pipeline runs and may present an invite stored for this account (iOS ContentView's `.task`).
+         * The tabs appeared for [lease]. The first time does not drop a sheet the launching link just opened.
+         * A later account change is handled by [leases]. The start-up pipeline may present a stored invite.
          */
         fun accountShown(lease: AccountLease) {
             viewModelScope.launch {
-                router.abandon()
                 session.mainShown(lease)
             }
         }

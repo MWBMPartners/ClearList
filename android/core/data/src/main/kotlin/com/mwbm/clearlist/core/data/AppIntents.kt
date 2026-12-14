@@ -42,13 +42,12 @@ public enum class AppIntent(
     public val shortTitle: String? = null,
     /** The App Shortcut's `systemImageName`. */
     public val systemImage: String? = null,
-    /** iOS `openAppWhenRun`: the intent brings the app forward, so its reply is brief. */
-    public val opensApp: Boolean = false,
     /**
-     * Inserts, checks off, or creates list data. Read-only intents (Read Grocery List, Grocery Count, Start Shopping,
-     * and the other reads) run with no confirmation sheet.
+     * Inserts, checks off, creates list data, or hands data out (the analytics export). A new shortcut is confirmed
+     * unless it is marked read-only. Read-only intents (Read Grocery List, Grocery Count, Start Shopping, and the
+     * other reads) run with no confirmation sheet. Export Analytics Data is not one of those: it opens the share sheet.
      */
-    public val writes: Boolean = false,
+    public val writes: Boolean = true,
 ) {
     ADD_TO_GROCERY_LIST(
         "AddToGroceryList",
@@ -67,6 +66,7 @@ public enum class AppIntent(
         "Reading lists",
         shortTitle = "Read Grocery List",
         systemImage = "list.bullet",
+        writes = false,
     ),
     GROCERY_COUNT(
         "GroceryCount",
@@ -75,6 +75,7 @@ public enum class AppIntent(
         "Reading lists",
         shortTitle = "Grocery Count",
         systemImage = "number",
+        writes = false,
     ),
     GROCERY_SPENDING(
         "GrocerySpending",
@@ -83,6 +84,7 @@ public enum class AppIntent(
         "Reading spending data",
         shortTitle = "Grocery Spending",
         systemImage = "banknote",
+        writes = false,
     ),
     CHECK_OFF_ITEM(
         "CheckOffItem",
@@ -101,7 +103,7 @@ public enum class AppIntent(
         null,
         shortTitle = "Start Shopping",
         systemImage = "cart",
-        opensApp = true,
+        writes = false,
     ),
     CREATE_LIST(
         "CreateList",
@@ -122,6 +124,7 @@ public enum class AppIntent(
         required = listOf("listName"),
         shortTitle = "Read List",
         systemImage = "list.bullet.rectangle",
+        writes = false,
     ),
     GENERATE_PACKING_LIST(
         "GeneratePackingList",
@@ -159,14 +162,22 @@ public enum class AppIntent(
         listOf(AppSetting.AI_READING_LISTS),
         "Reading lists",
         required = listOf("listName"),
+        writes = false,
     ),
-    GET_SPENDING_DATA("GetSpendingData", "Get Spending Data", listOf(AppSetting.AI_READING_SPENDING), "Reading spending data"),
+    GET_SPENDING_DATA(
+        "GetSpendingData",
+        "Get Spending Data",
+        listOf(AppSetting.AI_READING_SPENDING),
+        "Reading spending data",
+        writes = false,
+    ),
     GET_ITEM_PRICE_HISTORY(
         "GetItemPriceHistory",
         "Get Item Price History",
         listOf(AppSetting.AI_READING_SPENDING),
         "Reading spending data",
         required = listOf("itemName"),
+        writes = false,
     ),
     GET_FULL_ANALYTICS_EXPORT(
         "GetFullAnalyticsExport",
@@ -174,7 +185,13 @@ public enum class AppIntent(
         listOf(AppSetting.AI_READING_SPENDING, AppSetting.AI_READING_LISTS),
         "Full data export",
     ),
-    GET_NUTRITION_PROFILE("GetNutritionProfile", "Get Nutrition Profile", listOf(AppSetting.AI_READING_SPENDING), "Reading nutrition data"),
+    GET_NUTRITION_PROFILE(
+        "GetNutritionProfile",
+        "Get Nutrition Profile",
+        listOf(AppSetting.AI_READING_SPENDING),
+        "Reading nutrition data",
+        writes = false,
+    ),
     ;
 
     /** The link that runs it with [parameters] (iOS's names; empty values left out). */

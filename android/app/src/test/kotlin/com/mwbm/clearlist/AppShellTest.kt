@@ -189,7 +189,7 @@ class AppShellTest {
         compose.onNodeWithText("Couldn't Join List").assertIsDisplayed()
         compose
             .onNodeWithText(
-                "Sign in to join this shared list — open Settings → Account to sign in. You'll be asked to confirm before you join.",
+                "You'll be asked to tap Join before you join.",
             ).assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
         compose.waitForIdle()

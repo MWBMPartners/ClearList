@@ -12,7 +12,7 @@ import SwiftUI
 
 enum LinkConfirmationCopy {
     static let cancel = "Cancel"
-    static let signInToJoin = "Sign in to join this shared list — open Settings → Account to sign in. You'll be asked to confirm before you join."
+    static let signInToJoin = "You'll be asked to tap Join before you join."
     /// An add-items link with more names than this, or any name longer than `maxItemLength`, is rejected.
     /// The same numbers are in LinkIntake.kt. Nothing is truncated: the link is refused.
     static let maxLinkItems = 100
@@ -28,17 +28,8 @@ enum LinkConfirmationCopy {
         return "Add \(count) \(noun)\(from) to \(list)"
     }
 
-    /// [listName] and [sharedBy] only when the app already holds them. No network read.
-    static func join(listName: String? = nil, sharedBy: String? = nil) -> String {
-        switch (quote(listName), quote(sharedBy)) {
-        case let (list?, by?):
-            return "Join list \(list) shared by \(by)"
-        case let (list?, nil):
-            return "Join list \(list)"
-        default:
-            return "Join this shared list?"
-        }
-    }
+    /// The join sheet. The list name and the sharer are not on it.
+    static let join = "Join this shared list"
 
     /// The host of `code` when `code` is an http(s) URL, parsed locally. Otherwise one sentence.
     static func recipe(code: String) -> String {
@@ -48,13 +39,22 @@ enum LinkConfirmationCopy {
 
     static func shortcut(title: String) -> String { "Run the \(quote(title) ?? "shortcut") shortcut" }
 
-    /// One line, quoted. Control and format characters (bidi overrides) are removed. Whitespace collapses.
-    /// Longer than `quotedLimit` ends with an ellipsis inside the quotes.
+    /// One line, in curly quotes. Walks scalars so an emoji is not split. Control characters, bidi overrides and
+    /// isolates, and U+200B, U+200C and U+FEFF are removed. A ZWJ stays only inside an emoji grapheme.
+    /// Longer than `quotedLimit` graphemes ends with an ellipsis inside the quotes.
     static func quote(_ raw: String?) -> String? {
         guard let raw else { return nil }
         var kept = ""
         var pendingSpace = false
-        for scalar in raw.unicodeScalars {
+        var index = raw.unicodeScalars.startIndex
+        while index < raw.unicodeScalars.endIndex {
+            let scalar = raw.unicodeScalars[index]
+            index = raw.unicodeScalars.index(after: index)
+            if scalar == "\u{200D}" {
+                kept.unicodeScalars.append(scalar)
+                pendingSpace = false
+                continue
+            }
             if dropped(scalar) { continue }
             if CharacterSet.whitespacesAndNewlines.contains(scalar) {
                 if !kept.isEmpty { pendingSpace = true }
@@ -64,20 +64,41 @@ enum LinkConfirmationCopy {
             pendingSpace = false
             kept.unicodeScalars.append(scalar)
         }
-        let trimmed = kept.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let capped = trimmed.count <= quotedLimit ? trimmed : String(trimmed.prefix(quotedLimit - 1)) + "…"
-        return "\"\(capped)\""
+        let text = dropZwjOutsideEmoji(kept).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let capped = text.count <= quotedLimit ? text : String(text.prefix(quotedLimit - 1)) + "…"
+        return "\u{201C}\(capped)\u{201D}"
     }
 
     private static func dropped(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == "\u{200B}" || scalar == "\u{200C}" || scalar == "\u{FEFF}" { return true }
+        let value = scalar.value
+        if (0x202A...0x202E).contains(value) || (0x2066...0x2069).contains(value) { return true }
         if CharacterSet.whitespacesAndNewlines.contains(scalar) { return false }
         switch scalar.properties.generalCategory {
         case .control, .format, .surrogate, .privateUse:
             return true
         default:
-            return scalar == "\u{FEFF}"
+            return false
         }
+    }
+
+    private static func dropZwjOutsideEmoji(_ text: String) -> String {
+        var out = ""
+        for grapheme in text {
+            let cluster = String(grapheme)
+            if cluster.contains("\u{200D}"), !cluster.unicodeScalars.contains(where: isEmoji) {
+                out.append(cluster.replacingOccurrences(of: "\u{200D}", with: ""))
+            } else {
+                out.append(cluster)
+            }
+        }
+        return out
+    }
+
+    private static func isEmoji(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == "\u{200D}" || scalar == "\u{FE0F}" { return false }
+        return scalar.properties.isEmoji
     }
 
     private static func httpHost(_ code: String) -> String? {
@@ -138,7 +159,7 @@ enum LinkIntake {
     static func parse(_ url: URL, listName: (String) -> String? = { _ in nil }) -> IncomingLink? {
         if let token = ClearlistApp.joinToken(from: url) {
             guard !OutgoingShare.isSuppressed(token) else { return nil }
-            return .pending(.join(token: token, summary: LinkConfirmationCopy.join()))
+            return .pending(.join(token: token, summary: LinkConfirmationCopy.join))
         }
         guard url.scheme?.lowercased() == "clearlist",
               let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }

@@ -78,5 +78,5 @@ public object ShareLinks {
     }
 
     /** `supabase/functions/join/index.ts` `TOKEN`, and `web/public/release.mjs` `inviteToken`. */
-    private val INVITE_TOKEN = Regex("^[A-Za-z0-9_-]{1,200}$")
+    private val INVITE_TOKEN = Regex("^[A-Za-z0-9_-]{1,200}\\z")
 }

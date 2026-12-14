@@ -167,6 +167,12 @@ public class AppSetting<T> private constructor(
          */
         public val PENDING_INVITE_TOKEN: AppSetting<String> = text("clearlist.pendingInviteToken", "", backedUp = false)
 
+        /**
+         * When [PENDING_INVITE_TOKEN] was stored, in seconds since 1970. The token is dropped after 24 hours
+         * (PendingInviteStore.swift). This device only, and never logged.
+         */
+        public val PENDING_INVITE_SAVED_AT: AppSetting<Int> = whole("clearlist.pendingInviteSavedAt", 0, backedUp = false)
+
         /** A list Home should open (widgets, intents, a template; ContentView.swift:33, ViewsHomeView.swift:156). One-shot, this device only. */
         public val OPEN_LIST_ID: AppSetting<String> = text("clearlist.openListID", "", backedUp = false)
 
@@ -307,6 +313,7 @@ public class AppSetting<T> private constructor(
                 LEAVE_REMINDERS,
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
+                PENDING_INVITE_SAVED_AT,
                 OPEN_LIST_ID,
                 OPEN_LIST_ACTION,
                 OPEN_RECEIPT_SCANNER,

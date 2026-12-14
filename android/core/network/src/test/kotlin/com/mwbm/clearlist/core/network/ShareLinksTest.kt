@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.core.network
 
+import java.io.File
+import java.net.URLEncoder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -43,6 +45,30 @@ class ShareLinksTest {
         assertNull(ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token="))
         assertNull(ShareLinks.joinToken("ftp://clearl1st.mwbm.io/join?token=abc"))
         assertNull(ShareLinks.joinToken("not a url"))
+        assertNull(ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token=token%0A"))
+    }
+
+    @Test
+    fun `invite tokens match the shared vectors, including a trailing newline`() {
+        val file = File("../../../supabase/tests/invite-token-vectors.json")
+        val text = file.readText()
+
+        fun array(name: String): List<String> {
+            val body = Regex(""""$name"\s*:\s*\[(.*?)]""", RegexOption.DOT_MATCHES_ALL).find(text)!!.groupValues[1]
+            return Regex(""""([^"]*)"""").findAll(body).map { it.groupValues[1] }.toList()
+        }
+        val accepted = array("accepted")
+        val refused = array("refused")
+        assertEquals(6, accepted.size)
+        assertEquals(10, refused.size)
+        for (token in accepted) {
+            val encoded = URLEncoder.encode(token, Charsets.UTF_8.name())
+            assertEquals(token, ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token=$encoded"), token)
+        }
+        for (token in refused + "token\n") {
+            val encoded = URLEncoder.encode(token, Charsets.UTF_8.name())
+            assertNull(ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token=$encoded"), token)
+        }
     }
 
     @Test

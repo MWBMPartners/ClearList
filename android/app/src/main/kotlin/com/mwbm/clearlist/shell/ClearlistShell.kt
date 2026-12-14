@@ -21,7 +21,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -60,6 +58,7 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.LinkConfirmationCopy
+import com.mwbm.clearlist.core.data.LinkWriteNotice
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -482,10 +481,16 @@ fun ClearlistAppShell(
                                 onCancel = viewModel::cancelPendingLink,
                             )
                         }
-                        linkNotice?.let {
+                        linkNotice?.let { notice ->
+                            val body =
+                                when (notice) {
+                                    LinkWriteNotice.LIST_MISSING -> R.string.list_not_on_device
+                                    LinkWriteNotice.VIEW_ONLY -> R.string.list_view_only
+                                    LinkWriteNotice.LOOKUP_FAILED -> R.string.list_link_failed
+                                }
                             OkAlert(
                                 stringResource(R.string.list_not_on_device_title),
-                                stringResource(R.string.list_not_on_device),
+                                stringResource(body),
                                 onDismiss = viewModel::dismissLinkNotice,
                             )
                         }
@@ -787,8 +792,6 @@ fun LinkConfirmationDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val view = LocalView.current
-    SideEffect { view.filterTouchesWhenObscured = true }
     AlertDialog(
         onDismissRequest = onCancel,
         title = {

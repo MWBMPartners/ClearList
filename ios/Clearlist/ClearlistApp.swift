@@ -150,10 +150,6 @@ struct ClearlistApp: App {
     /// AI receipt scanning and cloud sync won't work, but the local-first app runs fine.
     @AppStorage("clearlist.skippedAuth") private var hasSkippedAuth = false
 
-    /// A shared-list invite token captured while signed out (cold launch via an
-    /// invite link → AuthView). ContentView asks to confirm it once the user signs in.
-    @AppStorage("clearlist.pendingInviteToken") private var pendingInviteToken = ""
-
     /// Observing the singleton lets the WindowGroup re-evaluate when session changes,
     /// swapping between AuthView ↔ ContentView without any explicit navigation.
     @ObservedObject private var supabase = SupabaseManager.shared
@@ -248,7 +244,8 @@ struct ClearlistApp: App {
     static func joinToken(from url: URL) -> String? {
         guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let token = comps.queryItems?.first(where: { $0.name == "token" })?.value,
-              token.range(of: "^[A-Za-z0-9_-]{1,200}$", options: .regularExpression) != nil
+              let range = token.range(of: "^[A-Za-z0-9_-]{1,200}\\z", options: .regularExpression),
+              range.lowerBound == token.startIndex, range.upperBound == token.endIndex
         else { return nil }
 
         let scheme = url.scheme?.lowercased()
@@ -276,13 +273,13 @@ struct ClearlistApp: App {
                         // confirmed after sign-in, not joined on its own.
                         .onOpenURL { url in
                             if case .pending(.join(let token, _)) = LinkIntake.parse(url) {
-                                pendingInviteToken = token
+                                PendingInviteStore.store(token)
                             }
                         }
                         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                             guard let url = activity.webpageURL,
                                   case .pending(.join(let token, _)) = LinkIntake.parse(url) else { return }
-                            pendingInviteToken = token
+                            PendingInviteStore.store(token)
                         }
                 }
             }

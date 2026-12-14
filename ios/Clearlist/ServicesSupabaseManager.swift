@@ -876,6 +876,7 @@ final class SupabaseManager: ObservableObject {
             throw SupabaseError.accountLifecycle("Account deletion is in progress. Retry deletion before signing out or changing accounts; your personal data remains available.")
         }
         try syncEngine.saveBeforeAccountTransition()
+        PendingInvitePolicy.clearOnLeaving(scope: accountScope)
         try AppGroupService.deactivateAccountScope()
         Self.forgetOpenRequests(in: .standard)
         WidgetCenter.shared.reloadAllTimelines()

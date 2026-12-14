@@ -68,16 +68,18 @@ class LinkWriteGateTest {
 
     @Test
     fun `the sheet says what will happen`() {
-        assertEquals("Add 12 items to \"Groceries\"", LinkConfirmationCopy.addItems(12, "Groceries", null))
-        assertEquals("Add 1 item to \"Groceries\"", LinkConfirmationCopy.addItems(1, "Groceries", null))
-        assertEquals("Add 12 items from \"Pancakes\" to \"Groceries\"", LinkConfirmationCopy.addItems(12, "Groceries", "Pancakes"))
+        assertEquals("Add 12 items to \u201CGroceries\u201D", LinkConfirmationCopy.addItems(12, "Groceries", null))
+        assertEquals("Add 1 item to \u201CGroceries\u201D", LinkConfirmationCopy.addItems(1, "Groceries", null))
+        assertEquals(
+            "Add 12 items from \u201CPancakes\u201D to \u201CGroceries\u201D",
+            LinkConfirmationCopy.addItems(12, "Groceries", "Pancakes"),
+        )
         assertEquals("Add 2 items to this list", LinkConfirmationCopy.addItems(2, null, null))
-        assertEquals("Join this shared list?", LinkConfirmationCopy.JOIN)
-        assertEquals("Join this shared list?", LinkConfirmationCopy.join())
-        assertEquals("Join list \"Holiday\" shared by \"Sam\"", LinkConfirmationCopy.join("Holiday", "Sam"))
+        assertEquals("Join this shared list", LinkConfirmationCopy.JOIN)
+        assertEquals("Export your analytics data", LinkConfirmationCopy.EXPORT)
         assertEquals("Import this shared recipe", LinkConfirmationCopy.recipe("XYZ"))
-        assertEquals("Import a recipe from \"recipes.example\"", LinkConfirmationCopy.recipe("https://recipes.example/pancakes"))
-        assertEquals("Run the \"Start Shopping\" shortcut", LinkConfirmationCopy.shortcut("Start Shopping"))
+        assertEquals("Import a recipe from \u201Crecipes.example\u201D", LinkConfirmationCopy.recipe("https://recipes.example/pancakes"))
+        assertEquals("Run the \u201CStart Shopping\u201D shortcut", LinkConfirmationCopy.shortcut("Start Shopping"))
         assertEquals("Cancel", LinkConfirmationCopy.CANCEL)
         assertEquals("Join", LinkConfirmationCopy.button(PendingLinkAction.Join("t", LinkConfirmationCopy.JOIN)))
         assertEquals(
@@ -95,16 +97,26 @@ class LinkWriteGateTest {
             "Run shortcut",
             LinkConfirmationCopy.button(PendingLinkAction.Shortcut(DeepLink.Shortcut("StartShopping", emptyMap()), "s")),
         )
+        assertEquals(
+            "Export",
+            LinkConfirmationCopy.button(PendingLinkAction.Shortcut(DeepLink.Shortcut("GetFullAnalyticsExport", emptyMap()), "s")),
+        )
     }
 
     @Test
     fun `untrusted sheet text is one quoted line`() {
-        assertEquals("Add 1 item to \"Milk Buy gold\"", LinkConfirmationCopy.addItems(1, "Milk\nBuy gold", null))
-        assertEquals("\"Hello\"", LinkConfirmationCopy.quote("Hello\u202E"))
-        assertEquals("\"AB\"", LinkConfirmationCopy.quote("A\u202EB"))
-        assertEquals("Join this shared list?", LinkConfirmationCopy.join("\n", "\u202E"))
+        assertEquals("Add 1 item to \u201CMilk Buy gold\u201D", LinkConfirmationCopy.addItems(1, "Milk\nBuy gold", null))
+        assertEquals("\u201CHello\u201D", LinkConfirmationCopy.quote("Hello\u202E"))
+        assertEquals("\u201CAB\u201D", LinkConfirmationCopy.quote("A\u202EB"))
+        assertEquals("\u201CHello\u201D", LinkConfirmationCopy.quote("Hello\u2066"))
+        assertEquals("\u201CAB\u201D", LinkConfirmationCopy.quote("A\u200BB"))
+        assertEquals("\u201CAB\u201D", LinkConfirmationCopy.quote("A\u200CB"))
+        assertEquals("\u201CAB\u201D", LinkConfirmationCopy.quote("A\uFEFFB"))
+        assertEquals("\u201CAB\u201D", LinkConfirmationCopy.quote("A\u200DB"))
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        assertEquals("\u201C$family\u201D", LinkConfirmationCopy.quote(family))
         val quoted = checkNotNull(LinkConfirmationCopy.quote("a".repeat(80)))
-        assertTrue(quoted.endsWith("…\""))
+        assertTrue(quoted.endsWith("…\u201D"))
         assertEquals(LinkConfirmationCopy.QUOTED_LIMIT + 2, quoted.length)
         assertFalse(quoted.contains('\n'))
     }
@@ -116,11 +128,11 @@ class LinkWriteGateTest {
             val items = (1..12).joinToString(",") { "Item$it" }
             val cases =
                 listOf(
-                    "clearlist://joinList?token=abc" to "Join this shared list?",
-                    "https://clearl1st.mwbm.io/join?token=abc" to "Join this shared list?",
-                    "clearlist://addItems?listId=$groceries&items=$items" to "Add 12 items to \"Groceries\"",
+                    "clearlist://joinList?token=abc" to "Join this shared list",
+                    "https://clearl1st.mwbm.io/join?token=abc" to "Join this shared list",
+                    "clearlist://addItems?listId=$groceries&items=$items" to "Add 12 items to \u201CGroceries\u201D",
                     "clearlist://recipe?code=XYZ" to "Import this shared recipe",
-                    "clearlist://shortcut/AddToGroceryList?itemNames=milk" to "Run the \"Add to Grocery List\" shortcut",
+                    "clearlist://shortcut/AddToGroceryList?itemNames=milk" to "Run the \u201CAdd to Grocery List\u201D shortcut",
                 )
             for ((link, summary) in cases) {
                 router.open(link)
@@ -231,7 +243,7 @@ class LinkWriteGateTest {
     @Test
     fun `a booking extra is navigation only when it is a lowercase id`() =
         runTest {
-            val router = router(signedIn = true)
+            val router = router(signedIn = true, names = LinkListNames { "Groceries" })
             val id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
             assertEquals(BookingIntake.Absent, LinkIntake.booking(null, present = false))
             assertEquals(BookingIntake.Rejected, LinkIntake.booking(null, present = true))
@@ -265,10 +277,10 @@ class LinkWriteGateTest {
             val router = router(signedIn = true, names = LinkListNames { if (it == groceries) "Groceries" else "Pantry" })
             router.open("clearlist://addItems?listId=$groceries&items=Milk")
             val milk = checkNotNull(router.pending.value)
-            assertEquals("Add 1 item to \"Groceries\"", milk.summary)
+            assertEquals("Add 1 item to \u201CGroceries\u201D", milk.summary)
             router.open("clearlist://addItems?listId=$pantry&items=A,B")
             val second = checkNotNull(router.pending.value)
-            assertEquals("Add 2 items to \"Pantry\"", second.summary)
+            assertEquals("Add 2 items to \u201CPantry\u201D", second.summary)
             assertFalse(router.confirm(milk))
             assertTrue(imported.isEmpty())
             assertEquals(second, router.pending.value)
@@ -288,12 +300,15 @@ class LinkWriteGateTest {
             assertTrue(imported.isEmpty())
             router.open("clearlist://joinList?token=t9")
             assertEquals("t9", settings[AppSetting.PENDING_INVITE_TOKEN])
+            router.open("clearlist://list?id=$pantry")
+            assertNull(router.pending.value)
+            assertEquals("t9", settings[AppSetting.PENDING_INVITE_TOKEN])
             router.abandon()
             assertNull(router.pending.value)
-            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
-            settings.set(AppSetting.PENDING_INVITE_TOKEN, "kept")
-            router.abandon()
-            assertEquals("kept", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertEquals("t9", settings[AppSetting.PENDING_INVITE_TOKEN])
+            router.presentStoredInvite()
+            assertEquals("t9", (router.pending.value as PendingLinkAction.Join).token)
+            assertTrue(backend.calls.isEmpty())
         }
 
     @Test
@@ -306,10 +321,147 @@ class LinkWriteGateTest {
             assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
             assertTrue(backend.calls.isEmpty())
             router.open("clearlist://addItems?listId=$groceries&items=Milk")
-            val shown = checkNotNull(router.pending.value)
-            assertTrue(router.confirm(shown))
+            assertNull(router.pending.value)
             assertEquals(LinkWriteNotice.LIST_MISSING, router.linkNotice.value)
             assertTrue(imported.isEmpty())
             assertEquals("", settings[AppSetting.OPEN_LIST_ID])
         }
+
+    @Test
+    fun `a view-only list and a failed lookup add nothing, and an empty name still writes`() =
+        runTest {
+            val viewOnly =
+                object : LinkListNames {
+                    override suspend fun name(listId: String): String? = null
+
+                    override suspend fun access(listId: String): ListAccess = ListAccess.ViewOnly
+                }
+            val viewing = router(signedIn = true, names = viewOnly)
+            viewing.open("clearlist://addItems?listId=$groceries&items=Milk")
+            assertNull(viewing.pending.value)
+            assertEquals(LinkWriteNotice.VIEW_ONLY, viewing.linkNotice.value)
+            assertTrue(imported.isEmpty())
+
+            val failed =
+                object : LinkListNames {
+                    override suspend fun name(listId: String): String? = null
+
+                    override suspend fun access(listId: String): ListAccess = ListAccess.Unavailable
+                }
+            val broken = router(signedIn = true, names = failed)
+            broken.open("clearlist://addItems?listId=$groceries&items=Milk")
+            assertNull(broken.pending.value)
+            assertEquals(LinkWriteNotice.LOOKUP_FAILED, broken.linkNotice.value)
+            assertTrue(imported.isEmpty())
+
+            val blank =
+                object : LinkListNames {
+                    override suspend fun name(listId: String): String? = null
+
+                    override suspend fun access(listId: String): ListAccess = ListAccess.Writable(null)
+                }
+            val unnamed = router(signedIn = true, names = blank)
+            unnamed.open("clearlist://addItems?listId=$groceries&items=Milk")
+            val shown = checkNotNull(unnamed.pending.value)
+            assertEquals("Add 1 item to this list", shown.summary)
+            assertTrue(unnamed.confirm(shown))
+            assertEquals(listOf<DeepLink>(DeepLink.AddItems(groceries, listOf("Milk"), null)), imported)
+        }
+
+    @Test
+    fun `a stored invite is offered again, replaced by a join, and dropped on cancel, expiry, or an account change`() =
+        runTest {
+            val router = router(signedIn = true, names = LinkListNames { "Groceries" })
+            router.open("clearlist://joinList?token=first")
+            router.open("clearlist://addItems?listId=$groceries&items=Milk")
+            assertEquals("first", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertEquals("Add 1 item to \u201CGroceries\u201D", router.pending.value?.summary)
+            router.open("clearlist://joinList?token=second")
+            assertEquals("second", settings[AppSetting.PENDING_INVITE_TOKEN])
+            val shown = checkNotNull(router.pending.value)
+            router.cancel()
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertNull(router.pending.value)
+            assertFalse(router.confirm(shown))
+            router.open("clearlist://joinList?token=aged")
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 1)
+            router.abandon()
+            router.presentStoredInvite()
+            assertNull(router.pending.value)
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            router.open("clearlist://joinList?token=kept")
+            router.accountChanged()
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertNull(router.pending.value)
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `the first account shown keeps a launching link, and a later account drops it`() =
+        runTest {
+            val router = router(signedIn = true, names = LinkListNames { "Groceries" })
+            val guard = FirstLeaseGuard("guest") { router.accountChanged() }
+            router.open("clearlist://addItems?listId=$groceries&items=Milk")
+            guard.shown("user-a")
+            assertEquals("Add 1 item to \u201CGroceries\u201D", router.pending.value?.summary)
+            guard.shown("guest")
+            router.open("clearlist://joinList?token=stay")
+            guard.shown("user-b")
+            assertEquals("stay", settings[AppSetting.PENDING_INVITE_TOKEN])
+            guard.shown("user-c")
+            assertEquals("", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertNull(router.pending.value)
+        }
+
+    @Test
+    fun `confirming twice writes once, and a booking extra clears the sheet`() =
+        runTest {
+            val router = router(signedIn = true, names = LinkListNames { "Groceries" })
+            router.open("clearlist://addItems?listId=$groceries&items=Milk")
+            val shown = checkNotNull(router.pending.value)
+            assertTrue(router.confirm(shown))
+            assertFalse(router.confirm(shown))
+            assertEquals(1, imported.size)
+            router.open("clearlist://addItems?listId=$groceries&items=Eggs")
+            router.receive(null, groceries, true, false, false)
+            assertNull(router.pending.value)
+            assertEquals(1, imported.size)
+        }
+
+    @Test
+    fun `export analytics waits for Export, and cancel opens nothing`() =
+        runTest {
+            val router = router(signedIn = true)
+            router.open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link())
+            val shown = checkNotNull(router.pending.value)
+            assertEquals("Export your analytics data", shown.summary)
+            assertEquals("Export", LinkConfirmationCopy.button(shown))
+            router.cancel()
+            assertTrue(shortcuts.isEmpty())
+            router.open(AppIntent.GET_FULL_ANALYTICS_EXPORT.link())
+            router.confirmShown()
+            assertEquals(1, shortcuts.size)
+            router.open(AppIntent.READ_GROCERY_LIST.link())
+            assertNull(router.pending.value)
+            assertEquals(2, shortcuts.size)
+        }
+
+    @Test
+    fun `a new shortcut is confirmed unless it is marked read-only`() {
+        val reads =
+            setOf(
+                AppIntent.READ_GROCERY_LIST,
+                AppIntent.GROCERY_COUNT,
+                AppIntent.GROCERY_SPENDING,
+                AppIntent.START_SHOPPING,
+                AppIntent.READ_LIST,
+                AppIntent.GET_LIST_SUMMARY,
+                AppIntent.GET_SPENDING_DATA,
+                AppIntent.GET_ITEM_PRICE_HISTORY,
+                AppIntent.GET_NUTRITION_PROFILE,
+            )
+        assertEquals(reads, AppIntent.entries.filter { !it.writes }.toSet())
+        assertTrue(AppIntent.GET_FULL_ANALYTICS_EXPORT.writes)
+        assertEquals(AppIntent.entries.toSet(), reads + AppIntent.entries.filter { it.writes }.toSet())
+    }
 }

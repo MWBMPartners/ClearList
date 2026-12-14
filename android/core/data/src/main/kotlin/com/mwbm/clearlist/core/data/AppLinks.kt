@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Why a join didn't happen, for the app to show as "Couldn't Join List" (ContentView.swift:240-247). */
@@ -72,6 +71,7 @@ public class InviteRedemption(
         engine.configure()
         if (!auth.isAuthenticated) {
             settings.set(AppSetting.PENDING_INVITE_TOKEN, token)
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, (System.currentTimeMillis() / 1000L).toInt())
             mutableNotice.value = JoinNotice.SignInToJoin
             return
         }
@@ -120,9 +120,16 @@ public interface LinkedItemImports {
     }
 }
 
-/** Shown when an add-items link names a list this device does not have. */
+/** Why an add-items link did not write. */
 public enum class LinkWriteNotice {
+    /** No visible copy on this device. A hidden list is the same. */
     LIST_MISSING,
+
+    /** The account can only view the list. */
+    VIEW_ONLY,
+
+    /** The list could not be read. The items are not added and are not reported as written. */
+    LOOKUP_FAILED,
 }
 
 /**
@@ -130,11 +137,15 @@ public enum class LinkWriteNotice {
  * after sign-in (ClearlistApp.swift). In the app, opening a list is immediate. A join, added items, a recipe or a
  * shortcut that writes is held in [pending] until [confirm]. [confirm] applies that write only when [expected] is
  * still the action on the sheet; anything else does nothing. [cancel] writes no list data. A join token is stored
- * when the link arrives, which is not a list write, and [cancel] of that join forgets the token. A new link,
- * including one that only opens a list, drops whatever was waiting and any join token it replaced. A shortcut that
- * does not write runs at once. An invite this device is sending ([OutgoingShare]) is never taken as a join. A
- * shortcut a web page opened is ignored. The AI & Automation switches are not consulted here. Widget links
- * navigate, and a web page cannot open them.
+ * when the link arrives, which is not a list write. A new join replaces that token. Any other link drops the sheet
+ * and leaves the token. [cancel] of a join forgets the token. [abandon] drops the sheet and keeps the token, so
+ * [presentStoredInvite] can offer a fresh Join sheet later. That offer never joins by itself. The token is dropped
+ * 24 hours after it was stored ([LinkConfirmationCopy.INVITE_TTL_SECONDS]); the invite's own expiry is not known
+ * here. [accountChanged] drops the sheet and the token. A shortcut that does not write runs at once. Export
+ * Analytics Data does write, in the sense that it hands data out, so it waits for the sheet. An invite this device
+ * is sending ([OutgoingShare]) is never taken as a join. A shortcut a web page opened is ignored. The AI &
+ * Automation switches are not consulted here. The token is never logged. Widget links navigate, and a web page
+ * cannot open them.
  */
 public class AppLinkRouter(
     private val settings: AppSettings,
@@ -142,6 +153,7 @@ public class AppLinkRouter(
     private val invites: InviteRedemption,
     private val imports: LinkedItemImports = LinkedItemImports.NOT_YET,
     private val listNames: LinkListNames = LinkListNames.UNKNOWN,
+    private val clock: () -> Long = { System.currentTimeMillis() },
     private val shortcuts: ShortcutLinks = ShortcutLinks.NONE,
     private val widgetLinks: WidgetLinks = WidgetLinks.NONE,
 ) {
@@ -161,7 +173,7 @@ public class AppLinkRouter(
     /** On the sign-in screen (signed out, not skipped). The token is kept and not joined. */
     public suspend fun openOnSignIn(link: String) {
         val token = outgoingShare.incomingToken(link) ?: return
-        settings.set(AppSetting.PENDING_INVITE_TOKEN, token)
+        rememberToken(token)
     }
 
     /**
@@ -185,8 +197,9 @@ public class AppLinkRouter(
         fromBrowser: Boolean,
         onSignIn: Boolean,
     ): String? {
-        // A new intent replaces whatever was waiting, including a join token held for after sign-in.
-        dropPending(clearStoredToken = true)
+        // A new intent dismisses the sheet. The stored invite token stays unless this link is itself a join,
+        // in which case the new token replaces it.
+        mutablePending.value = null
         val bookingId = (LinkIntake.booking(bookingRaw, bookingExtraPresent) as? BookingIntake.Open)?.id
         if (onSignIn) {
             if (!link.isNullOrEmpty()) openOnSignIn(link)
@@ -197,17 +210,26 @@ public class AppLinkRouter(
                 null -> Unit
                 is LinkDecision.OpenList -> applyOpenList(decision.link)
                 is LinkDecision.Widget -> if (!fromBrowser) openWidgetLink(decision.route)
-                is LinkDecision.Pending -> hold(decision.action)
+                is LinkDecision.Pending -> {
+                    if (decision.action is PendingLinkAction.Join) {
+                        clearToken()
+                    }
+                    hold(decision.action)
+                }
                 is LinkDecision.RunShortcut -> shortcuts.run(decision.link)
             }
         }
         return bookingId
     }
 
-    /** After sign-in, a stored invite becomes a confirmation. It is not joined. */
+    /**
+     * After sign-in, or when the app returns to the foreground, a stored invite is offered on a fresh Join sheet.
+     * Confirm is still required. This never calls [InviteRedemption.handleJoinToken]. An expired token is dropped
+     * and nothing is shown.
+     */
     public suspend fun presentStoredInvite() {
         if (!invites.signedIn || mutablePending.value != null) return
-        val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return
+        val token = liveToken() ?: return
         show(PendingLinkAction.Join(token, LinkConfirmationCopy.JOIN))
     }
 
@@ -221,7 +243,7 @@ public class AppLinkRouter(
         mutablePending.value = null
         when (val action = shown) {
             is PendingLinkAction.Join -> {
-                settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+                clearToken()
                 invites.handleJoinToken(action.token)
             }
             is PendingLinkAction.AddItems -> confirmAddItems(action)
@@ -237,25 +259,23 @@ public class AppLinkRouter(
      */
     public suspend fun cancel() {
         if (mutablePending.value is PendingLinkAction.Join) {
-            settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+            clearToken()
         }
         mutablePending.value = null
     }
 
     /**
-     * The app left the foreground. The sheet is dropped. A join token is dropped only when that sheet was holding
-     * it, so an invite stored for after sign-in is still there when the app returns.
+     * The app left the foreground. The sheet is dropped. The stored invite token stays, and [presentStoredInvite]
+     * offers a fresh sheet when the app returns. A configuration change does not call this.
      */
     public suspend fun abandon() {
-        dropPending(clearStoredToken = false)
+        mutablePending.value = null
     }
 
-    private suspend fun dropPending(clearStoredToken: Boolean) {
-        val sheetIsJoin = mutablePending.value is PendingLinkAction.Join
+    /** Sign-out or a change from one account to another. The sheet and the stored invite token are both dropped. */
+    public suspend fun accountChanged() {
         mutablePending.value = null
-        if (clearStoredToken || sheetIsJoin) {
-            settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
-        }
+        clearToken()
     }
 
     private suspend fun hold(action: PendingLinkAction) {
@@ -265,41 +285,68 @@ public class AppLinkRouter(
                     invites.handleJoinToken(action.token)
                     return
                 }
-                settings.set(AppSetting.PENDING_INVITE_TOKEN, action.token)
+                rememberToken(action.token)
                 show(action)
             }
-            is PendingLinkAction.AddItems -> show(action.copy(summary = described(action)))
+            is PendingLinkAction.AddItems -> holdAddItems(action)
             else -> show(action)
         }
+    }
+
+    /** A stored token that is still inside its 24 hour window, or null after an expired one is dropped. */
+    private suspend fun liveToken(): String? {
+        val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return null
+        val saved = settings[AppSetting.PENDING_INVITE_SAVED_AT]
+        val now = clock() / 1000L
+        if (saved == 0) {
+            settings.set(AppSetting.PENDING_INVITE_SAVED_AT, now.toInt())
+            return token
+        }
+        if (now - saved > LinkConfirmationCopy.INVITE_TTL_SECONDS) {
+            clearToken()
+            return null
+        }
+        return token
+    }
+
+    private suspend fun rememberToken(token: String) {
+        settings.set(AppSetting.PENDING_INVITE_TOKEN, token)
+        settings.set(AppSetting.PENDING_INVITE_SAVED_AT, (clock() / 1000L).toInt())
+    }
+
+    private suspend fun clearToken() {
+        settings.set(AppSetting.PENDING_INVITE_TOKEN, "")
+        settings.set(AppSetting.PENDING_INVITE_SAVED_AT, 0)
     }
 
     private fun show(action: PendingLinkAction) {
         mutablePending.value = action
     }
 
-    private suspend fun described(action: PendingLinkAction.AddItems): String {
-        val name =
-            try {
-                listNames.name(action.link.listId)
-            } catch (_: IOException) {
-                null
-            }
-        return LinkConfirmationCopy.addItems(action.link.items.size, name, action.link.recipe)
+    private suspend fun holdAddItems(action: PendingLinkAction.AddItems) {
+        when (val access = listNames.access(action.link.listId)) {
+            is ListAccess.Writable ->
+                show(
+                    action.copy(
+                        summary = LinkConfirmationCopy.addItems(action.link.items.size, access.name, action.link.recipe),
+                    ),
+                )
+            ListAccess.Missing -> mutableNotice.value = LinkWriteNotice.LIST_MISSING
+            ListAccess.ViewOnly -> mutableNotice.value = LinkWriteNotice.VIEW_ONLY
+            ListAccess.Unavailable -> mutableNotice.value = LinkWriteNotice.LOOKUP_FAILED
+        }
     }
 
     private suspend fun confirmAddItems(action: PendingLinkAction.AddItems) {
-        val name =
-            try {
-                listNames.name(action.link.listId)
-            } catch (_: IOException) {
-                null
+        when (listNames.access(action.link.listId)) {
+            is ListAccess.Writable -> {
+                imports.addItems(action.link)
+                settings.set(AppSetting.OPEN_LIST_ID, action.link.listId)
             }
-        if (name == null) {
-            mutableNotice.value = LinkWriteNotice.LIST_MISSING
-            return
+            ListAccess.Missing -> mutableNotice.value = LinkWriteNotice.LIST_MISSING
+            ListAccess.ViewOnly -> mutableNotice.value = LinkWriteNotice.VIEW_ONLY
+            ListAccess.Unavailable -> mutableNotice.value = LinkWriteNotice.LOOKUP_FAILED
         }
-        imports.addItems(action.link)
-        settings.set(AppSetting.OPEN_LIST_ID, action.link.listId)
     }
 
     /** Home opens it, on the Lists tab. A bill, a trip day and a payment are stored first. */
@@ -348,5 +395,22 @@ public class AppLinkRouter(
     ) {
         settings.set(AppSetting.OPEN_LIST_ACTION, action.stored(listId))
         settings.set(AppSetting.OPEN_LIST_ID, listId)
+    }
+}
+
+/**
+ * The first time an account is shown, a launching link is left alone. A later change away from [guestScope]
+ * drops the sheet and the stored invite. Signing in from the guest keeps the token.
+ */
+public class FirstLeaseGuard(
+    private val guestScope: String,
+    private val onLaterChange: suspend () -> Unit,
+) {
+    private var seen: String? = null
+
+    public suspend fun shown(scope: String) {
+        val previous = seen
+        seen = scope
+        if (previous != null && previous != scope && previous != guestScope) onLaterChange()
     }
 }
