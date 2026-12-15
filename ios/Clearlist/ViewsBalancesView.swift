@@ -635,7 +635,7 @@ struct BalancesView: View {
 
     private func run(_ work: () throws -> Void) {
         do { try work() } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 

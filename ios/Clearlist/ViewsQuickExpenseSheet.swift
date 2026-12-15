@@ -218,7 +218,7 @@ struct QuickExpenseSheet: View {
             dismiss()
             onDone()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 }

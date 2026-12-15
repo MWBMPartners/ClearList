@@ -161,7 +161,7 @@ struct SettingsView: View {
                     quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
                     pendingOperationCount = try AppGroupService.pendingOperationCount(accountScope: supabase.accountScope)
                 }
-                catch { displayNameError = error.localizedDescription }
+                catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
             }
             .sheet(isPresented: $showAuthSheet) {
@@ -188,7 +188,7 @@ struct SettingsView: View {
                         // This phone stops getting the account's shared-list alerts.
                         await ListAlerts.shared.forgetDevice()
                         do { try supabase.signOut() }
-                        catch { displayNameError = error.localizedDescription }
+                        catch { displayNameError = ErrorText.message(for: error) }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -200,7 +200,7 @@ struct SettingsView: View {
                     do {
                         try AccountDataMigration.adoptUnassignedPersonalLists(in: modelContext, scope: supabase.accountScope)
                         Task { await SupabaseSyncService.syncAll(context: modelContext) }
-                    } catch { displayNameError = error.localizedDescription }
+                    } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -209,7 +209,7 @@ struct SettingsView: View {
             .confirmationDialog("Recover Older Offline Changes?", isPresented: $showRecoveryConfirmation, titleVisibility: .visible) {
                 Button("Recover as Personal Copies") {
                     do { try AccountDataMigration.recoverLegacyCopies(in: modelContext) }
-                    catch { displayNameError = error.localizedDescription }
+                    catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -222,20 +222,20 @@ struct SettingsView: View {
                             ?? AppGroupService.exportQuarantinedOperationsData()
                         queueRecoveryExport = String(decoding: data, as: UTF8.self)
                         showQueueRecoveryExport = true
-                    } catch { displayNameError = error.localizedDescription }
+                    } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(queueRecoveryScope == nil
-                    ? "These older changes have no verified account. Export only if this is your data. The readable JSON preserves every operation and destination ID so you can review and recover items manually. Exporting doesn't apply or remove the queued changes."
-                    : "Export pending changes for this account, including imports whose destination is unavailable. The readable JSON preserves each item and destination so you can recover it manually. Queued changes will remain stored.")
+                    ? "These older changes have no verified account. Export only if this is your data. The file lists every change and the list it was for, so you can review and recover items by hand. Exporting doesn't apply or remove the queued changes."
+                    : "Export pending changes for this account, including imports whose list is no longer available. The file lists each item and the list it was for, so you can recover it by hand. Queued changes will remain stored.")
             }
             .sheet(isPresented: $showQueueRecoveryExport) {
                 NavigationStack {
                     VStack(spacing: 20) {
-                        Text("Your original queued changes are still safely stored. Save this recovery export to review the pending item names and destinations.")
+                        Text("Your original queued changes are still safely stored. Save this recovery file to review the pending items and the lists they were for.")
                         ShareLink(item: queueRecoveryExport) {
-                            Label("Export Recovery JSON", systemImage: "square.and.arrow.up")
+                            Label("Save a Recovery File", systemImage: "square.and.arrow.up")
                         }
                         .buttonStyle(.borderedProminent)
                     }
@@ -385,7 +385,7 @@ struct SettingsView: View {
                     displayNameSaved = true
                 }
             } catch {
-                displayNameError = error.localizedDescription
+                displayNameError = ErrorText.message(for: error)
             }
             isSavingName = false
         }
@@ -419,14 +419,16 @@ struct SettingsView: View {
                 Text("Default Accent Colour")
                     .appFont(size: 15)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
+                    // 14 apart, so each 30 pt circle's 44 pt tap target meets the next one's without overlapping;
+                    // 7 above and below, so the targets fit inside the scroll view, which takes no taps past its edge.
+                    HStack(spacing: 14) {
                         // "Auto" swatch — removes global override, uses type default
                         accentSwatch(hex: "", label: "Auto")
                         ForEach(AppTheme.presetColors, id: \.hex) { item in
                             accentSwatch(hex: item.hex, label: item.label)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 7)
                 }
             }
             .padding(.vertical, 4)
@@ -466,8 +468,12 @@ struct SettingsView: View {
                     lineWidth: 2
                 )
             )
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The circle keeps its 30 pt place in the row; its tap target reaches 7 pt past it.
+        .padding(-7)
     }
 
     // MARK: – Shopping

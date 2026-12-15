@@ -189,7 +189,7 @@ struct BillsListView: View {
             Button("Delete Bill", role: .destructive) {
                 if let deleting {
                     do { try store.delete(bill: deleting.id) } catch {
-                        errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                        errorMessage = ErrorText.message(for: error)
                     }
                 }
                 deleting = nil
@@ -346,9 +346,12 @@ struct BillPickBanner: View {
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.app(.footnote, weight: .semibold))
-                    .frame(minWidth: 32, minHeight: 32)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // The ✕ keeps its 32 pt place in the banner; its tap target reaches 6 pt past it.
+            .padding(-6)
             .foregroundStyle(theme.textSecondary)
             .accessibilityLabel("Dismiss")
         }

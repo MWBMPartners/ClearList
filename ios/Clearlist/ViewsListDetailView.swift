@@ -2280,14 +2280,20 @@ private struct CollectedSectionHeader: View {
             .accessibilityValue("\(count) collected")
 
             if let onClear {
-                Button("Clear", action: onClear)
-                    .appFont(size: 12, weight: .semibold)
-                    .foregroundStyle(.red)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.red.opacity(0.1), in: Capsule())
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
+                Button(action: onClear) {
+                    Text("Clear")
+                        .appFont(size: 12, weight: .semibold)
+                        .foregroundStyle(.red)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.red.opacity(0.1), in: Capsule())
+                        // A 44 pt tap target that reaches into the row's padding, so the header stays its height.
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -10)
+                .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
             }
         }
     }
@@ -3229,8 +3235,12 @@ private struct ReceiptVariantStrip: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .glassPill(accent: accentColor)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // A 44 pt tap target that reaches into the strip's padding, so the strip stays its height.
+                        .padding(.vertical, -6)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -3282,8 +3292,12 @@ private struct FrequentlyBoughtStrip: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(accentColor.opacity(0.08), in: Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // A 44 pt tap target that reaches into the strip's padding, so the strip stays its height.
+                        .padding(.vertical, -7)
                     }
 
                     // Dismiss button
@@ -3332,6 +3346,9 @@ private struct QuantitySuggestionBar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+            // The whole line takes the tap, at least 44 pt tall (the list above and the add bar below take their own).
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

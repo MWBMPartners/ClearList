@@ -206,7 +206,7 @@ struct AuthView: View {
                     }
                 } catch {
                     await MainActor.run {
-                        errorMessage = error.localizedDescription
+                        errorMessage = ErrorText.message(for: error)
                         isLoading    = false
                     }
                 }
@@ -216,7 +216,7 @@ struct AuthView: View {
             // User cancelled (ASAuthorizationError.canceled) — no need to show an error.
             let asError = error as? ASAuthorizationError
             if asError?.code != .canceled {
-                errorMessage = error.localizedDescription
+                errorMessage = ErrorText.message(for: error)
             }
         }
     }

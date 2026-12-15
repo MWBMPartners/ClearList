@@ -166,7 +166,7 @@ private struct DisplayNamePromptSheet: View {
                 try await SupabaseManager.shared.setDisplayName(trimmed)
                 dismiss()
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = ErrorText.message(for: error)
             }
         }
     }

@@ -233,7 +233,7 @@ struct ReceiptScannerView: View {
                 Text(purpose == .bill ? "Reading your bill…" : "Analysing with AI…")
                     .appFont(size: 17, weight: .medium)
                     .foregroundStyle(.primary)
-                Text(purpose == .bill ? "Finding lines, service and tip" : "Claude Vision is reading your receipt")
+                Text(purpose == .bill ? "Finding lines, service and tip" : "Reading your receipt…")
                     .appFont(size: 14)
                     .foregroundStyle(.secondary)
             } else {
@@ -356,7 +356,7 @@ struct ReceiptScannerView: View {
                 } catch {
                     guard !Task.isCancelled else { return }
                     // Graceful fallback: surface the error, use on-device OCR instead
-                    claudeError = (error as? ClaudeReceiptError)?.errorDescription ?? error.localizedDescription
+                    claudeError = ErrorText.message(for: error)
                     usingClaudeVision = false
                 }
             }
@@ -402,7 +402,7 @@ struct ReceiptAIFallbackBanner: View {
             Image(systemName: "exclamationmark.triangle")
                 .appFont(size: 12)
                 .foregroundStyle(.orange)
-            Text("AI unavailable — used on-device OCR. \(message)")
+            Text("Couldn't reach the AI, so your phone read the receipt. Check the items. \(message)")
                 .appFont(size: 12)
                 .foregroundStyle(.secondary)
         }

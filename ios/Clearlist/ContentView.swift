@@ -575,7 +575,7 @@ struct ContentView: View {
                 try supabase.validate(producingLease)
                 openListID = listID.uuidString   // HomeView observes and navigates
             } catch {
-                notice = ("Couldn't Join List", error.localizedDescription)
+                notice = ("Couldn't Join List", ErrorText.message(for: error))
             }
         }
     }
@@ -644,7 +644,7 @@ struct ContentView: View {
                 // The account changed: the import belongs to the old one.
             } catch {
                 guard isCurrentAccount else { return }
-                notice = ("Couldn't Import Recipe", error.localizedDescription)
+                notice = ("Couldn't Import Recipe", ErrorText.message(for: error))
             }
         }
     }

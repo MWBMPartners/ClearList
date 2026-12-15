@@ -192,7 +192,7 @@ struct ExportSheet: View {
                 exportedURL = tempURL
                 showShareSheet = true
             } catch {
-                exportError = "The export file couldn't be written. \(error.localizedDescription)"
+                exportError = "The export file couldn't be written. \(ErrorText.message(for: error, otherwise: ErrorText.tryAgain))"
             }
         }
     }

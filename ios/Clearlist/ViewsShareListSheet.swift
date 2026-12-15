@@ -233,7 +233,7 @@ struct ShareListSheet: View {
     }
 
     private func fail(_ title: LocalizedStringKey, _ error: Error) {
-        fail(title, error.localizedDescription)
+        fail(title, ErrorText.message(for: error))
     }
 
     private func shareNow() {
@@ -365,7 +365,7 @@ struct ShareListSheet: View {
                         try await engine.revokeInvite(invite)
                         invites.removeAll { $0.id == invite.id }
                     } catch {
-                        fail("Couldn't Revoke Link", "The link may still work. \(error.localizedDescription)")
+                        fail("Couldn't Revoke Link", "The link may still work. \(ErrorText.message(for: error))")
                     }
                 }
             } label: {

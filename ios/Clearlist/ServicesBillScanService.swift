@@ -58,9 +58,8 @@ enum BillScanService {
         case SupabaseError.httpError(_, let message)
             where message != SupabaseError.accountUnavailable && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
             return message
-        case let error as SupabaseError: return error.errorDescription ?? error.localizedDescription
-        case let error as BillScanError: return error.errorDescription ?? error.localizedDescription
-        default: return error.localizedDescription
+        // The app's own errors in their words; a dropped connection or a reply that couldn't be read in one plain sentence.
+        default: return ErrorText.message(for: error)
         }
     }
 

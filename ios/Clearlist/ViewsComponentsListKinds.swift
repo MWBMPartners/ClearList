@@ -283,7 +283,8 @@ struct ListLookSheet: View {
                                 }
                             }
                             .padding(.horizontal, 2)
-                            .padding(.vertical, 4)
+                            // Room for each circle's 44 pt tap target inside the scroll view, which takes no taps past its edge.
+                            .padding(.vertical, 5)
                         }
                     }
                 }
@@ -327,8 +328,12 @@ struct ListLookSheet: View {
                         Image(systemName: "checkmark").font(.app(size: 11, weight: .bold)).foregroundStyle(.white)
                     }
                 }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The circles keep their 34 pt places 12 apart; each tap target reaches 5 pt past its circle.
+        .padding(-5)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

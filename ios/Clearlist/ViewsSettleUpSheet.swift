@@ -310,7 +310,7 @@ struct SettleUpSheet: View {
             try store.record(plan, listID: context.recordListID)
             dismiss()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 }

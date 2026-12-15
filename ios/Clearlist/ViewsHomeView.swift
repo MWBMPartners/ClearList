@@ -608,8 +608,12 @@ struct HomeView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Theme.current.listBaseColor(list.accentColorHex), in: Capsule())
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // A 44 pt tap target that reaches into the card's padding, as the ✕ beside it does.
+            .padding(.vertical, -9)
 
             // Dismiss
             CardDismissButton(label: "Dismiss") {
@@ -1534,7 +1538,7 @@ enum ListDeletion {
                 try await SharedListSyncEngine.shared.deleteList(list)
             } catch is CancellationError {
             } catch {
-                failed("\u{201C}\(name)\u{201D} is still on this device. \(error.localizedDescription)")
+                failed("\u{201C}\(name)\u{201D} is still on this device. \(ErrorText.message(for: error))")
             }
         }
     }
@@ -1753,6 +1757,9 @@ private struct CompactQuickAdd: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 34)
                     .background(theme.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    // A 44 pt tap target inside the 48 pt bar.
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Add to \(target.name)")
             }
