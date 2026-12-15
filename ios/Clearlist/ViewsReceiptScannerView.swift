@@ -129,6 +129,8 @@ struct ReceiptScannerView: View {
             : "Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt."
     }
 
+    private var cameraTitle: String { purpose == .bill ? "Scan Paper Bill" : "Scan Paper Receipt" }
+
     private var billManualTitle: String? { purpose == .bill ? "Enter Bill Manually" : nil }
 
     private var billManualAction: (() -> Void)? {
@@ -141,7 +143,7 @@ struct ReceiptScannerView: View {
             title: pickTitle,
             message: pickMessage,
             accentColor: accentColor,
-            cameraTitle: "Scan Paper Receipt",
+            cameraTitle: cameraTitle,
             libraryTitle: "Upload Screenshot or Photo",
             onFiles: { showFilePicker = true },
             manualTitle: billManualTitle,
@@ -167,12 +169,12 @@ struct ReceiptScannerView: View {
     /// The camera is already up on the top half: take the photo from here.
     private var foldedPickSource: some View {
         ScannerCaptureControls(
-            title: "Point the camera at the receipt",
+            title: purpose == .bill ? "Point the camera at the bill" : "Point the camera at the receipt",
             message: "Lay it flat with all of it in view and take the photo. What it reads appears here to check and save.",
             accentColor: accentColor,
             camera: camera,
             isCapturing: isCapturing,
-            captureTitle: "Scan Paper Receipt",
+            captureTitle: cameraTitle,
             libraryTitle: "Upload Screenshot or Photo",
             note: scanAllowance.current.map { ScanBalanceText.scannerLine($0) },
             onCapture: capture,

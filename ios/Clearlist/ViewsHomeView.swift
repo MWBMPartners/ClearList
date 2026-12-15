@@ -398,7 +398,7 @@ struct HomeView: View {
 
     // MARK: Toolbar
 
-    private func archiveLabel(_ count: Int) -> String { "Archived Lists (\(count))" }
+    private func archiveLabel(_ count: Int) -> String { "Archive (\(count))" }
 
     @ToolbarContentBuilder
     private func homeToolbar(_ theme: Theme, archivedCount: Int) -> some ToolbarContent {
@@ -471,7 +471,7 @@ struct HomeView: View {
     @ViewBuilder
     private func archiveButton(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .native {
-            Button { showArchive = true } label: { BarIcon("Archived Lists", systemImage: "archivebox") }
+            Button { showArchive = true } label: { BarIcon("Archive", systemImage: "archivebox") }
                 .tint(theme.accent)
                 .accessibilityLabel(archiveLabel(archivedCount))
         } else {

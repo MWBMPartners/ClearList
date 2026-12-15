@@ -234,7 +234,7 @@ final class ClearlistUITests: XCTestCase {
             reason.tap()
             XCTAssertTrue(card.waitForNonExistence(timeout: 5))
 
-            let archiveButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Archived Lists")).firstMatch
+            let archiveButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Archive (")).firstMatch
             XCTAssertTrue(archiveButton.waitForExistence(timeout: 5))
             archiveButton.tap()
             XCTAssertTrue(row.waitForExistence(timeout: 5))

@@ -133,6 +133,8 @@ struct BookingImportView: View {
         }
         let thumb = image.preparingThumbnail(of: CGSize(width: 96, height: 96))?.jpegData(compressionQuality: 0.7)
         model.setPhoto(jpeg, thumbnail: thumb)
+        // A picked photo or scan is read at once, as Scan Receipt reads its photo (it does nothing signed out).
+        model.startReading(lists: lists)
     }
 
     private func usePDF(at url: URL) {
@@ -144,6 +146,8 @@ struct BookingImportView: View {
             return
         }
         model.setPDF(data, name: url.lastPathComponent)
+        // Read at once too, unless the PDF is locked (or signed out): then Read Booking stays.
+        model.startReading(lists: lists)
     }
 
     // MARK: Phase 1

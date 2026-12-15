@@ -512,10 +512,14 @@ struct DayQuickAddBar: View {
                 picked = TripTime.instant(day: day, minute: minute ?? 540, zone: zone) ?? Date()
                 showTime = true
             } label: {
-                Text(minute.map(timeText) ?? "No Time")
-                    .appFont(size: 14, weight: .medium)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
+                // The clock reads it as a control, not a state.
+                HStack(spacing: 4) {
+                    Image(systemName: "clock")
+                    Text(minute.map(timeText) ?? "No Time")
+                }
+                .appFont(size: 14, weight: .medium)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(minute.map { "Time, \(timeText($0))" } ?? "Time, no time")

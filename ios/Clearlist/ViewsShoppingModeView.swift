@@ -1009,7 +1009,7 @@ private struct ShoppingSummaryView: View {
             VStack(spacing: 8) {
                 ShoppingSummaryCount(collectedCount: collectedCount, totalCount: totalCount)
                 if clearsCollected {
-                    Text("Finishing clears collected items from this list. The trip is saved in Archive.")
+                    Text("Finishing clears collected items from this list. This shop is saved in Archive.")
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

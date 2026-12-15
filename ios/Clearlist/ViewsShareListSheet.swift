@@ -13,6 +13,9 @@
 //                       management, remove), live presence dots, recent
 //                       activity, and Stop Sharing / Leave List.
 //
+//  A trip's root opens the same sheet, which then says "Trip" and counts its
+//  plans in every stop.
+//
 //  Invite links are https://clearl1st.mwbm.io/join?token=… The share button
 //  sends that text through the system share sheet. Tokens are single-use,
 //  expire after 7 days, and stop working when revoked.
@@ -24,6 +27,8 @@ import Combine
 
 struct ShareListSheet: View {
     let list: ClearList
+    /// A trip's plans in all its stops, which its first share uploads (the trip's screen counts them).
+    var planCount = 0
     var onLeave: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
@@ -50,6 +55,12 @@ struct ShareListSheet: View {
 
     private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
     private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
+    /// A trip shares as a whole: the sheet calls it a trip and counts its plans.
+    private var isTrip: Bool { list.isItinerary }
+    private var sheetTitle: LocalizedStringKey {
+        if isTrip { return list.isSharedRemotely ? "Shared Trip" : "Share Trip" }
+        return list.isSharedRemotely ? "Shared List" : "Share List"
+    }
     /// Signed in, or (UI tests) a seeded sheet's stand-in account is (`SharedListSyncEngine.seedInvitesForUITests`).
     private var isSignedIn: Bool { supabase.isAuthenticated || seededAccount != nil }
     private var myUserID: String? { seededAccount ?? supabase.currentUserId }
@@ -88,7 +99,7 @@ struct ShareListSheet: View {
                     sharedManagement
                 }
             }
-            .navigationTitle(list.isSharedRemotely ? "Shared List" : "Share List")
+            .navigationTitle(sheetTitle)
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -186,22 +197,22 @@ struct ShareListSheet: View {
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Everyone sees changes live", systemImage: "bolt.fill")
-                        Label("See who checked off each item", systemImage: "checkmark.circle")
+                        Label(isTrip ? "See who added each plan" : "See who checked off each item", systemImage: "checkmark.circle")
                         Label("Single-use invite links, 7-day expiry", systemImage: "link")
                     }
                     .appFont(size: 15)
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Shopping Together")
+                    Text("How Sharing Works")
                 }
-    
+
                 Section {
                     Picker("New members can", selection: $newInviteRole) {
-                        Text("Add & check items").tag("editor")
+                        Text(isTrip ? "Add & edit plans" : "Add & check items").tag("editor")
                         Text("View only").tag("viewer")
                     }
                     .pickerStyle(.menu)
-    
+
                     Button {
                         shareAfterNamePrompt = NameGatedAction(run: shareNow)
                     } label: {
@@ -210,7 +221,7 @@ struct ShareListSheet: View {
                             if isWorking {
                                 ProgressView()
                             } else {
-                                Label("Share This List", systemImage: "person.badge.plus")
+                                Label(isTrip ? "Share This Trip" : "Share This List", systemImage: "person.badge.plus")
                                     .appFont(size: 16, weight: .semibold)
                             }
                             Spacer()
@@ -218,7 +229,11 @@ struct ShareListSheet: View {
                     }
                     .disabled(isWorking)
                 } footer: {
-                    Text("\(list.name) and its \(list.items.count) item\(list.items.count == 1 ? "" : "s") will be uploaded to your ClearList account so invited members can sync it.")
+                    if isTrip {
+                        Text("\(list.name) and its ^[\(planCount) plan](inflect: true) will be uploaded to your ClearList account so invited members can sync it.")
+                    } else {
+                        Text("\(list.name) and its ^[\(list.items.count) item](inflect: true) will be uploaded to your ClearList account so invited members can sync it.")
+                    }
                 }
             }
             .styledRow()
@@ -250,7 +265,7 @@ struct ShareListSheet: View {
                 send(invite)
                 do { try await engine.refreshMembers(listID: listID) } catch { loadFailed = true }
             } catch {
-                fail("Couldn't Share List", error)
+                fail(isTrip ? "Couldn't Share Trip" : "Couldn't Share List", error)
             }
         }
     }
@@ -298,7 +313,7 @@ struct ShareListSheet: View {
 
             Menu {
                 Button { createInvite(role: "editor") } label: {
-                    Label("Can add & check items", systemImage: "pencil")
+                    Label(isTrip ? "Can add & edit plans" : "Can add & check items", systemImage: "pencil")
                 }
                 Button { createInvite(role: "viewer") } label: {
                     Label("View only", systemImage: "eye")
@@ -311,7 +326,11 @@ struct ShareListSheet: View {
         } header: {
             Text("Invite Links")
         } footer: {
-            Text("Each link can be used once, expires after 7 days, and stops working if you revoke it. The other person opens it and joins this list.")
+            if isTrip {
+                Text("Each link can be used once, expires after 7 days, and stops working if you revoke it. The other person opens it and joins this trip.")
+            } else {
+                Text("Each link can be used once, expires after 7 days, and stops working if you revoke it. The other person opens it and joins this list.")
+            }
         }
     }
 
@@ -427,7 +446,7 @@ struct ShareListSheet: View {
             ),
             titleVisibility: .visible
         ) {
-            Button("Remove from List", role: .destructive) {
+            Button(isTrip ? "Remove from Trip" : "Remove from List", role: .destructive) {
                 guard let member = memberPendingRemoval else { return }
                 Task {
                     guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
@@ -437,7 +456,8 @@ struct ShareListSheet: View {
                 memberPendingRemoval = nil
             }
         } message: {
-            Text("They'll lose access immediately. Their copy moves to Archived on their devices as a read-only list.")
+            Text(isTrip ? "They'll lose access immediately. Their copy moves to Archive on their devices as a read-only trip."
+                        : "They'll lose access immediately. Their copy moves to Archive on their devices as a read-only list.")
         }
     }
 
@@ -475,14 +495,14 @@ struct ShareListSheet: View {
             if isOwner && !isMe {
                 Menu {
                     Button { setRole(member, to: "editor") } label: {
-                        Label("Can add & check items", systemImage: member.role == "editor" ? "checkmark" : "pencil")
+                        Label(isTrip ? "Can add & edit plans" : "Can add & check items", systemImage: member.role == "editor" ? "checkmark" : "pencil")
                     }
                     Button { setRole(member, to: "viewer") } label: {
                         Label("View only", systemImage: member.role == "viewer" ? "checkmark" : "eye")
                     }
                     Divider()
                     Button(role: .destructive) { memberPendingRemoval = member } label: {
-                        Label("Remove from List", systemImage: "person.badge.minus")
+                        Label(isTrip ? "Remove from Trip" : "Remove from List", systemImage: "person.badge.minus")
                     }
                 } label: {
                     Text(roleLabel(member.role))
@@ -568,20 +588,21 @@ struct ShareListSheet: View {
                         }
                     }
                 } message: {
-                    Text("All members lose access. You keep this list; members keep a read-only copy in their Archived lists.")
+                    Text(isTrip ? "All members lose access. You keep this trip; members keep a read-only copy in their Archive."
+                                : "All members lose access. You keep this list; members keep a read-only copy in their Archive.")
                 }
             } else {
                 Button(role: .destructive) {
                     showLeaveConfirm = true
                 } label: {
-                    Label("Leave List", systemImage: "rectangle.portrait.and.arrow.right")
+                    Label(isTrip ? "Leave Trip" : "Leave List", systemImage: "rectangle.portrait.and.arrow.right")
                 }
                 .confirmationDialog(
                     "Leave “\(list.name)”?",
                     isPresented: $showLeaveConfirm,
                     titleVisibility: .visible
                 ) {
-                    Button("Leave List", role: .destructive) {
+                    Button(isTrip ? "Leave Trip" : "Leave List", role: .destructive) {
                         Task {
                             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                             do {
@@ -589,12 +610,13 @@ struct ShareListSheet: View {
                                 dismiss()
                                 onLeave()
                             } catch {
-                                fail("Couldn't Leave List", error)
+                                fail(isTrip ? "Couldn't Leave Trip" : "Couldn't Leave List", error)
                             }
                         }
                     }
                 } message: {
-                    Text("The list will be removed from your device. The owner and other members keep it.")
+                    Text(isTrip ? "The trip will be removed from your device. The owner and other members keep it."
+                                : "The list will be removed from your device. The owner and other members keep it.")
                 }
             }
         }

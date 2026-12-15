@@ -501,7 +501,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(layout.storeName.capitalized)
                                 .appFont(size: 15, weight: .medium)
-                            Text("^[\(layout.tripCount) trip](inflect: true) learned")
+                            Text("^[\(layout.tripCount) shop](inflect: true) learned")
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
                         }

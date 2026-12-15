@@ -146,7 +146,7 @@ struct CombinedShoppingModeView: View {
                     .appFont(size: 15)
                     .foregroundStyle(.secondary)
                 if clearsCollected {
-                    Text("Finishing clears collected items from permanent lists. The trip is saved in Archive.")
+                    Text("Finishing clears collected items from permanent lists. This shop is saved in Archive.")
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
