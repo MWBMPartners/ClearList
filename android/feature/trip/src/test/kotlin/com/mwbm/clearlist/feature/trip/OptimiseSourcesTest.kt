@@ -128,7 +128,8 @@ class OptimiseSourcesTest {
         assertEquals("Optimise Day…", words["optimise_day_menu"])
         assertTrue(".accessibilityIdentifier(\"day-optimise\")" in day)
         assertTrue(
-            day.indexOf("day-map\")") < day.indexOf("day-optimise\")") && day.indexOf("day-optimise\")") < day.indexOf("day-more\")") &&
+            day.indexOf("day-map\")") < day.indexOf("day-optimise\")") &&
+                day.indexOf("day-optimise\")") < day.indexOf("day-more\")") &&
                 day.indexOf("day-more\")") < day.indexOf("day-previous"),
         )
         val screen = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()

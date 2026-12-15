@@ -594,8 +594,7 @@ class ListDetailScreenTest {
             .onNodeWithText(
                 "Enter a spending target for this list. Your estimated spend shows against it at the top of the list " +
                     "and in Shopping Mode.",
-            )
-            .assertIsDisplayed()
+            ).assertIsDisplayed()
         compose.onNode(budgetField).performTextInput("12.50")
         compose.onNodeWithText("Save").performClick()
         assertEquals(listOf("budget 12.50"), calls)

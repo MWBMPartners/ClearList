@@ -259,8 +259,10 @@ class ShoppingFlowTest {
         waitFor { runBlocking { purchases.all() }.count { it.itemName == "bread" } == 2 }
 
         compose.onNodeWithText("Done Shopping").performClick()
-        waitFor { shows("Shopping Complete!") }
-        compose.onNodeWithText("From 2 lists").assertExists()
+        // The summary says what was collected, as the solo one does (the UI clean-up dropped "Shopping Complete!").
+        waitFor { shows("From 2 lists") }
+        compose.onNodeWithText("1 of 2").assertExists()
+        compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("Finish").performClick()
         waitFor { !shoppingShows() }
         compose.onNodeWithTag("add-item").assertExists()

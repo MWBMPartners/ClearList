@@ -312,10 +312,10 @@ class DayMapSheetTest {
     }
 
     @Test
-    fun `the map is described to TalkBack as a count of stops and its stops are the list`() {
+    fun `the map is described to TalkBack as a count of plans and its plans are the list`() {
         show(TripHarness(TripGallery.travelSeed, withTravel = true), TripSeed.LONDON_NAME, 0)
         openMap()
-        assertEquals("Map of 3 stops", description(compose.onNodeWithTag("day-map-view").fetchSemanticsNode()))
+        assertEquals("Map of 3 plans", description(compose.onNodeWithTag("day-map-view").fetchSemanticsNode()))
         // Each row is one element: its words, a button, selected for the card's stop.
         val first = nodes("day-map-row-")[0]
         assertEquals(androidx.compose.ui.semantics.Role.Button, first.config.getOrNull(SemanticsProperties.Role))

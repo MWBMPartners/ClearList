@@ -186,7 +186,12 @@ internal fun BalancesPage(
                                 Modifier.testTag(BalanceTags.ADD_EXPENSE),
                             )
                         }
-                        SheetButton(stringResource(R.string.bill_done), barButtonText(), Modifier.testTag(BalanceTags.DONE), onClick = onDone)
+                        SheetButton(
+                            stringResource(R.string.bill_done),
+                            barButtonText(),
+                            Modifier.testTag(BalanceTags.DONE),
+                            onClick = onDone,
+                        )
                     }
                 },
             )

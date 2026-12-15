@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -1021,7 +1023,8 @@ private fun PriceField(
     val style = systemText(labels.primary).copy(textAlign = TextAlign.End)
     // iOS's 70 points fit "0.00" at its fixed size; Android's text grows with the font size, and "0.00" split across
     // two lines at the largest (M14a device check), so the field's least width grows as its text does, and a longer
-    // price widens it rather than being cut off (iOS `.frame(minWidth: 70)`).
+    // price widens it rather than being cut off (iOS `.frame(minWidth: 70)`). It is as wide as that and no wider: left
+    // to its own width the field took the whole row and split the label's words ("Estimated") at the largest font.
     val density = LocalDensity.current
     val grows = with(density) { style.fontSize.toPx() / (style.fontSize.value * density.density) }.coerceAtLeast(1f)
     BasicTextField(
@@ -1032,7 +1035,7 @@ private fun PriceField(
                 onChange(new)
             }
         },
-        Modifier.widthIn(min = PRICE_FIELD_WIDTH * grows),
+        Modifier.widthIn(min = PRICE_FIELD_WIDTH * grows).width(IntrinsicSize.Max),
         enabled = !readOnly,
         textStyle = style,
         singleLine = true,

@@ -46,8 +46,8 @@ class SwipeGesturesTest {
         assertTrue(swift.contains("HapticFeedback.impact(.medium)"))
         for (text in listOf(
             "\"Uncollect\" : \"Collect\"",
-            "Text(\"Done\")",
-            "Text(\"Undo\")",
+            "Text(\"Collect\")",
+            "Text(\"Uncollect\")",
         )) {
             assertTrue(text, swift.contains(text))
         }

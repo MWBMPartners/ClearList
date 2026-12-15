@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.bills
 import com.mwbm.clearlist.testing.iossources.AndroidStrings
 import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -417,9 +418,12 @@ class BalanceSourcesTest {
                 "ViewsQuickExpenseSheet.swift" to listOf("person.badge.plus", "trash"),
                 "ViewsRecurringBillsView.swift" to listOf("repeat", "person.badge.plus", "plus", "chevron.forward"),
                 "ViewsBillsListView.swift" to listOf("ellipsis.circle", "plus.circle", "arrow.left.arrow.right", "repeat"),
-                "ViewsPaymentLinksSection.swift" to listOf("creditcard"),
             )
         for ((file, symbols) in named) for (symbol in symbols) assertTrue("$file doesn't name $symbol", "\"$symbol\"" in swift(file))
+        // Settings' Payments header is its words alone on both platforms (the UI clean-up dropped iOS's credit card).
+        val payments = swift("ViewsPaymentLinksSection.swift")
+        assertTrue("} header: {\n            Text(\"Payments\")" in payments)
+        assertFalse("\"creditcard\"" in payments)
     }
 
     /** The numbers and orders the behaviour rests on, as iOS writes them. */
