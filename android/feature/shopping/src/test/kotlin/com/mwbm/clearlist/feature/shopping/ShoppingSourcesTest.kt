@@ -79,8 +79,8 @@ class ShoppingSourcesTest {
             listOf(
                 "combined_summary_clears",
                 combined,
-                "Text(\"Finishing clears collected items from permanent lists. The trip is saved in Archive.\")",
-                "Finishing clears collected items from permanent lists. The trip is saved in Archive.",
+                "Text(\"Finishing clears collected items from permanent lists. This shop is saved in Archive.\")",
+                "Finishing clears collected items from permanent lists. This shop is saved in Archive.",
             ),
             listOf("shopping_mode_tell_everyone", shopping, "\"Tell everyone you're shopping\"", "Tell everyone you're shopping"),
             listOf("shopping_mode_everyone_knows", shopping, "\"Everyone knows you're shopping\"", "Everyone knows you're shopping"),
@@ -99,8 +99,8 @@ class ShoppingSourcesTest {
             listOf(
                 "shopping_summary_clears",
                 shopping,
-                "Text(\"Finishing clears collected items from this list. The trip is saved in Archive.\")",
-                "Finishing clears collected items from this list. The trip is saved in Archive.",
+                "Text(\"Finishing clears collected items from this list. This shop is saved in Archive.\")",
+                "Finishing clears collected items from this list. This shop is saved in Archive.",
             ),
             listOf(
                 "shopping_summary_scan_receipt",

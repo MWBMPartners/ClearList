@@ -72,8 +72,8 @@ class ReceiptsScreenTest : LondonTest() {
     fun `each receipt reads as one card and opens with one tap`() {
         showList()
         compose.onNodeWithText("This Month").assertIsDisplayed()
-        compose.onNodeWithText("2 trips").assertIsDisplayed()
-        compose.onNodeWithText("avg £21.08/trip").assertIsDisplayed()
+        compose.onNodeWithText("2 shops").assertIsDisplayed()
+        compose.onNodeWithText("avg £21.08/shop").assertIsDisplayed()
         val card = compose.onNodeWithTag(AnalyticsTags.receipt("UI Test Superstore"))
         val read = card.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
         assertEquals(listOf("🧾", "UI Test Superstore", "27 Oct 2026", "·", "16 items", "£42.17"), read)

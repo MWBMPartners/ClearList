@@ -204,11 +204,11 @@ struct ReceiptsHistoryView: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text("^[\(monthReceipts.count) trip](inflect: true)")
+                    Text("^[\(monthReceipts.count) shop](inflect: true)")
                         .appFont(size: 14, weight: .medium)
                         .foregroundStyle(.secondary)
                     if monthReceipts.count > 0 {
-                        Text("avg \((monthTotal / Double(monthReceipts.count)).asCurrency)/trip")
+                        Text("avg \((monthTotal / Double(monthReceipts.count)).asCurrency)/shop")
                             .appFont(size: 13)
                             .foregroundStyle(.tertiary)
                     }

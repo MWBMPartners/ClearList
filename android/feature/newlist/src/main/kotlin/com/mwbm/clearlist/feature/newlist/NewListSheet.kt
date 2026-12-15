@@ -602,8 +602,9 @@ private fun BudgetSection(
 }
 
 /**
- * "Create List" with a plus, or "Create with n Items" from a template (ViewsNewListSheet.swift:307-320), in the
- * list's colour; until the name has more than spaces, systemFill at half opacity, and it does nothing.
+ * "Create List" with a plus ("Create Trip" when it makes a trip), or "Create with n Items" from a template
+ * (ViewsNewListSheet.swift:605-622), in the list's colour; until the name has more than spaces, systemFill at half
+ * opacity, and it does nothing.
  */
 @Composable
 private fun CreateButton(
@@ -617,7 +618,7 @@ private fun CreateButton(
     val template = state.chosenTemplate
     val text =
         if (template == null) {
-            stringResource(R.string.new_list_create)
+            stringResource(if (state.makesTrip) R.string.new_list_create_trip else R.string.new_list_create)
         } else {
             pluralStringResource(R.plurals.new_list_create_with_items, template.itemCount, template.itemCount)
         }

@@ -494,7 +494,7 @@ class SettingsSheetTest {
     }
 
     @Test
-    fun `each learned route reads as one row with its trips and confidence, and Reset asks before it forgets`() {
+    fun `each learned route reads as one row with its shops and confidence, and Reset asks before it forgets`() {
         show(SettingsSamples.withData(ClearlistStyle.NATIVE, dark = false))
         compose.onNodeWithText("Shop a list 3+ times", substring = true).assertDoesNotExist()
         compose
@@ -502,8 +502,8 @@ class SettingsSheetTest {
             .performScrollTo()
             .assertIsDisplayed()
         val tesco = compose.onNodeWithTag(routeTag("tesco")).performScrollTo()
-        tesco.assert(hasText("Tesco") and hasText("8 trips learned") and hasText("92%"))
-        compose.onNodeWithTag(routeTag("sainsbury's")).assert(hasText("Sainsbury's") and hasText("4 trips learned") and hasText("67%"))
+        tesco.assert(hasText("Tesco") and hasText("8 shops learned") and hasText("92%"))
+        compose.onNodeWithTag(routeTag("sainsbury's")).assert(hasText("Sainsbury's") and hasText("4 shops learned") and hasText("67%"))
         compose.onNodeWithTag(routeTag("corner shop")).assert(hasText("Corner Shop") and hasText("45%"))
 
         // TalkBack offers the swipe's Reset as the row's action; Cancel leaves the route.
@@ -522,9 +522,9 @@ class SettingsSheetTest {
     }
 
     @Test
-    fun `a single trip reads in the singular, as iOS writes it`() {
+    fun `a single shop reads in the singular, as iOS writes it`() {
         show(state.copy(data = DataRows(routes = listOf(LearnedRoutes.Row("aldi", "Aldi", 1, 100, LearnedRoutes.Badge.GREEN)))))
-        compose.onNodeWithText("1 trip learned").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("1 shop learned").performScrollTo().assertIsDisplayed()
     }
 
     @Test

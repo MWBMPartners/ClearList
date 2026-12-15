@@ -322,7 +322,7 @@ class ComponentScreenshotTest(
                 }
                 Caption("header buttons: archive with badge · settings · new list · more")
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StyleIconButton("archivebox", "Archived Lists (1)", {}, badge = true)
+                    StyleIconButton("archivebox", "Archive (1)", {}, badge = true)
                     StyleIconButton("slider.horizontal.3", "Settings", {})
                     StyleIconButton("plus", "New List", {})
                     StyleIconButton("ellipsis", "More options", {})

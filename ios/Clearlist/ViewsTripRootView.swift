@@ -512,7 +512,10 @@ private struct TripNodeContent: View {
                 }
             }
         }
-        .sheet(isPresented: $showShare) { ShareListSheet(list: root, onLeave: { dismiss() }) }
+        .sheet(isPresented: $showShare) {
+            ShareListSheet(list: root, planCount: TripTree.tree(rootID: root.id, in: lists).reduce(0) { $0 + $1.items.count },
+                           onLeave: { dismiss() })
+        }
         .sheet(isPresented: $showActivity) {
             ActivityFeedSheet(entries: engine.activityByList[engine.channelRootID(of: node)] ?? [])
         }
@@ -561,9 +564,12 @@ private struct TripNodeContent: View {
             Button("Done") { withAnimation { reordering = false } }
                 .accessibilityIdentifier("trip-reorder-done")
         } else if !readOnly {
-            Button { showShare = true } label: { BarIcon("Share", systemImage: "person.badge.plus") }
-                .accessibilityLabel("Share")
-                .accessibilityIdentifier("trip-share")
+            // The list's Share button: its symbol, and its words with the trip's noun.
+            Button { showShare = true } label: {
+                BarIcon(root.isSharedRemotely ? "Sharing" : "Share", systemImage: root.isSharedRemotely ? "person.2" : "square.and.arrow.up")
+            }
+            .accessibilityLabel(root.isSharedRemotely ? "Manage shared trip" : "Share trip")
+            .accessibilityIdentifier("trip-share")
             moreMenu(children: children, billScope: billScope)
         }
     }

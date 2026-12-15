@@ -189,7 +189,7 @@ class ShoppingModeScreenTest {
         compose.onNodeWithText("✅").assertExists()
         compose.onNodeWithText("3 of 4").assertExists()
         compose.onNodeWithText("items collected").assertExists()
-        compose.onNodeWithText("Finishing clears collected items from this list. The trip is saved in Archive.").assertDoesNotExist()
+        compose.onNodeWithText("Finishing clears collected items from this list. This shop is saved in Archive.").assertDoesNotExist()
         // With no scanner to open (no scanReceipt action) there's no Scan Receipt.
         compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
         compose.onNodeWithText("Finish").performClick()
@@ -203,7 +203,7 @@ class ShoppingModeScreenTest {
     fun `a permanent list's summary says Finish clears it, and Scan Receipt shows on grocery lists once there's a scanner`() {
         show(ShoppingSamples.state(summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = true)), scanReceipt = true)
         settle()
-        compose.onNodeWithText("Finishing clears collected items from this list. The trip is saved in Archive.").assertExists()
+        compose.onNodeWithText("Finishing clears collected items from this list. This shop is saved in Archive.").assertExists()
         compose.onNodeWithText("Scan Receipt").performClick()
         assertEquals(listOf("scan"), calls)
         state =

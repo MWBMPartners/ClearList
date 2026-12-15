@@ -142,7 +142,7 @@ internal fun BookingImportScreen(
             if (uri != null) {
                 scope.launch {
                     val photo = files.photo(uri)
-                    if (photo != null) model.setPhoto(photo.jpeg, photo.thumbnail) else model.fail(unreadablePhoto)
+                    if (photo != null) model.setPhoto(photo.jpeg, photo.thumbnail, read = true) else model.fail(unreadablePhoto)
                 }
             }
         }
@@ -151,7 +151,7 @@ internal fun BookingImportScreen(
             if (uri != null) {
                 scope.launch {
                     val bytes = files.pdfBytes(uri)
-                    if (bytes != null) model.setPdf(bytes, files.displayName(uri)) else model.fail(pdfTooLarge)
+                    if (bytes != null) model.setPdf(bytes, files.displayName(uri), read = true) else model.fail(pdfTooLarge)
                 }
             }
         }
@@ -191,7 +191,7 @@ internal fun BookingImportScreen(
                 camera = null
                 scope.launch {
                     val photo = files.photo(bitmap)
-                    if (photo != null) model.setPhoto(photo.jpeg, photo.thumbnail) else model.fail(unreadablePhoto)
+                    if (photo != null) model.setPhoto(photo.jpeg, photo.thumbnail, read = true) else model.fail(unreadablePhoto)
                 }
             },
             onCancel = { camera = null },

@@ -261,6 +261,9 @@ class ReceiptScannerScreenTest {
         compose.onNodeWithText("Scan Bill").assertIsDisplayed()
         compose.onNodeWithText("Add Bill").assertIsDisplayed()
         compose.onNodeWithText("Photograph the bill, or upload a photo or screenshot of it.").assertIsDisplayed()
+        // The camera's button names the bill too (TC11).
+        compose.onNodeWithText("Scan Paper Bill").assertHasClickAction()
+        compose.onNodeWithText("Scan Paper Receipt").assertDoesNotExist()
         compose.onNodeWithTag("scanner-bill-manual").assertIsDisplayed()
         compose.onNodeWithText("Enter Bill Manually").performClick()
         assertEquals(listOf("bill-manual"), calls)

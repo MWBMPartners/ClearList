@@ -259,7 +259,7 @@ private fun SortMenu(
     }
 }
 
-/** "This Month" (:128-166): the month's total, its trips and the average per trip. */
+/** "This Month" (:128-166): the month's total, its shops and the average per shop. */
 @Composable
 private fun MonthSummaryCard(state: ReceiptsState) {
     val colors = ClearlistTheme.colors
@@ -275,7 +275,7 @@ private fun MonthSummaryCard(state: ReceiptsState) {
                 pluralStringResource(R.plurals.receipts_trips, month.count, month.count),
                 appText(14f, colors.textSecondary, FontWeight.Medium),
             )
-            month.average?.let { Line(stringResource(R.string.avg_per_trip, money.of(it)), appText(13f, colors.textTertiary)) }
+            month.average?.let { Line(stringResource(R.string.receipts_avg_per_shop, money.of(it)), appText(13f, colors.textTertiary)) }
         }
     }
 }

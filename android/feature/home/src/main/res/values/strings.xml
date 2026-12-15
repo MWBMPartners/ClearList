@@ -14,7 +14,7 @@
     <string name="home_search_clear">Clear text</string>
 
     <!-- The toolbar (ViewsHomeView.swift:401, :429, :453, :463-478). -->
-    <string name="home_archived_lists">Archived Lists (%1$d)</string>
+    <string name="home_archived_lists">Archive (%1$d)</string>
     <string name="home_settings">Settings</string>
     <string name="new_list_label">New List</string>
     <!-- Native's button over the tab bar (ViewsHomeView.swift:493). -->

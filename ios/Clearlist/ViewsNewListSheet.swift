@@ -606,7 +606,11 @@ struct NewListSheet: View {
         Button(action: createList) {
             HStack(spacing: 8) {
                 Image(systemName: chosenTemplate == nil ? "plus" : "plus.square.on.square")
-                Text(chosenTemplate.map { "Create with \($0.totalCount) Item\($0.totalCount == 1 ? "" : "s")" } ?? "Create List")
+                if let template = chosenTemplate {
+                    Text("Create with ^[\(template.totalCount) Item](inflect: true)")
+                } else {
+                    Text(makesTrip ? "Create Trip" : "Create List")
+                }
             }
             .accentButton(color: canCreate ? accentColor : Color.systemFill)
             .opacity(canCreate ? 1 : 0.5)

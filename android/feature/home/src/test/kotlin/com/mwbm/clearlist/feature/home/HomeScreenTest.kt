@@ -317,14 +317,14 @@ class HomeScreenTest {
     @Test
     fun `the toolbar's buttons carry iOS's labels, the archive only once something is archived`() {
         show()
-        compose.onNodeWithContentDescription("Archived Lists (1)").performClick()
+        compose.onNodeWithContentDescription("Archive (1)").performClick()
         compose.onNodeWithContentDescription("Settings").performClick()
         assertEquals(listOf("archive sheet", "settings"), asked)
 
         val lists = seed
         state = HomeSamples.state(seed = lists.copy(lists = lists.lists.filter { !it.isArchived }))
         compose.waitForIdle()
-        assertTrue(compose.onAllNodes(hasContentDescription("Archived Lists", substring = true)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasContentDescription("Archive (", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

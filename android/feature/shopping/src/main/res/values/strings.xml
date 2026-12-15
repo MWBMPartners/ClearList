@@ -55,7 +55,7 @@
     <string name="shopping_summary_count" tools:ignore="PluralsCandidate">%1$d of %2$d</string>
     <string name="shopping_summary_item_collected">item collected</string>
     <string name="shopping_summary_items_collected">items collected</string>
-    <string name="shopping_summary_clears">Finishing clears collected items from this list. The trip is saved in Archive.</string>
+    <string name="shopping_summary_clears">Finishing clears collected items from this list. This shop is saved in Archive.</string>
     <string name="shopping_summary_scan_receipt">Scan Receipt</string>
     <string name="shopping_summary_finish">Finish</string>
     <string name="shopping_summary_keep_shopping">Keep Shopping</string>
@@ -70,7 +70,7 @@
         <item quantity="one">From %1$d list</item>
         <item quantity="other">From %1$d lists</item>
     </plurals>
-    <string name="combined_summary_clears">Finishing clears collected items from permanent lists. The trip is saved in Archive.</string>
+    <string name="combined_summary_clears">Finishing clears collected items from permanent lists. This shop is saved in Archive.</string>
     <!-- "Save Store Location?" after Finish (ViewsShoppingModeView.swift:284-310). -->
     <string name="shopping_save_store_title">Save Store Location?</string>
     <string name="shopping_save_store_message">Remember this location so we can remind you next time you\'re nearby.</string>
