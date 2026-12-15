@@ -132,26 +132,26 @@ diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsVi
                  } label: {
 @@ -592,7 +619,7 @@
                      Text("Anthropic API Key")
-                         .font(.app(size: 15))
+                         .appFont(size: 15)
                      Spacer()
 -                    if ClaudeReceiptService.isConfigured {
 +                    if ClaudeReceiptService.isConfigured || SettingsGallery.isOn {
-                         Text("Active")
-                             .font(.app(size: 12, weight: .semibold))
-                             .foregroundStyle(.white)
+                         // A green tick beside the word: white on green didn't pass contrast.
+                         HStack(spacing: 4) {
+                             Image(systemName: "checkmark.circle.fill")
 @@ -640,6 +667,7 @@
                  }
              }
              .padding(.vertical, 4)
 +            .id("gallery-receiptai")
          } header: {
-             Label("Receipt AI", systemImage: "doc.text.viewfinder")
+             Text("Receipt AI")
          } footer: {
 @@ -776,6 +804,7 @@
                  }
              }
              .disabled(historyCount == 0)
 +            .id("gallery-data")
- 
-             Button {
-                 showExportSheet = true
+         } header: {
+             Text("Data")
+         } footer: {
