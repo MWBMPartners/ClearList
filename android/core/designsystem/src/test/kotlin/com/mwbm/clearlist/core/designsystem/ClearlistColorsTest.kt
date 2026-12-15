@@ -2,9 +2,10 @@ package com.mwbm.clearlist.core.designsystem
 
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Every style's colour tokens, light and dark, against iOS `Theme` (UtilitiesStyle.swift:360-480). */
+/** Every style's colour tokens, light and dark, against iOS `Theme` (UtilitiesStyle.swift:408-531). */
 class ClearlistColorsTest {
     private fun tokens(colors: ClearlistColors): Map<String, String> =
         with(colors) {
@@ -50,7 +51,7 @@ class ClearlistColorsTest {
                 "rule" to ("#E5E5EA" to "#38383A"),
                 "text" to ("#000000" to "#FFFFFF"),
                 "textSecondary" to ("#6C6C70" to "#8E8E93"),
-                "textTertiary" to ("#8A8A8E" to "#6C6C70"),
+                "textTertiary" to ("#6E6E73" to "#8A8A8E"),
                 "accent" to ("#5856D6" to "#8C8CFF"),
                 "accentFill" to ("#5856D6" to "#8C8CFF"),
                 "onAccentFill" to ("#FFFFFF" to "#000000"),
@@ -125,7 +126,7 @@ class ClearlistColorsTest {
                 "rule" to ("#EDEBE6" to "#2E2E33"),
                 "text" to ("#1E1E24" to "#EFEFF2"),
                 "textSecondary" to ("#6B6A70" to "#A1A0A8"),
-                "textTertiary" to ("#7F7E84" to "#85848C"),
+                "textTertiary" to ("#6E6D73" to "#8E8D95"),
                 "accent" to ("#5050D0" to "#9C9CF5"),
                 "accentFill" to ("#5050D0" to "#9C9CF5"),
                 "onAccentFill" to ("#FFFFFF" to "#15152A"),
@@ -151,7 +152,7 @@ class ClearlistColorsTest {
                 "text" to ("#16161A" to "#ECECEF"),
                 "textSecondary" to ("#55555E" to "#A0A0A8"),
                 "textTertiary" to ("#6A6A74" to "#8C8C96"),
-                "accent" to ("#A86A00" to "#F5B544"),
+                "accent" to ("#9A6100" to "#F5B544"),
                 "accentFill" to ("#F2B13C" to "#F5B544"),
                 "onAccentFill" to ("#16161A" to "#121214"),
                 "cta" to ("#16161A" to "#ECECEF"),
@@ -161,6 +162,27 @@ class ClearlistColorsTest {
                 "track" to ("#E6E6EB" to "#24242A"),
             ),
         )
+
+    /**
+     * The grey and accent text reads (WCAG AA, 4.5:1) on the canvas and on a card, in every style and mode: Native's and
+     * Soft's tertiary grey were 3.1-4.0:1, Compact's amber links 4.3-4.4:1 (audit H4, M13).
+     */
+    @Test
+    fun `secondary, tertiary and accent text read on the canvas and on a card`() {
+        for (style in ClearlistStyle.entries) {
+            for (dark in listOf(false, true)) {
+                val colors = ClearlistColors.of(style, dark)
+                val texts =
+                    listOf("textSecondary" to colors.textSecondary, "textTertiary" to colors.textTertiary, "accent" to colors.accent)
+                for ((name, text) in texts) {
+                    for ((ground, fill) in listOf("canvas" to colors.canvas, "surface" to colors.surface)) {
+                        val ratio = Contrast.ratio(text, fill)
+                        assertTrue("$style dark=$dark $name on $ground: $ratio", ratio >= Contrast.AA_TEXT)
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Reads the five `Theme` definitions out of the Swift source, so a colour, radius, typeface or header rule

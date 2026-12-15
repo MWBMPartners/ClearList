@@ -627,7 +627,7 @@ struct AnalyticsView: View {
                                                         Text(score.displayName)
                                                             .font(.app(.caption2))
                                                             .fontWeight(.bold)
-                                                            .foregroundStyle(.white)
+                                                            .foregroundStyle(Color(hex: score.letterHex))
                                                     }
                                                 }
                                         }
@@ -832,7 +832,7 @@ struct AnalyticsView: View {
             Text(item.nutriScore.displayName)
                 .font(.app(.caption2))
                 .fontWeight(.bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(hex: item.nutriScore.letterHex))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 2)
                 .background(Color(hex: item.nutriScore.colorHex), in: Capsule())

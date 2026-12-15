@@ -41,7 +41,8 @@ struct ItemRow<AssignControl: View>: View {
 
     var body: some View {
         let theme = Theme.current
-        let base = theme.listBaseColor(item.list?.accentColorHex ?? "#8E8E93")
+        let colors = theme.listColors(item.list?.accentColorHex ?? "#8E8E93")
+        let base = colors.base
         let compact = theme.style == .compact
         let quantityText = item.quantityText
         let name = nameFont(theme)
@@ -74,8 +75,9 @@ struct ItemRow<AssignControl: View>: View {
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                secondLine(theme, base)
-                    .opacity(fade)
+                secondLine(theme, colors.ink)
+                    // The name carries the fade; "Crossed out by Sam" stays readable (faded, it was 1.7:1).
+                    .opacity(crossedOutText == nil ? fade : 1)
             }
 
             Spacer(minLength: 6)
@@ -182,15 +184,21 @@ struct ItemRow<AssignControl: View>: View {
 
     // MARK: Second line
 
+    /// "Crossed out by Sam" on a crossed-out row that knows who.
+    private var crossedOutText: String? {
+        ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil)
+    }
+
     /// Whose it is, a recipe, a due date or note, who collected it; on a
-    /// shared list (outside Compact) who added it. Nothing otherwise.
+    /// shared list (outside Compact) who added it. Nothing otherwise. `ink`
+    /// is the list's colour as text, for "Yours".
     @ViewBuilder
-    private func secondLine(_ theme: Theme, _ base: Color) -> some View {
+    private func secondLine(_ theme: Theme, _ ink: Color) -> some View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if let text = ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil) {
+        if let text = crossedOutText {
             Text(text)
                 .appFont(size: 12)
-                .foregroundStyle(theme.textTertiary)
+                .foregroundStyle(theme.textSecondary)
                 .lineLimit(1)
         } else if let assignee, !item.isChecked {
             HStack(spacing: 4) {
@@ -199,17 +207,17 @@ struct ItemRow<AssignControl: View>: View {
                     .lineLimit(1)
                 if let due = item.dueDate {
                     Text("· \(DueText.text(due))")
-                        .foregroundStyle(due < .now ? Color.red : theme.textSecondary)
+                        .foregroundStyle(due < .now ? Color.warningText : theme.textSecondary)
                         .lineLimit(1)
                 }
             }
             .appFont(size: 12, weight: assignee.isMe ? .semibold : .regular)
-            .foregroundStyle(assignee.isMe ? base : theme.textSecondary)
+            .foregroundStyle(assignee.isMe ? ink : theme.textSecondary)
         } else if !item.isChecked, item.dueDate != nil || !note.isEmpty {
             HStack(spacing: 4) {
                 if let due = item.dueDate {
                     Label(DueText.text(due), systemImage: "clock")
-                        .foregroundStyle(due < .now ? Color.red : theme.textSecondary)
+                        .foregroundStyle(due < .now ? Color.warningText : theme.textSecondary)
                 }
                 if !note.isEmpty {
                     Text((item.dueDate == nil ? "" : "· ") + "💬 " + note)

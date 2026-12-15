@@ -257,6 +257,8 @@ private fun ShoppingModeScaffold(
     initialShowCollected: Boolean,
 ) {
     val accent = listAccent(content.list)
+    // The list's colour as text (`ListColors.ink`): the base shade of a light list colour is 2.4–4.4:1 on white.
+    val ink = ClearlistTheme.tokens.listColors(content.list.accentColorHex).ink
     val remembered = state.rememberedEmoji
     val row = { item: ListItem ->
         ShoppingRowModel(
@@ -290,7 +292,7 @@ private fun ShoppingModeScaffold(
         basket = content.basketTotal?.let { ShoppingBasket(it, content.budget, state.currencyCode) },
         headerAction =
             if (content.offersTellEveryone) {
-                { TellEveryone(state, accent, actions.tellEveryone) }
+                { TellEveryone(state, accent, ink, actions.tellEveryone) }
             } else {
                 null
             },
@@ -407,7 +409,10 @@ private fun Header(
                     onClose()
                 }.semantics { contentDescription = close },
             contentAlignment = Alignment.Center,
-        ) { Symbol("xmark.circle.fill", 30f, colors.textTertiary.copy(alpha = 0.5f)) }
+        ) {
+            // The only way out of the cover: a control's 3:1 at least (the tertiary grey at half strength was 1.7:1).
+            Symbol("xmark.circle.fill", 30f, colors.textSecondary)
+        }
     }
 }
 
@@ -416,12 +421,13 @@ private fun Header(
 private fun TellEveryone(
     state: ShoppingModeState,
     accent: Color,
+    ink: Color,
     onTap: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val isDone = state.toldEveryone || state.tellingEveryone
     val title = stringResource(if (state.toldEveryone) R.string.shopping_mode_everyone_knows else R.string.shopping_mode_tell_everyone)
-    val tint = if (isDone) colors.textSecondary else accent
+    val tint = if (isDone) colors.textSecondary else ink
     val text = appText(AppTextStyle.SUBHEADLINE, tint, FontWeight.SemiBold)
     Row(
         Modifier
@@ -590,8 +596,8 @@ private fun ShoppingRow(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // A collected name in UIKit's secondary label colour (SwiftUI `Color.secondary`, shopping-basket-*.png).
-            val name = appText(AppTextStyle.TITLE3, if (row.isChecked) secondaryLabel() else colors.text, FontWeight.Bold)
+            // A collected name in the style's secondary text (UIKit's secondary label was 3.4:1 on the canvas).
+            val name = appText(AppTextStyle.TITLE3, if (row.isChecked) colors.textSecondary else colors.text, FontWeight.Bold)
             BasicText(
                 row.name,
                 Modifier.alpha(fade),
@@ -600,11 +606,11 @@ private fun ShoppingRow(
                 overflow = TextOverflow.Ellipsis,
             )
             row.subtitle?.let {
-                // `.tertiary` in a full-screen cover is UIKit's tertiary label (the placeholder grey), not the style's.
+                // The style's secondary text: `.tertiary` in a full-screen cover is UIKit's tertiary label (1.7:1).
                 BasicText(
                     it,
                     Modifier.alpha(fade),
-                    style = appText(subtitleStyle, tokens.system.placeholder, FontWeight.Normal),
+                    style = appText(subtitleStyle, colors.textSecondary, FontWeight.Normal),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -620,10 +626,6 @@ private fun ShoppingRow(
         }
     }
 }
-
-/** UIKit's `secondaryLabel` (SwiftUI `Color.secondary`): #3C3C43 at 60%, or #EBEBF5 at 60% in dark mode. */
-@Composable
-internal fun secondaryLabel(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99EBEBF5) else Color(0x993C3C43)
 
 /** The 1 pt line under each row, 20 in from the leading edge. */
 @Composable

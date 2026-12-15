@@ -65,6 +65,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
@@ -361,7 +362,7 @@ private fun PickSource(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val secondary = SystemLabel.secondary()
+                val secondary = ClearlistTheme.colors.textSecondary
                 Symbol("sparkles", 13f, secondary)
                 BasicText(
                     ScanBalanceText.scannerLine(balance, locale = LocalLocale.current.platformLocale),
@@ -384,8 +385,8 @@ private fun Processing(
     CentredColumn {
         state.photo?.let { photo -> PhotoPreview(photo) }
         if (state.usingAi) {
-            Box(Modifier.size(56.dp).background(ScannerAccent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                Symbol("sparkles", 24f, ScannerAccent)
+            Box(Modifier.size(56.dp).background(ScannerSparkle.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                Symbol("sparkles", 24f, ScannerSparkle)
             }
             BasicText(
                 stringResource(if (isBill) R.string.scanner_reading_bill else R.string.scanner_analysing),
@@ -393,17 +394,17 @@ private fun Processing(
             )
             BasicText(
                 stringResource(if (isBill) R.string.scanner_finding_lines else R.string.scanner_claude_reading),
-                style = appText(14f, SystemLabel.secondary()),
+                style = appText(14f, ClearlistTheme.colors.textSecondary),
             )
         } else {
             CircularProgressIndicator(Modifier.size(28.dp), color = SystemLabel.secondary(), strokeWidth = 3.dp)
             BasicText(
                 stringResource(if (isBill) R.string.scanner_reading_bill_ocr else R.string.scanner_reading),
-                style = appText(17f, SystemLabel.secondary()),
+                style = appText(17f, ClearlistTheme.colors.textSecondary),
             )
             BasicText(
                 stringResource(if (isBill) R.string.scanner_extracting_lines else R.string.scanner_extracting),
-                style = appText(14f, SystemLabel.tertiary()),
+                style = appText(14f, ClearlistTheme.colors.textSecondary),
             )
         }
         state.aiFallbackMessage?.let { message -> AiFallbackBanner(message, Modifier.padding(horizontal = 20.dp)) }
@@ -449,7 +450,7 @@ private fun NoItems(
             )
             BasicText(
                 stringResource(if (isBill) R.string.scanner_no_lines_message else R.string.scanner_no_items_message),
-                style = appText(15f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
+                style = appText(15f, ClearlistTheme.colors.textSecondary).copy(textAlign = TextAlign.Center),
             )
         }
         state.aiFallbackMessage?.let { AiFallbackBanner(it) }
@@ -463,7 +464,13 @@ private fun NoItems(
                     .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = actions.tryAnotherPhoto)
                     .padding(vertical = 15.dp),
                 contentAlignment = Alignment.Center,
-            ) { BasicText(stringResource(R.string.scanner_try_another), style = appText(16f, Color.White, FontWeight.SemiBold)) }
+            ) {
+                // White or black, whichever reads on the teal (white in light mode, black on the bright dark-mode teal).
+                BasicText(
+                    stringResource(R.string.scanner_try_another),
+                    style = appText(16f, Contrast.textOn(ScannerAccent), FontWeight.SemiBold),
+                )
+            }
             Box(
                 Modifier
                     .heightIn(min = MinTouch)
@@ -512,6 +519,6 @@ public fun AiFallbackBanner(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol("exclamationmark.triangle", 12f, ClearlistTheme.tokens.system.orange)
-        BasicText(text, style = appText(12f, SystemLabel.secondary()))
+        BasicText(text, style = appText(12f, ClearlistTheme.colors.textSecondary))
     }
 }

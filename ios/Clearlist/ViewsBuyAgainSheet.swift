@@ -216,7 +216,7 @@ struct BuyAgainSheet: View {
             if addedCount > 0 {
                 Text("\(addedCount) item\(addedCount == 1 ? "" : "s") added")
                     .appFont(size: 13)
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(Theme.current.listColors(targetList.accentColorHex).ink)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -224,7 +224,7 @@ struct BuyAgainSheet: View {
                 addSelectedItems()
             } label: {
                 Text("Add \(selectedItems.count) Item\(selectedItems.count == 1 ? "" : "s") to List")
-                    .accentButton(color: selectedItems.isEmpty ? Color.systemGray4 : accentColor)
+                    .accentButton(color: accentColor)
             }
             .buttonStyle(.tactile)
             .disabled(selectedItems.isEmpty)

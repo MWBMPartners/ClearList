@@ -482,9 +482,10 @@ struct ShareListSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(shownName)
                     .appFont(size: 15, weight: .medium)
+                // The green dot on the avatar says online; green words were 2.2:1.
                 Text(isOnline ? "Online now" : roleLabel(member.role))
                     .appFont(size: 12)
-                    .foregroundStyle(isOnline ? .green : .secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(shownName), \(roleLabel(member.role))")

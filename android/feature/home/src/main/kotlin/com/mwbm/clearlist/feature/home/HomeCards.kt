@@ -214,7 +214,8 @@ internal fun CompletionNudgeCard(
                     .background(tokens.listBaseColor(list.accentColorHex), StyleMetrics.Capsule)
                     .clickable(role = Role.Button, onClick = onArchive)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
-                style = appText(12f, tokens.onListColor, FontWeight.SemiBold),
+                // White or black on the list's colour, whichever reads (`ListColors.onBase`).
+                style = appText(12f, tokens.listColors(list.accentColorHex).onBase, FontWeight.SemiBold),
             )
             DismissButton(stringResource(R.string.home_dismiss), onDismiss)
         }

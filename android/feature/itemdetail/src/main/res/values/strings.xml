@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Item Details (ViewsItemDetailSheet.swift:107, :114), verbatim. -->
+    <!-- Item Details (ViewsItemDetailSheet.swift:107, :116), verbatim. -->
     <string name="item_title">Item Details</string>
     <string name="item_done">Done</string>
 
@@ -9,14 +9,14 @@
     <string name="item_change_emoji">Change Emoji</string>
     <string name="item_emoji_none">None</string>
     <string name="item_name_placeholder">Item name</string>
-    <!-- The pencil beside the name (ViewsItemDetailSheet.swift:280). -->
+    <!-- The pencil beside the name (ViewsItemDetailSheet.swift:282). -->
     <string name="item_rename">Rename</string>
 
     <!-- Photo (:238-293). -->
     <string name="item_add_photo">Add Photo</string>
     <string name="item_remove_photo">Remove Photo</string>
 
-    <!-- Link (ViewsItemLinkSection.swift:27, :53, :73, :96, :159, :169, :172, :178, :187, :252). -->
+    <!-- Link (ViewsItemLinkSection.swift:29, :55, :75, :98, :161, :171, :174, :180, :189, :254). -->
     <string name="item_link">Link</string>
     <string name="item_add_link">Add Link</string>
     <string name="item_link_placeholder">Paste or type a link</string>
@@ -26,12 +26,12 @@
     <string name="item_edit_link">Edit Link</string>
     <string name="item_copy_link">Copy Link</string>
     <string name="item_remove_link">Remove Link</string>
-    <!-- Follows TalkBack's "Double-tap to" (onClickLabel), iOS's "Opens the page" (ViewsItemLinkSection.swift:252). -->
+    <!-- Follows TalkBack's "Double-tap to" (onClickLabel), iOS's "Opens the page" (ViewsItemLinkSection.swift:254). -->
     <string name="item_link_preview_hint">open the page</string>
     <!-- The Paste button beside the link field (iOS's PasteButton labels itself). -->
     <string name="item_link_paste">Paste</string>
 
-    <!-- Check Price Now and its results (M9e; ViewsItemLinkSection.swift:290, :302; UtilitiesLinkPrice.swift:160-200), verbatim. -->
+    <!-- Check Price Now and its results (M9e; ViewsItemLinkSection.swift:292, :304; UtilitiesLinkPrice.swift:160-200), verbatim. -->
     <string name="item_link_check_price">Check Price Now</string>
     <string name="item_link_checking_price">Checking price…</string>
     <!-- UtilitiesLinkPrice.swift:160 -->
@@ -56,13 +56,13 @@
     <!-- UtilitiesLinkPrice.swift:166 -->
     <string name="item_link_price_checked_at">Checked at %1$s</string>
 
-    <!-- Details (ViewsItemDetailSheet.swift:378-494). -->
+    <!-- Details (ViewsItemDetailSheet.swift:380-496). -->
     <string name="item_details">Details</string>
-    <!-- "Who's Getting It" (ViewsItemDetailSheet.swift:413-454) -->
+    <!-- "Who's Getting It" (ViewsItemDetailSheet.swift:415-456) -->
     <string name="item_whos_getting_it">Who\'s Getting It</string>
     <string name="item_nobody_yet">Nobody yet</string>
     <string name="item_assign_nobody">Nobody</string>
-    <!-- "Due" and its date picker (ViewsItemDetailSheet.swift:298-327). -->
+    <!-- "Due" and its date picker (ViewsItemDetailSheet.swift:300-329). -->
     <string name="item_due">Due</string>
     <string name="item_due_by">Due By</string>
     <string name="item_quantity">Quantity</string>
@@ -70,13 +70,13 @@
     <string name="item_increase_quantity">Increase Quantity</string>
     <string name="item_unit">Unit</string>
     <string name="item_category">Category</string>
-    <!-- Quoted, so the two spaces iOS puts between them stay two (ViewsItemDetailSheet.swift:457, :467, :474). -->
+    <!-- Quoted, so the two spaces iOS puts between them stay two (ViewsItemDetailSheet.swift:459, :469, :476). -->
     <string name="item_category_option">"%1$s  %2$s"</string>
     <string name="item_estimated_price">Estimated Price</string>
     <!-- iOS's placeholder is the same in every region (:474). -->
     <string name="item_price_placeholder" translatable="false">0.00</string>
 
-    <!-- Price History (ViewsItemDetailSheet.swift:578-605). -->
+    <!-- Price History (ViewsItemDetailSheet.swift:580-607). -->
     <string name="item_price_history">Price History</string>
     <string name="item_avg_price">Average Price</string>
     <string name="item_price_range">Price Range</string>
@@ -94,7 +94,7 @@
     <string name="item_collected">Collected</string>
     <string name="item_added_by">Added By</string>
 
-    <!-- Delete (ViewsItemDetailSheet.swift:149-161, :586-596). -->
+    <!-- Delete (ViewsItemDetailSheet.swift:151-163, :588-598). -->
     <string name="item_delete">Delete Item</string>
     <string name="item_delete_title">Delete “%1$s”?</string>
     <!-- The emoji sheet's Cancel (ViewsComponentsEmojiPicker.swift:68), which Android's dialogs here use too. -->

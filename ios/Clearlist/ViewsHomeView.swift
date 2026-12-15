@@ -604,7 +604,7 @@ struct HomeView: View {
             } label: {
                 Text("Archive")
                     .appFont(size: 12, weight: .semibold)
-                    .foregroundStyle(Theme.current.onListColor)
+                    .foregroundStyle(Theme.current.listColors(list.accentColorHex).onBase)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Theme.current.listBaseColor(list.accentColorHex), in: Capsule())

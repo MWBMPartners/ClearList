@@ -75,6 +75,9 @@ struct NewListSheet: View {
 
     /// The chosen colour as this style draws it (Ledger: its ink).
     private var accentColor: Color { Theme.current.listBaseColor(selectedColorHex) }
+    /// What's drawn on `accentColor`, and the list's colour as text (`ListColors.onBase`, `.ink`).
+    private var onAccentColor: Color { Theme.current.listColors(selectedColorHex).onBase }
+    private var accentInk: Color { Theme.current.listColors(selectedColorHex).ink }
     private var canCreate: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -167,7 +170,7 @@ struct NewListSheet: View {
             // The list's icon, from its kind below
             Image(systemName: ListIcon.symbol(for: selectedEmoji, type: selectedType))
                 .font(.app(size: 26, weight: .semibold))
-                .foregroundStyle(Theme.current.onListColor)
+                .foregroundStyle(onAccentColor)
                 .frame(width: 60, height: 60)
                 .background(accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .animation(.easeInOut(duration: 0.15), value: selectedColorHex)
@@ -240,7 +243,7 @@ struct NewListSheet: View {
                 if showTripCalendar {
                     // Local days on the phone's calendar; Create stores them at noon in the place's zone (as Trip Details).
                     RangeCalendar(pick: $tripRange, today: TripTime.localDate(Date(), zone: .autoupdatingCurrent),
-                                  accent: accentColor)
+                                  accent: accentColor, onAccent: onAccentColor)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 8)
                 }
@@ -298,7 +301,7 @@ struct NewListSheet: View {
             }
             if tripShareRow == index {
                 let today = TripTime.localDate(Date(), zone: .autoupdatingCurrent)
-                RangeCalendar(pick: tripShareBinding(index), today: today, accent: accentColor)
+                RangeCalendar(pick: tripShareBinding(index), today: today, accent: accentColor, onAccent: onAccentColor)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 8)
                 if activeTripPins[index] != nil {
@@ -337,7 +340,7 @@ struct NewListSheet: View {
                     .accessibilityHidden(true)
             }
             .appFont(size: 13)
-            .foregroundStyle(pinned ? accentColor : Color.secondary)
+            .foregroundStyle(pinned ? accentInk : Theme.current.textSecondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background {
@@ -432,7 +435,7 @@ struct NewListSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(text)
                     .appFont(size: 16)
-                    .foregroundStyle(isSet ? Color.primary : Color.secondary)
+                    .foregroundStyle(isSet ? Color.primary : Theme.current.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -459,6 +462,7 @@ struct NewListSheet: View {
                 HStack(spacing: 8) {
                     ForEach(templates, id: \.persistentModelID) { template in
                         let isSelected = selectedTemplate === template
+                        let onTemplateColor = Theme.current.listColors(template.accentColorHex).onBase
                         Button { choose(template) } label: {
                             HStack(spacing: 6) {
                                 Text(template.emoji)
@@ -468,10 +472,10 @@ struct NewListSheet: View {
                                         .lineLimit(1)
                                     Text("^[\(template.totalCount) item](inflect: true)")
                                         .appFont(size: 11)
-                                        .foregroundStyle(isSelected ? Theme.current.onListColor.opacity(0.85) : .secondary)
+                                        .foregroundStyle(isSelected ? onTemplateColor.opacity(0.85) : Theme.current.textSecondary)
                                 }
                             }
-                            .foregroundStyle(isSelected ? Theme.current.onListColor : .primary)
+                            .foregroundStyle(isSelected ? onTemplateColor : .primary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(
@@ -615,8 +619,7 @@ struct NewListSheet: View {
                     Text(makesTrip ? "Create Trip" : "Create List")
                 }
             }
-            .accentButton(color: canCreate ? accentColor : Color.systemFill)
-            .opacity(canCreate ? 1 : 0.5)
+            .accentButton(color: accentColor)
         }
         .disabled(!canCreate)
         .accessibilityIdentifier("create-list")

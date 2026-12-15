@@ -16,6 +16,8 @@ struct QuickAddChipsRow: View {
     let chips: [QuickAddChip]
     let tappedChips: Set<String>
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`), for a tapped chip's name.
+    let ink: Color
     let onTap: (QuickAddChip) -> Void
     let onMoreTap: () -> Void
 
@@ -102,7 +104,7 @@ struct QuickAddChipsRow: View {
                 Text(chip.name)
                     .font(.app(size: theme.style == .compact ? 13 : 14,
                                weight: theme.style == .compact ? .semibold : .medium))
-                    .foregroundStyle(checked ? accentColor : theme.text.opacity(0.85))
+                    .foregroundStyle(checked ? ink : theme.text.opacity(0.85))
             }
             .padding(.horizontal, theme.style == .compact ? 10 : 12)
             .frame(height: theme.style == .compact ? 30 : 34)

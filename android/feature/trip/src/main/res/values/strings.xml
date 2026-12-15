@@ -196,7 +196,7 @@
     <string name="travel_drive">Drive</string>
     <string name="travel_transit">Transit</string>
 
-    <!-- The "Know when to leave" card on today's Day page (ViewsLeavePromptCard.swift:32-33, :56, :64; holiday plan M9a §2.6). -->
+    <!-- The "Know when to leave" card on today's Day page (ViewsLeavePromptCard.swift:32-33, :56, :67; holiday plan M9a §2.6). -->
     <string name="leave_prompt_title">Know when to leave</string>
     <string name="leave_prompt_message">Get a reminder 10 minutes before you need to set off for your next plan.</string>
     <string name="leave_prompt_on">Turn On</string>

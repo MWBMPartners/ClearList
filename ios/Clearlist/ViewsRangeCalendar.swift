@@ -13,7 +13,10 @@ struct RangeCalendar: View {
     @Binding var pick: DateRangePick
     /// Today as a local date, in the zone the days read in: bold in the grid, and the month shown with no first day.
     let today: String
-    var accent: Color = .accentColor
+    /// The first and last days' fill, and what's drawn on it: the style's filled accent and its ink, or a list's base
+    /// colour and `ListColors.onBase` (white on the dark-mode accents read at 1.1–2.9:1).
+    var accent: Color = Theme.current.accentFill
+    var onAccent: Color = Theme.current.onAccentFill
 
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
@@ -23,10 +26,12 @@ struct RangeCalendar: View {
     @State private var taps = 0
 
     /// Opens on the month of the first day, else today's (F2 §4.3, "Opening").
-    init(pick: Binding<DateRangePick>, today: String, accent: Color = .accentColor) {
+    init(pick: Binding<DateRangePick>, today: String, accent: Color = Theme.current.accentFill,
+         onAccent: Color = Theme.current.onAccentFill) {
         _pick = pick
         self.today = today
         self.accent = accent
+        self.onAccent = onAccent
         let shown = RangeCalendar.month(of: pick.wrappedValue.first ?? today)
         _year = State(initialValue: shown.year)
         _month = State(initialValue: shown.month)
@@ -129,7 +134,7 @@ struct RangeCalendar: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .foregroundStyle(isFirst || isLast ? Color.white : Color.primary)
+                    .foregroundStyle(isFirst || isLast ? onAccent : Color.primary)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background {
                         if isFirst || isLast {

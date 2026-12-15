@@ -432,7 +432,7 @@ struct NowNextBanner: View {
                 layout {
                     VStack(alignment: .leading, spacing: 2) {
                         if let now { Text(now).appFont(size: 15, weight: .semibold) }
-                        if let next { Text(next).appFont(size: 15).foregroundStyle(now == nil ? Color.primary : Color.secondary) }
+                        if let next { Text(next).appFont(size: 15).foregroundStyle(now == nil ? Color.primary : Theme.current.textSecondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)

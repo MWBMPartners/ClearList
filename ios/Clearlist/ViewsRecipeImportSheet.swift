@@ -307,7 +307,7 @@ struct RecipeImportSheet: View {
                 addIngredientsToList(recipe)
             } label: {
                 Text("Add ^[\(includedIngredients.count) Item](inflect: true) to \(list.name)")
-                    .accentButton(color: includedIngredients.isEmpty ? Color.systemGray3 : AppTheme.brand)
+                    .accentButton(color: AppTheme.brand)
             }
             .buttonStyle(.tactile)
             .disabled(includedIngredients.isEmpty)

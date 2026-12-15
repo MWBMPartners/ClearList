@@ -229,8 +229,10 @@ private fun FilterChip(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val accent = listAccent(content.list)
-    val foreground = if (selected) tokens.onListColor else colors.text
-    val detailColor = if (selected) tokens.onListColor.copy(alpha = 0.85f) else colors.textSecondary
+    // White or black on the list's colour, whichever reads (`ListColors.onBase`).
+    val onAccent = tokens.listColors(content.list.accentColorHex).onBase
+    val foreground = if (selected) onAccent else colors.text
+    val detailColor = if (selected) onAccent.copy(alpha = 0.85f) else colors.textSecondary
     val (label, detail) =
         when (chip) {
             is PeopleFilterChip.Everyone -> stringResource(R.string.filter_everyone) to "${chip.open}"

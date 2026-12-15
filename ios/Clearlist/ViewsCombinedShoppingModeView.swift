@@ -70,6 +70,7 @@ struct CombinedShoppingModeView: View {
             ShoppingModeScaffold(
                 title: "\(session.displayEmoji) \(session.displayName)",
                 accentColor: accentColor,
+                ink: Theme.current.listColors(session.accentColorHex).ink,
                 sections: sections(items, recentlyChecked: justCheckedIDs),
                 collected: items.filter(\.isChecked),
                 totalCount: items.count,

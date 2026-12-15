@@ -75,6 +75,23 @@ import UIKit
         #expect(ListColors(hex: "#FF2D55", style: .tint).base != Theme.tint.accent)
     }
 
+    /// Text on a filled list colour (`ListColors.onBase`): white where it reads, else black, so every preset reaches
+    /// WCAG AA's 4.5:1 in every style and mode. White alone was 2.4–4.4:1 on light colours.
+    @Test func textOnAListColourReads() throws {
+        for preset in AppTheme.presetColors {
+            for style in AppStyle.allCases where style != .ledger {
+                let shades = try #require(ListColors.baseShades(RGB(hex: preset.hex), style: style))
+                for shade in [shades.light, shades.dark] {
+                    #expect(shade.textOnFill.contrast(with: shade) >= 4.5, "\(preset.label) \(style) \(shade.hex)")
+                }
+            }
+        }
+        #expect(ListColors.baseShades(RGB(hex: "#2DD4BF"), style: .ledger) == nil)
+        #expect(RGB(hex: "#2DD4BF").textOnFill == .black)
+        #expect(RGB(hex: "#0F766E").textOnFill == .white)
+        #expect(abs(RGB.black.contrast(with: .white) - 21) < 0.01)
+    }
+
     @Test func rowsInAGroupKnowTheirPlace() {
         #expect(RowPosition(index: 0, count: 1) == .only)
         #expect(RowPosition(index: 0, count: 3) == .first)

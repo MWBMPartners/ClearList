@@ -53,6 +53,7 @@ import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.data.PaymentHandles
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -363,7 +364,8 @@ private fun amountSection(
     onConvert: (Boolean) -> Unit,
 ): FormSection {
     val colors = ClearlistTheme.colors
-    val red = ClearlistTheme.tokens.system.red
+    // Errors as orange text (house rule): the system red was 3.6:1 on a form row.
+    val warning = WarningText.color()
     val rows = mutableListOf<@Composable (FormRowPosition) -> Unit>()
     val converting = form.converting
     val locale = form.locale
@@ -419,13 +421,13 @@ private fun amountSection(
                 }
             }
         if (!form.amountInRange) {
-            rows += { position -> FormRow(position) { BasicText(limit, style = billText(AppTextStyle.FOOTNOTE, red)) } }
+            rows += { position -> FormRow(position) { BasicText(limit, style = billText(AppTextStyle.FOOTNOTE, warning)) } }
         }
         if (form.tooLarge) {
             rows +=
                 { position ->
                     FormRow(position) {
-                        BasicText(BillStoreError.PaymentTooLarge().message.orEmpty(), style = billText(AppTextStyle.FOOTNOTE, red))
+                        BasicText(BillStoreError.PaymentTooLarge().message.orEmpty(), style = billText(AppTextStyle.FOOTNOTE, warning))
                     }
                 }
         }

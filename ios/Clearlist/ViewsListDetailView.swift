@@ -473,7 +473,8 @@ struct ListDetailView: View {
 
             if list.items.contains(where: { $0.assigneeKey != nil }) {
                 PeopleFilterBar(people: people, items: ListViewSafety.uniqueByID(list.items),
-                                accentColor: accentColor, isChores: list.listType == .todo,
+                                accentColor: accentColor, onAccent: Theme.current.listColors(list.accentColorHex).onBase,
+                                isChores: list.listType == .todo,
                                 selection: $personFilter, active: filter)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -746,12 +747,14 @@ struct ListDetailView: View {
                 if let ratio {
                     let barColor = statusColor
                     if ratio >= 1.0 {
+                        // The warning text (house rule §8) on the card colour: 5.1:1 light, 7:1 or more dark. White on
+                        // the red was 3.6:1, and an orange tint over the banner's own red tint stays under 4.5:1.
                         Text("Over budget")
                             .appFont(size: 11, weight: .semibold)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color.warningText)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(barColor, in: Capsule())
+                            .background(Theme.current.surface, in: Capsule())
                     } else {
                         ZStack(alignment: .leading) {
                             Capsule().fill(barColor.opacity(0.15)).frame(width: 60, height: 5)
@@ -795,6 +798,7 @@ struct ListDetailView: View {
             .appFont(size: 13, weight: .semibold)
             .buttonStyle(.borderedProminent)
             .tint(accentColor)
+            .foregroundStyle(Theme.current.listColors(list.accentColorHex).onBase)
             .disabled(list.items.isEmpty)
         }
         .padding(.horizontal, 16)
@@ -1506,6 +1510,7 @@ struct ListDetailView: View {
                     chips: visibleChips,
                     tappedChips: tappedChips,
                     accentColor: accentColor,
+                    ink: colors.ink,
                     onTap: { quickAdd(chip: $0) },
                     onMoreTap: { showQuickAddMore = true }
                 )
@@ -1586,6 +1591,7 @@ struct ListDetailView: View {
                 sourceName: fbtSourceName,
                 suggestions: fbtSuggestions,
                 accentColor: accentColor,
+                ink: Theme.current.listColors(list.accentColorHex).ink,
                 onSelect: { fbt in
                     addItem(name: fbt.name)
                     _ = fbtSuggestions.firstIndex(where: { $0.id == fbt.id }).map {
@@ -2286,18 +2292,17 @@ private struct CollectedSectionHeader: View {
             .accessibilityValue("\(count) collected")
 
             if let onClear {
-                Button(action: onClear) {
+                // Destructive by its role, on no tint (red on the red tint was 3.1:1). A 44 pt tap target that reaches
+                // into the row's padding, so the header stays its height.
+                Button(role: .destructive, action: onClear) {
                     Text("Clear")
                         .appFont(size: 12, weight: .semibold)
-                        .foregroundStyle(.red)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(Color.red.opacity(0.1), in: Capsule())
-                        // A 44 pt tap target that reaches into the row's padding, so the header stays its height.
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderless)
                 .padding(.vertical, -10)
                 .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
             }
@@ -2582,13 +2587,15 @@ private struct ShoppingNowBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "cart.fill")
+                .foregroundStyle(.green)
+            // The words in the text colour: green on the green tint was 2.0:1.
             Text(Self.text(names))
                 .fontWeight(.semibold)
+                .foregroundStyle(Theme.current.text)
                 .lineLimit(2)
             Spacer()
         }
         .font(.app(.subheadline))
-        .foregroundStyle(.green)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -2635,6 +2642,8 @@ private struct PeopleFilterBar: View {
     let people: [AssignablePerson]
     let items: [ListItem]
     let accentColor: Color
+    /// What's drawn on `accentColor` (`ListColors.onBase`).
+    let onAccent: Color
     var isChores = false
     @Binding var selection: PersonFilter
     let active: PersonFilter
@@ -2682,9 +2691,9 @@ private struct PeopleFilterBar: View {
                     .appFont(size: 14, weight: .semibold)
                 Text(detail)
                     .appFont(size: 12, weight: .medium)
-                    .foregroundStyle(isSelected ? Theme.current.onListColor.opacity(0.85) : .secondary)
+                    .foregroundStyle(isSelected ? onAccent.opacity(0.85) : Theme.current.textSecondary)
             }
-            .foregroundStyle(isSelected ? Theme.current.onListColor : .primary)
+            .foregroundStyle(isSelected ? onAccent : .primary)
             .padding(.leading, 8)
             .padding(.trailing, 12)
             .frame(minHeight: 36)
@@ -2765,7 +2774,7 @@ private struct AddItemPanel<Toasts: View>: View {
 
             // Quantity suggestion (typed item has purchase history + setting is on)
             if smartSuggestions, focused, let quantity = quantitySuggestion {
-                QuantitySuggestionBar(suggestion: quantity, accentColor: accentColor) {
+                QuantitySuggestionBar(suggestion: quantity, ink: Theme.current.listColors(colorHex).ink) {
                     add(text, quantity: quantity)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -2773,7 +2782,8 @@ private struct AddItemPanel<Toasts: View>: View {
 
             // Receipt variant suggestions (grocery lists only)
             if focused && !receiptVariants.isEmpty {
-                ReceiptVariantStrip(variants: receiptVariants, accentColor: accentColor) { variant in
+                ReceiptVariantStrip(variants: receiptVariants, accentColor: accentColor,
+                                    ink: Theme.current.listColors(colorHex).ink) { variant in
                     add(variant)
                     receiptVariants = []
                 }
@@ -3223,6 +3233,8 @@ private struct SuggestionStrip: View {
 private struct ReceiptVariantStrip: View {
     let variants: [String]
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`).
+    let ink: Color
     let onSelect: (String) -> Void
 
     var body: some View {
@@ -3244,7 +3256,7 @@ private struct ReceiptVariantStrip: View {
                         Button { onSelect(variant) } label: {
                             Text(variant)
                                 .appFont(size: 13, weight: .medium)
-                                .foregroundStyle(accentColor)
+                                .foregroundStyle(ink)
                                 .lineLimit(1)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
@@ -3276,6 +3288,8 @@ private struct FrequentlyBoughtStrip: View {
     let sourceName: String
     let suggestions: [AnalyticsService.FrequentlyBoughtItem]
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`).
+    let ink: Color
     let onSelect: (AnalyticsService.FrequentlyBoughtItem) -> Void
     let onDismiss: () -> Void
 
@@ -3301,7 +3315,7 @@ private struct FrequentlyBoughtStrip: View {
                         } label: {
                             Text(item.name)
                                 .appFont(size: 13, weight: .medium)
-                                .foregroundStyle(accentColor)
+                                .foregroundStyle(ink)
                                 .lineLimit(1)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -3345,7 +3359,8 @@ private struct LinkNamedToast: View {
 /// Tapping adds the item immediately with the suggested quantity.
 private struct QuantitySuggestionBar: View {
     let suggestion: (quantity: Double, unit: String)
-    let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    let ink: Color
     let onTap: () -> Void
 
     var body: some View {
@@ -3356,7 +3371,7 @@ private struct QuantitySuggestionBar: View {
                 Text("You usually buy \(quantityLabel) — tap to use")
                     .appFont(size: 13)
             }
-            .foregroundStyle(accentColor)
+            .foregroundStyle(ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -3408,7 +3423,7 @@ private struct BulkAddSheet: View {
                                 } label: {
                                     Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
                                         .appFont(size: 22)
-                                        .foregroundStyle(item.isSelected ? accentColor : Color.secondary)
+                                        .foregroundStyle(item.isSelected ? accentColor : Theme.current.textSecondary)
                                 }
                                 .buttonStyle(.plain)
                                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: item.isSelected)
@@ -3418,7 +3433,7 @@ private struct BulkAddSheet: View {
                                 Text(item.name.prefix(1).uppercased() + item.name.dropFirst())
                                     .appFont(size: 16)
                                     .strikethrough(!item.isSelected, color: .secondary)
-                                    .foregroundStyle(item.isSelected ? Color.primary : Color.secondary)
+                                    .foregroundStyle(item.isSelected ? Color.primary : Theme.current.textSecondary)
                                     .animation(.easeInOut(duration: 0.15), value: item.isSelected)
                                     .accessibilityHidden(true)   // the checkbox reads the name
                             }

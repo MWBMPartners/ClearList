@@ -40,6 +40,11 @@ enum RSVPStatus: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The reply's words beside its coloured symbol: green and orange words were 2.2:1 on white.
+    var textColor: Color {
+        self == .maybe ? .warningText : Theme.current.textSecondary
+    }
+
     /// "4 going · 1 maybe", or nil before anyone replies.
     static func summary(_ replies: [String: String]) -> String? {
         let going = replies.values.filter { $0 == RSVPStatus.going.rawValue }.count
@@ -446,8 +451,11 @@ struct ListEventSheet: View {
                     Text(person.displayName)
                     Spacer()
                     if let status {
-                        Label(status.label, systemImage: status.symbol)
-                            .foregroundStyle(status.color)
+                        Label {
+                            Text(status.label).foregroundStyle(status.textColor)
+                        } icon: {
+                            Image(systemName: status.symbol).foregroundStyle(status.color)
+                        }
                     } else {
                         Text("No reply").foregroundStyle(.tertiary)
                     }

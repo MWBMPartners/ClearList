@@ -64,7 +64,6 @@ import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
 import com.mwbm.clearlist.core.designsystem.component.ItemRow
@@ -409,7 +408,8 @@ internal fun CollectedHeader(
         if (onClear != null) {
             val label = pluralStringResource(R.plurals.collected_clear_label, count, count)
             // The pill drawn where it was, its target at least 48 dp (iOS: 44 pt), taking in the row's space above and below
-            // it as the title's does: the first collected row, just below, would otherwise take Compose's reach.
+            // it as the title's does: the first collected row, just below, would otherwise take Compose's reach. Destructive
+            // by its colour, on no tint (red on the red tint was 3.1:1).
             Box(
                 Modifier
                     .sizeIn(minWidth = MinTouch, minHeight = MinTouch)
@@ -420,9 +420,7 @@ internal fun CollectedHeader(
             ) {
                 BasicText(
                     stringResource(R.string.collected_clear),
-                    Modifier
-                        .background(red.copy(alpha = 0.1f), StyleMetrics.Capsule)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     style = appText(12f, red, FontWeight.SemiBold),
                 )
             }

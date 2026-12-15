@@ -682,7 +682,7 @@ private fun StripChip(
             .widthIn(min = 48.dp)
             .background(
                 if (isSelected) {
-                    accent
+                    colors.accentFill
                 } else if (targeted) {
                     accent.copy(alpha = 0.3f)
                 } else {
@@ -705,14 +705,19 @@ private fun StripChip(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        BasicText(caption, style = appText(12f, if (isSelected) Color.White else colors.textSecondary, FontWeight.SemiBold), maxLines = 1)
-        val bigColor = if (isSelected) Color.White else colors.text
+        // Selected: the style's filled accent with its own ink (white on Tint's or Ledger's light dark-mode accent was 1.1–1.2:1).
+        BasicText(
+            caption,
+            style = appText(12f, if (isSelected) colors.onAccentFill else colors.textSecondary, FontWeight.SemiBold),
+            maxLines = 1,
+        )
+        val bigColor = if (isSelected) colors.onAccentFill else colors.text
         when (big) {
             is StripBig.Text -> BasicText(big.text, style = appNumber(20f, bigColor, FontWeight.SemiBold), maxLines = 1)
             is StripBig.Symbol -> Symbol(big.name, 20f, bigColor)
         }
         if (symbol != null) {
-            Symbol(symbol, 16f, if (isSelected) Color.White else colors.textSecondary)
+            Symbol(symbol, 16f, if (isSelected) colors.onAccentFill else colors.textSecondary)
         } else {
             Spacer(Modifier.requiredSize(symbolBox))
         }
@@ -749,7 +754,7 @@ private fun DayChip(
             .widthIn(min = 48.dp)
             .background(
                 if (isSelected) {
-                    accent
+                    colors.accentFill
                 } else if (targeted) {
                     accent.copy(alpha = 0.3f)
                 } else {
@@ -775,17 +780,17 @@ private fun DayChip(
     ) {
         BasicText(
             TripText.weekday(day),
-            style = appText(12f, if (isSelected) Color.White else colors.textSecondary, FontWeight.SemiBold),
+            style = appText(12f, if (isSelected) colors.onAccentFill else colors.textSecondary, FontWeight.SemiBold),
             maxLines = 1,
         )
         BasicText(
             TripText.dayOfMonth(day),
-            style = appNumber(20f, if (isSelected) Color.White else colors.text, FontWeight.SemiBold),
+            style = appNumber(20f, if (isSelected) colors.onAccentFill else colors.text, FontWeight.SemiBold),
             maxLines = 1,
         )
         if (weather != null) {
-            // The symbol on the selected chip is white on the accent; elsewhere its own colour (visible on the pale chip).
-            Symbol(weather.symbol, 16f, if (isSelected) Color.White else weatherTint(weather.symbol))
+            // The symbol on the selected chip is in the accent's ink; elsewhere its own colour (visible on the pale chip).
+            Symbol(weather.symbol, 16f, if (isSelected) colors.onAccentFill else weatherTint(weather.symbol))
         } else {
             Spacer(Modifier.requiredSize(symbolBox))
         }

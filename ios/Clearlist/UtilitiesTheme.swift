@@ -114,25 +114,32 @@ extension ButtonStyle where Self == TactilePressStyle {
 
 /// Full-width CTA button label in the style's button shape: a capsule, or
 /// Compact's rounded rectangle. The style's accent fills with its own text
-/// colour; any other colour (a list's, a disabled grey) takes white text.
+/// colour; any other colour (a list's) takes white or black text, whichever
+/// reads (`RGB.textOnFill`). Disabled (`.disabled` on its button), it is the
+/// secondary text on the field grey, whatever colour is passed: white on a
+/// grey fill read at 1.5–1.7:1.
 struct AccentButtonModifier: ViewModifier {
     let color: Color
+
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.self) private var environment
 
     func body(content: Content) -> some View {
         let theme = Theme.current
         let isAccent = color == theme.accent || color == theme.cta
+        let fill = !isEnabled ? theme.field : isAccent ? theme.accentFill : color
+        let text = !isEnabled ? theme.textSecondary : isAccent ? theme.onAccentFill : color.textOnFill(in: environment)
         content
             .font(.app(size: 17, weight: .semibold))
-            .foregroundStyle(isAccent ? theme.onAccentFill : .white)
+            .foregroundStyle(text)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(isAccent ? theme.accentFill : color,
-                        in: RoundedRectangle(cornerRadius: theme.style == .compact ? 10 : 28, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: theme.style == .compact ? 10 : 28, style: .continuous))
     }
 }
 
 extension View {
-    /// Styled full-width CTA button label. Pass the resolved `color` (including disabled state).
+    /// Styled full-width CTA button label. Pass the button's `color`; a disabled button draws its own grey.
     func accentButton(color: Color) -> some View {
         modifier(AccentButtonModifier(color: color))
     }

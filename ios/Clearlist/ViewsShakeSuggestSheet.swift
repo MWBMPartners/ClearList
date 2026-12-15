@@ -43,6 +43,8 @@ struct ShakeSuggestSheet: View {
     let onAdd: (ShakeSuggestion) -> Void
     let onDismiss: () -> Void
 
+    @Environment(\.self) private var environment
+
     private let columns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
@@ -90,7 +92,8 @@ struct ShakeSuggestSheet: View {
             Button(action: onDismiss) {
                 Text(addedCount == 0 ? "Dismiss" : "Done · \(addedCount) added")
                     .appFont(size: 16, weight: .semibold)
-                    .foregroundStyle(addedCount == 0 ? Color.secondary : .white)
+                    // On the list's colour, white or black, whichever reads (white on a light list colour was 2.4:1).
+                    .foregroundStyle(addedCount == 0 ? Theme.current.textSecondary : accentColor.textOnFill(in: environment))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(
@@ -112,6 +115,8 @@ private struct ShakeChip: View {
     let accentColor: Color
     let onAdd: () -> Void
 
+    @Environment(\.self) private var environment
+
     var body: some View {
         Button(action: onAdd) {
             HStack(spacing: 8) {
@@ -119,7 +124,7 @@ private struct ShakeChip: View {
                     if item.isAdded {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.app(size: 18))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(accentColor.textOnFill(in: environment))
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         Image(systemName: "plus.circle")
@@ -132,7 +137,7 @@ private struct ShakeChip: View {
 
                 Text(item.name)
                     .appFont(size: 15, weight: item.isAdded ? .semibold : .regular)
-                    .foregroundStyle(item.isAdded ? Theme.current.onListColor : .primary)
+                    .foregroundStyle(item.isAdded ? accentColor.textOnFill(in: environment) : .primary)
                     .lineLimit(2)
 
                 Spacer(minLength: 0)

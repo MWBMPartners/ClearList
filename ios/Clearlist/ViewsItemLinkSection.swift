@@ -15,6 +15,8 @@ struct ItemLinkSection: View {
     /// The price the link's page had when it was added (writes go through the sheet's editable binding).
     @Binding var baseline: LinkPriceBaseline?
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    let ink: Color
     let isReadOnly: Bool
     let onOpen: (URL) -> Void
 
@@ -62,7 +64,7 @@ struct ItemLinkSection: View {
             Button(action: beginEditing) {
                 Label("Add Link", systemImage: "link")
                     .appFont(size: 15, weight: .medium)
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(
@@ -207,7 +209,7 @@ struct ItemLinkSection: View {
                 .accessibilityIdentifier("item-link-menu")
             }
             if let url, let preview = LinkPreviews.shared.previews[link] {
-                LinkPreviewCard(preview: preview, accentColor: accentColor) { onOpen(url) }
+                LinkPreviewCard(preview: preview, ink: ink) { onOpen(url) }
             }
             if !isEditing { priceBlock(link) }
         }
@@ -267,7 +269,7 @@ struct ItemLinkSection: View {
                     }
                     .appFont(size: 13)
                     .foregroundStyle(lines.mark == .up ? Color.warningText
-                                     : lines.mark == .down ? Theme.current.text : Color.secondary)
+                                     : lines.mark == .down ? Theme.current.text : Theme.current.textSecondary)
                 }
                 Text(LinkPriceText.checkedAt(record.at))
                     .appFont(size: 13)
@@ -294,7 +296,7 @@ struct ItemLinkSection: View {
                 Text("Checking price…")
             }
             .appFont(size: 15, weight: .medium)
-            .foregroundStyle(accentColor)
+            .foregroundStyle(ink)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -305,7 +307,7 @@ struct ItemLinkSection: View {
             Button { checkPrice(link) } label: {
                 Label("Check Price Now", systemImage: "arrow.triangle.2.circlepath")
                     .appFont(size: 15, weight: .medium)
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -380,7 +382,8 @@ struct ItemLinkSection: View {
 /// The page's picture, title and price; tapping it opens the link.
 struct LinkPreviewCard: View {
     let preview: LinkPreview
-    let accentColor: Color
+    /// The list's colour as text, for the price.
+    let ink: Color
     let onOpen: () -> Void
 
     /// The picture, fetched only from a public https link and downsampled;
@@ -409,7 +412,7 @@ struct LinkPreviewCard: View {
                 if let price = preview.price {
                     Text(MinorUnits.text(price.amountMinor, code: price.currency))
                         .appFont(size: 15, weight: .semibold)
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(ink)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

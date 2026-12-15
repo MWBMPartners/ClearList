@@ -52,7 +52,7 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 
-// iOS 26's inset-grouped Form (`styledList` and `styledRow`, UtilitiesStyle.swift:565-590) as M12a measured it for
+// iOS 26's inset-grouped Form (`styledList` and `styledRow`, UtilitiesStyle.swift:616-641) as M12a measured it for
 // Settings (against docs/ios-reference/settings/settings-*; `:feature:settings` FormRows.kt adds Settings' own rows),
 // for the other Form sheets too: the Event sheet first (docs/ios-reference/components/event-*).
 
@@ -408,7 +408,7 @@ public fun formSecondaryText(): Color = ClearlistTheme.colors.text.copy(alpha = 
 @ReadOnlyComposable
 public fun formTertiaryLabel(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x4DEBEBF5) else Color(0x4D3C3C43)
 
-/** The card's fill: the style's surface, Tint's field grey (its canvas is white; UtilitiesStyle.swift:586-587). */
+/** The card's fill: the style's surface, Tint's field grey (its canvas is white; UtilitiesStyle.swift:637-638). */
 @Composable
 @ReadOnlyComposable
 public fun formCardColor(): Color {

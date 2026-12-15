@@ -41,7 +41,7 @@ import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 
-// iOS 26's inset-grouped Form as Settings draws it (`styledList` and `styledRow`, UtilitiesStyle.swift:565-590), as the
+// iOS 26's inset-grouped Form as Settings draws it (`styledList` and `styledRow`, UtilitiesStyle.swift:616-641), as the
 // share sheet's lists (`:feature:sharing` GroupedList.kt), measured against docs/ios-reference/settings/settings-*:
 // the design system's Form (FormSections, FormRow, FormToggleRow, FormValueRow), and Settings' own rows here.
 

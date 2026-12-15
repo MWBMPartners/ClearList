@@ -224,6 +224,7 @@ struct ShoppingModeView: View {
             ShoppingModeScaffold(
                 title: list.name,
                 accentColor: accentColor,
+                ink: Theme.current.listColors(list.accentColorHex).ink,
                 sections: uncheckedSections,
                 collected: checkedItems,
                 totalCount: list.countedCount,
@@ -547,6 +548,8 @@ struct ShoppingHeaderAction {
 struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     let title: String
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`): the base shade of a light list colour is 2.4–4.4:1 on white.
+    let ink: Color
     /// Unchecked rows plus rows still flashing after a check-off, by aisle.
     let sections: [(category: AisleCategory, items: [Item])]
     let collected: [Item]
@@ -647,7 +650,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             }
             Label(focus.aisle.displayName, systemImage: "location.fill")
                 .font(.app(.subheadline, weight: .semibold))
-                .foregroundStyle(accentColor)
+                .foregroundStyle(ink)
             Text(item.name)
                 .font(.app(size: focusNameSize, weight: .bold))
                 .foregroundStyle(Theme.current.text)
@@ -711,7 +714,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                             .padding(.horizontal, 12)
                             .frame(minHeight: 34)
                             .background(accentColor.opacity(0.12), in: Capsule())
-                            .foregroundStyle(headerAction.isDone ? Color.secondary : accentColor)
+                            .foregroundStyle(headerAction.isDone ? Theme.current.textSecondary : ink)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -729,7 +732,8 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             Button(action: onClose) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.app(size: 30))
-                    .foregroundStyle(Theme.current.textTertiary.opacity(0.5))
+                    // The only way out of the cover: a control's 3:1 at least (the tertiary grey at half strength was 1.7:1).
+                    .foregroundStyle(Theme.current.textSecondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -929,7 +933,7 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
                     .font(.app(.title3, weight: .bold))
-                    .foregroundStyle(item.isChecked ? Color.secondary : Color.primary)
+                    .foregroundStyle(item.isChecked ? Theme.current.textSecondary : Color.primary)
                     .strikethrough(item.isChecked || item.isCrossedOut,
                                    color: item.isCrossedOut ? .primary : .secondary)
                     .opacity(fade)
@@ -938,7 +942,8 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
                 if let subtitle = item.shoppingSubtitle {
                     Text(subtitle)
                         .font(subtitleFont)
-                        .foregroundStyle(.tertiary)
+                        // `.tertiary` in this cover is UIKit's tertiary label (1.7:1), not the style's.
+                        .foregroundStyle(Theme.current.textSecondary)
                         .lineLimit(2)
                         .opacity(fade)
                 }

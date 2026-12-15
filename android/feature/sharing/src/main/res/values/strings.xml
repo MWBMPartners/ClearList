@@ -90,7 +90,7 @@
     <string name="share_role_owner">Owner</string>
     <string name="share_role_editor">Editor</string>
     <string name="share_role_viewer">Viewer</string>
-    <!-- TalkBack: "Alex, Editor" (ViewsShareListSheet.swift:396-467). -->
+    <!-- TalkBack: "Alex, Editor" (ViewsShareListSheet.swift:396-468). -->
     <string name="share_member_label">%1$s, %2$s</string>
     <string name="share_manage_member">Manage %1$s</string>
     <!--

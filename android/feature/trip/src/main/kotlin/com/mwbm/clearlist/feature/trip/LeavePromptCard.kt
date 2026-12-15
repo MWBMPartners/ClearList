@@ -129,7 +129,8 @@ private fun CardButton(
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .background(
-                if (prominent) colors.accent else colors.accent.copy(alpha = 0.12f),
+                // The style's filled accent and its ink: white on a dark-mode accent was 1.1–2.9:1 (iOS `LeavePromptCard`, :59-61).
+                if (prominent) colors.accentFill else colors.accent.copy(alpha = 0.12f),
                 RoundedCornerShape(8.dp),
             ).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp)
@@ -140,7 +141,7 @@ private fun CardButton(
             text,
             style =
                 if (prominent) {
-                    appText(15f, androidx.compose.ui.graphics.Color.White, FontWeight.SemiBold)
+                    appText(15f, colors.onAccentFill, FontWeight.SemiBold)
                 } else {
                     appText(15f, colors.accent)
                 },

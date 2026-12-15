@@ -99,6 +99,7 @@ struct ArchivedListsView: View {
     @ViewBuilder
     private func archivedRow(for list: ClearList) -> some View {
         let accentColor = Theme.current.listBaseColor(list.accentColorHex)
+        let ink = Theme.current.listColors(list.accentColorHex).ink
 
         HStack(spacing: 12) {
             Button {
@@ -131,7 +132,7 @@ struct ArchivedListsView: View {
                                 Text("·")
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
-                                ArchiveReasonBadge(reason: reason, color: accentColor)
+                                ArchiveReasonBadge(reason: reason, color: accentColor, ink: ink)
                             }
                         }
 
@@ -156,7 +157,7 @@ struct ArchivedListsView: View {
             } label: {
                 Text("Restore")
                     .appFont(size: 13, weight: .semibold)
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(ink)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(accentColor.opacity(0.1),
@@ -219,15 +220,17 @@ struct ArchivedListsView: View {
 
 // MARK: - Archive Reason Badge
 
-/// An archived list's reason ("Seasonal"), tinted with the list's colour.
+/// An archived list's reason ("Seasonal"), tinted with the list's colour; the words in its ink
+/// (`ListColors.ink`), as the base shade at 80% was under 3:1 for light colours.
 struct ArchiveReasonBadge: View {
     let reason: String
     let color: Color
+    let ink: Color
 
     var body: some View {
         Text(reason)
             .appFont(size: 12, weight: .medium)
-            .foregroundStyle(color.opacity(0.8))
+            .foregroundStyle(ink)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(color.opacity(0.08), in: Capsule())

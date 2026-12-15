@@ -29,7 +29,7 @@ public data class TextToken(
  */
 @Immutable
 public data class StyleMetrics(
-    /** UtilitiesStyle.swift:187-189, 348-445. */
+    /** UtilitiesStyle.swift:187-189, 367-495. */
     public val cardRadius: Dp,
     public val fieldRadius: Dp,
     public val chipRadius: Dp,
@@ -68,7 +68,7 @@ public data class StyleMetrics(
             val tint = style == ClearlistStyle.TINT
             val soft = style == ClearlistStyle.SOFT
             val compact = style == ClearlistStyle.COMPACT
-            // UtilitiesStyle.swift:381, 372, 396, 420, 444
+            // UtilitiesStyle.swift:430, 421, 445, 469, 494
             val (card, field, chip) =
                 when (style) {
                     ClearlistStyle.NATIVE -> Triple(12.dp, 24.dp, 16.dp)
