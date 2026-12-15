@@ -39,7 +39,7 @@ internal fun routeTag(storeName: String): String = "learned-route-$storeName"
 
 /**
  * Learned Shopping Routes (:465-518): the routes this device has learned, most recently updated first, each its store
- * capitalised over "N trips learned" with its confidence badge, swiped to Reset (which asks first, [onReset]); with
+ * capitalised over "N shops learned" with its confidence badge, swiped to Reset (which asks first, [onReset]); with
  * none yet, how routes are learned. The footer shows only with routes.
  */
 @Composable

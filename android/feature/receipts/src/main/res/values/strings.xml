@@ -165,6 +165,8 @@
     <!-- ViewsReceiptScannerView.swift:128 -->
     <string name="scanner_add_bill_message">Photograph the bill, or upload a photo or screenshot of it.</string>
     <!-- ViewsReceiptScannerView.swift:132 -->
+    <string name="scanner_scan_paper_bill">Scan Paper Bill</string>
+    <!-- ViewsReceiptScannerView.swift:134 -->
     <string name="scanner_enter_bill_manually">Enter Bill Manually</string>
     <!-- ViewsReceiptScannerView.swift:233 -->
     <string name="scanner_reading_bill">Reading your bill…</string>

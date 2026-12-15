@@ -30,7 +30,7 @@ public data class HomeContent(
     /** Open items given to the user on each list (iOS `yoursCount`, "2 yours"). */
     val yours: Map<ListKey, Int>,
     val openTotals: OpenTotals,
-    /** The archive button's count (iOS "Archived lists (n)"). */
+    /** The archive button's count (iOS "Archive (n)"). */
     val archivedCount: Int,
     /** Where Buy Again and Compact's quick add put items: the first writable grocery list, else the first writable one. */
     val primaryWritableList: ClearList?,

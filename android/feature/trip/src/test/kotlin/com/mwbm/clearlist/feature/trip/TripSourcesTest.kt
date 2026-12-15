@@ -213,6 +213,14 @@ class TripSourcesTest {
             listOf("plan_no_time", day, "Text(minute.map(timeText) ?? \"No Time\")", "No Time"),
             listOf("plan_no_time", day, "Button(\"No Time\") { minute = nil; showTime = false }", "No Time"),
             listOf("day_time_none", day, "\"Time, no time\"", "Time, no time"),
+            // The trip's Share is labelled as a list's, with the trip's noun (TC10).
+            listOf("trip_share", root, ".accessibilityLabel(root.isSharedRemotely ? \"Manage shared trip\" : \"Share trip\")", "Share trip"),
+            listOf(
+                "trip_manage_share",
+                root,
+                ".accessibilityLabel(root.isSharedRemotely ? \"Manage shared trip\" : \"Share trip\")",
+                "Manage shared trip",
+            ),
             listOf("swipe_not_done", day, "Label(item.isChecked ? \"Not Done\" : \"Done\"", "Not Done"),
             listOf("plan_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Done"),
             listOf("plan_not_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Not done"),
@@ -350,6 +358,15 @@ class TripSourcesTest {
         for (tag in listOf("day-chip-ideas", "day-chip-all")) assertTrue("$tag isn't a testTag", "\"$tag\"" in kotlin)
         // The symbols the chips draw are in the sheet's drawable map.
         for (symbol in listOf("lightbulb", "list.bullet")) assertTrue("$symbol isn't drawn", "\"$symbol\"" in kotlin)
+    }
+
+    /** TC10, TC13: the trip's Share draws the list's symbols, and the Day add bar's time button starts with a clock. */
+    @Test
+    fun `the trip's Share uses the list's symbols and the add bar's time shows a clock, on both`() {
+        assertTrue("systemImage: root.isSharedRemotely ? \"person.2\" : \"square.and.arrow.up\"" in swift(root))
+        assertTrue("if (root.isSharedRemotely) \"person.2\" else \"square.and.arrow.up\"" in kotlin)
+        assertTrue(Regex("""Image\(systemName: "clock"\)\s+Text\(minute\.map\(timeText\) \?\? "No Time"\)""").containsMatchIn(swift(day)))
+        assertTrue("Symbol(\"clock\", 14f, colors.text)\n                BasicText(timeText ?: noTime" in kotlin)
     }
 
     /** Every identifier of design §6.4, in the Swift views and as a testTag here. */

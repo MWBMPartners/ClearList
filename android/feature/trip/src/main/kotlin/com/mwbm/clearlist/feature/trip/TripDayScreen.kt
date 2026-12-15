@@ -414,8 +414,8 @@ private const val MINUTE_MILLIS = 60_000L
 // Quick add
 
 /**
- * The Day screen's add bar (iOS `DayQuickAddBar`, :322-371): a field (`day-add-plan`) and a time button (`day-add-time`) showing "No
- * Time" or the chosen time, which opens the plan card's time picker in the stop's zone, with "No Time" to clear (`day-add-any-time`)
+ * The Day screen's add bar (iOS `DayQuickAddBar`, :322-371): a field (`day-add-plan`) and a time button (`day-add-time`) showing a
+ * clock and "No Time" or the chosen time, which opens the plan card's time picker in the stop's zone, with "No Time" to clear (`day-add-any-time`)
  * and OK to take the time shown (`day-add-time-done`, iOS's Done). A time
  * parsed from the text wins over the picker. The plan goes on this day. While the field has focus, the stop's [ideas] matching
  * the text sit above it (F2 §3): a tap plans one on this day ([onPickIdea]) at the typed time, else the time button's.
@@ -459,7 +459,11 @@ internal fun DayQuickAddBar(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            BasicText(timeText ?: noTime, style = appText(14f, colors.text, FontWeight.Medium))
+            // The clock reads it as a control, not a state (iOS's `clock` before the time).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Symbol("clock", 14f, colors.text)
+                BasicText(timeText ?: noTime, style = appText(14f, colors.text, FontWeight.Medium))
+            }
         }
     }
     PlanAddBar(

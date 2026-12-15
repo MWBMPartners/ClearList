@@ -7,9 +7,11 @@
     <string name="list_back">Back</string>
 
     <!-- The trip's toolbar and More menu (ViewsTripRootView.swift:561-640). Move Out of Trip and Delete Stop only ask to confirm,
-         so the menus' entries and the alert's title and the dialog's button are one string each (:521, :527, :628, :636). -->
+         so the menus' entries and the alert's title and the dialog's button are one string each (:521, :527, :628, :636). Share
+         is labelled as a list's, with the trip's noun (:571). -->
     <string name="trip_reorder_done">Done</string>
-    <string name="trip_share">Share</string>
+    <string name="trip_share">Share trip</string>
+    <string name="trip_manage_share">Manage shared trip</string>
     <string name="trip_more">More options</string>
     <string name="trip_reorder_stops">Reorder Stops</string>
     <string name="settings_shift_later">Shift Later Plans</string>

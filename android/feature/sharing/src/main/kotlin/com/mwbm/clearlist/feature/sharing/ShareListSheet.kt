@@ -278,7 +278,12 @@ internal fun ShareListSheet(
             }
         Column(Modifier.fillMaxSize()) {
             SheetBar(
-                stringResource(if (state.isShared) R.string.share_title_shared else R.string.share_title),
+                stringResource(
+                    when {
+                        state.isTrip -> if (state.isShared) R.string.share_title_trip_shared else R.string.share_title_trip
+                        else -> if (state.isShared) R.string.share_title_shared else R.string.share_title
+                    },
+                ),
                 BAR_HEIGHT,
                 BAR_CENTRE,
                 trailing = {
@@ -319,10 +324,11 @@ internal fun ShareListSheet(
     }
 
     val listName = state.list?.name.orEmpty()
+    val trip = state.isTrip
     if (confirmingStop) {
         Confirmation(
             title = stringResource(R.string.share_stop_sharing_title, listName),
-            message = stringResource(R.string.share_stop_sharing_message),
+            message = stringResource(if (trip) R.string.share_stop_sharing_message_trip else R.string.share_stop_sharing_message),
             action = stringResource(R.string.share_stop_sharing),
             onConfirm = actions.stopSharing,
             onDismiss = { confirmingStop = false },
@@ -331,8 +337,8 @@ internal fun ShareListSheet(
     if (confirmingLeave) {
         Confirmation(
             title = stringResource(R.string.share_leave_title, listName),
-            message = stringResource(R.string.share_leave_message),
-            action = stringResource(R.string.share_leave),
+            message = stringResource(if (trip) R.string.share_leave_message_trip else R.string.share_leave_message),
+            action = stringResource(if (trip) R.string.share_leave_trip else R.string.share_leave),
             onConfirm = actions.leave,
             onDismiss = { confirmingLeave = false },
         )
@@ -342,8 +348,8 @@ internal fun ShareListSheet(
             title =
                 member.displayName?.let { stringResource(R.string.share_remove_title, it) }
                     ?: stringResource(R.string.share_remove_title_unnamed),
-            message = stringResource(R.string.share_remove_message),
-            action = stringResource(R.string.share_remove_from_list),
+            message = stringResource(if (trip) R.string.share_remove_message_trip else R.string.share_remove_message),
+            action = stringResource(if (trip) R.string.share_remove_from_trip else R.string.share_remove_from_list),
             onConfirm = { actions.remove(member) },
             onDismiss = { removing = null },
         )
@@ -351,25 +357,24 @@ internal fun ShareListSheet(
     state.alert?.let { alert ->
         AlertDialog(
             onDismissRequest = actions.dismissAlert,
-            title = { Text(stringResource(alert.step.title)) },
+            title = { Text(stringResource(alert.step.title(trip))) },
             text = { Text(if (alert.revokeFailed) stringResource(R.string.share_revoke_failed, alert.message) else alert.message) },
             confirmButton = { TextButton(actions.dismissAlert) { Text(stringResource(R.string.share_ok)) } },
         )
     }
 }
 
-/** The failure alert's title: what didn't happen. */
-private val SharingStep.title: Int
-    get() =
-        when (this) {
-            SharingStep.SHARE -> R.string.share_error_share
-            SharingStep.CREATE_LINK -> R.string.share_error_create_link
-            SharingStep.REVOKE_LINK -> R.string.share_error_revoke
-            SharingStep.CHANGE_ROLE -> R.string.share_error_role
-            SharingStep.REMOVE_MEMBER -> R.string.share_error_remove
-            SharingStep.STOP_SHARING -> R.string.share_error_stop
-            SharingStep.LEAVE -> R.string.share_error_leave
-        }
+/** The failure alert's title: what didn't happen, a [trip]'s in its noun. */
+private fun SharingStep.title(trip: Boolean): Int =
+    when (this) {
+        SharingStep.SHARE -> if (trip) R.string.share_error_share_trip else R.string.share_error_share
+        SharingStep.CREATE_LINK -> R.string.share_error_create_link
+        SharingStep.REVOKE_LINK -> R.string.share_error_revoke
+        SharingStep.CHANGE_ROLE -> R.string.share_error_role
+        SharingStep.REMOVE_MEMBER -> R.string.share_error_remove
+        SharingStep.STOP_SHARING -> R.string.share_error_stop
+        SharingStep.LEAVE -> if (trip) R.string.share_error_leave_trip else R.string.share_error_leave
+    }
 
 /** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
 @Composable
@@ -445,8 +450,9 @@ private fun SignInPrompt(
 // 2. First share
 
 /**
- * The list not shared yet (:171-215): "Shopping together" and its three promises, "New members can" (Add & check
- * items, or View only), "Share This List" (a spinner while sharing), and what will be uploaded.
+ * The list not shared yet (:194-238): "How Sharing Works" and its three promises, "New members can" (Add & check
+ * items, or View only), "Share This List" (a spinner while sharing), and what will be uploaded; a trip's in its words
+ * (its plans, "Share This Trip").
  */
 @Composable
 private fun NotSharedYet(
@@ -454,6 +460,7 @@ private fun NotSharedYet(
     actions: ShareListActions,
 ) {
     val colors = ClearlistTheme.colors
+    val trip = state.isTrip
     GroupedSection(
         header = stringResource(R.string.share_together),
         first = true,
@@ -462,7 +469,10 @@ private fun NotSharedYet(
                 GroupedRow(position, vertical = ROW_PADDING + 1.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Promise("bolt.fill", stringResource(R.string.share_together_live))
-                        Promise("checkmark.circle", stringResource(R.string.share_together_checked))
+                        Promise(
+                            "checkmark.circle",
+                            stringResource(if (trip) R.string.share_together_checked_trip else R.string.share_together_checked),
+                        )
                         Promise("link", stringResource(R.string.share_together_links))
                     }
                 }
@@ -474,7 +484,7 @@ private fun NotSharedYet(
         first = false,
         rows =
             listOf(
-                { position -> RolePicker(position, state.newInviteRole, actions.setNewInviteRole) },
+                { position -> RolePicker(position, state.newInviteRole, trip, actions.setNewInviteRole) },
                 { position ->
                     GroupedRow(
                         position,
@@ -487,7 +497,7 @@ private fun NotSharedYet(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Symbol("person.badge.plus", 16f, colors.text)
                                     BasicText(
-                                        stringResource(R.string.share_this_list),
+                                        stringResource(if (trip) R.string.share_this_trip else R.string.share_this_list),
                                         style = appText(16f, colors.text, FontWeight.SemiBold),
                                     )
                                 }
@@ -496,11 +506,17 @@ private fun NotSharedYet(
                     }
                 },
             ),
-        footer = pluralStringResource(R.plurals.share_upload_footer, state.itemCount, list.name, state.itemCount),
+        footer =
+            pluralStringResource(
+                if (trip) R.plurals.share_upload_footer_trip else R.plurals.share_upload_footer,
+                state.itemCount,
+                list.name,
+                state.itemCount,
+            ),
     )
 }
 
-/** One of "Shopping together"'s promises (a `Label` at 15). */
+/** One of "How Sharing Works"'s promises (a `Label` at 15). */
 @Composable
 private fun Promise(
     symbol: String,
@@ -513,17 +529,22 @@ private fun Promise(
     }
 }
 
-/** "New members can" with the role chosen and iOS's up-down chevrons; a tap opens the two choices (a menu `Picker`). */
+/**
+ * "New members can" with the role chosen and iOS's up-down chevrons; a tap opens the two choices (a menu `Picker`), a
+ * [trip]'s editors adding and editing plans.
+ */
 @Composable
 private fun RolePicker(
     position: RowPosition,
     role: InviteRole,
+    trip: Boolean,
     onPick: (InviteRole) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.share_new_members_can)
-    val chosen = stringResource(if (role == InviteRole.VIEWER) R.string.share_role_view_only else R.string.share_role_add_check)
+    val editor = stringResource(if (trip) R.string.share_role_add_edit_plans else R.string.share_role_add_check)
+    val chosen = if (role == InviteRole.VIEWER) stringResource(R.string.share_role_view_only) else editor
     Box {
         GroupedRow(
             position,
@@ -543,7 +564,7 @@ private fun RolePicker(
             entries =
                 listOf(
                     MenuEntry(
-                        stringResource(R.string.share_role_add_check),
+                        editor,
                         null,
                         checked = role == InviteRole.EDITOR,
                     ) { onPick(InviteRole.EDITOR) },
@@ -581,7 +602,7 @@ private fun SharedManagement(
     // The invite links' footer, when they show, spaces them from the members.
     MembersSection(state, actions, onRemove, first, afterFooter = state.isOwner)
     if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
-    DangerSection(state.isOwner, onStopSharing, onLeave)
+    DangerSection(state.isOwner, state.isTrip, onStopSharing, onLeave)
 }
 
 /** "Couldn't load sharing details. Check your connection." and "Try Again" (:257-266). */
@@ -626,12 +647,12 @@ private fun InviteSection(
                 RowPosition,
             ) -> Unit,
         > { invite -> { position -> InviteRowView(invite, position, state, actions, now, zone) } } +
-            listOf { position -> NewInviteLink(position, enabled = !state.isWorking, onCreate = actions.createInvite) }
+            listOf { position -> NewInviteLink(position, enabled = !state.isWorking, trip = state.isTrip, onCreate = actions.createInvite) }
     GroupedSection(
         header = stringResource(R.string.share_invite_links),
         first = first,
         rows = rows,
-        footer = stringResource(R.string.share_invite_links_footer),
+        footer = stringResource(if (state.isTrip) R.string.share_invite_links_footer_trip else R.string.share_invite_links_footer),
     )
 }
 
@@ -722,11 +743,15 @@ private fun InviteRowView(
     }
 }
 
-/** "New Invite Link" (`plus.circle.fill`, 15 medium) with "Can add & check items" and "View only" (:276-287). */
+/**
+ * "New Invite Link" (`plus.circle.fill`, 15 medium) with "Can add & check items" ("Can add & edit plans" on a [trip]) and
+ * "View only" (:311-322).
+ */
 @Composable
 private fun NewInviteLink(
     position: RowPosition,
     enabled: Boolean,
+    trip: Boolean,
     onCreate: (InviteRole) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -747,7 +772,10 @@ private fun NewInviteLink(
             onDismiss = { open = false },
             entries =
                 listOf(
-                    MenuEntry(stringResource(R.string.share_invite_role_editor), "pencil") { onCreate(InviteRole.EDITOR) },
+                    MenuEntry(
+                        stringResource(if (trip) R.string.share_invite_role_editor_trip else R.string.share_invite_role_editor),
+                        "pencil",
+                    ) { onCreate(InviteRole.EDITOR) },
                     MenuEntry(stringResource(R.string.share_invite_role_viewer), "eye") { onCreate(InviteRole.VIEWER) },
                 ),
         )
@@ -831,19 +859,23 @@ private fun MemberRow(
             BasicText(if (isOnline) online else role, style = appText(12f, if (isOnline) tokens.system.green else colors.textSecondary))
         }
         if (state.isOwner && !isMe) {
-            RoleMenu(member, name, role, actions, onRemove)
+            RoleMenu(member, name, role, state.isTrip, actions, onRemove)
         } else {
             BasicText(role, Modifier.clearAndSetSemantics {}, style = appText(12f, colors.textSecondary, FontWeight.SemiBold))
         }
     }
 }
 
-/** The owner's capsule for a member: "Can add & check items", "View only" (the current one ticked), "Remove from List". */
+/**
+ * The owner's capsule for a member: "Can add & check items", "View only" (the current one ticked), "Remove from List";
+ * on a [trip], "Can add & edit plans" and "Remove from Trip".
+ */
 @Composable
 private fun RoleMenu(
     member: ListShareMember,
     name: String,
     role: String,
+    trip: Boolean,
     actions: ShareListActions,
     onRemove: (ListShareMember) -> Unit,
 ) {
@@ -868,7 +900,7 @@ private fun RoleMenu(
             entries =
                 listOf(
                     MenuEntry(
-                        stringResource(R.string.share_invite_role_editor),
+                        stringResource(if (trip) R.string.share_invite_role_editor_trip else R.string.share_invite_role_editor),
                         if (member.role == ShareRole.EDITOR.raw) "checkmark" else "pencil",
                     ) { actions.setRole(member, InviteRole.EDITOR) },
                     MenuEntry(
@@ -876,7 +908,7 @@ private fun RoleMenu(
                         if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
                     ) { actions.setRole(member, InviteRole.VIEWER) },
                     MenuEntry(
-                        stringResource(R.string.share_remove_from_list),
+                        stringResource(if (trip) R.string.share_remove_from_trip else R.string.share_remove_from_list),
                         "person.badge.minus",
                         destructive = true,
                         divided = true,
@@ -946,10 +978,11 @@ private fun ActivitySection(
     )
 }
 
-/** "Stop Sharing" for the owner, "Leave List" for a member (:519-574), in red. */
+/** "Stop Sharing" for the owner, "Leave List" ("Leave Trip" on a [trip]) for a member (:566-620), in red. */
 @Composable
 private fun DangerSection(
     isOwner: Boolean,
+    trip: Boolean,
     onStopSharing: () -> Unit,
     onLeave: () -> Unit,
 ) {
@@ -963,7 +996,13 @@ private fun DangerSection(
                     Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
                         Symbol(if (isOwner) "person.2.slash" else "rectangle.portrait.and.arrow.right", 17f, red)
                     }
-                    BasicText(stringResource(if (isOwner) R.string.share_stop_sharing else R.string.share_leave), style = appText(17f, red))
+                    val words =
+                        when {
+                            isOwner -> R.string.share_stop_sharing
+                            trip -> R.string.share_leave_trip
+                            else -> R.string.share_leave
+                        }
+                    BasicText(stringResource(words), style = appText(17f, red))
                 }
             },
     )

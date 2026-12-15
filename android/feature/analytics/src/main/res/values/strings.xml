@@ -146,9 +146,10 @@
     <string name="sort_lowest">Lowest Total</string>
     <string name="receipts_this_month">This Month</string>
     <plurals name="receipts_trips">
-        <item quantity="one">%1$d trip</item>
-        <item quantity="other">%1$d trips</item>
+        <item quantity="one">%1$d shop</item>
+        <item quantity="other">%1$d shops</item>
     </plurals>
+    <string name="receipts_avg_per_shop">avg %1$s/shop</string>
     <!-- Receipts' empty state (ViewsReceiptsHistoryView.swift:230-240, a ContentUnavailableView). -->
     <string name="receipts_empty_title">No Receipts Yet</string>
     <string name="receipts_empty_message">Scan your first receipt to start tracking your spending.</string>

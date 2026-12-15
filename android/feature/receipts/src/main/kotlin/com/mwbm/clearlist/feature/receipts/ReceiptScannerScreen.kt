@@ -344,7 +344,7 @@ private fun PickSource(
         title = stringResource(if (isBill) R.string.scanner_add_bill else R.string.scanner_add_receipt),
         message = stringResource(if (isBill) R.string.scanner_add_bill_message else R.string.scanner_add_receipt_message),
         accent = ScannerAccent,
-        cameraTitle = stringResource(R.string.scanner_scan_paper),
+        cameraTitle = stringResource(if (isBill) R.string.scanner_scan_paper_bill else R.string.scanner_scan_paper),
         libraryTitle = stringResource(R.string.scanner_upload_photo),
         onCamera = actions.scanPaperReceipt.takeIf { cameraAvailable },
         onLibrary = actions.uploadPhoto,

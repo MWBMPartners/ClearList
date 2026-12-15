@@ -76,7 +76,7 @@ public data class ShareListState(
     /** False until the list has been read once. */
     val loaded: Boolean,
     val list: ClearList?,
-    /** Every item on the list (the first share's footer counts them). */
+    /** Every item on the list, or a trip's plans in all its stops (the first share's footer counts them). */
     val itemCount: Int,
     /** The list has gone from this account (deleted, left, revoked away): the sheet closes, and the list's screen. */
     val isGone: Boolean,
@@ -98,6 +98,9 @@ public data class ShareListState(
     val toSend: InviteRow? = null,
 ) {
     val isShared: Boolean get() = list?.isSharedRemotely == true
+
+    /** A trip's root, which shares as a whole: the sheet calls it a trip and counts its plans (iOS `isTrip`). */
+    val isTrip: Boolean get() = list?.isItinerary == true
 
     /** Owns the list, or it isn't shared yet (iOS `isOwner`). */
     val isOwner: Boolean get() = list?.isOwnedHere == true
@@ -203,11 +206,18 @@ public class ShareListViewModel
             }
         }
 
+        /** The list's items, or a trip's plans in every stop (iOS: the trip's screen counts them for the sheet). */
         private val itemCount =
             read
-                .map { it?.list?.key }
+                .map { stored -> stored?.list?.let { it.key to it.isItinerary } }
                 .distinctUntilChanged()
-                .flatMapLatest { key -> key?.let { store.observeItems(it).map { items -> items.size } } ?: flowOf(0) }
+                .flatMapLatest { target ->
+                    when {
+                        target == null -> flowOf(0)
+                        target.second -> store.observeTreeItems(target.first.id, scope).map { plans -> plans.values.sumOf { it.size } }
+                        else -> store.observeItems(target.first).map { items -> items.size }
+                    }
+                }
 
         public val state: StateFlow<ShareListState> =
             combine(

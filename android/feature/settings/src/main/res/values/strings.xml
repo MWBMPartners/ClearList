@@ -95,10 +95,10 @@
     <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-536). -->
     <string name="settings_routes">Learned Shopping Routes</string>
     <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store.</string>
-    <!-- iOS writes "^[\(n) trip](inflect: true) learned" (ViewsSettingsView.swift:504). -->
+    <!-- iOS writes "^[\(n) shop](inflect: true) learned" (ViewsSettingsView.swift:504). -->
     <plurals name="settings_routes_trips">
-        <item quantity="one">%1$d trip learned</item>
-        <item quantity="other">%1$d trips learned</item>
+        <item quantity="one">%1$d shop learned</item>
+        <item quantity="other">%1$d shops learned</item>
     </plurals>
     <!-- The confidence badge, "92%" (ViewsSettingsView.swift:493-530). -->
     <string name="settings_routes_percent">%1$d%%</string>

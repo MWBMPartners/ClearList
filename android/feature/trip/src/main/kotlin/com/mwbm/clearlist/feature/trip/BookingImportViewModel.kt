@@ -234,17 +234,24 @@ public class BookingImportViewModel
             if (mutable.value.phase == BookingPhase.SOURCE) mutable.update { it.copy(text = text) }
         }
 
+        /** A photo or scan; one the person picked is read at once ([read]), as Scan Receipt reads its photo (signed out, it waits). */
         public fun setPhoto(
             jpeg: ByteArray,
             thumbnail: ByteArray?,
+            read: Boolean = false,
         ) {
             mutable.update { it.copy(file = BookingFile(BookingSource.Image(jpeg), PHOTO_NAME, isPdf = false, thumbnail = thumbnail)) }
+            if (read) startReading()
         }
 
-        /** A PDF chosen or shared: opened to count its pages (a locked or damaged one never leaves the device). */
+        /**
+         * A PDF chosen or shared: opened to count its pages (a locked or damaged one never leaves the device). One the person picked
+         * is read at once ([read]) unless it is locked; a shared one waits for Read Booking.
+         */
         public fun setPdf(
             bytes: ByteArray,
             name: String,
+            read: Boolean = false,
         ) {
             viewModelScope.launch {
                 val inspection = BookingPdf.inspect(backend.pdfPages(bytes), bytes.size)
@@ -260,6 +267,7 @@ public class BookingImportViewModel
                             ),
                     )
                 }
+                if (read) startReading()
             }
         }
 

@@ -469,6 +469,28 @@ class BookingImportRoomTest {
         }
 
     @Test
+    fun `a picked photo or pdf is read at once, without Read Booking, and signed out it waits`() =
+        runTest {
+            importing {
+                vm.setPhoto(byteArrayOf(1, 2, 3), null, read = true)
+                settle()
+                assertEquals(BookingPhase.REVIEW, state.phase)
+                assertTrue(bodies.single().containsKey("imageBase64"))
+            }
+            importing {
+                vm.setPdf("%PDF-1.4".toByteArray(), "Ticket.pdf", read = true)
+                settle()
+                assertEquals(BookingPhase.REVIEW, state.phase)
+                assertTrue(bodies.single().containsKey("pdfBase64"))
+            }
+            importing(signedIn = false) {
+                vm.setPhoto(byteArrayOf(1, 2, 3), null, read = true)
+                settle()
+                assertTrue(bodies.isEmpty() && state.phase == BookingPhase.SOURCE && state.file != null)
+            }
+        }
+
+    @Test
     fun `an accepted stop is created before its plans`() =
         runTest {
             val lutetia = place("Hôtel Lutetia", "Paris", "Europe/Paris")

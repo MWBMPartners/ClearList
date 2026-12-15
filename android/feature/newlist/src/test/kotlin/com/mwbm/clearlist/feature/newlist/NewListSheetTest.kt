@@ -138,6 +138,8 @@ class NewListSheetTest {
         name.performScrollTo().performImeAction()
         assertTrue(calls.none { it.startsWith("create") })
         compose.onNodeWithTag("new-trip-dates").assertIsDisplayed()
+        // The button says what it makes (TC9).
+        compose.onNodeWithTag(CREATE_LIST_TAG).assertTextContains("Create Trip")
     }
 
     /**

@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
 import java.time.Instant
@@ -74,4 +75,20 @@ internal object ShareListSamples {
         notShared().copy(list = owned, invites = invites, members = members, onlineUserIds = setOf(ALEX), recentActivity = activity)
 
     fun member(): ShareListState = owner().copy(list = joined, myUserId = ALEX, invites = emptyList())
+
+    /** A trip's root, as its Share opens the sheet: 12 plans across its stops. */
+    val lisbon: ClearList =
+        loml.copy(id = UUID.fromString("00000000-0000-4000-8000-000000000002"), name = "Lisbon", layout = TripLayout.ITINERARY)
+
+    fun tripNotShared(): ShareListState = notShared().copy(list = lisbon, itemCount = 12)
+
+    fun tripOwner(): ShareListState =
+        owner().copy(
+            list = lisbon.copy(isSharedRemotely = true, sharedAccountScope = OWNER, shareRole = ShareRole.OWNER, shareOwnerId = OWNER),
+        )
+
+    fun tripMember(): ShareListState =
+        member().copy(
+            list = lisbon.copy(isSharedRemotely = true, sharedAccountScope = ALEX, shareRole = ShareRole.EDITOR, shareOwnerId = OWNER),
+        )
 }

@@ -18,8 +18,9 @@
     <!-- The suggested-budget pill (:284): "Suggested: £75". -->
     <string name="new_list_suggested_budget">Suggested: %1$s</string>
     <string name="new_list_budget_help">Shows your estimated spend against this at the top of the list and in Shopping Mode.</string>
-    <!-- The create button (:311). -->
+    <!-- The create button (:610-613), "Create Trip" when it makes a trip (:612). -->
     <string name="new_list_create">Create List</string>
+    <string name="new_list_create_trip">Create Trip</string>
     <plurals name="new_list_create_with_items">
         <item quantity="one">Create with %1$d Item</item>
         <item quantity="other">Create with %1$d Items</item>

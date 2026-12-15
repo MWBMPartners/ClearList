@@ -219,7 +219,7 @@ class CombinedShoppingScreenTest {
         compose.onNodeWithText("1 of 3").assertExists()
         compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("From 2 lists").assertExists()
-        compose.onNodeWithText("Finishing clears collected items from permanent lists. The trip is saved in Archive.").assertDoesNotExist()
+        compose.onNodeWithText("Finishing clears collected items from permanent lists. This shop is saved in Archive.").assertDoesNotExist()
         compose.onNodeWithText("Finish").performClick()
         compose.onNodeWithText("Keep Shopping").performClick()
         assertEquals(listOf("done", "finish", "keep"), calls)
@@ -235,7 +235,7 @@ class CombinedShoppingScreenTest {
             ),
         )
         settle()
-        compose.onNodeWithText("Finishing clears collected items from permanent lists. The trip is saved in Archive.").assertExists()
+        compose.onNodeWithText("Finishing clears collected items from permanent lists. This shop is saved in Archive.").assertExists()
     }
 
     @Test
