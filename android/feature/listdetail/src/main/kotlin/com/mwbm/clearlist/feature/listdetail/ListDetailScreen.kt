@@ -89,6 +89,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
+import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -111,6 +112,7 @@ import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.shopping.StartShopping
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -343,6 +345,16 @@ public fun ListDetailScreen(
     }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
+    // F3 §17 (iOS `focusAddBar`): a list just made in New List gives its add bar the keyboard, once, after the screen's
+    // entrance settles (as a new trip's agenda does, F2 §1.2).
+    var focusAddBar by remember { mutableStateOf(false) }
+    val openedId = state.content?.list?.id
+    LaunchedEffect(openedId) {
+        if (openedId != null && TripStart.takeFresh(openedId)) {
+            delay(FRESH_FOCUS_DELAY_MILLIS)
+            focusAddBar = true
+        }
+    }
     // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
     // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:560-564).
     AskForNotifications(state.content?.list?.isSharedRemotely == true)
@@ -491,6 +503,7 @@ public fun ListDetailScreen(
         shakeSheet = shakeSheet,
         listensForShakes = listensForShakes,
         presentingOver = presentingOver,
+        initialFocus = focusAddBar && state.content?.isReadOnly == false,
         aiHint = aiHint,
         bills = bills,
     )
@@ -1460,6 +1473,9 @@ private fun RenameListAlert(
 
 /** The "List name" field of More ▸ Rename. */
 internal const val RENAME_LIST_FIELD_TAG: String = "list-rename-name"
+
+/** A new list's add bar asks for the keyboard once its screen's push has settled (iOS `AddItemPanel`'s 450 ms). */
+private const val FRESH_FOCUS_DELAY_MILLIS = 450L
 
 /**
  * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is

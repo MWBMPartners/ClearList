@@ -68,6 +68,14 @@ enum ShoppingItemOrdering {
         guard let first = toGet.first else { return nil }
         return ShoppingFocus(current: first.1, aisle: first.0, next: toGet.dropFirst().first?.1)
     }
+
+    /// The shopper's own swipe collected the last row still to get (F3 §17): the row was still to get before it
+    /// (`wasToGet`: not crossed out), and none of `rows` (what shopping mode shows, as they are after the swipe) is now.
+    /// Shopping mode then opens its summary at once, as Done Shopping does. A collaborator's tick never comes through a
+    /// swipe, so it never opens it.
+    static func collectedTheLast<Item: ShoppingModeItem>(wasToGet: Bool, rows: [Item]) -> Bool {
+        wasToGet && !rows.contains { !$0.isChecked && !$0.isCrossedOut }
+    }
 }
 
 /// The row Shopping Mode shows big while half-folded, and what follows it.
@@ -341,7 +349,8 @@ struct ShoppingModeView: View {
 
     // MARK: Actions
 
-    /// Done Shopping: ends the Live Activity and shows the trip's summary.
+    /// Done Shopping, or the shopper's own swipe on the last item still to get (F3 §17): ends the Live Activity and
+    /// shows the trip's summary.
     private func showTripSummary() {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
         summaryCollected = list.checkedCount
@@ -359,6 +368,8 @@ struct ShoppingModeView: View {
               ListViewSafety.isAvailable(item, in: modelContext),
               !list.isSharedViewer, !item.isChecked else { return }
         let itemID = item.id
+        // Read before the tick, which clears a cross-out.
+        let wasToGet = !item.isCrossedOut
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             item.toggleChecked(by: list.isSharedRemotely ? SharedListSyncEngine.shared.myName : nil)
@@ -378,6 +389,8 @@ struct ShoppingModeView: View {
                 _ = justCheckedIDs.remove(itemID)
             }
         }
+        // F3 §17: the last thing to get, collected: the summary at once (Keep Shopping or a tap outside goes back).
+        if ShoppingItemOrdering.collectedTheLast(wasToGet: wasToGet, rows: rows) { showTripSummary() }
     }
 
     private func uncheckItem(_ item: ListItem) {

@@ -121,7 +121,8 @@ internal fun archivedRestoreTag(name: String): String = "archived-restore-$name"
  * The Archive sheet over Home: this account's archived lists, newest first, each with its counts, reason, age and a
  * Restore pill; a swipe right restores, a swipe left deletes with Home's six-second Undo (the Undo bar shows here,
  * over the archive, while it's open). Tapping a list pushes its read-only view, which closes by itself once the list
- * leaves the archive. Done, a drag down, the dim or Back close the sheet; [onDismiss] runs once it has gone.
+ * leaves the archive; its own Restore opens the list, the sheet closing first. Done, a drag down, the dim or Back close
+ * the sheet; [onDismiss] runs once it has gone.
  * [initialOpened] opens a list's view at once, for screenshots.
  */
 @Composable
@@ -153,10 +154,26 @@ internal fun ArchiveSheet(
         haptics(ClearlistHaptic.MEDIUM)
         actions.onDelete(list)
     }
+    // F3 §17 (iOS `onOpen`): Restore in a list's read-only view opens the list once it's back among Home's lists, the
+    // archive closing first; a refused restore leaves it here. The row's Restore keeps the archive open.
+    var opening by remember { mutableStateOf<ListKey?>(null) }
+    val restored = opening?.let { key -> state.content.lists.firstOrNull { it.key == key } }
+    LaunchedEffect(restored) {
+        val list = restored ?: return@LaunchedEffect
+        opening = null
+        scope.launch {
+            sheetState.hide()
+            onDismiss()
+            actions.onOpenList(list)
+        }
+    }
     // The list draws on the style's canvas (iOS `styledList`); the empty state and the read-only view on the sheet's own.
     val container = if (entry == null && !state.archive.isEmpty) ClearlistTheme.colors.canvas else systemSheetBackground()
     ClearlistBottomSheet(onDismissRequest = onDismiss, state = sheetState, containerColor = container) {
-        BackHandler(enabled = opened != null) { opened = null }
+        BackHandler(enabled = opened != null) {
+            opened = null
+            opening = null
+        }
         AnimatedContent(
             targetState = entry,
             transitionSpec = {
@@ -189,9 +206,18 @@ internal fun ArchiveSheet(
                     shown,
                     state,
                     actions,
-                    onBack = { opened = null },
-                    onRestore = { restore(shown.list) },
-                    onDelete = { delete(shown.list) },
+                    onBack = {
+                        opened = null
+                        opening = null
+                    },
+                    onRestore = {
+                        opening = shown.list.key
+                        restore(shown.list)
+                    },
+                    onDelete = {
+                        opening = null
+                        delete(shown.list)
+                    },
                 )
             }
         }

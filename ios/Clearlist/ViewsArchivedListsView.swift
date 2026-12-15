@@ -22,6 +22,8 @@ struct ArchivedListsView: View {
     let archived: [ClearList]
     /// Home's, so a list deleted here stays hidden there during its Undo window.
     let deleter: ListDeleter
+    /// Opens a list on Home: Restore in the read-only view brings the list back and opens it (F3 §17).
+    let onOpen: (ClearList) -> Void
 
     /// The list shown read-only.
     @State private var openedList: ClearList?
@@ -49,7 +51,13 @@ struct ArchivedListsView: View {
             .navigationDestination(item: $openedList) { list in
                 ArchivedListDetailView(
                     list: list,
-                    onRestore: { withAnimation { restore(list) } },
+                    // F3 §17: restored from the view of it, the list opens (Archive closes); the row's Restore stays here.
+                    onRestore: {
+                        let restored = withAnimation { restore(list) }
+                        guard restored else { return }
+                        dismiss()
+                        onOpen(list)
+                    },
                     onDelete: { withAnimation { deleter.delete(list, in: modelContext) } }
                 )
             }
@@ -143,7 +151,7 @@ struct ArchivedListsView: View {
             // Restore button — inline, clearly labelled
             Button {
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
-                    restore(list)
+                    _ = restore(list)
                 }
             } label: {
                 Text("Restore")
@@ -175,7 +183,7 @@ struct ArchivedListsView: View {
         // Swipe to restore
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button {
-                withAnimation { restore(list) }
+                withAnimation { _ = restore(list) }
             } label: {
                 Label("Restore", systemImage: "arrow.uturn.left")
             }
@@ -192,19 +200,20 @@ struct ArchivedListsView: View {
 
     // MARK: Actions
 
-    /// The one restore action: the row's button and swipe, and the read-only view.
-    private func restore(_ list: ClearList) {
-        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+    /// The one restore action: the row's button and swipe, and the read-only view. False when it stays archived.
+    private func restore(_ list: ClearList) -> Bool {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return false }
         // An orphaned stop (its trip isn't on this device) is restored as a list of its own (M5 design 3.3).
         if list.parentListID != nil {
             let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
             // Refused (it has sub-stops, or isn't the owner's to reshape): leave it archived rather than strip it.
-            guard TripTreeEdits.moveOutOfTrip(list, lists: all) else { return }
+            guard TripTreeEdits.moveOutOfTrip(list, lists: all) else { return false }
         }
         list.restoreFromArchive()
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)
         #endif
+        return true
     }
 }
 
@@ -231,6 +240,6 @@ struct ArchiveReasonBadge: View {
     ArchivedListsView(archived: [
         ClearList(name: "Christmas Shopping", emoji: "🎄", listType: .gift, accentColorHex: "#FF2D55"),
         ClearList(name: "Camping Trip", emoji: "🏕️", listType: .packing, accentColorHex: "#5856D6"),
-    ], deleter: ListDeleter())
+    ], deleter: ListDeleter(), onOpen: { _ in })
     .modelContainer(.preview)
 }

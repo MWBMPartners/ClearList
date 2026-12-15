@@ -358,7 +358,7 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showArchive) {
-            ArchivedListsView(archived: archivedLists, deleter: deleter)
+            ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
         }
         .searchable(text: $searchText, prompt: "Search lists and items")
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in

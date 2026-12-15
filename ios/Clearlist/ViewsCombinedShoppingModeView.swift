@@ -79,14 +79,7 @@ struct CombinedShoppingModeView: View {
                 onCheck: checkItem,
                 onUncheck: uncheckItem,
                 onClose: { dismiss() },
-                onDone: {
-                    ShoppingActivityService.shared.end(
-                        checkedCount: session.checkedCount,
-                        total:        session.totalCount
-                    )
-                    activityEnded = true
-                    withAnimation { showSummary = true }
-                }
+                onDone: openSummary
             )
             .onAppear {
                 session.refreshMembership()
@@ -187,8 +180,21 @@ struct CombinedShoppingModeView: View {
 
     // MARK: Actions
 
+    /// Done Shopping, or the shopper's own swipe on the last row still to get (F3 §17): ends the Live Activity and
+    /// shows the summary.
+    private func openSummary() {
+        ShoppingActivityService.shared.end(
+            checkedCount: session.checkedCount,
+            total:        session.totalCount
+        )
+        activityEnded = true
+        withAnimation { showSummary = true }
+    }
+
     private func checkItem(_ item: CombinedItem) {
         let itemID = item.id
+        // Read before the tick: a combined row's state follows its source items.
+        let wasToGet = !item.isChecked && !item.isCrossedOut
         var changedItems: [ListItem] = []
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
@@ -211,6 +217,8 @@ struct CombinedShoppingModeView: View {
                 _ = justCheckedIDs.remove(itemID)
             }
         }
+        // F3 §17: the last thing to get, collected: the summary at once (Keep Shopping or a tap outside goes back).
+        if ShoppingItemOrdering.collectedTheLast(wasToGet: wasToGet, rows: session.allItems) { openSummary() }
     }
 
     private func uncheckItem(_ item: CombinedItem) {

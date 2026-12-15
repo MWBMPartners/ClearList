@@ -227,6 +227,33 @@ class ArchiveSheetTest {
         assertTrue(compose.onAllNodesWithText("1 item · 1 collected").fetchSemanticsNodes().isEmpty())
     }
 
+    /** F3 §17 (iOS `onOpen`): Restore in the read-only view opens the restored list, the archive closing first. */
+    @Test
+    fun `Restore in the read-only view opens the list once it's back, the archive closing; the row's Restore keeps it open`() {
+        val seed = HomeSamples.seed()
+        val restored = HomeSamples.state(seed = seed.copy(lists = seed.lists.map { it.copy(isArchived = false) }))
+        show(actions.copy(onOpenList = record("open")))
+
+        // The row's Restore: the list goes back, and the archive stays up.
+        compose.onNodeWithTag(archivedRestoreTag(weekend)).performClick()
+        state = restored
+        compose.waitForIdle()
+        compose.onNodeWithText("Nothing Archived").assertIsDisplayed()
+        assertEquals("restore:$weekend", asked.last())
+
+        // Archived again, opened, and restored from its own view: once it's back, the archive closes and the list opens.
+        state = HomeSamples.state()
+        compose.waitForIdle()
+        row().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Restore").performClick()
+        assertEquals("restore:$weekend", asked.last())
+        state = restored
+        compose.waitForIdle()
+        assertEquals(listOf("closed", "open:$weekend"), asked.takeLast(2))
+        assertTrue(compose.onAllNodesWithTag(archivedTag(weekend)).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun `an empty archived list says so`() {
         state = HomeSamples.state(seed = archived(items = emptyList()))

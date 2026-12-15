@@ -159,8 +159,8 @@ class ShoppingFlowTest {
     /**
      * The shopping step of iOS ClearlistUITests `testCreateCollectAndPersistShoppingList`: with Milk collected and
      * Bread to get, and no other grocery list, Start Shopping opens shopping mode at once at "1 of 2 items"; closing it
-     * goes back to the list. Then, as a shop goes on: Bread collected there is stored and bought, and Done Shopping's
-     * Finish closes shopping mode.
+     * goes back to the list. Then, as a shop goes on: Bread collected there is stored and bought, the last thing to get,
+     * so the summary opens at once (F3 §17) and Keep Shopping goes back; Done Shopping's Finish closes shopping mode.
      */
     @Test
     fun `Start Shopping with nothing to combine opens shopping mode at once, which closes back to the list`() {
@@ -193,6 +193,10 @@ class ShoppingFlowTest {
         waitFor { shows("2 of 2 items") }
         assertTrue(runBlocking { items.items("", listId) }.all { it.isChecked })
         waitFor { runBlocking { purchases.all() }.any { it.itemName == "bread" && it.listName == "Groceries" } }
+        // F3 §17: Bread was the last thing to get, so the summary is up at once; Keep Shopping goes back to the shop.
+        waitFor { shows("items collected") }
+        compose.onNodeWithText("Keep Shopping").performClick()
+        waitFor { !shows("items collected") }
 
         compose.onNodeWithText("Done Shopping").performClick()
         waitFor { shows("items collected") }

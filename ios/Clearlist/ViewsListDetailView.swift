@@ -43,6 +43,8 @@ struct ListDetailView: View {
     // ── Add bar (its typing state lives in AddItemPanel) ──────────────
     @State private var addBarFocused = false
     @State private var addBarHasText = false
+    /// A list just made in New List gives its add bar the keyboard, once (F3 §17, as a new trip's agenda does, F2 §1.2).
+    @State private var focusAddBar = false
     /// The item just added: the list scrolls it into view above the add bar.
     @State private var lastAddedID: UUID?
 
@@ -593,6 +595,7 @@ struct ListDetailView: View {
         }
         .onAppear {
             isOnScreen = true
+            if TripStart.takeFresh(list.id) { focusAddBar = true }
             // Realtime channel for shared lists (a no-op for personal ones, but held so a
             // list shared from this screen is released on leave); also reconciles
             // changes made while closed. Balanced by the unsubscribe in onDisappear.
@@ -603,6 +606,8 @@ struct ListDetailView: View {
         }
         .onDisappear {
             isOnScreen = false
+            // Once: the bar's focus task runs again each time it reappears, so the request ends when this screen first goes.
+            focusAddBar = false
             hideLinkToast()
             tapGate.cancel()
             commitPendingDelete()
@@ -1537,7 +1542,8 @@ struct ListDetailView: View {
                     onAddLink: addLinkItem,
                     onMicPermissionDenied: { showMicPermissionAlert = true },
                     onCameraTap: { showScanSheet = true },
-                    onBarcodeTap: { showBarcodeScanner = true }
+                    onBarcodeTap: { showBarcodeScanner = true },
+                    focusRequest: focusAddBar
                 ) {
                     bottomToasts
                 }
@@ -2710,6 +2716,8 @@ private struct AddItemPanel<Toasts: View>: View {
     let onMicPermissionDenied: () -> Void
     let onCameraTap: () -> Void
     let onBarcodeTap: () -> Void
+    /// Set to true to give the field the keyboard (F3 §17: a list just made in New List).
+    var focusRequest = false
     /// Shown between the strips and the add bar.
     @ViewBuilder let toasts: Toasts
 
@@ -2785,6 +2793,12 @@ private struct AddItemPanel<Toasts: View>: View {
         .onAppear {
             isFocused = focused
             hasText = !text.isEmpty
+        }
+        .task(id: focusRequest) {
+            guard focusRequest else { return }
+            // After the push settles: focus asked for during a navigation transition is dropped (as `PlanAddBar` waits).
+            try? await Task.sleep(for: .milliseconds(450))
+            focused = true
         }
         .onChange(of: focused) { isFocused = focused }
         .onChange(of: addingLink) {

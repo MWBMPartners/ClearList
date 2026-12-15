@@ -719,7 +719,6 @@ struct NewListSheet: View {
                 TripPlanEdits.saveDetails(newList, name: trimmed, place: tripPlaces.first, firstDay: days?.first,
                                           lastDay: days?.last, lists: [newList], in: modelContext)
             }
-            TripStart.markFresh(newList.id)
         } else {
             newList = ClearList(
                 name: trimmed,
@@ -736,6 +735,9 @@ struct NewListSheet: View {
             let budgetValue = CurrencyFormat.parseInput(budgetText)
             newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
         }
+        // F2 §1.2, F3 §17: whatever was made, its first add bar takes the keyboard once (a trip's agenda, any other
+        // list's own screen).
+        TripStart.markFresh(newList.id)
         dismiss()
         onCreate(newList)
     }
