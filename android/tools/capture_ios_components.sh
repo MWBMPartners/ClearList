@@ -209,7 +209,7 @@
 #   schedule               nothing set: Repeat Off, Remind me to finish off
 #   schedule-weekly        resetting weekly on Mondays at 08:00, reminding at 07:30, with both footers
 #   schedule-once          a one-time reminder on 2 Nov 2026 at 18:00
-#   schedule-shared        as a member of a shared list sees it: no Recurring reset, the owner-only footnote
+#   schedule-shared        as a member of a shared list sees it: no Recurring Reset, the owner-only footnote
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_stores.patch opens Settings with Store Locations pushed, replacing the stores on

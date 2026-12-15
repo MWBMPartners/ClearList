@@ -17,8 +17,8 @@ public object ShareLinks {
     public const val APP: String = "$ORIGIN/get"
 
     /**
-     * The privacy policy (web/src/pages/Legal.tsx `PrivacyPage`), Settings ▸ About ▸ Privacy Policy on Android: Play's
-     * User Data policy wants it linked in the app as well as on the store listing. iOS has no such row yet.
+     * The privacy policy (web/src/pages/Legal.tsx `PrivacyPage`), Settings ▸ About ▸ Privacy Policy (iOS
+     * `ShareLinks.privacy`): Play's User Data policy wants it linked in the app as well as on the store listing.
      */
     public const val PRIVACY: String = "$ORIGIN/privacy"
 

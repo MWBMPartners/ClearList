@@ -53,7 +53,7 @@ import com.mwbm.clearlist.core.platform.NotificationAccess
 /** Account ▸ Delete Account (iOS `delete-account`, inventory §6). */
 public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 
-/** About ▸ Privacy Policy (Android only: iOS has no such row, so no identifier to copy). */
+/** About ▸ Privacy Policy (iOS `privacy-policy`, ViewsSettingsView.swift:963-967). */
 public const val PRIVACY_POLICY_TAG: String = "privacy-policy"
 
 /**
@@ -91,13 +91,13 @@ internal fun settingsSections(
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         payments,
         appearanceSection(state, actions, onCurrency),
+        listsSection(state, actions),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
+        travelSection(state, actions, calendarAccess, leaveRemindersRefused),
         featuresSection(onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
-        travelSection(state, actions, calendarAccess, leaveRemindersRefused),
-        listsSection(state, actions),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
         accountActionsSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion),
@@ -529,11 +529,12 @@ private fun listsSection(
         footer = stringResource(R.string.settings_lists_footer),
     )
 
-// About (:828-861), with Android's Privacy Policy before Credits.
+// About (:935-973), Privacy Policy before Credits.
 
 /**
- * iOS's rows, then Privacy Policy (Android only, M14d): Play's User Data policy wants a link to the privacy policy
- * inside the app, so the website's /privacy opens in the browser, with Apple's privacy glyph (`hand.raised`).
+ * iOS's rows, Privacy Policy among them (M14d, ViewsSettingsView.swift:963-967): Play's User Data policy and App
+ * Review want a link to the privacy policy inside the app, so the website's /privacy opens in the browser, with
+ * Apple's privacy glyph (`hand.raised`).
  */
 @Composable
 private fun aboutSection(

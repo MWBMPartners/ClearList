@@ -319,17 +319,18 @@ class ListDetailScreenTest {
         ListDetailActions(onStartFromTemplate = { calls += "start" }, onSaveCopyAsTemplate = { calls += "copy" })
 
     @Test
-    fun `on a template, More offers Start List, off while the template is empty`() {
+    fun `on a template, Start List is the banner's alone, off while the template is empty`() {
         showWith(Gallery.state(Gallery.groceries.copy(isTemplate = true), Gallery.groceryItems), templateActions)
-        compose.onNodeWithContentDescription("More options").performClick()
-        assertTrue(compose.onAllNodesWithText("Save Copy as Template").fetchSemanticsNodes().isEmpty())
-        // The banner's button says Start List too; this is the menu's.
-        menuEntry("Start List…").assertIsEnabled().performClick()
+        // One Start List on the screen, in plain sight: More neither repeats it nor saves a copy.
+        compose.onNodeWithText("Start List").assertIsEnabled().performClick()
         assertEquals(listOf("start"), calls)
+        compose.onNodeWithContentDescription("More options").performClick()
+        noMenuEntry("Start List…")
+        assertTrue(compose.onAllNodesWithText("Save Copy as Template").fetchSemanticsNodes().isEmpty())
 
         state = Gallery.state(Gallery.groceries.copy(isTemplate = true), emptyList())
-        compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Start List…").assertIsNotEnabled()
+        compose.waitForIdle()
+        compose.onNodeWithText("Start List").assertIsNotEnabled()
     }
 
     private val sharedActions =
@@ -744,6 +745,13 @@ class ListDetailScreenTest {
         compose.waitForIdle()
         compose.onNodeWithText("Your list is empty").assertIsDisplayed()
         compose.onNodeWithText("Tap below to start adding items").assertIsDisplayed()
+
+        // A view-only member has no add bar to be pointed at (house style 16).
+        state = Gallery.state(Gallery.viewerCopy, emptyList<ListItem>(), members = Gallery.viewerMembers)
+        compose.waitForIdle()
+        compose.onNodeWithText("Your list is empty").assertIsDisplayed()
+        compose.onNodeWithText("View only — ask the owner for edit access").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Tap below to start adding items").fetchSemanticsNodes().isEmpty())
     }
 
     // Who's getting what (M9a)

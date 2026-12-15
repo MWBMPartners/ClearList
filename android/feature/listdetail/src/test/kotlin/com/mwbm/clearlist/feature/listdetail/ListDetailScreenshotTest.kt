@@ -558,7 +558,7 @@ class ListDetailShakeScreenshotTest(
  * Schedule & Reminders on the LOML list (tools/ios_gallery_schedule.patch), in each style, light and dark, in British
  * English as the iOS captures are, beside iOS's `schedule-…` (nothing set), `schedule-weekly-…` (Mondays at 08:00,
  * reminding at 07:30), `schedule-once-…` (a one-time reminder on 2 Nov 2026 at 18:00) and `schedule-shared-…` (a
- * member of a shared list: no Recurring reset).
+ * member of a shared list: no Recurring Reset).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

@@ -122,13 +122,13 @@ struct SettingsView: View {
                     if supabase.isAuthenticated { ListAlertsSection() }
                     if supabase.isAuthenticated { PaymentLinksSection() }
                     appearanceSection
+                    listsSection
                     shoppingSection
                     learnedLayoutsSection
+                    travelSection
                     featuresSection
                     receiptAISection
                     aiAutomationSection
-                    travelSection
-                    listsSection
                     dataSection
                     aboutSection
                     accountActionsSection
@@ -288,6 +288,9 @@ struct SettingsView: View {
                         #if canImport(UIKit)
                         .textInputAutocapitalization(.words)
                         #endif
+                        // Return saves, as the share's name prompt does (ViewsComponentsDisplayNamePrompt.swift).
+                        .submitLabel(.done)
+                        .onSubmit { if canSaveDisplayName { saveDisplayName() } }
                         .onChange(of: displayNameDraft) {
                             displayNameSaved = false
                             // The server takes 1–60 characters; longer can't be saved.
@@ -304,7 +307,7 @@ struct SettingsView: View {
                     } else {
                         Button("Save") { saveDisplayName() }
                             .appFont(size: 14, weight: .semibold)
-                            .disabled(trimmedDisplayName.isEmpty || trimmedDisplayName == (supabase.cachedDisplayName ?? ""))
+                            .disabled(!canSaveDisplayName)
                     }
                 }
 
@@ -371,6 +374,11 @@ struct SettingsView: View {
 
     private var trimmedDisplayName: String {
         displayNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// What the Save button and Return both need: a name that isn't saved yet, and no save under way.
+    private var canSaveDisplayName: Bool {
+        !isSavingName && !trimmedDisplayName.isEmpty && trimmedDisplayName != (supabase.cachedDisplayName ?? "")
     }
 
     private func saveDisplayName() {
@@ -638,6 +646,9 @@ struct SettingsView: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         #endif
+                        // Return saves the key, as Save Key does (and, like it, not an empty field).
+                        .submitLabel(.done)
+                        .onSubmit { if !anthropicAPIKey.trimmingCharacters(in: .whitespaces).isEmpty { saveAPIKey() } }
 
                     if !anthropicAPIKey.isEmpty {
                         Button {
@@ -947,6 +958,13 @@ struct SettingsView: View {
                 Label("Send Feedback…", systemImage: "envelope")
                     .foregroundStyle(Color.primary)
             }
+
+            // The website's policy, as App Review (5.1.1) and Play ask, the same row as Android's.
+            Link(destination: URL(string: ShareLinks.privacy)!) {
+                Label("Privacy Policy", systemImage: "hand.raised")
+                    .foregroundStyle(Color.primary)
+            }
+            .accessibilityIdentifier("privacy-policy")
 
             NavigationLink("Credits") {
                 creditsView

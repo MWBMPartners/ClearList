@@ -363,6 +363,10 @@ enum ShareLinks {
     /// Share the app itself.
     static let app = "\(origin)/get"
 
+    /// The privacy policy (web/src/pages/Legal.tsx `PrivacyPage`), Settings ▸ About ▸ Privacy Policy. Not a universal
+    /// link, so it opens in the browser.
+    static let privacy = "\(origin)/privacy"
+
     /// Share one list so the other person can join the cooperative list.
     static func listInvite(token: String) -> String {
         var parts = URLComponents(string: "\(origin)/join")

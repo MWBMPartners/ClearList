@@ -607,7 +607,6 @@ class StringResourcesTest {
                 "delete_account_body_google" to "Delete Account confirms with Google (M12e), without iOS's iCloud",
                 "delete_account_continue_google" to "Google's branding guidelines' button text (M12e)",
                 "settings_delete_message_google" to "Delete Account confirms with Google (M12e), without iOS's iCloud",
-                "settings_privacy_policy" to "Play's User Data policy (M14d); iOS's About has no such row (owner step)",
                 "camera_take_picture" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
                 "camera_retake" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
                 "camera_use_photo" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",

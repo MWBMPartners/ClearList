@@ -203,12 +203,12 @@ class SettingsSheetTest {
             listOf(
                 "Account",
                 "Appearance",
+                "Lists",
                 "Shopping",
                 "Learned Shopping Routes",
+                "Travel",
                 "Features",
                 "AI & Automation",
-                "Travel",
-                "Lists",
                 "Data",
                 "About",
             )

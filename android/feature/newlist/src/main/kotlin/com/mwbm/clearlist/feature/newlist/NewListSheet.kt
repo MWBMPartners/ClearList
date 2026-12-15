@@ -380,7 +380,7 @@ private fun SectionLabel(title: String) {
 }
 
 /**
- * "Start from a template" (ViewsNewListSheet.swift:154-191): a chip per template with its emoji, name and item
+ * "Start from a Template" (ViewsNewListSheet.swift:154-191): a chip per template with its emoji, name and item
  * count, filled with the template's colour while chosen; tapping the chosen one again deselects it.
  */
 @Composable

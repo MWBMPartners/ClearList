@@ -216,7 +216,7 @@ public object EventPlace {
  * ModelsPlace.swift:123-185).
  */
 public object EventRange {
-    /** The trip kinds besides packing lists (ViewsComponentsListKinds.swift:64-71; M5 adds trips). */
+    /** The trip kinds besides packing lists (ViewsComponentsListKinds.swift:68-75; M5 adds trips). */
     private val TRIP_KINDS = setOf("holiday", "travel", "camping")
 
     /** The event's end when it counts: not before the start, nor more than 366 days after it (iOS `effectiveEventEnd`). */

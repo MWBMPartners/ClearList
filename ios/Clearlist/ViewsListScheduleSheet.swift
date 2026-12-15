@@ -83,7 +83,7 @@ struct ListScheduleSheet: View {
                 DatePicker("Time", selection: recurrenceTime, displayedComponents: .hourAndMinute)
             }
         } header: {
-            Label("Recurring reset", systemImage: "arrow.triangle.2.circlepath")
+            Label("Recurring Reset", systemImage: "arrow.triangle.2.circlepath")
         } footer: {
             if list.isRecurring {
                 Text(list.isSharedRemotely

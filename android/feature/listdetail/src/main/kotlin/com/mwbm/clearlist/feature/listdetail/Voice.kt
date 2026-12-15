@@ -34,10 +34,10 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.platform.MicrophoneAccess
 
 /**
- * "Tip: Tap [mic] to add multiple items at once" under the add bar (iOS ViewsListDetailView.swift:1505-1513): 12 pt in
+ * "Tip: Tap [mic] to add multiple items at once" under the add bar (iOS ViewsListDetailView.swift:1546-1557): 12 pt in
  * the tertiary text colour, centred, the mic in the line in system orange, as iOS draws that `Image` in its `Text`
  * (measured on the simulator: #FF8D28 light, #FF9230 dark), fading as it comes and goes. [visible] the first five times
- * a list opens, while the bar isn't focused, until the mic is first used.
+ * a list with items opens, while the bar isn't focused, until the mic is first used.
  */
 @Composable
 internal fun MicTip(visible: Boolean) {
