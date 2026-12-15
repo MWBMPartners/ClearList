@@ -298,7 +298,7 @@ private fun ReceiptPicker(
                 )
                 BasicText(
                     dates.format(receipt.receiptDate.atZone(ZoneId.systemDefault())),
-                    style = appText(10f, SystemLabel.secondary()),
+                    style = appText(12f, SystemLabel.secondary()),
                     maxLines = 1,
                 )
             }
@@ -308,7 +308,7 @@ private fun ReceiptPicker(
 
 /**
  * The lines to buy again (iOS `itemsList`): each the line's emoji, name and "Qty: N" when more than one, and its tick
- * (the accent's filled circle, or systemGray4's ring), divided from the next 64 in.
+ * (the accent's filled circle, or a ring in the secondary text colour), divided from the next 64 in.
  */
 @Composable
 private fun Lines(
@@ -320,7 +320,7 @@ private fun Lines(
 ) {
     val form = state.form
     val available = form.availableItems
-    val gray4 = ClearlistTheme.tokens.system.gray4
+    val ring = ClearlistTheme.colors.textSecondary
     LazyColumn(modifier.fillMaxWidth().testTag(BuyAgainTags.ITEMS), state = list) {
         itemsIndexed(available, key = { _, item -> item.id }) { index, item ->
             val selected = form.isSelected(item)
@@ -344,7 +344,7 @@ private fun Lines(
                 }
                 // iOS swaps the tick inside `withAnimation(.spring(response: 0.25, dampingFraction: 0.7))`: a crossfade.
                 Crossfade(selected, animationSpec = TICK_SPRING, label = "tick") { ticked ->
-                    Symbol(if (ticked) "checkmark.circle.fill" else "circle", 22f, if (ticked) accent else gray4)
+                    Symbol(if (ticked) "checkmark.circle.fill" else "circle", 22f, if (ticked) accent else ring)
                 }
             }
             if (index < available.lastIndex) Divider(Modifier.padding(start = 64.dp))

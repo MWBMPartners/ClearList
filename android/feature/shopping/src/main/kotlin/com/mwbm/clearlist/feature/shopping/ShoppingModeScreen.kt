@@ -605,7 +605,7 @@ private fun ShoppingRow(
                     it,
                     Modifier.alpha(fade),
                     style = appText(subtitleStyle, tokens.system.placeholder, FontWeight.Normal),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

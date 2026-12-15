@@ -518,7 +518,7 @@ class ComponentBehaviourTest {
         compose.onNodeWithTag("collected").assertIsSelected()
     }
 
-    /** A Quick Add chip and a suggestion say "Selected" once ticked, and nothing before: iOS's say nothing. */
+    /** A Quick Add chip and a suggestion say "Selected" once ticked, and nothing before, as iOS's do. */
     @Test
     fun `chips read no state until ticked`() {
         show {
@@ -538,6 +538,39 @@ class ComponentBehaviourTest {
             )
         }
         compose.onNodeWithTag("ticked").assertIsSelected()
+    }
+
+    /** A seasonal chip says its orange dot in words after its name, as iOS's label does; a plain chip only its name. */
+    @Test
+    fun `a seasonal chip reads its dot as Seasonal`() {
+        show {
+            QuickAddChipButton(
+                "Asparagus",
+                checked = false,
+                accentColor = Color.Green,
+                onClick = {},
+                Modifier.testTag("seasonal"),
+                isSeasonal = true,
+            )
+            QuickAddChipButton("Turkey", checked = false, accentColor = Color.Green, onClick = {}, Modifier.testTag("plain"))
+        }
+        assertEquals(
+            listOf("Asparagus, Seasonal"),
+            compose
+                .onNodeWithTag("seasonal")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            null,
+            compose
+                .onNodeWithTag("plain")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription),
+        )
+        compose.onNodeWithText("Asparagus").assertIsDisplayed()
     }
 
     @Test

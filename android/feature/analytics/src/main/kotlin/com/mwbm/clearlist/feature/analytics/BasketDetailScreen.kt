@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -141,16 +143,23 @@ private fun CostOverTimeCard(
                     val up = change >= 0
                     val tint = if (up) WarningText.color() else tokens.system.green
                     val fill = if (up) tokens.system.orange else tokens.system.green
+                    val percent = AnalyticsText.changePercent(change)
+                    // TalkBack reads it as one phrase, the direction in words, in place of its number (iOS's accessibilityLabel).
+                    val label = stringResource(if (up) R.string.change_up else R.string.change_down, percent)
                     Row(
                         Modifier
                             .background(fill.copy(alpha = 0.12f), RoundedCornerShape(percent = 50))
                             .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .semantics(mergeDescendants = true) {},
+                            .semantics(mergeDescendants = true) { contentDescription = label },
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Symbol(if (change >= 0) "arrow.up.right" else "arrow.down.right", 13f, tint)
-                        Line(AnalyticsText.changePercent(change), appText(13f, if (up) tint else colors.text, FontWeight.SemiBold))
+                        Line(
+                            percent,
+                            appText(13f, if (up) tint else colors.text, FontWeight.SemiBold),
+                            Modifier.semantics { hideFromAccessibility() },
+                        )
                     }
                 }
             }
@@ -244,6 +253,8 @@ private fun HighlightRow(
 ) {
     val colors = ClearlistTheme.colors
     val warning = WarningText.color()
+    val percent = AnalyticsText.changePercent(change.change)
+    val changeLabel = stringResource(if (up) R.string.change_up else R.string.change_down, percent)
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -252,9 +263,18 @@ private fun HighlightRow(
         BasicText(symbol, style = body(colors.text))
         BasicText(label, style = body(colors.textSecondary), maxLines = 1)
         Line("${change.emoji} ${AnalyticsText.capitalized(change.name)}", appText(15f, colors.text, FontWeight.Medium), Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The change read in the row's words as one phrase, the direction in words, in place of its number (iOS's label).
+        Row(
+            Modifier.semantics { contentDescription = changeLabel },
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Symbol(if (up) "arrow.up" else "arrow.down", 14f, if (up) warning else ClearlistTheme.tokens.system.green)
-            Line(AnalyticsText.changePercent(change.change), appText(14f, if (up) warning else colors.text, FontWeight.SemiBold))
+            Line(
+                percent,
+                appText(14f, if (up) warning else colors.text, FontWeight.SemiBold),
+                Modifier.semantics { hideFromAccessibility() },
+            )
         }
     }
 }

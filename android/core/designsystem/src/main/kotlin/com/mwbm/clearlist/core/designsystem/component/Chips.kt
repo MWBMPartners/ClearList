@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -109,9 +111,10 @@ public fun PillChip(
 }
 
 /**
- * A Quick Add chip (iOS `QuickAddChipsRow.chipButton`, ViewsComponentsQuickAddChips.swift:71-120): a plus (an
+ * A Quick Add chip (iOS `QuickAddChipsRow.chipButton`, ViewsComponentsQuickAddChips.swift:72-124): a plus (an
  * orange dot on seasonal ones) and the name; once tapped, a tick in the list's [accentColor] and a little growth.
- * Tint washes every chip in the list's colour; Soft sits them on the surface.
+ * Tint washes every chip in the list's colour; Soft sits them on the surface. A seasonal chip reads "Asparagus,
+ * Seasonal", the dot in words, in place of its name (iOS's accessibilityLabel).
  */
 @Composable
 public fun QuickAddChipButton(
@@ -134,6 +137,7 @@ public fun QuickAddChipButton(
             else -> if (checked) accentColor.copy(alpha = 0.18f) else colors.field
         }
     val scale by animateFloatAsState(if (checked) 1.06f else 1f, ClearlistMotion.chipTap(), label = "chip tick")
+    val seasonalLabel = if (isSeasonal) stringResource(R.string.chips_seasonal, name) else null
     Row(
         modifier
             .graphicsLayer {
@@ -143,7 +147,10 @@ public fun QuickAddChipButton(
             .background(fill, shape)
             .clickable(interactionSource = interactionSource, indication = ripple(), role = Role.Button, onClick = onClick)
             // Ticked reads "Selected"; TalkBack would say "Not selected" on every other chip, where iOS says nothing.
-            .semantics { if (checked) selected = true }
+            .semantics {
+                if (checked) selected = true
+                seasonalLabel?.let { contentDescription = it }
+            }
             .height(if (compact) 30.dp else 34.dp)
             .padding(horizontal = if (compact) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -167,6 +174,8 @@ public fun QuickAddChipButton(
         }
         BasicText(
             name,
+            // The label says the name for a seasonal chip, so TalkBack doesn't read it twice; tests still find it.
+            if (seasonalLabel != null) Modifier.semantics { hideFromAccessibility() } else Modifier,
             style =
                 appText(
                     if (compact) 13f else 14f,
@@ -178,7 +187,7 @@ public fun QuickAddChipButton(
     }
 }
 
-/** The "More" chip at the end of the strip (ViewsComponentsQuickAddChips.swift:122-138). */
+/** The "More" chip at the end of the strip (ViewsComponentsQuickAddChips.swift:126-142). */
 @Composable
 public fun QuickAddMoreChip(
     onClick: () -> Unit,
@@ -204,7 +213,7 @@ public fun QuickAddMoreChip(
 }
 
 /**
- * The Quick Add strip above the add bar (iOS `QuickAddChipsRow`, ViewsComponentsQuickAddChips.swift:14-69): the
+ * The Quick Add strip above the add bar (iOS `QuickAddChipsRow`, ViewsComponentsQuickAddChips.swift:14-70): the
  * chips and More, scrolling sideways; chips slide into place on the iOS spring as the set changes. Ledger writes
  * them as words instead: "Suggested: Vacuum, Mop floors, More…", underlined until tapped, then struck through.
  *
