@@ -451,7 +451,7 @@ struct NewListSheet: View {
 
     private var templateSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sheetSectionLabel("Start from a template")
+            sheetSectionLabel("Start from a Template")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {

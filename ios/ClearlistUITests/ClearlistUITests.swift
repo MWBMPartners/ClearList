@@ -187,7 +187,7 @@ final class ClearlistUITests: XCTestCase {
         // Confirm the opt-in row remains accessible after scrolling at the
         // largest text size; do not enable it or trigger system photo access.
         let photoOptIn = app.switches["auto-detect-receipts"]
-        for _ in 0..<12 where !photoOptIn.isHittable {   // now in Receipt AI, one section further down
+        for _ in 0..<20 where !photoOptIn.isHittable {   // in Receipt AI, below Lists, Travel and Features
             app.dragContent(below: app.navigationBars["Settings"], by: -0.5)
         }
         XCTAssertTrue(photoOptIn.exists)

@@ -813,12 +813,15 @@ struct ListDetailView: View {
                 .onAppear { emojiBobbing = true }
             Text("Your list is empty")
                 .appFont(size: 22, weight: .bold)
-            Text("Tap below to start adding items")
-                .appFont(size: 15)
-                .foregroundStyle(.secondary)
-            Image(systemName: "arrow.down")
-                .appFont(size: 22, weight: .medium)
-                .foregroundStyle(accentColor)
+            // A view-only member has no add bar below to point at.
+            if !isReadOnlyShare {
+                Text("Tap below to start adding items")
+                    .appFont(size: 15)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "arrow.down")
+                    .appFont(size: 22, weight: .medium)
+                    .foregroundStyle(accentColor)
+            }
             Spacer()
             Spacer()
         }
@@ -1307,12 +1310,8 @@ struct ListDetailView: View {
             }
 
             Section {
-                if list.isTemplate {
-                    Button { templateStart = TemplateStartRequest(list) } label: {
-                        Label("Start List…", systemImage: "plus.square.on.square")
-                    }
-                    .disabled(list.items.isEmpty)
-                } else if !list.items.isEmpty {
+                // A template starts a list from its banner's Start List, in plain sight.
+                if !list.isTemplate && !list.items.isEmpty {
                     Button {
                         ListTemplates.saveAsTemplate(list, in: modelContext)
                         showTemplateToast("Saved \(list.name) as a template")
@@ -1544,8 +1543,9 @@ struct ListDetailView: View {
                 }
             }
 
-            // Tip label — shown the first 5 times the view is opened, to someone who can add
-            if tipShownCount <= 5 && !addBarFocused && !isReadOnlyShare {
+            // Tip label — shown the first 5 times the view is opened, to someone who can add, from the first item on
+            // (an empty list's own message already points at the add bar)
+            if tipShownCount <= 5 && !addBarFocused && !isReadOnlyShare && !list.items.isEmpty {
                 Text("Tip: Tap \(Image(systemName: "mic")) to add multiple items at once")
                     .appFont(size: 12)
                     .foregroundStyle(.tertiary)
