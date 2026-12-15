@@ -2,9 +2,9 @@
 //  UtilitiesTripToday.swift
 //  Clearlist
 //
-//  Which stop is today's, and the fresh-trip mark (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §1.2, §2.1,
-//  §9.1): a trip opened during it goes straight to today's stop, a plan's menu offers "Move to Today", and a trip just
-//  made in New List has its add bar focused once.
+//  Which stop is today's, and the fresh-list mark (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §1.2, §2.1,
+//  §9.1; F3 §17): a trip opened during it goes straight to today's stop, a plan's menu offers "Move to Today", and a
+//  trip or list just made in New List has its add bar focused once.
 //  Android: `core/features-logic` `TripToday.kt`.
 //
 
@@ -43,17 +43,18 @@ enum TripToday {
     }
 }
 
-/// A trip just made in New List: its agenda focuses the add bar the first time it appears, so the first plan is typed
-/// with no tap. In memory only, never stored, and taken once.
+/// A trip or list just made in New List: its agenda (a trip) or its own screen (any other list, F3 §17) focuses the add
+/// bar the first time it appears, so the first plan or item is typed with no tap. In memory only, never stored, and
+/// taken once.
 enum TripStart {
     private static var fresh: Set<UUID> = []
 
-    /// Marks `id` as a trip made a moment ago.
+    /// Marks `id` as a trip or list made a moment ago.
     static func markFresh(_ id: UUID) {
         _ = fresh.insert(id)
     }
 
-    /// True once for a trip `markFresh` marked, which clears the mark; false after that and for any other trip.
+    /// True once for a trip or list `markFresh` marked, which clears the mark; false after that and for any other.
     static func takeFresh(_ id: UUID) -> Bool {
         fresh.remove(id) != nil
     }

@@ -222,7 +222,7 @@ final class ClearlistUITests: XCTestCase {
         let card = app.buttons["list-\(listName)"]
         let row = app.buttons["archived-\(listName)"]
         let milk = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Milk")).firstMatch
-        // Restore first, then archive again and delete; both return to the archive.
+        // Restore first (the list opens), then archive again and delete (back to the archive).
         for action in ["Restore", "Delete"] {
             XCTAssertTrue(card.waitForExistence(timeout: 5))
             card.press(forDuration: 1.2)
@@ -248,6 +248,15 @@ final class ClearlistUITests: XCTestCase {
             capture("Archived list read-only before \(action)", app: app)
 
             app.barButton(action, in: app.navigationBars[listName]).tap()
+            if action == "Restore" {
+                // F3 §17: restored from its read-only view, the list opens, editable again, and Archive closes.
+                XCTAssertTrue(app.navigationBars["Archive"].waitForNonExistence(timeout: 5))
+                XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
+                XCTAssertTrue(checkbox(for: "Milk", in: app).waitForExistence(timeout: 5))
+                app.backToLists()
+                continue
+            }
             XCTAssertTrue(app.navigationBars["Archive"].waitForExistence(timeout: 5))
             XCTAssertTrue(row.waitForNonExistence(timeout: 5))
             // Deleting asks nothing: it goes at once and offers Undo.
