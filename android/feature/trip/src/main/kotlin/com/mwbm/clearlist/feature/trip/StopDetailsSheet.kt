@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -728,8 +729,8 @@ private fun staySection(
 /**
  * F6 §2: the Stop row. A chosen leg is a Form picker in iOS's menu style (`Picker("Stop").pickerStyle(.menu)`): the leg in
  * the accent with ⌃⌄, a tap opening the legs with the chosen one ticked. A suggested leg is iOS's
- * `Menu(primaryAction:)`: greyed with an empty check, a tap confirming it and touch and hold opening the legs; TalkBack
- * offers each leg as an action, as iOS's `accessibilityActions` do.
+ * `Menu(primaryAction:)`: greyed with an empty check and captioned "Suggested" (not by grey alone), a tap confirming it
+ * and touch and hold opening the legs; TalkBack offers each leg as an action, as iOS's `accessibilityActions` do.
  */
 @Composable
 private fun StayStopRow(
@@ -779,12 +780,22 @@ private fun StayStopRow(
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tint = if (suggested) formSecondaryText() else colors.accent
                 val leg = stay.legs.firstOrNull { it.first == stay.leg }
-                BasicText(
-                    leg?.second.orEmpty(),
-                    style = formBody(tint),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(
+                        leg?.second.orEmpty(),
+                        style = formBody(tint),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (suggested) {
+                        // Not by grey alone: the row says it is a suggestion (TalkBack hears it as the row's state).
+                        BasicText(
+                            suggestedState,
+                            Modifier.semantics { hideFromAccessibility() },
+                            style = formTextStyle(AppTextStyle.CAPTION, tint),
+                        )
+                    }
+                }
                 Symbol(if (suggested) "checkmark.circle" else "chevron.up.chevron.down", if (suggested) 17f else 13f, tint)
             }
             ContextMenu(

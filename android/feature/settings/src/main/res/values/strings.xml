@@ -92,7 +92,7 @@
     <string name="settings_keep_screen_on">Keep Screen On</string>
     <string name="settings_shopping_footer">Keep Screen On prevents auto-lock while Shopping Mode is active.</string>
 
-    <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-536). -->
+    <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-538). -->
     <string name="settings_routes">Learned Shopping Routes</string>
     <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store.</string>
     <!-- iOS writes "^[\(n) shop](inflect: true) learned" (ViewsSettingsView.swift:504). -->
@@ -100,18 +100,18 @@
         <item quantity="one">%1$d shop learned</item>
         <item quantity="other">%1$d shops learned</item>
     </plurals>
-    <!-- The confidence badge, "92%" (ViewsSettingsView.swift:493-530). -->
+    <!-- The confidence badge, "92%" (ViewsSettingsView.swift:495-532). -->
     <string name="settings_routes_percent">%1$d%%</string>
     <string name="settings_routes_footer">Each route is learned per list from the order you check items off. Swipe to reset one and start fresh.</string>
     <string name="settings_routes_reset">Reset</string>
     <string name="settings_routes_reset_title">Reset Learned Route?</string>
-    <!-- %1$s: the store, capitalised (ViewsSettingsView.swift:515). -->
+    <!-- %1$s: the store, capitalised (ViewsSettingsView.swift:517). -->
     <string name="settings_routes_reset_message">This will delete all learned route data for %1$s. This can\'t be undone.</string>
 
-    <!-- Features (ViewsSettingsView.swift:540-571). -->
+    <!-- Features (ViewsSettingsView.swift:542-573). -->
     <string name="settings_features">Features</string>
 
-    <!-- Receipt AI (ViewsSettingsView.swift:573-660). -->
+    <!-- Receipt AI (ViewsSettingsView.swift:575-662). -->
     <string name="settings_receipt_ai">Receipt AI</string>
     <string name="settings_ai_scans">AI Scans</string>
     <string name="settings_anthropic_key">Anthropic API Key</string>
@@ -119,13 +119,13 @@
     <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
     <string name="settings_save_key">Save Key</string>
     <string name="settings_key_saved">Saved</string>
-    <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:656). -->
+    <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:658). -->
     <string name="settings_clear_key">Clear Key</string>
     <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
     <string name="settings_receipt_ai_footer" tools:ignore="PluralsCandidate">Signed-in accounts get %1$d free AI receipt scans a month; after that, receipts are read on your phone until the 1st. A personal Anthropic key is optional: it\'s used once your AI scans run out and is stored encrypted on this device. Without a sign-in or a key, scanning uses on-device text recognition.</string>
 
     <!--
-        AI & Automation (ViewsSettingsView.swift:664-692). Android wording where iOS names Siri and Apple Shortcuts:
+        AI & Automation (ViewsSettingsView.swift:666-694). Android wording where iOS names Siri and Apple Shortcuts:
         Google Assistant and shortcuts.
     -->
     <string name="settings_ai">AI &amp; Automation</string>
@@ -222,19 +222,19 @@
     <string name="ai_budget_step_1">No setup needed: say \'Hey Google, my grocery spending in ClearList\' for this month\'s total</string>
     <string name="ai_budget_step_2">For more detail, say \'Hey Google, get my spending data in ClearList\' — it adds last month and your top categories</string>
 
-    <!-- Travel (ViewsSettingsView.swift:722-787). -->
+    <!-- Travel (ViewsSettingsView.swift:724-789). -->
     <string name="settings_travel">Travel</string>
     <string name="settings_calendar_scanning">Calendar Scanning</string>
     <string name="settings_scan_calendar_now">Scan Calendar Now</string>
-    <!-- Travel ▸ Temperature (ViewsSettingsView.swift:730-735; the options UtilitiesWeather.swift:85-91). -->
+    <!-- Travel ▸ Temperature (ViewsSettingsView.swift:732-737; the options UtilitiesWeather.swift:85-91). -->
     <string name="settings_temperature">Temperature</string>
     <string name="settings_temperature_automatic">Automatic</string>
     <string name="settings_temperature_celsius">Celsius (°C)</string>
     <string name="settings_temperature_fahrenheit">Fahrenheit (°F)</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>
-    <!-- Travel's footer, after the line above: the trip settings below Temperature (ViewsSettingsView.swift:779; holiday plans M5, M6 and M9a). -->
+    <!-- Travel's footer, after the line above: the trip settings below Temperature (ViewsSettingsView.swift:781; holiday plans M5, M6 and M9a). -->
     <string name="settings_trip_footer">When a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.</string>
-    <!-- Scan Calendar Now's alert (ViewsSettingsView.swift:728-732). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
+    <!-- Scan Calendar Now's alert (ViewsSettingsView.swift:730-734). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
     <string name="settings_travel_scan_title">Calendar Scan Complete</string>
     <plurals name="settings_travel_scan_found">
         <item quantity="one">Found %1$d new upcoming trip.</item>
@@ -242,7 +242,7 @@
     </plurals>
     <string name="settings_ok">OK</string>
 
-    <!-- Lists (ViewsSettingsView.swift:738-759); the list types' names (ModelsEnums.swift:23-31). -->
+    <!-- Lists (ViewsSettingsView.swift:740-761); the list types' names (ModelsEnums.swift:23-31). -->
     <string name="settings_lists">Lists</string>
     <string name="settings_default_list_type">Default List Type</string>
     <string name="list_type_grocery">Grocery / Shopping</string>
@@ -251,29 +251,29 @@
     <string name="list_type_gift">Gift Ideas</string>
     <string name="list_type_general">General</string>
     <string name="settings_smart_suggestions">Smart Quantity Suggestions</string>
-    <!-- Lists ▸ Cross Out With (ViewsSettingsView.swift:754-761; the options UtilitiesCrossOut.swift:24). -->
+    <!-- Lists ▸ Cross Out With (ViewsSettingsView.swift:756-763; the options UtilitiesCrossOut.swift:24). -->
     <string name="settings_cross_out_with">Cross Out With</string>
     <string name="settings_cross_out_double_tap">Double Tap</string>
     <string name="settings_cross_out_long_press">Long-Press Menu</string>
-    <!-- Travel ▸ Shift Later Plans (ViewsSettingsView.swift:756; holiday plan M5). Lists' footer (ViewsSettingsView.swift:809). -->
+    <!-- Travel ▸ Shift Later Plans (ViewsSettingsView.swift:758; holiday plan M5). Lists' footer (ViewsSettingsView.swift:811). -->
     <string name="settings_shift_later">Shift Later Plans</string>
     <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.</string>
-    <!-- Travel ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:764-770; holiday plan M9a §2.6). -->
+    <!-- Travel ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:766-772; holiday plan M9a §2.6). -->
     <string name="settings_leave_reminders">Leave Reminders</string>
     <string name="settings_leave_reminders_off">Turn on notifications for ClearList in Settings to get them.</string>
-    <!-- Travel ▸ Default Travel Mode and its options (ViewsSettingsView.swift:759; UtilitiesTravel.swift:299-301; holiday plan M6). -->
+    <!-- Travel ▸ Default Travel Mode and its options (ViewsSettingsView.swift:761; UtilitiesTravel.swift:299-301; holiday plan M6). -->
     <string name="settings_default_travel_mode">Default Travel Mode</string>
     <string name="settings_travel_walk">Walk</string>
     <string name="settings_travel_drive">Drive</string>
     <string name="settings_travel_transit">Transit</string>
 
     <!--
-        Data (ViewsSettingsView.swift:761-815). iOS doesn't pluralise "records". Its iCloud Sync row has no Android
+        Data (ViewsSettingsView.swift:763-817). iOS doesn't pluralise "records". Its iCloud Sync row has no Android
         counterpart (PLAN §6.3).
     -->
     <string name="settings_data">Data</string>
     <string name="settings_clear_history">Clear Purchase History</string>
-    <!-- iOS writes "^[n record](inflect: true)" (ViewsSettingsView.swift:867). -->
+    <!-- iOS writes "^[n record](inflect: true)" (ViewsSettingsView.swift:869). -->
     <plurals name="settings_history_records">
         <item quantity="one">%1$d record</item>
         <item quantity="other">%1$d records</item>
@@ -289,7 +289,7 @@
     <string name="settings_clear">Clear</string>
     <string name="settings_export_spending">Export Spending…</string>
     <string name="settings_export_lists">Export All Lists (Text)</string>
-    <!-- iOS writes "^[\(n) list](inflect: true)" (ViewsSettingsView.swift:856). -->
+    <!-- iOS writes "^[\(n) list](inflect: true)" (ViewsSettingsView.swift:858). -->
     <plurals name="settings_export_lists_count">
         <item quantity="one">%1$d list</item>
         <item quantity="other">%1$d lists</item>
@@ -309,9 +309,9 @@
     <string name="settings_privacy_policy">Privacy Policy</string>
 
     <!--
-        Credits (:863-889). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and
+        Credits (:865-891). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and
         SwiftData, Material Symbols for SF Symbols, ML Kit for Vision, Android's ongoing notification (a Live Update from
-        Android 16, M10c) for ActivityKit's Live Activities. The typefaces word for word. Its title: ViewsSettingsView.swift:857.
+        Android 16, M10c) for ActivityKit's Live Activities. The typefaces word for word. Its title: ViewsSettingsView.swift:859.
     -->
     <string name="credits_title">Credits</string>
     <string name="credits_built_with">ClearList is built with Jetpack Compose and Room.</string>
@@ -320,10 +320,10 @@
     <!-- iOS "Voice input powered by Apple Speech framework.": Android's recogniser (M12l). -->
     <string name="credits_voice">Voice input powered by Android speech recognition.</string>
     <string name="credits_live_updates">Live Updates powered by Android\'s ongoing notifications.</string>
-    <!-- Weather (M4): "Weather by Apple Weather." (ViewsSettingsView.swift:894) and the OpenStreetMap credit (ViewsWeatherStrip.swift:181). -->
+    <!-- Weather (M4): "Weather by Apple Weather." (ViewsSettingsView.swift:896) and the OpenStreetMap credit (ViewsWeatherStrip.swift:181). -->
     <string name="credits_weather">Weather by Apple Weather.</string>
     <string name="credits_timezone">Time-zone data © OpenStreetMap contributors (ODbL)</string>
-    <!-- The typefaces, word for word (ViewsSettingsView.swift:873-878). -->
+    <!-- The typefaces, word for word (ViewsSettingsView.swift:875-880). -->
     <string name="credits_typefaces">Typefaces</string>
     <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>
     <string name="credits_figtree">Figtree by Erik Kennedy (Tint).</string>

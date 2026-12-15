@@ -158,10 +158,10 @@
     <string name="stay_note">Adds a check-in on the first day and a check-out on the last.</string>
     <string name="stay_outside">Pick nights within this stop\'s days.</string>
     <!-- A stay's stop, suggested until the user confirms it (F6 §2, docs/plans/designs/F6-stay-finds-its-leg.md):
-         ViewsStopDetailsSheet.swift:242-357. The hint is worded to follow TalkBack's "Double-tap to". -->
+         ViewsStopDetailsSheet.swift:242-363. The hint is worded to follow TalkBack's "Double-tap to". -->
     <string name="stay_stop">Stop</string>
-    <!-- The suggestion says why, and another stop is in plain sight (F7 §2, docs/plans/designs/F7-suggest-dont-decide.md):
-         ViewsStopDetailsSheet.swift:257-370. -->
+    <!-- The suggestion says why, its row is captioned "Suggested", and another stop is in plain sight (F7 §2,
+         docs/plans/designs/F7-suggest-dont-decide.md): ViewsStopDetailsSheet.swift:257-376. -->
     <string name="stay_suggested_near">Suggested because the hotel is %1$s from %2$s. Tap it to confirm.</string>
     <string name="stay_suggested_named">Suggested because the hotel\'s name or address mentions %1$s. Tap it to confirm.</string>
     <string name="stay_suggested">A suggestion to start from. Tap it to confirm.</string>

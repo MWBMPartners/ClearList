@@ -253,7 +253,7 @@ internal fun WeatherChip(
                 Modifier
                     .background(system.fill, RoundedCornerShape(percent = 50))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                style = AppFont.app(10f, FontWeight.Medium).copy(color = colors.textSecondary),
+                style = AppFont.app(12f, FontWeight.Medium).copy(color = colors.textSecondary),
             )
         }
     }

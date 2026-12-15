@@ -2482,7 +2482,7 @@ private struct ListDetailHeader: View {
                         }
                         Spacer()
                         Text("\(checked)/\(total)")
-                            .font(.appNumber(size: 12))
+                            .appNumberFont(size: 12)
                             .foregroundStyle(theme.textSecondary)
                     }
                     StyleProgressBar(progress: total > 0 ? Double(checked) / Double(total) : 0, color: colors.base, height: 3)
@@ -2578,7 +2578,7 @@ private struct ShoppingNowBanner: View {
             Image(systemName: "cart.fill")
             Text(Self.text(names))
                 .fontWeight(.semibold)
-                .lineLimit(1)
+                .lineLimit(2)
             Spacer()
         }
         .font(.app(.subheadline))

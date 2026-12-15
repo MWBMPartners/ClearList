@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- New List (ViewsNewListSheet.swift:99, :106). Kind and colour names come from the shared tables (ListKind, AccentColors). -->
+    <!-- New List (ViewsNewListSheet.swift:101, :108). Kind and colour names come from the shared tables (ListKind, AccentColors). -->
     <string name="new_list_title">New List</string>
     <string name="new_list_cancel">Cancel</string>
     <!-- Section labels (:156, :212, :236, :254), drawn upper case. -->
@@ -8,14 +8,14 @@
     <string name="new_list_type">Type</string>
     <string name="new_list_colour">Colour</string>
     <string name="new_list_budget">Budget (optional)</string>
-    <!-- A template chip's count (:169). -->
+    <!-- A template chip's count (:171). -->
     <plurals name="new_list_template_items">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
     <string name="new_list_name_prompt">List name</string>
     <string name="new_list_budget_prompt">e.g. 80.00</string>
-    <!-- The suggested-budget pill (:284): "Suggested: £75". -->
+    <!-- The suggested-budget pill (:286): "Suggested: £75". -->
     <string name="new_list_suggested_budget">Suggested: %1$s</string>
     <string name="new_list_budget_help">Shows your estimated spend against this at the top of the list and in Shopping Mode.</string>
     <!-- The create button (:610-613), "Create Trip" when it makes a trip (:612). -->
@@ -25,7 +25,7 @@
         <item quantity="one">Create with %1$d Item</item>
         <item quantity="other">Create with %1$d Items</item>
     </plurals>
-    <!-- A new trip's Where and When rows (F2 §1.1): ViewsNewListSheet.swift:183-260 (`tripRows`). The hints follow TalkBack's
+    <!-- A new trip's Where and When rows (F2 §1.1): ViewsNewListSheet.swift:185-262 (`tripRows`). The hints follow TalkBack's
          "Double-tap to". -->
     <string name="new_trip_add_place">Add a place</string>
     <string name="new_trip_place_hint">find the trip\'s place</string>
@@ -33,14 +33,14 @@
     <string name="new_trip_add_dates">Add dates</string>
     <string name="new_trip_dates_hide">hide the calendar</string>
     <string name="new_trip_dates_show">show the calendar</string>
-    <!-- Several places, a stop each (F5 §1, docs/plans/designs/F5-trip-setup.md): ViewsNewListSheet.swift:203-249. The hints
+    <!-- Several places, a stop each (F5 §1, docs/plans/designs/F5-trip-setup.md): ViewsNewListSheet.swift:205-251. The hints
          follow TalkBack's "Double-tap to". -->
     <string name="new_trip_add_another_place">Add another place</string>
     <string name="new_trip_add_another_place_hint">add a stop to the trip</string>
     <string name="new_trip_change_place_hint">change the place</string>
     <string name="new_trip_places_note">Each place becomes a stop, with the days shared between them.</string>
     <!-- A place's days, a suggestion until tapped (F7 §1, docs/plans/designs/F7-suggest-dont-decide.md):
-         ViewsNewListSheet.swift:245-345. The hint follows TalkBack's "Double-tap to". -->
+         ViewsNewListSheet.swift:247-347. The hint follows TalkBack's "Double-tap to". -->
     <string name="new_trip_days_note">Grey days are a suggestion. Tap them to set a place\'s own.</string>
     <string name="new_trip_days_suggested">Suggested</string>
     <string name="new_trip_days_hint">change the place\'s days</string>

@@ -397,6 +397,8 @@ struct BasketDetailView: View {
                 // Percentage change
                 if let first = data.first, let last = data.last, first.cost > 0 {
                     let change = ((last.cost - first.cost) / first.cost) * 100
+                    // Capped as Analytics caps it, so a tiny first cost can't show "39900%".
+                    let changeText = abs(change) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(change)))%"
                     HStack(spacing: 8) {
                         Text("\((last.cost).asCurrency)")
                             .appFont(size: 28, weight: .bold)
@@ -406,8 +408,7 @@ struct BasketDetailView: View {
                         HStack(spacing: 3) {
                             Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .foregroundStyle(change >= 0 ? Color.warningText : Color.green)
-                            // Capped as Analytics caps it, so a tiny first cost can't show "39900%".
-                            Text(abs(change) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(change)))%")
+                            Text(changeText)
                         }
                         .appFont(size: 13, weight: .semibold)
                         .foregroundStyle(change >= 0 ? Color.warningText : Color.primary)
@@ -417,6 +418,9 @@ struct BasketDetailView: View {
                             (change >= 0 ? Color.orange : Color.green).opacity(0.12),
                             in: Capsule()
                         )
+                        // VoiceOver reads it as one phrase, the direction in words.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(change >= 0 ? "Up \(changeText)" : "Down \(changeText)")
                     }
                 }
 
@@ -536,6 +540,7 @@ struct BasketDetailView: View {
                         .appFont(size: 17, weight: .bold)
 
                     if biggest.change > 0 {
+                        let changeText = biggest.change >= 1000 ? "999%+" : "\(String(format: "%.0f", biggest.change))%"
                         HStack(spacing: 8) {
                             Text("📈")
                             Text("Biggest increase:")
@@ -545,14 +550,17 @@ struct BasketDetailView: View {
                             Spacer()
                             HStack(spacing: 3) {
                                 Image(systemName: "arrow.up")
-                                Text(biggest.change >= 1000 ? "999%+" : "\(String(format: "%.0f", biggest.change))%")
+                                Text(changeText)
                             }
                             .appFont(size: 14, weight: .semibold)
                             .foregroundStyle(Color.warningText)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Up \(changeText)")
                         }
                     }
 
                     if best.change < 0 {
+                        let changeText = "\(String(format: "%.0f", abs(best.change)))%"
                         HStack(spacing: 8) {
                             Text("📉")
                             Text("Best saving:")
@@ -563,9 +571,11 @@ struct BasketDetailView: View {
                             HStack(spacing: 3) {
                                 Image(systemName: "arrow.down")
                                     .foregroundStyle(.green)
-                                Text("\(String(format: "%.0f", abs(best.change)))%")
+                                Text(changeText)
                             }
                             .appFont(size: 14, weight: .semibold)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Down \(changeText)")
                         }
                     }
                 }

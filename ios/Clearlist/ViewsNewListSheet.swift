@@ -82,6 +82,8 @@ struct NewListSheet: View {
     private var makesTrip: Bool { ListKind.matching(emoji: selectedEmoji)?.id == "trip" && chosenTemplate == nil }
 
     private let presetColors = AppTheme.presetColors
+    /// The currency badge beside the budget field: it grows with its symbol, which grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .body) private var currencyBadge: CGFloat = 28
 
     /// Suggested budget derived from the last 5 receipts — computed once on appear.
     @State private var suggestedBudget: Double? = nil
@@ -554,9 +556,9 @@ struct NewListSheet: View {
             HStack(spacing: 10) {
                 // £ prefix badge
                 Text(CurrencyFormat.symbol)
-                    .font(.app(size: 17, weight: .medium))
+                    .appFont(size: 17, weight: .medium)
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: currencyBadge, height: currencyBadge)
                     .background(accentColor.opacity(0.1), in: Circle())
 
                 TextField("e.g. 80.00", text: $budgetText)

@@ -82,7 +82,7 @@ struct ItemRow<AssignControl: View>: View {
 
             if compact, let meta = compactMeta {
                 Text(meta)
-                    .font(.appNumber(size: 12))
+                    .appNumberFont(size: 12)
                     .foregroundStyle(theme.textTertiary)
                     .lineLimit(1)
                     .opacity(fade)
@@ -97,13 +97,19 @@ struct ItemRow<AssignControl: View>: View {
 
             // ── Quantity ───────────────────────────────────────────────
             if !quantityText.isEmpty {
-                Text(quantityText)
-                    .font(compact ? .appNumber(size: 12, weight: .medium) : .app(size: 13, weight: .medium))
-                    .foregroundStyle(theme.textSecondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(theme.field, in: Capsule())
-                    .opacity(fade)
+                // Grows with Dynamic Type, as the name beside it does.
+                Group {
+                    if compact {
+                        Text(quantityText).appNumberFont(size: 12, weight: .medium)
+                    } else {
+                        Text(quantityText).appFont(size: 13, weight: .medium)
+                    }
+                }
+                .foregroundStyle(theme.textSecondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(theme.field, in: Capsule())
+                .opacity(fade)
             }
 
             assignControl
@@ -211,7 +217,7 @@ struct ItemRow<AssignControl: View>: View {
                 }
             }
             .appFont(size: 12)
-            .lineLimit(1)
+            .lineLimit(2)
         } else if !item.isChecked, let recipe = item.recipeSource {
             Label(recipe, systemImage: "fork.knife")
                 .appFont(size: 12)

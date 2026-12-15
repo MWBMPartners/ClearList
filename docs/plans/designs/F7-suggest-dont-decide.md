@@ -59,6 +59,8 @@ Tests, both platforms: `splitDaysShareTheRestAroundTheUsersOwnDays` (the rule); 
   it to confirm."
 - **Distance** (`TripStay.distanceText`): whole kilometres, or whole miles where roads are signed in miles (US, GB,
   Liberia, Myanmar: `TripStay.usesMiles(region:)` on the device's region); never under 1.
+- **Said in the row** (December 2026 readability audit, L4): the suggested stop is captioned "Suggested" under its
+  name, so it isn't shown by grey alone; VoiceOver and TalkBack still hear it as the row's value.
 - **Pick Another Stop…** (`stay-stop-other`): a row under the suggestion listing the other legs, so changing it needs no
   hidden gesture. Touch and hold on the suggestion still lists them all.
 - **A light tap** when a suggestion becomes the user's, by a tap or a pick (iOS `.sensoryFeedback(.selection)` on the

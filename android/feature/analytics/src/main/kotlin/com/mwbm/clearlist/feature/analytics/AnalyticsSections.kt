@@ -34,7 +34,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -185,15 +187,23 @@ private fun ThisMonthCard(
                 // A rise in the warning colour, a fall with a green arrow: red and green text don't pass contrast (iOS).
                 val up = change >= 0
                 val arrow = if (up) WarningText.color() else system.green
+                val percent = AnalyticsText.changePercent(change)
+                // TalkBack reads it as one phrase, the direction in words, in place of its number (iOS's accessibilityLabel).
+                val label = stringResource(if (up) R.string.change_up else R.string.change_down, percent)
                 Row(
                     Modifier
                         .background((if (up) system.orange else system.green).copy(alpha = 0.12f), RoundedCornerShape(percent = 50))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = label },
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Symbol(if (up) "arrow.up.right" else "arrow.down.right", 13f, arrow)
-                    Line(AnalyticsText.changePercent(change), appText(13f, if (up) arrow else colors.text, FontWeight.SemiBold))
+                    Line(
+                        percent,
+                        appText(13f, if (up) arrow else colors.text, FontWeight.SemiBold),
+                        Modifier.semantics { hideFromAccessibility() },
+                    )
                 }
             }
         }
@@ -345,6 +355,9 @@ internal fun SpendingSection(
                     val up = change.changePercent > 0
                     // Dearer in the warning colour, cheaper with a green arrow (iOS): red and green text don't pass contrast.
                     val tint = if (up) WarningText.color() else ClearlistTheme.tokens.system.green
+                    val percent = "${AnalyticsText.fixed(abs(change.changePercent), 0)}%"
+                    // TalkBack reads the change as one phrase, the direction in words, in place of its number (iOS).
+                    val label = stringResource(if (up) R.string.change_up else R.string.change_down, percent)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText(change.emoji, style = appText(24f, colors.text))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -354,11 +367,16 @@ internal fun SpendingSection(
                                 appText(13f, colors.textSecondary),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.semantics(mergeDescendants = true) { contentDescription = label },
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Symbol(if (up) "arrow.up" else "arrow.down", 14f, tint)
                             Line(
-                                "${AnalyticsText.fixed(abs(change.changePercent), 0)}%",
+                                percent,
                                 appText(14f, if (up) tint else colors.text, FontWeight.SemiBold),
+                                Modifier.semantics { hideFromAccessibility() },
                             )
                         }
                     }
@@ -995,7 +1013,8 @@ private fun Leaderboard(items: List<Analytics.ItemNutrition>) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BasicText(item.emoji, style = AppFont.app(AppTextStyle.TITLE2).copy(color = colors.text))
-                Line(AnalyticsText.prefix(item.name, 12), caption(colors.text), Modifier.padding(horizontal = 2.dp))
+                // The whole name, wrapped to two lines in the 80 pt card (iOS).
+                Line(item.name, caption(colors.text).copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 2.dp), maxLines = 2)
                 Line(
                     item.nutriScore.displayName,
                     caption2(Color.White, FontWeight.Bold),

@@ -255,7 +255,7 @@ private fun SecondLine(
                         stringResource(if (line.dueText == null) R.string.item_note else R.string.item_note_beside_due, line.note),
                         words,
                         style = appText(12f, colors.textSecondary),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

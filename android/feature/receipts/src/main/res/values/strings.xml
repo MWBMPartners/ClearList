@@ -38,7 +38,7 @@
     <string name="review_title">Review Receipt</string>
     <!--
         Store Details (ViewsReceiptReviewView.swift:143-212). Section titles are in Title Case: SectionLabel shows them in
-        capitals, as iOS's sectionLabel does with `.textCase(.uppercase)` (:610).
+        capitals, as iOS's sectionLabel does with `.textCase(.uppercase)` (:616).
     -->
     <string name="review_store_details">Store Details</string>
     <string name="review_store">Store</string>
@@ -50,7 +50,7 @@
     <string name="review_card_none">None</string>
     <string name="review_by">By</string>
     <string name="review_by_nobody" translatable="false">—</string>
-    <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-487). -->
+    <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-493). -->
     <string name="review_emoji_name">%1$s %2$s</string>
     <string name="review_items">Items (%1$d)</string>
     <string name="review_new_item">New Item</string>
@@ -70,7 +70,7 @@
     <string name="review_total">Total</string>
     <string name="review_mismatch">Items total (%1$s) doesn\'t match receipt total (%2$s)</string>
     <string name="review_add_difference">Add Difference</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review" (ViewsReceiptReviewView.swift:539). -->
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review" (ViewsReceiptReviewView.swift:545). -->
     <plurals name="review_need_review">
         <item quantity="one">%1$d item needs review</item>
         <item quantity="other">%1$d items need review</item>
@@ -89,36 +89,37 @@
         <item quantity="other">Found %1$d matching items in %2$s.</item>
     </plurals>
 
-    <!--
-        The quantity stepper's buttons, as VoiceOver names them (ViewsReceiptReviewView.swift:397, :416), then, Android
-        only, TalkBack's words for a price alert's direction and a line's status.
-    -->
+    <!-- The quantity stepper's buttons, as VoiceOver names them (ViewsReceiptReviewView.swift:403, :422). -->
     <string name="review_decrease_quantity">Decrease Quantity</string>
     <string name="review_increase_quantity">Increase Quantity</string>
+    <!--
+        What VoiceOver reads for a price alert, its direction in words, and for a line's status icon
+        (ViewsReceiptReviewView.swift:339, :353).
+    -->
     <string name="review_price_up">Up %1$s</string>
     <string name="review_price_down">Down %1$s</string>
     <string name="review_needs_review">Needs review</string>
 
-    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:598-616), word for word. -->
+    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:599-617), word for word. -->
     <string name="buy_again_title">Buy Again</string>
     <string name="buy_again_cancel">Cancel</string>
     <string name="buy_again_quantity">Qty: %1$d</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added" (ViewsBuyAgainSheet.swift:215). -->
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added" (ViewsBuyAgainSheet.swift:217). -->
     <plurals name="buy_again_added">
         <item quantity="one">%1$d item added</item>
         <item quantity="other">%1$d items added</item>
     </plurals>
-    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:224; ViewsReceiptDetailView.swift:604-610). -->
+    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:226; ViewsReceiptDetailView.swift:605-611). -->
     <plurals name="buy_again_add">
         <item quantity="one">Add %1$d Item to List</item>
         <item quantity="other">Add %1$d Items to List</item>
     </plurals>
-    <!-- The empty states, each a ContentUnavailableView (ViewsBuyAgainSheet.swift:238-246). -->
+    <!-- The empty states, each a ContentUnavailableView (ViewsBuyAgainSheet.swift:240-248). -->
     <string name="buy_again_no_receipts">No Receipts Yet</string>
     <string name="buy_again_no_receipts_message">Scan a receipt to start building your Buy Again suggestions.</string>
     <string name="buy_again_all_on_list">Nothing New to Add</string>
     <string name="buy_again_all_on_list_message">Everything on this receipt is already on the list.</string>
-    <!-- NoBuyAgainListView (ViewsReceiptDetailView.swift:682-691). -->
+    <!-- NoBuyAgainListView (ViewsReceiptDetailView.swift:683-692). -->
     <string name="buy_again_no_list">No List to Add To</string>
     <string name="buy_again_no_list_message">Create a shopping list first, then use Buy Again to add this receipt\'s items to it.</string>
     <string name="buy_again_done">Done</string>

@@ -326,8 +326,8 @@ struct StopDetailsSheet: View {
         return "\(leg.name) · \(TripText.dayRange(first: first, last: days.last))"
     }
 
-    /// F6 §2: the suggested leg, greyed with an empty check. A tap confirms it, with a light tap back (F7 §2); touch and
-    /// hold lists the others.
+    /// F6 §2: the suggested leg, greyed with an empty check and captioned "Suggested". A tap confirms it, with a light tap
+    /// back (F7 §2); touch and hold lists the others.
     private func suggestedStayLeg(_ leg: ClearList) -> some View {
         Menu {
             ForEach(stayLegs, id: \.id) { other in
@@ -337,7 +337,13 @@ struct StopDetailsSheet: View {
             HStack(spacing: 8) {
                 Text("Stop").foregroundStyle(.primary)
                 Spacer(minLength: 8)
-                Text(verbatim: stayLegLabel(leg)).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(verbatim: stayLegLabel(leg)).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                    // Not by grey alone: the row says it is a suggestion (VoiceOver hears it as the value below).
+                    Text("Suggested")
+                        .font(.app(.caption))
+                        .foregroundStyle(.secondary)
+                }
                 Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())

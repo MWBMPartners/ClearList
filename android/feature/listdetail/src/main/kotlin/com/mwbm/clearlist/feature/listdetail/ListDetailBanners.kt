@@ -180,7 +180,7 @@ internal fun ShoppingNowBanner(text: String) {
             text,
             Modifier.weight(1f),
             style = style.copy(color = green, fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

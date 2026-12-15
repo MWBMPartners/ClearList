@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -499,7 +500,7 @@ private fun ItemRow(
             BasicText(
                 item.name.ifEmpty { stringResource(R.string.review_new_item) },
                 style = appText(16f, SystemLabel.primary(), FontWeight.Medium),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (item.quantity > 1) {
@@ -541,7 +542,8 @@ private fun StatusIcon(
 
 /**
  * The price alert (≥ 5% against the six-month median) on a capsule, as Analytics' change: dearer ↑ in the warning colour,
- * cheaper with a green ↓ (red and green text don't pass contrast).
+ * cheaper with a green ↓ (red and green text don't pass contrast). Its line reads it in words, "Up 21%", in place of
+ * its number (iOS's accessibilityLabel).
  */
 @Composable
 private fun PriceAlert(
@@ -558,12 +560,16 @@ private fun PriceAlert(
         Modifier
             .background(fill.copy(alpha = 0.12f), RoundedCornerShape(50))
             .padding(horizontal = 5.dp, vertical = 2.dp)
-            .semantics(mergeDescendants = true) { contentDescription = label },
+            .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol(if (up) "arrow.up" else "arrow.down", 9f, tint)
-        BasicText(percent, style = appText(10f, if (up) tint else ClearlistTheme.colors.text, FontWeight.SemiBold))
+        Symbol(if (up) "arrow.up" else "arrow.down", 11f, tint)
+        BasicText(
+            percent,
+            Modifier.semantics { hideFromAccessibility() },
+            style = appText(12f, if (up) tint else ClearlistTheme.colors.text, FontWeight.SemiBold),
+        )
     }
 }
 
@@ -622,7 +628,7 @@ private fun ItemEditor(
                 { actions.unitPrice(item.id, it) },
                 stringResource(R.string.review_price_placeholder),
                 appText(15f, SystemLabel.primary()),
-                Modifier.width(80.dp).roundedBorder(),
+                Modifier.widthIn(min = 80.dp).roundedBorder(),
                 key = item.id,
                 keyboardType = KeyboardType.Decimal,
             )

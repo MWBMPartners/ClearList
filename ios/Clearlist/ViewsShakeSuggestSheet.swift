@@ -149,6 +149,7 @@ private struct ShakeChip: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(item.isAdded ? .isSelected : [])
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: item.isAdded)
     }
 }

@@ -443,13 +443,14 @@ struct AnalyticsView: View {
                     .monospacedDigit()
 
                 if lastMonthTotal > 0 {
+                    // Cap the label so a tiny last-month baseline can't render
+                    // an absurd value like "39900%".
+                    let changeText = abs(changePercent) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(changePercent)))%"
                     // A rise in the warning colour, a fall with a green arrow: red and green text don't pass contrast.
                     HStack(spacing: 4) {
                         Image(systemName: changePercent >= 0 ? "arrow.up.right" : "arrow.down.right")
                             .foregroundStyle(changePercent >= 0 ? Color.warningText : Color.green)
-                        // Cap the label so a tiny last-month baseline can't render
-                        // an absurd value like "39900%".
-                        Text(abs(changePercent) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(changePercent)))%")
+                        Text(changeText)
                     }
                     .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(changePercent >= 0 ? Color.warningText : Color.primary)
@@ -459,6 +460,9 @@ struct AnalyticsView: View {
                         (changePercent >= 0 ? Color.orange : Color.green).opacity(0.12),
                         in: Capsule()
                     )
+                    // VoiceOver reads it as one phrase, the direction in words.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(changePercent >= 0 ? "Up \(changeText)" : "Down \(changeText)")
                 }
             }
 
@@ -820,9 +824,11 @@ struct AnalyticsView: View {
         VStack(spacing: 6) {
             Text(item.emoji)
                 .font(.app(.title2))
-            Text(item.name.prefix(12))
+            // The whole name, wrapped to two lines in the 80 pt card.
+            Text(item.name)
                 .font(.app(.caption))
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
             Text(item.nutriScore.displayName)
                 .font(.app(.caption2))
                 .fontWeight(.bold)
@@ -1127,6 +1133,7 @@ struct AnalyticsView: View {
                         .appFont(size: 17, weight: .bold)
 
                     ForEach(changes) { change in
+                        let changeText = "\(String(format: "%.0f", abs(change.changePercent)))%"
                         HStack(spacing: 10) {
                             Text(change.emoji)
                                 .appFont(size: 24)
@@ -1141,10 +1148,12 @@ struct AnalyticsView: View {
                             HStack(spacing: 3) {
                                 Image(systemName: change.changePercent > 0 ? "arrow.up" : "arrow.down")
                                     .foregroundStyle(change.changePercent > 0 ? Color.warningText : Color.green)
-                                Text("\(String(format: "%.0f", abs(change.changePercent)))%")
+                                Text(changeText)
                             }
                             .appFont(size: 14, weight: .semibold)
                             .foregroundStyle(change.changePercent > 0 ? Color.warningText : Color.primary)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(change.changePercent > 0 ? "Up \(changeText)" : "Down \(changeText)")
                         }
                         if change.id != changes.last?.id {
                             Divider()
