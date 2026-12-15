@@ -739,8 +739,8 @@ private fun ReorderableSection(
 }
 
 /**
- * The empty list (iOS `emptyState`, ViewsListDetailView.swift:786-810): the list kind's symbol bobbing, "Your list is
- * empty", "Tap below to start adding items" and an arrow down to the add bar.
+ * The empty list (iOS `emptyState`, ViewsListDetailView.swift:802-829): the list kind's symbol bobbing, "Your list is
+ * empty", "Tap below to start adding items" and an arrow down to the add bar, which a view-only copy has neither of.
  */
 @Composable
 internal fun EmptyState(
@@ -772,8 +772,14 @@ internal fun EmptyState(
                 Modifier.graphicsLayer { translationY = (bob?.value ?: 0f) * density },
             )
             BasicText(stringResource(R.string.empty_title), style = appText(22f, colors.text, FontWeight.Bold))
-            BasicText(stringResource(R.string.empty_message), style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center))
-            Symbol("arrow.down", 22f, accent)
+            // A view-only member has no add bar below to point at.
+            if (!content.isReadOnly) {
+                BasicText(
+                    stringResource(R.string.empty_message),
+                    style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+                )
+                Symbol("arrow.down", 22f, accent)
+            }
         }
         Spacer(Modifier.weight(2f))
     }

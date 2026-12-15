@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -198,6 +199,8 @@ private fun KeyField(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
+                // Done saves the key as Save Key does, never an empty field (iOS's Return, ViewsSettingsView.swift:650-651).
+                keyboardActions = KeyboardActions(onDone = { if (rows.canSaveKey) actions.saveKey() }),
             )
         }
         if (rows.canClearKey) {

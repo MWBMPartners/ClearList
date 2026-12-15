@@ -174,8 +174,9 @@ class ShakeFlowTest {
         runBlocking { store.insertList(template, listOf(ListItem(name = "Milk"))) }
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${template.id}"))) }
         waitFor { shows("Weekly basics") && listening() }
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Start List…") and hasAnyAncestor(isPopup())).performClick()
+        // The banner's Start List (More doesn't repeat it).
+        waitFor { compose.onAllNodesWithText("Start List").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Start List").performClick()
         // The prompt is titled Start List, as the banner's button reads: wait for its own words.
         waitFor { shows("Creates a new list with every item from Weekly basics, ready to tick off.") }
         waitFor { !listening() }

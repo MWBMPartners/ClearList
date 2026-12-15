@@ -46,7 +46,7 @@ diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
 diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
 --- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 15:12:23
 +++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 16:04:41
-@@ -112,7 +112,11 @@
+@@ -119,7 +119,11 @@
              Form {
                  Group {
                      accountSection
@@ -55,6 +55,6 @@ diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsVi
 +                    #else
                      if supabase.isAuthenticated { ListAlertsSection() }
 +                    #endif
+                     if supabase.isAuthenticated { PaymentLinksSection() }
                      appearanceSection
-                     shoppingSection
-                     learnedLayoutsSection
+                     listsSection

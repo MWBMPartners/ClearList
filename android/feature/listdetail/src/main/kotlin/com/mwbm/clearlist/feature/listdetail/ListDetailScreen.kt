@@ -1102,7 +1102,7 @@ private fun TopBar(
  * More (iOS `moreMenu`, ViewsListDetailView.swift:1183-1346): Sort By and Reorder Items, Rename, Icon & Colour, Import
  * Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Schedule & Reminders ("On" under
  * it once set) and Add Event Details or Event Details (not on a template or a view-only copy), Share Out Items… (off with
- * nothing left to get) and Take Turns (once two people have items), Start List (a template) or Save Copy as Template, and
+ * nothing left to get) and Take Turns (once two people have items), Save Copy as Template (not on a template), and
  * on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts; then, last and on their own,
  * Clear Collected and Clear Who's Getting What (once anything is someone's).
  */
@@ -1308,23 +1308,10 @@ private fun MoreMenu(
                         add(MenuEntry(stringResource(R.string.list_add_to_trip), "suitcase", tag = "list-add-to-trip", onClick = open))
                     }
                 }
-                // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
+                // A list with items saves a copy; a template starts a list from its banner's Start List, in plain sight.
                 val sectionStart = size
-                val startFromTemplate = actions.onStartFromTemplate
                 val saveCopy = actions.onSaveCopyAsTemplate
-                if (content.list.isTemplate) {
-                    if (startFromTemplate != null) {
-                        add(
-                            MenuEntry(
-                                stringResource(R.string.menu_start_from_template),
-                                "plus.square.on.square",
-                                divided = true,
-                                enabled = !content.isEmpty,
-                                onClick = startFromTemplate,
-                            ),
-                        )
-                    }
-                } else if (saveCopy != null && !content.isEmpty) {
+                if (!content.list.isTemplate && saveCopy != null && !content.isEmpty) {
                     add(MenuEntry(stringResource(R.string.menu_save_as_template), "doc.on.doc", divided = true, onClick = saveCopy))
                 }
                 // The same section on a shared list: its feed, and this member's alerts.

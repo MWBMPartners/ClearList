@@ -106,7 +106,8 @@ internal class AddBarInput(
  * Start Shopping on a grocery list with something to get (once shopping mode exists, M10); the Quick Add chips
  * while the bar isn't focused; while it is, autocomplete, the usual amount and receipt names; frequently bought
  * together until the next item is typed; "Added N items" after dictation; the deleted item's Undo; the add bar, or
- * for a view-only copy "View only — ask the owner for edit access"; and the mic tip the first five times a list opens.
+ * for a view-only copy "View only — ask the owner for edit access"; and the mic tip the first five times a list with items
+ * opens.
  */
 @Composable
 internal fun BottomBar(
@@ -144,7 +145,7 @@ internal fun BottomBar(
                 Symbol("eye", 13f, colors.textSecondary)
                 BasicText(stringResource(R.string.viewer_footer), style = appText(13f, colors.textSecondary, FontWeight.Medium))
             }
-            // No mic tip: a viewer can't add (ViewsListDetailView.swift:1542).
+            // No mic tip: a viewer can't add (ViewsListDetailView.swift:1548).
             return@Column
         }
         // The chips give way to the typing strips while the bar is focused (spring 0.38, 0.78).
@@ -201,7 +202,8 @@ internal fun BottomBar(
             focusRequester = input.focusRequester,
             onFocusChange = input.onFocusChange,
         )
-        MicTip(panel.showsMicTip && !input.focused)
+        // From the first item on: an empty list's own message already points at the add bar.
+        MicTip(panel.showsMicTip && !input.focused && !content.isEmpty)
     }
 }
 

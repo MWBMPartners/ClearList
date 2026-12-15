@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
  * Schedule & Reminders under touch and TalkBack (iOS `ListScheduleSheet`, ViewsListScheduleSheet.swift; More,
  * ViewsListDetailView.swift:1004-1011): More's entry with ✓ once set; the sheet's sections in iOS's words; Repeat's
  * menu (Off, Daily, Weekly, Monthly) and On / Day of month as they apply; the switch read as a switch; each change
- * handed to the list as it's made; a member of a shared list sees no Recurring reset.
+ * handed to the list as it's made; a member of a shared list sees no Recurring Reset.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rGB-w402dp-h874dp")
@@ -111,7 +111,7 @@ class ScheduleScreenTest {
     @Test
     fun `with nothing set, Repeat Off, the switch off, and where alerts are delivered`() {
         show()
-        compose.onNode(hasText("Recurring reset") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Recurring Reset") and isHeading()).assertIsDisplayed()
         compose.onNode(hasText("Completion reminder") and isHeading()).assertIsDisplayed()
         compose
             .onNode(
@@ -178,7 +178,7 @@ class ScheduleScreenTest {
     fun `a member of a shared list sets only the reminder, and is told why`() {
         list = list.copy(isSharedRemotely = true, sharedAccountScope = "a", shareRole = ShareRole.EDITOR)
         show()
-        assertTrue(!shows("Recurring reset") && !shows("Repeat"))
+        assertTrue(!shows("Recurring Reset") && !shows("Repeat"))
         compose
             .onNodeWithText(
                 "Reminders are delivered on this device. Only the list's owner can make a shared list repeat.",

@@ -8,7 +8,7 @@ diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesSt
 +    /// Schedule & Reminders' references (android/tools/ios_gallery_schedule.patch), set on the LOML list on every launch
 +    /// before its sheet opens: `schedule` nothing set; `schedule-weekly` resetting on Mondays at 08:00 with a reminder
 +    /// at 07:30; `schedule-once` a one-time reminder on 2 Nov 2026 at 18:00; `schedule-shared` as a member of a shared
-+    /// list sees it (no Recurring reset).
++    /// list sees it (no Recurring Reset).
 +    static func prepareSchedule(_ list: ClearList) {
 +        guard screen?.hasPrefix("schedule") == true else { return }
 +        UserDefaults.standard.set(6, forKey: "clearlist.tipShownCount")

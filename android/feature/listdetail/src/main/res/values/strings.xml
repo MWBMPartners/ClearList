@@ -18,11 +18,13 @@
     <string name="menu_edit_budget">Edit Budget…</string>
     <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:994). -->
     <string name="menu_scan_receipt">Scan Receipt…</string>
-    <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
-    <string name="menu_start_from_template">Start List…</string>
     <!-- More ▸ Trips (ViewsListDetailView.swift:1213-1226; holiday plan M5, design 6.2). -->
     <string name="list_make_trip">Make This a Trip</string>
     <string name="list_add_to_trip">Add to Trip…</string>
+    <!--
+        More's Save Copy as Template (ViewsListDetailView.swift:1311-1318) and the toast a copy shows (:1314). A template
+        starts a list from its banner's Start List only (template_start).
+    -->
     <string name="menu_save_as_template">Save Copy as Template</string>
     <string name="template_saved">Saved %1$s as a template</string>
     <!-- More's last section on a shared list (ViewsListDetailView.swift:1052-1059) and its toasts (:1414-1431). -->
@@ -114,7 +116,7 @@
     <string name="weather_hourly">Hourly</string>
     <string name="weather_hourly_unavailable">Hourly forecast isn\'t available for this day yet.</string>
 
-    <!-- Empty states (ViewsListDetailView.swift:694-718, 766). -->
+    <!-- Empty states (ViewsListDetailView.swift:814-824, :877); the message only for someone who can add. -->
     <string name="empty_title">Your list is empty</string>
     <string name="empty_message">Tap below to start adding items</string>
     <string name="filter_empty_nobody">Everything is someone\'s.</string>
@@ -256,7 +258,7 @@
         "Add items with Siri"; the phrase works once M13c's App Actions do.
     -->
     <string name="ai_hint_list">Add items with Google Assistant — try \"Add milk to my grocery list in ClearList\"</string>
-    <!-- Voice input (ViewsListDetailView.swift:573-584, :1164-1172, :1209-1222) -->
+    <!-- Voice input (ViewsListDetailView.swift:573-584, :1209-1222); the tip (:1546-1557) from a list's first item on. -->
     <string name="mic_tip">Tip: Tap %1$s to add multiple items at once</string>
     <!-- Android only: what TalkBack reads for the tip's mic, which VoiceOver reads from the SF Symbol itself (:575). -->
     <string name="mic_tip_symbol">Microphone</string>
@@ -280,7 +282,7 @@
     <string name="menu_schedule">Schedule &amp; Reminders…</string>
     <string name="menu_schedule_on">On</string>
     <string name="schedule_title">Schedule &amp; Reminders</string>
-    <string name="schedule_recurring">Recurring reset</string>
+    <string name="schedule_recurring">Recurring Reset</string>
     <string name="schedule_repeat">Repeat</string>
     <string name="schedule_off">Off</string>
     <string name="schedule_daily">Daily</string>

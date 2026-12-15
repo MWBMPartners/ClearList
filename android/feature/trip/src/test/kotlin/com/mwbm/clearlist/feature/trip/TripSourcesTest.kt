@@ -807,7 +807,7 @@ class TripSourcesTest {
         }
     }
 
-    /** The Trip kind (ViewsComponentsListKinds.swift:72-75): after camping, general, teal, with its keywords. */
+    /** The Trip kind (ViewsComponentsListKinds.swift:38-41): after To-do, general, teal, with its keywords. */
     @Test
     fun `the trip kind is iOS's`() {
         val kinds = swift("ViewsComponentsListKinds.swift")
@@ -825,7 +825,7 @@ class TripSourcesTest {
             listOf(trip.name, trip.symbol, trip.emoji, trip.type, trip.colorHex),
         )
         assertEquals(listOf("itinerary", "road trip", "city break", "interrail", "tour"), trip.keywords)
-        assertEquals("camping", ListKind.all[ListKind.all.indexOf(trip) - 1].id)
+        assertEquals("todo", ListKind.all[ListKind.all.indexOf(trip) - 1].id)
     }
 
     /** The seed's trip: Spring tour, London (3 days) and Paris (2), as ServicesTripSeed.swift lays it out. */

@@ -295,7 +295,7 @@
         <item quantity="other">%1$d lists</item>
     </plurals>
 
-    <!-- About (ViewsSettingsView.swift:828-861). %1$s: the version name; %2$s: the build. -->
+    <!-- About (ViewsSettingsView.swift:935-973). %1$s: the version name; %2$s: the build. -->
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
     <string name="settings_version_value">%1$s (%2$s)</string>
@@ -303,8 +303,8 @@
     <string name="settings_share_app_message">Shop together with ClearList:</string>
     <string name="settings_send_feedback">Send Feedback…</string>
     <!--
-        Android only (M14d): Play's User Data policy wants the privacy policy linked inside the app; iOS's About has no
-        such row (owner decision: add it to iOS too, as App Review guideline 5.1.1(i) asks the same).
+        About's Privacy Policy, before Credits (ViewsSettingsView.swift:963-967): Play's User Data policy (M14d) and App
+        Review guideline 5.1.1(i) both want the privacy policy linked inside the app.
     -->
     <string name="settings_privacy_policy">Privacy Policy</string>
 

@@ -165,12 +165,12 @@ class ScheduleFlowTest {
         compose.onNodeWithContentDescription("More options").performClick()
         // Rename (F3) made the menu taller than this small screen: the entry is scrolled to before it is tapped.
         compose.onNodeWithText("Schedule & Reminders…").performScrollTo().performClick()
-        waitFor { shows("Recurring reset") }
+        waitFor { shows("Recurring Reset") }
         pick("Repeat", "Daily")
         compose.onNodeWithText("Remind me to finish").performClick()
         waitFor { groceries().let { it.recurrence == RecurrenceFrequency.DAILY && it.reminderEnabled } }
         compose.onNodeWithText("Done").performClick()
-        waitFor { !shows("Recurring reset") }
+        waitFor { !shows("Recurring Reset") }
 
         settled()
         waitFor { alarms().size == 2 }
