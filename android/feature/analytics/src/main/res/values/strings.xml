@@ -167,7 +167,7 @@
     <string name="receipt_title">Receipt</string>
     <!-- Android only: the share button's label, which VoiceOver reads from ShareLink's symbol itself. -->
     <string name="receipt_share">Share</string>
-    <!-- A receipt (ViewsReceiptDetailView.swift:106-567). -->
+    <!-- A receipt (ViewsReceiptDetailView.swift:106-568). -->
     <string name="receipt_shopped_by">Shopped by %1$s</string>
     <string name="receipt_points">~%1$s %2$s</string>
     <string name="receipt_points_value">(~%1$s)</string>
@@ -190,7 +190,7 @@
     <string name="receipt_nutrition_disclaimer">Nutritional data is estimated using Open Food Facts. Values may vary.</string>
     <string name="receipt_notes">Notes</string>
     <!-- The buttons under a receipt: Buy Again opens a sheet, so it ends in an ellipsis; Delete only asks first, so it doesn't;
-         then Delete's question (ViewsReceiptDetailView.swift:621, :646, :116). -->
+         then Delete's question (ViewsReceiptDetailView.swift:622, :647, :116). -->
     <string name="receipt_buy_again">Buy Again…</string>
     <string name="receipt_delete">Delete Receipt</string>
     <string name="receipt_delete_title">Delete Receipt?</string>
@@ -270,7 +270,7 @@
     <!-- ViewsReceiptsHistoryView.swift:168 -->
     <string name="receipts_bills">Bills</string>
     <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
-    <!-- ViewsReceiptDetailView.swift:632 -->
+    <!-- ViewsReceiptDetailView.swift:633 -->
     <string name="receipt_detail_split">Split This Receipt…</string>
     <!-- ViewsGrocerySplitSheet.swift:355 -->
     <string name="receipt_split_with">Split With</string>

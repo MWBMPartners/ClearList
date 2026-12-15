@@ -94,7 +94,7 @@ public object AppFont {
         }
     }
 
-    /** iOS `Font.app(_:weight:design:)`: a text style in the style's typeface (UtilitiesStyle.swift:486-494). */
+    /** iOS `Font.app(_:weight:design:)`: a text style in the style's typeface (UtilitiesStyle.swift:537-545). */
     public fun app(
         style: ClearlistStyle,
         textStyle: AppTextStyle,
@@ -105,7 +105,7 @@ public object AppFont {
         return app(style, size(style, textStyle), resolved, design)
     }
 
-    /** iOS `Font.app(size:weight:design:)`: a size in the style's typeface (UtilitiesStyle.swift:497-504). */
+    /** iOS `Font.app(size:weight:design:)`: a size in the style's typeface (UtilitiesStyle.swift:548-555). */
     public fun app(
         style: ClearlistStyle,
         size: Float,
@@ -120,7 +120,7 @@ public object AppFont {
 
     /**
      * iOS `Font.appNumber(size:weight:)`: counts and meta in the style's monospace (Ledger, Compact), else its
-     * typeface with tabular digits (UtilitiesStyle.swift:508-512).
+     * typeface with tabular digits (UtilitiesStyle.swift:559-563).
      */
     public fun appNumber(
         style: ClearlistStyle,

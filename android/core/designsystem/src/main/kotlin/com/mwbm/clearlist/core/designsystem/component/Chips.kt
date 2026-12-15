@@ -110,14 +110,16 @@ public fun PillChip(
 
 /**
  * A Quick Add chip (iOS `QuickAddChipsRow.chipButton`, ViewsComponentsQuickAddChips.swift:71-120): a plus (an
- * orange dot on seasonal ones) and the name; once tapped, a tick in the list's [accentColor] and a little growth.
- * Tint washes every chip in the list's colour; Soft sits them on the surface.
+ * orange dot on seasonal ones) and the name; once tapped, a tick in the list's [accentColor], the name in its [ink]
+ * (`ListColors.ink`: the base shade of a light list colour is 2.4–4.4:1 on white) and a little growth. Tint washes
+ * every chip in the list's colour; Soft sits them on the surface.
  */
 @Composable
 public fun QuickAddChipButton(
     name: String,
     checked: Boolean,
     accentColor: Color,
+    ink: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isSeasonal: Boolean = false,
@@ -170,7 +172,7 @@ public fun QuickAddChipButton(
             style =
                 appText(
                     if (compact) 13f else 14f,
-                    if (checked) accentColor else colors.text.copy(alpha = 0.85f),
+                    if (checked) ink else colors.text.copy(alpha = 0.85f),
                     if (compact) FontWeight.SemiBold else FontWeight.Medium,
                 ),
             maxLines = 1,
@@ -209,12 +211,14 @@ public fun QuickAddMoreChip(
  * them as words instead: "Suggested: Vacuum, Mop floors, More…", underlined until tapped, then struck through.
  *
  * @param tapped the names of chips tapped on this screen (a chip's id is its name, as on iOS).
+ * @param ink the list's colour as text (`ListColors.ink`), for a tapped chip's name.
  */
 @Composable
 public fun QuickAddChipsRow(
     chips: List<QuickAddChip>,
     tapped: Set<String>,
     accentColor: Color,
+    ink: Color,
     onTap: (QuickAddChip) -> Unit,
     onMoreTap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -254,6 +258,7 @@ public fun QuickAddChipsRow(
                 chip.name,
                 chip.name in tapped,
                 accentColor,
+                ink,
                 onClick = { onTap(chip) },
                 modifier = Modifier.animateItem(placementSpec = placement),
                 isSeasonal = chip.isSeasonal,

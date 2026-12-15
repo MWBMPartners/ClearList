@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift:61-292, ViewsComponentsImagePicker.swift:77), word for word. -->
+    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift:67-298, ViewsComponentsImagePicker.swift:77), word for word. -->
     <string name="scanner_title">Scan Receipt</string>
     <string name="scanner_cancel">Cancel</string>
     <string name="scanner_add_receipt">Add Receipt</string>
@@ -99,7 +99,7 @@
     <string name="review_price_down">Down %1$s</string>
     <string name="review_needs_review">Needs review</string>
 
-    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:598-616), word for word. -->
+    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:599-617), word for word. -->
     <string name="buy_again_title">Buy Again</string>
     <string name="buy_again_cancel">Cancel</string>
     <string name="buy_again_quantity">Qty: %1$d</string>
@@ -108,7 +108,7 @@
         <item quantity="one">%1$d item added</item>
         <item quantity="other">%1$d items added</item>
     </plurals>
-    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:224; ViewsReceiptDetailView.swift:604-610). -->
+    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:224; ViewsReceiptDetailView.swift:605-611). -->
     <plurals name="buy_again_add">
         <item quantity="one">Add %1$d Item to List</item>
         <item quantity="other">Add %1$d Items to List</item>
@@ -118,12 +118,12 @@
     <string name="buy_again_no_receipts_message">Scan a receipt to start building your Buy Again suggestions.</string>
     <string name="buy_again_all_on_list">Nothing New to Add</string>
     <string name="buy_again_all_on_list_message">Everything on this receipt is already on the list.</string>
-    <!-- NoBuyAgainListView (ViewsReceiptDetailView.swift:682-691). -->
+    <!-- NoBuyAgainListView (ViewsReceiptDetailView.swift:683-692). -->
     <string name="buy_again_no_list">No List to Add To</string>
     <string name="buy_again_no_list_message">Create a shopping list first, then use Buy Again to add this receipt\'s items to it.</string>
     <string name="buy_again_done">Done</string>
 
-    <!-- Scan List, the add bar's Scan text with camera (iOS ViewsOCRScanSheet.swift:54-276), word for word. -->
+    <!-- Scan List, the add bar's Scan text with camera (iOS ViewsOCRScanSheet.swift:55-278), word for word. -->
     <string name="ocr_title">Scan List</string>
     <string name="ocr_cancel">Cancel</string>
     <string name="ocr_rescan">Rescan</string>
@@ -132,21 +132,21 @@
     <string name="ocr_take_photo">Take a Photo</string>
     <string name="ocr_choose_library">Choose from Library</string>
     <string name="ocr_reading">Reading text…</string>
-    <!-- iOS writes "\(items.count) item\(items.count == 1 ? "" : "s") found" (ViewsOCRScanSheet.swift:208). -->
+    <!-- iOS writes "\(items.count) item\(items.count == 1 ? "" : "s") found" (ViewsOCRScanSheet.swift:209). -->
     <plurals name="ocr_found">
         <item quantity="one">%1$d item found</item>
         <item quantity="other">%1$d items found</item>
     </plurals>
-    <!-- ViewsOCRScanSheet.swift:213, :239. -->
+    <!-- ViewsOCRScanSheet.swift:214, :240. -->
     <string name="ocr_deselect_all">Deselect All</string>
     <string name="ocr_select_all">Select All</string>
     <string name="ocr_select_items">Select Items to Add</string>
-    <!-- iOS writes "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")" (ViewsOCRScanSheet.swift:240). -->
+    <!-- iOS writes "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")" (ViewsOCRScanSheet.swift:241). -->
     <plurals name="ocr_add">
         <item quantity="one">Add %1$d Item</item>
         <item quantity="other">Add %1$d Items</item>
     </plurals>
-    <!-- No Text Found, a ContentUnavailableView (ViewsOCRScanSheet.swift:263-277). -->
+    <!-- No Text Found, a ContentUnavailableView (ViewsOCRScanSheet.swift:265-279). -->
     <string name="ocr_no_text">No Text Found</string>
     <string name="ocr_no_text_message">Couldn\'t find any text in that photo. Try a clearer image with better lighting.</string>
     <string name="ocr_try_again">Try Again</string>
@@ -158,25 +158,25 @@
 
 
     <!-- Bills (holiday plan M7): the scanner for a bill. -->
-    <!-- ViewsReceiptScannerView.swift:89 -->
+    <!-- ViewsReceiptScannerView.swift:95 -->
     <string name="scanner_bill_title">Scan Bill</string>
-    <!-- ViewsReceiptScannerView.swift:125 -->
+    <!-- ViewsReceiptScannerView.swift:131 -->
     <string name="scanner_add_bill">Add Bill</string>
-    <!-- ViewsReceiptScannerView.swift:128 -->
+    <!-- ViewsReceiptScannerView.swift:134 -->
     <string name="scanner_add_bill_message">Photograph the bill, or upload a photo or screenshot of it.</string>
-    <!-- ViewsReceiptScannerView.swift:132 -->
+    <!-- ViewsReceiptScannerView.swift:138 -->
     <string name="scanner_enter_bill_manually">Enter Bill Manually</string>
-    <!-- ViewsReceiptScannerView.swift:233 -->
+    <!-- ViewsReceiptScannerView.swift:239 -->
     <string name="scanner_reading_bill">Reading your bill…</string>
-    <!-- ViewsReceiptScannerView.swift:236 -->
-    <string name="scanner_finding_lines">Finding lines, service and tip</string>
     <!-- ViewsReceiptScannerView.swift:242 -->
+    <string name="scanner_finding_lines">Finding lines, service and tip</string>
+    <!-- ViewsReceiptScannerView.swift:248 -->
     <string name="scanner_reading_bill_ocr">Reading bill…</string>
-    <!-- ViewsReceiptScannerView.swift:245 -->
+    <!-- ViewsReceiptScannerView.swift:251 -->
     <string name="scanner_extracting_lines">Extracting lines and prices</string>
-    <!-- ViewsReceiptScannerView.swift:272 -->
+    <!-- ViewsReceiptScannerView.swift:278 -->
     <string name="scanner_no_lines">No Lines Found</string>
-    <!-- ViewsReceiptScannerView.swift:274 -->
+    <!-- ViewsReceiptScannerView.swift:280 -->
     <string name="scanner_no_lines_message">We couldn\'t read any lines on this bill. Try a sharper photo, or enter it by hand.</string>
     <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
     <!-- ViewsGrocerySplitSheet.swift:211 -->

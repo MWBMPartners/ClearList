@@ -62,7 +62,6 @@ import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
 import com.mwbm.clearlist.core.designsystem.component.ItemRow
@@ -406,11 +405,11 @@ internal fun CollectedHeader(
         }
         if (onClear != null) {
             val label = pluralStringResource(R.plurals.collected_clear_label, count, count)
+            // Destructive by its colour, on no tint (red on the red tint was 3.1:1).
             BasicText(
                 stringResource(R.string.collected_clear),
                 Modifier
                     .padding(padding)
-                    .background(red.copy(alpha = 0.1f), StyleMetrics.Capsule)
                     .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onClear)
                     .semantics { contentDescription = label }
                     .padding(horizontal = 10.dp, vertical = 4.dp),

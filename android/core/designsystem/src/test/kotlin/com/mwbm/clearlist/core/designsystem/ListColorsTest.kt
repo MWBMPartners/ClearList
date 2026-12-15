@@ -3,9 +3,10 @@ package com.mwbm.clearlist.core.designsystem
 import com.mwbm.clearlist.core.model.AccentColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A list's colour in each style (iOS `RGB` and `ListColors`, UtilitiesStyle.swift:257-356). */
+/** A list's colour in each style (iOS `RGB` and `ListColors`, UtilitiesStyle.swift:257-394). */
 class ListColorsTest {
     /** Port of StyleTests `hexColoursParseMixAndPrint`. */
     @Test
@@ -60,7 +61,7 @@ class ListColorsTest {
                 .mapValues { it.value.hex() }
         }
 
-    // Expected shades worked out independently from the Swift formulas (UtilitiesStyle.swift:277-325).
+    // Expected shades worked out independently from the Swift formulas (UtilitiesStyle.swift:281-344).
     private val rose =
         mapOf(
             ClearlistStyle.NATIVE to
@@ -189,6 +190,37 @@ class ListColorsTest {
             ),
             ClearlistTokens.listAccentPresets.map { it.hex to it.label },
         )
+    }
+
+    /**
+     * Text on a filled list colour (iOS `ListColors.onBase`): white where it reads, else black, so every preset reaches
+     * WCAG AA in every style and mode. White alone was 2.4-4.4:1 on light colours, and under 4.5:1 on every dark-mode base.
+     */
+    @Test
+    fun `text on a list colour's base reads at 4,5 to 1`() {
+        for (preset in AccentColors.presets) {
+            for (style in ClearlistStyle.entries) {
+                for (dark in listOf(false, true)) {
+                    val colors = ListColors.of(preset.hex, style, dark)
+                    assertEquals(ListColors.onBase(preset.hex, style, dark), colors.onBase)
+                    val ratio = Contrast.ratio(colors.onBase, colors.base)
+                    assertTrue("${preset.hex} $style dark=$dark: $ratio", ratio >= Contrast.AA_TEXT)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `white on a dark base, black on a light one, Ledger's inverse ink`() {
+        assertEquals("#FFFFFF", ListColors.of("#007AFF", ClearlistStyle.NATIVE, false).onBase.hex())
+        assertEquals("#000000", ListColors.of("#2DD4BF", ClearlistStyle.NATIVE, false).onBase.hex())
+        assertEquals("#000000", ListColors.of("#FFCC00", ClearlistStyle.NATIVE, false).onBase.hex())
+        // Dark mode lightens every base past where white reads.
+        assertEquals("#000000", ListColors.of("#007AFF", ClearlistStyle.NATIVE, true).onBase.hex())
+        for (dark in listOf(false, true)) {
+            val ledger = ListColors.of("#2DD4BF", ClearlistStyle.LEDGER, dark)
+            assertEquals(ClearlistColors.of(ClearlistStyle.LEDGER, dark).onCta, ledger.onBase)
+        }
     }
 
     @Test

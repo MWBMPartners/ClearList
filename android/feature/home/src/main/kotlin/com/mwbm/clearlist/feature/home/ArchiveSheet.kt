@@ -260,6 +260,8 @@ private fun ArchivedRow(
     val colors = tokens.colors
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
+    // The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    val ink = tokens.listColors(list.accentColorHex).ink
     // Crossed-out items aren't counted (ViewsArchivedListsView.swift, design §7 archive summaries).
     val total = entry.stats.countedCount
     val restoreLabel = stringResource(R.string.archive_restore)
@@ -300,7 +302,7 @@ private fun ArchivedRow(
                     )
                     list.archiveReason?.let { reason ->
                         BasicText("·", Modifier.clearAndSetSemantics {}, style = appText(13f, colors.textTertiary))
-                        ArchiveReasonBadge(reason, accent)
+                        ArchiveReasonBadge(reason, accent, ink)
                     }
                 }
                 BasicText(
@@ -322,7 +324,7 @@ private fun ArchivedRow(
                     Modifier
                         .background(accent.copy(alpha = 0.1f), StyleMetrics.Capsule)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = appText(13f, accent, FontWeight.SemiBold),
+                    style = appText(13f, ink, FontWeight.SemiBold),
                     maxLines = 1,
                 )
             }
@@ -330,16 +332,20 @@ private fun ArchivedRow(
     }
 }
 
-/** An archived list's reason ("Seasonal") on its colour (iOS `ArchiveReasonBadge`). */
+/**
+ * An archived list's reason ("Seasonal") on its colour, the words in its [ink] (iOS `ArchiveReasonBadge`): the base
+ * shade at 80% was under 3:1 for light colours.
+ */
 @Composable
 private fun ArchiveReasonBadge(
     reason: String,
     color: Color,
+    ink: Color,
 ) {
     BasicText(
         reason,
         Modifier.background(color.copy(alpha = 0.08f), StyleMetrics.Capsule).padding(horizontal = 6.dp, vertical = 2.dp),
-        style = appText(12f, color.copy(alpha = 0.8f), FontWeight.Medium),
+        style = appText(12f, ink, FontWeight.Medium),
         maxLines = 1,
     )
 }
@@ -389,6 +395,8 @@ private fun ArchivedListContent(
     val colors = tokens.colors
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
+    // The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    val ink = tokens.listColors(list.accentColorHex).ink
     val locale = currentLocale()
     val dates = rememberMediumDate(locale)
     val density = LocalDensity.current
@@ -441,7 +449,7 @@ private fun ArchivedListContent(
                         BasicText(it, style = appText(15f, colors.text, FontWeight.SemiBold))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        list.archiveReason?.let { ArchiveReasonBadge(it, accent) }
+                        list.archiveReason?.let { ArchiveReasonBadge(it, accent, ink) }
                         BasicText(
                             stringResource(
                                 R.string.archive_archived,

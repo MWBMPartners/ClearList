@@ -453,7 +453,8 @@ private fun NutritionSummary(
             val legends = parts.map { stringResource(R.string.receipt_macro_legend, it.name, AnalyticsText.grouped(it.grams, locale)) }
             DonutChart(
                 "receipt-macros",
-                parts.map { DonutSlice(it.grams, it.color, if (it.grams > 0) it.letter else null) },
+                // Black on the fat's yellow (white was 1.5:1).
+                parts.map { DonutSlice(it.grams, it.color, if (it.grams > 0) it.letter else null, darkInside = it.color == FAT) },
                 140.dp,
                 legends.joinToString("; "),
             )
@@ -476,7 +477,7 @@ private fun NutritionSummary(
                             Box(
                                 Modifier.size(24.dp).background(hexColor(score.colorHex), RoundedCornerShape(4.dp)),
                                 contentAlignment = Alignment.Center,
-                            ) { Line(score.displayName, caption2.copy(color = Color.White, fontWeight = FontWeight.Bold)) }
+                            ) { Line(score.displayName, caption2.copy(color = hexColor(score.letterHex), fontWeight = FontWeight.Bold)) }
                         }
                     }
                 }

@@ -141,13 +141,17 @@ class CrossOutSourcesTest {
 
         val itemRow = swift(row)
         assertTrue("ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil)" in itemRow)
-        val line = itemRow.substringAfter("ItemAttribution.crossedOutText(").substringBefore("} else if")
-        assertTrue(".appFont(size: 12)" in line && ".foregroundStyle(theme.textTertiary)" in line)
+        val line = itemRow.substringAfter("if let text = crossedOutText {").substringBefore("} else if")
+        assertTrue(".appFont(size: 12)" in line && ".foregroundStyle(theme.textSecondary)" in line)
         assertTrue("color: item.isCrossedOut ? theme.text : theme.textSecondary" in itemRow)
         assertTrue("assignee?.isMe == true && !item.isChecked && !item.isCrossedOut" in itemRow)
         assertTrue(".animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)" in itemRow)
-        // The fade covers the emoji, name, photo badge, second line, compact meta, link chip and quantity chip.
-        assertTrue(itemRow.split(".opacity(fade)").size - 1 >= 6)
+        // The fade covers the emoji, name, photo badge, compact meta, link chip and quantity chip, and the second line
+        // unless it is "Crossed out by …", which stays readable.
+        assertTrue(itemRow.split(".opacity(fade)").size - 1 >= 5)
+        assertTrue(".opacity(crossedOutText == nil ? fade : 1)" in itemRow)
+        val androidRow = kotlin("core/designsystem/src/main/kotlin/com/mwbm/clearlist/core/designsystem/component/ItemRow.kt")
+        assertTrue("Modifier.alpha(if (it is ItemSecondLine.CrossedOutBy) 1f else fade)" in androidRow)
 
         val screen = swift(list)
         assertTrue("item.link.flatMap(LinkURL.openURL)" in screen)

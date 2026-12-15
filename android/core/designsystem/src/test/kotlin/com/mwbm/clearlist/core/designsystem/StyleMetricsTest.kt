@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Each style's shapes and layout against the iOS views that draw them: radii (UtilitiesStyle.swift:381-477,
+ * Each style's shapes and layout against the iOS views that draw them: radii (UtilitiesStyle.swift:430-528,
  * UtilitiesTheme.swift:31), cards and chips (UtilitiesTheme.swift, UtilitiesGlass.swift), the add bar
  * (ViewsListDetailView.swift:2403-2508), Lists (ViewsHomeView.swift, ViewsComponentsListCard.swift), a list's
  * screen (ViewsListDetailView.swift:1709-1889), rows and checkboxes (ViewsComponentsItemRow.swift), the tab bar,

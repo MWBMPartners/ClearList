@@ -39,7 +39,7 @@ public data class ClearlistColors(
     public val track: Color,
 ) {
     public companion object {
-        /** The style's colours, light or dark (iOS `Theme.native` … `Theme.compact`, UtilitiesStyle.swift:360-480). */
+        /** The style's colours, light or dark (iOS `Theme.native` … `Theme.compact`, UtilitiesStyle.swift:408-531). */
         public fun of(
             style: ClearlistStyle,
             darkMode: Boolean,
@@ -49,7 +49,7 @@ public data class ClearlistColors(
                 dark: Long,
             ) = Color(0xFF000000 or if (darkMode) dark else light)
             return when (style) {
-                // UtilitiesStyle.swift:361-383
+                // UtilitiesStyle.swift:409-432
                 ClearlistStyle.NATIVE ->
                     ClearlistColors(
                         canvas = c(0xF2F2F7, 0x000000),
@@ -60,7 +60,8 @@ public data class ClearlistColors(
                         rule = c(0xE5E5EA, 0x38383A),
                         text = c(0x000000, 0xFFFFFF),
                         textSecondary = c(0x6C6C70, 0x8E8E93),
-                        textTertiary = c(0x8A8A8E, 0x6C6C70),
+                        // 4.5:1 on the canvas, 5.1:1 on a card (light); 4.9:1 on a card (dark).
+                        textTertiary = c(0x6E6E73, 0x8A8A8E),
                         accent = c(0x5856D6, 0x8C8CFF),
                         accentFill = c(0x5856D6, 0x8C8CFF),
                         onAccentFill = c(0xFFFFFF, 0x000000),
@@ -70,7 +71,7 @@ public data class ClearlistColors(
                         onSelection = c(0xFFFFFF, 0x000000),
                         track = c(0xE5E5EA, 0x38383A),
                     )
-                // UtilitiesStyle.swift:385-407
+                // UtilitiesStyle.swift:434-456
                 ClearlistStyle.LEDGER ->
                     ClearlistColors(
                         canvas = c(0xFFFFFF, 0x111111),
@@ -91,7 +92,7 @@ public data class ClearlistColors(
                         onSelection = c(0xFFFFFF, 0x111111),
                         track = c(0xE4E4E2, 0x2A2A2A),
                     )
-                // UtilitiesStyle.swift:409-431
+                // UtilitiesStyle.swift:458-480
                 ClearlistStyle.TINT ->
                     ClearlistColors(
                         canvas = c(0xFFFFFF, 0x121216),
@@ -112,7 +113,7 @@ public data class ClearlistColors(
                         onSelection = c(0xFFFFFF, 0x121216),
                         track = c(0xF0F0F3, 0x26262C),
                     )
-                // UtilitiesStyle.swift:433-455
+                // UtilitiesStyle.swift:482-505
                 ClearlistStyle.SOFT ->
                     ClearlistColors(
                         canvas = c(0xF4F3F0, 0x18181B),
@@ -123,7 +124,8 @@ public data class ClearlistColors(
                         rule = c(0xEDEBE6, 0x2E2E33),
                         text = c(0x1E1E24, 0xEFEFF2),
                         textSecondary = c(0x6B6A70, 0xA1A0A8),
-                        textTertiary = c(0x7F7E84, 0x85848C),
+                        // 4.6:1 on the canvas (light); 4.8:1 on a card (dark).
+                        textTertiary = c(0x6E6D73, 0x8E8D95),
                         accent = c(0x5050D0, 0x9C9CF5),
                         accentFill = c(0x5050D0, 0x9C9CF5),
                         onAccentFill = c(0xFFFFFF, 0x15152A),
@@ -133,7 +135,7 @@ public data class ClearlistColors(
                         onSelection = c(0x3E3EA8, 0xCFCFFF),
                         track = c(0xEDEBE6, 0x333338),
                     )
-                // UtilitiesStyle.swift:457-479
+                // UtilitiesStyle.swift:507-530
                 ClearlistStyle.COMPACT ->
                     ClearlistColors(
                         canvas = c(0xFAFAFB, 0x121214),
@@ -145,7 +147,8 @@ public data class ClearlistColors(
                         text = c(0x16161A, 0xECECEF),
                         textSecondary = c(0x55555E, 0xA0A0A8),
                         textTertiary = c(0x6A6A74, 0x8C8C96),
-                        accent = c(0xA86A00, 0xF5B544),
+                        // Links and toolbar text: 5.1:1 on white, 4.9:1 on the canvas. The mic keeps the brighter amber accentFill.
+                        accent = c(0x9A6100, 0xF5B544),
                         accentFill = c(0xF2B13C, 0xF5B544),
                         onAccentFill = c(0x16161A, 0x121214),
                         cta = c(0x16161A, 0xECECEF),

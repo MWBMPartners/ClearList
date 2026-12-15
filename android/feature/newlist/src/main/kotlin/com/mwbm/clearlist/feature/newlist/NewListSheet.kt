@@ -3,7 +3,6 @@ package com.mwbm.clearlist.feature.newlist
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -404,7 +403,8 @@ private fun TemplateSection(
                     tween(150, easing = ClearlistEasing.EaseInOut),
                     label = "template chip",
                 )
-                val content = if (selected) tokens.onListColor else tokens.colors.text
+                val onFill = tokens.listColors(template.list.accentColorHex).onBase
+                val content = if (selected) onFill else tokens.colors.text
                 val shape = RoundedCornerShape(12.dp)
                 Row(
                     Modifier
@@ -426,7 +426,7 @@ private fun TemplateSection(
                         )
                         BasicText(
                             pluralStringResource(R.plurals.new_list_template_items, template.itemCount, template.itemCount),
-                            style = text(11f, if (selected) tokens.onListColor.copy(alpha = 0.85f) else tokens.colors.textSecondary),
+                            style = text(11f, if (selected) onFill.copy(alpha = 0.85f) else tokens.colors.textSecondary),
                             maxLines = 1,
                         )
                     }
@@ -470,7 +470,7 @@ private fun NameRow(
                 .background(tile, RoundedCornerShape(14.dp))
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
-        ) { Symbol(state.form.symbol, 26f, tokens.onListColor, scales = false) }
+        ) { Symbol(state.form.symbol, 26f, tokens.listColors(state.form.colorHex).onBase, scales = false) }
         val style = text(18f, colors.text, FontWeight.Medium)
         BasicTextField(
             value = name.text,
@@ -602,8 +602,8 @@ private fun BudgetSection(
 }
 
 /**
- * "Create List" with a plus, or "Create with n Items" from a template (ViewsNewListSheet.swift:307-320), in the
- * list's colour; until the name has more than spaces, systemFill at half opacity, and it does nothing.
+ * "Create List" with a plus, or "Create with n Items" from a template (ViewsNewListSheet.swift:609-622), in the
+ * list's colour; until the name has more than spaces, [AccentButton]'s disabled grey, and it does nothing.
  */
 @Composable
 private fun CreateButton(
@@ -611,9 +611,7 @@ private fun CreateButton(
     tint: Color,
     onCreate: () -> Unit,
 ) {
-    val tokens = ClearlistTheme.tokens
     val canCreate = state.form.canCreate
-    val opacity by animateFloatAsState(if (canCreate) 1f else 0.5f, tween(150, easing = ClearlistEasing.EaseInOut), label = "create")
     val template = state.chosenTemplate
     val text =
         if (template == null) {
@@ -627,12 +625,10 @@ private fun CreateButton(
         modifier =
             Modifier
                 .padding(PaddingValues(start = SIDE_PADDING, end = SIDE_PADDING, top = 14.dp, bottom = 32.dp))
-                .alpha(opacity)
                 .testTag(CREATE_LIST_TAG),
         color = tint,
         symbol = if (template == null) "plus" else "plus.square.on.square",
         enabled = canCreate,
-        disabledColor = tokens.system.fill,
     )
 }
 
@@ -707,6 +703,8 @@ private fun TripRows(
     onUnpin: (Int) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
+    // On the list's colour, and the list's colour as text (iOS `onAccentColor`, `accentInk`).
+    val listColors = ClearlistTheme.tokens.listColors(state.form.colorHex)
     // F7 §1: the place row whose days' calendar is open, and its pick so far (iOS `tripShareRow`, `tripShareDraft`).
     var shareRow by rememberSaveable { mutableStateOf<Int?>(null) }
     var draftFirst by rememberSaveable { mutableStateOf<String?>(null) }
@@ -761,6 +759,7 @@ private fun TripRows(
                                 pinned = index in pins,
                                 open = shareRow == index,
                                 tint = tint,
+                                ink = listColors.ink,
                                 modifier =
                                     Modifier
                                         .padding(start = 50.dp, bottom = 4.dp)
@@ -809,6 +808,7 @@ private fun TripRows(
                         today,
                         Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
                         accent = tint,
+                        onAccent = listColors.onBase,
                     )
                     if (index in pins) {
                         BasicText(
@@ -857,6 +857,7 @@ private fun TripRows(
                     today,
                     Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
                     accent = tint,
+                    onAccent = listColors.onBase,
                 )
             }
         }
@@ -879,7 +880,8 @@ private fun TripRows(
 
 /**
  * F7 §1 (iOS `tripShareChip`): a place's days under its name, grey in a dashed capsule while they are a suggestion, tinted
- * once the user has set them; a tap opens their calendar. TalkBack says "Suggested", not grey alone.
+ * once the user has set them, the words then in the list's [ink]; a tap opens their calendar. TalkBack says "Suggested",
+ * not grey alone.
  */
 @Composable
 private fun TripShareChip(
@@ -887,13 +889,14 @@ private fun TripShareChip(
     pinned: Boolean,
     open: Boolean,
     tint: Color,
+    ink: Color,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val hint = stringResource(if (open) R.string.new_trip_dates_hide else R.string.new_trip_days_hint)
     val suggested = stringResource(R.string.new_trip_days_suggested)
-    val color = if (pinned) tint else colors.textSecondary
+    val color = if (pinned) ink else colors.textSecondary
     val dashed = colors.textSecondary.copy(alpha = 0.5f)
     Box(
         modifier

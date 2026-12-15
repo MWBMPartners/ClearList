@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -340,7 +339,6 @@ internal fun SwipeToConfirmRowLayout(
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
-    val system = ClearlistTheme.tokens.system
     val haptics = rememberClearlistHaptics()
     val scope = rememberCoroutineScope()
     // Right to left the row collects towards its end, the left, and puts back towards its start (M14b).
@@ -361,7 +359,7 @@ internal fun SwipeToConfirmRowLayout(
                 customActions = listOf(CustomAccessibilityAction(actionLabel) { true.also { if (isEnabled) confirm() } })
             },
     ) {
-        RevealedBackground(isChecked, offset.value, system.green, system.orange, Modifier.matchParentSize())
+        RevealedBackground(isChecked, offset.value, COLLECT_GREEN, UNCOLLECT_ORANGE, Modifier.matchParentSize())
         Box(
             Modifier
                 .offset { IntOffset(offset.value.dp.roundToPx(), 0) }
@@ -421,6 +419,12 @@ internal fun SwipeToConfirmRowLayout(
         ) { content() }
     }
 }
+
+/** Under "Collect": a deeper green than the system's, so the white label reads (4.4:1, large bold text; 2.2:1 before). */
+private val COLLECT_GREEN = Color(0xFF248A3D)
+
+/** Under "Uncollect": a deeper orange than the system's, so the white label reads (5.1:1; 2.2:1 before). */
+private val UNCOLLECT_ORANGE = Color(0xFFB35300)
 
 /** What's under a row being swiped: green "Collect" with a tick, or orange "Uncollect" with an arrow, once far enough. */
 @Composable

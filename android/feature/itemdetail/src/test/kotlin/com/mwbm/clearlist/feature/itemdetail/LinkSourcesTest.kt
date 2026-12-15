@@ -173,11 +173,11 @@ class LinkSourcesTest {
         for (line in listOf("frame(height: 160)", "cornerRadius: 12", ".lineLimit(3)")) {
             assertTrue("`$line` isn't in LinkPreviewCard", line in card)
         }
-        // The card shows its price again (M9e §5.1): in the accent colour, semibold 15, after the title.
+        // The card shows its price again (M9e §5.1): in the list's colour as text (`ink`), semibold 15, after the title.
         for (line in listOf(
             "Text(MinorUnits.text(price.amountMinor, code: price.currency))",
             ".appFont(size: 15, weight: .semibold)",
-            ".foregroundStyle(accentColor)",
+            ".foregroundStyle(ink)",
         )) {
             assertTrue("`$line` isn't in LinkPreviewCard", line in card)
         }
@@ -197,7 +197,7 @@ class LinkSourcesTest {
         val androidCardBody = androidCard.substringBefore("private fun LinkPictureView")
         for (line in listOf(
             "MinorUnits.text(price.amountMinor, price.currency)",
-            "appText(15f, accent, FontWeight.SemiBold)",
+            "appText(15f, ink, FontWeight.SemiBold)",
         )) {
             assertTrue("`$line` isn't in the preview card", line in androidCardBody)
         }
@@ -225,7 +225,7 @@ class LinkSourcesTest {
             ".foregroundStyle(mark == .down ? accentColor : Color.warningText)",
             ".accessibilityHidden(true)",
             "lines.mark == .up ? Color.warningText",
-            "lines.mark == .down ? Theme.current.text : Color.secondary",
+            "lines.mark == .down ? Theme.current.text : Theme.current.textSecondary",
             ".accessibilityElement(children: .combine)",
             ".padding(.vertical, 14)",
             "accentColor.opacity(0.08)",
@@ -252,6 +252,7 @@ class LinkSourcesTest {
             "Symbol(\"arrow.up\", 13f, WarningText.color())",
             "LinkPriceText.Mark.UP -> WarningText.color()",
             "LinkPriceText.Mark.DOWN -> tokens.colors.text",
+            "null -> tokens.colors.textSecondary",
             "semantics(mergeDescendants = true)",
             "liveRegion = LiveRegionMode.Polite",
             "contentDescription = LinkPriceText.announcement(lines, checkedAt)",
@@ -261,7 +262,7 @@ class LinkSourcesTest {
             "RoundedCornerShape(12.dp)",
             "alpha(if (coolingDown) 0.5f else 1f)",
             "enabled = !coolingDown",
-            "Symbol(\"arrow.triangle.2.circlepath\", 15f, accent)",
+            "Symbol(\"arrow.triangle.2.circlepath\", 15f, ink)",
             "if (price.canCheck)",
         )) {
             assertTrue("`$line` isn't in the Android price block", line in block)

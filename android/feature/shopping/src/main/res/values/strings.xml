@@ -25,7 +25,7 @@
     <string name="start_shopping_not_selected">Not selected</string>
 
     <!--
-        Shopping mode (ViewsShoppingModeView.swift:132-745). The counts agree with the total, as iOS's automatic grammar
+        Shopping mode (ViewsShoppingModeView.swift:132-749). The counts agree with the total, as iOS's automatic grammar
         agreement does ("1 of 1 item", "2 of 3 items"); %1$d: collected, %2$d: the total, which picks the form.
     -->
     <plurals name="shopping_mode_count">
@@ -48,7 +48,7 @@
     <string name="shopping_mode_done">Done Shopping</string>
 
     <!--
-        The summary Done Shopping opens (ShoppingSummaryView, ViewsShoppingModeView.swift:1005-1013). The line under the
+        The summary Done Shopping opens (ShoppingSummaryView, ViewsShoppingModeView.swift:1010-1018). The line under the
         count is "item collected" when the total is one (:1012).
     -->
     <string name="shopping_summary_emoji" translatable="false">✅</string>
@@ -61,7 +61,7 @@
     <string name="shopping_summary_keep_shopping">Keep Shopping</string>
 
     <!--
-        Combined shopping mode (ViewsCombinedShoppingModeView.swift:140-155, ModelsCombinedSession.swift:50); its ✅,
+        Combined shopping mode (ViewsCombinedShoppingModeView.swift:141-156, ModelsCombinedSession.swift:50); its ✅,
         count, Finish and Keep Shopping are the summary's above. "n lists combined" shows only for two or more, so it
         stays a string; "From n lists" agrees with its number, as iOS's automatic grammar agreement does.
     -->
@@ -71,7 +71,7 @@
         <item quantity="other">From %1$d lists</item>
     </plurals>
     <string name="combined_summary_clears">Finishing clears collected items from permanent lists. The trip is saved in Archive.</string>
-    <!-- "Save Store Location?" after Finish (ViewsShoppingModeView.swift:284-310). -->
+    <!-- "Save Store Location?" after Finish (ViewsShoppingModeView.swift:285-311). -->
     <string name="shopping_save_store_title">Save Store Location?</string>
     <string name="shopping_save_store_message">Remember this location so we can remind you next time you\'re nearby.</string>
     <string name="shopping_save_store_name">Store name</string>

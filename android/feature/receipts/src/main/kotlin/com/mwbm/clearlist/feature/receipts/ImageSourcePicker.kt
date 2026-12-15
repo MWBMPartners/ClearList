@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 
@@ -58,7 +59,7 @@ internal fun ImageSourcePicker(
         Spacer(Modifier.height(32.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText(title, Modifier.semantics { heading() }, style = appText(24f, SystemLabel.primary(), FontWeight.Bold))
-            BasicText(message, style = appText(16f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center))
+            BasicText(message, style = appText(16f, ClearlistTheme.colors.textSecondary).copy(textAlign = TextAlign.Center))
         }
         Spacer(Modifier.height(32.dp))
         Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -72,7 +73,10 @@ internal fun ImageSourcePicker(
     }
 }
 
-/** A source (iOS `sourceButton`): the camera on [accent] (the primary one), the others on the style's field colour. */
+/**
+ * A source (iOS `ImageSourceButton`): the camera on [accent] (the primary one) with white or black, whichever reads
+ * ([Contrast.textOn]); the others on the style's field colour.
+ */
 @Composable
 private fun SourceButton(
     title: String,
@@ -82,7 +86,7 @@ private fun SourceButton(
     tag: String? = null,
 ) {
     val tokens = ClearlistTheme.tokens
-    val content = if (accent != null) tokens.onListColor else SystemLabel.primary()
+    val content = if (accent != null) Contrast.textOn(accent) else SystemLabel.primary()
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier

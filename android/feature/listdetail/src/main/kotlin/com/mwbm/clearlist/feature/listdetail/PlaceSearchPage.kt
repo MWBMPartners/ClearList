@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -167,11 +168,11 @@ public fun PlaceSearchPage(
                     BasicText(
                         error,
                         Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp).testTag("place-search-error"),
-                        style = formBody(ClearlistTheme.tokens.system.red),
+                        style = formBody(WarningText.color()),
                     )
                 }
             } else if (state.resolveFailed) {
-                MessageRow(error, ClearlistTheme.tokens.system.red, "place-search-error")
+                MessageRow(error, WarningText.color(), "place-search-error")
             }
         }
     }

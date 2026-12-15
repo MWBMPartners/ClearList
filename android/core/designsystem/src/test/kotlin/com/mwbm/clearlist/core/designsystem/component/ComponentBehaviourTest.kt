@@ -187,7 +187,7 @@ class ComponentBehaviourTest {
         var chips by mutableStateOf(emptyList<QuickAddChip>())
         show {
             Box(Modifier.testTag("strip").width(360.dp)) {
-                QuickAddChipsRow(chips, tapped = emptySet(), accentColor = Color.Green, onTap = {}, onMoreTap = {})
+                QuickAddChipsRow(chips, tapped = emptySet(), accentColor = Color.Green, ink = Color.Green, onTap = {}, onMoreTap = {})
             }
         }
         val names = listOf("Pumpkin", "Sweets", "Toffee Apples", "Apples", "Bananas", "Oranges", "Lemons", "Grapes")
@@ -522,8 +522,8 @@ class ComponentBehaviourTest {
     @Test
     fun `chips read no state until ticked`() {
         show {
-            QuickAddChipButton("Turkey", checked = false, accentColor = Color.Green, onClick = {}, Modifier.testTag("chip"))
-            QuickAddChipButton("Apples", checked = true, accentColor = Color.Green, onClick = {}, Modifier.testTag("ticked"))
+            QuickAddChipButton("Turkey", checked = false, Color.Green, Color.Green, onClick = {}, Modifier.testTag("chip"))
+            QuickAddChipButton("Apples", checked = true, Color.Green, Color.Green, onClick = {}, Modifier.testTag("ticked"))
             PillChip("Milk", onClick = {}, Modifier.testTag("pill"))
         }
         for (tag in listOf("chip", "pill")) {

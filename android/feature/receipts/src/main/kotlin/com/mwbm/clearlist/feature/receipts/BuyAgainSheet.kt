@@ -355,8 +355,8 @@ private fun Lines(
 private val TICK_SPRING = ClearlistMotion.iosSpring<Float>(0.25, 0.7)
 
 /**
- * The foot (iOS `addButton`) on the style's surface: "N items added" in the accent once added, sliding up and fading
- * in, then "Add N Items to List", greyed and off with nothing ticked.
+ * The foot (iOS `addButton`) on the style's surface: "N items added" in the list's colour as text (`ListColors.ink`) once
+ * added, sliding up and fading in, then "Add N Items to List", greyed and off with nothing ticked.
  */
 @Composable
 private fun AddBar(
@@ -366,6 +366,7 @@ private fun AddBar(
 ) {
     val form = state.form
     val surface = ClearlistTheme.colors.surface
+    val ink = state.target?.accentColorHex?.let { ClearlistTheme.tokens.listColors(it).ink } ?: accent
     Column(Modifier.fillMaxWidth().background(surface)) {
         AnimatedVisibility(
             form.addedCount > 0,
@@ -376,7 +377,7 @@ private fun AddBar(
             BasicText(
                 pluralStringResource(R.plurals.buy_again_added, form.addedCount, form.addedCount),
                 Modifier.padding(bottom = 8.dp),
-                style = appText(13f, accent),
+                style = appText(13f, ink),
             )
         }
         AccentButton(

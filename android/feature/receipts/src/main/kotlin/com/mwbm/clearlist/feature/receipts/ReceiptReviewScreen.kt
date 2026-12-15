@@ -340,7 +340,7 @@ private fun DetailRow(
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(label, Modifier.width(70.dp), style = appText(15f, SystemLabel.secondary()), maxLines = 1)
+        BasicText(label, Modifier.width(70.dp), style = appText(15f, ClearlistTheme.colors.textSecondary), maxLines = 1)
         content()
     }
 }
@@ -509,7 +509,7 @@ private fun ItemRow(
                         item.quantity,
                         CurrencyFormat.asCurrency(item.unitPrice, currencyCode, locale),
                     ),
-                    style = appText(13f, SystemLabel.tertiary()),
+                    style = appText(13f, ClearlistTheme.colors.textSecondary),
                     maxLines = 1,
                 )
             }
@@ -579,7 +579,7 @@ private fun ItemEditor(
 ) {
     val colors = ClearlistTheme.colors
     val system = ClearlistTheme.tokens.system
-    val secondary = SystemLabel.secondary()
+    val secondary = ClearlistTheme.colors.textSecondary
     Column(
         Modifier.fillMaxWidth().background(colors.canvas).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -681,7 +681,7 @@ private fun EditorRow(content: @Composable RowScope.() -> Unit) {
 /** An editor row's label: 14, secondary, 60 wide. */
 @Composable
 private fun EditorLabel(text: String) {
-    BasicText(text, Modifier.width(60.dp), style = appText(14f, SystemLabel.secondary()), maxLines = 1)
+    BasicText(text, Modifier.width(60.dp), style = appText(14f, ClearlistTheme.colors.textSecondary), maxLines = 1)
 }
 
 @Composable
@@ -767,12 +767,12 @@ private fun TotalRow(
             style =
                 appText(
                     15f,
-                    if (bold) SystemLabel.primary() else SystemLabel.secondary(),
+                    if (bold) SystemLabel.primary() else ClearlistTheme.colors.textSecondary,
                     if (bold) FontWeight.Bold else FontWeight.Normal,
                 ),
             maxLines = 1,
         )
-        BasicText(symbol, style = appText(15f, SystemLabel.secondary()), maxLines = 1)
+        BasicText(symbol, style = appText(15f, ClearlistTheme.colors.textSecondary), maxLines = 1)
         TextInput(
             text,
             onChange,
@@ -801,7 +801,7 @@ private fun MismatchWarning(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol("exclamationmark.triangle.fill", 17f, yellow)
-        BasicText(message, Modifier.weight(1f), style = appText(13f, SystemLabel.secondary()))
+        BasicText(message, Modifier.weight(1f), style = appText(13f, ClearlistTheme.colors.textSecondary))
         BasicText(
             stringResource(R.string.review_add_difference),
             Modifier
@@ -839,7 +839,7 @@ private fun BottomBar(
                     Symbol("exclamationmark.triangle.fill", 17f, ClearlistTheme.tokens.system.orange)
                     BasicText(
                         pluralStringResource(R.plurals.review_need_review, reviewCount, reviewCount),
-                        style = appText(14f, SystemLabel.secondary()),
+                        style = appText(14f, ClearlistTheme.colors.textSecondary),
                     )
                 }
             }
@@ -909,7 +909,7 @@ private fun SectionLabel(title: String) {
     BasicText(
         title.uppercase(currentLocale()),
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
-        style = appText(13f, SystemLabel.secondary(), FontWeight.SemiBold),
+        style = appText(13f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold),
         maxLines = 1,
     )
 }

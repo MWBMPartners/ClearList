@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 
@@ -96,11 +97,11 @@ public fun StyleIconButton(
 }
 
 /**
- * The full-width call to action (iOS `accentButton(color:)`, UtilitiesTheme.swift:113-139) in the style's button
+ * The full-width call to action (iOS `accentButton(color:)`, UtilitiesTheme.swift:113-148) in the style's button
  * shape: a capsule, or Compact's rounded rectangle. The style's accent (the default, or [color] equal to the accent
  * or CTA) fills with accentFill and its own text colour; any other colour (a list's, Done Shopping's green) takes
- * white text. Disabled, it greys to [disabledColor] (systemGray4, as Buy Again's does) with white text. Presses are
- * [tactile], with a ripple.
+ * white or black text, whichever reads ([Contrast.textOn]). Disabled, it is the secondary text on the field grey
+ * (white on a grey fill read at 1.5–1.7:1). Presses are [tactile], with a ripple.
  *
  * @param symbol an SF Symbol before the text ("checkmark.circle.fill" on Done Shopping), or none.
  */
@@ -112,7 +113,6 @@ public fun AccentButton(
     color: Color? = null,
     symbol: String? = null,
     enabled: Boolean = true,
-    disabledColor: Color = ClearlistTheme.tokens.system.gray4,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val tokens = ClearlistTheme.tokens
@@ -121,11 +121,16 @@ public fun AccentButton(
     val isAccent = color == null || color == colors.accent || color == colors.cta
     val fill =
         when {
-            !enabled -> disabledColor
+            !enabled -> colors.field
             isAccent -> colors.accentFill
             else -> color
         }
-    val content = if (isAccent && enabled) colors.onAccentFill else Color.White
+    val content =
+        when {
+            !enabled -> colors.textSecondary
+            isAccent -> colors.onAccentFill
+            else -> Contrast.textOn(fill)
+        }
     val source = interactionSource ?: remember { MutableInteractionSource() }
     Row(
         modifier

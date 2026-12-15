@@ -319,7 +319,6 @@ private fun RecipePreview(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
                 color = tokens.brand,
                 enabled = form.canAdd,
-                disabledColor = tokens.system.gray3,
             )
         }
     }

@@ -19,28 +19,28 @@
     <string name="style_compact_summary">Dense, more on screen</string>
     <!-- Components (M6b), verbatim from the iOS views each cites. -->
     <!--
-        CheckboxButton (ViewsComponentsItemRow.swift:307-309): the value, and the hint after TalkBack's own "Double-tap
+        CheckboxButton (ViewsComponentsItemRow.swift:315-317): the value, and the hint after TalkBack's own "Double-tap
         to" (VoiceOver's hint is "Double-tap to collect").
     -->
     <string name="checkbox_collected">Collected</string>
     <string name="checkbox_not_collected">Not collected</string>
     <string name="checkbox_action_collect">collect</string>
     <string name="checkbox_action_uncollect">uncollect</string>
-    <!-- ItemRow (ViewsComponentsItemRow.swift:62, :164, :193). -->
+    <!-- ItemRow (ViewsComponentsItemRow.swift:63, :166, :201). -->
     <string name="item_has_photo">Has a photo</string>
     <string name="item_yours">Yours</string>
     <string name="item_collected_by">Collected by %1$s</string>
-    <!-- Crossed out (ServicesSharedListItemMerge.swift:373 for the second line; the row's value ViewsListDetailView.swift:882). -->
+    <!-- Crossed out (ServicesSharedListItemMerge.swift:373 for the second line; the row's value ViewsListDetailView.swift:886). -->
     <string name="item_crossed_out_by">Crossed out by %1$s</string>
     <string name="item_crossed_out">Crossed out</string>
     <!--
         The second line's due date beside who's getting it, and a note on its own or after the due date
-        (ViewsComponentsItemRow.swift:167, :181): texts of their own beside the others, their separators in them.
+        (ViewsComponentsItemRow.swift:169, :189): texts of their own beside the others, their separators in them.
     -->
     <string name="item_due_beside_person">· %1$s</string>
     <string name="item_note">💬 %1$s</string>
     <string name="item_note_beside_due">· 💬 %1$s</string>
-    <!-- QuickAddChipsRow (ViewsComponentsQuickAddChips.swift:48, 61, 127). -->
+    <!-- QuickAddChipsRow (ViewsComponentsQuickAddChips.swift:50, 63, 129). -->
     <string name="chips_suggested">"Suggested: "</string>
     <string name="chips_more_ellipsis">More…</string>
     <string name="chips_more">More</string>
@@ -48,28 +48,28 @@
     <string name="tab_lists">Lists</string>
     <string name="tab_analytics">Analytics</string>
     <string name="new_list">New List</string>
-    <!-- AddItemBar (ViewsListDetailView.swift:2425, 2434-2435, 2500). -->
+    <!-- AddItemBar (ViewsListDetailView.swift:2430, 2439-2440, 2505). -->
     <string name="add_bar_placeholder">Add an item…</string>
     <string name="add_bar_placeholder_tint">Add something…</string>
     <string name="add_bar_camera">Scan text with camera</string>
     <string name="add_bar_barcode">Scan a barcode</string>
     <string name="add_bar_voice">Add items by voice</string>
     <string name="add_bar_stop_voice">Stop voice input</string>
-    <!-- AddItemBar while a link is added (ViewsListDetailView.swift:2647). -->
+    <!-- AddItemBar while a link is added (ViewsListDetailView.swift:2656). -->
     <string name="add_bar_adding_link">Adding link</string>
-    <!-- LinkChip (ViewsComponentsItemRow.swift:252). -->
+    <!-- LinkChip (ViewsComponentsItemRow.swift:260). -->
     <string name="item_link_open_host">Open %1$s</string>
     <!--
-        Undo bar and toasts (ViewsComponentsListDeletionUndo.swift:47, 137; ViewsListDetailView.swift:2049): a deleted item
+        Undo bar and toasts (ViewsComponentsListDeletionUndo.swift:47, 137; ViewsListDetailView.swift:2055): a deleted item
         is worded as a deleted list ("Deleted “Milk”").
     -->
     <string name="undo">Undo</string>
     <string name="undo_available">%1$s. Undo available.</string>
     <string name="item_deleted">Deleted “%1$s”</string>
-    <!-- SwipeableShoppingRow: its action and the words a swipe reveals (ViewsComponentsSwipeableRow.swift:34, 81, 94). -->
+    <!-- SwipeableShoppingRow: its action and the words a swipe reveals (ViewsComponentsSwipeableRow.swift:34, 81, 95). -->
     <string name="shopping_collect">Collect</string>
     <string name="shopping_uncollect">Uncollect</string>
-    <!-- CountdownPill (ViewsListEventSheet.swift:105, 117). -->
+    <!-- CountdownPill (ViewsListEventSheet.swift:110, 122). -->
     <string name="countdown_its_time">It\'s time!</string>
     <string name="countdown_label">Countdown: %1$s</string>
     <string name="countdown_reached">Event time reached</string>
@@ -109,7 +109,7 @@
     <string name="sheet_dismiss">Dismiss</string>
     <!-- AIHintBanner (ViewsComponentsAIHintBanner.swift:46): the xmark's label. -->
     <string name="ai_hint_dismiss">Dismiss Tip</string>
-    <!-- RangeCalendar (F2 §4.3): the month arrows, the ends' values and the caption (ViewsRangeCalendar.swift:79-156). -->
+    <!-- RangeCalendar (F2 §4.3): the month arrows, the ends' values and the caption (ViewsRangeCalendar.swift:84-161). -->
     <string name="range_previous_month">Previous Month</string>
     <string name="range_next_month">Next Month</string>
     <string name="range_first_day">First day</string>

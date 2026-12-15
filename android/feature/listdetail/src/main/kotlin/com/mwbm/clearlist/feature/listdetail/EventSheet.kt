@@ -731,10 +731,9 @@ private fun PersonReplyRow(
         if (status == null) {
             BasicText(reply, placed, style = style.copy(color = formTertiaryLabel()), maxLines = 1)
         } else {
-            val color = replyColor(status)
-            Symbol(replySymbol(status), style.fontSize.value, color)
+            Symbol(replySymbol(status), style.fontSize.value, replyColor(status))
             Spacer(Modifier.width(LABEL_GAP))
-            BasicText(reply, placed, style = style.copy(color = color), maxLines = 1)
+            BasicText(reply, placed, style = style.copy(color = replyTextColor(status)), maxLines = 1)
         }
     }
 }
@@ -757,6 +756,11 @@ private fun replyColor(status: RsvpStatus): Color {
         RsvpStatus.NOT_GOING -> tokens.colors.textSecondary
     }
 }
+
+/** iOS `RSVPStatus.textColor`: the reply's words beside its coloured symbol (green and orange words were 2.2:1 on white). */
+@Composable
+private fun replyTextColor(status: RsvpStatus): Color =
+    if (status == RsvpStatus.MAYBE) WarningText.color() else ClearlistTheme.colors.textSecondary
 
 /** Text iOS draws in the system font whatever the style (a compact date picker's capsules). */
 @Composable

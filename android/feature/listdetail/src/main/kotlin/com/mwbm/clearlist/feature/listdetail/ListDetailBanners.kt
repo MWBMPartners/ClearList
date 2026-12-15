@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -37,6 +36,7 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.LiveFlipClock
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -76,7 +76,8 @@ internal fun TemplateBanner(
         if (onStartList != null) {
             Spacer(Modifier.width(8.dp))
             val enabled = !content.isEmpty
-            val onAccent = ClearlistTheme.tokens.onListColor
+            // White or black on the list's colour, whichever reads (`ListColors.onBase`).
+            val onAccent = ClearlistTheme.tokens.listColors(content.list.accentColorHex).onBase
             BasicText(
                 stringResource(R.string.template_start),
                 Modifier
@@ -143,10 +144,12 @@ internal fun BudgetBannerRow(
             BudgetTrailing.OverBudget ->
                 BasicText(
                     stringResource(R.string.budget_over),
+                    // The warning text on the card colour: 5.1:1 light, 7:1 or more dark. White on the red was 3.6:1, and
+                    // an orange tint over the banner's own red tint stays under 4.5:1.
                     Modifier
-                        .background(status, StyleMetrics.Capsule)
+                        .background(colors.surface, StyleMetrics.Capsule)
                         .padding(horizontal = 7.dp, vertical = 3.dp),
-                    style = appText(11f, Color.White, FontWeight.SemiBold),
+                    style = appText(11f, WarningText.color(), FontWeight.SemiBold),
                 )
             is BudgetTrailing.Bar ->
                 Canvas(Modifier.size(60.dp, 5.dp).clearAndSetSemantics {}) {
@@ -176,10 +179,11 @@ internal fun ShoppingNowBanner(text: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol("cart.fill", style.fontSize.value, green)
+        // The words in the text colour: green on the green tint was 2.0:1.
         BasicText(
             text,
             Modifier.weight(1f),
-            style = style.copy(color = green, fontWeight = FontWeight.SemiBold),
+            style = style.copy(color = ClearlistTheme.colors.text, fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

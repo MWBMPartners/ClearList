@@ -783,8 +783,8 @@ private fun MembersSection(
 }
 
 /**
- * A member (:417-476): their avatar (32, with a green dot while online), "Name (You)" for this account, "Online now" in
- * green or their role, and for the owner looking at someone else a role capsule whose menu changes the role or removes
+ * A member (:417-476): their avatar (32, with a green dot while online), "Name (You)" for this account, "Online now" or
+ * their role in grey, and for the owner looking at someone else a role capsule whose menu changes the role or removes
  * them; otherwise the role in grey.
  */
 @Composable
@@ -828,7 +828,8 @@ private fun MemberRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             BasicText(shown, style = appText(15f, colors.text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicText(if (isOnline) online else role, style = appText(12f, if (isOnline) tokens.system.green else colors.textSecondary))
+            // The green dot on the avatar says online; green words were 2.2:1.
+            BasicText(if (isOnline) online else role, style = appText(12f, colors.textSecondary))
         }
         if (state.isOwner && !isMe) {
             RoleMenu(member, name, role, actions, onRemove)

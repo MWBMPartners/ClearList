@@ -945,7 +945,7 @@ private fun ScoreBar(scores: Map<NutriScore, Int>) {
         for (score in shown) {
             val fraction = (scores[score] ?: 0).toFloat() / total
             Box(Modifier.weight(fraction).height(24.dp).background(hexColor(score.colorHex)), contentAlignment = Alignment.Center) {
-                if (fraction > 0.08f) Line(score.displayName, caption2(Color.White, FontWeight.Bold))
+                if (fraction > 0.08f) Line(score.displayName, caption2(hexColor(score.letterHex), FontWeight.Bold))
             }
         }
     }
@@ -998,7 +998,7 @@ private fun Leaderboard(items: List<Analytics.ItemNutrition>) {
                 Line(AnalyticsText.prefix(item.name, 12), caption(colors.text), Modifier.padding(horizontal = 2.dp))
                 Line(
                     item.nutriScore.displayName,
-                    caption2(Color.White, FontWeight.Bold),
+                    caption2(hexColor(item.nutriScore.letterHex), FontWeight.Bold),
                     Modifier
                         .background(hexColor(item.nutriScore.colorHex), RoundedCornerShape(percent = 50))
                         .padding(horizontal = 8.dp, vertical = 2.dp),

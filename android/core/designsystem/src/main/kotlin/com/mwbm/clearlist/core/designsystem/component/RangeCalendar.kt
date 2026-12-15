@@ -57,6 +57,10 @@ import java.time.LocalDate
  *
  * The month shown opens on [pick]'s first day, else [today]'s (a local date, in the zone the days read in), and follows a
  * first day set from outside; a tap never moves it, because every day it can tap is in the month shown.
+ *
+ * The first and last days are filled with [accent] and numbered in [onAccent]: the style's accentFill and onAccentFill,
+ * or a list's base colour and its [com.mwbm.clearlist.core.designsystem.ListColors.onBase] (white on the dark-mode accents
+ * read at 1.1–2.9:1).
  */
 @Composable
 public fun RangeCalendar(
@@ -64,7 +68,8 @@ public fun RangeCalendar(
     onPick: (DateRangePick) -> Unit,
     today: String,
     modifier: Modifier = Modifier,
-    accent: Color = ClearlistTheme.colors.accent,
+    accent: Color = ClearlistTheme.colors.accentFill,
+    onAccent: Color = ClearlistTheme.colors.onAccentFill,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val firstWeekday = remember(locale) { CalendarMonth.firstWeekday(locale) }
@@ -109,7 +114,7 @@ public fun RangeCalendar(
                     for (day in week) {
                         Box(Modifier.weight(1f)) {
                             if (day != null) {
-                                DayCell(day, pick, today, accent) {
+                                DayCell(day, pick, today, accent, onAccent) {
                                     haptics(ClearlistHaptic.LIGHT)
                                     onPick(pick.tap(day))
                                 }
@@ -191,6 +196,7 @@ private fun DayCell(
     pick: DateRangePick,
     today: String,
     accent: Color,
+    onAccent: Color,
     onTap: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -211,7 +217,7 @@ private fun DayCell(
         }
     val ink =
         when {
-            isFirst || isLast -> Color.White
+            isFirst || isLast -> onAccent
             !enabled -> colors.text.copy(alpha = DISABLED_ALPHA)
             else -> colors.text
         }

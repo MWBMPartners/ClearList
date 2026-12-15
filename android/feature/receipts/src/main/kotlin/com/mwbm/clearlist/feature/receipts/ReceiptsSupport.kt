@@ -25,12 +25,23 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.appText
 
-/** The receipt scanner's accent (iOS `Color(hex: "#2DD4BF")`, teal; inventory §2.19). */
-internal val ScannerAccent = Color(0xFF2DD4BF)
+/**
+ * The receipt scanner's teal for text and buttons (iOS `ReceiptScannerView.accentColor`, inventory §2.19): deep in
+ * light mode (5.5:1 on white, and white on it), bright in dark (9.1:1 on the sheet). The bright teal alone was 1.9:1
+ * on white.
+ */
+internal val ScannerAccent: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = if (ClearlistTheme.tokens.darkMode) Color(0xFF2DD4BF) else Color(0xFF0F766E)
+
+/** The bright teal, only for the AI sparkles' circle (iOS `ReceiptScannerView.sparkleColor`; decoration, not text). */
+internal val ScannerSparkle = Color(0xFF2DD4BF)
 
 /**
  * UIKit's label colours (SwiftUI `.primary`, `.secondary`, `.tertiary`), which the scanner's text is drawn in whatever
- * the style, as iOS sets them (ViewsReceiptScannerView.swift).
+ * the style, as iOS sets them (ViewsReceiptScannerView.swift). Its grey words use the style's `textSecondary` instead:
+ * the system greys were 3.4:1 (secondary) and 1.7:1 (tertiary) on white.
  */
 internal object SystemLabel {
     @Composable

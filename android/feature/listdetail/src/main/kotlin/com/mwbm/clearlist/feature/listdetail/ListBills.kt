@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.data.BillBannerStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -248,7 +249,8 @@ public fun BillPickBanner(
         ) {
             BasicText(
                 stringResource(R.string.bill_pick),
-                style = AppFont.app(AppTextStyle.SUBHEADLINE, FontWeight.SemiBold).copy(color = ClearlistTheme.tokens.onListColor),
+                // White or black on the list's colour, whichever reads.
+                style = AppFont.app(AppTextStyle.SUBHEADLINE, FontWeight.SemiBold).copy(color = Contrast.textOn(accent)),
             )
         }
         Box(

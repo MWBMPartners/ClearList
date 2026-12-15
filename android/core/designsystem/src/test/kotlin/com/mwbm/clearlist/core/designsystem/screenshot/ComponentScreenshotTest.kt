@@ -275,6 +275,7 @@ class ComponentScreenshotTest(
         capture("chips") {
             val tokens = ClearlistTheme.tokens
             val accent = tokens.listBaseColor(GalleryLists.groceries.hex)
+            val ink = tokens.listColors(GalleryLists.groceries.hex).ink
             val chips =
                 listOf(
                     QuickAddChip("🧹", "Vacuum"),
@@ -299,13 +300,13 @@ class ComponentScreenshotTest(
                 }
                 Caption("quick add: plain · ticked · seasonal · more")
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickAddChipButton("Vacuum", checked = false, accentColor = accent, onClick = {})
-                    QuickAddChipButton("Mop Floors", checked = true, accentColor = accent, onClick = {})
-                    QuickAddChipButton("Pumpkin", checked = false, accentColor = accent, onClick = {}, isSeasonal = true)
+                    QuickAddChipButton("Vacuum", checked = false, accentColor = accent, ink = ink, onClick = {})
+                    QuickAddChipButton("Mop Floors", checked = true, accentColor = accent, ink = ink, onClick = {})
+                    QuickAddChipButton("Pumpkin", checked = false, accentColor = accent, ink = ink, onClick = {}, isSeasonal = true)
                     QuickAddMoreChip(onClick = {})
                 }
                 Caption("quick add strip (Ledger: words)")
-                QuickAddChipsRow(chips, tapped = setOf("Mop Floors"), accentColor = accent, onTap = {}, onMoreTap = {})
+                QuickAddChipsRow(chips, tapped = setOf("Mop Floors"), accentColor = accent, ink = ink, onTap = {}, onMoreTap = {})
             }
         }
 

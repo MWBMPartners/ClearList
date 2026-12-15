@@ -122,6 +122,8 @@ internal fun BottomBar(
     val colors = tokens.colors
     val list = content.list
     val accent = listAccent(list)
+    // The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    val ink = tokens.listColors(list.accentColorHex).ink
     Column(
         Modifier
             .fillMaxWidth()
@@ -149,7 +151,7 @@ internal fun BottomBar(
         }
         // The chips give way to the typing strips while the bar is focused (spring 0.38, 0.78).
         PanelVisibility(!input.focused, ClearlistMotion.iosSpring(0.38, 0.78)) {
-            QuickAddChipsRow(panel.chips, panel.tappedChips, accent, onTap = actions.quickAdd, onMoreTap = input.onMore)
+            QuickAddChipsRow(panel.chips, panel.tappedChips, accent, ink, onTap = actions.quickAdd, onMoreTap = input.onMore)
         }
         val strips = tween<IntSize>(STRIP_MILLIS, easing = ClearlistEasing.EaseInOut)
         PanelVisibility(input.focused && panel.suggestions.isNotEmpty(), strips) {
@@ -157,15 +159,16 @@ internal fun BottomBar(
         }
         val usual = panel.quantitySuggestion?.takeIf { panel.smartSuggestions && input.focused }
         PanelVisibility(usual != null, strips) {
-            QuantitySuggestionBar(Latest(usual) ?: return@PanelVisibility, accent) { amount -> input.onAdd(input.text, null, amount) }
+            QuantitySuggestionBar(Latest(usual) ?: return@PanelVisibility, ink) { amount -> input.onAdd(input.text, null, amount) }
         }
         PanelVisibility(input.focused && panel.receiptVariants.isNotEmpty(), strips) {
-            ReceiptVariantStrip(Latest(panel.receiptVariants), accent, input.onAddReceiptVariant)
+            ReceiptVariantStrip(Latest(panel.receiptVariants), accent, ink, input.onAddReceiptVariant)
         }
         // The toasts, just above the add bar.
         val offer = panel.boughtTogether?.takeIf { input.text.isEmpty() }
         PanelVisibility(offer != null, strips) {
-            BoughtTogetherStrip(Latest(offer) ?: return@PanelVisibility, accent, input.onAddBoughtTogether, actions.dismissBoughtTogether)
+            val shown = Latest(offer) ?: return@PanelVisibility
+            BoughtTogetherStrip(shown, accent, ink, input.onAddBoughtTogether, actions.dismissBoughtTogether)
         }
         ToastVisibility(panel.voiceAdded != null) {
             val added = Latest(panel.voiceAdded) ?: return@ToastVisibility
@@ -273,13 +276,13 @@ private fun SuggestionStrip(
 }
 
 /**
- * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:3311-3336), in the
- * list's colour: tapping adds the typed item with that amount.
+ * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:3330-3358), in the
+ * list's colour as text ([ink]): tapping adds the typed item with that amount.
  */
 @Composable
 private fun QuantitySuggestionBar(
     amount: AmountDefault,
-    accent: Color,
+    ink: Color,
     onTap: (AmountDefault) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -291,19 +294,20 @@ private fun QuantitySuggestionBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol("clock.arrow.circlepath", 11f, accent)
-        BasicText(stringResource(R.string.quantity_suggestion, AddPanel.quantityText(amount, locale)), style = appText(13f, accent))
+        Symbol("clock.arrow.circlepath", 11f, ink)
+        BasicText(stringResource(R.string.quantity_suggestion, AddPanel.quantityText(amount, locale)), style = appText(13f, ink))
     }
 }
 
 /**
  * "From receipts:" (iOS `ReceiptVariantStrip`, ViewsListDetailView.swift:3147-3186): below a hairline, the receipt
- * names containing the text, in the list's colour on pills; tapping one adds it.
+ * names containing the text, in the list's colour as text ([ink]) on pills of it; tapping one adds it.
  */
 @Composable
 private fun ReceiptVariantStrip(
     variants: List<String>,
     accent: Color,
+    ink: Color,
     onSelect: (String) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -336,7 +340,7 @@ private fun ReceiptVariantStrip(
                         .glassPill(accent)
                         .clickable(role = Role.Button) { onSelect(variant) }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
-                    style = appText(13f, accent, FontWeight.Medium),
+                    style = appText(13f, ink, FontWeight.Medium),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -347,12 +351,13 @@ private fun ReceiptVariantStrip(
 
 /**
  * "Often with Pasta:" (iOS `FrequentlyBoughtStrip`, ViewsListDetailView.swift:3195-3250): below a hairline, items
- * often on the same receipts as the one just added, in the list's colour on its 8% wash, and ✕.
+ * often on the same receipts as the one just added, in the list's colour as text ([ink]) on its 8% wash, and ✕.
  */
 @Composable
 private fun BoughtTogetherStrip(
     offer: AddPanel.BoughtTogetherOffer,
     accent: Color,
+    ink: Color,
     onSelect: (BoughtTogether.Suggestion) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -385,7 +390,7 @@ private fun BoughtTogetherStrip(
                         .background(accent.copy(alpha = 0.08f), StyleMetrics.Capsule)
                         .clickable(role = Role.Button) { onSelect(item) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
-                    style = appText(13f, accent, FontWeight.Medium),
+                    style = appText(13f, ink, FontWeight.Medium),
                     maxLines = 1,
                 )
             }
