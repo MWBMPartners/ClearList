@@ -309,12 +309,17 @@ public class NewListViewModel
                 creating = false
                 if (current.template != null) form.update { it.withoutTemplate() }
             }
+            created?.let { made ->
+                // F2 §1.2, F3 §17 (iOS `createList`): whatever was made, its first add bar takes the keyboard once (a trip's
+                // agenda, any other list's own screen).
+                TripStart.markFresh(made.id)
+            }
             return created
         }
 
         /**
          * F2 §1.2 (iOS `createList`'s trip branch): the place and days through Trip Details' own save (zones, noon storage and
-         * bounds alike), in the phone's zone for a trip with no place; and the first add bar takes the keyboard. F5 §1: with
+         * bounds alike), in the phone's zone for a trip with no place ([create] marks it fresh, as any list). F5 §1: with
          * two or more places the trip gets the whole range and no place, and each place becomes a stop, as Add Stop makes one,
          * with its share of the days.
          */
@@ -359,7 +364,6 @@ public class NewListViewModel
                     ZoneId.systemDefault(),
                 )
             }
-            TripStart.markFresh(made.id)
             return made
         }
 

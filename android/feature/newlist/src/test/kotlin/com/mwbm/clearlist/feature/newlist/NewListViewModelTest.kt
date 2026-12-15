@@ -332,13 +332,14 @@ class NewListViewModelTest {
             assertNull(stored.eventDate)
             assertTrue(TripStart.takeFresh(created.id))
 
-            // Any other kind stays a plain list.
+            // Any other kind stays a plain list; it too opens with its add bar focused, once (F3 §17).
             val plain = sheet()
             plain.vm.typeName("Tea")
             runCurrent()
             val tea = checkNotNull(plain.vm.create())
             runCurrent()
             assertNull(plain.store.list(tea.key)!!.layout)
+            assertTrue(TripStart.takeFresh(tea.id))
             assertFalse(TripStart.takeFresh(tea.id))
         }
 

@@ -17,12 +17,15 @@ import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.ShoppingTripFinisher
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.ShoppingItemOrdering
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 import com.mwbm.clearlist.core.featureslogic.ShoppingModeContent
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
+import com.mwbm.clearlist.core.featureslogic.SoloRow
 import com.mwbm.clearlist.core.featureslogic.StoreLocations
 import com.mwbm.clearlist.core.featureslogic.afterCollecting
 import com.mwbm.clearlist.core.featureslogic.solo
@@ -308,17 +311,27 @@ public class ShoppingModeViewModel
         /**
          * A swipe right: [itemId] is collected, stays on screen washed green for half a second, records a purchase on
          * a grocery list, and its aisle joins the trip's route. Nothing on a view-only copy or for an item already
-         * collected.
+         * collected. The last item still to get opens Done Shopping's summary at once (F3 §17); a collaborator's tick
+         * doesn't come through here, so it never does.
          */
         public fun collect(itemId: UUID) {
             val list = currentList?.takeIf { !it.isSharedViewer } ?: return
             val item = items.value.firstOrNull { it.id == itemId }?.takeIf { !it.isChecked } ?: return
+            // Read before the tick, which clears a cross-out.
+            val wasToGet = !item.isCrossedOut
             session.update { it.copy(flashing = it.flashing + itemId) }
             viewModelScope.launch {
                 val collected = repository.setChecked(list, itemId, checked = true)
                 if (collected != null) {
                     if (list.listType == ListType.GROCERY) recorder.toggled(list, collected)
                     checkOffSequence = checkOffSequence.afterCollecting(item.category)
+                    // F3 §17 (iOS `checkItem`): the last thing to get, collected: the summary at once, over the rows as
+                    // stored now (Keep Shopping or a tap on the dim goes back).
+                    val stored = store.items(list.key)
+                    val rows = ListDetail.uniqueById(stored).filter(filter::includes).map { SoloRow(it, list.id) }
+                    if (session.value.summary == null && ShoppingItemOrdering.collectedTheLast(wasToGet, rows)) {
+                        currentList?.let { showSummary(it, stored) }
+                    }
                 }
                 delay(FLASH_MILLIS)
                 session.update { it.copy(flashing = it.flashing - itemId) }
@@ -360,7 +373,15 @@ public class ShoppingModeViewModel
         /** Done Shopping: the summary over the list as it is now (iOS `onDone`). A list that has gone closes instead. */
         public fun done() {
             val list = currentList ?: return
-            val summary = ShoppingSummary.of(list, items.value)
+            showSummary(list, items.value)
+        }
+
+        /** The summary over [list] and its [rows]: Done Shopping's, or the last collection's (iOS `showTripSummary`). */
+        private fun showSummary(
+            list: ClearList,
+            rows: List<ListItem>,
+        ) {
+            val summary = ShoppingSummary.of(list, rows)
             // The notification keeps the whole list's count for a few seconds (iOS `end(checkedCount:total:)`).
             trip.done(summary.collectedCount, summary.totalCount)
             session.update { it.copy(summary = summary) }

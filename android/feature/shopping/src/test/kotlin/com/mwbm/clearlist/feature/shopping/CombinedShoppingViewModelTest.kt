@@ -453,6 +453,45 @@ class CombinedShoppingViewModelTest : ShoppingTestBase() {
             )
         }
 
+    /**
+     * F3 §17 (iOS `checkItem`): a collaborator ticking the last row (a remote change) leaves the shop on screen; the shopper's
+     * own swipe on the last row still to get opens the summary at once, and Keep Shopping goes back.
+     */
+    @Test
+    fun `collecting the last row still to get opens the summary at once, and a collaborator's tick of it doesn't`() =
+        runTest {
+            val party = shared.copy(isSharedRemotely = false, sharedAccountScope = null, shareRole = null)
+            val world =
+                world {
+                    it.insertList(groceries, listOf(milk, bread))
+                    it.insertList(party, listOf(partyMilk, crisps))
+                }
+            val vm = combinedShop(world, listOf(groceries, party))
+            vm.collect(vm.row("Sourdough").id)
+            runCurrent()
+            vm.collect(milkRow)
+            runCurrent()
+            assertFalse("Crisps are still to get", vm.state.value.showsSummary)
+
+            world.store.edit(party.key) { saveItem(crisps.copy(isChecked = true, checkedBy = "Jo", checkedAt = now)) }
+            advanceTimeBy(CombinedShoppingViewModel.FLASH_MILLIS + 1)
+            assertEquals(3 to 3, vm.content.checkedCount to vm.content.totalCount)
+            assertFalse(vm.state.value.showsSummary)
+
+            vm.uncollect(vm.row("Sourdough").id)
+            runCurrent()
+            vm.collect(vm.row("Sourdough").id)
+            runCurrent()
+            assertTrue(vm.state.value.showsSummary)
+            assertEquals(3 to 3, vm.content.checkedCount to vm.content.totalCount)
+            assertNull(vm.liveState.value)
+
+            vm.keepShopping()
+            runCurrent()
+            assertFalse(vm.state.value.showsSummary)
+            assertEquals(3, vm.liveState.value?.checkedCount)
+        }
+
     @Test
     fun `Done shows the summary over the shop as it is, Keep Shopping goes back, and a non-grocery primary teaches no route`() =
         runTest {

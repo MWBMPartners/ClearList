@@ -313,8 +313,9 @@ class AppShellTest {
     /**
      * iOS ClearlistUITests `testArchivedListOpensReadOnlyThenRestoresAndDeletes`, on the app: a list with Milk is
      * archived as Seasonal from its long-press menu, opened from the Archive read-only (Milk listed as not collected,
-     * nothing to type into or tick), then restored; archived again, opened and deleted, which asks nothing and offers
-     * Undo; each time the view returns to the archive. Once the Undo window ends the list is gone for good.
+     * nothing to type into or tick), then restored there, which opens the list and closes the archive (F3 §17); archived
+     * again, opened and deleted, which asks nothing and offers Undo and returns to the archive. Once the Undo window ends
+     * the list is gone for good.
      */
     @Test
     fun testArchivedListOpensReadOnlyThenRestoresAndDeletes() {
@@ -357,19 +358,30 @@ class AppShellTest {
             } else {
                 compose.onNodeWithContentDescription("Delete").performClick()
             }
+            if (action == "Restore") {
+                waitFor { !homeLists().single().isArchived }
+                assertNull(homeLists().single().completedAt)
+                // F3 §17: restored from its read-only view, the list opens, editable again, and the archive has closed.
+                waitFor {
+                    compose.onAllNodesWithTag("item-toggle-Milk").fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodesWithTag(row).fetchSemanticsNodes().isEmpty()
+                }
+                compose.onNodeWithTag("add-item").assertExists()
+                assertTrue(compose.onAllNodesWithText("Nothing Archived").fetchSemanticsNodes().isEmpty())
+                compose.onNodeWithContentDescription("Back").performClick()
+                waitFor { homeShows("Groceries") }
+                // Back on Home, the archive stays closed.
+                assertTrue(compose.onAllNodesWithText("Nothing Archived").fetchSemanticsNodes().isEmpty())
+                continue
+            }
             waitFor {
                 compose.onAllNodesWithText("Archive").fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodesWithTag(row).fetchSemanticsNodes().isEmpty()
             }
             // Deleting asks nothing: it goes at once and offers Undo.
-            if (action == "Delete") waitFor { compose.onAllNodesWithTag("undo-delete").fetchSemanticsNodes().isNotEmpty() }
-            if (action == "Restore") {
-                waitFor { !homeLists().single().isArchived }
-                assertNull(homeLists().single().completedAt)
-            }
+            waitFor { compose.onAllNodesWithTag("undo-delete").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Done").performClick()
             waitFor { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty() }
-            if (action == "Restore") waitFor { homeShows("Groceries") }
         }
         assertTrue(!homeShows("Groceries"))
         compose.mainClock.advanceTimeBy(7_000)

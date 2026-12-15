@@ -267,6 +267,79 @@ class ShoppingModeViewModelTest : ShoppingTestBase() {
             assertFalse(shop.vm.state.value.isFinished)
         }
 
+    /**
+     * F3 §17 (iOS `checkItem`): the shopper's own swipe on the last item still to get opens Done Shopping's summary at once,
+     * the notification resting as at Done; Keep Shopping goes back to the shop.
+     */
+    @Test
+    fun `collecting the last item still to get opens the summary at once, and Keep Shopping goes back`() =
+        runTest {
+            val shop = shop { it.insertList(groceries, shopItems) }
+            for (item in listOf(bananas, bread)) {
+                shop.vm.collect(item.id)
+                runCurrent()
+                assertNull("Milk is still to get", shop.vm.state.value.summary)
+            }
+
+            shop.vm.collect(milk.id)
+            runCurrent()
+            assertEquals(
+                ShoppingSummary(collectedCount = 4, totalCount = 4, isGrocery = true, clearsCollected = false),
+                shop.vm.state.value.summary,
+            )
+            assertNull(shop.vm.liveState.value)
+
+            shop.vm.keepShopping()
+            runCurrent()
+            assertNull(shop.vm.state.value.summary)
+            assertFalse(shop.vm.state.value.isFinished)
+            assertEquals(4, shop.vm.liveState.value?.checkedCount)
+        }
+
+    /** F3 §17: a collaborator collecting the last item (a remote change) leaves the shop on screen; only an own swipe opens it. */
+    @Test
+    fun `a collaborator collecting the last item doesn't open the summary`() =
+        runTest {
+            val shop = shop { it.insertList(groceries, shopItems) }
+            for (item in listOf(bananas, bread)) {
+                shop.vm.collect(item.id)
+                runCurrent()
+            }
+
+            shop.store.edit(groceries.key) { saveItem(milk.copy(isChecked = true, checkedBy = "Jo", checkedAt = now)) }
+            advanceTimeBy(ShoppingModeViewModel.FLASH_MILLIS + 1)
+            assertEquals(4 to 4, shop.content.checkedCount to shop.content.totalCount)
+            assertNull(shop.vm.state.value.summary)
+            assertNotNull(shop.vm.liveState.value)
+        }
+
+    /** F3 §17: a crossed-out item isn't to get: it doesn't hold the summary back, and collecting it doesn't open it. */
+    @Test
+    fun `a crossed-out item doesn't hold the summary back, and collecting it doesn't open it`() =
+        runTest {
+            val crossedOut = milk.copy(crossedOutAt = t0)
+            val shop = shop { it.insertList(groceries, listOf(crossedOut, bread, bananas, eggs)) }
+            shop.vm.collect(bananas.id)
+            runCurrent()
+            assertNull(shop.vm.state.value.summary)
+            shop.vm.collect(bread.id)
+            runCurrent()
+            val summary = checkNotNull(shop.vm.state.value.summary)
+            assertEquals(3 to 3, summary.collectedCount to summary.totalCount)
+
+            shop.vm.keepShopping()
+            runCurrent()
+            shop.vm.collect(milk.id)
+            runCurrent()
+            assertTrue(
+                shop.store
+                    .items(groceries.key)
+                    .first { it.id == milk.id }
+                    .isChecked,
+            )
+            assertNull(shop.vm.state.value.summary)
+        }
+
     @Test
     fun `Scan Receipt takes the summary away for the receipt scanner, and the trip finishes once it closes`() =
         runTest {

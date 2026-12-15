@@ -61,17 +61,18 @@ public object TripToday {
 }
 
 /**
- * A trip just made in New List (F2 §1.2; iOS `TripStart`, UtilitiesTripToday.swift): its agenda focuses the add bar the
- * first time it appears, so the first plan is typed with no tap. In memory only, never stored, and taken once.
+ * A trip or list just made in New List (F2 §1.2, F3 §17; iOS `TripStart`, UtilitiesTripToday.swift): its agenda (a trip)
+ * or its own screen (any other list) focuses the add bar the first time it appears, so the first plan or item is typed
+ * with no tap. In memory only, never stored, and taken once.
  */
 public object TripStart {
     private val fresh: MutableSet<UUID> = Collections.synchronizedSet(HashSet())
 
-    /** Marks [id] as a trip made a moment ago. */
+    /** Marks [id] as a trip or list made a moment ago. */
     public fun markFresh(id: UUID) {
         fresh.add(id)
     }
 
-    /** True once for a trip [markFresh] marked, which clears the mark; false after that and for any other trip. */
+    /** True once for a trip or list [markFresh] marked, which clears the mark; false after that and for any other. */
     public fun takeFresh(id: UUID): Boolean = fresh.remove(id)
 }
