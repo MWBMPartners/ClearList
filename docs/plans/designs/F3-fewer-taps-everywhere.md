@@ -296,3 +296,21 @@ so `list-rename`, `list-scan-bill`, `list-make-trip` and the trip menu's bill it
 Two more iOS 27 changes met by the tests, with no app change: an alert's Save button can spend its first tap while the alert
 resettles with the keyboard up (the Rename test taps again if the alert stays), and the stop form's Add does the same
 (`XCUIApplication.tapStopSave()`, used by Add Stop tests in `TripUITests` and `TripBillUITests`).
+
+## 17. Flow clean-ups TC14-TC16 (15 December 2026)
+
+Three items from the UI clean-up's tap audit, done on both platforms, iOS first. **No wire, schema or synced-value
+change.** Each happens by itself under F7's rule (`F7-suggest-dont-decide.md` §0): it only changes what you see, Back
+(or Keep Shopping) undoes it, and it saves nothing the person didn't ask for.
+
+| # | Task | Taps before | Taps after | Why it may happen by itself |
+|---|---|---|---|---|
+| TC14 | A new list and its first items | 6 (New List, the name's Return, the add field, Return ×3) | 5 | Only focus, once: the first time the list opens after Create, as a new trip's agenda already does (F2 §1.2). `TripStart`'s mark now covers any list made in New List, and the list's screen takes it. Opened again later, nothing is focused. Trade-off: the Quick Add chips hide while the keyboard is up. |
+| TC15 | Shop, then finish | 6 (Start Shopping, a swipe per item, Done Shopping, Finish) | 5 | The summary §9 keeps only arrives sooner: when the shopper's own swipe collects the last item still to get (a crossed-out item isn't), as if Done Shopping had been tapped. Keep Shopping or a tap outside goes back, and Finish still asks. Another member collecting the last item never opens it: a remote change doesn't move the screen. `ShoppingItemOrdering.collectedTheLast`, solo and combined. |
+| TC16 | Restore an archived list from its read-only view, and use it | 5 (Archive, the row, Restore, Done, the list) | 3 | Restore was the person's choice; the list they were looking at now opens, and the Archive closes. The row's Restore keeps the Archive open, for restoring several. |
+
+Tests: iOS `ShoppingOrderingTests.collectingTheLastRowStillToGetOpensTheSummary` (ported under the same name to
+`ShoppingTest`); the archive UI test's Restore now expects the list to open, on both platforms; on Android, view-model
+tests for the summary (the shopper's last collection, a collaborator's, a crossed-out item, combined), a screen test
+for the focus taken once, and the Archive sheet's read-only Restore opening the list while the row's does not. The
+Android code was written without running Gradle (STATUS.md, Unverified Android code).
