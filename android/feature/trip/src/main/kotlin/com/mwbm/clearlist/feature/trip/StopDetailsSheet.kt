@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -670,15 +671,15 @@ private fun staySection(
     val undoHint = stringResource(R.string.stay_undo_hint)
     val stopTitle = stringResource(R.string.stay_stop)
     val secondary = formSecondaryText()
-    val warning = ClearlistTheme.tokens.system.red
+    val warning = WarningText.color()
     val accent = ClearlistTheme.colors.accent
     val lines =
         listOfNotNull(
+            outsideText.takeIf { stay.outside },
             note,
             suggestedText.takeIf { stay.suggested },
             confirmedText.takeIf { stay.confirmed },
             farText.takeIf { stay.far },
-            outsideText.takeIf { stay.outside },
         )
     return FormSection(
         null,
@@ -696,6 +697,14 @@ private fun staySection(
         footer = lines.joinToString("\n"),
         footerContent = {
             val footnote = formTextStyle(AppTextStyle.FOOTNOTE, secondary)
+            // What needs fixing comes first, above the fixed note (iOS's footer order).
+            if (stay.outside) {
+                BasicText(
+                    outsideText,
+                    Modifier.padding(bottom = 4.dp).testTag("stay-outside"),
+                    style = formTextStyle(AppTextStyle.FOOTNOTE, warning),
+                )
+            }
             BasicText(note, Modifier.testTag("stay-note"), style = footnote)
             if (stay.suggested) BasicText(suggestedText, Modifier.padding(top = 4.dp).testTag("stay-stop-suggested"), style = footnote)
             if (stay.confirmed) {
@@ -712,13 +721,6 @@ private fun staySection(
                 }
             }
             if (stay.far) BasicText(farText, Modifier.padding(top = 4.dp).testTag("stay-far"), style = footnote)
-            if (stay.outside) {
-                BasicText(
-                    outsideText,
-                    Modifier.padding(top = 4.dp).testTag("stay-outside"),
-                    style = formTextStyle(AppTextStyle.FOOTNOTE, warning),
-                )
-            }
         },
     )
 }

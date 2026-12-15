@@ -90,7 +90,7 @@ public data class HomeCards(
 
 /** What the Lists screen draws (iOS `HomeView`). */
 public data class HomeState(
-    /** False until the stored lists have been read once: nothing to show yet, rather than "No lists yet". */
+    /** False until the stored lists have been read once: nothing to show yet, rather than "No Lists Yet". */
     val loaded: Boolean,
     val content: HomeContent,
     /** The search box's text. */
@@ -348,7 +348,7 @@ public class HomeViewModel
         // Templates (ViewsHomeView.swift:1153-1167, 1167-1262, 1401-1460).
 
         /**
-         * "Start from Template" → Start (iOS `TemplateStartRequest.start`): a new list copied from [template] as stored
+         * The "Start List" prompt → Start (iOS `TemplateStartRequest.start`): a new list copied from [template] as stored
          * now, named [name] (a blank one keeps the template's), every item unticked. Returns it, to open; null, with
          * nothing made, when the template went while the prompt was up.
          */

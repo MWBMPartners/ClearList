@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -307,7 +308,10 @@ private fun ReceiptCard(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Line(dates.medium(receipt.receiptDate), appText(13f, colors.textSecondary))
                 Line(stringResource(R.string.receipt_dot), appText(13f, colors.textTertiary))
-                Line(stringResource(R.string.receipt_items, receipt.itemCount), appText(13f, colors.textSecondary))
+                Line(
+                    pluralStringResource(R.plurals.receipt_items, receipt.itemCount, receipt.itemCount),
+                    appText(13f, colors.textSecondary),
+                )
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -319,26 +323,42 @@ private fun ReceiptCard(
     }
 }
 
-/** No receipts (:168-186): the receipt glyph, "No Receipts Yet", the prompt, and Scan Receipt once scanning exists. */
+/**
+ * No receipts (iOS's `ContentUnavailableView`, ViewsReceiptsHistoryView.swift:230-240): the receipt glyph, "No Receipts Yet",
+ * the prompt, and Scan Receipt once scanning exists, centred as the app's other empty states draw it.
+ */
 @Composable
 private fun ReceiptsEmptyState(
     onScanReceipt: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val colors = ClearlistTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Spacer(Modifier.weight(1f))
-        Symbol("doc.text.viewfinder", 56f, tokens.brand.copy(alpha = 0.6f))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            BasicText(stringResource(R.string.receipts_empty_title), style = appText(22f, colors.text, FontWeight.Bold))
-            BasicText(
-                stringResource(R.string.receipts_empty_message),
-                style = appText(16f, colors.textSecondary).copy(textAlign = TextAlign.Center),
-            )
-        }
+        Symbol("doc.text.viewfinder", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.receipts_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            stringResource(R.string.receipts_empty_message),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
         if (onScanReceipt != null) {
-            AccentButton(stringResource(R.string.scan_receipt), onScanReceipt, Modifier.padding(horizontal = 48.dp), symbol = "camera.fill")
+            Spacer(Modifier.height(16.dp))
+            AccentButton(
+                stringResource(R.string.scan_receipt_action),
+                onScanReceipt,
+                Modifier.padding(horizontal = 16.dp),
+                symbol = "camera.fill",
+            )
         }
         Spacer(Modifier.weight(1f))
     }

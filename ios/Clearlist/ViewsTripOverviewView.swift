@@ -37,7 +37,8 @@ struct TripOverviewView: View {
                 }
                 if access.showsAddStop, !reordering, TripTree.canAddChild(to: node, in: lists) {
                     Button { actions.addStop(node) } label: {
-                        Label("Add Stop", systemImage: "plus.circle.fill")
+                        // On a stop's own overview these are its sub-stops, as its card's menu calls them.
+                        Label(node.isStop ? "Add Sub-stop" : "Add Stop", systemImage: "plus.circle.fill")
                             .appFont(size: 17, weight: .semibold)
                             .frame(minHeight: 44)
                     }
@@ -335,20 +336,27 @@ struct StopCard: View {
         return parts.joined(separator: ", ")
     }
 
+    /// The stop's menu, named as the stop's own More menu names the same actions; Delete last and alone.
     @ViewBuilder
     private var menu: some View {
-        Button { actions.editStop(stop) } label: { Label("Edit Stop", systemImage: "pencil") }
-        if TripSheet.offersStay(stop, in: lists) {
-            Button { actions.addStay(stop) } label: { Label("Add Stay…", systemImage: "bed.double") }
+        Section {
+            Button { actions.editStop(stop) } label: { Label("Stop Details…", systemImage: "info.circle") }
+            if TripSheet.offersStay(stop, in: lists) {
+                Button { actions.addStay(stop) } label: { Label("Add Stay…", systemImage: "bed.double") }
+            }
+            if TripTree.canAddChild(to: stop, in: lists) {
+                Button { actions.addStop(stop) } label: { Label("Add Sub-stop…", systemImage: "plus") }
+            }
         }
-        if TripTree.canAddChild(to: stop, in: lists) {
-            Button { actions.addStop(stop) } label: { Label("Add Sub-stop", systemImage: "plus") }
+        Section {
+            if !isFirst { Button { move(true) } label: { Label("Move Up", systemImage: "arrow.up") } }
+            if !isLast { Button { move(false) } label: { Label("Move Down", systemImage: "arrow.down") } }
+            if subStops == 0 {
+                Button { actions.moveOut(stop) } label: { Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right") }
+            }
         }
-        if !isFirst { Button { move(true) } label: { Label("Move Up", systemImage: "arrow.up") } }
-        if !isLast { Button { move(false) } label: { Label("Move Down", systemImage: "arrow.down") } }
-        if subStops == 0 {
-            Button { actions.moveOut(stop) } label: { Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right") }
+        Section {
+            Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop", systemImage: "trash") }
         }
-        Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop", systemImage: "trash") }
     }
 }

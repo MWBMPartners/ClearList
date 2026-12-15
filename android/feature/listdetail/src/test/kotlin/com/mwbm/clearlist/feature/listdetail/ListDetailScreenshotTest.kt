@@ -61,12 +61,14 @@ class ListDetailScreenshotTest(
     fun list() = capture("list", Gallery.state(Gallery.loml, Gallery.lomlItems))
 
     /**
-     * iOS `hint-list-<style>-<mode>.png` (tools/ios_gallery_ai.patch, beside docs/ios-reference/components): the LOML list
-     * with AI & Automation on, its AI hint under the header (Android's words name Google Assistant).
+     * iOS `hint-list-<style>-<mode>.png` (tools/ios_gallery_ai.patch, beside docs/ios-reference/components): a grocery
+     * list with AI & Automation on, its AI hint under the header (Android's words name Google Assistant). The hint shows
+     * only on a grocery list the user can add to (its phrase adds to the grocery list), so not on the LOML list iOS's
+     * reference was taken on before.
      */
     @Test
     fun aiHint() {
-        val state = Gallery.state(Gallery.loml, Gallery.lomlItems)
+        val state = Gallery.state(Gallery.groceries, Gallery.groceryItems)
         val list = checkNotNull(state.content)
         compose.captureListScreen("hint-list", style, dark, state, panel = Gallery.panel(list.list, list.items), aiHint = true)
     }
@@ -403,7 +405,7 @@ class ListDetailStatesScreenshotTest(
     fun boughtTogether() =
         capture("bought-together", Gallery.state(Gallery.groceries, Gallery.groceryItems), panel = Gallery.boughtTogetherPanel())
 
-    /** Milk swiped away: gone from the list, with "Milk deleted · Undo" above the add bar. */
+    /** Milk swiped away: gone from the list, with "Deleted “Milk” · Undo" above the add bar. */
     @Test
     fun undo() =
         capture(

@@ -59,6 +59,7 @@ import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -177,8 +178,8 @@ private fun MoreRow(
             )
             if (item.isSeasonal) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Symbol("leaf.fill", 9f, tokens.system.orange)
-                    BasicText(stringResource(R.string.more_seasonal), style = appText(11f, tokens.system.orange))
+                    Symbol("leaf.fill", 9f, WarningText.color())
+                    BasicText(stringResource(R.string.more_seasonal), style = appText(11f, WarningText.color()))
                 }
             }
         }
@@ -222,7 +223,7 @@ internal fun BulkAddSheet(
                 },
             )
             LazyColumn(Modifier.weight(1f)) {
-                groupedSection(header, first = true, keys = names.indices.toList(), headerStyle = HeaderStyle.CAPS) { position, index ->
+                groupedSection(header, first = true, keys = names.indices.toList()) { position, index ->
                     BulkRow(names[index], selected[index], accent, position) { selected[index] = !selected[index] }
                 }
             }
@@ -260,15 +261,6 @@ private fun BulkRow(
     }
 }
 
-/** How a grouped section titles itself. */
-private enum class HeaderStyle {
-    /** iOS 26's inset-grouped header: body size, regular, in the text colour ("Seasonal"). */
-    PLAIN,
-
-    /** Bulk Add's own "DETECTED ITEMS": 11 semibold, tracked 0.6. */
-    CAPS,
-}
-
 /**
  * An inset-grouped section (iOS 26 `.insetGrouped` with `styledRow`): the title, then its rows on one card 16 in
  * from the sides with 26 corners, the surface (Tint's field grey), separated by hairlines 16 in from the card's edges.
@@ -277,16 +269,12 @@ private fun LazyListScope.groupedSection(
     title: String,
     first: Boolean,
     keys: List<Any>,
-    headerStyle: HeaderStyle = HeaderStyle.PLAIN,
     row: @Composable (position: RowPosition, index: Int) -> Unit,
 ) {
     item(key = "header-$title", contentType = "header") {
         val colors = ClearlistTheme.colors
-        val style =
-            when (headerStyle) {
-                HeaderStyle.PLAIN -> appText(17f, colors.text)
-                HeaderStyle.CAPS -> appText(11f, colors.text, FontWeight.SemiBold, tracking = 0.6f)
-            }
+        // iOS 26's inset-grouped header: body size, regular, in the text colour ("Seasonal", "Detected Items").
+        val style = appText(17f, colors.text)
         BasicText(
             title,
             Modifier

@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
@@ -180,16 +182,18 @@ private fun ThisMonthCard(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Line(money.of(overview.monthTotal), digitsText(34f, colors.text, FontWeight.Bold))
             if (overview.lastMonthToDateTotal > 0) {
-                val tint = if (change >= 0) system.red else system.green
+                // A rise in the warning colour, a fall with a green arrow: red and green text don't pass contrast (iOS).
+                val up = change >= 0
+                val arrow = if (up) WarningText.color() else system.green
                 Row(
                     Modifier
-                        .background(tint.copy(alpha = 0.12f), RoundedCornerShape(percent = 50))
+                        .background((if (up) system.orange else system.green).copy(alpha = 0.12f), RoundedCornerShape(percent = 50))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Symbol(if (change >= 0) "arrow.up.right" else "arrow.down.right", 13f, tint)
-                    Line(AnalyticsText.changePercent(change), appText(13f, tint, FontWeight.SemiBold))
+                    Symbol(if (up) "arrow.up.right" else "arrow.down.right", 13f, arrow)
+                    Line(AnalyticsText.changePercent(change), appText(13f, if (up) arrow else colors.text, FontWeight.SemiBold))
                 }
             }
         }
@@ -248,22 +252,52 @@ private fun LinkCard(
     }
 }
 
-/** No receipts yet (:525-544): the chart glyph, "Scan receipts to unlock analytics" and, once scanning exists, Scan Receipt. */
+/**
+ * No receipts yet (iOS's `ContentUnavailableView`, ViewsAnalyticsView.swift:530-541): the chart glyph, "No Receipts Yet", what to
+ * do and, once scanning exists, Scan Receipt.
+ */
 @Composable
 private fun EmptyAnalyticsCard(onScanReceipt: (() -> Unit)?) {
-    val tokens = ClearlistTheme.tokens
+    AnalyticsEmptyState(
+        "chart.bar.xaxis",
+        stringResource(R.string.overview_empty_title),
+        stringResource(R.string.overview_empty),
+        action = stringResource(R.string.scan_receipt_action),
+        actionSymbol = "camera.fill",
+        onAction = onScanReceipt,
+    )
+}
+
+/**
+ * An empty state as the app draws iOS's `ContentUnavailableView` (Receipts, Basket Tracker): the glyph, the title, what to
+ * do, and at most one button, centred. It sits in the section's scrolling column, so it keeps its own height.
+ */
+@Composable
+private fun AnalyticsEmptyState(
+    symbol: String,
+    title: String,
+    message: String,
+    action: String? = null,
+    actionSymbol: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val colors = ClearlistTheme.colors
     Column(
-        Modifier.analyticsCard(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Symbol("chart.bar.xaxis", 40f, tokens.brand.copy(alpha = 0.6f))
+        Symbol(symbol, 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
         BasicText(
-            stringResource(R.string.overview_empty),
-            style = appText(16f, tokens.colors.textSecondary, FontWeight.Medium).copy(textAlign = TextAlign.Center),
+            title,
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
         )
-        if (onScanReceipt != null) {
-            AccentButton(stringResource(R.string.scan_receipt), onScanReceipt, Modifier.padding(horizontal = 24.dp), symbol = "camera.fill")
+        Spacer(Modifier.height(4.dp))
+        BasicText(message, style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center))
+        if (action != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            AccentButton(action, onAction, Modifier.padding(horizontal = 16.dp), symbol = actionSymbol)
         }
     }
 }
@@ -309,7 +343,8 @@ internal fun SpendingSection(
                 changes.forEachIndexed { index, change ->
                     val colors = ClearlistTheme.colors
                     val up = change.changePercent > 0
-                    val tint = if (up) ClearlistTheme.tokens.system.red else ClearlistTheme.tokens.system.green
+                    // Dearer in the warning colour, cheaper with a green arrow (iOS): red and green text don't pass contrast.
+                    val tint = if (up) WarningText.color() else ClearlistTheme.tokens.system.green
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText(change.emoji, style = appText(24f, colors.text))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -321,7 +356,10 @@ internal fun SpendingSection(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                             Symbol(if (up) "arrow.up" else "arrow.down", 14f, tint)
-                            Line("${AnalyticsText.fixed(abs(change.changePercent), 0)}%", appText(14f, tint, FontWeight.SemiBold))
+                            Line(
+                                "${AnalyticsText.fixed(abs(change.changePercent), 0)}%",
+                                appText(14f, if (up) tint else colors.text, FontWeight.SemiBold),
+                            )
                         }
                     }
                     if (index < changes.lastIndex) Divider()
@@ -779,22 +817,13 @@ internal fun NutritionSection(
                     BasicText(stringResource(R.string.nutrition_disclaimer), Modifier.weight(1f), style = caption(colors.textSecondary))
                 }
             }
+            // No data yet: the app's empty state (iOS's `ContentUnavailableView`, ViewsAnalyticsView.swift:801-805).
             data != null ->
-                Column(
-                    Modifier.analyticsCard(32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Symbol("leaf", 40f, colors.textTertiary)
-                    BasicText(
-                        stringResource(R.string.nutrition_empty_title),
-                        style = AppFont.app(AppTextStyle.HEADLINE).copy(color = colors.text),
-                    )
-                    BasicText(
-                        stringResource(R.string.nutrition_empty_message),
-                        style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = colors.textSecondary, textAlign = TextAlign.Center),
-                    )
-                }
+                AnalyticsEmptyState(
+                    "leaf",
+                    stringResource(R.string.nutrition_empty_title),
+                    stringResource(R.string.nutrition_empty_message),
+                )
         }
     }
 }

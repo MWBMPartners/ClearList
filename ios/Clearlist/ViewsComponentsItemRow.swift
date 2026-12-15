@@ -44,13 +44,14 @@ struct ItemRow<AssignControl: View>: View {
         let base = theme.listBaseColor(item.list?.accentColorHex ?? "#8E8E93")
         let compact = theme.style == .compact
         let quantityText = item.quantityText
+        let name = nameFont(theme)
         HStack(spacing: compact ? 10 : 12) {
             CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: base, onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
 
             if let emoji = ItemEmoji.shown(for: item) {
                 Text(emoji)
-                    .font(.app(size: compact ? 17 : 20))
+                    .appFont(size: compact ? 17 : 20)
                     .opacity(item.isChecked ? 0.45 : fade)
                     .accessibilityHidden(true)
             }
@@ -58,7 +59,7 @@ struct ItemRow<AssignControl: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(item.name)
-                        .font(nameFont(theme))
+                        .appFont(size: name.size, weight: name.weight)
                         .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
                         .strikethrough(item.isChecked || item.isCrossedOut,
                                        color: item.isCrossedOut ? theme.text : theme.textSecondary)
@@ -66,7 +67,7 @@ struct ItemRow<AssignControl: View>: View {
                         .lineLimit(2)
                     if item.photoData != nil {
                         Image(systemName: "camera.fill")
-                            .font(.app(size: 11))
+                            .appFont(size: 11)
                             .foregroundStyle(theme.textTertiary)
                             .opacity(fade)
                             .accessibilityLabel("Has a photo")
@@ -137,11 +138,12 @@ struct ItemRow<AssignControl: View>: View {
         }
     }
 
-    private func nameFont(_ theme: Theme) -> Font {
+    /// The name's size and weight in the style; it grows with Dynamic Type (`appFont`).
+    private func nameFont(_ theme: Theme) -> (size: CGFloat, weight: Font.Weight) {
         switch theme.style {
-        case .compact: return .app(size: 15, weight: .medium)
-        case .soft: return .app(size: 16)
-        default: return .app(size: 17)
+        case .compact: return (15, .medium)
+        case .soft: return (16, .regular)
+        default: return (17, .regular)
         }
     }
 
@@ -181,7 +183,7 @@ struct ItemRow<AssignControl: View>: View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if let text = ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil) {
             Text(text)
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(theme.textTertiary)
                 .lineLimit(1)
         } else if let assignee, !item.isChecked {
@@ -195,7 +197,7 @@ struct ItemRow<AssignControl: View>: View {
                         .lineLimit(1)
                 }
             }
-            .font(.app(size: 12, weight: assignee.isMe ? .semibold : .regular))
+            .appFont(size: 12, weight: assignee.isMe ? .semibold : .regular)
             .foregroundStyle(assignee.isMe ? base : theme.textSecondary)
         } else if !item.isChecked, item.dueDate != nil || !note.isEmpty {
             HStack(spacing: 4) {
@@ -208,21 +210,21 @@ struct ItemRow<AssignControl: View>: View {
                         .foregroundStyle(theme.textSecondary)
                 }
             }
-            .font(.app(size: 12))
+            .appFont(size: 12)
             .lineLimit(1)
         } else if !item.isChecked, let recipe = item.recipeSource {
             Label(recipe, systemImage: "fork.knife")
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(theme.textSecondary)
                 .lineLimit(1)
         } else if item.isChecked, let checkedBy = item.checkedBy {
             Text("Collected by \(checkedBy)")
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(theme.textTertiary)
                 .lineLimit(1)
         } else if isShared, !item.isChecked, theme.style != .compact {
             Text(ItemAttribution.addedText(relative: item.createdAt.relativeFormatted, addedBy: item.addedBy, isShared: isShared))
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(theme.textTertiary)
                 .lineLimit(1)
         }
@@ -256,7 +258,7 @@ struct LinkChip: View {
             HStack(spacing: 4) {
                 icon
                 Text(host)
-                    .font(.app(size: 12, weight: .medium))
+                    .appFont(size: 12, weight: .medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -283,10 +285,10 @@ struct LinkChip: View {
                 .frame(width: 14, height: 14)
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         } else {
-            Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+            Image(systemName: "link").appFont(size: 10, weight: .semibold)
         }
         #else
-        Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+        Image(systemName: "link").appFont(size: 10, weight: .semibold)
         #endif
     }
 }
@@ -386,7 +388,7 @@ struct CheckboxButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(itemName)
         .accessibilityValue(isChecked ? "Collected" : "Not collected")
-        .accessibilityHint(isChecked ? "Double-tap to mark not collected" : "Double-tap to mark collected")
+        .accessibilityHint(isChecked ? "Double-tap to uncollect" : "Double-tap to collect")
     }
 }
 

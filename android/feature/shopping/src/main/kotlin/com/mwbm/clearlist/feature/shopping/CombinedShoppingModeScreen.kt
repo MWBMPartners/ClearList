@@ -34,9 +34,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
@@ -158,10 +157,11 @@ internal fun CombinedShoppingMode(
     val collected = remember(content, remembered) { content.collected.map(row) }
     // The material blurs the shop under the summary (Android 12 and later; earlier ones draw only its wash).
     val blur by animateDpAsState(if (state.showsSummary) MATERIAL_BLUR else 0.dp, ClearlistMotion.iosSpring(0.4, 0.75), label = "material")
+    val accent = ClearlistTheme.tokens.listBaseColor(content.accentColorHex)
     Box(Modifier.fillMaxSize()) {
         ShoppingScaffold(
             title = "${content.displayEmoji} $name",
-            accent = ClearlistTheme.tokens.listBaseColor(content.accentColorHex),
+            accent = accent,
             sections = sections,
             collected = collected,
             checkedCount = content.checkedCount,
@@ -182,21 +182,23 @@ internal fun CombinedShoppingMode(
                     .then(if (blur > 0.dp) Modifier.blur(blur) else Modifier)
                     .then(if (state.showsSummary) Modifier.semantics { hideFromAccessibility() } else Modifier),
         )
-        if (state.showsSummary) CombinedSummaryOverlay(content, actions.finish, actions.keepShopping)
+        if (state.showsSummary) CombinedSummaryOverlay(content, accent, actions.finish, actions.keepShopping)
     }
 }
 
 /**
- * The summary over the whole cover after Done Shopping (iOS `summaryOverlay`): 🎉, "Shopping Complete!", "{c} of {t}
- * items collected", "From {n} lists", the note that Finish clears permanent lists, then Finish in the style's brand
- * colour and Keep Shopping. It fades and scales in, as iOS's transition does. iOS draws it on `ultraThinMaterial`,
- * a blur of the shop behind it with a pale (or, in dark mode, dark) wash: Android blurs the shop
+ * The summary over the whole cover after Done Shopping (iOS `summaryOverlay`): ✅ and the count as solo shopping
+ * says it ("{c} of {t}" over "items collected", [SummaryCount]), "From {n} lists", the note that Finish clears
+ * permanent lists, then solo's Finish in the list's colour ([SummaryFinishButton]) and Keep Shopping. It fades and
+ * scales in, as iOS's transition does. iOS draws it on `ultraThinMaterial`, a blur of the shop behind it with a pale
+ * (or, in dark mode, dark) wash: Android blurs the shop
  * ([CombinedShoppingMode]) and draws the wash ([ultraThinMaterial]) over it, and the material's vibrant labels as
  * plain greys.
  */
 @Composable
 internal fun CombinedSummaryOverlay(
     content: CombinedShoppingContent,
+    accent: Color,
     onFinish: () -> Unit,
     onKeepShopping: () -> Unit,
 ) {
@@ -229,21 +231,12 @@ internal fun CombinedSummaryOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
-            BasicText(stringResource(R.string.combined_summary_emoji), style = appText(64f, colors.text))
-            BasicText(
-                stringResource(R.string.combined_summary_title),
-                Modifier.semantics { heading() },
-                style = appText(24f, colors.text, FontWeight.Bold),
-            )
+            BasicText(stringResource(R.string.shopping_summary_emoji), style = appText(64f, colors.text))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                SummaryCount(content.checkedCount, content.totalCount)
                 BasicText(
-                    stringResource(R.string.combined_summary_count, content.checkedCount, content.totalCount),
-                    style = appText(17f, colors.textSecondary),
-                )
-                // `.tertiary` in the cover is UIKit's tertiary label, as on the shop's rows.
-                BasicText(
-                    stringResource(R.string.combined_summary_from, content.sourceLists.size),
-                    style = appText(15f, tokens.system.placeholder),
+                    pluralStringResource(R.plurals.combined_summary_from, content.sourceLists.size, content.sourceLists.size),
+                    style = appText(15f, colors.textSecondary),
                 )
                 if (content.clearsCollected) {
                     BasicText(
@@ -253,12 +246,7 @@ internal fun CombinedSummaryOverlay(
                     )
                 }
             }
-            AccentButton(
-                stringResource(R.string.shopping_summary_finish),
-                onFinish,
-                Modifier.padding(horizontal = 20.dp),
-                color = tokens.brand,
-            )
+            SummaryFinishButton(accent, onFinish)
             Box(
                 Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onKeepShopping),
                 contentAlignment = Alignment.Center,

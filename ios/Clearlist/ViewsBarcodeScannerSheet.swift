@@ -155,7 +155,7 @@ struct BarcodeScannerSheet: View {
                 ForEach(found) { scanned in
                     HStack(spacing: 12) {
                         Text(scanned.product.category.emoji)
-                            .font(.app(size: 24))
+                            .appFont(size: 24)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(scanned.product.name)
@@ -198,7 +198,7 @@ struct BarcodeScannerSheet: View {
             lookupTask?.cancel()
             dismiss()
         }
-        .font(.app(size: 17, weight: .medium))
+        .appFont(size: 17, weight: .medium)
         .foregroundStyle(.white)
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -242,7 +242,7 @@ struct BarcodeScannerSheet: View {
                 }
             }
         }
-        .font(.app(size: 15, weight: .medium))
+        .appFont(size: 15, weight: .medium)
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(.black.opacity(0.55), in: Capsule())

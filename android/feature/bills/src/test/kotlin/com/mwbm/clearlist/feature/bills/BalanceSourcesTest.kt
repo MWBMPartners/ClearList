@@ -26,10 +26,24 @@ class BalanceSourcesTest {
         listOf(
             listOf("balances_title", "ViewsBalancesView.swift", ".navigationTitle(\"Balances\")", "Balances"),
             listOf("balances_settle_up", "ViewsBalancesView.swift", "Text(\"Settle Up\")", "Settle Up"),
+            // A row's button opens the Settle Up sheet, so it ends in an ellipsis (§18).
+            listOf("balances_settle_up_action", "ViewsBalancesView.swift", "Button(\"Settle Up…\")", "Settle Up…"),
             listOf("balances_pending_title", "ViewsBalancesView.swift", "Text(\"Waiting to Be Confirmed\")", "Waiting to Be Confirmed"),
             listOf("balances_declined_dismiss", "ViewsBalancesView.swift", "Button(\"Dismiss\")", "Dismiss"),
             listOf("balances_confirm", "ViewsBalancesView.swift", "Button(\"Confirm\")", "Confirm"),
-            listOf("balances_cancel_payment", "ViewsBalancesView.swift", "Button(\"Cancel Payment\")", "Cancel Payment"),
+            listOf(
+                "balances_cancel_payment",
+                "ViewsBalancesView.swift",
+                "Button(\"Cancel Payment\", role: .destructive)",
+                "Cancel Payment",
+            ),
+            // A waiting row's button only asks first, so no ellipsis (§21).
+            listOf(
+                "balances_cancel_payment",
+                "ViewsBalancesView.swift",
+                "Button(\"Cancel Payment\") { cancelling = row }",
+                "Cancel Payment",
+            ),
             listOf("balances_former_title", "ViewsBalancesView.swift", "Text(\"Former Members\")", "Former Members"),
             listOf("balances_show_bills", "ViewsBalancesView.swift", "Button(\"Show Bills\")", "Show Bills"),
             listOf("balances_history_title", "ViewsBalancesView.swift", "Text(\"Payments\")", "Payments"),
@@ -45,7 +59,7 @@ class BalanceSourcesTest {
                 "It won't count, and they can send it again.",
                 "It won't count, and they can send it again.",
             ),
-            listOf("balances_cancel_title", "ViewsBalancesView.swift", "\"Cancel this payment?\"", "Cancel this payment?"),
+            listOf("balances_cancel_title", "ViewsBalancesView.swift", "\"Cancel This Payment?\"", "Cancel This Payment?"),
             listOf(
                 "balances_cancel_message",
                 "ViewsBalancesView.swift",
@@ -53,8 +67,8 @@ class BalanceSourcesTest {
                 "%1\$s won't be asked to confirm it.",
             ),
             listOf("balances_keep", "ViewsBalancesView.swift", "Button(\"Keep\"", "Keep"),
-            listOf("balances_remove_title", "ViewsBalancesView.swift", "\"Remove this payment?\"", "Remove this payment?"),
-            listOf("balances_remove_title_many", "ViewsBalancesView.swift", "\"Remove these payments?\"", "Remove these payments?"),
+            listOf("balances_remove_title", "ViewsBalancesView.swift", "\"Remove This Payment?\"", "Remove This Payment?"),
+            listOf("balances_remove_title_many", "ViewsBalancesView.swift", "\"Remove These Payments?\"", "Remove These Payments?"),
             listOf("balances_remove", "ViewsBalancesView.swift", "Button(\"Remove\"", "Remove"),
             listOf(
                 "balances_remove_message",
@@ -114,6 +128,8 @@ class BalanceSourcesTest {
                 "Pay with %1\$s, opens %2\$s",
             ),
             listOf("expense_new", "ViewsQuickExpenseSheet.swift", "\"Add Expense\"", "Add Expense"),
+            listOf("expense_new_menu", "ViewsBalancesView.swift", "Button(\"Add Expense…\")", "Add Expense…"),
+            listOf("expense_new_menu", "ViewsBillsListView.swift", "Label(\"Add Expense…\"", "Add Expense…"),
             listOf("expense_edit", "ViewsQuickExpenseSheet.swift", "\"Edit Expense\"", "Edit Expense"),
             listOf("expense_name", "ViewsQuickExpenseSheet.swift", "TextField(\"What was it for?\"", "What was it for?"),
             listOf("expense_save", "ViewsQuickExpenseSheet.swift", "Button(\"Save\"", "Save"),

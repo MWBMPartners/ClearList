@@ -97,10 +97,10 @@ private func plan(_ id: String, at point: TravelPoint? = TravelPoint(lat: 51.5, 
         let pins = DayMapVectors.pins
         let now = DayMapVectors.rows("nextStop")[0]["now"] as! Int // 11:00, next stop B
         let b = pins[1]
-        #expect(DayMap.caption(b, pins: pins, isToday: true, now: now) == "Next stop")
-        #expect(DayMap.caption(b, pins: pins, isToday: false, now: now) == "Stop 2 of 5")
-        #expect(DayMap.caption(pins[2], pins: pins, isToday: true, now: now) == "Stop 3 of 5")
-        #expect(DayMap.caption(pins[0], pins: pins, isToday: true, now: now) == "Stop 1 of 5")
+        #expect(DayMap.caption(b, pins: pins, isToday: true, now: now) == "Next plan")
+        #expect(DayMap.caption(b, pins: pins, isToday: false, now: now) == "Plan 2 of 5")
+        #expect(DayMap.caption(pins[2], pins: pins, isToday: true, now: now) == "Plan 3 of 5")
+        #expect(DayMap.caption(pins[0], pins: pins, isToday: true, now: now) == "Plan 1 of 5")
     }
 
     @Test func linksFollowTheVectors() {
@@ -126,8 +126,8 @@ private func plan(_ id: String, at point: TravelPoint? = TravelPoint(lat: 51.5, 
     @Test func theWordsMatchTheDesign() {
         #expect(DayMapText.unplaced(1) == "1 plan without a place isn't on the map.")
         #expect(DayMapText.unplaced(2) == "2 plans without a place aren't on the map.")
-        #expect(DayMapText.pinLabel(number: 3, text: "Tower") == "Stop 3, Tower")
-        #expect(DayMapText.emptyTitle == "No places on this day")
+        #expect(DayMapText.pinLabel(number: 3, text: "Tower") == "Plan 3, Tower")
+        #expect(DayMapText.emptyTitle == "No Places on This Day")
         #expect(DayMapText.emptyMessage == "Add a place to a plan to see it on the map.")
     }
 }

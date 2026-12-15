@@ -100,7 +100,7 @@ public data class SharedContent(
     }
 }
 
-/** One row of "Items to add" (iOS `EditableItem`): its name, and whether it's ticked to add. */
+/** One row of "Items to Add" (iOS `EditableItem`): its name, and whether it's ticked to add. */
 public data class ShareItem(
     val key: Long,
     val name: String,
@@ -145,7 +145,7 @@ public data class ShareForm(
     val tripTypeRaw: String,
     val isAdding: Boolean = false,
 ) {
-    /** Ticked rows with a name, trimmed; blank rows (an unused "Add item") are left out. */
+    /** Ticked rows with a name, trimmed; blank rows (an unused "Add Item") are left out. */
     val selectedItemNames: List<String>
         get() = items.filter { it.isSelected }.map { SwiftText.trimmed(it.name) }.filter { it.isNotEmpty() }
 
@@ -165,7 +165,7 @@ public data class ShareForm(
         name: String,
     ): ShareForm = copy(items = items.map { if (it.key == key) it.copy(name = name) else it })
 
-    /** "Add item": a new empty row, ticked (the screen focuses it). */
+    /** "Add Item": a new empty row, ticked (the screen focuses it). */
     public fun addItem(): ShareForm = copy(items = items + ShareItem(nextKey(), ""))
 
     public fun chooseList(id: String): ShareForm = copy(selectedListId = id)

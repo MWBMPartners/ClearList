@@ -66,7 +66,8 @@ private struct ShoppingLockScreenView: View {
                     .minimumScaleFactor(0.85)
                     .accessibilityLabel(shopping.accessibilityLabel)
                 HStack(spacing: 4) {
-                    Text("\(shopping.collected) of \(shopping.total) items")
+                    // The noun agrees with the total ("1 of 1 item", "2 of 3 items"), as shopping mode says it.
+                    Text("\(shopping.collected) of ^[\(shopping.total) item](inflect: true)")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
@@ -127,7 +128,7 @@ private struct ShoppingLockScreenView: View {
                         .font(.system(size: 17, weight: .bold))
                 }
                 if let found = context.state.scanItemsFound {
-                    Text("\(found) items found")
+                    Text("^[\(found) item](inflect: true) found")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                 }
@@ -344,7 +345,7 @@ struct ShoppingLiveActivity: Widget {
                 Text("\(context.state.scanItemsFound ?? 0)")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                Text("items")
+                Text((context.state.scanItemsFound ?? 0) == 1 ? "item" : "items")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

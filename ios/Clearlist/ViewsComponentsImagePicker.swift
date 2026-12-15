@@ -60,14 +60,14 @@ struct ImageSourcePicker: View {
             Spacer()
 
             Image(systemName: "doc.text.viewfinder")
-                .font(.app(size: 64))
+                .appFont(size: 64)
                 .foregroundStyle(accentColor)
 
             VStack(spacing: 8) {
                 Text(title)
-                    .font(.app(size: 24, weight: .bold))
+                    .appFont(size: 24, weight: .bold)
                 Text(message)
-                    .font(.app(size: 16))
+                    .appFont(size: 16)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -116,7 +116,7 @@ struct ImageSourceButton: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.app(size: 16, weight: .semibold))
+                .appFont(size: 16, weight: .semibold)
                 .foregroundStyle(isPrimary ? Theme.current.onListColor : Color.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)

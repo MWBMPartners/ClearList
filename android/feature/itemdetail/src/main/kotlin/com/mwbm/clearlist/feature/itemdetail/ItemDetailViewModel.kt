@@ -600,7 +600,7 @@ public class ItemDetailViewModel
         /** A place picked in Find on Map, or null for Remove Place. */
         public fun setPlanPlace(place: Place?): Unit = planEdit { _, item -> listOf(PlanEditing.placed(item, place)) }
 
-        /** "Booking reference". */
+        /** "Booking Reference". */
         public fun setPlanBookingRef(text: String): Unit = planEdit { _, item -> listOf(PlanEditing.booked(item, text)) }
 
         /** "Cost" and "Currency": what [text] and [currency] mean together, or nothing while [text] isn't an amount. */

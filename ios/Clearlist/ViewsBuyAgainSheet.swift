@@ -124,15 +124,17 @@ struct BuyAgainSheet: View {
                     } label: {
                         VStack(spacing: 4) {
                             Text(receipt.storeEmoji)
-                                .font(.app(size: 24))
+                                .appFont(size: 24)
                             Text(receipt.storeName)
-                                .font(.app(size: 12, weight: .medium))
+                                .appFont(size: 12, weight: .medium)
                                 .lineLimit(1)
                             Text(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))
-                                .font(.app(size: 10))
+                                .appFont(size: 10)
                                 .foregroundStyle(.secondary)
                         }
-                        .frame(width: 80)
+                        // As wide as the store's name needs, never narrower than before.
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 80)
                         .padding(.vertical, 8)
                         .background(
                             isSelected ? accentColor.opacity(0.12) : Theme.current.field,
@@ -144,6 +146,8 @@ struct BuyAgainSheet: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    // VoiceOver says which receipt is showing, as Android's selectable chip does.
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
@@ -175,11 +179,11 @@ struct BuyAgainSheet: View {
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
-                                    .font(.app(size: 16, weight: .medium))
+                                    .appFont(size: 16, weight: .medium)
                                     .foregroundStyle(.primary)
                                 if item.quantity > 1 {
                                     Text("Qty: \(item.quantity)")
-                                        .font(.app(size: 12))
+                                        .appFont(size: 12)
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -187,7 +191,7 @@ struct BuyAgainSheet: View {
                             Spacer()
 
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .font(.app(size: 22))
+                                .appFont(size: 22)
                                 .foregroundStyle(isSelected ? accentColor : Color.systemGray4)
                         }
                         .padding(.horizontal, 16)
@@ -209,7 +213,7 @@ struct BuyAgainSheet: View {
         VStack(spacing: 8) {
             if addedCount > 0 {
                 Text("\(addedCount) item\(addedCount == 1 ? "" : "s") added")
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(accentColor)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -232,32 +236,13 @@ struct BuyAgainSheet: View {
     // MARK: - Empty States
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Text("🧾")
-                .font(.app(size: 48))
-            Text("No Receipts Yet")
-                .font(.app(size: 18, weight: .semibold))
-            Text("Scan a receipt to start building\nyour Buy Again suggestions.")
-                .font(.app(size: 14))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
+        ContentUnavailableView("No Receipts Yet", systemImage: "doc.text.viewfinder",
+                               description: Text("Scan a receipt to start building your Buy Again suggestions."))
     }
 
     private var alreadyOnListState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Text("✅")
-                .font(.app(size: 48))
-            Text("All items already on list")
-                .font(.app(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
+        ContentUnavailableView("Nothing New to Add", systemImage: "checkmark.circle",
+                               description: Text("Everything on this receipt is already on the list."))
     }
 
     // MARK: - Logic

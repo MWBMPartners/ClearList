@@ -17,7 +17,7 @@
     <string name="new_list_budget_prompt">e.g. 80.00</string>
     <!-- The suggested-budget pill (:284): "Suggested: £75". -->
     <string name="new_list_suggested_budget">Suggested: %1$s</string>
-    <string name="new_list_budget_help">When set, a spend-vs-budget bar appears on your list card.</string>
+    <string name="new_list_budget_help">Shows your estimated spend against this at the top of the list and in Shopping Mode.</string>
     <!-- The create button (:311). -->
     <string name="new_list_create">Create List</string>
     <plurals name="new_list_create_with_items">

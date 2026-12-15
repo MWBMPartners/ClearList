@@ -126,9 +126,9 @@ public fun BillClaimSheet(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { viewModel.actions() }
     BillSheet(onDismiss) { close ->
-        BillClaimPage(state, actions, ref, leading = {
+        BillClaimPage(state, actions, ref, leading = {}, leave = close, done = {
             SheetButton(stringResource(R.string.bill_done), barButtonText(), Modifier.testTag(BillTags.DONE), onClick = close)
-        }, close)
+        })
     }
 }
 
@@ -180,7 +180,8 @@ internal fun BillClaimViewModel.actions(): BillClaimActions =
 private enum class Alert { SPLIT_REST, CLOSE, DELETE }
 
 /**
- * The claim screen's page for [state]: its bar ([leading] is Done or Back), the bill and, pinned below, your total card; the
+ * The claim screen's page for [state]: its bar ([leading] is Back when pushed; a sheet's [done] goes last on the trailing side,
+ * as iOS's `.confirmationAction`), the bill and, pinned below, your total card; the
  * toast, the alerts and the sheets over it. [leave] closes the screen (after Delete Bill). [editor] shows the bill editor over it
  * (Edit Bill); the default is the app's.
  */
@@ -197,6 +198,7 @@ internal fun BillClaimPage(
     ) -> Unit = { editRef, onDismiss -> BillEditorSheet(BillEditorRequest.Edit(editRef), onDismiss) },
     initialAlert: String? = null,
     initialMenuOpen: Boolean = false,
+    done: (@Composable () -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) { actions.shown() }
     val sentences = rememberBillSentences()
@@ -238,52 +240,61 @@ internal fun BillClaimPage(
             BAR_CENTRE,
             leading = leading,
             trailing = {
-                if (bill != null) {
-                    Box {
-                        BarIconButton(
-                            "ellipsis.circle",
-                            stringResource(R.string.bill_options),
-                            { menuOpen = true },
-                            Modifier.testTag(BillTags.MENU),
-                        )
-                        ContextMenu(
-                            expanded = menuOpen,
-                            onDismiss = {
-                                menuOpen = false
-                                sharing = false
-                            },
-                            entries =
-                                optionsEntries(
-                                    bill,
-                                    result,
-                                    state.manages,
-                                    ref,
-                                    sharing,
-                                    openSharing = { sharing = true },
-                                    edit = { showEditor = true },
-                                    splitRest = { alert = Alert.SPLIT_REST },
-                                    totals = { showTotals = true },
-                                    shareText = { result?.let { context.shareBillText(sentences.summary(bill, it, names)) } },
-                                    shareImage = {
-                                        result?.let {
-                                            // The picture is drawn and compressed off the main thread; the sheet opens back on it.
-                                            val card =
-                                                BillCardColors(colors.surface.toArgb(), colors.text.toArgb(), colors.textSecondary.toArgb())
-                                            val summary = sentences.summary(bill, it, names)
-                                            scope.launch {
-                                                val file =
-                                                    withContext(Dispatchers.Default) { context.writeBillImage(summary, card, bill.id) }
-                                                context.shareBillImage(file)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (bill != null) {
+                        Box {
+                            BarIconButton(
+                                "ellipsis.circle",
+                                stringResource(R.string.bill_options),
+                                { menuOpen = true },
+                                Modifier.testTag(BillTags.MENU),
+                            )
+                            ContextMenu(
+                                expanded = menuOpen,
+                                onDismiss = {
+                                    menuOpen = false
+                                    sharing = false
+                                },
+                                entries =
+                                    optionsEntries(
+                                        bill,
+                                        result,
+                                        state.manages,
+                                        ref,
+                                        sharing,
+                                        openSharing = { sharing = true },
+                                        edit = { showEditor = true },
+                                        splitRest = { alert = Alert.SPLIT_REST },
+                                        totals = { showTotals = true },
+                                        shareText = { result?.let { context.shareBillText(sentences.summary(bill, it, names)) } },
+                                        shareImage = {
+                                            result?.let {
+                                                // The picture is drawn and compressed off the main thread; the sheet opens back on it.
+                                                val card =
+                                                    BillCardColors(
+                                                        colors.surface.toArgb(),
+                                                        colors.text.toArgb(),
+                                                        colors.textSecondary.toArgb(),
+                                                    )
+                                                val summary = sentences.summary(bill, it, names)
+                                                scope.launch {
+                                                    val file =
+                                                        withContext(Dispatchers.Default) { context.writeBillImage(summary, card, bill.id) }
+                                                    context.shareBillImage(file)
+                                                }
                                             }
-                                        }
-                                    },
-                                    close = { if (result != null && result.unclaimed.total > 0) alert = Alert.CLOSE else actions.close() },
-                                    reopen = actions.reopen,
-                                    delete = { alert = Alert.DELETE },
-                                ),
-                            closesOnPick = { it.tag != SHARE_MENU_TAG },
-                        )
+                                        },
+                                        close = {
+                                            if (result != null && result.unclaimed.total > 0) alert = Alert.CLOSE else actions.close()
+                                        },
+                                        reopen = actions.reopen,
+                                        delete = { alert = Alert.DELETE },
+                                    ),
+                                closesOnPick = { it.tag != SHARE_MENU_TAG },
+                            )
+                        }
                     }
+                    done?.invoke()
                 }
             },
         )
@@ -446,9 +457,9 @@ private fun optionsEntries(
     return buildList {
         // A quick expense is edited as one, closed or not (iOS `bill-edit-expense`, ViewsBillClaimView.swift:438-443).
         if (manages && bill.source == BillSource.EXPENSE) {
-            add(MenuEntry(stringResource(R.string.expense_edit), "pencil", tag = BalanceTags.BILL_EDIT_EXPENSE) { edit() })
+            add(MenuEntry(stringResource(R.string.bill_menu_edit_expense), "pencil", tag = BalanceTags.BILL_EDIT_EXPENSE) { edit() })
         } else if (manages && bill.isOpen) {
-            add(MenuEntry(stringResource(R.string.bill_edit), "pencil", tag = BillTags.EDIT) { edit() })
+            add(MenuEntry(stringResource(R.string.bill_menu_edit), "pencil", tag = BillTags.EDIT) { edit() })
         }
         // Offered when it would change something (M9.10: a line nobody had stays unclaimed, so unclaimed money alone isn't enough).
         if (BillText.offersSplitTheRest(bill, manages)) {
@@ -466,7 +477,12 @@ private fun optionsEntries(
             } else {
                 add(MenuEntry(stringResource(R.string.bill_reopen), "lock.open", tag = BillTags.REOPEN) { reopen() })
             }
-            add(MenuEntry(stringResource(R.string.bill_delete), "trash", destructive = true, tag = BillTags.DELETE) { delete() })
+            // Destructive, so last, in a section of its own (iOS `Section`).
+            add(
+                MenuEntry(stringResource(R.string.bill_delete), "trash", destructive = true, divided = true, tag = BillTags.DELETE) {
+                    delete()
+                },
+            )
         }
     }
 }

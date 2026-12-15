@@ -139,7 +139,7 @@ class ShoppingScreenshotTest(
         capture("combined")
     }
 
-    /** iOS `combined-summary-*`: 🎉, "Shopping Complete!", "1 of 3 items collected", "From 2 lists". */
+    /** iOS `combined-summary-*`: ✅, "1 of 3" over "items collected", "From 2 lists". */
     @Test
     fun combinedSummary() {
         compose.showForCapture(

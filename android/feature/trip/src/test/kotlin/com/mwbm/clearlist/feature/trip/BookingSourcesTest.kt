@@ -103,7 +103,8 @@ class BookingSourcesTest {
         val strings = File("src/main/res/values/strings.xml").readText()
         for ((swiftText, file, xml) in listOf(
             Triple("Text(verbatim: \"Near \\(nearStop): check the stop\")", review, "Near %1\$s: check the stop"),
-            Triple("text += \", near \\(nearStop): check the stop\"", service, ", near %1\$s: check the stop"),
+            // iOS appends to the label; Android's one string takes the label too, so a translation can order it.
+            Triple("text += \", near \\(nearStop): check the stop\"", service, "%1\$s, near %2\$s: check the stop"),
             Triple("Text(verbatim: \"Move to \\(near.name)\")", review, "Move to %1\$s"),
             Triple(
                 "Text(verbatim: \"The hotel is near \\(near.name), not the stop its dates are in.\")",
@@ -180,5 +181,17 @@ class BookingSourcesTest {
         ) {
             assertTrue(message, kotlin.contains("\"$message\""))
         }
+    }
+
+    /** The "Add to" section's row says "Trip", so the header isn't said twice (UI clean-up pass 2). */
+    @Test
+    fun `the trip row under Add to says Trip, as on iOS`() {
+        val review = swift("ViewsBookingReviewView.swift")
+        assertTrue(review.contains("Section(\"Add to\") {"))
+        assertTrue(review.contains("Picker(\"Trip\", selection:"))
+        val strings = File("src/main/res/values/strings.xml").readText()
+        assertTrue(strings.contains("<string name=\"booking_add_to\">Add to</string>"))
+        assertTrue(strings.contains("<string name=\"booking_target_row\">Trip</string>"))
+        assertTrue(kotlin("BookingReviewScreen.kt").contains("stringResource(R.string.booking_target_row)"))
     }
 }

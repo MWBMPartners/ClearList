@@ -82,17 +82,18 @@ class DeleteAccountScreenTest {
             ).performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()
-        compose.onNodeWithText("Delete your ClearList account permanently?").assertIsDisplayed()
+        compose.onNodeWithText("Delete Your ClearList Account Permanently?").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists " +
                     "you own. Personal device data will remain. You will confirm with Google before deletion.",
             ).assertIsDisplayed()
         button("Cancel").performClick()
-        assertEquals(0, compose.onAllNodesWithText("Confirm your Google Account").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Confirm Your Google Account").fetchSemanticsNodes().size)
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()
-        compose.onAllNodesWithText("Delete Account")[1].performClick()
-        compose.onNodeWithText("Confirm your Google Account").assertIsDisplayed()
+        // The row asks first ("Delete Account…"); the question's button opens the sheet.
+        compose.onNodeWithText("Delete Account").performClick()
+        compose.onNodeWithText("Confirm Your Google Account").assertIsDisplayed()
     }
 
     @Test
@@ -104,14 +105,14 @@ class DeleteAccountScreenTest {
                 "Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.",
             ).performScrollTo()
             .assertIsDisplayed()
-        button("Resume Account Deletion").performScrollTo().performClick()
-        compose.onNodeWithText("Confirm your Google Account").assertIsDisplayed()
+        button("Resume Account Deletion…").performScrollTo().performClick()
+        compose.onNodeWithText("Confirm Your Google Account").assertIsDisplayed()
     }
 
     @Test
     fun `nothing pending, no Resume`() {
         settings()
-        assertEquals(0, compose.onAllNodesWithText("Resume Account Deletion").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Resume Account Deletion…").fetchSemanticsNodes().size)
         compose.onNodeWithText("Sign Out").performScrollTo().assertIsEnabled()
     }
 
@@ -119,10 +120,10 @@ class DeleteAccountScreenTest {
     fun `a Google account continues with Google`() {
         showSheet(DeleteAccountState())
         compose.onNode(hasText("Delete Account") and isHeading()).assertIsDisplayed()
-        compose.onNode(hasText("Confirm your Google Account") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Confirm Your Google Account") and isHeading()).assertIsDisplayed()
         compose
             .onNodeWithText(
-                "Continue with the Google Account linked to this Clearlist account to permanently delete your account, cloud " +
+                "Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud " +
                     "backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, " +
                     "receipts, and history stored on this device will remain.",
             ).assertIsDisplayed()

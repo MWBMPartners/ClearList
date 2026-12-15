@@ -42,7 +42,7 @@ public data class AnalyticsState(
     val interval: ChartInterval = ChartInterval.DEFAULT,
     /** False until the receipts, cards, household and check-offs have been read once. */
     val loaded: Boolean = false,
-    /** Every receipt on the device, whatever the period: the overview's "Scan receipts to unlock analytics". */
+    /** Every receipt on the device, whatever the period: the overview's "No Receipts Yet". */
     val hasReceipts: Boolean = false,
     /** Cards exist: the overview's Loyalty Points card. */
     val hasLoyaltyCards: Boolean = false,

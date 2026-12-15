@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.trip
 
 import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -64,32 +65,32 @@ class DayMapSourcesTest {
 
     @Test
     fun `the sheet's words are iOS's`() {
-        assertTrue("Button(\"Done\")" in sheet)
+        assertTrue("BarButton(\"Done\", systemImage: \"checkmark\")" in sheet)
         assertEquals("Done", words["day_map_done"])
-        assertTrue("Label(\"Open in Maps\"" in sheet)
-        assertEquals("Open in Maps", words["day_map_open"])
-        assertTrue("?? \"Any time\"" in sheet)
-        assertEquals("Any time", words["plan_any_time"])
+        assertTrue("Label(\"Directions\"" in sheet)
+        assertEquals("Directions", words["day_map_open"])
+        assertTrue("?? \"No time\"" in sheet)
+        assertEquals("No time", words["day_map_no_time"])
         assertTrue("\"\\(time) · \\(place)\"" in sheet)
         assertTrue("\"\$time · \$place\"" in kotlin)
     }
 
     @Test
     fun `the rules' words are iOS's`() {
-        assertTrue("return \"Next stop\"" in rules)
-        assertEquals("Next stop", words["day_map_next_stop"])
-        assertTrue("return \"Stop \\(pin.number) of \\(pins.count)\"" in rules)
-        assertEquals("Stop %1\$d of %2\$d", words["day_map_stop_of"])
-        assertTrue("\"Stop \\(number), \\(text)\"" in rules)
-        assertEquals("Stop %1\$d, %2\$s", words["day_map_pin_label"])
+        assertTrue("return \"Next plan\"" in rules)
+        assertEquals("Next plan", words["day_map_next_plan"])
+        assertTrue("return \"Plan \\(pin.number) of \\(pins.count)\"" in rules)
+        assertEquals("Plan %1\$d of %2\$d", words["day_map_plan_of"])
+        assertTrue("\"Plan \\(number), \\(text)\"" in rules)
+        assertEquals("Plan %1\$d, %2\$s", words["day_map_pin_label"])
         assertTrue("\"1 plan without a place isn't on the map.\"" in rules)
         assertTrue("\"\\(count) plans without a place aren't on the map.\"" in rules)
         assertEquals(
             listOf("%1\$d plan without a place isn't on the map.", "%1\$d plans without a place aren't on the map."),
             plurals["day_map_unplaced"],
         )
-        assertTrue("static let emptyTitle = \"No places on this day\"" in rules)
-        assertEquals("No places on this day", words["day_map_empty_title"])
+        assertTrue("static let emptyTitle = \"No Places on This Day\"" in rules)
+        assertEquals("No Places on This Day", words["day_map_empty_title"])
         assertTrue("static let emptyMessage = \"Add a place to a plan to see it on the map.\"" in rules)
         assertEquals("Add a place to a plan to see it on the map.", words["day_map_empty_message"])
     }
@@ -97,8 +98,8 @@ class DayMapSourcesTest {
     @Test
     fun `the Android-only words are the design's`() {
         assertEquals("OpenFreeMap © OpenMapTiles © OpenStreetMap contributors", words["day_map_attribution"])
-        assertEquals("The map couldn't load. Your stops are listed below.", words["day_map_fallback"])
-        assertEquals(listOf("Map of %1\$d stop", "Map of %1\$d stops"), plurals["day_map_description"])
+        assertEquals("The map couldn't load. Your plans are listed below.", words["day_map_fallback"])
+        assertEquals(listOf("Map of %1\$d plan", "Map of %1\$d plans"), plurals["day_map_description"])
     }
 
     @Test
@@ -134,8 +135,10 @@ class DayMapSourcesTest {
 
     @Test
     fun `the symbols and sizes are iOS's`() {
-        assertTrue("systemImage: \"arrow.triangle.turn.up.right.diamond.fill\"" in sheet)
-        assertTrue("Symbol(\"arrow.triangle.turn.up.right.diamond.fill\"" in kotlin)
+        // Directions has one symbol everywhere (the house style's).
+        assertTrue("Label(\"Directions\", systemImage: \"arrow.triangle.turn.up.right.diamond\")" in sheet)
+        assertTrue("Symbol(\"arrow.triangle.turn.up.right.diamond\", 15f, tokens.colors.onAccentFill)" in kotlin)
+        assertFalse("turn.up.right.diamond.fill" in sheet || "turn.up.right.diamond.fill" in kotlin)
         assertTrue("Image(systemName: \"checkmark\")" in sheet)
         assertTrue("Symbol(\"checkmark\"" in kotlin)
         // The badge: 28, 36 selected; 55% when done; a 2 pt ring, 3 pt selected.

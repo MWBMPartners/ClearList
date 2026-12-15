@@ -52,7 +52,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -65,6 +67,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** One button a row reveals when swiped (SwiftUI `Button` in `.swipeActions` with a `Label` and `.tint`). */
@@ -79,7 +82,8 @@ public data class SwipeAction(
 /**
  * A row with iOS swipe actions (SwiftUI `.swipeActions(edge:allowsFullSwipe:)`, as on items, lists and the archive):
  * drag it sideways to reveal [leading] or [trailing] buttons, each its tint with a white icon (and its label on tall
- * rows, as UIKit does); let go past half of them and they stay open, tap one to run it. Dragging well across the
+ * rows, as UIKit does, the button then as wide as its label needs); let go past half of them and they stay open, tap
+ * one to run it. Dragging well across the
  * row (a full swipe) stretches the first button over the gap, plays a light haptic and runs it when let go. The
  * first action is the outermost, as on iOS. Tapping an open row closes it.
  *
@@ -163,12 +167,28 @@ internal fun SwipeActionsRowLayout(
     // Leading-positive, so the logic reads the same in both layout directions.
     val offset = remember { SwipeOffset(with(density) { initialOffset.toPx() }) }
     var armed by remember { mutableStateOf(false) }
-    val buttonWidth = with(density) { SWIPE_BUTTON_WIDTH.toPx() }
+    val tall = with(density) { height.toDp() } >= TITLED_ROW_HEIGHT
+    // Each button is at least SWIPE_BUTTON_WIDTH; on a tall row, where its label shows, as wide as the label needs.
+    val labelStyle = appText(14f, Color.White, FontWeight.Medium)
+    val measurer = rememberTextMeasurer()
+    val minButtonWidth = with(density) { SWIPE_BUTTON_WIDTH.toPx() }
+    val labelPadding = with(density) { (SWIPE_LABEL_PADDING * 2).toPx() }
+
+    fun naturalWidths(actions: List<SwipeAction>): List<Float> =
+        actions.map { action ->
+            if (!tall) {
+                minButtonWidth
+            } else {
+                max(minButtonWidth, measurer.measure(action.label, labelStyle, maxLines = 1).size.width + labelPadding)
+            }
+        }
+    val leadingWidths = naturalWidths(leading)
+    val trailingWidths = naturalWidths(trailing)
     val geometry =
         SwipeActionsGeometry(
             rowWidth = width.toFloat(),
-            leadingWidth = buttonWidth * leading.size,
-            trailingWidth = buttonWidth * trailing.size,
+            leadingWidth = leadingWidths.sum(),
+            trailingWidth = trailingWidths.sum(),
             fullSwipeMargin = with(density) { FULL_SWIPE_MARGIN.toPx() },
             allowsFullSwipeLeading = allowsFullSwipeLeading,
             allowsFullSwipeTrailing = allowsFullSwipeTrailing,
@@ -225,11 +245,12 @@ internal fun SwipeActionsRowLayout(
             },
     ) {
         val value = offset.value
-        val tall = with(density) { height.toDp() } >= TITLED_ROW_HEIGHT
         if (value > 0f && leading.isNotEmpty()) {
-            ActionButtons(leading, geometry.buttonWidths(value, leading.size), true, tall, ::perform, Modifier.matchParentSize())
+            val widths = geometry.buttonWidths(value, leadingWidths)
+            ActionButtons(leading, widths, true, tall, labelStyle, ::perform, Modifier.matchParentSize())
         } else if (value < 0f && trailing.isNotEmpty()) {
-            ActionButtons(trailing, geometry.buttonWidths(value, trailing.size), false, tall, ::perform, Modifier.matchParentSize())
+            val widths = geometry.buttonWidths(value, trailingWidths)
+            ActionButtons(trailing, widths, false, tall, labelStyle, ::perform, Modifier.matchParentSize())
         }
         Box(
             Modifier
@@ -262,6 +283,7 @@ private fun ActionButtons(
     widths: List<Float>,
     start: Boolean,
     tall: Boolean,
+    labelStyle: TextStyle,
     onClick: (SwipeAction) -> Unit,
     modifier: Modifier,
 ) {
@@ -283,7 +305,7 @@ private fun ActionButtons(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Symbol(action.symbol, SWIPE_ICON_POINTS, Color.White, scales = false)
-                if (tall) BasicText(action.label, style = appText(14f, Color.White, FontWeight.Medium), maxLines = 1)
+                if (tall) BasicText(action.label, style = labelStyle, maxLines = 1)
             }
         }
     }
@@ -291,9 +313,9 @@ private fun ActionButtons(
 
 /**
  * Shopping Mode's row (iOS `SwipeableShoppingRow`, ViewsComponentsSwipeableRow.swift): swipe right 80 dp to collect
- * the item (green, "Done"), left to put a collected one back (orange, "Undo"); a shorter swipe springs back. A
+ * the item (green, "Collect"), left to put a collected one back (orange, "Uncollect"); a shorter swipe springs back. A
  * confirmed swipe plays a medium haptic, slides the row away, reports [onSwipeConfirm] and resets. Taps never
- * collect, so nothing is bought by accident. TalkBack offers "Collect" or "Mark Not Collected" as an action and
+ * collect, so nothing is bought by accident. TalkBack offers "Collect" or "Uncollect" as an action and
  * reads collected rows as selected, as VoiceOver does. [isEnabled] false leaves the row still (a viewer's copy).
  */
 @Composable
@@ -400,7 +422,7 @@ internal fun SwipeToConfirmRowLayout(
     }
 }
 
-/** What's under a row being swiped: green "Done" with a tick, or orange "Undo" with an arrow, once far enough. */
+/** What's under a row being swiped: green "Collect" with a tick, or orange "Uncollect" with an arrow, once far enough. */
 @Composable
 private fun RevealedBackground(
     isChecked: Boolean,
@@ -418,7 +440,7 @@ private fun RevealedBackground(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Symbol("checkmark.circle.fill", 28f, Color.White)
-                if (SwipeToConfirm.showsLabel(false, offset)) BasicText(stringResource(R.string.shopping_done), style = labelStyle)
+                if (SwipeToConfirm.showsLabel(false, offset)) BasicText(stringResource(R.string.shopping_collect), style = labelStyle)
             }
         isChecked && offset < 0f ->
             Row(
@@ -426,7 +448,7 @@ private fun RevealedBackground(
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (SwipeToConfirm.showsLabel(true, offset)) BasicText(stringResource(R.string.undo), style = labelStyle)
+                if (SwipeToConfirm.showsLabel(true, offset)) BasicText(stringResource(R.string.shopping_uncollect), style = labelStyle)
                 Symbol("arrow.uturn.backward.circle.fill", 28f, Color.White)
             }
         else -> Spacer(modifier)
@@ -456,8 +478,11 @@ private class SwipeOffset(
 /** How swipe actions open and close. UIKit doesn't publish its spring; chosen, with barely any bounce. */
 private val SettleSpring = ClearlistMotion.iosSpring<Float>(0.3, 0.86)
 
-/** Each swipe button's width when open. UIKit doesn't publish its own; chosen, not measured. */
+/** Each swipe button's least width when open. UIKit doesn't publish its own; chosen, not measured. */
 private val SWIPE_BUTTON_WIDTH = 74.dp
+
+/** Room each side of a shown label, so a long one ("Remove Permanent") isn't cut. */
+private val SWIPE_LABEL_PADDING = 12.dp
 private val FULL_SWIPE_MARGIN = 60.dp
 
 /** UIKit adds a button's title under its icon only on tall rows; this cut-off is chosen, not published. */

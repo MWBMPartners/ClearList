@@ -27,8 +27,6 @@ struct ReceiptsHistoryView: View {
     @State private var pendingBill: BillRef?
     @State private var openBill: BillRef?
 
-    private let accentColor = AppTheme.brand
-
     private var filteredReceipts: [Receipt] {
         var result = allReceipts.filter { !$0.isDeleted }
 
@@ -199,19 +197,19 @@ struct ReceiptsHistoryView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("This Month")
-                        .font(.app(size: 13, weight: .semibold))
+                        .appFont(size: 13, weight: .semibold)
                         .foregroundStyle(.secondary)
                     Text("\((monthTotal).asCurrency)")
-                        .font(.app(size: 28, weight: .bold))
+                        .appFont(size: 28, weight: .bold)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text("\(monthReceipts.count) trip\(monthReceipts.count == 1 ? "" : "s")")
-                        .font(.app(size: 14, weight: .medium))
+                    Text("^[\(monthReceipts.count) trip](inflect: true)")
+                        .appFont(size: 14, weight: .medium)
                         .foregroundStyle(.secondary)
                     if monthReceipts.count > 0 {
                         Text("avg \((monthTotal / Double(monthReceipts.count)).asCurrency)/trip")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -224,35 +222,21 @@ struct ReceiptsHistoryView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             billsRow
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
-            Spacer()
-
-            Image(systemName: "doc.text.viewfinder")
-                .font(.app(size: 56))
-                .foregroundStyle(accentColor.opacity(0.6))
-
-            VStack(spacing: 8) {
-                Text("No Receipts Yet")
-                    .font(.app(size: 22, weight: .bold))
-                Text("Scan your first receipt to start\ntracking your spending.")
-                    .font(.app(size: 16))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+            ContentUnavailableView {
+                Label("No Receipts Yet", systemImage: "doc.text.viewfinder")
+            } description: {
+                Text("Scan your first receipt to start tracking your spending.")
+            } actions: {
+                Button { showScanner = true } label: {
+                    Label("Scan Receipt…", systemImage: "camera.fill")
+                }
+                .buttonStyle(.borderedProminent)
             }
-
-            Button {
-                showScanner = true
-            } label: {
-                Label("Scan Receipt", systemImage: "camera.fill")
-                    .accentButton(color: accentColor)
-            }
-            .padding(.horizontal, 48)
-
-            Spacer()
         }
     }
 }
@@ -271,19 +255,19 @@ private struct ReceiptCardView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(receipt.storeName)
-                    .font(.app(size: 16, weight: .semibold))
+                    .appFont(size: 16, weight: .semibold)
                     .lineLimit(1)
 
                 HStack(spacing: 6) {
                     Text(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
 
                     Text("·")
                         .foregroundStyle(.tertiary)
 
-                    Text("\(receipt.itemCount) items")
-                        .font(.app(size: 13))
+                    Text("^[\(receipt.itemCount) item](inflect: true)")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -292,12 +276,12 @@ private struct ReceiptCardView: View {
 
             VStack(alignment: .trailing, spacing: 4) {
                 Text(receipt.total.asCurrency)
-                    .font(.app(size: 18, weight: .bold))
+                    .appFont(size: 18, weight: .bold)
                     .monospacedDigit()
 
                 if receipt.isFullyVerified {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                         .foregroundStyle(.green)
                 }
             }

@@ -39,7 +39,7 @@ import java.util.UUID
 /**
  * The grocery split's offer after Save Receipt (holiday plan M9.9; iOS `continueAfterCheckOff`, ViewsReceiptReviewView.swift, and the
  * alerts of ViewsGrocerySplitSheet.swift): save, then the check-off alert if anything matches, then the offer is decided: none closes, an
- * offer asks "Split this shop?", a list that already has the split says so. The server's rules are scripted.
+ * offer asks "Split This Shop?", a list that already has the split says so. The server's rules are scripted.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -72,7 +72,7 @@ class GrocerySplitOfferTest : ReviewTestBase() {
         }
 
     @Test
-    fun `the offer asks Split this shop and Split Receipt opens the sheet with the saved receipt in its saved order`() =
+    fun `the offer asks Split This Shop and Split Receipt opens the sheet with the saved receipt in its saved order`() =
         runTest {
             splits.answer = { _, _ -> GrocerySplitFlow.Offer.Ask }
             val review = sharedReview()
@@ -238,10 +238,10 @@ class GrocerySplitOfferScreenTest {
     }
 
     @Test
-    fun `Split this shop has its message, Split Receipt and Not Now`() {
+    fun `Split This Shop has its message, Split Receipt and Not Now`() {
         state = state.copy(split = SplitStage.Offer)
         show()
-        compose.onNodeWithText("Split this shop?").assertIsDisplayed()
+        compose.onNodeWithText("Split This Shop?").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Items go to whoever they're assigned to, or whoever added them. You can check before saving.",
@@ -263,7 +263,8 @@ class GrocerySplitOfferScreenTest {
     fun `already split has Open Split and OK`() {
         state = state.copy(split = SplitStage.AlreadySplit(UUID.randomUUID()))
         show()
-        compose.onNodeWithText("This receipt is already split.").assertIsDisplayed()
+        compose.onNodeWithText("Receipt Already Split").assertIsDisplayed()
+        compose.onNodeWithText("This receipt has a split on this list. Open it to see who had what.").assertIsDisplayed()
         compose.onNodeWithTag("receipt-open-split").performClick()
         compose.onNodeWithText("OK").performClick()
         assertEquals(listOf("open", "decline"), calls)

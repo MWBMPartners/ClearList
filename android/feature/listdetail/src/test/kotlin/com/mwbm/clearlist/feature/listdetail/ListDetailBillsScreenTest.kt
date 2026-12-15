@@ -71,7 +71,7 @@ class ListDetailBillsScreenTest {
     @Test
     fun `more offers add expense and balances with their identifiers`() {
         show(ListBills(count = 3, offersScan = true, offersExpense = true), menuOpen = true)
-        compose.onNodeWithText("Add Expense").assertIsDisplayed()
+        compose.onNodeWithText("Add Expense…").assertIsDisplayed()
         compose.onNodeWithTag("list-add-expense").assertIsDisplayed()
         compose.onNodeWithText("Balances").assertIsDisplayed()
         compose.onNodeWithTag("list-balances").assertIsDisplayed()

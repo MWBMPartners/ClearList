@@ -98,9 +98,9 @@ internal class PlanActions(
     val moveToIdeas: () -> Unit,
     val moveToStop: (ClearList) -> Unit,
     val delete: () -> Unit,
-    /** The stop's days (for "Move to Day…") with their "Sun 2 Jun" titles. */
+    /** The stop's days (for "Move to Day") with their "Sun 2 Jun" titles. */
     val days: List<String>,
-    /** The other stops of the trip (for "Move to Stop…"). */
+    /** The other stops of the trip (for "Move to Stop"). */
     val stops: List<ClearList>,
     val moveEarlier: (() -> Unit)? = null,
     val moveLater: (() -> Unit)? = null,
@@ -449,7 +449,7 @@ private fun planMenu(
         actions.today?.takeIf { it != item.dayDate }?.let { today ->
             add(MenuEntry(toToday, "sun.max", onClick = { actions.moveToDay(today) }))
         }
-        // Move to Day… and Move to Stop… are menus in iOS; here each destination is a row under a small heading.
+        // Move to Day and Move to Stop are submenus in iOS; here each destination is a row under a small heading.
         if (actions.days.isNotEmpty()) {
             add(MenuEntry(toDay, null, header = true))
             for (day in actions.days) {

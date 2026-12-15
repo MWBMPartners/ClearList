@@ -324,7 +324,7 @@ class NewListSheetTest {
         compose.waitForIdle()
         compose.onNode(hasEditableText("75.00")).assertExists()
         compose.onNodeWithText("Suggested: £75").assertDoesNotExist()
-        compose.onNodeWithText("When set, a spend-vs-budget bar appears on your list card.").assertExists()
+        compose.onNodeWithText("Shows your estimated spend against this at the top of the list and in Shopping Mode.").assertExists()
     }
 
     @Test

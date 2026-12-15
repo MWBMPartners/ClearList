@@ -164,7 +164,7 @@ class ScheduleFlowTest {
         runBlocking { repository.get().addItem(groceries(), ListItem(name = "Tea")) }
         compose.onNodeWithContentDescription("More options").performClick()
         // Rename (F3) made the menu taller than this small screen: the entry is scrolled to before it is tapped.
-        compose.onNodeWithText("Schedule & Reminders").performScrollTo().performClick()
+        compose.onNodeWithText("Schedule & Reminders…").performScrollTo().performClick()
         waitFor { shows("Recurring reset") }
         pick("Repeat", "Daily")
         compose.onNodeWithText("Remind me to finish").performClick()

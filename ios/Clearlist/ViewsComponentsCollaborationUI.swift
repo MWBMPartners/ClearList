@@ -92,12 +92,12 @@ struct ActivityFeedSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 0) {
                         Text(entry.collaboratorName)
-                            .font(.app(size: 14, weight: .semibold))
+                            .appFont(size: 14, weight: .semibold)
                         Text(" \(entry.description)")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                     }
                     Text(entry.timestamp.relativeFormatted)
-                        .font(.app(size: 12))
+                        .appFont(size: 12)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -114,18 +114,7 @@ struct ActivityFeedSheet: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.app(size: 44))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-            Text("No activity yet")
-                .font(.app(size: 17, weight: .semibold))
-            Text("Collaborator activity will appear here")
-                .font(.app(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ContentUnavailableView("No Activity Yet", systemImage: "clock.arrow.circlepath",
+                               description: Text("Collaborator activity will appear here."))
     }
 }

@@ -235,7 +235,7 @@ struct ListEventCard: View {
                 if let place = list.eventPlace, !place.isEmpty {
                     HStack(spacing: 6) {
                         Image(systemName: "mappin.and.ellipse")
-                        Text(place).lineLimit(1)
+                        Text(place).lineLimit(2)
                     }
                 }
                 if list.isSharedRemotely, let summary = RSVPStatus.summary(replies) {
@@ -457,7 +457,7 @@ struct ListEventSheet: View {
         } header: {
             Text("Who's Coming")
         } footer: {
-            if replyFailed { Text("Couldn't save your reply. Check your connection.").foregroundStyle(.red) }
+            if replyFailed { Text("Couldn't save your reply. Check your connection.").foregroundStyle(Color.warningText) }
         }
     }
 

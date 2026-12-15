@@ -178,14 +178,14 @@ class AppShortcutsFlowTest {
         assertEquals(ListType.TODO, chores.listType)
         assertEquals("✅", chores.emoji)
         assertEquals(listOf("hoover", "bins"), names(chores))
-        waitFor { shows("Creating Chores with 2 items. Open Clearlist to see it.") }
+        waitFor { shows("Creating Chores with 2 items. Open ClearList to see it.") }
         compose.onNodeWithText("OK").performClick()
         open(AppIntent.GENERATE_PACKING_LIST.link(mapOf("destination" to "Lisbon", "days" to "3", "tripType" to "Beach")))
         waitFor { homeLists().any { it.name == "Trip to Lisbon" } }
         val trip = homeLists().single { it.name == "Trip to Lisbon" }
         assertEquals(ListType.PACKING, trip.listType)
         assertTrue(names(trip).isNotEmpty())
-        waitFor { shows("Generating a 3-day packing list for Lisbon. Open Clearlist to see it.") }
+        waitFor { shows("Generating a 3-day packing list for Lisbon. Open ClearList to see it.") }
     }
 
     /** Home lists [name] (once its list opens, Home is under it). */

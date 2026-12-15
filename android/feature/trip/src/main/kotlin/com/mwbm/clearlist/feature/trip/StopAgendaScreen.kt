@@ -90,7 +90,6 @@ import com.mwbm.clearlist.core.featureslogic.IdeaSuggestions
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.StopAgendaSelection
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
-import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripAddBar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripStart
@@ -190,6 +189,7 @@ private fun decode(text: String): StopAgendaSelection? =
 /**
  * The rows [view] shows: the Ideas (also on a stop without days), one day, or the Ideas then every day (All). [today] starts with Now
  * and next (F4 §1); a single empty day offers [offered], the ideas picked for it (F4 §3), which All doesn't repeat under each day.
+ * Empty Ideas say what they are for only to someone who can drag one onto a day ([ideasTip], iOS `ideasBody`).
  */
 private fun agendaRows(
     view: StopAgendaSelection?,
@@ -199,11 +199,12 @@ private fun agendaRows(
     tripDays: List<String>,
     today: String,
     offered: List<ListItem>,
+    ideasTip: Boolean,
 ): List<AgendaRow> =
     buildList {
         if (view == null || view == StopAgendaSelection.Ideas || view == StopAgendaSelection.All) {
             add(AgendaRow.IdeasHeader)
-            if (ideas.isEmpty()) add(AgendaRow.IdeasEmpty)
+            if (ideas.isEmpty() && ideasTip) add(AgendaRow.IdeasEmpty)
             ideas.forEach { add(AgendaRow.Plan(it, true)) }
         }
         val shown =
@@ -318,7 +319,7 @@ internal fun StopAgenda(
                     actions,
                     nodeActions,
                     view,
-                    agendaRows(view, ideas, items, days, tripDays, today, offered),
+                    agendaRows(view, ideas, items, days, tripDays, today, offered, ideasTip = state.access.allowsDrag),
                     ideas.size,
                     byVotes,
                     showsVotes,
@@ -416,8 +417,14 @@ private fun AgendaList(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (days.isEmpty()) item(key = "no-dates") { NoDatesCard(access, onAddDates = { nodeActions.editStop(node) }) }
-        if (isEmptyTrip(node, state, days)) item(key = "empty") { EmptyTripCard(access, nodeActions, node) }
+        // One card, and only for someone who can add the dates: an empty trip's card already offers them (iOS `agenda`).
+        if (access.canShape) {
+            if (isEmptyTrip(node, state, days)) {
+                item(key = "empty") { EmptyTripCard(nodeActions, node) }
+            } else if (days.isEmpty()) {
+                item(key = "no-dates") { NoDatesCard(onAddDates = { nodeActions.editStop(node) }) }
+            }
+        }
         rows.forEach { row ->
             when (row) {
                 AgendaRow.IdeasHeader ->
@@ -473,7 +480,7 @@ private fun AgendaList(
                         BasicText(
                             stringResource(R.string.day_empty),
                             Modifier.padding(horizontal = 16.dp).testTag("day-empty-${row.day}"),
-                            style = appText(13f, ClearlistTheme.colors.textSecondary),
+                            style = appText(15f, ClearlistTheme.colors.textSecondary),
                         )
                     }
                 is AgendaRow.NowNext ->
@@ -891,10 +898,7 @@ private fun DayHeader(
 // Cards
 
 @Composable
-private fun NoDatesCard(
-    access: TripAccess,
-    onAddDates: () -> Unit,
-) {
+private fun NoDatesCard(onAddDates: () -> Unit) {
     val colors = ClearlistTheme.colors
     Row(
         Modifier
@@ -906,19 +910,16 @@ private fun NoDatesCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BasicText(stringResource(R.string.stop_no_dates), Modifier.weight(1f), style = appText(15f, colors.text))
-        if (access.canShape) {
-            OutlinedButton(
-                onAddDates,
-                Modifier.testTag("stop-add-dates"),
-            ) { Text(stringResource(R.string.stop_add_dates), color = colors.accent) }
-        }
+        OutlinedButton(
+            onAddDates,
+            Modifier.testTag("stop-add-dates"),
+        ) { Text(stringResource(R.string.stop_add_dates), color = colors.accent) }
     }
 }
 
 /** The empty trip's card: where and when (iOS `emptyCard`, :292-316; `trip-empty`). */
 @Composable
 private fun EmptyTripCard(
-    access: TripAccess,
     nodeActions: TripNodeActions,
     node: ClearList,
 ) {
@@ -934,14 +935,12 @@ private fun EmptyTripCard(
     ) {
         BasicText(stringResource(R.string.trip_empty_title), style = appText(17f, colors.text, FontWeight.SemiBold))
         BasicText(stringResource(R.string.trip_empty_message), style = appText(15f, colors.textSecondary))
-        if (access.canShape) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ nodeActions.editStop(node) }, Modifier.testTag("trip-add-details")) {
-                    Text(stringResource(R.string.trip_add_details), color = colors.accent)
-                }
-                OutlinedButton({ nodeActions.addStop(node) }, Modifier.testTag("trip-add-stop")) {
-                    Text(stringResource(R.string.trip_add_stop), color = colors.accent)
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ nodeActions.editStop(node) }, Modifier.testTag("trip-add-details")) {
+                Text(stringResource(R.string.trip_add_details), color = colors.accent)
+            }
+            OutlinedButton({ nodeActions.addStop(node) }, Modifier.testTag("trip-add-stop")) {
+                Text(stringResource(R.string.trip_add_stop), color = colors.accent)
             }
         }
     }

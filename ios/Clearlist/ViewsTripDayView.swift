@@ -80,7 +80,7 @@ private struct TripDayContent: View {
             }
             .overlay(alignment: .bottom) {
                 if let undo = optimiseUndo {
-                    TripUndoToast(message: undo.message) {
+                    TripUndoToast(message: undo.message, systemImage: "wand.and.stars") {
                         DayOptimiseEdits.undo(undo, stop: stop, context: modelContext)
                         dismissUndo()
                     }
@@ -130,12 +130,20 @@ private struct TripDayContent: View {
                 .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
         }
-        if canOptimise {
-            Button { showOptimise = true } label: { BarIcon("Optimise Day", systemImage: "wand.and.stars") }
-                .accessibilityLabel(OptimiseText.title)
-                .accessibilityIdentifier("day-optimise")
-        }
-        if !readOnly {
+        if !readOnly, canOptimise {
+            // Optimise Day and Export Day to Calendar in a menu, so the bar keeps Map and the day arrows.
+            Menu {
+                Button { showOptimise = true } label: { Label("Optimise Day…", systemImage: "wand.and.stars") }
+                    .accessibilityIdentifier("day-optimise")
+                Button { exportScope = .day(node: stop.id, day: current) } label: {
+                    Label("Export Day to Calendar", systemImage: "calendar.badge.plus")
+                }
+                .accessibilityIdentifier("day-export-calendar")
+            } label: { BarIcon("More options", systemImage: "ellipsis") }
+            .accessibilityLabel("More options")
+            .accessibilityIdentifier("day-more")
+        } else if !readOnly {
+            // A day that can't be optimised would leave the menu one item, so Export Day to Calendar is one tap.
             Button { exportScope = .day(node: stop.id, day: current) } label: {
                 BarIcon("Export Day to Calendar", systemImage: "calendar.badge.plus")
             }
@@ -161,6 +169,7 @@ private struct TripDayContent: View {
     private func showUndo(_ undo: OptimiseUndo) {
         undoTask?.cancel()
         optimiseUndo = undo
+        TripUndoToast.announce(undo.message)
         undoTask = Task {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -372,7 +381,7 @@ struct PlanRailRow: View {
                 if let overlap {
                     Text(overlap)
                         .appFont(size: 12, weight: .medium)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.warningText)
                         .padding(.leading, 6)
                         .accessibilityIdentifier("plan-overlap-\(item.id.uuidString.lowercased())")
                 }
@@ -448,7 +457,7 @@ struct NowNextBanner: View {
             Label {
                 Text("Directions").foregroundStyle(theme.text)
             } icon: {
-                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").foregroundStyle(theme.accent)
+                Image(systemName: "arrow.triangle.turn.up.right.diamond").foregroundStyle(theme.accent)
             }
             .appFont(size: 15, weight: .semibold)
             .padding(.horizontal, 14)
@@ -497,22 +506,42 @@ struct DayQuickAddBar: View {
                                          name: { $0.name }, crossedOut: { $0.isCrossedOut })
         PlanAddBar(text: $text, placeholder: "Add a plan…", identifier: "day-add-plan", accentHex: accentHex, ideas: ideas,
                    ideaDay: day, onPickIdea: { plan($0, minute: typed.startMinute ?? minute) }, onSubmit: submit) {
-            Button { showTime = true } label: {
-                Text(minute.map(timeText) ?? "Any time")
+            Button {
+                // The wheel opens at the time already chosen, else 09:00 on this day (the plan card's `beginTimeEdit`), each
+                // time. Nothing is chosen until the wheel turns or Done is tapped.
+                picked = TripTime.instant(day: day, minute: minute ?? 540, zone: zone) ?? Date()
+                showTime = true
+            } label: {
+                Text(minute.map(timeText) ?? "No Time")
                     .appFont(size: 14, weight: .medium)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(minute.map { "Time, \(timeText($0))" } ?? "Time, any time")
+            .accessibilityLabel(minute.map { "Time, \(timeText($0))" } ?? "Time, no time")
             .accessibilityIdentifier("day-add-time")
             .popover(isPresented: $showTime) {
+                // The plan card's picker (ViewsPlanCard.swift `timePopover`): a wheel, "No Time" and "Done", which takes the time shown.
                 VStack(spacing: 12) {
                     DatePicker("Time", selection: $picked, displayedComponents: .hourAndMinute)
+                        #if canImport(UIKit)
+                        .datePickerStyle(.wheel)
+                        #endif
+                        .labelsHidden()
                         .environment(\.timeZone, zone)
                         .onChange(of: picked) { _, date in minute = TripTime.minuteOfDay(date, zone: zone) }
-                    Button("Any Time") { minute = nil; showTime = false }
-                        .accessibilityIdentifier("day-add-any-time")
+                    HStack(spacing: 24) {
+                        Button("No Time") { minute = nil; showTime = false }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("day-add-any-time")
+                        Button("Done") {
+                            minute = TripTime.minuteOfDay(picked, zone: zone)
+                            showTime = false
+                        }
+                        .fontWeight(.semibold)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("day-add-time-done")
+                    }
                 }
                 .padding()
                 .presentationCompactAdaptation(.popover)

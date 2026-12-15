@@ -719,7 +719,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Home: Clearlist, the grocery list featured, Other Lists, "{n} remaining" (WatchHomeView.swift:23-62, :81-102) | `WatchHomeScreen.kt:44-82` | ✅ | M13d |
 | Empty Home: the title "Clearlist" over the icon and "Open Clearlist on your iPhone to sync" (:23-76) | `WatchHomeScreen.kt:49-52`, `:84-115`, `:136-157` | ✅ | G13: fixed in M13f. "your phone" is deliberate (M13d) |
 | A row opens its list; Couldn't Sync Changes (:24-55) | `WatchApp.kt:46`, `:62-86` | ✅ |  |
-| List: c of t, To Get, Done (n), toggles, List not found (WatchListDetailView.swift:20-97) | `WatchListDetailScreen.kt:59-127` | ✅ |  |
+| List: c of t, To Get, Collected (n), toggles, List not found (WatchListDetailView.swift:20-97) | `WatchListDetailScreen.kt:59-127` | ✅ |  |
 | All Done! (WatchCompletionView.swift) | `WatchCompletionView.kt:28-53` | ✅ |  |
 | Sync on activation; a refusal shown on the watch (WatchConnectivityManager.swift:98-243) | `WatchSession.kt:152`, `:230-235` | ✅ |  |
 | The phone says "Couldn't Save Changes" when it refuses a Watch tick (ServicesWatchConnectivityService.swift:150-155 → ContentView.swift:180-182, :206-212) | `WatchCompanion.kt:161-177` only answers the watch | **GAP** | G11. **Fixed in `c99e250c`** |

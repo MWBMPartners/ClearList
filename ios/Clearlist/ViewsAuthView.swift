@@ -19,7 +19,7 @@
 //
 //  SKIP AUTH
 //  ─────────
-//  On ClearlistApp's full-screen gate, "Continue without signing in" sets
+//  On ClearlistApp's full-screen gate, "Continue Without Signing In" sets
 //  @AppStorage clearlist.skippedAuth to true so ClearlistApp shows ContentView
 //  anyway. The receipt scanner and cloud sync won't work without auth, but the
 //  local-first app functions fully. Presented as a sheet, the view offers
@@ -144,7 +144,7 @@ struct AuthView: View {
                         if let error = errorMessage {
                             Text(error)
                                 .font(.app(.callout))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.warningText)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -153,7 +153,7 @@ struct AuthView: View {
                             Button {
                                 hasSkippedAuth = true
                             } label: {
-                                Text("Continue without signing in")
+                                Text("Continue Without Signing In")
                                     .font(.app(.subheadline, weight: .medium))
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity, minHeight: 44)

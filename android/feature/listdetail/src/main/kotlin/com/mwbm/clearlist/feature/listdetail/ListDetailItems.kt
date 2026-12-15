@@ -433,7 +433,7 @@ private fun FilterEmptyText(kind: ListDetailContent.FilterEmpty) {
 /**
  * One item (iOS `itemRow`, ViewsListDetailView.swift:911-1020) in its row chrome: swipe right to collect or restore
  * (green or blue, a medium haptic), left to delete with the Undo toast (red, a warning haptic), long-press for View
- * Details (M7f), Mark Collected or Uncollected, Who's Getting It (its own menu, as iOS's submenu) and Delete; an open
+ * Details (M7f), Collect or Uncollect, Who's Getting It (its own menu, as iOS's submenu) and Delete; an open
  * item's person button where items can be given out ([AssignButton]). A view-only copy offers none of them.
  */
 @Composable
@@ -452,7 +452,7 @@ private fun ItemEntry(
     val canEdit = !content.isReadOnly
     // Edit mode moves rows; the Collected group's rows don't swipe meanwhile either.
     val swipes = canEdit && !content.isReordering
-    val collect = stringResource(if (item.isChecked) R.string.swipe_restore else R.string.swipe_collect)
+    val collect = stringResource(if (item.isChecked) R.string.swipe_uncollect else R.string.swipe_collect)
     val toggle = {
         haptics(ClearlistHaptic.MEDIUM)
         actions.toggle(item.id)

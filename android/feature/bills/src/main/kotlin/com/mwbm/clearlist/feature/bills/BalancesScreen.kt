@@ -175,17 +175,18 @@ internal fun BalancesPage(
                 stringResource(R.string.balances_title),
                 BAR_HEIGHT,
                 BAR_CENTRE,
-                leading = {
-                    SheetButton(stringResource(R.string.bill_done), barButtonText(), Modifier.testTag(BalanceTags.DONE), onClick = onDone)
-                },
+                // Done top right, after Add Expense (iOS's `.confirmationAction`).
                 trailing = {
-                    if (state.canAddExpense) {
-                        BarIconButton(
-                            "plus",
-                            stringResource(R.string.expense_new),
-                            actions.onAddExpense,
-                            Modifier.testTag(BalanceTags.ADD_EXPENSE),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (state.canAddExpense) {
+                            BarIconButton(
+                                "plus",
+                                stringResource(R.string.expense_new),
+                                actions.onAddExpense,
+                                Modifier.testTag(BalanceTags.ADD_EXPENSE),
+                            )
+                        }
+                        SheetButton(stringResource(R.string.bill_done), barButtonText(), Modifier.testTag(BalanceTags.DONE), onClick = onDone)
                     }
                 },
             )
@@ -245,7 +246,7 @@ private fun BalancesMessage(
         )
         if (onAdd != null) {
             PillButton(
-                stringResource(R.string.expense_new),
+                stringResource(R.string.expense_new_menu),
                 Modifier.padding(top = 16.dp).testTag(BalanceTags.EMPTY_ADD),
                 prominent = true,
                 onClick = onAdd,
@@ -351,7 +352,7 @@ private fun SettleRow(
 ) {
     val colors = ClearlistTheme.colors
     val hint = stringResource(R.string.balances_row_hint)
-    val settleUp = stringResource(R.string.balances_settle_up)
+    val settleUp = stringResource(R.string.balances_settle_up_action)
     FormRow(position) {
         Column(
             Modifier
@@ -686,7 +687,7 @@ private fun BalancesAlerts(
 
 /**
  * SwiftUI's `.bordered` (a field-coloured capsule in the accent) or `.borderedProminent` (an accent capsule): a text button that
- * is at least 44 tall.
+ * is at least 48 tall (Android's minimum tap target).
  */
 @Composable
 internal fun PillButton(
@@ -702,7 +703,7 @@ internal fun PillButton(
     val ink = if (prominent) ClearlistTheme.tokens.onListColor else colors.accent
     Box(
         modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .background(fill.let { if (enabled) it else it.copy(alpha = 0.4f) }, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),

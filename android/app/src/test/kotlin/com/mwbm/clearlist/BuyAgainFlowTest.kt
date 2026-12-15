@@ -152,7 +152,7 @@ class BuyAgainFlowTest {
         waitFor { compose.onAllNodesWithTag("receipt-Tesco").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("receipt-Tesco").onFirst().performClick()
         waitFor { compose.onAllNodesWithTag("receipt-detail").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Buy Again").performScrollTo().performClick()
+        compose.onNodeWithText("Buy Again…").performScrollTo().performClick()
         waitFor { shows("Add 2 Items to List") }
         // Opened on one receipt: no picker, just its lines.
         assertTrue(compose.onAllNodesWithTag("buy-again-receipts").fetchSemanticsNodes().isEmpty())

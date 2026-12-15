@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
@@ -182,7 +184,7 @@ private fun UrlInput(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             UrlField(form.urlText, actions.typeUrl)
             form.errorMessage?.let { message ->
-                BasicText(message, Modifier.padding(horizontal = 24.dp), style = appText(13f, tokens.system.red))
+                BasicText(message, Modifier.padding(horizontal = 24.dp), style = appText(13f, WarningText.color()))
             }
             Box(Modifier.padding(horizontal = 24.dp)) {
                 if (form.isLoading) {
@@ -312,7 +314,7 @@ private fun RecipePreview(
         Column(Modifier.fillMaxWidth().background(colors.surface)) {
             Hairline()
             AccentButton(
-                stringResource(R.string.recipe_add, form.selectedCount, state.list?.name.orEmpty()),
+                pluralStringResource(R.plurals.recipe_add, form.selectedCount, form.selectedCount, state.list?.name.orEmpty()),
                 onClick = actions.add,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
                 color = tokens.brand,

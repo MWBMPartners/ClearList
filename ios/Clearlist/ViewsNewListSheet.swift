@@ -103,7 +103,8 @@ struct NewListSheet: View {
                         }
                         typeSection
                         colorSection
-                        budgetSection
+                        // A trip shows no budget anywhere (its spending is its bills), so it isn't asked for.
+                        if !makesTrip { budgetSection }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 28)
@@ -173,7 +174,7 @@ struct NewListSheet: View {
             // Name field
             TextField("List name", text: $name)
                 .accessibilityIdentifier("new-list-name")
-                .font(.app(size: 18, weight: .medium))
+                .appFont(size: 18, weight: .medium)
                 .focused($nameFieldFocused)
                 .onChange(of: name) { suggestKind() }
                 // Return creates the list, as Create does (F3 §4); on a Trip it only closes the keyboard,
@@ -330,10 +331,10 @@ struct NewListSheet: View {
             HStack(spacing: 4) {
                 Text(verbatim: text)
                 Image(systemName: open ? "chevron.up" : "chevron.down")
-                    .font(.app(size: 10, weight: .semibold))
+                    .appFont(size: 10, weight: .semibold)
                     .accessibilityHidden(true)
             }
-            .font(.app(size: 13))
+            .appFont(size: 13)
             .foregroundStyle(pinned ? accentColor : Color.secondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -428,14 +429,14 @@ struct NewListSheet: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text)
-                    .font(.app(size: 16))
+                    .appFont(size: 16)
                     .foregroundStyle(isSet ? Color.primary : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let chevron {
                 Image(systemName: chevron)
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -461,10 +462,10 @@ struct NewListSheet: View {
                                 Text(template.emoji)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(template.name)
-                                        .font(.app(size: 13, weight: .semibold))
+                                        .appFont(size: 13, weight: .semibold)
                                         .lineLimit(1)
-                                    Text("\(template.totalCount) item\(template.totalCount == 1 ? "" : "s")")
-                                        .font(.app(size: 11))
+                                    Text("^[\(template.totalCount) item](inflect: true)")
+                                        .appFont(size: 11)
                                         .foregroundStyle(isSelected ? Theme.current.onListColor.opacity(0.85) : .secondary)
                                 }
                             }
@@ -559,7 +560,7 @@ struct NewListSheet: View {
                     .background(accentColor.opacity(0.1), in: Circle())
 
                 TextField("e.g. 80.00", text: $budgetText)
-                    .font(.app(size: 16))
+                    .appFont(size: 16)
                     #if canImport(UIKit)
                     .keyboardType(.decimalPad)
                     #endif
@@ -577,9 +578,9 @@ struct NewListSheet: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkles")
-                            .font(.app(size: 11))
+                            .appFont(size: 11)
                         Text("Suggested: \((suggested).asCurrencyWhole)")
-                            .font(.app(size: 12, weight: .medium))
+                            .appFont(size: 12, weight: .medium)
                     }
                     .foregroundStyle(accentColor)
                     .padding(.horizontal, 10)
@@ -591,9 +592,9 @@ struct NewListSheet: View {
                 .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
 
-            Text("When set, a spend-vs-budget bar appears on your list card.")
-                .font(.app(size: 12))
-                .foregroundStyle(.tertiary)
+            Text("Shows your estimated spend against this at the top of the list and in Shopping Mode.")
+                .appFont(size: 12)
+                .foregroundStyle(.secondary)
         }
         .animation(.spring(duration: 0.3), value: suggestedBudget == nil)
         .animation(.spring(duration: 0.2), value: budgetText.isEmpty)
@@ -620,7 +621,7 @@ struct NewListSheet: View {
 
     private func sheetSectionLabel(_ title: String) -> some View {
         Text(title)
-            .font(.app(size: 13, weight: .semibold))
+            .appFont(size: 13, weight: .semibold)
             .foregroundStyle(.secondary)
             .textCase(.uppercase)
             .tracking(0.5)
@@ -725,9 +726,12 @@ struct NewListSheet: View {
             AccountDataMigration.bindNewPersonalList(newList)
             modelContext.insert(newList)
         }
-        // Parse optional budget — ignore empty / non-numeric input
-        let budgetValue = CurrencyFormat.parseInput(budgetText)
-        newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
+        // Parse optional budget — ignore empty / non-numeric input. A trip never shows a budget (its section is
+        // hidden), so one typed before choosing Trip isn't saved.
+        if !makesTrip {
+            let budgetValue = CurrencyFormat.parseInput(budgetText)
+            newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
+        }
         dismiss()
         onCreate(newList)
     }

@@ -262,7 +262,7 @@ class AnalyticsScreenTest {
             )
         val report = assertNotNull((nutrition as AnalyticsSectionData.Nutrition).report)
         assertEquals(100.0, report.summary.avgCaloriesPerShop, 1e-9)
-        // A period without receipts has no report (iOS "No nutrition data yet").
+        // A period without receipts has no report (iOS "No Nutrition Data Yet").
         val empty = AnalyticsSnapshot.section(AnalyticsSection.NUTRITION, TimePeriod.ONE_WEEK, inputs, emptyMap(), now, calendar)
         assertNull((empty as AnalyticsSectionData.Nutrition).report)
     }

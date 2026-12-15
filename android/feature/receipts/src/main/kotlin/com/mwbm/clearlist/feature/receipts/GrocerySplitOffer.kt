@@ -15,7 +15,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.mwbm.clearlist.core.data.GrocerySplitRequest
 
 // The grocery split's offer after Save Receipt (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md §1.7.1):
-// "Split this shop?" and "This receipt is already split.", and the sheet that follows. iOS: ViewsGrocerySplitSheet.swift:204-240.
+// "Split This Shop?" and "Receipt Already Split", and the sheet that follows. iOS: ViewsGrocerySplitSheet.swift:204-240.
 
 /**
  * The split sheet the app shows over the review ([GrocerySplitRequest]): `:feature:bills` depends on this module, so the sheet is the app's
@@ -43,7 +43,7 @@ internal object SplitTags {
     const val OPEN = "receipt-open-split"
 }
 
-/** "Split this shop?" or "This receipt is already split." for [stage]; Back is Not Now (or OK). */
+/** "Split This Shop?" or "Receipt Already Split" for [stage]; Back is Not Now (or OK). */
 @Composable
 internal fun GrocerySplitAlert(
     stage: SplitStage?,
@@ -73,6 +73,7 @@ internal fun GrocerySplitAlert(
                 onDismissRequest = actions.declineSplit,
                 properties = DialogProperties(dismissOnClickOutside = false),
                 title = { Text(stringResource(R.string.receipt_already_split)) },
+                text = { Text(stringResource(R.string.receipt_already_split_message)) },
                 confirmButton = {
                     TextButton(onClick = actions.openSplit, modifier = Modifier.testTag(SplitTags.OPEN)) {
                         Text(stringResource(R.string.receipt_open_split))

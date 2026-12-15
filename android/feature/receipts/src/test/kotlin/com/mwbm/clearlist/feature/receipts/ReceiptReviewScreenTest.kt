@@ -306,7 +306,7 @@ class ReceiptReviewScreenTest {
         saving = true
         prompt = CheckOffPrompt(2, "Weekly Shop")
         show()
-        compose.onNode(hasText("Check off grocery items?") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        compose.onNode(hasText("Check Off Grocery Items?") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         compose.onNode(hasText("Found 2 matching items in Weekly Shop.") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         compose.onNode(hasText("Check Off 2 Items") and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()

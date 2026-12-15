@@ -173,7 +173,7 @@ public data class ReceiptAiRows(
     val keyDraft: String = "",
     /** A personal key is stored. */
     val hasSavedKey: Boolean = false,
-    /** "Saved ✓" in Save Key's place, for two seconds after a save (iOS `apiKeySaved`). */
+    /** "Saved" (a green tick beside it) in Save Key's place, for two seconds after a save (iOS `apiKeySaved`). */
     val keySaved: Boolean = false,
 ) {
     /** Save Key is off while the field is blank (iOS trims `.whitespaces`). */
@@ -221,7 +221,7 @@ public class SettingsViewModel
                         AppSetting.LEAVE_REMINDERS,
                     )
 
-            /** How long "Saved ✓" shows (iOS `asyncAfter(deadline: .now() + 2)`). */
+            /** How long "Saved" shows (iOS `asyncAfter(deadline: .now() + 2)`). */
             internal const val KEY_SAVED_MILLIS: Long = 2_000
 
             /** The settings Settings binds: the 15 of iOS's on-screen 16 Android has (Find Receipts in Photos is iPhone-only). */
@@ -422,10 +422,10 @@ public class SettingsViewModel
             mutableState.update { it.copy(alerts = it.alerts.copy(prefs = prefs, loaded = true)) }
         }
 
-        /** "Items given to me". */
+        /** "Items Given to Me". */
         public fun setItemsGiven(on: Boolean): Unit = setAlertPrefs { it.copy(itemsGiven = on) }
 
-        /** "Items others collect". */
+        /** "Items Others Collect". */
         public fun setItemsCollected(on: Boolean): Unit = setAlertPrefs { it.copy(itemsCollected = on) }
 
         /**
@@ -456,10 +456,10 @@ public class SettingsViewModel
         /** The Anthropic key field changed. */
         public fun editKey(text: String): Unit = updateReceiptAi { it.copy(keyDraft = text) }
 
-        /** Save Key (iOS `saveAPIKey`): what's typed, trimmed, then "Saved ✓" for two seconds; nothing if it couldn't be stored. */
+        /** Save Key (iOS `saveAPIKey`): what's typed, trimmed, then "Saved" for two seconds; nothing if it couldn't be stored. */
         public fun saveKey(): Unit = storeKey(state.value.receiptAi.keyDraft)
 
-        /** The field's clear button: the field emptied and the saved key removed, "Saved ✓" as Save Key shows it. */
+        /** The field's clear button: the field emptied and the saved key removed, "Saved" as Save Key shows it. */
         public fun clearKey() {
             updateReceiptAi { it.copy(keyDraft = "") }
             storeKey("")

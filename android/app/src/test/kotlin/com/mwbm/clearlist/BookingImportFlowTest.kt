@@ -120,7 +120,7 @@ class BookingImportFlowTest {
         launch(entry.id)
         waitFor { shown("booking-import") }
         compose.onNodeWithTag("booking-cancel").performClick()
-        compose.onNodeWithText("Discard the shared booking?").assertExists()
+        compose.onNodeWithText("Discard the Shared Booking?").assertExists()
         compose.onNodeWithText("Discard").performClick()
         waitFor { !shown("booking-import") }
         assertNull(inbox.entry(entry.id, auth.accountScope))
@@ -135,6 +135,6 @@ class BookingImportFlowTest {
         compose.onNodeWithText("Keep for Later").performClick()
         waitFor { !shown("booking-import") }
         assertEquals(entry.id, inbox.entry(entry.id, auth.accountScope)?.id)
-        assertTrue(compose.onAllNodesWithText("Discard the shared booking?").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Discard the Shared Booking?").fetchSemanticsNodes().isEmpty())
     }
 }

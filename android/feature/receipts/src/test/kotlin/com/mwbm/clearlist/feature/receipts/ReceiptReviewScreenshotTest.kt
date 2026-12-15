@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
  * opens in the scanner over Analytics, on the same receipt (Tesco, 28 Oct 2026, Contactless; £10.75 of lines against
  * £11.50 read; the bananas to check; milk 21% dearer and eggs 12% cheaper than their medians): as it opens (`review`),
  * the first line's editor open (`review-edit`), scrolled to the totals (`review-bottom`), after the AI read failed
- * (`review-fallback`), and "Check off grocery items?" after Save Receipt (`review-checkoff`). `check` compares them
+ * (`review-fallback`), and "Check Off Grocery Items?" after Save Receipt (`review-checkoff`). `check` compares them
  * pixel for pixel.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -94,7 +94,7 @@ class ReceiptReviewScreenshotTest(
         capture("review-fallback")
     }
 
-    /** iOS `review-checkoff-*`: "Check off grocery items?" over the saved review (the patch's count and list). */
+    /** iOS `review-checkoff-*`: "Check Off Grocery Items?" over the saved review (the patch's count and list). */
     @Test
     fun checkingOff() {
         show(state().copy(isSaving = true, checkOff = CheckOffPrompt(1, "Groceries")))

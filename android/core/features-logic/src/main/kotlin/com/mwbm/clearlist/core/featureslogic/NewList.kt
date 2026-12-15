@@ -154,8 +154,15 @@ public data class NewListForm(
     /** The "✨ Suggested: £75" pill tapped: the field takes the amount to two decimals. */
     public fun usingSuggestedBudget(amount: Double): NewListForm = copy(budgetText = CsvExport.printf(amount, 2))
 
-    /** The budget to save: what was typed, read as an amount; empty, unreadable or not above zero is none (iOS `createList`). */
-    public fun budget(locale: Locale = Locale.getDefault()): Double? = CurrencyFormat.parseInput(budgetText, locale)?.takeIf { it > 0 }
+    /** The Trip kind with no template: Create makes a trip (iOS `makesTrip`), and a trip never shows a budget. */
+    val makesTrip: Boolean get() = template == null && kind?.id == "trip"
+
+    /**
+     * The budget to save: what was typed, read as an amount; empty, unreadable or not above zero is none (iOS
+     * `createList`). A trip has none: its budget field is hidden, so one typed before choosing Trip isn't saved.
+     */
+    public fun budget(locale: Locale = Locale.getDefault()): Double? =
+        if (makesTrip) null else CurrencyFormat.parseInput(budgetText, locale)?.takeIf { it > 0 }
 
     /**
      * The list Create makes, or null while the name is blank: a fresh personal list of the chosen kind and colour,

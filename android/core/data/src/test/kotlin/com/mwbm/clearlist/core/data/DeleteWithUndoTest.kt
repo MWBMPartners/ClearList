@@ -296,7 +296,7 @@ class DeleteWithUndoTest {
 
             assertTrue(undo.delete(milk, listIsReadOnly = false))
             assertEquals(milk, undo.pending.value)
-            assertEquals("Milk deleted", ItemDeleteUndo.message(milk))
+            assertEquals("Deleted \u201CMilk\u201D", ItemDeleteUndo.message(milk))
             assertEquals(milk.id, PendingItemDelete(store).recordedId)
             wait(ItemDeleteUndo.UNDO_WINDOW - kotlin.time.Duration.parse("1ms"))
             assertTrue(milk.id in items.stored)

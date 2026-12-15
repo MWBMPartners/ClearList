@@ -305,7 +305,7 @@ struct ListLookSheet: View {
 
     private func sectionLabel(_ title: String) -> some View {
         Text(title)
-            .font(.app(size: 13, weight: .semibold))
+            .appFont(size: 13, weight: .semibold)
             .foregroundStyle(.secondary)
             .textCase(.uppercase)
             .tracking(0.5)

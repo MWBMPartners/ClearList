@@ -134,8 +134,8 @@ class ReceiptsScreenTest : LondonTest() {
     fun `without receipts the screen says so, and Scan Receipt shows once scanning exists`() {
         showList(AnalyticsSamples.receiptsState(emptyList()))
         compose.onNodeWithText("No Receipts Yet").assertIsDisplayed()
-        compose.onNodeWithText("Scan your first receipt to start\ntracking your spending.").assertIsDisplayed()
-        compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+        compose.onNodeWithText("Scan your first receipt to start tracking your spending.").assertIsDisplayed()
+        compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
         compose.onNodeWithContentDescription("Scan Receipt").assertDoesNotExist()
     }
 
@@ -143,7 +143,7 @@ class ReceiptsScreenTest : LondonTest() {
     fun `scan receipt shows on the empty screen and in the toolbar with the scanner`() {
         var scans = 0
         showList(AnalyticsSamples.receiptsState(emptyList()), onScanReceipt = { scans++ })
-        compose.onNodeWithText("Scan Receipt").performClick()
+        compose.onNodeWithText("Scan Receipt…").performClick()
         compose.onNodeWithContentDescription("Scan Receipt").performClick()
         assertEquals(2, scans)
     }
@@ -168,7 +168,7 @@ class ReceiptsScreenTest : LondonTest() {
         compose.onNodeWithText("Protein 59g").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Seeded for UI tests").performScrollTo().assertIsDisplayed()
         // Buy Again comes with its sheet.
-        compose.onNodeWithText("Buy Again").assertDoesNotExist()
+        compose.onNodeWithText("Buy Again…").assertDoesNotExist()
     }
 
     @Test
@@ -205,7 +205,7 @@ class ReceiptsScreenTest : LondonTest() {
     fun `buy again shows with its sheet and passes the receipt`() {
         var bought: Receipt? = null
         showDetail(onBuyAgain = { bought = it })
-        compose.onNodeWithText("Buy Again").performScrollTo().performClick()
+        compose.onNodeWithText("Buy Again…").performScrollTo().performClick()
         assertEquals(AnalyticsSamples.superstore.id, bought?.id)
     }
 

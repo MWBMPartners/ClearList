@@ -108,7 +108,7 @@ internal object SettingsSamples {
 
     /**
      * tools/ios_gallery_alerts.patch's Settings (`-ClearlistGallery settings-alerts`): Shared List Alerts shown though
-     * nobody is signed in, as the gallery forces it on, "Items given to me" on and "Items others collect" off.
+     * nobody is signed in, as the gallery forces it on, "Items Given to Me" on and "Items Others Collect" off.
      */
     fun alerts(
         style: ClearlistStyle,

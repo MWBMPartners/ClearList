@@ -87,11 +87,11 @@ final class ScreenSmokeUITests: XCTestCase {
         let app = launch()
         openSettingsRow("Store Locations", in: app)
         XCTAssertTrue(app.navigationBars["Store Locations"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["No saved stores"].waitForExistence(timeout: 5), "No stores are saved yet")
+        XCTAssertTrue(app.staticTexts["No Saved Stores"].waitForExistence(timeout: 5), "No stores are saved yet")
         // Not asking for access: the Enable Location button would raise the system prompt.
         XCTAssertTrue(app.buttons["Enable Location"].exists || app.buttons["Turn On Arrival Alerts"].exists
                       || app.staticTexts["Arrival Alerts Off"].exists || app.staticTexts["Location Access Required"].exists
-                      || app.staticTexts["No saved stores"].exists)
+                      || app.staticTexts["No Saved Stores"].exists)
 
         let add = app.navigationBars["Store Locations"].buttons.firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))
@@ -116,22 +116,22 @@ final class ScreenSmokeUITests: XCTestCase {
     @MainActor
     func testExportSheetOffersThreeCSVsAndCloses() {
         let app = launch(seedReceipts: true)
-        openSettingsRow("Export Spending (CSV)", in: app)
-        let bar = app.navigationBars["Export Data"]
+        openSettingsRow("Export Spending", in: app)
+        let bar = app.navigationBars["Export Spending"]
         XCTAssertTrue(bar.waitForExistence(timeout: 10), "The Export sheet opens")
         XCTAssertTrue(app.staticTexts["Date Range"].exists)
         for title in ["All Receipts", "Monthly Summary", "Item Prices"] {
             XCTAssertTrue(app.buttons.containing(.staticText, identifier: title).firstMatch.exists, title)
         }
-        // Close dismisses it.
-        app.navigationBars["Export Data"].buttons["Close"].tap()
-        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Close dismisses the sheet")
+        // Done dismisses it.
+        app.navigationBars["Export Spending"].buttons["Done"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Done dismisses the sheet")
 
         // A card prepares the file and hands it to the share sheet.
-        openSettingsRow("Export Spending (CSV)", in: app)
+        openSettingsRow("Export Spending", in: app)
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
         app.buttons.containing(.staticText, identifier: "Monthly Summary").firstMatch.tap()
-        XCTAssertFalse(app.alerts["Export Failed"].exists)
+        XCTAssertFalse(app.alerts["Couldn't Export Spending"].exists)
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 15) || app.buttons["Copy"].waitForExistence(timeout: 5),
                       "The share sheet opens with the file")

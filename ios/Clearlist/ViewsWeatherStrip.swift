@@ -269,7 +269,7 @@ struct WeatherDaySheet: View {
                     .monospacedDigit()
                 if WeatherText.showsRain(day.precipChance) {
                     Text("\(day.precipChance)% chance of rain")
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(RainInk.color)
                 }
                 if day.isTypical {
                     Text("Typical for this time of year, from the same dates in the last \(day.samples ?? 3) years.")

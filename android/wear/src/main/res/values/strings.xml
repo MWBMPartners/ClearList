@@ -12,7 +12,7 @@
     <!-- WatchHomeView.swift:97: iOS says "\(n) remaining" for every count. -->
     <string name="watch_remaining" tools:ignore="PluralsCandidate">%1$d remaining</string>
     <!-- Android wording: "your phone" for iOS's "your iPhone" (WatchHomeView.swift:71). -->
-    <string name="watch_empty">Open Clearlist on\nyour phone to sync</string>
+    <string name="watch_empty">Open ClearList on\nyour phone to sync</string>
     <!-- WatchHomeView.swift:28 -->
     <string name="watch_sync_error_title">Couldn’t Sync Changes</string>
     <!-- WatchHomeView.swift:31 -->
@@ -21,8 +21,8 @@
     <string name="watch_progress" tools:ignore="PluralsCandidate">%1$d of %2$d</string>
     <!-- WatchListDetailView.swift:53 -->
     <string name="watch_to_get">To Get</string>
-    <!-- WatchListDetailView.swift:73 -->
-    <string name="watch_done">Done (%1$d)</string>
+    <!-- WatchListDetailView.swift:73: "Collected", as the phone's list names its section. -->
+    <string name="watch_done">Collected (%1$d)</string>
     <!-- WatchListDetailView.swift:92 -->
     <string name="watch_list_not_found">List not found</string>
     <!-- WatchListDetailView.swift:96 -->

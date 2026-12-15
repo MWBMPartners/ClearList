@@ -231,19 +231,19 @@ struct ReceiptScannerView: View {
                         .foregroundStyle(accentColor)
                 }
                 Text(purpose == .bill ? "Reading your bill…" : "Analysing with AI…")
-                    .font(.app(size: 17, weight: .medium))
+                    .appFont(size: 17, weight: .medium)
                     .foregroundStyle(.primary)
                 Text(purpose == .bill ? "Finding lines, service and tip" : "Claude Vision is reading your receipt")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
             } else {
                 ProgressView()
                     .scaleEffect(1.4)
                 Text(purpose == .bill ? "Reading bill…" : "Reading receipt…")
-                    .font(.app(size: 17))
+                    .appFont(size: 17)
                     .foregroundStyle(.secondary)
                 Text(purpose == .bill ? "Extracting lines and prices" : "Extracting items, prices, and totals")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.tertiary)
             }
 
@@ -265,15 +265,15 @@ struct ReceiptScannerView: View {
             Spacer()
 
             Image(systemName: "doc.text.magnifyingglass")
-                .font(.app(size: 56))
+                .appFont(size: 56)
                 .foregroundStyle(.secondary)
 
             VStack(spacing: 8) {
                 Text(purpose == .bill ? "No Lines Found" : "No Items Found")
-                    .font(.app(size: 22, weight: .bold))
+                    .appFont(size: 22, weight: .bold)
                 Text(purpose == .bill ? "We couldn't read any lines on this bill. Try a sharper photo, or enter it by hand."
                      : "We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -291,7 +291,7 @@ struct ReceiptScannerView: View {
                     phase = .pickSource
                 } label: {
                     Text("Try Another Photo")
-                        .font(.app(size: 16, weight: .semibold))
+                        .appFont(size: 16, weight: .semibold)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
@@ -304,7 +304,7 @@ struct ReceiptScannerView: View {
                     if purpose == .bill { enterBillManually() } else { withAnimation { phase = .review } }
                 }
                 .accessibilityIdentifier(purpose == .bill ? "scanner-bill-manual" : "scanner-items-manual")
-                .font(.app(size: 15, weight: .medium))
+                .appFont(size: 15, weight: .medium)
                 .foregroundStyle(accentColor)
                 .frame(minHeight: 44)
             }
@@ -400,10 +400,10 @@ struct ReceiptAIFallbackBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(.orange)
             Text("AI unavailable — used on-device OCR. \(message)")
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(.secondary)
         }
         .padding(10)

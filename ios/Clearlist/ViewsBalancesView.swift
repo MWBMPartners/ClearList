@@ -164,10 +164,6 @@ struct BalancesView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        BarButton("Done", systemImage: "checkmark") { dismiss() }
-                            .accessibilityIdentifier("balances-done")
-                    }
                     if canAddExpense {
                         #if canImport(UIKit)
                         ToolbarItem(placement: .topBarTrailing) {
@@ -180,6 +176,11 @@ struct BalancesView: View {
                                 .accessibilityIdentifier("balances-add-expense")
                         }
                         #endif
+                    }
+                    // Done top right, as on every other sheet.
+                    ToolbarItem(placement: .confirmationAction) {
+                        BarButton("Done", systemImage: "checkmark") { dismiss() }
+                            .accessibilityIdentifier("balances-done")
                     }
                 }
         }
@@ -254,14 +255,14 @@ struct BalancesView: View {
         } message: { _ in
             Text("It won't count, and they can send it again.")
         }
-        .alert("Cancel this payment?", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
+        .alert("Cancel This Payment?", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
                presenting: cancelling) { row in
             Button("Cancel Payment", role: .destructive) { run { toast(try actions.cancel(row)) } }
             Button("Keep", role: .cancel) {}
         } message: { row in
             Text("\(row.confirmerName) won't be asked to confirm it.")
         }
-        .alert((removing?.count ?? 0) > 1 ? "Remove these payments?" : "Remove this payment?",
+        .alert((removing?.count ?? 0) > 1 ? "Remove These Payments?" : "Remove This Payment?",
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { payment in
             Button("Remove", role: .destructive) { run { toast(try actions.remove(payment)) } }
             Button("Cancel", role: .cancel) {}
@@ -277,7 +278,7 @@ struct BalancesView: View {
             Text("Add a bill or an expense to see who owes whom.")
         } actions: {
             if canAddExpense {
-                Button("Add Expense") { showExpense = true }
+                Button("Add Expense…") { showExpense = true }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("balances-empty-add")
             }
@@ -402,11 +403,11 @@ struct BalancesView: View {
             .accessibilityAddTraits(canSettle ? .isButton : [])
             // A row I can't record has no action at all (an empty-named one would still be offered, §9.9).
             .accessibilityActions {
-                if canSettle { Button("Settle Up") { settle = SettleRequest(row: row) } }
+                if canSettle { Button("Settle Up…") { settle = SettleRequest(row: row) } }
             }
             .accessibilityIdentifier(BalanceText.identifier("balances-transfer", row, names: names, ledger: ledger))
             if canSettle {
-                Button("Settle Up") { settle = SettleRequest(row: row) }
+                Button("Settle Up…") { settle = SettleRequest(row: row) }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier(BalanceText.identifier("balances-settle", row, names: names, ledger: ledger))
             }
@@ -458,6 +459,8 @@ struct BalancesView: View {
                         }
                     }
                     .buttonStyle(.borderless)
+                    // Large capsules, so each button is at least 44 pt tall (§13).
+                    .controlSize(.large)
                     .font(.app(.subheadline, weight: .semibold))
                 }
                 .id(row.id)

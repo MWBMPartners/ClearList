@@ -64,7 +64,7 @@ internal data class HomeActions(
     val onCreatePackingList: suspend (DetectedTrip) -> ClearList? = { null },
     val onChooseQuickAddList: (ClearList) -> Unit = {},
     val onQuickAdd: suspend (String, ClearList) -> Boolean = { _, _ -> false },
-    /** "Start from Template" → Start: the new list from the template and the name typed, to open; null if the template went. */
+    /** The "Start List" prompt → Start: the new list from the template and the name typed, to open; null if the template went. */
     val onStartFromTemplate: (suspend (ClearList, String) -> ClearList?)? = null,
     val onSaveCopyAsTemplate: ((ClearList) -> Unit)? = null,
     val onMoveToTemplates: ((ClearList) -> Unit)? = null,
@@ -147,7 +147,7 @@ public fun HomeScreen(
 }
 
 /**
- * "Start from Template" for template [templateId] over whatever shows (the template's own screen's Start List, iOS
+ * The "Start List" prompt for template [templateId] over whatever shows (the template's own screen's Start List, iOS
  * `startFromTemplateAlert` on `ListDetailView`): Start makes the list from the template as stored now and hands it
  * to [onStarted] to open, with the success haptic; Cancel, or a template sync has removed, ends it ([onDismiss]).
  */

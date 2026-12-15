@@ -47,7 +47,7 @@ class OptimiseSourcesTest {
                 "optimise_loading" to ("static let loading = \"Checking travel times…\"" to "Checking travel times…"),
                 "optimise_new_order" to ("static let newOrder = \"New order\"" to "New order"),
                 "optimise_moved" to ("static let moved = \"Moved\"" to "Moved"),
-                "plan_any_time" to ("static let anyTime = \"Any time\"" to "Any time"),
+                "plan_any_time" to ("static let anyTime = \"No time\"" to "No time"),
                 "optimise_apply" to ("static let apply = \"Use This Order\"" to "Use This Order"),
                 "optimise_keep" to ("static let keep = \"Keep Current Order\"" to "Keep Current Order"),
                 "optimise_done" to ("static let done = \"Done\"" to "Done"),
@@ -80,13 +80,16 @@ class OptimiseSourcesTest {
         assertEquals("Saves about %1\$s of travel", words["optimise_saving"])
         assertTrue("\"New order saves about \\(TripText.duration(minutes: seconds / 60))\"" in services)
         assertEquals("New order saves about %1\$s", words["optimise_undo_message"])
-        assertTrue("Button(\"Cancel\")" in sheet)
+        assertTrue("BarButton(\"Cancel\", systemImage: \"xmark\")" in sheet)
+        // Once the day is already in the quickest order, Done is the one way out, on both.
+        assertTrue("if !isAlreadyQuickest {" in sheet)
+        assertTrue("if (!alreadyQuickest) {" in kotlin)
         assertEquals("Cancel", words["optimise_close"])
         assertTrue("Button(\"OK\")" in sheet)
         assertEquals("OK", words["optimise_changed_ok"])
         // The minutes are floored, in the headline and in the toast.
         assertTrue("saved / SECONDS_PER_MINUTE" in kotlin)
-        // The row's spoken label: "n, name, time or any time" and ", moved".
+        // The row's spoken label: "n, name, time or no time" and ", moved".
         assertTrue("parts.append(time ?? anyTime.lowercased())" in services)
         assertTrue("(moved ? \", moved\" : \"\")" in services)
         assertTrue("time ?: anyTime.lowercase(Locale.ROOT)" in kotlin && "\", \${movedWord.lowercase(Locale.ROOT)}\"" in kotlin)
@@ -118,18 +121,22 @@ class OptimiseSourcesTest {
             assertTrue("$prefix isn't in $sheet", ".accessibilityIdentifier(\"$prefix\\(plan.id)\")" in sheet)
             assertTrue("$prefix isn't a testTag", "\"$prefix\${plan.id}\"" in kotlin)
         }
-        // The toolbar button's identifier, label and symbol, after Map and before Previous Day.
+        // The toolbar's More menu entry: its identifier, label and symbol, in the menu after Map and before Previous Day. It opens
+        // the sheet's choice, so it ends in "…" (the sheet's title doesn't).
         val day = swift("ViewsTripDayView.swift")
-        assertTrue("BarIcon(\"Optimise Day\", systemImage: \"wand.and.stars\")" in day)
+        assertTrue("Label(\"Optimise Day…\", systemImage: \"wand.and.stars\")" in day)
+        assertEquals("Optimise Day…", words["optimise_day_menu"])
         assertTrue(".accessibilityIdentifier(\"day-optimise\")" in day)
         assertTrue(
-            day.indexOf("day-map\")") < day.indexOf("day-optimise\")") && day.indexOf("day-optimise\")") < day.indexOf("day-previous"),
+            day.indexOf("day-map\")") < day.indexOf("day-optimise\")") && day.indexOf("day-optimise\")") < day.indexOf("day-more\")") &&
+                day.indexOf("day-more\")") < day.indexOf("day-previous"),
         )
         val screen = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
-        assertTrue("\"wand.and.stars\"" in screen && "testTag(\"day-optimise\")" in screen)
+        assertTrue("MenuEntry(optimiseTitle, \"wand.and.stars\", tag = \"day-optimise\")" in screen)
         assertTrue(
-            screen.indexOf("day-map\")") < screen.indexOf("day-optimise\")") &&
-                screen.indexOf("day-optimise\")") < screen.indexOf("day-previous\""),
+            screen.indexOf("day-map\")") < screen.indexOf("\"day-optimise\"") &&
+                screen.indexOf("\"day-optimise\"") < screen.indexOf("testTag(\"day-more\")") &&
+                screen.indexOf("testTag(\"day-more\")") < screen.indexOf("day-previous\""),
         )
         // The toast is the shrink toast's.
         assertTrue("trip-undo-message" in kotlin && "trip-undo\"" in kotlin)

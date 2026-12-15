@@ -9,6 +9,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -149,17 +150,17 @@ class SettingsFlowTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         waitFor { settingsShown() }
         compose.onNodeWithText("Sign in to use AI receipt scanning, cloud backup, and shared lists.").assertExists()
-        compose.onNodeWithText("Sign In").performClick()
+        compose.onNodeWithText("Sign In…").performClick()
         waitFor { shows("Sign in with Google") }
         compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
         compose.onNodeWithText("Cancel").performClick()
         waitFor { !shows("Sign in with Google") }
-        compose.onNodeWithText("Sign In").performScrollTo()
+        compose.onNodeWithText("Sign In…").performScrollTo()
     }
 
-    /** M12b: Data counts the lists this account sees, and Export Spending (CSV) opens M11g's Export Data over Settings. */
+    /** M12b: Data counts the lists this account sees, and Export Spending… opens M11g's Export Spending sheet over Settings. */
     @Test
-    fun `Settings' Data counts the lists, and Export Spending opens Export Data over Settings`() {
+    fun `Settings' Data counts the lists, and Export Spending opens its sheet over Settings`() {
         launch()
         compose.onNodeWithContentDescription("Settings").performClick()
         waitFor { settingsShown() }
@@ -168,11 +169,12 @@ class SettingsFlowTest {
         waitFor { shows("1 list") }
         compose.onNodeWithText("Clear Purchase History").performScrollTo()
         compose.onNodeWithText("Empty").assertExists()
-        compose.onNodeWithText("Export Spending (CSV)").performScrollTo().performClick()
-        waitFor { shows("Export Data") }
+        compose.onNodeWithText("Export Spending…").performScrollTo().performClick()
+        waitFor { shows("Export Spending") }
         compose.onNodeWithText("All Receipts").assertExists()
-        compose.onNodeWithText("Close").performClick()
-        waitFor { !shows("Export Data") }
+        // Settings' Done is under it: the sheet's own, the last one drawn.
+        compose.onAllNodesWithText("Done").onLast().performClick()
+        waitFor { !shows("Export Spending") }
         assertTrue(settingsShown())
     }
 
@@ -186,7 +188,7 @@ class SettingsFlowTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         waitFor { settingsShown() }
         compose.onNodeWithText("Credits").performScrollTo().performClick()
-        waitFor { shows("Clearlist is built with Jetpack Compose and Room.") }
+        waitFor { shows("ClearList is built with Jetpack Compose and Room.") }
         compose.onNodeWithText("Open-Source Libraries").performScrollTo().performClick()
         waitFor { shows("Activity") }
         compose.onNodeWithText("Activity").performClick()

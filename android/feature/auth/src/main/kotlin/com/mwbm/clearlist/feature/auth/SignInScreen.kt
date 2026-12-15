@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.SignInState
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -79,7 +80,7 @@ public class SignInActions(
 /**
  * The screen the app opens on when nobody is signed in and local-only use wasn't chosen (iOS `AuthView(isAppGate:
  * true)`, ViewsAuthView.swift:91-170): the app mark, the feature rows, Sign in with Google in iOS's Sign in with Apple's
- * place (Android signs in with Google only), and "Continue without signing in". A sign-in that succeeds changes the
+ * place (Android signs in with Google only), and "Continue Without Signing In". A sign-in that succeeds changes the
  * account, and the app shell then shows the tabs.
  */
 @Composable
@@ -261,7 +262,7 @@ private fun FeatureRow(
 
 /**
  * Sign in with Google (52 tall, corners 12, as iOS's Sign in with Apple), or "Signing in…" while Google's answer is
- * exchanged; the error in red; on the gate, "Continue without signing in" (44 at least). 12 apart.
+ * exchanged; the error in red; on the gate, "Continue Without Signing In" (44 at least). 12 apart.
  */
 @Composable
 private fun Buttons(
@@ -279,7 +280,7 @@ private fun Buttons(
             BasicText(
                 message,
                 Modifier.fillMaxWidth(),
-                style = AppFont.app(AppTextStyle.CALLOUT).copy(color = tokens.system.red, textAlign = TextAlign.Center),
+                style = AppFont.app(AppTextStyle.CALLOUT).copy(color = WarningText.color(), textAlign = TextAlign.Center),
             )
         }
         actions.continueWithoutSigningIn?.let { onContinue ->

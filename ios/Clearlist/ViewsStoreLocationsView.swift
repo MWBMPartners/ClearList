@@ -91,20 +91,11 @@ struct StoreLocationsView: View {
                 // Saved stores
                 if stores.isEmpty {
                     Section {
-                        VStack(spacing: 12) {
-                            Image(systemName: "mappin.circle")
-                                .font(.app(size: 36))
-                                .foregroundStyle(.secondary)
-                            Text("No saved stores")
-                                .font(.app(.subheadline))
-                                .foregroundStyle(.secondary)
-                            Text("Stores can be saved after completing a shopping session, or added manually below.")
-                                .font(.app(.caption))
-                                .foregroundStyle(.tertiary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
+                        ContentUnavailableView(
+                            "No Saved Stores",
+                            systemImage: "mappin.circle",
+                            description: Text("Stores can be saved after completing a shopping session, or added with the + button.")
+                        )
                     }
                 } else {
                     Section("Saved Stores") {
@@ -133,6 +124,7 @@ struct StoreLocationsView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add Store")
             }
         }
         .alert("Add Store", isPresented: $showAddStore) {
@@ -173,7 +165,7 @@ struct StoreLocationsView: View {
                 Image(systemName: "mappin.circle.fill")
                     .foregroundStyle(.red)
                 Text(store.name)
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                 Spacer()
                 if let visited = store.lastVisitedAt {
                     Text(visited, style: .relative)
@@ -191,7 +183,7 @@ struct StoreLocationsView: View {
                     Text(list.name).tag(Optional(list.id))
                 }
                 if let linked = store.linkedListID, !groceryLists.contains(where: { $0.id == linked }) {
-                    Text("Unavailable list").tag(Optional(linked))
+                    Text("Unavailable List").tag(Optional(linked))
                 }
             }
             .font(.app(.caption))

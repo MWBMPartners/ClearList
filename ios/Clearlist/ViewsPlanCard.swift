@@ -20,9 +20,9 @@ struct PlanActions {
     var moveToIdeas: () -> Void
     var moveToStop: (ClearList) -> Void
     var delete: () -> Void
-    /// The stop's days (for "Move to Day…") with their "Sun 2 Jun" titles.
+    /// The stop's days (for "Move to Day") with their "Sun 2 Jun" titles.
     var days: [String]
-    /// The other stops of the trip (for "Move to Stop…").
+    /// The other stops of the trip (for "Move to Stop").
     var stops: [ClearList]
     /// "Move Earlier" / "Move Later" within the plan's day; nil at the day's ends and for Ideas.
     var moveEarlier: (() -> Void)?
@@ -344,7 +344,8 @@ struct PlanVoteButton: View {
     }
 }
 
-/// "Move to Today", "Move to Day…", "Move to Ideas" and "Move to Stop…": the menu and VoiceOver equivalents of dragging.
+/// "Move to Today", "Move to Day", "Move to Ideas" and "Move to Stop": the menu and VoiceOver equivalents of dragging.
+/// Move to Day and Move to Stop are submenus, so they have no "…".
 /// "Move to Today" (F2 §9.1) shows during the stop, for a plan that isn't on today: two taps where the day menu takes three.
 struct PlanMoveMenus: View {
     let actions: PlanActions
@@ -360,7 +361,7 @@ struct PlanMoveMenus: View {
                     Button(TripText.headerDate(day)) { actions.moveToDay(day) }
                         .disabled(day == currentDay)
                 }
-            } label: { Label("Move to Day…", systemImage: "calendar") }
+            } label: { Label("Move to Day", systemImage: "calendar") }
         }
         if currentDay != nil {
             Button { actions.moveToIdeas() } label: { Label("Move to Ideas", systemImage: "lightbulb") }
@@ -370,7 +371,7 @@ struct PlanMoveMenus: View {
                 ForEach(actions.stops, id: \.id) { stop in
                     Button(stop.name) { actions.moveToStop(stop) }
                 }
-            } label: { Label("Move to Stop…", systemImage: "arrow.right.circle") }
+            } label: { Label("Move to Stop", systemImage: "arrow.right.circle") }
         }
     }
 }

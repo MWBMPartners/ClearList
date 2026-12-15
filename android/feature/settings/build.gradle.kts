@@ -15,7 +15,7 @@ dependencies {
     implementation(project(":core:features-logic"))
     // Signed out, Account ▸ Sign In opens the sign-in sheet.
     implementation(project(":feature:auth"))
-    // Data ▸ Export Spending (CSV) opens M11g's Export Data sheet.
+    // Data ▸ Export Spending… opens M11g's Export Spending sheet.
     implementation(project(":feature:analytics"))
     // Back leaves the Currency picker before it closes Settings; the Android share sheet and the mail app.
     implementation(libs.androidx.activity.compose)

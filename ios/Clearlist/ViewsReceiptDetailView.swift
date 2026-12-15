@@ -93,7 +93,8 @@ struct ReceiptDetailView: View {
             }
         }
         .background(Theme.current.canvas)
-        .navigationTitle(receipt.storeName)
+        // The header card names the store; the bar doesn't repeat it.
+        .navigationTitle("Receipt")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -196,13 +197,13 @@ struct ReceiptDetailView: View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 Text(receipt.storeEmoji)
-                    .font(.app(size: 40))
+                    .appFont(size: 40)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(receipt.storeName)
-                        .font(.app(size: 22, weight: .bold))
+                        .appFont(size: 22, weight: .bold)
                     Text(receipt.receiptDate.formatted(date: .long, time: .omitted))
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(.secondary)
                 }
 
@@ -210,7 +211,7 @@ struct ReceiptDetailView: View {
 
                 if receipt.isFullyVerified {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.app(size: 22))
+                        .appFont(size: 22)
                         .foregroundStyle(.green)
                 }
             }
@@ -220,7 +221,7 @@ struct ReceiptDetailView: View {
                     Image(systemName: paymentIcon(for: method))
                         .foregroundStyle(.secondary)
                     Text(method)
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -231,7 +232,7 @@ struct ReceiptDetailView: View {
                     Image(systemName: "location")
                         .foregroundStyle(.secondary)
                     Text(address)
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -241,7 +242,7 @@ struct ReceiptDetailView: View {
                 HStack(spacing: 6) {
                     Text(member.emoji)
                     Text("Shopped by \(member.name)")
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -253,10 +254,10 @@ struct ReceiptDetailView: View {
                 HStack(spacing: 6) {
                     Text(card.emoji)
                     Text("~\(String(format: "%.0f", points)) \(card.pointsName)")
-                        .font(.app(size: 14, weight: .medium))
+                        .appFont(size: 14, weight: .medium)
                         .foregroundStyle(Color(hex: card.accentColorHex))
                     Text("(~\((value).asCurrency))")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -273,12 +274,13 @@ struct ReceiptDetailView: View {
     private var itemsSection: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("ITEMS")
-                    .font(.app(size: 13, weight: .semibold))
+                Text("Items")
+                    .textCase(.uppercase)
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(receipt.itemCount) items")
-                    .font(.app(size: 13))
+                Text("^[\(receipt.itemCount) item](inflect: true)")
+                    .appFont(size: 13)
                     .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 16)
@@ -290,9 +292,9 @@ struct ReceiptDetailView: View {
                     // Category header
                     HStack(spacing: 8) {
                         Text(group.category.emoji)
-                            .font(.app(size: 16))
+                            .appFont(size: 16)
                         Text(group.category.displayName)
-                            .font(.app(size: 14, weight: .semibold))
+                            .appFont(size: 14, weight: .semibold)
                             .foregroundStyle(.secondary)
                         Spacer()
                     }
@@ -315,17 +317,17 @@ struct ReceiptDetailView: View {
     private func detailItemRow(_ item: ReceiptItem) -> some View {
         HStack(spacing: 12) {
             Text(item.emoji)
-                .font(.app(size: 28))
-                .frame(width: 36)
+                .appFont(size: 28)
+                .frame(minWidth: 36)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
-                    .font(.app(size: 16, weight: .medium))
-                    .lineLimit(1)
+                    .appFont(size: 16, weight: .medium)
+                    .lineLimit(2)
 
                 if item.quantity > 1 {
                     Text("\(item.quantity)x @ \(item.formattedUnitPrice)")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -333,7 +335,7 @@ struct ReceiptDetailView: View {
             Spacer()
 
             Text(item.formattedPrice)
-                .font(.app(size: 16, weight: .semibold))
+                .appFont(size: 16, weight: .semibold)
                 .monospacedDigit()
         }
         .padding(.horizontal, 16)
@@ -345,8 +347,9 @@ struct ReceiptDetailView: View {
     private var totalsCard: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("TOTALS")
-                    .font(.app(size: 13, weight: .semibold))
+                Text("Totals")
+                    .textCase(.uppercase)
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(.secondary)
                 Spacer()
             }
@@ -364,10 +367,10 @@ struct ReceiptDetailView: View {
                 Divider()
                 HStack {
                     Text("Total")
-                        .font(.app(size: 18, weight: .bold))
+                        .appFont(size: 18, weight: .bold)
                     Spacer()
                     Text(receipt.total.asCurrency)
-                        .font(.app(size: 22, weight: .bold))
+                        .appFont(size: 22, weight: .bold)
                         .monospacedDigit()
                 }
             }
@@ -380,11 +383,11 @@ struct ReceiptDetailView: View {
     private func totalDetailRow(label: String, value: Double) -> some View {
         HStack {
             Text(label)
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
             Spacer()
             Text("\((value).asCurrency)")
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .monospacedDigit()
         }
     }
@@ -396,8 +399,9 @@ struct ReceiptDetailView: View {
         if !receiptNutritionData.isEmpty {
             VStack(spacing: 0) {
                 HStack {
-                    Text("NUTRITION (ESTIMATED)")
-                        .font(.app(size: 13, weight: .semibold))
+                    Text("Nutrition (Estimated)")
+                        .textCase(.uppercase)
+                        .appFont(size: 13, weight: .semibold)
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -411,14 +415,14 @@ struct ReceiptDetailView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Estimated Total")
-                                    .font(.app(size: 13))
+                                    .appFont(size: 13)
                                     .foregroundStyle(.secondary)
                                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                                     Text("\(totalCal, specifier: "%.0f")")
-                                        .font(.app(size: 28, weight: .bold, design: .rounded))
+                                        .appFont(size: 28, weight: .bold, design: .rounded)
                                         .monospacedDigit()
                                     Text("kcal")
-                                        .font(.app(size: 15))
+                                        .appFont(size: 15)
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -467,7 +471,7 @@ struct ReceiptDetailView: View {
                     if !scoreDist.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Nutri-Score Distribution")
-                                .font(.app(size: 13, weight: .semibold))
+                                .appFont(size: 13, weight: .semibold)
                                 .foregroundStyle(.secondary)
                             HStack(spacing: 4) {
                                 ForEach(scoreDist, id: \.score) { entry in
@@ -493,7 +497,7 @@ struct ReceiptDetailView: View {
                         let total = novaDist.reduce(0) { $0 + $1.count }
                         VStack(alignment: .leading, spacing: 6) {
                             Text("NOVA Processing Level")
-                                .font(.app(size: 13, weight: .semibold))
+                                .appFont(size: 13, weight: .semibold)
                                 .foregroundStyle(.secondary)
 
                             GeometryReader { geo in
@@ -602,20 +606,20 @@ struct ReceiptDetailView: View {
             if let notes = receipt.notes, !notes.isEmpty {
                 HStack {
                     Text("Notes")
-                        .font(.app(size: 13, weight: .semibold))
+                        .appFont(size: 13, weight: .semibold)
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
                 Text(notes)
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(.secondary)
             }
 
             Button {
                 showBuyAgain = true
             } label: {
-                Label("Buy Again", systemImage: "cart.badge.plus")
-                    .font(.app(size: 15, weight: .medium))
+                Label("Buy Again…", systemImage: "cart.badge.plus")
+                    .appFont(size: 15, weight: .medium)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Theme.current.field,
@@ -625,8 +629,8 @@ struct ReceiptDetailView: View {
 
             if !splitLists.isEmpty {
                 Button(action: startSplit) {
-                    Label("Split This Receipt", systemImage: "person.2")
-                        .font(.app(size: 15, weight: .medium))
+                    Label("Split This Receipt…", systemImage: "person.2")
+                        .appFont(size: 15, weight: .medium)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(Theme.current.field,
@@ -640,7 +644,7 @@ struct ReceiptDetailView: View {
                 showDeleteAlert = true
             } label: {
                 Label("Delete Receipt", systemImage: "trash")
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)

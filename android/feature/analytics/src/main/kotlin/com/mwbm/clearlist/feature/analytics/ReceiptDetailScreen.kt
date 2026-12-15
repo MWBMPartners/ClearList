@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -146,7 +147,8 @@ internal fun ReceiptDetailFrame(
         }
     }
     Column(modifier.fillMaxSize().background(colors.canvas)) {
-        NavigationBar(onBack = actions.onBack, title = receipt?.storeName) {
+        // The header card names the store; the bar doesn't repeat it.
+        NavigationBar(onBack = actions.onBack, title = receipt?.let { stringResource(R.string.receipt_title) }) {
             if (receipt != null) {
                 BarButton("square.and.arrow.up", stringResource(R.string.receipt_share), {
                     actions.onShare(receipt.exportText(state.currencyCode, locale))
@@ -177,6 +179,7 @@ internal fun ReceiptDetailFrame(
         AlertDialog(
             onDismissRequest = actions.dismissAlreadySplit,
             title = { Text(stringResource(R.string.receipt_already_split)) },
+            text = { Text(stringResource(R.string.receipt_already_split_message)) },
             confirmButton = {
                 TextButton(onClick = actions.openExistingSplit, modifier = Modifier.testTag(AnalyticsTags.OPEN_SPLIT)) {
                     Text(stringResource(R.string.receipt_open_split))
@@ -205,7 +208,10 @@ internal fun ReceiptDetailFrame(
     }
 }
 
-/** A grouped section's capitals header (`ITEMS`, `TOTALS`): 13 pt semibold, secondary; [detail] at the trailing edge. */
+/**
+ * A grouped section's header (`Items`, `Totals`) in capitals, as iOS's `.textCase(.uppercase)`: 13 pt semibold, secondary;
+ * [detail] at the trailing edge.
+ */
 @Composable
 private fun SectionHeader(
     title: String,
@@ -216,7 +222,7 @@ private fun SectionHeader(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Line(title, appText(13f, colors.textSecondary, FontWeight.SemiBold), Modifier.weight(1f))
+        Line(title.uppercase(currentLocale()), appText(13f, colors.textSecondary, FontWeight.SemiBold), Modifier.weight(1f))
         if (detail != null) Line(detail, appText(13f, colors.textTertiary))
     }
 }
@@ -311,7 +317,10 @@ private fun ItemsSection(
 ) {
     val colors = ClearlistTheme.colors
     val money = money(currencyCode)
-    SectionHeader(stringResource(R.string.receipt_items_header), stringResource(R.string.receipt_items, receipt.itemCount))
+    SectionHeader(
+        stringResource(R.string.receipt_items_header),
+        pluralStringResource(R.plurals.receipt_items, receipt.itemCount, receipt.itemCount),
+    )
     val sections = ReceiptDetail.sections(receipt)
     if (sections.isEmpty()) return
     InsetCard(padding = 0.dp) {
@@ -346,7 +355,7 @@ private fun ItemRow(
     ) {
         Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) { BasicText(item.emoji, style = appText(28f, colors.text)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Line(item.name, appText(16f, colors.text, FontWeight.Medium))
+            Line(item.name, appText(16f, colors.text, FontWeight.Medium), maxLines = 2)
             if (item.quantity > 1) {
                 Line(stringResource(R.string.receipt_quantity, item.quantity, money.of(item.unitPrice)), appText(13f, colors.textTertiary))
             }

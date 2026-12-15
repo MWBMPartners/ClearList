@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -393,7 +394,7 @@ private fun Header(
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                stringResource(R.string.shopping_mode_count, checkedCount, totalCount),
+                pluralStringResource(R.plurals.shopping_mode_count, totalCount, checkedCount, totalCount),
                 style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Normal),
             )
             headerAction?.invoke()
@@ -450,7 +451,7 @@ private fun ProgressBar(
     val colors = ClearlistTheme.colors
     val progress by animateFloatAsState(fraction.toFloat(), ClearlistMotion.standard(), label = "shopping progress")
     val label = stringResource(R.string.shopping_mode_progress)
-    val value = stringResource(R.string.shopping_mode_progress_value, checkedCount, totalCount)
+    val value = pluralStringResource(R.plurals.shopping_mode_progress_value, totalCount, checkedCount, totalCount)
     Box(
         Modifier
             .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
@@ -798,11 +799,7 @@ internal fun ShoppingSummaryOverlay(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BasicText(
-                    stringResource(R.string.shopping_summary_count, summary.collectedCount, summary.totalCount),
-                    style = appText(32f, colors.text, FontWeight.Bold),
-                )
-                BasicText(stringResource(R.string.shopping_summary_items_collected), style = appText(18f, colors.textSecondary))
+                SummaryCount(summary.collectedCount, summary.totalCount)
                 if (summary.clearsCollected) {
                     BasicText(
                         stringResource(R.string.shopping_summary_clears),
@@ -832,15 +829,7 @@ internal fun ShoppingSummaryOverlay(
                         BasicText(stringResource(R.string.shopping_summary_scan_receipt), style = appText(16f, accent, FontWeight.SemiBold))
                     }
                 }
-                BasicText(
-                    stringResource(R.string.shopping_summary_finish),
-                    Modifier
-                        .clip(StyleMetrics.Capsule)
-                        .background(accent)
-                        .clickable(role = Role.Button, onClick = onFinish)
-                        .padding(horizontal = 52.dp, vertical = 14.dp),
-                    style = appText(17f, if (tokens.style == ClearlistStyle.LEDGER) colors.onCta else Color.White, FontWeight.SemiBold),
-                )
+                SummaryFinishButton(accent, onFinish)
                 Box(
                     Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onKeepShopping),
                     contentAlignment = Alignment.Center,
@@ -848,6 +837,45 @@ internal fun ShoppingSummaryOverlay(
             }
         }
     }
+}
+
+/**
+ * The summary's count (iOS `ShoppingSummaryCount`): "3 of 4" over "items collected" ("item collected" for a total of
+ * one). Solo and combined shopping both say it this way.
+ */
+@Composable
+internal fun SummaryCount(
+    collectedCount: Int,
+    totalCount: Int,
+) {
+    val colors = ClearlistTheme.tokens.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BasicText(
+            stringResource(R.string.shopping_summary_count, collectedCount, totalCount),
+            style = appText(32f, colors.text, FontWeight.Bold),
+        )
+        // iOS: `totalCount == 1 ? "item collected" : "items collected"`.
+        val collected = if (totalCount == 1) R.string.shopping_summary_item_collected else R.string.shopping_summary_items_collected
+        BasicText(stringResource(collected), style = appText(18f, colors.textSecondary))
+    }
+}
+
+/** The summary's Finish (iOS `ShoppingSummaryFinishButton`): a capsule in the list's colour with its own ink. */
+@Composable
+internal fun SummaryFinishButton(
+    accent: Color,
+    onFinish: () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    BasicText(
+        stringResource(R.string.shopping_summary_finish),
+        Modifier
+            .clip(StyleMetrics.Capsule)
+            .background(accent)
+            .clickable(role = Role.Button, onClick = onFinish)
+            .padding(horizontal = 52.dp, vertical = 14.dp),
+        style = appText(17f, if (tokens.style == ClearlistStyle.LEDGER) tokens.colors.onCta else Color.White, FontWeight.SemiBold),
+    )
 }
 
 /** iOS `.animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)`: the fade when a row is crossed out or restored. */

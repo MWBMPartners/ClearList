@@ -26,11 +26,13 @@ struct GroceryCountIntent: AppIntent {
         let total = snapshot.items.count
 
         if unchecked == 0 && total > 0 {
-            return .result(dialog: "All \(total) items are checked off. You're all done!")
+            // "All 1 item are" doesn't agree, so one item says it its own way.
+            let done = total == 1 ? "Your 1 item is checked off." : "All \(total) items are checked off."
+            return .result(dialog: "\(done) You're all done!")
         } else if total == 0 {
             return .result(dialog: "Your grocery list is empty.")
         }
 
-        return .result(dialog: "You have \(unchecked) items left on your grocery list.")
+        return .result(dialog: "You have \(spokenItems(unchecked)) left on your grocery list.")
     }
 }

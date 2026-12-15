@@ -345,7 +345,7 @@ private fun BookingFileForm(
     if (state.canImportBooking) ImportBookingSection(state, actions, first = false)
 }
 
-/** The item import form (iOS `itemImportForm`): Add to, From recipe (optional), Items to add. */
+/** The item import form (iOS `itemImportForm`): Add to, From Recipe (Optional), Items to Add. */
 @Composable
 private fun ItemImportForm(
     form: ShareForm,
@@ -418,7 +418,7 @@ private fun ItemImportForm(
 
 /**
  * One item to add: its circle (ticked in the system's blue, else an empty circle in `.secondary`), then its name to
- * edit, struck through and grey once unticked. A new row ("Add item") takes the focus.
+ * edit, struck through and grey once unticked. A new row ("Add Item") takes the focus.
  */
 @Composable
 private fun ItemRow(

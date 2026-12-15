@@ -198,7 +198,7 @@ public object ListsTextExport {
         lists: List<Pair<ClearList, List<ListItem>>>,
         locale: Locale = Locale.getDefault(),
     ): String {
-        val lines = mutableListOf("Clearlist Export", "")
+        val lines = mutableListOf("ClearList Export", "")
         for ((list, items) in lists.sortedByDescending { it.first.updatedAt }) {
             lines += "${list.emoji} ${list.name}"
             lines += "─".repeat(minOf(list.name.graphemeCount() + 4, 40))

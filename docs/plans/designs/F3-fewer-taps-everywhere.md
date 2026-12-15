@@ -101,7 +101,7 @@ The same applied to New Invite Link.
 
 ## 6. "Done" card: Archive files the list as Completed
 
-Home's completion card says "{name} is done! All {n} items checked off. Ready to archive?".
+Home's completion card says "{name} is done! All {n} items checked off" (the item word agrees with the count).
 
 - **Before:** its Archive opened the archive-reason dialog.
 - **Now:** it archives the list with the reason **Completed** in one tap (light haptic), because the card has just said

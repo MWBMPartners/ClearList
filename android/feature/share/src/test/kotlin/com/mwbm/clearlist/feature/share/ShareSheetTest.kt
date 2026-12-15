@@ -54,7 +54,7 @@ class ShareSheetTest {
     @Test
     fun `the item form has iOS's sections, the grocery list chosen, and adds what's ticked`() {
         val state = show(ShareSamples.state(ShareSamples.items))
-        listOf("Add to ClearList", "Add to", "List", "From recipe (optional)", "e.g. Tikka Masala", "Items to add", "Add item")
+        listOf("Add to ClearList", "Add to", "List", "From Recipe (Optional)", "e.g. Tikka Masala", "Items to Add", "Add Item")
             .forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Groceries").assertExists()
         // Each row's circle says what a tap does.
@@ -119,7 +119,7 @@ class ShareSheetTest {
         compose.onNodeWithTag(SHARE_CREATE_TAG).assertIsNotEnabled()
         compose.onNodeWithTag(SHARE_SWITCH_TAG).performClick()
         compose.onNodeWithText("Add to ClearList").assertExists()
-        compose.onNodeWithText("Items to add").assertExists()
+        compose.onNodeWithText("Items to Add").assertExists()
     }
 
     @Test
@@ -166,7 +166,7 @@ class ShareSheetTest {
         compose.setContent { ShareFrame(dark = false) { ShareSheet(state, ShareActions(importBooking = { imported++ })) {} } }
         compose.onNodeWithText("Import Booking").assertExists()
         compose.onNodeWithText("Ticket.pdf").assertExists()
-        assertTrue(compose.onAllNodesWithText("Items to add").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Items to Add").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag(SHARE_IMPORT_BOOKING_TAG).performClick()
         assertEquals(1, imported)
     }

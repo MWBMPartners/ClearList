@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
 /**
  * The map's drawn stand-in (holiday plan M9a §3.1, §3.4): the pins projected (Web Mercator, [SchematicFit]) into the box and joined by
  * the same dashed line, with the same badges, over `surface` with a 48 dp grid at 6% of textSecondary. MapLibre falls back to it when
- * the style fails or the device is offline before it has loaded once ([fallback]: it then carries "The map couldn't load. Your stops
+ * the style fails or the device is offline before it has loaded once ([fallback]: it then carries "The map couldn't load. Your plans
  * are listed below.", `day-map-fallback`), and tests and screenshots provide it, so none loads a tile.
  */
 internal class RouteSchematic(

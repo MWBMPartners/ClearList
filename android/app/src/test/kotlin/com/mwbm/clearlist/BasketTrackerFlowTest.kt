@@ -151,7 +151,7 @@ class BasketTrackerFlowTest {
                 .config[SemanticsActions.CustomActions]
                 .single { it.label == "Delete" }
         compose.runOnIdle { delete.action() }
-        waitFor { shows("Delete \"Party\"?") }
+        waitFor { shows("Delete “Party”?") }
         compose.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         waitFor { !shows(hasTestTag("basket-Party")) }
         assertEquals(listOf("Weekly Essentials"), runBlocking { baskets.baskets().first() }.map { it.name })

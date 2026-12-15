@@ -36,6 +36,8 @@ struct ShareListSheet: View {
     @State private var newInviteRole = "editor"
     @State private var isWorking = false
     @State private var errorMessage: String?
+    /// The failure alert's title: what didn't happen ("Couldn't <Verb> <Thing>").
+    @State private var errorTitle: LocalizedStringKey = "Couldn't Share List"
     /// Members / invite links couldn't be fetched; offer a retry instead of a spinner.
     @State private var loadFailed = false
     /// Balances this sheet's own `subscribe` when it goes away.
@@ -102,7 +104,7 @@ struct ShareListSheet: View {
             AuthView(returnToListID: list.id)
         }
         .displayNamePrompt(before: $shareAfterNamePrompt)
-        .alert("Sharing Error", isPresented: .init(
+        .alert(errorTitle, isPresented: .init(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
@@ -153,13 +155,13 @@ struct ShareListSheet: View {
         VStack(spacing: 18) {
             Spacer()
             Image(systemName: "person.2.circle")
-                .font(.app(size: 56))
+                .appFont(size: 56)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             Text("Sign in to share lists")
-                .font(.app(size: 20, weight: .bold, design: .rounded))
+                .appFont(size: 20, weight: .bold, design: .rounded)
             Text("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -187,10 +189,10 @@ struct ShareListSheet: View {
                         Label("See who checked off each item", systemImage: "checkmark.circle")
                         Label("Single-use invite links, 7-day expiry", systemImage: "link")
                     }
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Shopping together")
+                    Text("Shopping Together")
                 }
     
                 Section {
@@ -209,7 +211,7 @@ struct ShareListSheet: View {
                                 ProgressView()
                             } else {
                                 Label("Share This List", systemImage: "person.badge.plus")
-                                    .font(.app(size: 16, weight: .semibold))
+                                    .appFont(size: 16, weight: .semibold)
                             }
                             Spacer()
                         }
@@ -222,6 +224,16 @@ struct ShareListSheet: View {
             .styledRow()
         }
         .styledList()
+    }
+
+    /// Shows the failure alert, titled with what didn't happen and worded with why.
+    private func fail(_ title: LocalizedStringKey, _ message: String) {
+        errorTitle = title
+        errorMessage = message
+    }
+
+    private func fail(_ title: LocalizedStringKey, _ error: Error) {
+        fail(title, error.localizedDescription)
     }
 
     private func shareNow() {
@@ -238,7 +250,7 @@ struct ShareListSheet: View {
                 send(invite)
                 do { try await engine.refreshMembers(listID: listID) } catch { loadFailed = true }
             } catch {
-                errorMessage = error.localizedDescription
+                fail("Couldn't Share List", error)
             }
         }
     }
@@ -268,7 +280,7 @@ struct ShareListSheet: View {
     private var loadErrorSection: some View {
         Section {
             Label("Couldn't load sharing details. Check your connection.", systemImage: "exclamationmark.triangle")
-                .font(.app(size: 14))
+                .appFont(size: 14)
                 .foregroundStyle(.secondary)
             Button("Try Again") {
                 Task { await loadSharedState() }
@@ -293,7 +305,7 @@ struct ShareListSheet: View {
                 }
             } label: {
                 Label("New Invite Link", systemImage: "plus.circle.fill")
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
             }
             .disabled(isWorking)
         } header: {
@@ -310,14 +322,14 @@ struct ShareListSheet: View {
             : expiryLabel(for: invite)
         return HStack(spacing: 10) {
             Image(systemName: "link")
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(kind) link")
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                 Text(detail)
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
@@ -353,7 +365,7 @@ struct ShareListSheet: View {
                         try await engine.revokeInvite(invite)
                         invites.removeAll { $0.id == invite.id }
                     } catch {
-                        errorMessage = "Couldn't revoke the link, so it may still work. \(error.localizedDescription)"
+                        fail("Couldn't Revoke Link", "The link may still work. \(error.localizedDescription)")
                     }
                 }
             } label: {
@@ -380,7 +392,7 @@ struct ShareListSheet: View {
                 invites = ShareInviteList.inserting(invite, into: invites)
                 send(invite)
             } catch {
-                errorMessage = error.localizedDescription
+                fail("Couldn't Create Link", error)
             }
         }
     }
@@ -398,7 +410,7 @@ struct ShareListSheet: View {
         Section {
             if members.isEmpty && !loadFailed {
                 Text("Loading members…")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
             }
             ForEach(members) { member in
@@ -408,7 +420,7 @@ struct ShareListSheet: View {
             Text("Members")
         }
         .confirmationDialog(
-            "Remove \(memberPendingRemoval?.displayName ?? "member")?",
+            "Remove \(memberPendingRemoval?.displayName ?? "Member")?",
             isPresented: .init(
                 get: { memberPendingRemoval != nil },
                 set: { if !$0 { memberPendingRemoval = nil } }
@@ -420,7 +432,7 @@ struct ShareListSheet: View {
                 Task {
                     guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                     do { try await engine.removeMember(member, from: list) }
-                    catch { errorMessage = error.localizedDescription }
+                    catch { fail("Couldn't Remove Member", error) }
                 }
                 memberPendingRemoval = nil
             }
@@ -449,9 +461,9 @@ struct ShareListSheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(shownName)
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                 Text(isOnline ? "Online now" : roleLabel(member.role))
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(isOnline ? .green : .secondary)
             }
             .accessibilityElement(children: .ignore)
@@ -474,7 +486,7 @@ struct ShareListSheet: View {
                     }
                 } label: {
                     Text(roleLabel(member.role))
-                        .font(.app(size: 12, weight: .semibold))
+                        .appFont(size: 12, weight: .semibold)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.systemFill, in: Capsule())
@@ -483,7 +495,7 @@ struct ShareListSheet: View {
                 .accessibilityValue(roleLabel(member.role))
             } else {
                 Text(roleLabel(member.role))
-                    .font(.app(size: 12, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
@@ -502,7 +514,7 @@ struct ShareListSheet: View {
         Task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             do { try await engine.updateRole(of: member, to: role, in: list) }
-            catch { errorMessage = error.localizedDescription }
+            catch { fail("Couldn't Change Role", error) }
         }
     }
 
@@ -513,13 +525,13 @@ struct ShareListSheet: View {
             ForEach(recentActivity) { entry in
                 HStack(spacing: 8) {
                     Text(entry.collaboratorName)
-                        .font(.app(size: 14, weight: .semibold))
+                        .appFont(size: 14, weight: .semibold)
                     Text(entry.description)
-                        .font(.app(size: 14))
-                        .lineLimit(1)
+                        .appFont(size: 14)
+                        .lineLimit(2)
                     Spacer()
                     Text(entry.timestamp.relativeFormatted)
-                        .font(.app(size: 12))
+                        .appFont(size: 12)
                         .foregroundStyle(.tertiary)
                 }
                 .accessibilityElement(children: .combine)
@@ -540,7 +552,7 @@ struct ShareListSheet: View {
                     Label("Stop Sharing", systemImage: "person.2.slash")
                 }
                 .confirmationDialog(
-                    "Stop sharing \"\(list.name)\"?",
+                    "Stop Sharing “\(list.name)”?",
                     isPresented: $showStopSharingConfirm,
                     titleVisibility: .visible
                 ) {
@@ -551,7 +563,7 @@ struct ShareListSheet: View {
                                 try await engine.stopSharing(list)
                                 dismiss()
                             } catch {
-                                errorMessage = error.localizedDescription
+                                fail("Couldn't Stop Sharing", error)
                             }
                         }
                     }
@@ -565,7 +577,7 @@ struct ShareListSheet: View {
                     Label("Leave List", systemImage: "rectangle.portrait.and.arrow.right")
                 }
                 .confirmationDialog(
-                    "Leave \"\(list.name)\"?",
+                    "Leave “\(list.name)”?",
                     isPresented: $showLeaveConfirm,
                     titleVisibility: .visible
                 ) {
@@ -577,7 +589,7 @@ struct ShareListSheet: View {
                                 dismiss()
                                 onLeave()
                             } catch {
-                                errorMessage = error.localizedDescription
+                                fail("Couldn't Leave List", error)
                             }
                         }
                     }

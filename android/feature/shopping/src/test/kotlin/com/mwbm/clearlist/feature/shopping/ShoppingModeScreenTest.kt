@@ -135,12 +135,12 @@ class ShoppingModeScreenTest {
     }
 
     @Test
-    fun `TalkBack collects a row with Collect and puts a collected one back with Mark Not Collected`() {
+    fun `TalkBack collects a row with Collect and puts a collected one back with Uncollect`() {
         show(ShoppingSamples.state())
         customAction("Milk", "Collect")
         compose.onNodeWithText("Show Collected (3)").performClick()
         compose.onNode(hasText("Eggs")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        customAction("Eggs", "Mark Not Collected")
+        customAction("Eggs", "Uncollect")
         assertEquals(listOf("collect Milk", "uncollect Eggs"), calls)
     }
 
@@ -212,6 +212,15 @@ class ShoppingModeScreenTest {
                 summary = ShoppingSummary(3, 4, isGrocery = false, clearsCollected = false),
             )
         compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a summary of one item says item collected, as iOS does`() {
+        show(ShoppingSamples.state(summary = ShoppingSummary(1, 1, isGrocery = true, clearsCollected = false)))
+        settle()
+        compose.onNodeWithText("1 of 1").assertExists()
+        compose.onNodeWithText("item collected").assertExists()
+        compose.onNodeWithText("items collected").assertDoesNotExist()
     }
 
     @Test

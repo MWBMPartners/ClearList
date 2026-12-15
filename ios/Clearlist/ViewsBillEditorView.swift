@@ -141,7 +141,7 @@ struct BillEditorView: View {
             }
             Button("Cancel", role: .cancel) { guestName = "" }
         }
-        .alert("Remove \(removalName)? Their claims become unclaimed.", isPresented: Binding(
+        .alert("Remove \(removalName)?", isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } })
         ) {
             Button("Remove", role: .destructive) {
@@ -149,6 +149,8 @@ struct BillEditorView: View {
                 removal = nil
             }
             Button("Cancel", role: .cancel) { removal = nil }
+        } message: {
+            Text("Their claims become unclaimed.")
         }
         .alert("Saved, With a Note", isPresented: Binding(
             get: { skippedNote != nil }, set: { if !$0 { skippedNote = nil } })
@@ -218,7 +220,7 @@ struct BillEditorView: View {
             if form.hasTooManyLines {
                 Text(BillStoreError.tooManyLines.errorDescription ?? "")
                     .font(.app(.footnote))
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("bill-too-many-lines")
             }
         }
@@ -403,7 +405,7 @@ struct BillEditorView: View {
                 case .tooLarge:
                     Text(BillStoreError.tooLarge.errorDescription ?? "")
                         .font(.app(.footnote))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.warningText)
                         .accessibilityIdentifier("bill-too-large")
                 default:
                     EmptyView()
@@ -418,7 +420,7 @@ struct BillEditorView: View {
             ForEach($form.people) { $person in
                 personRow($person)
             }
-            Button { showAddGuest = true } label: { Label("Add Guest", systemImage: "person.badge.plus") }
+            Button { showAddGuest = true } label: { Label("Add Guest…", systemImage: "person.badge.plus") }
                 .accessibilityIdentifier("bill-add-guest")
             if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {

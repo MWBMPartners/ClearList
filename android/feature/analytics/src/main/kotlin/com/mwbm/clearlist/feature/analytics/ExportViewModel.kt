@@ -28,9 +28,9 @@ import javax.inject.Inject
 @Immutable
 public data class ExportState(
     val days: ExportDays,
-    /** "Preparing export..." over the sheet (iOS `isExporting`): another export can't start. */
+    /** "Preparing Export…" over the sheet (iOS `isExporting`): another export can't start. */
     val isExporting: Boolean = false,
-    /** "Export Failed": why the file couldn't be written (iOS `error.localizedDescription`). */
+    /** "Couldn't Export Spending": why the file couldn't be written (iOS `error.localizedDescription`). */
     val failure: String? = null,
     /** The file just written, for the share sheet; cleared once the share sheet has opened. */
     val exported: ExportedFile? = null,
@@ -85,7 +85,7 @@ public class ExportViewModel
         /** The share sheet has opened with the file. */
         public fun exportShared(): Unit = mutableState.update { it.copy(exported = null) }
 
-        /** "OK" on "Export Failed". */
+        /** "OK" on "Couldn't Export Spending". */
         public fun dismissFailure(): Unit = mutableState.update { it.copy(failure = null) }
 
         internal companion object {

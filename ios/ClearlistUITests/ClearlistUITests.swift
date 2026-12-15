@@ -12,7 +12,7 @@ final class ClearlistUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "NO"]
         app.launch()
-        let skip = app.buttons["Continue without signing in"]
+        let skip = app.buttons["Continue Without Signing In"]
         XCTAssertTrue(skip.waitForExistence(timeout: 10))
         capture("Welcome", app: app)
         XCTAssertTrue(skip.isHittable)
@@ -187,7 +187,7 @@ final class ClearlistUITests: XCTestCase {
         // Confirm the opt-in row remains accessible after scrolling at the
         // largest text size; do not enable it or trigger system photo access.
         let photoOptIn = app.switches["auto-detect-receipts"]
-        for _ in 0..<8 where !photoOptIn.isHittable {
+        for _ in 0..<12 where !photoOptIn.isHittable {   // now in Receipt AI, one section further down
             app.dragContent(below: app.navigationBars["Settings"], by: -0.5)
         }
         XCTAssertTrue(photoOptIn.exists)
@@ -234,7 +234,7 @@ final class ClearlistUITests: XCTestCase {
             reason.tap()
             XCTAssertTrue(card.waitForNonExistence(timeout: 5))
 
-            let archiveButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Archived lists")).firstMatch
+            let archiveButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Archived Lists")).firstMatch
             XCTAssertTrue(archiveButton.waitForExistence(timeout: 5))
             archiveButton.tap()
             XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -416,7 +416,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(checkbox(for: "Cake", in: app).waitForExistence(timeout: 5))
 
         app.buttons["More options"].tap()
-        let addEvent = app.buttons["Add Event Details"]
+        let addEvent = app.buttons["Add Event Details…"]
         XCTAssertTrue(addEvent.waitForExistence(timeout: 5))
         addEvent.tap()
         let dateToggle = app.switches["Date & Time"]
@@ -460,7 +460,7 @@ final class ClearlistUITests: XCTestCase {
         app.buttons["create-list"].tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.buttons["More options"].tap()
-        let addEvent = app.buttons["Add Event Details"]
+        let addEvent = app.buttons["Add Event Details…"]
         XCTAssertTrue(addEvent.waitForExistence(timeout: 5))
         addEvent.tap()
         let dateToggle = app.switches["Date & Time"]
@@ -639,7 +639,7 @@ final class ClearlistUITests: XCTestCase {
         listWithAddedLink(app)
         app.closeKeyboard()
         app.staticTexts["example.com"].firstMatch.press(forDuration: 1.2)
-        let rename = app.buttons["Rename"]
+        let rename = app.buttons["Rename…"]
         XCTAssertTrue(rename.waitForExistence(timeout: 5))
         rename.tap()
         replaceNameAndFinish(with: "Kettle", in: app)
@@ -836,7 +836,7 @@ final class ClearlistUITests: XCTestCase {
             openDetail(superstore, store: "UI Test Superstore", in: app)
             XCTAssertTrue(app.staticTexts["Clubcard Price Saving"].exists)
             capture("Receipt detail \(pass)", app: app)
-            let buyAgain = app.buttons["Buy Again"]
+            let buyAgain = app.buttons["Buy Again…"]
             for _ in 0..<10 where !(buyAgain.exists && buyAgain.isHittable) {
                 scrollDetail(of: "UI Test Superstore", in: app)
             }
@@ -1148,7 +1148,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(save.isHittable, "Save Receipt can be reached")
         capture("Receipt review, Save, largest text", app: app)
         save.tap()
-        XCTAssertTrue(app.alerts["Check off grocery items?"].waitForExistence(timeout: 10), "Saving goes on to check-off")
+        XCTAssertTrue(app.alerts["Check Off Grocery Items?"].waitForExistence(timeout: 10), "Saving goes on to check-off")
     }
 
     // MARK: The share sheet (simplify run TB4, IOS-T29)
@@ -1185,7 +1185,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(waitForShareSheet(timeout: 10) { !editorLink.exists }, "The revoked link is gone")
         XCTAssertTrue(viewerLink.exists, "The other link stays")
         XCTAssertFalse(app.buttons["Send editor invite link"].exists)
-        XCTAssertFalse(app.alerts["Sharing Error"].exists, "Revoking didn't fail")
+        XCTAssertFalse(app.alerts["Couldn't Revoke Link"].exists, "Revoking didn't fail")
         capture("Share sheet: the editor link revoked", app: app)
 
         let jo = labelled("Jo, Viewer", in: app)

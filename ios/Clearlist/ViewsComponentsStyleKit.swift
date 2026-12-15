@@ -81,7 +81,7 @@ struct StyleTabBar: View {
                 // (beside an open list on a wide screen).
                 ViewThatFits(in: .horizontal) {
                     newListButton(onNewList) {
-                        Label("New list", systemImage: "plus")
+                        Label("New List", systemImage: "plus")
                             .font(.app(size: 15, weight: .medium))
                             .padding(.horizontal, 20)
                             .frame(height: 48)
@@ -96,7 +96,7 @@ struct StyleTabBar: View {
                             .frame(width: 48, height: 48)
                             .background(theme.cta, in: Circle())
                     }
-                    .accessibilityLabel("New list")
+                    .accessibilityLabel("New List")
                 }
             }
         }
@@ -109,7 +109,7 @@ struct StyleTabBar: View {
         VStack(spacing: 6) {
             if let onNewList {
                 newListButton(onNewList) {
-                    Label("New list", systemImage: "plus")
+                    Label("New List", systemImage: "plus")
                         .font(.app(size: 16, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -159,7 +159,7 @@ struct StyleTabBar: View {
                         .frame(width: 56, height: 56)
                         .background(theme.accentFill, in: Circle())
                 }
-                .accessibilityLabel("New list")
+                .accessibilityLabel("New List")
             }
         }
         .padding(.horizontal, 20)
@@ -358,9 +358,35 @@ struct StyleIconLabel: View {
     }
 }
 
+// MARK: - Dismiss button
+
+/// The ✕ that dismisses a card or a strip: one look everywhere (a small glyph
+/// in a 24 pt circle) with a 44 × 44 pt tap area. `overhang` lets the target
+/// reach into the card's padding without making the card taller.
+struct CardDismissButton: View {
+    let label: LocalizedStringKey
+    var overhang: CGFloat = 10
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.app(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(Color.systemFill, in: Circle())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -overhang)
+        .accessibilityLabel(label)
+    }
+}
+
 // MARK: - Grouped rows
 
-/// Where a row sits in a group drawn as one card (Soft's "All lists").
+/// Where a row sits in a group drawn as one card (Soft's "All Lists").
 enum RowPosition {
     case only, first, middle, last
 

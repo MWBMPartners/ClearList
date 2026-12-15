@@ -25,8 +25,8 @@ class EventSourcesTest {
     /** Each string: its name, the Swift file, the Swift text there, and the Android text. */
     private val table =
         listOf(
-            listOf("menu_add_event", screen, "? \"Add Event Details\" : \"Event Details\"", "Add Event Details"),
-            listOf("menu_event", screen, "? \"Add Event Details\" : \"Event Details\"", "Event Details"),
+            listOf("menu_add_event", screen, "? \"Add Event Details…\" : \"Event Details…\"", "Add Event Details…"),
+            listOf("menu_event", screen, "? \"Add Event Details…\" : \"Event Details…\"", "Event Details…"),
             // What follows TalkBack's own "Double-tap to" (M14a).
             listOf("event_card_hint", sheet, ".accessibilityHint(\"Shows the event details\")", "show the event details"),
             listOf("event_title", sheet, ".navigationTitle(\"Event\")", "Event"),

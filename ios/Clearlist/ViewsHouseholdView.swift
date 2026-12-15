@@ -20,8 +20,6 @@ struct HouseholdView: View {
     /// device while the dialog is open, and a deleted model must not be read.
     @State private var memberToDelete: PendingMemberDeletion?
 
-    private let accentColor = AppTheme.brand
-
     var body: some View {
         Group {
             if members.isEmpty {
@@ -55,7 +53,7 @@ struct HouseholdView: View {
             AddHouseholdMemberSheet()
         }
         .confirmationDialog(
-            "Delete \"\(memberToDelete?.name ?? "member")\"?",
+            "Delete “\(memberToDelete?.name ?? "member")”?",
             isPresented: Binding(
                 get: { memberToDelete != nil },
                 set: { if !$0 { memberToDelete = nil } }
@@ -96,10 +94,10 @@ struct HouseholdView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(member.name)
-                                    .font(.app(size: 16, weight: .semibold))
+                                    .appFont(size: 16, weight: .semibold)
                                 if member.isCurrentUser {
                                     Text("You")
-                                        .font(.app(size: 12, weight: .medium))
+                                        .appFont(size: 12, weight: .medium)
                                         .foregroundStyle(Theme.current.onAccentFill)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 2)
@@ -107,7 +105,7 @@ struct HouseholdView: View {
                                 }
                             }
                             Text("Member since \(member.createdAt.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.app(size: 13))
+                                .appFont(size: 13)
                                 .foregroundStyle(.secondary)
                         }
     
@@ -139,20 +137,8 @@ struct HouseholdView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "person.3.fill")
-                .font(.app(size: 48))
-                .foregroundStyle(accentColor.opacity(0.6))
-            Text("Household Members")
-                .font(.app(size: 20, weight: .bold))
-            Text("Track who does the shopping\nand compare spending per person.")
-                .font(.app(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Spacer()
-            Spacer()
-        }
+        ContentUnavailableView("No Household Members", systemImage: "person.3.fill",
+                               description: Text("Track who does the shopping and compare spending per person."))
     }
 }
 
@@ -223,7 +209,7 @@ private struct AddHouseholdMemberSheet: View {
                         }
                     }
     
-                    Section("Color") {
+                    Section("Colour") {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
                             ForEach(HouseholdMember.memberColors, id: \.hex) { item in
                                 Button {

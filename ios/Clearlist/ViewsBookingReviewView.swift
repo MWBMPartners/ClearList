@@ -63,10 +63,10 @@ struct BookingReviewView: View {
 
     // MARK: Sections
 
-    /// "Add to": the person's trips, then New Trip.
+    /// "Add to": the person's trips, then New Trip. The row says "Trip", so the header isn't said twice.
     private var targetSection: some View {
         Section("Add to") {
-            Picker("Add to", selection: Binding(get: { model.tripChoice },
+            Picker("Trip", selection: Binding(get: { model.tripChoice },
                                                 set: { choice in Task { await model.choose(choice, lists: lists) } })) {
                 ForEach(BookingTripContext.importableTrips(in: lists), id: \.id) { trip in
                     Text(verbatim: trip.name).tag(BookingTripChoice.trip(trip.id))
@@ -125,7 +125,8 @@ struct BookingReviewView: View {
                 Image(systemName: draft.included ? "checkmark.circle.fill" : "circle")
                     .font(.app(size: 22))
                     .foregroundStyle(draft.included ? Color.accentColor : .secondary)
-                    .frame(width: 32, height: 44)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(draft.included ? "Exclude" : "Include")
@@ -181,14 +182,14 @@ struct BookingRowWords: View {
             Text(verbatim: BookingRowText.detailLine(draft, locale: locale)).font(.app(.subheadline)).foregroundStyle(.secondary)
             Text(verbatim: target).font(.app(.subheadline)).foregroundStyle(.secondary)
             if draft.flags.duplicate {
-                Text("Already in the trip").font(.app(.caption)).foregroundStyle(.orange)
+                Text("Already in the trip").font(.app(.caption)).foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("booking-duplicate-\(index)")
             }
             if draft.flags.zoneGuessed {
-                Text("Check the time: the time zone was guessed").font(.app(.caption)).foregroundStyle(.orange)
+                Text("Check the time: the time zone was guessed").font(.app(.caption)).foregroundStyle(Color.warningText)
             }
             if let nearStop {
-                Text(verbatim: "Near \(nearStop): check the stop").font(.app(.caption)).foregroundStyle(.orange)
+                Text(verbatim: "Near \(nearStop): check the stop").font(.app(.caption)).foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("booking-near-stop-\(index)")
             }
         }
@@ -255,7 +256,7 @@ struct BookingRowEditor: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")
                 }
             }
             .onAppear {

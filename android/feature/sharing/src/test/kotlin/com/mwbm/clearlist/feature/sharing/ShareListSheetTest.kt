@@ -116,7 +116,7 @@ class ShareListSheetTest {
     @Test
     fun `not shared yet, it promises what sharing does, picks who new members are, and shares`() {
         show(ShareListSamples.notShared())
-        listOf("Shopping together", "Everyone sees changes live", "See who checked off each item", "Single-use invite links, 7-day expiry")
+        listOf("Shopping Together", "Everyone sees changes live", "See who checked off each item", "Single-use invite links, 7-day expiry")
             .forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose
             .onNodeWithText(
@@ -210,7 +210,7 @@ class ShareListSheetTest {
     fun `Stop Sharing asks first, and closes the sheet with the list still open`() {
         show(ShareListSamples.owner())
         button("Stop Sharing").performScrollTo().performClick()
-        compose.onNodeWithText("Stop sharing \"Things to do with the LOML\"?").assertIsDisplayed()
+        compose.onNodeWithText("Stop Sharing “Things to do with the LOML”?").assertIsDisplayed()
         compose
             .onNodeWithText("All members lose access. You keep this list; members keep a read-only copy in their Archived lists.")
             .assertIsDisplayed()
@@ -233,7 +233,7 @@ class ShareListSheetTest {
         labelled("Alex (You), Editor").assertExists()
         assertTrue(compose.onAllNodes(hasContentDescription("Manage Sam")).fetchSemanticsNodes().isEmpty())
         button("Leave List").performScrollTo().performClick()
-        compose.onNodeWithText("Leave \"Things to do with the LOML\"?").assertIsDisplayed()
+        compose.onNodeWithText("Leave “Things to do with the LOML”?").assertIsDisplayed()
         compose.onNodeWithText("The list will be removed from your device. The owner and other members keep it.").assertIsDisplayed()
         inDialog("Leave List").performClick()
         state = state.copy(close = ShareListClose.LEFT)
@@ -254,12 +254,17 @@ class ShareListSheetTest {
     }
 
     @Test
-    fun `a refusal shows as Sharing Error, a failed revoke saying the link may still work`() {
+    fun `a failure is titled with what didn't happen, a failed revoke saying the link may still work`() {
         show(ShareListSamples.owner().copy(alert = SharingAlert("The network connection was lost.", revokeFailed = true)))
-        compose.onNodeWithText("Sharing Error").assertIsDisplayed()
-        compose.onNodeWithText("Couldn't revoke the link, so it may still work. The network connection was lost.").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't Revoke Link").assertIsDisplayed()
+        compose.onNodeWithText("The link may still work. The network connection was lost.").assertIsDisplayed()
         button("OK").performClick()
         assertEquals(listOf("ok"), calls)
+
+        state = state.copy(alert = SharingAlert("The network connection was lost.", step = SharingStep.LEAVE))
+        compose.waitForIdle()
+        compose.onNodeWithText("Couldn't Leave List").assertIsDisplayed()
+        compose.onNodeWithText("The network connection was lost.").assertIsDisplayed()
     }
 
     @Test

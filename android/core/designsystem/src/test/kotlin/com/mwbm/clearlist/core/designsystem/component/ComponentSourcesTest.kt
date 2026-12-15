@@ -24,13 +24,8 @@ class ComponentSourcesTest {
         listOf(
             listOf("checkbox_collected", "ViewsComponentsItemRow.swift", "\"Collected\"", "Collected"),
             listOf("checkbox_not_collected", "ViewsComponentsItemRow.swift", "\"Not collected\"", "Not collected"),
-            listOf("checkbox_action_collect", "ViewsComponentsItemRow.swift", "\"Double-tap to mark collected\"", "mark collected"),
-            listOf(
-                "checkbox_action_uncollect",
-                "ViewsComponentsItemRow.swift",
-                "\"Double-tap to mark not collected\"",
-                "mark not collected",
-            ),
+            listOf("checkbox_action_collect", "ViewsComponentsItemRow.swift", "\"Double-tap to collect\"", "collect"),
+            listOf("checkbox_action_uncollect", "ViewsComponentsItemRow.swift", "\"Double-tap to uncollect\"", "uncollect"),
             listOf("item_has_photo", "ViewsComponentsItemRow.swift", "\"Has a photo\"", "Has a photo"),
             listOf("item_yours", "ViewsComponentsItemRow.swift", "\"Yours\"", "Yours"),
             listOf("item_collected_by", "ViewsComponentsItemRow.swift", "\"Collected by \\(checkedBy)\"", "Collected by %1\$s"),
@@ -39,19 +34,21 @@ class ComponentSourcesTest {
             listOf("chips_more", "ViewsComponentsQuickAddChips.swift", "Text(\"More\")", "More"),
             listOf("tab_lists", "ViewsComponentsStyleKit.swift", "(\"Lists\", \"list.bullet\")", "Lists"),
             listOf("tab_analytics", "ViewsComponentsStyleKit.swift", "(\"Analytics\", \"chart.bar\")", "Analytics"),
-            listOf("new_list", "ViewsComponentsStyleKit.swift", "Label(\"New list\", systemImage: \"plus\")", "New list"),
+            listOf("new_list", "ViewsComponentsStyleKit.swift", "Label(\"New List\", systemImage: \"plus\")", "New List"),
             listOf("add_bar_placeholder", "ViewsListDetailView.swift", "\"Add an item…\"", "Add an item…"),
             listOf("add_bar_placeholder_tint", "ViewsListDetailView.swift", "\"Add something…\"", "Add something…"),
             listOf("add_bar_camera", "ViewsListDetailView.swift", "\"camera\", label: \"Scan text with camera\"", "Scan text with camera"),
             listOf("add_bar_barcode", "ViewsListDetailView.swift", "\"barcode.viewfinder\", label: \"Scan a barcode\"", "Scan a barcode"),
             listOf("add_bar_voice", "ViewsListDetailView.swift", "\"Stop voice input\" : \"Add items by voice\"", "Add items by voice"),
             listOf("add_bar_stop_voice", "ViewsListDetailView.swift", "\"Stop voice input\"", "Stop voice input"),
-            listOf("undo", "ViewsComponentsListDeletionUndo.swift", "Button(\"Undo\", action: undo)", "Undo"),
+            listOf("undo", "ViewsComponentsListDeletionUndo.swift", "var actionTitle: LocalizedStringKey = \"Undo\"", "Undo"),
             listOf("undo_available", "ViewsComponentsListDeletionUndo.swift", "\"\\(message). Undo available.\"", "%1\$s. Undo available."),
-            listOf("item_deleted", "ViewsListDetailView.swift", "Text(\"\\(itemName) deleted\")", "%1\$s deleted"),
+            listOf("item_deleted", "ViewsListDetailView.swift", "\"Deleted \\u{201C}\\(name)\\u{201D}\"", "Deleted “%1\$s”"),
             listOf("shopping_collect", "ViewsComponentsSwipeableRow.swift", ": \"Collect\")", "Collect"),
-            listOf("shopping_uncollect", "ViewsComponentsSwipeableRow.swift", "\"Mark Not Collected\"", "Mark Not Collected"),
-            listOf("shopping_done", "ViewsComponentsSwipeableRow.swift", "Text(\"Done\")", "Done"),
+            listOf("shopping_uncollect", "ViewsComponentsSwipeableRow.swift", "\"Uncollect\"", "Uncollect"),
+            // What a swipe reveals says the action's word too.
+            listOf("shopping_collect", "ViewsComponentsSwipeableRow.swift", "Text(\"Collect\")", "Collect"),
+            listOf("shopping_uncollect", "ViewsComponentsSwipeableRow.swift", "Text(\"Uncollect\")", "Uncollect"),
             listOf("countdown_its_time", "ViewsListEventSheet.swift", "\"It's time!\"", "It's time!"),
             listOf("countdown_label", "ViewsListEventSheet.swift", "\"Countdown: \\($0)\"", "Countdown: %1\$s"),
             listOf("countdown_reached", "ViewsListEventSheet.swift", "\"Event time reached\"", "Event time reached"),
@@ -98,17 +95,20 @@ class ComponentSourcesTest {
         val toast = detail.substringAfter("private func showTemplateToast").substringBefore("private func clearCollected")
         assertTrue(toast.contains("Task.sleep(for: .seconds(${MESSAGE_TOAST_MILLIS / 1000.0}))"))
         assertTrue(toast.contains("HapticFeedback.notification(.success)"))
-        // The Undo bar's look: radius 16, the accent's bold Undo, `undo-delete`, a 15% shadow 12 pt soft, 4 pt down.
-        val bar = swift("ViewsComponentsListDeletionUndo.swift").substringAfter("private struct UndoDeleteBar")
+        // The Undo bar's look (the app's one toast, `ToastBar`): radius 16, the accent's bold Undo, a 15% shadow 12 pt
+        // soft, 4 pt down; a deleted list's Undo is `undo-delete`.
+        val deletion = swift("ViewsComponentsListDeletionUndo.swift")
+        val bar = deletion.substringAfter("struct ToastBar")
         for (text in listOf(
             "RoundedRectangle(cornerRadius: 16",
             ".shadow(color: .black.opacity(0.15), radius: 12, y: 4)",
-            ".accessibilityIdentifier(\"undo-delete\")",
+            ".accessibilityIdentifier(actionIdentifier)",
             ".foregroundStyle(AppTheme.brand)",
             ".frame(minWidth: 44, minHeight: 44)",
         )) {
             assertTrue(text, bar.contains(text))
         }
+        assertTrue(deletion.contains("ToastBar(message: pending.message, actionIdentifier: \"undo-delete\")"))
     }
 
     @Test

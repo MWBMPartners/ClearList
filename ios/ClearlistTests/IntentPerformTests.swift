@@ -160,9 +160,9 @@ private func said(_ result: some ProvidesDialog) -> String {
         // An empty list has nothing unchecked, so it reads as finished.
         read.listName = "Blank"
         #expect(said(try await read.perform()) == "🛒 Blank is all done! 0 items checked off.")
-        // Logged defect 1.10: a count of one reads "1 items".
+        // Recommended change 1.10: a count of one reads "1 item".
         read.listName = "One"
-        #expect(said(try await read.perform()) == "🛒 One — 1 items remaining: Salt.")
+        #expect(said(try await read.perform()) == "🛒 One — 1 item remaining: Salt.")
     }
 
     @Test func readListWithAMissingNameSpeaksTheErrorAndListsTheOthers() async throws {
@@ -194,9 +194,9 @@ private func said(_ result: some ProvidesDialog) -> String {
         #expect(said(try await summary.perform()) == "🛒 Mix: 3 items total, 1 done (33% complete).")
         summary.listName = "Empty"
         #expect(said(try await summary.perform()) == "🛒 Empty: 0 items total, 0 done (0% complete).")
-        // Logged defect 1.10: "1 items total".
+        // Recommended change 1.10: "1 item total".
         summary.listName = "One"
-        #expect(said(try await summary.perform()) == "🛒 One: 1 items total, 0 done (0% complete).")
+        #expect(said(try await summary.perform()) == "🛒 One: 1 item total, 0 done (0% complete).")
         summary.listName = "Nope"
         #expect(said(try await summary.perform()).hasPrefix("No list named 'Nope' found."))
     }
@@ -212,9 +212,11 @@ private func said(_ result: some ProvidesDialog) -> String {
         #expect(said(try await GroceryCountIntent().perform()) == "All 2 items are checked off. You're all done!")
         box.store([list("Groceries")])
         #expect(said(try await GroceryCountIntent().perform()) == "Your grocery list is empty.")
-        // Logged defect 1.10: "1 items left".
+        // Recommended change 1.10: "1 item left", and one item done says so in the singular.
         box.store([list("Groceries", items: [item("a")])])
-        #expect(said(try await GroceryCountIntent().perform()) == "You have 1 items left on your grocery list.")
+        #expect(said(try await GroceryCountIntent().perform()) == "You have 1 item left on your grocery list.")
+        box.store([list("Groceries", items: [item("a", checked: true)])])
+        #expect(said(try await GroceryCountIntent().perform()) == "Your 1 item is checked off. You're all done!")
     }
 
     @Test func groceryIntentsNeedASyncedList() async throws {
@@ -234,9 +236,9 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("A", items: [item("a1")]), list("B", pinned: true, items: [item("b1")]), list("C", items: [item("c1")])])
-        #expect(said(try await ReadGroceryListIntent().perform()) == "You have 1 items: b1.")
+        #expect(said(try await ReadGroceryListIntent().perform()) == "You have 1 item: b1.")
         box.store([list("A", items: [item("a1")]), list("B", pinned: true, items: [item("b1")]), list("C", items: [item("c1")])], grocery: "id-C")
-        #expect(said(try await ReadGroceryListIntent().perform()) == "You have 1 items: c1.")
+        #expect(said(try await ReadGroceryListIntent().perform()) == "You have 1 item: c1.")
     }
 
     @Test func readGroceryListSpeaksUncheckedItems() async throws {
@@ -371,9 +373,9 @@ private func said(_ result: some ProvidesDialog) -> String {
         #expect(said(try await create.perform()) == "Creating Camping. Open ClearList to see it.")
         create.listName = "Party"; create.listType = "todo"; create.items = "cake, candles"
         #expect(said(try await create.perform()) == "Creating Party with 2 items. Open ClearList to see it.")
-        // Logged defect 1.10: "with 1 items".
+        // Recommended change 1.10: "with 1 item".
         create.listName = "Gift"; create.items = "card"
-        #expect(said(try await create.perform()) == "Creating Gift with 1 items. Open ClearList to see it.")
+        #expect(said(try await create.perform()) == "Creating Gift with 1 item. Open ClearList to see it.")
 
         let queued = try AppGroupService.readCreateListQueue(accountScope: scope).map(\.payload)
         #expect(queued.map(\.name) == ["Camping", "Party", "Gift"])

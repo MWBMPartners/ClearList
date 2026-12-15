@@ -83,7 +83,7 @@ class AppShortcutsTest {
         runTest {
             ai.set(AiSettings.MASTER, true)
             runner.run(DeepLink.Shortcut("ReadGroceryList", emptyMap()))
-            assertEquals(ShortcutReply("Read Grocery List", "You have 1 items: Milk."), runner.reply.value)
+            assertEquals(ShortcutReply("Read Grocery List", "You have 1 item: Milk."), runner.reply.value)
             runner.replyShown()
             assertNull(runner.reply.value)
         }

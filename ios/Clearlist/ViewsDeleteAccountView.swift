@@ -14,8 +14,8 @@ struct DeleteAccountView: View {
         NavigationStack {
             VStack(spacing: 24) {
                 Image(systemName: "person.crop.circle.badge.minus")
-                    .font(.app(size: 48)).foregroundStyle(.red)
-                Text("Confirm your Apple ID")
+                    .appFont(size: 48).foregroundStyle(.red)
+                Text("Confirm Your Apple ID")
                     .font(.app(.title2, weight: .bold))
                 Text("Continue with the Apple ID linked to this ClearList account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device and in iCloud will remain.")
                     .font(.app(.body)).foregroundStyle(.secondary)
@@ -56,7 +56,7 @@ struct DeleteAccountView: View {
                     .accessibilityIdentifier("confirm-account-deletion-apple")
                 }
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).font(.app(.callout))
+                    Text(errorMessage).foregroundStyle(Color.warningText).font(.app(.callout))
                 }
             }
             .multilineTextAlignment(.center)
@@ -92,7 +92,7 @@ struct DeleteAccountView: View {
                     dismiss()
                 } catch {
                     isDeleting = false
-                    errorMessage = "Deletion could not be completed. Your personal device and iCloud data is preserved. \(error.localizedDescription)"
+                    errorMessage = "Deletion couldn't be completed. Your personal device and iCloud data is preserved. \(error.localizedDescription)"
                 }
             }
         } catch {

@@ -56,13 +56,13 @@ struct ExportSheet: View {
                 .padding(.top, 8)
             }
             .background(Theme.current.canvas)
-            .navigationTitle("Export Data")
+            .navigationTitle("Export Spending")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Close", systemImage: "xmark") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
             .overlay {
@@ -72,8 +72,8 @@ struct ExportSheet: View {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .scaleEffect(1.2)
-                            Text("Preparing export...")
-                                .font(.app(size: 15))
+                            Text("Preparing Export…")
+                                .appFont(size: 15)
                                 .foregroundStyle(.white)
                         }
                         .padding(24)
@@ -81,7 +81,7 @@ struct ExportSheet: View {
                     }
                 }
             }
-            .alert("Export Failed", isPresented: Binding(
+            .alert("Couldn't Export Spending", isPresented: Binding(
                 get: { exportError != nil },
                 set: { if !$0 { exportError = nil } }
             )) {
@@ -104,7 +104,7 @@ struct ExportSheet: View {
     private var dateRangeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Date Range")
-                .font(.app(size: 15, weight: .semibold))
+                .appFont(size: 15, weight: .semibold)
 
             HStack {
                 DatePicker("From", selection: $startDate, displayedComponents: .date)
@@ -130,16 +130,16 @@ struct ExportSheet: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.app(size: 24))
+                    .appFont(size: 24)
                     .foregroundStyle(accentColor)
-                    .frame(width: 40)
+                    .frame(minWidth: 40)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.app(size: 16, weight: .semibold))
+                        .appFont(size: 16, weight: .semibold)
                         .foregroundStyle(Color.primary)
                     Text(description)
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

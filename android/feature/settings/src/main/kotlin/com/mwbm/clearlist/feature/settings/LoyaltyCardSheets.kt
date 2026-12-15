@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
  * Add Loyalty Card (:168-323), a large sheet over Loyalty Cards: Cancel, the title and Save (off until there's a card
  * name and a store name), then iOS's Form: Choose a Template (the five UK cards, then 📋 Custom, the chosen one ticked),
  * Card Details (Card Name, Store Name, Card Number on the number pad) and Points System (Points Name, "Points per £1"
- * and "Point value (pence)" on the decimal pad, in the app's currency). The sheet keeps its fields, as iOS's `@State`
+ * and "Point Value (pence)" on the decimal pad, in the app's currency). The sheet keeps its fields, as iOS's `@State`
  * does; [onSave] stores the card, and the sheet slides away once it has. [initialForm] and [scroll] open it as
  * screenshots need it.
  */

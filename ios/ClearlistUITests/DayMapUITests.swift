@@ -2,7 +2,7 @@ import XCTest
 
 /// The Day map (holiday plan M9a §3.3, §5.2) on the seeded "Spring tour". No network and no map tiles: the sheet's
 /// map is swapped for a plain surface with the same numbered badges (`-clearlist.uiTestMapStub YES`), so the
-/// tests read the sheet's own stops, card and list, and never touch MapKit's servers. "Open in Maps" is checked to
+/// tests read the sheet's own stops, card and list, and never touch MapKit's servers. "Directions" is checked to
 /// exist and is never tapped.
 final class DayMapUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -79,35 +79,35 @@ final class DayMapUITests: XCTestCase {
         // The stops in order; the crossed-out Hyde Park picnic is not one of them.
         let list = rows(app)
         XCTAssertEqual(list.count, 3, "Three placed plans: \(list.map(\.label))")
-        XCTAssertTrue(list[0].label.hasPrefix("Stop 1, ") && list[0].label.contains("British Museum"), list[0].label)
-        XCTAssertTrue(list[1].label.hasPrefix("Stop 2, ") && list[1].label.contains("Lunch at Dishoom"), list[1].label)
-        XCTAssertTrue(list[2].label.hasPrefix("Stop 3, ") && list[2].label.contains("Tower of London"), list[2].label)
+        XCTAssertTrue(list[0].label.hasPrefix("Plan 1, ") && list[0].label.contains("British Museum"), list[0].label)
+        XCTAssertTrue(list[1].label.hasPrefix("Plan 2, ") && list[1].label.contains("Lunch at Dishoom"), list[1].label)
+        XCTAssertTrue(list[2].label.hasPrefix("Plan 3, ") && list[2].label.contains("Tower of London"), list[2].label)
         XCTAssertFalse(element(app, "day-map-unplaced").exists, "Every plan has a place")
 
         // The pins carry the same labels (the stubbed surface keeps MapKit's badges).
         let pins = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "day-map-pin-"))
         XCTAssertEqual(pins.count, 3)
-        XCTAssertEqual(pins.allElementsBoundByIndex.map(\.label).sorted(), ["Stop 1, British Museum", "Stop 2, Lunch at Dishoom", "Stop 3, Tower of London"])
+        XCTAssertEqual(pins.allElementsBoundByIndex.map(\.label).sorted(), ["Plan 1, British Museum", "Plan 2, Lunch at Dishoom", "Plan 3, Tower of London"])
 
-        // The first stop is selected, its card says so, and "Open in Maps" is there (not tapped).
+        // The first stop is selected, its card says so, and "Directions" is there (not tapped).
         XCTAssertTrue(list[0].isSelected)
         XCTAssertFalse(list[1].isSelected)
-        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Stop 1 of 3", "British Museum")).firstMatch
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Plan 1 of 3", "British Museum")).firstMatch
         XCTAssertTrue(first.exists, "The card names the selected stop")
         XCTAssertTrue(element(app, "day-map-card").exists)
         XCTAssertTrue(element(app, "day-map-open").exists)
-        XCTAssertEqual(element(app, "day-map-open").label, "Open in Maps")
+        XCTAssertEqual(element(app, "day-map-open").label, "Directions")
         capture("Day map", app: app)
 
         list[1].tap()
-        let second = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Stop 2 of 3", "Lunch at Dishoom")).firstMatch
+        let second = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Plan 2 of 3", "Lunch at Dishoom")).firstMatch
         XCTAssertTrue(second.waitForExistence(timeout: 5), "The card follows the tapped row")
         XCTAssertTrue(rows(app)[1].isSelected)
         XCTAssertFalse(rows(app)[0].isSelected)
 
         // A pin selects too.
-        pins.allElementsBoundByIndex.first { $0.label.hasPrefix("Stop 3, ") }?.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Stop 3 of 3", "Tower of London")).firstMatch
+        pins.allElementsBoundByIndex.first { $0.label.hasPrefix("Plan 3, ") }?.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Plan 3 of 3", "Tower of London")).firstMatch
             .waitForExistence(timeout: 5))
 
         app.buttons["day-map-done"].tap()
@@ -151,7 +151,7 @@ final class DayMapUITests: XCTestCase {
         XCTAssertTrue(app.buttons["day-map"].waitForExistence(timeout: 10))
         app.buttons["day-map"].tap()
         XCTAssertTrue(element(app, "day-map-view").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "day-map-open").exists, "Open in Maps is there")
+        XCTAssertTrue(element(app, "day-map-open").exists, "Directions is there")
         XCTAssertTrue(element(app, "day-map-open").isHittable)
         XCTAssertGreaterThanOrEqual(element(app, "day-map-open").frame.height, 44)
         XCTAssertFalse(rows(app).isEmpty)

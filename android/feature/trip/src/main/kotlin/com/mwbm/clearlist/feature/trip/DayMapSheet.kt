@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -80,7 +82,7 @@ import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
 import kotlinx.coroutines.launch
 
 // The Day map (holiday plan M9a, docs/plans/designs/M9a-now-next-map-optimise.md §3.4; iOS ViewsDayMapSheet.swift): a sheet from the Day
-// screen's "Map" button with numbered pins joined by a dashed line, the selected stop's card with "Open in Maps", and the stops as a list
+// screen's "Map" button with numbered pins joined by a dashed line, the selected stop's card with "Directions", and the stops as a list
 // (which TalkBack users never need the map for). No user location, no geocoding, no directions request: MapLibre draws OpenFreeMap's
 // tiles and the app hands the route to Google Maps on tap.
 //   day-map-sheet, day-map-done, day-map-view, day-map-pin-<uuid>, day-map-card, day-map-open, day-map-row-<uuid>, day-map-unplaced,
@@ -113,7 +115,7 @@ internal val LocalDayMapRenderer = staticCompositionLocalOf<DayMapRenderer> { Ma
 /** Whether the Day screen opens with its map sheet showing: a screenshot shows the sheet without tapping (a ripple mid-fade isn't repeatable). */
 internal val LocalDayMapOpen = compositionLocalOf { false }
 
-/** Opens "Open in Maps" (Google Maps, else the browser) and the attribution's copyright page, replaceable so a test sees what was opened. */
+/** Opens "Directions" (Google Maps, else the browser) and the attribution's copyright page, replaceable so a test sees what was opened. */
 internal class DayMapOpener(
     val openMaps: (String) -> Unit,
     val openLink: (String) -> Unit,
@@ -157,7 +159,7 @@ internal fun showsDayMapButton(
 /**
  * The Day map (iOS `DayMapSheet`, ViewsDayMapSheet.swift:41-; `day-map-sheet`), titled as the Day screen is, with Done (`day-map-done`).
  * The selection starts on the next stop and survives edits while its pin exists, else it goes back to the next stop. When the plans
- * change to no pins while it is open, the map and list give way to "No places on this day" (`day-map-empty`).
+ * change to no pins while it is open, the map and list give way to "No Places on This Day" (`day-map-empty`).
  */
 @Composable
 internal fun DayMapSheet(
@@ -230,19 +232,30 @@ internal fun DayMapSheet(
     }
 }
 
+/**
+ * "No Places on This Day" (iOS `ContentUnavailableView`, ViewsDayMapSheet.swift:63-67): the map symbol, the title and what to
+ * do, centred, as the app's other empty states draw it.
+ */
 @Composable
 private fun DayMapEmpty() {
     val colors = ClearlistTheme.colors
     Column(
         Modifier
             .fillMaxSize()
-            .padding(24.dp)
+            .padding(horizontal = 32.dp)
             .semantics(mergeDescendants = true) {}
             .testTag("day-map-empty"),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BasicText(stringResource(R.string.day_map_empty_title), style = appText(17f, colors.text, FontWeight.SemiBold))
+        Symbol("map", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.day_map_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.day_map_empty_message),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
@@ -333,13 +346,13 @@ private fun DayMapSurface(
 
 private const val ATTRIBUTION_ALPHA = 0.85f
 
-/** What a stop shows besides its name: its time, else "Any time", then " · " and its place when that differs from the name. */
+/** What a stop shows besides its name: its time, else "No time", then " · " and its place when that differs from the name. */
 @Composable
 private fun details(
     item: ListItem,
     zone: java.time.ZoneId,
 ): String {
-    val time = TripText.planTime(item.startAt, item.endAt, item.durationMinutes, zone) ?: stringResource(R.string.plan_any_time)
+    val time = TripText.planTime(item.startAt, item.endAt, item.durationMinutes, zone) ?: stringResource(R.string.day_map_no_time)
     val place = item.place?.name
     return if (!place.isNullOrEmpty() && place != item.name) "$time · $place" else time
 }
@@ -347,11 +360,14 @@ private fun details(
 @Composable
 private fun captionText(caption: DayMapCaption): String =
     when (caption) {
-        DayMapCaption.NextStop -> stringResource(R.string.day_map_next_stop)
-        is DayMapCaption.StopOf -> stringResource(R.string.day_map_stop_of, caption.number, caption.total)
+        DayMapCaption.NextStop -> stringResource(R.string.day_map_next_plan)
+        is DayMapCaption.StopOf -> stringResource(R.string.day_map_plan_of, caption.number, caption.total)
     }
 
-/** The selected stop's card (`day-map-card` is its text block only): the caption, the name, the details and "Open in Maps" (`day-map-open`). */
+/**
+ * The selected stop's card (`day-map-card` is its text block only): the caption, the name, the details and "Directions"
+ * (`day-map-open`).
+ */
 @Composable
 private fun DayMapCard(
     pin: DayMapPin,
@@ -423,12 +439,12 @@ private fun OpenInMapsButton(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol("arrow.triangle.turn.up.right.diamond.fill", 15f, tokens.colors.onAccentFill)
+        Symbol("arrow.triangle.turn.up.right.diamond", 15f, tokens.colors.onAccentFill)
         BasicText(label, style = appText(15f, tokens.colors.onAccentFill, FontWeight.SemiBold))
     }
 }
 
-/** A stop's row (`day-map-row-<uuid>`): one element, "Stop 2, <the plan's label>", selected when it is the card's stop. */
+/** A stop's row (`day-map-row-<uuid>`): one element, "Plan 2, <the plan's label>", selected when it is the card's stop. */
 @Composable
 private fun DayMapRow(
     pin: DayMapPin,

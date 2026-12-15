@@ -255,7 +255,7 @@ internal fun BillLineRow(
 
 private const val CLAIM_PART_TAG = "bill-claim-part"
 
-/** The long-press menu (iOS `menu`, :111-130): Claim All, Claim Part ▸ Half / A Third / A Quarter, and the rest. */
+/** The long-press menu (iOS `menu`, :221-251): Claim All, Claim Part ▸ Half / A Third / A Quarter, and the rest. */
 @Composable
 private fun menuEntries(
     actions: BillLineActions,
@@ -279,8 +279,11 @@ private fun menuEntries(
         }
         actions.shareAmong?.let { run -> add(MenuEntry(stringResource(R.string.bill_share_among), "person.2") { run() }) }
         actions.unclaim?.let { run -> add(MenuEntry(stringResource(R.string.bill_unclaim), "xmark.circle") { run() }) }
-        actions.edit?.let { run -> add(MenuEntry(stringResource(R.string.bill_edit_line), "pencil") { run() }) }
-        actions.delete?.let { run -> add(MenuEntry(stringResource(R.string.bill_delete_line), "trash", destructive = true) { run() }) }
+        actions.edit?.let { run -> add(MenuEntry(stringResource(R.string.bill_edit_line_action), "pencil") { run() }) }
+        // Destructive, so last, in a section of its own (iOS `Section`).
+        actions.delete?.let { run ->
+            add(MenuEntry(stringResource(R.string.bill_delete_line), "trash", destructive = true, divided = true) { run() })
+        }
     }
 }
 

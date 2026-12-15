@@ -96,7 +96,7 @@ class AppIntentHelpersTest {
         val error = assertFailsWith<ClearlistIntentError.ListNotFound> { AppIntentHelpers.listSnapshot("gifts", lists) }
         assertEquals("No list named 'gifts' found. Available: 🛒 Groceries, 🛒 Packing", error.message)
         assertEquals(
-            "No list named 'gifts' found. Open Clearlist first to sync your lists.",
+            "No list named 'gifts' found. Open ClearList first to sync your lists.",
             ClearlistIntentError.ListNotFound("gifts", emptyList()).message,
         )
     }
@@ -118,12 +118,12 @@ class AppIntentHelpersTest {
         assertEquals("Shared", AppIntentHelpers.grocerySnapshot(WidgetData(listOf(shared, mine), "")).name)
         assertEquals("Mine", AppIntentHelpers.grocerySnapshot(WidgetData(listOf(shared, mine), ""), writable = true).name)
         val none = assertFailsWith<ClearlistIntentError.NoGroceryList> { AppIntentHelpers.grocerySnapshot(WidgetData.EMPTY) }
-        assertEquals("No grocery list found. Open Clearlist first to sync your lists.", none.message)
+        assertEquals("No grocery list found. Open ClearList first to sync your lists.", none.message)
         val viewOnly =
             assertFailsWith<ClearlistIntentError.NoWritableList> {
                 AppIntentHelpers.grocerySnapshot(WidgetData(listOf(shared), ""), writable = true)
             }
-        assertEquals("Your lists are view-only, so nothing was changed. Open Clearlist to refresh your access.", viewOnly.message)
+        assertEquals("Your lists are view-only, so nothing was changed. Open ClearList to refresh your access.", viewOnly.message)
     }
 
     /** Cycle1CompanionTests `writesNeverTargetAViewOnlyList`. */
@@ -193,8 +193,8 @@ class AppIntentHelpersTest {
 
     @Test
     fun `the inbox's refusals say what iOS says`() {
-        assertEquals("Your Clearlist account changed. Reopen this action and try again.", AppGroupInboxError.AccountChanged().message)
-        assertEquals("This list is read-only. Open Clearlist to refresh your access.", AppGroupInboxError.ReadOnly().message)
+        assertEquals("Your ClearList account changed. Reopen this action and try again.", AppGroupInboxError.AccountChanged().message)
+        assertEquals("This list is read-only. Open ClearList to refresh your access.", AppGroupInboxError.ReadOnly().message)
         assertEquals("No item names were provided.", ClearlistIntentError.NoItems().message)
     }
 }

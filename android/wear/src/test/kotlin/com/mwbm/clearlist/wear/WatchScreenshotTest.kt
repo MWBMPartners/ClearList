@@ -72,7 +72,7 @@ class WatchScreenshotTest(
     @Test
     fun detail() = capture("detail", WatchGallery.state(), WatchGallery.GROCERIES)
 
-    /** iOS `detail-done`: All Done! over Done (5). */
+    /** iOS `detail-done`: All Done! over Collected (5). */
     @Test
     fun detailDone() = capture("detail-done", WatchGallery.state(done = true), WatchGallery.GROCERIES)
 
@@ -86,7 +86,7 @@ class WatchScreenshotTest(
 
     /** iOS `alert`: Couldn’t Sync Changes. */
     @Test
-    fun alert() = capture("alert", WatchGallery.state(error = "This list is read-only. Open Clearlist to refresh your access."))
+    fun alert() = capture("alert", WatchGallery.state(error = "This list is read-only. Open ClearList to refresh your access."))
 
     /** iOS `notfound`. */
     @Test

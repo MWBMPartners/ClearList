@@ -41,6 +41,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -256,17 +257,17 @@ class ListDetailScreenTest {
                 .boundsInRoot.top
         val rename =
             compose
-                .onNodeWithText("Rename")
+                .onNodeWithText("Rename…")
                 .fetchSemanticsNode()
                 .boundsInRoot.top
         val collected =
             compose
-                .onNodeWithText("Mark Collected")
+                .onNode(hasText("Collect") and hasAnyAncestor(isPopup()))
                 .fetchSemanticsNode()
                 .boundsInRoot.top
         assertTrue("Rename follows View Details: $details, $rename", rename > details)
-        assertTrue("and comes before Mark Collected: $rename, $collected", rename < collected)
-        compose.onNodeWithText("Rename").performClick()
+        assertTrue("and comes before Collect: $rename, $collected", rename < collected)
+        compose.onNodeWithText("Rename…").performClick()
         assertEquals(listOf("Milk"), renamed)
     }
 
@@ -278,7 +279,7 @@ class ListDetailScreenTest {
         )
         row(Gallery.viewerItems.first().name).performTouchInput { longClick() }
         compose.onNodeWithText("View Details").assertIsDisplayed()
-        assertTrue(compose.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Rename…").fetchSemanticsNodes().isEmpty())
         assertTrue(calls.isEmpty())
     }
 
@@ -318,16 +319,17 @@ class ListDetailScreenTest {
         ListDetailActions(onStartFromTemplate = { calls += "start" }, onSaveCopyAsTemplate = { calls += "copy" })
 
     @Test
-    fun `on a template, More offers Start List from Template, off while the template is empty`() {
+    fun `on a template, More offers Start List, off while the template is empty`() {
         showWith(Gallery.state(Gallery.groceries.copy(isTemplate = true), Gallery.groceryItems), templateActions)
         compose.onNodeWithContentDescription("More options").performClick()
         assertTrue(compose.onAllNodesWithText("Save Copy as Template").fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Start List from Template").assertIsEnabled().performClick()
+        // The banner's button says Start List too; this is the menu's.
+        menuEntry("Start List…").assertIsEnabled().performClick()
         assertEquals(listOf("start"), calls)
 
         state = Gallery.state(Gallery.groceries.copy(isTemplate = true), emptyList())
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Start List from Template").assertIsNotEnabled()
+        menuEntry("Start List…").assertIsNotEnabled()
     }
 
     private val sharedActions =
@@ -390,7 +392,7 @@ class ListDetailScreenTest {
     fun `on a list with items, More offers Save Copy as Template, and the copy shows its toast`() {
         showWith(Gallery.state(Gallery.groceries, Gallery.groceryItems), templateActions)
         compose.onNodeWithContentDescription("More options").performClick()
-        assertTrue(compose.onAllNodesWithText("Start List from Template").fetchSemanticsNodes().isEmpty())
+        noMenuEntry("Start List…")
         compose.onNodeWithText("Save Copy as Template").performClick()
         assertEquals(listOf("copy"), calls)
 
@@ -412,10 +414,10 @@ class ListDetailScreenTest {
     }
 
     @Test
-    fun `a long press offers Mark Collected, which ticks the item`() {
+    fun `a long press offers Collect, which ticks the item`() {
         show()
         row("Milk").performTouchInput { longClick() }
-        compose.onNodeWithText("Mark Collected").performClick()
+        compose.onNode(hasText("Collect") and hasAnyAncestor(isPopup())).performClick()
         assertEquals(listOf("toggle Milk"), calls)
     }
 
@@ -429,12 +431,12 @@ class ListDetailScreenTest {
         compose.waitForIdle()
         row("Eggs").assertIsDisplayed()
         compose.onNodeWithContentDescription("Hide collected items").assertIsDisplayed()
-        assertEquals(listOf("Restore"), row("Eggs").fetchSemanticsNode().actionLabels())
+        assertEquals(listOf("Uncollect"), row("Eggs").fetchSemanticsNode().actionLabels())
 
         compose.onNodeWithContentDescription("Clear 3 collected items").performClick()
-        compose.onNodeWithText("Clear 3 collected items?").assertIsDisplayed()
+        compose.onNodeWithText("Clear Collected Items?").assertIsDisplayed()
         compose.onNodeWithText("They're removed from this list. Items still to get stay put.").assertIsDisplayed()
-        compose.onNodeWithText("Clear Collected").performClick()
+        compose.onNodeWithText("Clear 3 Collected").performClick()
         assertEquals(listOf("expanded true", "clear"), calls)
     }
 
@@ -442,10 +444,11 @@ class ListDetailScreenTest {
     fun `More offers Clear Collected, Sort By with each order, Reorder Items and Set Budget`() {
         show()
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Clear Collected (3)").assertIsDisplayed()
         compose.onNodeWithText("Reorder Items").assertIsDisplayed()
-        compose.onNodeWithText("Set Budget").assertIsDisplayed()
-        compose.onNodeWithText("Sort By").performClick()
+        compose.onNodeWithText("Set Budget…").assertIsDisplayed()
+        // The clears are last, on their own.
+        compose.onNodeWithText("Clear Collected (3)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Sort By").performScrollTo().performClick()
         compose.onNodeWithText("Date Added").assertIsDisplayed()
         compose.onNodeWithText("Name").performClick()
         assertEquals(listOf("sort Name"), calls)
@@ -588,7 +591,10 @@ class ListDetailScreenTest {
         compose.onNodeWithText("Tap to set a budget").performClick()
         compose.onNodeWithText("Set Budget").assertIsDisplayed()
         compose
-            .onNodeWithText("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
+            .onNodeWithText(
+                "Enter a spending target for this list. Your estimated spend shows against it at the top of the list " +
+                    "and in Shopping Mode.",
+            )
             .assertIsDisplayed()
         compose.onNode(budgetField).performTextInput("12.50")
         compose.onNodeWithText("Save").performClick()
@@ -626,7 +632,7 @@ class ListDetailScreenTest {
         compose.onNodeWithText("4 items · Shared with Aleesha").assertIsDisplayed()
         compose.onNodeWithContentDescription("More options").performClick()
         assertTrue(compose.onAllNodesWithText("Reorder Items").fetchSemanticsNodes().isEmpty())
-        assertTrue(compose.onAllNodesWithText("Set Budget").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Set Budget…").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Sort By").assertIsDisplayed()
     }
 
@@ -894,7 +900,7 @@ class ListDetailScreenTest {
         show(example)
 
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Clear Who's Getting What").performClick()
+        menuEntry("Clear Who's Getting What").performScrollTo().performClick()
         compose.onNodeWithText("Clear Who's Getting What?").assertIsDisplayed()
         compose.onNodeWithText("Every item goes back to nobody. Items stay on the list.").assertIsDisplayed()
         assertTrue(calls.isEmpty())
@@ -939,24 +945,24 @@ class ListDetailScreenTest {
         // iOS's order: Import Recipe, Scan Receipt, then the budget (ViewsListDetailView.swift:988-1001).
         val entries =
             compose
-                .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Import Recipe") or hasText("Scan Receipt") or hasText("Set Budget")))
+                .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Import Recipe…") or hasText("Scan Receipt…") or hasText("Set Budget…")))
                 .fetchSemanticsNodes()
                 .map { it.config[SemanticsProperties.Text].first().text }
-        assertEquals(listOf("Import Recipe", "Scan Receipt", "Set Budget"), entries)
-        menuEntry("Scan Receipt").performClick()
+        assertEquals(listOf("Import Recipe…", "Scan Receipt…", "Set Budget…"), entries)
+        menuEntry("Scan Receipt…").performClick()
         assertEquals(1, scans)
 
         // A to-do list has none; nor has a view-only copy (the menu stays open as the list changes under it).
         screen = Gallery.state(Gallery.loml, Gallery.lomlItems)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Import Recipe").assertExists()
-        noMenuEntry("Scan Receipt")
+        menuEntry("Import Recipe…").assertExists()
+        noMenuEntry("Scan Receipt…")
         screen = Gallery.state(Gallery.viewerCopy.copy(listType = ListType.GROCERY), Gallery.sharedLomlItems)
         compose.waitForIdle()
         menuEntry("Sort By").assertExists()
-        noMenuEntry("Import Recipe")
-        noMenuEntry("Scan Receipt")
+        noMenuEntry("Import Recipe…")
+        noMenuEntry("Scan Receipt…")
         assertEquals(1, scans)
     }
 }

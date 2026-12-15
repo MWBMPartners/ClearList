@@ -164,6 +164,9 @@ class TripCalendarScreenTest {
         val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
         show(harness, listOf(TripRoute.Day(london.id, TripGallery.day(0))))
         compose.onNodeWithTag("trip-day").assertExists()
+        // The first day's plans are all timed, so it can't be optimised: rather than a More menu of one item, Export Day to
+        // Calendar is a button in the bar, one tap, as on iOS.
+        assertFalse("No one-item More menu", shown("day-more"))
         compose.onNodeWithTag("day-export-calendar").assertIsDisplayed()
         assertEquals("Export Day to Calendar", label("day-export-calendar"))
         compose.onNodeWithTag("day-export-calendar").performClick()
@@ -184,6 +187,7 @@ class TripCalendarScreenTest {
         val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
         show(harness, listOf(TripRoute.Day(london.id, TripGallery.day(0))))
         compose.onNodeWithTag("trip-day").assertExists()
+        assertFalse("No More menu on an archived trip's day", shown("day-more"))
         assertFalse(shown("day-export-calendar"))
     }
 }

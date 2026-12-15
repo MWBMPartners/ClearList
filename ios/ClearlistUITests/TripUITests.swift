@@ -498,12 +498,13 @@ final class TripUITests: XCTestCase {
         element(app, "trip-more").tap()
         let item = element(app, "trip-export-calendar")
         XCTAssertTrue(item.waitForExistence(timeout: 5), "More has Export to Calendar")
-        XCTAssertEqual(item.label, "Export to Calendar")
+        XCTAssertEqual(item.label, "Export to Calendar", "It opens the share sheet, which acts at once, so no ellipsis")
         item.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
     }
 
-    /// Day screen: the toolbar's calendar button opens the share sheet for that day. The test stops there.
+    /// Day screen: a day that can't be optimised (the first day's plans are all timed) has Export Day to Calendar in the
+    /// toolbar itself, not in a More menu of one item, and it opens the share sheet for that day. The test stops there.
     @MainActor
     func testExportDayOpensTheShareSheet() {
         let app = launch(seed: true)
@@ -515,6 +516,7 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
         let export = app.buttons["day-export-calendar"]
         XCTAssertTrue(export.waitForExistence(timeout: 5), "the Day toolbar has the export button")
+        XCTAssertFalse(app.buttons["day-more"].exists, "no More menu of one item")
         XCTAssertEqual(export.label, "Export Day to Calendar")
         export.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")

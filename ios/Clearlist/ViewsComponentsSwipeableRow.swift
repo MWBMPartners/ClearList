@@ -31,7 +31,7 @@ struct SwipeableShoppingRow<Content: View>: View {
         .clipped()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isChecked ? .isSelected : [])
-        .accessibilityAction(named: isChecked ? "Mark Not Collected" : "Collect") {
+        .accessibilityAction(named: isChecked ? "Uncollect" : "Collect") {
             guard isEnabled else { return }
             onSwipeConfirm()
         }
@@ -75,11 +75,11 @@ struct SwipeableShoppingRow<Content: View>: View {
         if !isChecked && dragOffset > 0 {
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.app(size: 28, weight: .bold))
+                    .appFont(size: 28, weight: .bold)
                     .foregroundStyle(.white)
                 if dragOffset >= checkThreshold {
-                    Text("Done")
-                        .font(.app(size: 17, weight: .bold))
+                    Text("Collect")
+                        .appFont(size: 17, weight: .bold)
                         .foregroundStyle(.white)
                 }
                 Spacer()
@@ -91,12 +91,12 @@ struct SwipeableShoppingRow<Content: View>: View {
             HStack(spacing: 12) {
                 Spacer()
                 if dragOffset <= uncheckThreshold {
-                    Text("Undo")
-                        .font(.app(size: 17, weight: .bold))
+                    Text("Uncollect")
+                        .appFont(size: 17, weight: .bold)
                         .foregroundStyle(.white)
                 }
                 Image(systemName: "arrow.uturn.backward.circle.fill")
-                    .font(.app(size: 28, weight: .bold))
+                    .appFont(size: 28, weight: .bold)
                     .foregroundStyle(.white)
             }
             .padding(.trailing, 24)

@@ -166,7 +166,7 @@ class AppShellTest {
         // The start-up pipeline waits for the tabs, as iOS's waits for ContentView.
         assertTrue(homeLists().isEmpty())
         // Below the fold on Robolectric's small screen: the sign-in screen scrolls, as iOS's does.
-        compose.onNodeWithText("Continue without signing in").performScrollTo().performClick()
+        compose.onNodeWithText("Continue Without Signing In").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(settings[AppSetting.SKIPPED_AUTH])
         tab("Lists").assertIsSelected()
@@ -178,7 +178,7 @@ class AppShellTest {
         launch("clearlist://joinList?token=test")
         waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "test" }
         compose.onNodeWithText("Couldn't Join List").assertDoesNotExist()
-        compose.onNodeWithText("Continue without signing in").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Continue Without Signing In").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -299,7 +299,7 @@ class AppShellTest {
         localOnly()
         launch()
         waitFor { homeShows("Groceries") }
-        assertTrue(compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithContentDescription("Archived Lists (1)").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
         compose.waitForIdle()
         compose.onNodeWithText("Archive").performClick()
@@ -307,7 +307,7 @@ class AppShellTest {
         compose.onNodeWithText("Seasonal").performClick()
         waitFor { !homeShows("Groceries") && homeLists().single().isArchived }
         assertEquals("Seasonal", homeLists().single().archiveReason)
-        waitFor { compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithContentDescription("Archived Lists (1)").fetchSemanticsNodes().isNotEmpty() }
     }
 
     /**
@@ -339,7 +339,7 @@ class AppShellTest {
             compose.onNodeWithText("Seasonal").performClick()
             waitFor { !homeShows("Groceries") }
 
-            compose.onNodeWithContentDescription("Archived lists (1)").performClick()
+            compose.onNodeWithContentDescription("Archived Lists (1)").performClick()
             waitFor { compose.onAllNodesWithTag(row).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag(row).performClick()
 
@@ -411,7 +411,8 @@ class AppShellTest {
 
         // Tapping the template asks for a name; Start makes the list and opens it.
         compose.onNodeWithContentDescription("Start a list from Groceries").performClick()
-        waitFor { compose.onAllNodesWithText("Start from Template").fetchSemanticsNodes().isNotEmpty() }
+        // The prompt is titled Start List, as the row's capsule reads: wait for its own words.
+        waitFor { compose.onAllNodesWithText(GROCERIES_PROMPT).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Start").performClick()
         waitFor { homeLists().size == 2 }
         val started = homeLists().single { !it.isTemplate }
@@ -423,7 +424,7 @@ class AppShellTest {
         open("clearlist://list?id=${groceries.id}")
         waitFor { compose.onAllNodesWithText("Start List").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Start List").performClick()
-        waitFor { compose.onAllNodesWithText("Start from Template").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithText(GROCERIES_PROMPT).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Start").performClick()
         waitFor { homeLists().size == 3 }
         assertTrue(homeLists().single { it.id == groceries.id }.isTemplate)
@@ -642,3 +643,6 @@ class AppShellTest {
         return pixels.single()
     }
 }
+
+/** The Start List prompt's message for the Groceries template (iOS `StartFromTemplateAlert`). */
+private const val GROCERIES_PROMPT = "Creates a new list with every item from Groceries, ready to tick off."

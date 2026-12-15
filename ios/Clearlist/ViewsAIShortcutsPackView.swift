@@ -35,7 +35,7 @@ private struct ShortcutConceptCard: View {
                 Text(concept.emoji)
                     .font(.app(.title2))
                 Text(concept.name)
-                    .font(.app(size: 17, weight: .semibold))
+                    .appFont(size: 17, weight: .semibold)
             }
 
             Text(concept.description)
@@ -46,7 +46,7 @@ private struct ShortcutConceptCard: View {
             FlowLayout(spacing: 6) {
                 ForEach(concept.intentNames, id: \.self) { name in
                     Text(name)
-                        .font(.app(size: 11, weight: .medium))
+                        .appFont(size: 11, weight: .medium)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Theme.current.field, in: Capsule())
@@ -59,16 +59,16 @@ private struct ShortcutConceptCard: View {
                     ForEach(Array(concept.setupSteps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 8) {
                             Text("\(i + 1).")
-                                .font(.app(size: 13, weight: .semibold, design: .rounded))
+                                .appFont(size: 13, weight: .semibold, design: .rounded)
                                 .foregroundStyle(.secondary)
                             Text(step)
-                                .font(.app(size: 13))
+                                .appFont(size: 13)
                         }
                     }
                 }
                 .padding(.top, 4)
             }
-            .font(.app(size: 14, weight: .medium))
+            .appFont(size: 14, weight: .medium)
             .tint(AppTheme.brand)
 
             // Open Shortcuts button
@@ -79,7 +79,7 @@ private struct ShortcutConceptCard: View {
                 }
             } label: {
                 Label("Open Shortcuts App", systemImage: "arrow.up.right.square")
-                    .font(.app(size: 14, weight: .medium))
+                    .appFont(size: 14, weight: .medium)
             }
             .buttonStyle(.borderless)
             #endif

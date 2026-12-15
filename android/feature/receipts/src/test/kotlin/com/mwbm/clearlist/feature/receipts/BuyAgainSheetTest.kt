@@ -148,7 +148,7 @@ class BuyAgainSheetTest {
         state = state.copy(form = BuyAgainForm.of(emptyList(), null, names).appeared())
         show()
         compose.onNode(hasText("No Receipts Yet") and isHeading()).assertIsDisplayed()
-        compose.onNodeWithText("Scan a receipt to start building\nyour Buy Again suggestions.").assertIsDisplayed()
+        compose.onNodeWithText("Scan a receipt to start building your Buy Again suggestions.").assertIsDisplayed()
         compose.onNodeWithTag(BuyAgainTags.ADD).assertDoesNotExist()
         compose.onNodeWithTag(BuyAgainTags.PICKER).assertDoesNotExist()
     }
@@ -157,7 +157,8 @@ class BuyAgainSheetTest {
     fun `with every line on the list it says so, with no Add`() {
         state = state.copy(form = BuyAgainForm.of(listOf(BuyAgainSamples.coop), null, names).appeared())
         show()
-        compose.onNodeWithText("All items already on list").assertIsDisplayed()
+        compose.onNode(hasText("Nothing New to Add") and isHeading()).assertIsDisplayed()
+        compose.onNodeWithText("Everything on this receipt is already on the list.").assertIsDisplayed()
         compose.onNodeWithTag(BuyAgainTags.ADD).assertDoesNotExist()
         compose.onNodeWithTag(BuyAgainTags.ITEMS).assertDoesNotExist()
     }

@@ -149,21 +149,21 @@ class ShakeFlowTest {
 
     /**
      * iOS reads no shake while anything is over the list (`isPresentingSomething`, ViewsListDetailView.swift:113-122):
-     * Import Recipe, Scan Receipt and a template's Start from Template prompt among them.
+     * Import Recipe, Scan Receipt and a template's Start List prompt among them.
      */
     @Test
     fun `no shake is read while Import Recipe, Scan Receipt or a template's prompt is over the list`() {
         openGroceries()
         val listening = { shadowOf(sensors).listeners.isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Import Recipe") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText("Import Recipe…") and hasAnyAncestor(isPopup())).performClick()
         waitFor { shows("Paste a recipe URL to import ingredients") }
         waitFor { !listening() }
         compose.onNodeWithText("Cancel").performClick()
         waitFor { !shows("Paste a recipe URL to import ingredients") && listening() }
 
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Scan Receipt") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText("Scan Receipt…") and hasAnyAncestor(isPopup())).performClick()
         waitFor { shows("Add Receipt") }
         waitFor { !listening() }
         compose.onNodeWithText("Cancel").performClick()
@@ -175,8 +175,9 @@ class ShakeFlowTest {
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${template.id}"))) }
         waitFor { shows("Weekly basics") && listening() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Start List from Template") and hasAnyAncestor(isPopup())).performClick()
-        waitFor { shows("Start from Template") }
+        compose.onNode(hasText("Start List…") and hasAnyAncestor(isPopup())).performClick()
+        // The prompt is titled Start List, as the banner's button reads: wait for its own words.
+        waitFor { shows("Creates a new list with every item from Weekly basics, ready to tick off.") }
         waitFor { !listening() }
     }
 

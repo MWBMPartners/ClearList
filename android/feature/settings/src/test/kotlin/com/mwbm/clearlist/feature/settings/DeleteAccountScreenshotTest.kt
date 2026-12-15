@@ -73,7 +73,7 @@ class DeleteAccountScreenshotTest(
         compose.captureScreen(path("settings-delete-confirm"))
     }
 
-    /** M12f: "Back up unassigned personal lists?", Material's alert over Settings. */
+    /** M12f: "Back Up Unassigned Personal Lists?", Material's alert over Settings. */
     @Test
     fun backup() {
         compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.account(style, dark), confirmingBackup = true) }

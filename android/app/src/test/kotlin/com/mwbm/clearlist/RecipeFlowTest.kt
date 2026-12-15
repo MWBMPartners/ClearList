@@ -182,7 +182,7 @@ class RecipeFlowTest {
         open("clearlist://list?id=${groceries().id}")
         waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Import Recipe") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText("Import Recipe…") and hasAnyAncestor(isPopup())).performClick()
         waitFor { shows("Paste a recipe URL to import ingredients") }
 
         compose.onNodeWithTag("recipe-url").performTextInput("http://example.com/pesto")

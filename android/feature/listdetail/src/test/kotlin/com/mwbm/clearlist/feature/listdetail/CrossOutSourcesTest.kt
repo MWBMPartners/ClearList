@@ -73,14 +73,19 @@ class CrossOutSourcesTest {
                     "settings_lists_footer",
                     settings,
                     "Text(\"Crossing out keeps an item on the list, struck through, without collecting it. " +
-                        "With Double Tap, opening an item waits a moment for a second tap." +
-                        "\\n\\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap." +
+                        "With Double Tap, opening an item waits a moment for a second tap.\")",
+                    "Crossing out keeps an item on the list, struck through, without collecting it. " +
+                        "With Double Tap, opening an item waits a moment for a second tap.",
+                ),
+                // The trip settings' footer, under Travel since the Settings clean-up (ViewsSettingsView.swift:779).
+                listOf(
+                    "settings_trip_footer",
+                    settings,
+                    "Text(\"When a plan moves or runs longer, later plans that day move with it if they'd overlap." +
                         "\\n\\nThe travel time between two plans with places is for the default travel mode unless you change it " +
                         "for that gap." +
                         "\\n\\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.\")",
-                    "Crossing out keeps an item on the list, struck through, without collecting it. " +
-                        "With Double Tap, opening an item waits a moment for a second tap." +
-                        "\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap." +
+                    "When a plan moves or runs longer, later plans that day move with it if they'd overlap." +
                         "\n\nThe travel time between two plans with places is for the default travel mode unless you change it " +
                         "for that gap." +
                         "\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.",
@@ -108,7 +113,7 @@ class CrossOutSourcesTest {
         val order =
             listOf(
                 "View Details",
-                "Mark Uncollected",
+                "Label(item.isChecked ? \"Uncollect\" : \"Collect\"",
                 "systemImage: item.isCrossedOut ? \"arrow.uturn.backward\" : \"strikethrough\"",
                 "Open Link",
                 "Who's Getting It",
@@ -137,7 +142,7 @@ class CrossOutSourcesTest {
         val itemRow = swift(row)
         assertTrue("ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil)" in itemRow)
         val line = itemRow.substringAfter("ItemAttribution.crossedOutText(").substringBefore("} else if")
-        assertTrue(".font(.app(size: 12))" in line && ".foregroundStyle(theme.textTertiary)" in line)
+        assertTrue(".appFont(size: 12)" in line && ".foregroundStyle(theme.textTertiary)" in line)
         assertTrue("color: item.isCrossedOut ? theme.text : theme.textSecondary" in itemRow)
         assertTrue("assignee?.isMe == true && !item.isChecked && !item.isCrossedOut" in itemRow)
         assertTrue(".animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)" in itemRow)

@@ -302,9 +302,9 @@ class SettingsViewModelTest {
                     AppSetting.AI_CHECKING_OFF to true,
                     AppSetting.TRAVEL_DETECTION_ENABLED to true,
                     AppSetting.SMART_SUGGESTIONS to true,
-                    // Holiday plan M5: Settings ▸ Lists ▸ Shift Later Plans (ViewsSettingsView.swift:774).
+                    // Holiday plan M5: Settings ▸ Travel ▸ Shift Later Plans (ViewsSettingsView.swift:756).
                     AppSetting.SHIFT_LATER_PLANS to true,
-                    // Holiday plan M9a: Settings ▸ Lists ▸ Leave Reminders (ViewsSettingsView.swift:782), on by default.
+                    // Holiday plan M9a: Settings ▸ Travel ▸ Leave Reminders (ViewsSettingsView.swift:764), on by default.
                     AppSetting.LEAVE_REMINDERS to true,
                 ),
                 state.switches,
@@ -773,7 +773,7 @@ class SettingsViewModelTest {
             eventually { screen.state.data.listsExport != null }
             assertEquals(
                 listOf(
-                    "Clearlist Export",
+                    "ClearList Export",
                     "",
                     "🎉 Party",
                     "─────────",

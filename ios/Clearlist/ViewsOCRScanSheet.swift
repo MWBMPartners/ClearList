@@ -147,7 +147,7 @@ struct OCRScanSheet: View {
     private var pickSourceView: some View {
         ImageSourcePicker(
             title: "Scan a List",
-            message: "Take a photo or choose a screenshot\nto import items automatically.",
+            message: "Take a photo or choose a screenshot to import items automatically.",
             accentColor: accentColor,
             cameraTitle: "Take a Photo",
             libraryTitle: "Choose from Library"
@@ -164,7 +164,7 @@ struct OCRScanSheet: View {
             Spacer()
             ProgressView().scaleEffect(1.4)
             Text("Reading text…")
-                .font(.app(size: 17))
+                .appFont(size: 17)
                 .foregroundStyle(.secondary)
             Spacer()
         }
@@ -190,11 +190,11 @@ struct OCRScanSheet: View {
                                 HStack(spacing: 12) {
                                     Image(systemName: item.isSelected
                                           ? "checkmark.circle.fill" : "circle")
-                                        .font(.app(size: 22))
+                                        .appFont(size: 22)
                                         .foregroundStyle(item.isSelected
                                                          ? accentColor : Color.systemGray3)
-                                    Text(item.emoji).font(.app(size: 20))
-                                    Text(item.name).font(.app(size: 16))
+                                    Text(item.emoji).appFont(size: 20)
+                                    Text(item.name).appFont(size: 16)
                                     Spacer()
                                 }
                                 .contentShape(Rectangle())
@@ -206,7 +206,7 @@ struct OCRScanSheet: View {
                     } header: {
                         HStack {
                             Text("\(items.count) item\(items.count == 1 ? "" : "s") found")
-                                .font(.app(size: 13, weight: .semibold))
+                                .appFont(size: 13, weight: .semibold)
                                 .textCase(nil)
                             Spacer()
                             let allSelected = items.allSatisfy(\.isSelected)
@@ -216,7 +216,7 @@ struct OCRScanSheet: View {
                                     for i in items.indices { items[i].isSelected = next }
                                 }
                             }
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                         }
                     }
                 }
@@ -238,7 +238,7 @@ struct OCRScanSheet: View {
                     Text(selectedCount == 0
                          ? "Select Items to Add"
                          : "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")")
-                        .font(.app(size: 17, weight: .semibold))
+                        .appFont(size: 17, weight: .semibold)
                         .foregroundStyle(selectedCount == 0 ? .white : Theme.current.onAccentFill)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
@@ -260,28 +260,20 @@ struct OCRScanSheet: View {
     // MARK: - No Text
 
     private var noTextView: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "text.viewfinder")
-                .font(.app(size: 56))
-                .foregroundStyle(.secondary)
-            VStack(spacing: 8) {
-                Text("No Text Found")
-                    .font(.app(size: 20, weight: .bold))
-                Text("Couldn't find any text in that photo.\nTry a clearer image with better lighting.")
-                    .font(.app(size: 15))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+        ContentUnavailableView {
+            Label("No Text Found", systemImage: "text.viewfinder")
+        } description: {
+            Text("Couldn't find any text in that photo. Try a clearer image with better lighting.")
+        } actions: {
+            // The list colour's own ink, as Take a Photo's: readable in every style.
             Button("Try Again") {
                 photo = nil
                 phase = .pickSource
             }
-                .buttonStyle(.borderedProminent)
-                .tint(accentColor)
-            Spacer()
+            .buttonStyle(.borderedProminent)
+            .tint(accentColor)
+            .foregroundStyle(Theme.current.onListColor)
         }
-        .padding(.horizontal, 32)
     }
 
     // MARK: - Vision OCR

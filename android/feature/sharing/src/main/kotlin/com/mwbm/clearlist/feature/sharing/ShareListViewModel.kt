@@ -55,10 +55,17 @@ public data class InviteRow(
     val isViewOnly: Boolean get() = invite.role == InviteRole.VIEWER.raw
 }
 
-/** Why the "Sharing Error" alert shows: a step's own wording, or a revoke that failed (worded around it). */
+/** What didn't happen, which titles the failure alert (iOS `fail`, ViewsShareListSheet.swift:229-237). */
+public enum class SharingStep { SHARE, CREATE_LINK, REVOKE_LINK, CHANGE_ROLE, REMOVE_MEMBER, STOP_SHARING, LEAVE }
+
+/**
+ * Why the failure alert shows: the [step] that failed, titling it ("Couldn't Share List", …), and its own wording, or a
+ * revoke that failed (worded around it).
+ */
 public data class SharingAlert(
     val message: String,
     val revokeFailed: Boolean = false,
+    val step: SharingStep = if (revokeFailed) SharingStep.REVOKE_LINK else SharingStep.SHARE,
 )
 
 /** The sheet closes: after Stop Sharing (the list stays open), or after leaving (the list's screen goes too). */
@@ -299,7 +306,7 @@ public class ShareListViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    fail(e)
+                    fail(SharingStep.SHARE, e)
                 } finally {
                     update { it.copy(isWorking = false) }
                 }
@@ -321,7 +328,7 @@ public class ShareListViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    fail(e)
+                    fail(SharingStep.CREATE_LINK, e)
                 } finally {
                     update { it.copy(isWorking = false) }
                 }
@@ -374,13 +381,13 @@ public class ShareListViewModel
             role: InviteRole,
         ) {
             val list = current ?: return
-            work.launch { attempt { engine.updateRole(member, role, list.id) } }
+            work.launch { attempt(SharingStep.CHANGE_ROLE) { engine.updateRole(member, role, list.id) } }
         }
 
         /** "Remove from List", once confirmed. */
         public fun remove(member: ListShareMember) {
             val list = current ?: return
-            work.launch { attempt { engine.removeMember(member, list.id) } }
+            work.launch { attempt(SharingStep.REMOVE_MEMBER) { engine.removeMember(member, list.id) } }
         }
 
         // Stop Sharing / Leave
@@ -389,7 +396,7 @@ public class ShareListViewModel
         public fun stopSharing() {
             val list = current ?: return
             work.launch {
-                attempt {
+                attempt(SharingStep.STOP_SHARING) {
                     engine.stopSharing(list.id)
                     update { it.copy(close = ShareListClose.DONE) }
                 }
@@ -400,7 +407,7 @@ public class ShareListViewModel
         public fun leave() {
             val list = current ?: return
             work.launch {
-                attempt {
+                attempt(SharingStep.LEAVE) {
                     engine.leaveList(list.id)
                     update { it.copy(close = ShareListClose.LEFT) }
                 }
@@ -412,18 +419,24 @@ public class ShareListViewModel
             update { it.copy(alert = null) }
         }
 
-        private suspend fun attempt(step: suspend () -> Unit) {
+        private suspend fun attempt(
+            step: SharingStep,
+            run: suspend () -> Unit,
+        ) {
             try {
-                step()
+                run()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fail(e)
+                fail(step, e)
             }
         }
 
-        private fun fail(error: Exception) {
-            update { it.copy(alert = SharingAlert(SharedListError.describe(error))) }
+        private fun fail(
+            step: SharingStep,
+            error: Exception,
+        ) {
+            update { it.copy(alert = SharingAlert(SharedListError.describe(error), step = step)) }
         }
 
         override fun onCleared() {

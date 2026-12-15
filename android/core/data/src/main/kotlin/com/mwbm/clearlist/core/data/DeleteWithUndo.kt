@@ -174,7 +174,7 @@ public interface ItemDeletionPort {
 
 /**
  * Deleting an item with Undo (iOS `ListDetailView.deleteWithUndo`): the row
- * goes at once and "<name> deleted · Undo" shows; the item is deleted when the
+ * goes at once and "Deleted “<name>” · Undo" shows; the item is deleted when the
  * window ends or another item is deleted. Use from the main thread.
  */
 public class ItemDeleteUndo(
@@ -185,7 +185,8 @@ public class ItemDeleteUndo(
     public companion object {
         public val UNDO_WINDOW: Duration = 4.seconds
 
-        public fun message(item: ListItem): String = "${item.name} deleted"
+        /** The toast's text, worded as a deleted list's (iOS `ListDetailView.deletedMessage`): "Deleted “Milk”". */
+        public fun message(item: ListItem): String = "Deleted \u201C${item.name}\u201D"
     }
 
     private val mutablePending = MutableStateFlow<ListItem?>(null)

@@ -29,7 +29,7 @@ import java.time.Instant
 /**
  * Ports of iOS `DayMapUITests` (ClearlistUITests/DayMapUITests.swift, same names) on the seeded "Spring tour", then the sheet's own rules.
  * No network and no map tiles: the sheet draws [RouteSchematic] (as TripFrame provides it), so the tests read the sheet's own stops,
- * card and list, and never load MapLibre, a style or a tile. "Open in Maps" is checked against the opener, which only records.
+ * card and list, and never load MapLibre, a style or a tile. "Directions" is checked against the opener, which only records.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rGB-w402dp-h874dp")
@@ -100,44 +100,44 @@ class DayMapSheetTest {
         // The stops in order; the crossed-out Hyde Park picnic is not one of them.
         val rows = nodes("day-map-row-")
         assertEquals("Three placed plans: ${rows.map(::description)}", 3, rows.size)
-        assertTrue(description(rows[0])!!.startsWith("Stop 1, ") && description(rows[0])!!.contains("British Museum"))
-        assertTrue(description(rows[1])!!.startsWith("Stop 2, ") && description(rows[1])!!.contains("Lunch at Dishoom"))
-        assertTrue(description(rows[2])!!.startsWith("Stop 3, ") && description(rows[2])!!.contains("Tower of London"))
+        assertTrue(description(rows[0])!!.startsWith("Plan 1, ") && description(rows[0])!!.contains("British Museum"))
+        assertTrue(description(rows[1])!!.startsWith("Plan 2, ") && description(rows[1])!!.contains("Lunch at Dishoom"))
+        assertTrue(description(rows[2])!!.startsWith("Plan 3, ") && description(rows[2])!!.contains("Tower of London"))
         assertFalse("Every plan has a place", has("day-map-unplaced"))
 
         // The pins carry the same labels (the schematic keeps the badges).
         val pins = nodes("day-map-pin-")
         assertEquals(
             listOf(
-                "Stop 1, British Museum",
-                "Stop 2, Lunch at Dishoom",
-                "Stop 3, Tower of London",
+                "Plan 1, British Museum",
+                "Plan 2, Lunch at Dishoom",
+                "Plan 3, Tower of London",
             ),
             pins.map(::description).sortedBy {
                 it
             },
         )
 
-        // The first stop is selected, its card says so, and "Open in Maps" is there (not tapped).
+        // The first stop is selected, its card says so, and "Directions" is there (not tapped).
         assertTrue(isSelected(rows[0]))
         assertFalse(isSelected(rows[1]))
-        card("Stop 1 of 3").assertExists()
+        card("Plan 1 of 3").assertExists()
         card("British Museum").assertExists()
         compose.onNodeWithTag("day-map-card").assertExists()
-        assertEquals("Open in Maps", description(compose.onNodeWithTag("day-map-open").fetchSemanticsNode()))
+        assertEquals("Directions", description(compose.onNodeWithTag("day-map-open").fetchSemanticsNode()))
         assertTrue("Nothing opens until it is tapped", opened.isEmpty())
 
         compose.onNodeWithTag(tag(rows[1])!!).performClick()
         compose.waitForIdle()
-        card("Stop 2 of 3").assertExists()
+        card("Plan 2 of 3").assertExists()
         card("Lunch at Dishoom").assertExists()
         assertTrue(isSelected(nodes("day-map-row-")[1]))
         assertFalse(isSelected(nodes("day-map-row-")[0]))
 
         // A pin selects too.
-        compose.onNodeWithTag(tag(pins.first { description(it)!!.startsWith("Stop 3, ") })!!).performClick()
+        compose.onNodeWithTag(tag(pins.first { description(it)!!.startsWith("Plan 3, ") })!!).performClick()
         compose.waitForIdle()
-        card("Stop 3 of 3").assertExists()
+        card("Plan 3 of 3").assertExists()
         card("Tower of London").assertExists()
 
         compose.onNodeWithTag("day-map-done").performClick()
@@ -202,7 +202,7 @@ class DayMapSheetTest {
     }
 
     @Test
-    fun `Open in Maps opens the Google Maps link for the selected stop with the mode into it`() {
+    fun `Directions opens the Google Maps link for the selected stop with the mode into it`() {
         val harness = TripHarness(TripGallery.travelSeed, withTravel = true)
         show(harness, TripSeed.LONDON_NAME, 0)
         openMap()
@@ -255,7 +255,7 @@ class DayMapSheetTest {
         val noon = Instant.parse("${TripGallery.day(0)}T12:00:00Z")
         show(TripHarness(TripGallery.travelSeed, withTravel = true), TripSeed.LONDON_NAME, 0, now = noon)
         openMap()
-        card("Next stop").assertExists()
+        card("Next plan").assertExists()
         card("Lunch at Dishoom").assertExists()
         assertTrue(isSelected(nodes("day-map-row-")[1]))
     }
@@ -267,7 +267,7 @@ class DayMapSheetTest {
         openMap()
         compose.onNodeWithTag(tag(nodes("day-map-row-")[1])!!).performClick()
         compose.waitForIdle()
-        card("Stop 2 of 3").assertExists()
+        card("Plan 2 of 3").assertExists()
         // Crossing out the selected plan takes its pin away: the first stop is the next again.
         val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
         harness.items =
@@ -286,7 +286,7 @@ class DayMapSheetTest {
             )
         compose.waitForIdle()
         assertEquals(2, nodes("day-map-row-").size)
-        card("Stop 1 of 2").assertExists()
+        card("Plan 1 of 2").assertExists()
         card("British Museum").assertExists()
     }
 
@@ -301,7 +301,7 @@ class DayMapSheetTest {
             (london.id to harness.items.getValue(london.id).map { if (it.place != null) it.copy(crossedOutAt = TripGallery.NOW) else it })
         compose.waitForIdle()
         compose.onNodeWithTag("day-map-empty").assertExists()
-        compose.onNode(hasText("No places on this day")).assertExists()
+        compose.onNode(hasText("No Places on This Day")).assertExists()
         compose.onNode(hasText("Add a place to a plan to see it on the map.")).assertExists()
         assertFalse(has("day-map-view"))
         assertTrue(nodes("day-map-row-").isEmpty())
@@ -336,7 +336,7 @@ class DayMapSheetTest {
         }
         openMap()
         compose.onNodeWithTag("day-map-fallback").assertIsDisplayed()
-        compose.onNode(hasText("The map couldn't load. Your stops are listed below.")).assertIsDisplayed()
+        compose.onNode(hasText("The map couldn't load. Your plans are listed below.")).assertIsDisplayed()
         assertEquals(3, nodes("day-map-pin-").size)
         assertEquals(3, nodes("day-map-row-").size)
     }

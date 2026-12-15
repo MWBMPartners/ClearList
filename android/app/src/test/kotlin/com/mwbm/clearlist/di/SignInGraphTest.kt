@@ -104,7 +104,7 @@ class SignInGraphTest {
         compose.waitForIdle()
         // Below the fold on Robolectric's small screen.
         button("Sign in with Google").performScrollTo().assertExists()
-        button("Continue without signing in").performScrollTo().assertExists()
+        button("Continue Without Signing In").performScrollTo().assertExists()
         assertEquals(0, compose.onAllNodes(hasText("Sign in with Apple")).fetchSemanticsNodes().size)
 
         // What the gate's button does once Credential Manager answers.

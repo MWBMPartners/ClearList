@@ -109,7 +109,7 @@ struct CombineShoppingSheet: View {
                         }
                     }
     
-                    // Preview
+                    // Preview (the items to get show once, on Start Combined)
                     if selectedLists.count > 1 {
                         Section("Summary") {
                             HStack {
@@ -117,13 +117,6 @@ struct CombineShoppingSheet: View {
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text("\(selectedLists.count)")
-                                    .fontWeight(.semibold)
-                            }
-                            HStack {
-                                Text("Total items")
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Text("\(totalUnchecked)")
                                     .fontWeight(.semibold)
                             }
                         }
@@ -164,7 +157,7 @@ struct CombineShoppingSheet: View {
                     } label: {
                         if selectedLists.count > 1 {
                             Text("Just \(primaryList.name)")
-                                .font(.app(size: 15, weight: .medium))
+                                .appFont(size: 15, weight: .medium)
                                 .foregroundStyle(.secondary)
                         } else {
                             Text("Start Shopping (\(primaryList.uncheckedCount) \(primaryList.uncheckedCount == 1 ? "item" : "items"))")
@@ -202,17 +195,17 @@ struct CombineShoppingSheet: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(list.name)
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(.primary)
                     Text("\(list.uncheckedCount) \(list.uncheckedCount == 1 ? "item" : "items")")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Image(systemName: selectedIDs.contains(list.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.app(size: 22))
+                    .appFont(size: 22)
                     .foregroundStyle(
                         selectedIDs.contains(list.id)
                             ? Theme.current.listBaseColor(list.accentColorHex)

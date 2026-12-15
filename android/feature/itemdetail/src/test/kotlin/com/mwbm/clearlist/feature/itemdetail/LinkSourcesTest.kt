@@ -164,7 +164,7 @@ class LinkSourcesTest {
             "cornerRadius: 3",
             ".frame(maxWidth: 140)",
             "isChecked ? 0.45 : 1",
-            ".app(size: 12, weight: .medium)",
+            ".appFont(size: 12, weight: .medium)",
         )) {
             assertTrue("`$line` isn't in LinkChip", line in chip)
         }
@@ -176,7 +176,7 @@ class LinkSourcesTest {
         // The card shows its price again (M9e §5.1): in the accent colour, semibold 15, after the title.
         for (line in listOf(
             "Text(MinorUnits.text(price.amountMinor, code: price.currency))",
-            ".font(.app(size: 15, weight: .semibold))",
+            ".appFont(size: 15, weight: .semibold)",
             ".foregroundStyle(accentColor)",
         )) {
             assertTrue("`$line` isn't in LinkPreviewCard", line in card)
@@ -216,8 +216,9 @@ class LinkSourcesTest {
         val linkSection = swift(section).substringBefore("struct LinkPreviewCard")
         for (line in listOf(
             "VStack(alignment: .leading, spacing: 8)",
-            ".font(.app(size: 15, weight: .semibold))",
-            ".font(.app(size: 13))",
+            // Scaled with Dynamic Type (§17): `.appFont` is `.font(.app(…))` behind a @ScaledMetric.
+            ".appFont(size: 15, weight: .semibold)",
+            ".appFont(size: 13)",
             "VStack(alignment: .leading, spacing: 4)",
             "Image(systemName: mark == .down ? \"arrow.down\" : \"arrow.up\")",
             // The arrow: a drop's in the accent, a rise's in the warning colour (§5.3); the words take the line's colour.
@@ -345,26 +346,21 @@ class LinkSourcesTest {
         assertTrue("TOAST_TEXT: String = \"Named from the link\"" in logic)
         assertTrue("if (voiceOver) 15.0 else 6.0" in logic)
 
+        // The app's one toast (`ToastBar`, as a deleted list's Undo bar): the link, the text and Rename.
         val toast = swift(screen).substringAfter("private struct LinkNamedToast").substringBefore("\n}\n")
         for (line in listOf(
-            "Text(LinkItemNaming.toastText)",
-            "Button(\"Rename\", action: onRename)",
-            ".padding(.horizontal, 14)",
-            ".padding(.vertical, 10)",
+            "ToastBar(message: LinkItemNaming.toastText, systemImage: \"link\"",
+            "actionTitle: \"Rename\", actionIdentifier: \"link-toast-rename\", action: onRename)",
+            ".accessibilityIdentifier(\"link-toast\")",
         )) {
             assertTrue("`$line` isn't in LinkNamedToast", line in toast)
         }
-        for (id in listOf("link-toast", "link-toast-rename")) {
-            assertTrue(
-                "$id isn't in LinkNamedToast",
-                "accessibilityIdentifier(\"$id\")" in toast,
-            )
-        }
         assertEquals("Rename", strings["link_toast_rename"])
         val panel = kotlin("feature/listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/AddPanel.kt")
-        val androidToast = panel.substringAfter("private fun LinkNamedToast")
-        for (id in listOf("link-toast", "link-toast-rename")) assertTrue("$id isn't tagged on Android", "testTag(\"$id\")" in androidToast)
-        assertTrue("padding(horizontal = 14.dp, vertical = 10.dp)" in androidToast)
+        val androidToast = panel.substringAfter("private fun LinkNamedToast").substringBefore("\n}\n")
+        assertTrue("ToastCard(" in androidToast)
+        assertTrue("symbol = \"link\"" in androidToast)
+        for (id in listOf("link-toast", "link-toast-rename")) assertTrue("$id isn't tagged on Android", "\"$id\"" in androidToast)
 
         // The row's menu: Rename with the pencil, after View Details and before Mark Collected, on lists that aren't read-only.
         val menu =
@@ -372,8 +368,8 @@ class LinkSourcesTest {
                 screen,
             ).substringAfter("Label(\"View Details\", systemImage: \"info.circle\")").substringBefore("toggleCheck(item)")
         assertTrue("if !isReadOnlyShare {" in menu)
-        assertTrue("Label(\"Rename\", systemImage: \"pencil\")" in menu)
-        assertEquals("Rename", strings["menu_rename"])
+        assertTrue("Label(\"Rename…\", systemImage: \"pencil\")" in menu)
+        assertEquals("Rename…", strings["menu_rename"])
         val items = kotlin("feature/listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/ListDetailItems.kt")
         val androidMenu = items.substringAfter("R.string.menu_view_details").substringBefore("R.string.menu_mark_collected")
         assertTrue("!content.isReadOnly" in androidMenu)

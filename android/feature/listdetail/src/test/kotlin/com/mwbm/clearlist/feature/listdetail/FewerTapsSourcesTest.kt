@@ -27,7 +27,7 @@ class FewerTapsSourcesTest {
     /** Each string: its name, the Swift text in ViewsListDetailView.swift, and the Android text. */
     private val table =
         listOf(
-            listOf("menu_rename_list", "Label(\"Rename\", systemImage: \"pencil\")", "Rename"),
+            listOf("menu_rename_list", "Label(\"Rename…\", systemImage: \"pencil\")", "Rename…"),
             listOf("rename_alert_title", ".alert(\"Rename List\", isPresented: \$showRename)", "Rename List"),
             listOf("rename_alert_field", "TextField(\"List name\", text: \$renameText)", "List name"),
             listOf("rename_alert_save", "Button(\"Save\")", "Save"),
@@ -49,7 +49,7 @@ class FewerTapsSourcesTest {
     @Test
     fun `Rename comes first in the section with Icon & Colour, not on a view-only copy, with iOS's identifier`() {
         val section = listScreen.substringAfter("if !isReadOnlyShare {\n                Section {")
-        assertTrue("Rename opens the section", section.indexOf("Label(\"Rename\"") in 0 until section.indexOf("Label(\"Icon & Colour\""))
+        assertTrue("Rename opens the section", section.indexOf("Label(\"Rename…\"") in 0 until section.indexOf("Label(\"Icon & Colour…\""))
         assertTrue("accessibilityIdentifier(\"list-rename\")" in listScreen)
         assertTrue("tag = \"list-rename\"," in kotlin)
         val menu = kotlin.substringAfter("// Rename, Icon & Colour, Import Recipe, Scan Receipt and the budget")

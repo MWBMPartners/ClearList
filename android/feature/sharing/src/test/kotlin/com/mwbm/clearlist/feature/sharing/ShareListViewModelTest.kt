@@ -196,7 +196,7 @@ class ShareListViewModelTest {
             backend.failAt = "owner"
             sheet.vm.share()
             runCurrent()
-            assertEquals(SharingAlert(NetworkErrorText.CONNECTION_LOST), sheet.state.alert)
+            assertEquals(SharingAlert(NetworkErrorText.CONNECTION_LOST, step = SharingStep.SHARE), sheet.state.alert)
             assertFalse(sheet.state.isWorking)
             sheet.vm.dismissAlert()
             runCurrent()
@@ -315,7 +315,10 @@ class ShareListViewModelTest {
             backend.failAt = "revoke"
             sheet.vm.revoke(invite)
             runCurrent()
-            assertEquals(SharingAlert(NetworkErrorText.CONNECTION_LOST, revokeFailed = true), sheet.state.alert)
+            assertEquals(
+                SharingAlert(NetworkErrorText.CONNECTION_LOST, revokeFailed = true, step = SharingStep.REVOKE_LINK),
+                sheet.state.alert,
+            )
             assertEquals(listOf("inv-1"), sheet.state.invites.map { it.invite.id })
         }
 
@@ -374,7 +377,10 @@ class ShareListViewModelTest {
             backend.failAt = "unshare"
             sheet.vm.stopSharing()
             runCurrent()
-            assertEquals(SharingAlert(SharedListError.StopSharingFailed().message!!), sheet.state.alert)
+            assertEquals(
+                SharingAlert(SharedListError.StopSharingFailed().message!!, step = SharingStep.STOP_SHARING),
+                sheet.state.alert,
+            )
             assertNull(sheet.state.close)
             assertEquals(owned.id, sheet.state.list!!.id)
             assertTrue(sheet.state.isShared)

@@ -45,7 +45,7 @@ class SwipeGesturesTest {
         assertTrue(swift.contains(".spring(response: 0.35, dampingFraction: 0.8)"))
         assertTrue(swift.contains("HapticFeedback.impact(.medium)"))
         for (text in listOf(
-            "\"Mark Not Collected\" : \"Collect\"",
+            "\"Uncollect\" : \"Collect\"",
             "Text(\"Done\")",
             "Text(\"Undo\")",
         )) {
@@ -80,6 +80,9 @@ class SwipeGesturesTest {
         // Armed, the first button takes the whole gap; before that they share it.
         assertEquals(listOf(300f, 0f), geometry.buttonWidths(-300f, 2))
         assertEquals(listOf(75f, 75f), geometry.buttonWidths(-150f, 2))
+        // A wider button (a longer label) takes its share of the gap; armed, the first still takes it all.
+        assertEquals(listOf(50f, 100f), geometry.buttonWidths(-150f, listOf(74f, 148f)))
+        assertEquals(listOf(300f, 0f), geometry.buttonWidths(-300f, listOf(74f, 148f)))
     }
 
     @Test

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
@@ -188,7 +189,7 @@ private fun PeopleSection(
         if (sheet.needsMorePeople) {
             BasicText(
                 stringResource(R.string.share_out_two_people),
-                style = AppFont.app(AppTextStyle.CAPTION).copy(color = tokens.system.orange),
+                style = AppFont.app(AppTextStyle.CAPTION).copy(color = WarningText.color()),
             )
         }
     }

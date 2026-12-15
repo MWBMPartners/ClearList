@@ -304,7 +304,8 @@ class WhoHadWhatScreenTest {
                 onClosed = { calls += "closed" },
             )
         }
-        compose.onNodeWithText("This receipt is already split.").assertIsDisplayed()
+        compose.onNodeWithText("Receipt Already Split").assertIsDisplayed()
+        compose.onNodeWithText("This receipt has a split on this list. Open it to see who had what.").assertIsDisplayed()
         compose.onNodeWithTag(GrocerySplitTags.OPEN_SPLIT).performClick()
         assertEquals(listOf("open"), calls)
         compose.onNodeWithText("OK").performClick()

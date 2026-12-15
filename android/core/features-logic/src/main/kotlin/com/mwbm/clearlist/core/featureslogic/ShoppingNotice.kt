@@ -61,7 +61,7 @@ public data class ShoppingNotice(
     val header: String,
     /** The main line: "Next: Mango", "All collected", the list's name; a scan's shop or "Detecting items…". */
     val headline: String,
-    /** "3 of 12 items · 🍎 Produce"; "N items found" while scanning, null before any is counted. */
+    /** "3 of 12 items · 🍎 Produce" ("1 of 1 item"); "N items found" ("1 item found") while scanning, null before any is counted. */
     val detail: String?,
     /** "Aisle 1/5 · ~£8.40", whichever iOS shows; null for neither. */
     val extra: String?,
@@ -126,7 +126,7 @@ public data class ShoppingNotice(
             return ShoppingNotice(
                 header = "$kind · ${start.listName}",
                 headline = shown.headline,
-                detail = "${shown.collected} of ${shown.total} items" + state.currentAisle?.let { " · $it" }.orEmpty(),
+                detail = "${shown.collected} of ${shown.total} ${itemWord(shown.total)}" + state.currentAisle?.let { " · $it" }.orEmpty(),
                 extra = listOfNotNull(aisles, estimate).joinToString(" · ").ifEmpty { null },
                 emoji = shown.emoji,
                 accentColorHex = start.accentColorHex,
@@ -151,7 +151,7 @@ public data class ShoppingNotice(
             return ShoppingNotice(
                 header = start.listName,
                 headline = state.scanStoreName ?: "Detecting items…",
-                detail = found?.let { "$it items found" },
+                detail = found?.let { "$it ${itemWord(it)} found" },
                 extra = null,
                 emoji = start.listEmoji,
                 accentColorHex = start.accentColorHex,
@@ -161,9 +161,12 @@ public data class ShoppingNotice(
                 indeterminate = true,
                 rows = emptyList(),
                 accessibilityLabel =
-                    listOfNotNull(start.listName, state.scanStoreName ?: "Detecting items…", found?.let { "$it items found" })
+                    listOfNotNull(start.listName, state.scanStoreName ?: "Detecting items…", found?.let { "$it ${itemWord(it)} found" })
                         .joinToString(", "),
             )
         }
+
+        /** The noun agrees with [count], as iOS's `^[\(n) item](inflect: true)` does ("1 item", "2 items"). */
+        private fun itemWord(count: Int): String = if (count == 1) "item" else "items"
     }
 }

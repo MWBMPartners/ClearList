@@ -30,6 +30,12 @@ struct OptimiseDaySheet: View {
 
     private var zone: TimeZone { TripTree.zone(of: stop, in: lists) }
 
+    /// The run is back and nothing is worth changing: the sheet only says so.
+    private var isAlreadyQuickest: Bool {
+        guard let run else { return false }
+        return !DayOptimise.isWorthApplying(run.result)
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -52,8 +58,11 @@ struct OptimiseDaySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.accessibilityIdentifier("optimise-close")
+                // Once the day is known to be in the quickest order, Done below is the one way out: Cancel would do the same.
+                if !isAlreadyQuickest {
+                    ToolbarItem(placement: .cancellationAction) {
+                        BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("optimise-close")
+                    }
                 }
             }
         }

@@ -35,17 +35,17 @@ struct ListAlertsSection: View {
                 }
             }
             Group {
-                Toggle("Items given to me", isOn: binding(\.itemsGiven))
-                Toggle("Items others collect", isOn: binding(\.itemsCollected))
+                Toggle("Items Given to Me", isOn: binding(\.itemsGiven))
+                Toggle("Items Others Collect", isOn: binding(\.itemsCollected))
             }
             .disabled(!loaded)
             if loadFailed || saveFailed {
                 Text(loadFailed ? "Alert settings aren't available right now." : "Couldn't save that. Check your connection and try again.")
                     .font(.app(.caption))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.warningText)
             }
         } header: {
-            Label("Shared List Alerts", systemImage: "bell.badge")
+            Text("Shared List Alerts")
         } footer: {
             Text("Grouped, never one per item: \u{201C}James collected 5 items\u{201D} once they stop for a minute or so, or \u{201C}…Everything's done\u{201D} when the list is finished.")
         }

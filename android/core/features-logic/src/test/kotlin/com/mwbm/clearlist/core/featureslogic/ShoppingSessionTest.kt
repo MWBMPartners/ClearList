@@ -543,6 +543,8 @@ class ShoppingSessionTest {
         assertTrue(done.isComplete)
         assertEquals(listOf("✅", "All collected", "All collected", "12/12"), listOf(done.emoji, done.title, done.headline, done.countText))
         assertEquals("All 12 items collected", done.accessibilityLabel)
+        // One item says so in the singular, as iOS (ModelsShoppingActivity: "All 1 item collected").
+        assertEquals("All 1 item collected", ShoppingPresentation(start, state(checked = 1, items = null, total = 1)).accessibilityLabel)
         val waiting = ShoppingPresentation(start, state(items = listOf(live("Mango", checked = true))))
         assertFalse(waiting.isComplete)
         assertEquals(listOf("🛒", "Groceries"), listOf(waiting.emoji, waiting.headline))
