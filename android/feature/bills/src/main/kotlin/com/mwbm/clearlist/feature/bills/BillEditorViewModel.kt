@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillNames
 import com.mwbm.clearlist.core.featureslogic.BillWords
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.feature.bills.BillEditorForm.Person
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -311,7 +312,7 @@ public class BillEditorViewModel
                         ui.update { it.copy(errorMessage = BillStoreError.AlreadySplit().message) }
                     }
                 } catch (error: Exception) {
-                    ui.update { it.copy(errorMessage = error.message ?: error.toString()) }
+                    ui.update { it.copy(errorMessage = ErrorText.message(error)) }
                 } finally {
                     ui.update { it.copy(saving = false) }
                     pendingEdits.clear()

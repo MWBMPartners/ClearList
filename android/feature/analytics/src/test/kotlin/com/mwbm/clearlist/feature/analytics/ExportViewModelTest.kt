@@ -240,13 +240,14 @@ class ExportViewModelTest : AnalyticsTestBase() {
         }
 
     @Test
-    fun `a file that can't be written says why, until OK`() =
+    fun `a file that can't be written says so in plain words, until OK`() =
         runTest {
             val sheet = sheet { _, _, _ -> throw IOException("write failed: ENOSPC (No space left on device)") }
             sheet.vm.export(SpendingExport.ALL_RECEIPTS)
             runCurrent()
             assertFalse(sheet.state.isExporting)
-            assertEquals("write failed: ENOSPC (No space left on device)", sheet.state.failure)
+            // The system's "write failed: ENOSPC …" stays out of the alert (audit M10).
+            assertEquals("Try again.", sheet.state.failure)
             assertNull(sheet.state.exported)
             sheet.vm.dismissFailure()
             assertNull(sheet.state.failure)

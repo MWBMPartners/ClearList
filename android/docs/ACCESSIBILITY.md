@@ -68,6 +68,11 @@ Compose reaches past an element drawn smaller than 48 dp: a touch within the 48 
 | Ledger's suggested words (and More…) | 36 tall, 2 above and below (More… its line) | 6 above and below (More… 36 tall) |
 | Settings ▸ Default Accent Colour | 30-point circles 10 apart | 18 apart |
 | Scan List's Select All / Deselect All (M12q) | its 13-point line in the section header, 47 points between the bar's buttons and the card | the header's 48 dp, 2 below the buttons so Rescan keeps its reach; the card 3 lower |
+| New List's and Icon & Colour's colour circles | 34-point circles 12 apart, each with a 44-point target | 14 apart |
+| A list's Collected "Clear" | a 44-point target over the row's padding | 48 dp around the pill, which stays where it was drawn |
+| AI Shortcuts' "How to set up" and its action | a `DisclosureGroup` and a button 10 apart | 48 dp tall each |
+
+Where nothing else is near, an element keeps its 44 dp and relies on Compose's reach. Where it's only a target around something smaller (a row, a box around a glyph or a pill), it's at least `MinTouch` (48 dp, `core/designsystem`).
 
 `AccessibilityScreensTest` walks each main screen's semantics (Home, a list, Item Details, Settings, shopping mode, Analytics, a list in each of the other four styles, whose add panels, toolbars and rows are their own, and Scan List's sources and lines, M12q) and works out what Compose gives each element to touch, its neighbours taken into account; it fails on anything under 48 × 48 dp, on anything a person can tap, hold, type in or toggle that has no label, on anything tapped that has no role for TalkBack to say (button, tab, switch: VoiceOver says iOS's traits; a field and a toggle say what they are themselves), and on a screen with no heading (iOS's navigation titles and section headers are headers to VoiceOver). The window's top edge doesn't stop a reach (the status bar, drawn over edge to edge, takes touches for the app; Robolectric's windows have none).
 

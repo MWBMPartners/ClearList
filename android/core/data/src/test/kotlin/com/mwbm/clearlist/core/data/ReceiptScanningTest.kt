@@ -4,10 +4,10 @@ import com.mwbm.clearlist.core.featureslogic.OcrLine
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ClaudeReceiptError
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.InMemoryAnthropicKeyStore
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.OkHttpTransport
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanLimitError
@@ -435,9 +435,9 @@ class ReceiptScanningTest {
         }
 
     @Test
-    fun `no reply reads as iOS's network wording`() {
-        assertEquals(NetworkErrorText.OFFLINE, ReceiptScanErrorText.of(UnknownHostException("api.anthropic.com")))
-        assertEquals(NetworkErrorText.CONNECTION_LOST, ReceiptScanErrorText.of(IOException("reset")))
+    fun `no reply reads as one plain sentence, never the system's text`() {
+        assertEquals(ErrorText.CONNECTION, ReceiptScanErrorText.of(UnknownHostException("api.anthropic.com")))
+        assertEquals(ErrorText.CONNECTION, ReceiptScanErrorText.of(IOException("reset")))
         assertEquals("Could not read the API response structure.", ReceiptScanErrorText.of(ClaudeReceiptError.ResponseParsingFailed()))
         assertEquals(
             "Too many scan attempts. Try again later.",

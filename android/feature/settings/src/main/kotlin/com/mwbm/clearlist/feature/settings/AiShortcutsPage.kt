@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -178,10 +179,11 @@ private fun ConceptCard(
         }
         // iOS's DisclosureGroup: its label and a chevron that turns down as the steps open.
         val shown = stringResource(if (expanded) R.string.ai_shortcuts_expanded else R.string.ai_shortcuts_collapsed)
+        // 48 dp tall to touch (house style §9): this row and the action below sit 10 apart, too close for Compose's reach.
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 22.dp)
+                .heightIn(min = MinTouch)
                 .clickable(role = Role.Button, onClick = onToggle)
                 .semantics { stateDescription = shown },
             verticalAlignment = Alignment.CenterVertically,
@@ -215,7 +217,7 @@ private fun ConceptCard(
                 ShortcutAction.SHARE_DATA -> R.string.ai_shortcuts_share_data to "square.and.arrow.up"
             }
         Row(
-            Modifier.heightIn(min = 22.dp).clickable(role = Role.Button, onClick = onAction),
+            Modifier.heightIn(min = MinTouch).clickable(role = Role.Button, onClick = onAction),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(FormMetrics.LabelIconWidth), contentAlignment = Alignment.CenterStart) { Symbol(symbol, 14f, colors.text) }

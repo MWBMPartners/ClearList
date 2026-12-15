@@ -573,7 +573,7 @@ private fun FrequencyCard(
                     item.emoji,
                     AnalyticsText.capitalized(item.name),
                     pluralStringResource(R.plurals.items_bought_times, item.checkOffCount, item.checkOffCount),
-                    AnalyticsText.everyDays(item.averageDaysBetween)?.let { stringResource(R.string.frequency_every, it) },
+                    AnalyticsText.everyDays(item.averageDaysBetween)?.let { pluralStringResource(R.plurals.frequency_every, it, it) },
                     item.averagePrice?.let { money.of(it) },
                 )
                 if (index < items.lastIndex) Divider(Modifier.padding(start = 56.dp))

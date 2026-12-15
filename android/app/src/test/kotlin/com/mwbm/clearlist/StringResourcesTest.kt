@@ -369,7 +369,7 @@ class StringResourcesTest {
         /**
          * Texts iOS sets as views of their own beside another, the gap or separator in the text (not strings joined to
          * another): Ledger's "Suggested: " before its suggestion links (ViewsComponentsQuickAddChips.swift:49), and
-         * Analytics' "· Tesco" and "· Every 7d" after a name (ViewsAnalyticsView.swift:1035, :1478), and an item row's
+         * Analytics' "· Tesco" and "· Every 7 days" after a name (ViewsAnalyticsView.swift:1035, :1466), and an item row's
          * due date and note beside who's getting it (ViewsComponentsItemRow.swift:193, :207).
          */
         val SET_BESIDE_ANOTHER =

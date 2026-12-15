@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.SwiftText
 
 /**
@@ -106,7 +107,8 @@ public object AppIntentHelpers {
 /** Why an intent couldn't run (iOS `ClearlistIntentError`), in iOS's words. */
 public sealed class ClearlistIntentError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class NoGroceryList : ClearlistIntentError("No grocery list found. Open ClearList first to sync your lists.")
 
     public class NoWritableList :
@@ -129,7 +131,8 @@ public sealed class ClearlistIntentError(
  */
 public sealed class AppGroupInboxError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class AccountChanged : AppGroupInboxError("Your ClearList account changed. Reopen this action and try again.")
 
     public class ReadOnly : AppGroupInboxError("This list is read-only. Open ClearList to refresh your access.")

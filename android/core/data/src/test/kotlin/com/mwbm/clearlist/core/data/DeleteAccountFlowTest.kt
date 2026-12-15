@@ -2,10 +2,10 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.Nonce
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
@@ -167,7 +167,7 @@ class DeleteAccountFlowTest {
             )
             server.replies.add { throw UnknownHostException("example.invalid") }
             assertEquals(
-                DeletionOutcome.Failed(NetworkErrorText.of(UnknownHostException("example.invalid"))),
+                DeletionOutcome.Failed(ErrorText.CONNECTION),
                 deletion.retry(deletion.lease).await(),
             )
             server.reply(200, """{"deleted":true}""")
@@ -215,7 +215,7 @@ class DeleteAccountFlowTest {
             val outcome =
                 assertIs<DeletionOutcome.Failed>(deletion.deleteWithGoogle(deletion.lease, deletion.askGoogle(), "google-id-token").await())
             assertEquals(
-                "Deletion couldn't be completed. Your personal device data is preserved. ${NetworkErrorText.of(IOException("offline"))}",
+                "Deletion couldn't be completed. Your personal device data is preserved. Check your connection and try again.",
                 outcome.message,
             )
             // Sent and unanswered: the proof stays for a retry (API_CONTRACT §3.11).

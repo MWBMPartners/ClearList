@@ -160,7 +160,7 @@ class SignInFlowTest {
             flow.beginGoogle()
             flow.finishGoogle(GoogleCredentialResult.Credential("google-jwt", null, null))
             settle()
-            assertEquals(SignInState(errorMessage = "The Internet connection appears to be offline."), flow.state.value)
+            assertEquals(SignInState(errorMessage = "Check your connection and try again."), flow.state.value)
             assertFalse(auth.isAuthenticated)
         }
 

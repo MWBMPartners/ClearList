@@ -462,7 +462,7 @@ private fun MenuPicker(
 // Items (iOS `itemsSection`, :217-460)
 
 /**
- * A line (iOS `receiptItemRow`): its emoji, its name ("New Item" while it has none) and "2x @ £1.85" for more than one,
+ * A line (iOS `receiptItemRow`): its emoji, its name ("New Item" while it has none) and "2 × £1.85" for more than one,
  * the line's total with the price alert under it, and verified (green tick) or to check (orange triangle, the row
  * washed orange). A tap opens or closes its editor.
  */

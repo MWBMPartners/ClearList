@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.AnalyticsStore
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.ExportDays
 import com.mwbm.clearlist.core.featureslogic.SpendingExport
+import com.mwbm.clearlist.core.network.ErrorText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +31,7 @@ public data class ExportState(
     val days: ExportDays,
     /** "Preparing Export…" over the sheet (iOS `isExporting`): another export can't start. */
     val isExporting: Boolean = false,
-    /** "Couldn't Export Spending": why the file couldn't be written (iOS `error.localizedDescription`). */
+    /** "Couldn't Export Spending": "Try again." after the file couldn't be written (iOS `ErrorText.tryAgain`), not the system's text. */
     val failure: String? = null,
     /** The file just written, for the share sheet; cleared once the share sheet has opened. */
     val exported: ExportedFile? = null,
@@ -77,7 +78,7 @@ public class ExportViewModel
                     val file = files.write(kind.fileName, csv.toByteArray(Charsets.UTF_8), SpendingExport.MIME_TYPE)
                     mutableState.update { it.copy(isExporting = false, exported = file) }
                 } catch (e: IOException) {
-                    mutableState.update { it.copy(isExporting = false, failure = e.localizedMessage ?: e.toString()) }
+                    mutableState.update { it.copy(isExporting = false, failure = ErrorText.message(e, ErrorText.TRY_AGAIN)) }
                 }
             }
         }

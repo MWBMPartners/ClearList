@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -9,7 +10,8 @@ import kotlinx.serialization.json.contentOrNull
 /** Errors from the backend, worded as iOS words them (`SupabaseError`, `ServicesSupabaseManager.swift:458-489`). */
 public sealed class SupabaseError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class NotAuthenticated : SupabaseError("Not signed in to Supabase.")
 
     public class EncodingFailed : SupabaseError("Failed to encode the request.")

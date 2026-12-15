@@ -73,6 +73,7 @@ import com.mwbm.clearlist.core.featureslogic.PartyKey
 import com.mwbm.clearlist.core.featureslogic.PaymentLinks
 import com.mwbm.clearlist.core.featureslogic.PaymentProvider
 import com.mwbm.clearlist.core.featureslogic.SettleUpForm
+import com.mwbm.clearlist.core.network.ErrorText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,7 +210,7 @@ internal fun SettleUpContent(
                     throw cancelled
                 } catch (failure: Exception) {
                     recording = false
-                    errorMessage = failure.message ?: failure.toString()
+                    errorMessage = ErrorText.message(failure)
                 }
             }
         }

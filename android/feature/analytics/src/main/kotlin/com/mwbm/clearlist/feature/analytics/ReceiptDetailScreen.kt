@@ -341,7 +341,7 @@ private fun ItemsSection(
     }
 }
 
-/** A line (:253-282): its emoji, name and "3x @ £1.45", the line's price. */
+/** A line (:253-282): its emoji, name and "3 × £1.45", the line's price. */
 @Composable
 private fun ItemRow(
     item: ReceiptItem,

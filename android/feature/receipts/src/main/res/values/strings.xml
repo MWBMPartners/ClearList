@@ -9,10 +9,11 @@
     <string name="scanner_upload_photo">Upload Screenshot or Photo</string>
     <string name="scanner_import_files">Import from Files</string>
     <string name="scanner_analysing">Analysing with AI…</string>
-    <string name="scanner_claude_reading">Claude Vision is reading your receipt</string>
+    <!-- Plain words, not the model's name or "OCR" (ViewsReceiptScannerView.swift:236, :405). -->
+    <string name="scanner_claude_reading">Reading your receipt…</string>
     <string name="scanner_reading">Reading receipt…</string>
     <string name="scanner_extracting">Extracting items, prices, and totals</string>
-    <string name="scanner_ai_unavailable">AI unavailable — used on-device OCR. %1$s</string>
+    <string name="scanner_ai_unavailable">Couldn\'t reach the AI, so your phone read the receipt. Check the items. %1$s</string>
     <string name="scanner_no_items">No Items Found</string>
     <string name="scanner_no_items_message">We couldn\'t read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.</string>
     <string name="scanner_try_another">Try Another Photo</string>
@@ -54,7 +55,8 @@
     <string name="review_emoji_name">%1$s %2$s</string>
     <string name="review_items">Items (%1$d)</string>
     <string name="review_new_item">New Item</string>
-    <string name="review_quantity_at">%1$dx @ %2$s</string>
+    <!-- "2 × £1.20" (ViewsReceiptReviewView.swift:306). -->
+    <string name="review_quantity_at">%1$d × %2$s</string>
     <string name="review_add_missing">Add Missing Item</string>
     <string name="review_name">Name</string>
     <string name="review_name_placeholder">Item name</string>

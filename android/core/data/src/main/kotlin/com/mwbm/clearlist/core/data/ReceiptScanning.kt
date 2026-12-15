@@ -9,7 +9,7 @@ import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ClaudeReceiptError
-import com.mwbm.clearlist.core.network.NetworkErrorText
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.ReceiptResponse
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanLimitError
@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Base64
@@ -195,13 +194,9 @@ public class ClaudeReceiptService(
     }
 }
 
-/** What the scanner shows when the AI read fails (iOS `(error as? ClaudeReceiptError)?.errorDescription ?? error.localizedDescription`). */
+/** What the scanner shows when the AI read fails (iOS `ErrorText.message(for: error)`, ViewsReceiptScannerView.swift). */
 public object ReceiptScanErrorText {
-    public fun of(error: Throwable): String =
-        when (error) {
-            is IOException -> NetworkErrorText.of(error)
-            else -> error.message ?: error.toString()
-        }
+    public fun of(error: Throwable): String = ErrorText.message(error)
 }
 
 /** One receipt photo as the scanner reads it. */

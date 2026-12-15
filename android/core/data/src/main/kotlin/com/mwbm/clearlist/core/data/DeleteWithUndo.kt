@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -113,7 +114,8 @@ public class ListDeleter(
             } catch (e: Exception) {
                 mutableState.update {
                     it.copy(
-                        errorMessage = "\u201C${list.name}\u201D is still on this device. ${e.message.orEmpty()}".trimEnd(),
+                        // iOS `ErrorText.message(for:)` (ViewsHomeView.swift `delete(_:in:)`): never the system's text.
+                        errorMessage = "\u201C${list.name}\u201D is still on this device. ${ErrorText.message(e)}",
                     )
                 }
             } finally {

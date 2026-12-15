@@ -65,6 +65,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -465,7 +466,7 @@ private fun NoItems(
             ) { BasicText(stringResource(R.string.scanner_try_another), style = appText(16f, Color.White, FontWeight.SemiBold)) }
             Box(
                 Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = MinTouch)
                     .testTag(if (isBill) "scanner-bill-manual" else "scanner-items-manual")
                     .clickable(
                         interactionSource = null,

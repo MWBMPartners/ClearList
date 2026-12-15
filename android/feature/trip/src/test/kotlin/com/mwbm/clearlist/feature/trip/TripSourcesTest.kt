@@ -759,7 +759,8 @@ class TripSourcesTest {
             "appNumber(15f, tint, FontWeight.SemiBold)",
             "horizontal = 10.dp, vertical = 6.dp",
             "accent.copy(alpha = 0.15f)",
-            "minWidth = 44.dp, minHeight = 44.dp",
+            // iOS's 44 pt target is Android's 48 dp (house style §9).
+            "minWidth = MinTouch, minHeight = MinTouch",
             "ClearlistHaptic.LIGHT",
         )) {
             assertTrue("`$line` isn't in PlanCard.kt", line in android)

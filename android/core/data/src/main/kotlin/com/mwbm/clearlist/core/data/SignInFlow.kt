@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.IdTokenProvider
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.Nonce
 import com.mwbm.clearlist.core.network.SupabaseError
 import kotlinx.coroutines.CoroutineScope
@@ -134,9 +134,9 @@ public class SignInFlow(
                 mutableState.value = SignInState()
                 throw e
             } catch (e: SupabaseError) {
-                show(e.message.orEmpty())
+                show(ErrorText.message(e))
             } catch (e: IOException) {
-                show(NetworkErrorText.of(e))
+                show(ErrorText.message(e))
             }
         }
     }

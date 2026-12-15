@@ -128,7 +128,7 @@ class ReceiptScannerScreenTest {
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("Analysing with AI…").assertIsDisplayed()
-        compose.onNodeWithText("Claude Vision is reading your receipt").assertIsDisplayed()
+        compose.onNodeWithText("Reading your receipt…").assertIsDisplayed()
         compose.onNodeWithText("Reading receipt…").assertDoesNotExist()
 
         state = state.copy(usingAi = false, aiFallbackMessage = ReceiptSamples.LIMIT_MESSAGE)
@@ -137,8 +137,9 @@ class ReceiptScannerScreenTest {
         compose.onNodeWithText("Extracting items, prices, and totals").assertIsDisplayed()
         // TalkBack reads the banner as one line.
         compose
-            .onNodeWithContentDescription("AI unavailable — used on-device OCR. ${ReceiptSamples.LIMIT_MESSAGE}")
-            .assertIsDisplayed()
+            .onNodeWithContentDescription(
+                "Couldn't reach the AI, so your phone read the receipt. Check the items. ${ReceiptSamples.LIMIT_MESSAGE}",
+            ).assertIsDisplayed()
         compose.onNodeWithText("Analysing with AI…").assertDoesNotExist()
     }
 
@@ -149,7 +150,10 @@ class ReceiptScannerScreenTest {
         compose
             .onNodeWithText("We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("AI unavailable — used on-device OCR. The request timed out.").assertIsDisplayed()
+        compose
+            .onNodeWithContentDescription(
+                "Couldn't reach the AI, so your phone read the receipt. Check the items. The request timed out.",
+            ).assertIsDisplayed()
         compose.onNodeWithText("Try Another Photo").performClick()
         compose.onNodeWithText("Enter Items Manually").performClick()
         assertEquals(listOf("another", "manual"), calls)

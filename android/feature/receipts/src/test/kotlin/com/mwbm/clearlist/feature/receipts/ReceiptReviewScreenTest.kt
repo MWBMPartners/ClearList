@@ -132,13 +132,16 @@ class ReceiptReviewScreenTest {
         compose.onNodeWithText("Review Receipt").assert(isHeading())
         compose.onNodeWithText("STORE DETAILS").assert(isHeading())
         compose.onNodeWithText("ITEMS (5)").assert(isHeading())
-        compose.onNodeWithContentDescription("AI unavailable — used on-device OCR. ${ReviewSamples.LIMIT_MESSAGE}").assertIsDisplayed()
+        compose
+            .onNodeWithContentDescription(
+                "Couldn't reach the AI, so your phone read the receipt. Check the items. ${ReviewSamples.LIMIT_MESSAGE}",
+            ).assertIsDisplayed()
         compose.onNodeWithText("Store").assertIsDisplayed()
         field("Tesco").assertIsDisplayed()
         compose.onNodeWithText("28 Oct 2026").assert(hasRole(Role.Button))
         compose.onNodeWithText("Contactless").assertIsDisplayed()
         // A line is one button: its name, its unit price for more than one, its total and price alert together.
-        row("Free Range Eggs").assert(hasText("2x @ £1.85")).assert(hasText("£3.70"))
+        row("Free Range Eggs").assert(hasText("2 × £1.85")).assert(hasText("£3.70"))
         compose.onNodeWithContentDescription("Down 12%").assertIsDisplayed()
         compose.onNodeWithContentDescription("Up 21%").assertIsDisplayed()
         row("Bananas").assert(hasState("Needs review"))
@@ -158,7 +161,7 @@ class ReceiptReviewScreenTest {
         compose.onNodeWithText("Remove Item").assertIsDisplayed()
         compose.onNodeWithContentDescription("Increase Quantity").assert(hasRole(Role.Button)).performClick()
         compose.waitForIdle()
-        row("Free Range Eggs").assert(hasText("3x @ £1.85")).assert(hasText("£5.55"))
+        row("Free Range Eggs").assert(hasText("3 × £1.85")).assert(hasText("£5.55"))
         compose.onNodeWithContentDescription("Decrease Quantity").performClick()
         compose.onNodeWithContentDescription("Decrease Quantity").performClick()
         compose.onNodeWithContentDescription("Decrease Quantity").performClick()

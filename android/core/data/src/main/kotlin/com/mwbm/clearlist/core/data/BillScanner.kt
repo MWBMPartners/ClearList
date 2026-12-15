@@ -122,8 +122,8 @@ public class BillScanner(
          * The line shown when the AI path failed and OCR read the bill instead (iOS `fallbackMessage(for:)`,
          * ServicesBillScanService.swift:53-65): a refusal of the bill reader (too large, no lines, declined) as the server
          * wrote it, since it is already written for people, not "Supabase error 422: …"; else the error's own words (a scan
-         * limit's with its reset date, an account being deleted, an older server's `BillScanError.Unavailable`), or the
-         * network's.
+         * limit's with its reset date, an account being deleted, an older server's `BillScanError.Unavailable`), or one
+         * plain sentence for anything that wasn't written for people ([ReceiptScanErrorText]).
          */
         public fun fallbackMessage(error: Throwable): String =
             if (error is SupabaseError.Http &&

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.bills
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.BillRules
 import com.mwbm.clearlist.core.data.BillStore
@@ -168,7 +169,8 @@ public data class BillLineChange(
 /** Why an edit can't be saved, besides the store's own refusals (iOS `BillEditError`, :113-125). */
 public sealed class BillEditError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class DiscountTooBig : BillEditError("The discount can't be more than the lines.")
 
     public class LineRemoved(

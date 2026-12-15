@@ -158,7 +158,7 @@ class ReceiptsScreenTest : LondonTest() {
         compose.onNodeWithText("16 items").assertIsDisplayed()
         compose
             .onNode(
-                hasText("Semi Skimmed Milk 4 Pints") and hasText("3x @ £1.45") and hasText("£4.35"),
+                hasText("Semi Skimmed Milk 4 Pints") and hasText("3 × £1.45") and hasText("£4.35"),
             ).performScrollTo()
             .assertIsDisplayed()
         compose.onNode(hasText("Subtotal") and hasText("£35.14")).performScrollTo().assertIsDisplayed()

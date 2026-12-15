@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.feature.listdetail.BillListName
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -168,7 +169,7 @@ public class BillsListViewModel
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    error.update { failure.message ?: failure.toString() }
+                    error.update { ErrorText.message(failure) }
                 }
             }
         }
