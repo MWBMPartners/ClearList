@@ -68,7 +68,7 @@ struct ImageSourcePicker: View {
                     .appFont(size: 24, weight: .bold)
                 Text(message)
                     .appFont(size: 16)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .multilineTextAlignment(.center)
             }
 
@@ -96,13 +96,16 @@ struct ImageSourcePicker: View {
 }
 
 /// One way to get the photo, full width: the primary one (the camera) filled in
-/// `accentColor`, the rest on the field colour. Shared with `ScannerCaptureControls`.
+/// `accentColor` with white or black text, whichever reads; the rest on the field colour. Shared with
+/// `ScannerCaptureControls`.
 struct ImageSourceButton: View {
     let title: String
     let systemImage: String
     let accentColor: Color
     let isPrimary: Bool
     let action: () -> Void
+
+    @Environment(\.self) private var environment
 
     init(_ title: String, systemImage: String, accentColor: Color, isPrimary: Bool = false,
          action: @escaping () -> Void) {
@@ -117,7 +120,7 @@ struct ImageSourceButton: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .appFont(size: 16, weight: .semibold)
-                .foregroundStyle(isPrimary ? Theme.current.onListColor : Color.primary)
+                .foregroundStyle(isPrimary ? accentColor.textOnFill(in: environment) : Color.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .background(isPrimary ? accentColor : Theme.current.field,

@@ -146,7 +146,7 @@ struct ReceiptReviewView: View {
                 HStack {
                     Text("Store")
                         .appFont(size: 15)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.current.textSecondary)
                         .frame(minWidth: 70, alignment: .leading)
                     TextField("Store name", text: $storeName)
                         .appFont(size: 16)
@@ -158,7 +158,7 @@ struct ReceiptReviewView: View {
                 HStack {
                     Text("Date")
                         .appFont(size: 15)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.current.textSecondary)
                         .frame(minWidth: 70, alignment: .leading)
                     DatePicker("", selection: $receiptDate, in: ...Date.now, displayedComponents: .date)
                         .labelsHidden()
@@ -170,7 +170,7 @@ struct ReceiptReviewView: View {
                 HStack {
                     Text("Payment")
                         .appFont(size: 15)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.current.textSecondary)
                         .frame(minWidth: 70, alignment: .leading)
                     Picker("", selection: $paymentMethod) {
                         ForEach(paymentOptions, id: \.self) { option in
@@ -187,7 +187,7 @@ struct ReceiptReviewView: View {
                     HStack {
                         Text("Card")
                             .appFont(size: 15)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.current.textSecondary)
                             .frame(minWidth: 70, alignment: .leading)
                         Picker("", selection: $selectedLoyaltyCardId) {
                             Text("None").tag(UUID?.none)
@@ -206,7 +206,7 @@ struct ReceiptReviewView: View {
                     HStack {
                         Text("By")
                             .appFont(size: 15)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.current.textSecondary)
                             .frame(minWidth: 70, alignment: .leading)
                         Picker("", selection: $selectedHouseholdMemberId) {
                             Text("—").tag(UUID?.none)
@@ -305,7 +305,7 @@ struct ReceiptReviewView: View {
                     if item.wrappedValue.quantity > 1 {
                         Text("\(item.wrappedValue.quantity)x @ \(item.wrappedValue.formattedUnitPrice)")
                             .appFont(size: 13)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Theme.current.textSecondary)
                     }
                 }
 
@@ -364,7 +364,7 @@ struct ReceiptReviewView: View {
             HStack {
                 Text("Name")
                     .appFont(size: 14)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .frame(minWidth: 60, alignment: .leading)
                 TextField("Item name", text: item.name)
                     .appFont(size: 15)
@@ -378,7 +378,7 @@ struct ReceiptReviewView: View {
             HStack {
                 Text("Qty")
                     .appFont(size: 14)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .frame(minWidth: 60, alignment: .leading)
 
                 Button {
@@ -419,7 +419,7 @@ struct ReceiptReviewView: View {
 
                 Text("Unit Price")
                     .appFont(size: 14)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                 TextField("0.00", text: item.unitPriceText)
                     .appFont(size: 15)
                     .textFieldStyle(.roundedBorder)
@@ -433,7 +433,7 @@ struct ReceiptReviewView: View {
             HStack {
                 Text("Category")
                     .appFont(size: 14)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .frame(minWidth: 60, alignment: .leading)
 
                 Picker("", selection: item.category) {
@@ -511,7 +511,7 @@ struct ReceiptReviewView: View {
                                 .foregroundStyle(.yellow)
                             Text("Items total (\((itemSum).asCurrency)) doesn't match receipt total (\((total).asCurrency))")
                                 .appFont(size: 13)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.current.textSecondary)
                             Spacer()
                             Button("Add Difference") {
                                 let miscItem = EditableReceiptItem(
@@ -540,11 +540,11 @@ struct ReceiptReviewView: View {
         HStack {
             Text(label)
                 .appFont(size: 15, weight: bold ? .bold : .regular)
-                .foregroundStyle(bold ? .primary : .secondary)
+                .foregroundStyle(bold ? Color.primary : Theme.current.textSecondary)
                 .frame(minWidth: 70, alignment: .leading)
             Text(CurrencyFormat.symbol)
                 .appFont(size: 15)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.current.textSecondary)
             TextField("0.00", text: text)
                 .appFont(size: bold ? 18 : 16, weight: bold ? .bold : .regular)
                 .keyboardType(.decimalPad)
@@ -567,7 +567,7 @@ struct ReceiptReviewView: View {
                             .foregroundStyle(.orange)
                         Text("\(reviewCount) item\(reviewCount == 1 ? "" : "s") need\(reviewCount == 1 ? "s" : "") review")
                             .appFont(size: 14)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.current.textSecondary)
                     }
                 }
 
@@ -615,7 +615,7 @@ struct ReceiptReviewView: View {
             Text(title)
                 .textCase(.uppercase)
                 .appFont(size: 13, weight: .semibold)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.current.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
         }

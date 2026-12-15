@@ -329,6 +329,8 @@ struct BillPickBanner: View {
     let onPick: () -> Void
     let onDismiss: () -> Void
 
+    @Environment(\.self) private var environment
+
     var body: some View {
         let theme = Theme.current
         HStack(spacing: 10) {
@@ -343,6 +345,7 @@ struct BillPickBanner: View {
                 .font(.app(.subheadline, weight: .semibold))
                 .buttonStyle(.borderedProminent)
                 .tint(accent)
+                .foregroundStyle(accent.textOnFill(in: environment))
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.app(.footnote, weight: .semibold))

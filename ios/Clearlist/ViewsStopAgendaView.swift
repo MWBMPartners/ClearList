@@ -668,11 +668,14 @@ struct StripChip: View {
     @ScaledMetric(relativeTo: .body) private var symbolSize: CGFloat = 16
 
     var body: some View {
-        let accent = Theme.current.accent
+        // Selected: the style's filled accent with its own ink (white on Tint's or Ledger's light dark-mode accent was
+        // 1.1–1.2:1).
+        let theme = Theme.current
+        let accent = theme.accent
         VStack(spacing: 2) {
             Text(caption)
                 .font(.app(size: captionSize, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                .foregroundStyle(isSelected ? theme.onAccentFill : theme.textSecondary)
             Group {
                 switch big {
                 case .text(let text): Text(text).monospacedDigit()
@@ -680,11 +683,11 @@ struct StripChip: View {
                 }
             }
             .font(.app(size: bigSize, weight: .semibold))
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .foregroundStyle(isSelected ? theme.onAccentFill : Color.primary)
             if let symbol {
                 Image(systemName: symbol)
                     .font(.app(size: symbolSize))
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                    .foregroundStyle(isSelected ? theme.onAccentFill : theme.textSecondary)
             } else {
                 Color.clear.frame(width: 1, height: symbolSize)
             }
@@ -693,7 +696,7 @@ struct StripChip: View {
         .padding(.vertical, 6)
         .frame(minWidth: 44, minHeight: 44)
         .frame(maxHeight: .infinity)
-        .background(isSelected ? accent : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
+        .background(isSelected ? theme.accentFill : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .fixedSize(horizontal: true, vertical: false)
         .contentShape(Rectangle())
@@ -725,15 +728,16 @@ struct DayChip: View {
     @ScaledMetric(relativeTo: .body) private var symbolSize: CGFloat = 16
 
     var body: some View {
-        let accent = Theme.current.accent
+        let theme = Theme.current
+        let accent = theme.accent
         VStack(spacing: 2) {
             Text(TripText.weekday(day))
                 .font(.app(size: weekdaySize, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                .foregroundStyle(isSelected ? theme.onAccentFill : theme.textSecondary)
             Text(TripText.dayOfMonth(day))
                 .font(.app(size: numberSize, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? theme.onAccentFill : Color.primary)
             if let symbol {
                 Image(systemName: symbol)
                     .weatherGlyph()
@@ -746,7 +750,7 @@ struct DayChip: View {
         .padding(.vertical, 6)
         .frame(minWidth: 44, minHeight: 44)
         .frame(maxHeight: .infinity)
-        .background(isSelected ? accent : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
+        .background(isSelected ? theme.accentFill : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .fixedSize(horizontal: true, vertical: false)
         .contentShape(Rectangle())

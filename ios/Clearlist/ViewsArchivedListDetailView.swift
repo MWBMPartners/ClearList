@@ -94,7 +94,8 @@ struct ArchivedListDetailView: View {
             }
             HStack(spacing: 6) {
                 if let reason = list.archiveReason {
-                    ArchiveReasonBadge(reason: reason, color: accentColor)
+                    ArchiveReasonBadge(reason: reason, color: accentColor,
+                                       ink: Theme.current.listColors(list.accentColorHex).ink)
                 }
                 Text("Archived \(list.updatedAt.formatted(date: .abbreviated, time: .omitted))")
                     .font(.app(.footnote))

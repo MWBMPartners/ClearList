@@ -66,7 +66,7 @@ struct PlaceSearchView: View {
                     } footer: {
                         if search.resolveFailed {
                             Text("Couldn't find that place. Try another.")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.warningText)
                                 .accessibilityIdentifier("place-search-error")
                         }
                     }
@@ -74,7 +74,7 @@ struct PlaceSearchView: View {
                 } else if search.resolveFailed {
                     Section {
                         Text("Couldn't find that place. Try another.")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.warningText)
                             .accessibilityIdentifier("place-search-error")
                     }
                 }

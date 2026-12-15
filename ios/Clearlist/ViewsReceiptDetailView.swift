@@ -452,7 +452,8 @@ struct ReceiptDetailView: View {
                                 .foregroundStyle(Color(hex: "#FFCC00"))
                                 .annotation(position: .overlay) {
                                     if macros.fat > 0 {
-                                        Text("F").font(.app(.caption2)).fontWeight(.bold).foregroundStyle(.white)
+                                        // Black on the yellow (white was 1.5:1).
+                                        Text("F").font(.app(.caption2)).fontWeight(.bold).foregroundStyle(.black)
                                     }
                                 }
                         }
@@ -482,7 +483,7 @@ struct ReceiptDetailView: View {
                                         Text(entry.score.displayName)
                                             .font(.app(.caption2))
                                             .fontWeight(.bold)
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(Color(hex: entry.score.letterHex))
                                             .frame(width: 24, height: 24)
                                             .background(Color(hex: entry.score.colorHex), in: RoundedRectangle(cornerRadius: 4))
                                     }

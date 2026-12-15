@@ -34,6 +34,7 @@ struct OCRScanSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.self) private var environment
 
     @State private var phase: ScanPhase = .pickSource
     @State private var items: [OCRScannedItem] = []
@@ -239,11 +240,12 @@ struct OCRScanSheet: View {
                          ? "Select Items to Add"
                          : "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")")
                         .appFont(size: 17, weight: .semibold)
-                        .foregroundStyle(selectedCount == 0 ? .white : Theme.current.onAccentFill)
+                        // Nothing ticked: the instruction in the secondary text on the field grey (white on grey was 1.7:1).
+                        .foregroundStyle(selectedCount == 0 ? Theme.current.textSecondary : Theme.current.onAccentFill)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .background(
-                            selectedCount == 0 ? Color.systemGray3 : Theme.current.accentFill,
+                            selectedCount == 0 ? Theme.current.field : Theme.current.accentFill,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
                 }
@@ -265,14 +267,14 @@ struct OCRScanSheet: View {
         } description: {
             Text("Couldn't find any text in that photo. Try a clearer image with better lighting.")
         } actions: {
-            // The list colour's own ink, as Take a Photo's: readable in every style.
+            // White or black on the list's colour, whichever reads, as Take a Photo's.
             Button("Try Again") {
                 photo = nil
                 phase = .pickSource
             }
             .buttonStyle(.borderedProminent)
             .tint(accentColor)
-            .foregroundStyle(Theme.current.onListColor)
+            .foregroundStyle(accentColor.textOnFill(in: environment))
         }
     }
 

@@ -86,7 +86,8 @@ struct SwipeableShoppingRow<Content: View>: View {
             }
             .padding(.leading, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.green)
+            // A deeper green than the system's, so the white label reads (4.4:1, large bold text; 2.2:1 before).
+            .background(Color(hex: "#248A3D"))
         } else if isChecked && dragOffset < 0 {
             HStack(spacing: 12) {
                 Spacer()
@@ -101,7 +102,8 @@ struct SwipeableShoppingRow<Content: View>: View {
             }
             .padding(.trailing, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.orange)
+            // A deeper orange than the system's, so the white label reads (5.1:1; 2.2:1 before).
+            .background(Color(hex: "#B35300"))
         } else {
             Color.clear
         }

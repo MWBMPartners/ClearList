@@ -211,7 +211,7 @@ struct BarcodeScannerSheet: View {
         } label: {
             Label(found.isEmpty ? "Add Products" : "Add \(found.count) Product\(found.count == 1 ? "" : "s")",
                   systemImage: "plus.circle.fill")
-                .accentButton(color: found.isEmpty ? Color.systemGray3 : Theme.current.cta)
+                .accentButton(color: Theme.current.cta)
         }
         .buttonStyle(.tactile)
         .disabled(found.isEmpty)

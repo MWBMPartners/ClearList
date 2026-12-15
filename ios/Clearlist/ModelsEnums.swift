@@ -261,6 +261,15 @@ enum NutriScore: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// The grade's letter on `colorHex`: black on the light grades (white on B, C and D was 2.3, 1.5 and 2.7:1),
+    /// white on the dark ones, as the official label does.
+    var letterHex: String {
+        switch self {
+        case .b, .c, .d: return "#000000"
+        default: return "#FFFFFF"
+        }
+    }
+
     var numericValue: Int {
         switch self {
         case .a: return 5

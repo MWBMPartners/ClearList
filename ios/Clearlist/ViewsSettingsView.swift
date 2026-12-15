@@ -554,7 +554,7 @@ struct SettingsView: View {
         let isLow = confidence < 0.8
         Text("\(Self.confidencePercent(confidence))%")
             .appFont(size: 12, weight: .semibold, design: .rounded)
-            .foregroundStyle(isLow ? Color.warningText : Color.secondary)
+            .foregroundStyle(isLow ? Color.warningText : Theme.current.textSecondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background((isLow ? Color.orange : Color.secondary).opacity(0.12), in: Capsule())

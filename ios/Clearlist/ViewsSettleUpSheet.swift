@@ -193,10 +193,10 @@ struct SettleUpSheet: View {
                 }
                 if !amountInRange {
                     Text(BalanceText.amountLimit(remaining, currency: row.currency))
-                        .font(.app(.footnote)).foregroundStyle(Color.red)
+                        .font(.app(.footnote)).foregroundStyle(Color.warningText)
                 }
                 if tooLarge {
-                    Text(BillStoreError.paymentTooLarge.errorDescription ?? "").font(.app(.footnote)).foregroundStyle(Color.red)
+                    Text(BillStoreError.paymentTooLarge.errorDescription ?? "").font(.app(.footnote)).foregroundStyle(Color.warningText)
                 }
             }
             if convertedPlan != nil {

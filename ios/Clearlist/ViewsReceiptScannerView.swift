@@ -49,7 +49,13 @@ struct ReceiptScannerView: View {
     /// receipt saved keeps only what was read from it).
     @State private var photo: UIImage?
 
-    private let accentColor = Color(hex: "#2DD4BF") // teal
+    /// The scanner's teal for text and buttons: deep in light mode (5.5:1 on white, and white on it), bright in dark
+    /// (9.1:1 on the sheet). The bright teal alone was 1.9:1 on white.
+    private let accentColor = Color(light: "#0F766E", dark: "#2DD4BF")
+    /// The bright teal, only for the AI sparkles' circle (decoration, not text).
+    private let sparkleColor = Color(hex: "#2DD4BF")
+
+    @Environment(\.self) private var environment
 
     enum ScanPhase { case pickSource, processing, noItems, review }
 
@@ -155,7 +161,7 @@ struct ReceiptScannerView: View {
             if let balance = scanAllowance.current {
                 Label(ScanBalanceText.scannerLine(balance), systemImage: "sparkles")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .padding(.bottom, 8)
                     .accessibilityIdentifier("scan-allowance")
             }
@@ -224,27 +230,27 @@ struct ReceiptScannerView: View {
                 // Animated Claude logo-like indicator
                 ZStack {
                     Circle()
-                        .fill(accentColor.opacity(0.12))
+                        .fill(sparkleColor.opacity(0.12))
                         .frame(width: 56, height: 56)
                     Image(systemName: "sparkles")
                         .font(.app(size: 24, weight: .medium))
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(sparkleColor)
                 }
                 Text(purpose == .bill ? "Reading your bill…" : "Analysing with AI…")
                     .appFont(size: 17, weight: .medium)
                     .foregroundStyle(.primary)
                 Text(purpose == .bill ? "Finding lines, service and tip" : "Claude Vision is reading your receipt")
                     .appFont(size: 14)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
             } else {
                 ProgressView()
                     .scaleEffect(1.4)
                 Text(purpose == .bill ? "Reading bill…" : "Reading receipt…")
                     .appFont(size: 17)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                 Text(purpose == .bill ? "Extracting lines and prices" : "Extracting items, prices, and totals")
                     .appFont(size: 14)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.current.textSecondary)
             }
 
             // Non-blocking error banner while the on-device fallback runs
@@ -274,7 +280,7 @@ struct ReceiptScannerView: View {
                 Text(purpose == .bill ? "We couldn't read any lines on this bill. Try a sharper photo, or enter it by hand."
                      : "We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
                     .appFont(size: 15)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .multilineTextAlignment(.center)
             }
 
@@ -292,7 +298,7 @@ struct ReceiptScannerView: View {
                 } label: {
                     Text("Try Another Photo")
                         .appFont(size: 16, weight: .semibold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(accentColor.textOnFill(in: environment))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .background(accentColor,
@@ -404,7 +410,7 @@ struct ReceiptAIFallbackBanner: View {
                 .foregroundStyle(.orange)
             Text("AI unavailable — used on-device OCR. \(message)")
                 .appFont(size: 12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.current.textSecondary)
         }
         .padding(10)
         .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 10))

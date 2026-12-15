@@ -91,7 +91,7 @@ struct ShareOutSheet: View {
                 } label: {
                     Label(plan.isEmpty ? "Share Out" : "Share Out \(plan.count) Item\(plan.count == 1 ? "" : "s")",
                           systemImage: "person.2.fill")
-                        .accentButton(color: plan.isEmpty ? Color.systemGray4 : AppTheme.brand)
+                        .accentButton(color: AppTheme.brand)
                 }
                 .buttonStyle(.plain)
                 .disabled(plan.isEmpty)
