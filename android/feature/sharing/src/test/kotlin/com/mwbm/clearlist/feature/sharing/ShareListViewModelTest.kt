@@ -18,13 +18,13 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -196,7 +196,7 @@ class ShareListViewModelTest {
             backend.failAt = "owner"
             sheet.vm.share()
             runCurrent()
-            assertEquals(SharingAlert(NetworkErrorText.CONNECTION_LOST, step = SharingStep.SHARE), sheet.state.alert)
+            assertEquals(SharingAlert(ErrorText.CONNECTION, step = SharingStep.SHARE), sheet.state.alert)
             assertFalse(sheet.state.isWorking)
             sheet.vm.dismissAlert()
             runCurrent()
@@ -316,7 +316,7 @@ class ShareListViewModelTest {
             sheet.vm.revoke(invite)
             runCurrent()
             assertEquals(
-                SharingAlert(NetworkErrorText.CONNECTION_LOST, revokeFailed = true, step = SharingStep.REVOKE_LINK),
+                SharingAlert(ErrorText.CONNECTION, revokeFailed = true, step = SharingStep.REVOKE_LINK),
                 sheet.state.alert,
             )
             assertEquals(listOf("inv-1"), sheet.state.invites.map { it.invite.id })

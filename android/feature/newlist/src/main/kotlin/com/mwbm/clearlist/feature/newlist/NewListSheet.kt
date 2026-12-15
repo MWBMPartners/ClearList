@@ -95,6 +95,7 @@ import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -763,9 +764,10 @@ private fun TripRows(
                                 open = shareRow == index,
                                 tint = tint,
                                 modifier =
+                                    // Its 48 dp target drawn where the 44 dp one was: 2 higher, and no room kept below it.
                                     Modifier
-                                        .padding(start = 50.dp, bottom = 4.dp)
-                                        .offset(y = (-8).dp)
+                                        .padding(start = 50.dp)
+                                        .offset(y = (-10).dp)
                                         .testTag("new-trip-place-days$suffix"),
                             ) {
                                 if (shareRow == index) {
@@ -783,7 +785,7 @@ private fun TripRows(
                     }
                     Box(
                         Modifier
-                            .size(44.dp)
+                            .size(MinTouch)
                             .clickable(role = Role.Button) {
                                 onRemovePlace(index)
                                 shareRow = null
@@ -898,7 +900,7 @@ private fun TripShareChip(
     val dashed = colors.textSecondary.copy(alpha = 0.5f)
     Box(
         modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = MinTouch)
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onClick)
             .semantics(mergeDescendants = true) { if (!pinned) stateDescription = suggested },
         contentAlignment = Alignment.CenterStart,

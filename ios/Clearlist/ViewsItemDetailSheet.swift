@@ -581,7 +581,7 @@ struct ItemDetailSheet: View {
             sectionHeader("Price History")
 
             VStack(spacing: 12) {
-                statRow(label: "Avg. Price", value: stats.averagePrice.asCurrency)
+                statRow(label: "Average Price", value: stats.averagePrice.asCurrency)
                 Divider()
                 statRow(label: "Price Range", value: "\(stats.minPrice.asCurrency) – \(stats.maxPrice.asCurrency)")
                 Divider()

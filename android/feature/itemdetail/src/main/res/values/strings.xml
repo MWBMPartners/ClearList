@@ -78,7 +78,7 @@
 
     <!-- Price History (ViewsItemDetailSheet.swift:578-605). -->
     <string name="item_price_history">Price History</string>
-    <string name="item_avg_price">Avg. Price</string>
+    <string name="item_avg_price">Average Price</string>
     <string name="item_price_range">Price Range</string>
     <string name="item_price_range_value">%1$s – %2$s</string>
     <string name="item_times_purchased">Times Purchased</string>

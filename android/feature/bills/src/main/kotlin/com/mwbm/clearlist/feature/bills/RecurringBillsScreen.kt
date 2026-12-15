@@ -63,6 +63,7 @@ import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDraft
 import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
 import com.mwbm.clearlist.core.model.RecurringInterval
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import dagger.assisted.Assisted
@@ -468,7 +469,7 @@ public class RecurringEditorViewModel
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    mutable.update { it.copy(errorMessage = failure.message ?: failure.toString()) }
+                    mutable.update { it.copy(errorMessage = ErrorText.message(failure)) }
                 }
             }
         }

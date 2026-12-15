@@ -370,7 +370,7 @@ class ItemDetailSheetTest {
         for (title in listOf("DETAILS", "PRICE HISTORY", "NOTES", "INFO")) {
             compose.onNode(hasText(title) and isHeading()).performScrollTo().assertIsDisplayed()
         }
-        compose.onNodeWithText("Avg. Price").performScrollTo()
+        compose.onNodeWithText("Average Price").performScrollTo()
         compose.onNodeWithText("£4.12").assertIsDisplayed()
         compose.onNodeWithText("£3.75 – £4.50").assertIsDisplayed()
         compose.onNodeWithText("Aldi").assertIsDisplayed()

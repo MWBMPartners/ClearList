@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.ListShareMember
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -299,7 +300,7 @@ public class BillClaimViewModel
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    show(error.message ?: error.toString())
+                    show(ErrorText.message(error))
                 }
             }
         }

@@ -335,7 +335,7 @@ struct RecipeImportSheet: View {
                 includedIngredients = Set(recipe.ingredients.indices)
                 parsedRecipe = recipe
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = ErrorText.message(for: error)
             }
             isLoading = false
         }

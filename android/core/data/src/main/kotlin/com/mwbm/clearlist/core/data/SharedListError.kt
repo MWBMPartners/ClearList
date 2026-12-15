@@ -1,7 +1,7 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.network.NetworkErrorText
-import java.io.IOException
+import com.mwbm.clearlist.core.common.LocalizedError
+import com.mwbm.clearlist.core.network.ErrorText
 
 /**
  * Sharing failures, worded for people (iOS `SharedListError`). The sign-in
@@ -9,7 +9,8 @@ import java.io.IOException
  */
 public sealed class SharedListError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class NotAuthenticated : SharedListError("Sign in to use shared lists. Open a list and tap the share button to sign in.")
 
     public class NotConfigured : SharedListError("Sharing isn't ready yet — try again in a moment.")
@@ -32,9 +33,9 @@ public sealed class SharedListError(
 
     public companion object {
         /**
-         * How a sharing step's failure reads (iOS `error.localizedDescription`): a request that got no reply in
-         * `NSURLError`'s words ([NetworkErrorText]), anything else in its own.
+         * How a sharing step's failure reads (iOS `ErrorText.message(for:)`): the app's own errors in their own words,
+         * anything else (a request that got no reply among them) as [ErrorText.CONNECTION].
          */
-        public fun describe(error: Exception): String = if (error is IOException) NetworkErrorText.of(error) else error.message.orEmpty()
+        public fun describe(error: Exception): String = ErrorText.message(error)
     }
 }

@@ -291,7 +291,7 @@ class AnalyticsScreenTest : LondonTest() {
         assertEquals(listOf<Any>("lookup:ymilk"), chosen)
         compose.onNodeWithText("Whole Milk 1 Pint").performScrollTo().assertIsDisplayed()
         // Each figure reads with its title.
-        compose.onNode(hasText("Avg Qty") and hasText("2.0")).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Average Quantity") and hasText("2.0")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Cheapest At") and hasText("UI Test Corner Shop 🛒")).assertExists()
     }
 

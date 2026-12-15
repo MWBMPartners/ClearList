@@ -35,9 +35,9 @@
     <!-- Overview (ViewsAnalyticsView.swift:370-540). -->
     <string name="overview_this_month">This Month</string>
     <string name="overview_trips">trips</string>
-    <string name="overview_avg_trip">avg/trip</string>
+    <string name="overview_avg_trip">average per trip</string>
     <string name="overview_this_year">This Year</string>
-    <string name="overview_avg_month">avg/month</string>
+    <string name="overview_avg_month">average per month</string>
     <string name="overview_highest">highest (%1$s)</string>
     <string name="overview_loyalty">Loyalty Points</string>
     <string name="overview_points_this_month">%1$s points this month</string>
@@ -84,17 +84,21 @@
     </plurals>
     <string name="frequency_title">Shopping Frequency</string>
     <string name="frequency_empty">Check off items while shopping to see frequency data</string>
-    <string name="frequency_every">· Every %1$dd</string>
+    <!-- The days spelled out, not "7d" (ViewsAnalyticsView.swift:1466, an inflected count). -->
+    <plurals name="frequency_every">
+        <item quantity="one">· Every %1$d day</item>
+        <item quantity="other">· Every %1$d days</item>
+    </plurals>
     <string name="lookup_title">Item Lookup</string>
     <string name="lookup_prompt">Search for an item</string>
     <string name="lookup_nothing">No purchase data found for \"%1$s\"</string>
-    <string name="stat_avg_price">Avg Price</string>
+    <string name="stat_avg_price">Average Price</string>
     <string name="stat_times_bought">Times Bought</string>
     <string name="stat_price_range">Price Range</string>
     <string name="stat_range">%1$s–%2$s</string>
     <string name="stat_total_spent">Total Spent</string>
     <string name="stat_buy_every">Buy Every</string>
-    <string name="stat_avg_qty">Avg Qty</string>
+    <string name="stat_avg_qty">Average Quantity</string>
     <string name="stat_cheapest_at">Cheapest At</string>
     <string name="stat_last_bought">Last Bought</string>
     <string name="price_history">Price History</string>
@@ -105,7 +109,7 @@
         <item quantity="one">Based on %1$d receipt</item>
         <item quantity="other">Based on %1$d receipts</item>
     </plurals>
-    <string name="nutrition_avg_per_shop">Avg. per shop</string>
+    <string name="nutrition_avg_per_shop">Average per shop</string>
     <string name="nutrition_kcal_est">kcal (est.)</string>
     <string name="nutrition_protein">Protein</string>
     <string name="nutrition_carbs">Carbs</string>
@@ -180,7 +184,7 @@
     <string name="receipt_points_value">(~%1$s)</string>
     <!-- Section headers in Title Case; the screen shows them in capitals (`.textCase(.uppercase)`, :278, :351, :403). -->
     <string name="receipt_items_header">Items</string>
-    <string name="receipt_quantity">%1$dx @ %2$s</string>
+    <string name="receipt_quantity">%1$d × %2$s</string>
     <string name="receipt_totals">Totals</string>
     <string name="receipt_subtotal">Subtotal</string>
     <string name="receipt_tax">Tax/VAT</string>

@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LiveFlipClock
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
@@ -280,7 +281,7 @@ private fun TodayRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = MinTouch)
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
             .clearAndSetSemantics {
                 testTag = "trip-today"

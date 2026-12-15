@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
@@ -1101,7 +1102,7 @@ internal fun IdeaSuggestionRow(
             val label = TripText.planIdeaOn(idea.name, day, locale)
             Box(
                 Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = MinTouch)
                     .clickable(role = Role.Button) { onPick(idea) }
                     .clearAndSetSemantics {
                         contentDescription = label

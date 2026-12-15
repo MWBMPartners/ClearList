@@ -232,10 +232,14 @@ private struct AddHouseholdMemberSheet: View {
                                                     .foregroundStyle(.white)
                                             }
                                         }
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(item.label)
                                 .accessibilityAddTraits(selectedColorHex == item.hex ? .isSelected : [])
+                                // The grid keeps its rows 36 pt tall; each tap target reaches 4 pt past its circle.
+                                .padding(.vertical, -4)
                             }
                         }
                     }

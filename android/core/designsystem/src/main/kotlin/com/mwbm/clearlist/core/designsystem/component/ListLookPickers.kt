@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
@@ -147,8 +148,8 @@ private fun KindButton(
 }
 
 /**
- * The ten colours (ViewsNewListSheet.swift:234-248, 332-357; ViewsComponentsListKinds.swift): 34 circles 12
- * apart, swiped sideways; the chosen one (its hex compared ignoring case, as Icon & Colour compares a stored one)
+ * The ten colours (ViewsNewListSheet.swift:234-248, 332-357; ViewsComponentsListKinds.swift): 34 circles 14
+ * apart (iOS 12), swiped sideways; the chosen one (its hex compared ignoring case, as Icon & Colour compares a stored one)
  * ringed in the text colour at 70% and ticked in white. TalkBack reads each colour's name.
  */
 @Composable
@@ -163,14 +164,16 @@ public fun ListColourSwatches(
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 2.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // iOS sets them 12 apart; 14 gives each 34 dp circle Android's 48 dp to touch (Compose reaches 7 past each,
+        // docs/ACCESSIBILITY.md §3), where 12 left each 46.
+        horizontalArrangement = Arrangement.spacedBy(MinTouch - SWATCH_SIZE),
     ) {
         for (preset in AccentColors.presets) {
             val selected = preset.hex.equals(selectedHex, ignoreCase = true)
             val ring by animateFloatAsState(if (selected) 1f else 0f, tween(150, easing = ClearlistEasing.EaseInOut), label = "swatch")
             Box(
                 Modifier
-                    .size(34.dp)
+                    .size(SWATCH_SIZE)
                     .clip(CircleShape)
                     .background(Rgb.fromHex(preset.hex).toColor(), CircleShape)
                     .clickable(role = Role.Button) { onPick(preset.hex) }
@@ -206,6 +209,7 @@ public fun ListColourSwatches(
 }
 
 private const val KIND_ROWS = 2
+private val SWATCH_SIZE = 34.dp
 private val KIND_WIDTH = 74.dp
 private val KIND_ROW_HEIGHT = 78.dp
 private val KIND_SPACING = 8.dp

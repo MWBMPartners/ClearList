@@ -9,7 +9,7 @@ import com.mwbm.clearlist.core.model.ItemUnit
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
-import com.mwbm.clearlist.core.network.NetworkErrorText
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.RecipePage
 import com.mwbm.clearlist.core.network.RecipePageFetcher
 import com.mwbm.clearlist.core.network.SharedRecipe
@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
@@ -207,7 +206,7 @@ public class RecipeLinkImports(
                 currentCoroutineContext().ensureActive()
             } catch (e: Exception) {
                 if (auth.accountLease != lease) return@launch
-                mutableNotice.value = RecipeLinkNotice(if (e is IOException) NetworkErrorText.of(e) else e.message.orEmpty())
+                mutableNotice.value = RecipeLinkNotice(ErrorText.message(e))
             }
         }
     }

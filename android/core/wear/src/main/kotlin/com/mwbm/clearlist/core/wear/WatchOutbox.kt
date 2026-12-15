@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.wear
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -31,7 +32,8 @@ public enum class WatchInboxError(
 
 public class WatchInboxException(
     public val error: WatchInboxError,
-) : Exception(error.message)
+) : Exception(error.message),
+    LocalizedError
 
 /** One queued tick and the operation id the phone knows it by (iOS `InboxEntry<ToggleQueueItem>`). */
 public data class QueuedToggle(

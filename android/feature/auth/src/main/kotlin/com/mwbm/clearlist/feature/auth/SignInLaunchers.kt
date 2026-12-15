@@ -17,6 +17,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingExcept
 import com.mwbm.clearlist.core.data.GoogleCredentialResult
 import com.mwbm.clearlist.core.data.GoogleRequest
 import com.mwbm.clearlist.core.data.SignInFlow
+import com.mwbm.clearlist.core.network.ErrorText
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -63,7 +64,8 @@ public object PlatformSignInLaunchers : SignInLaunchers {
         } catch (_: GoogleIdTokenParsingException) {
             GoogleCredentialResult.Failed(SignInFlow.GOOGLE_INCOMPLETE)
         } catch (e: GetCredentialException) {
-            GoogleCredentialResult.Failed(e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: SignInFlow.GOOGLE_INCOMPLETE)
+            // Credential Manager's own text is the system's, not written for people (iOS `ErrorText`, ViewsAuthView.swift).
+            GoogleCredentialResult.Failed(ErrorText.message(e))
         }
     }
 }

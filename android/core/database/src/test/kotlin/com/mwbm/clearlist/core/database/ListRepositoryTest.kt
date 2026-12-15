@@ -1447,7 +1447,7 @@ class ListRepositoryTest {
         runTest {
             val app = start { put(personal) }
             for ((failure, message) in listOf(
-                UnknownHostException("Unable to resolve host") to "The Internet connection appears to be offline.",
+                UnknownHostException("Unable to resolve host") to "Check your connection and try again.",
                 SupabaseError.Http(404, "Recipe not found (code: ZZZZ)") to "Supabase error 404: Recipe not found (code: ZZZZ)",
             )) {
                 val links =
@@ -1527,7 +1527,7 @@ class ListRepositoryTest {
 
             assertNotNull(app.list(shared))
             assertFalse(deleter.isHidden(shared))
-            assertEquals("“Party” is still on this device. offline", deleter.state.value.errorMessage)
+            assertEquals("“Party” is still on this device. Check your connection and try again.", deleter.state.value.errorMessage)
         }
 
     @Test

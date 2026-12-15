@@ -56,10 +56,10 @@ import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DisplayNames
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
@@ -543,7 +543,7 @@ class SettingsViewModelTest {
             screen.vm.editName("Sam Jones")
             screen.vm.saveName()
             eventually { screen.account.error != null }
-            assertEquals(NetworkErrorText.CONNECTION_LOST, screen.account.error)
+            assertEquals(ErrorText.CONNECTION, screen.account.error)
             assertFalse(screen.account.nameSaved)
             assertFalse(screen.account.isSavingName)
             assertEquals("Sam Jones", screen.account.nameDraft)

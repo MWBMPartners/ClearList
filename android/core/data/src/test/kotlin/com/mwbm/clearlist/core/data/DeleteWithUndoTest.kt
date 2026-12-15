@@ -200,7 +200,7 @@ class DeleteWithUndoTest {
             deleter.commit()
             runCurrent()
             assertFalse(deleter.isHidden(shared))
-            assertEquals("\u201CFlat\u201D is still on this device. You're offline.", deleter.state.value.errorMessage)
+            assertEquals("\u201CFlat\u201D is still on this device. Check your connection and try again.", deleter.state.value.errorMessage)
             deleter.dismissError()
             assertNull(deleter.state.value.errorMessage)
         }

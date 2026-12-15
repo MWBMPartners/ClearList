@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
@@ -29,7 +30,8 @@ import java.util.UUID
  */
 public sealed class BillStoreError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     /** The bill is closed: reopen it first. */
     public class Closed : BillStoreError("This bill is closed.")
 

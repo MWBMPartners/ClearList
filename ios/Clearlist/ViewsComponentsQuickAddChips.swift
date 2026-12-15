@@ -115,11 +115,15 @@ struct QuickAddChipsRow: View {
                 }
             }
             .scaleEffect(checked ? 1.06 : 1.0)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // The orange dot in words, and the tick as VoiceOver's "Selected".
         .accessibilityLabel(chip.isSeasonal ? Text("\(chip.name), Seasonal") : Text(chip.name))
         .accessibilityAddTraits(checked ? .isSelected : [])
+        // A 44 pt tap target that reaches into the strip's padding, so the strip stays its height.
+        .padding(.vertical, theme.style == .compact ? -7 : -5)
         .animation(.spring(response: 0.3, dampingFraction: 0.55), value: checked)
     }
 
@@ -137,8 +141,11 @@ struct QuickAddChipsRow: View {
             .frame(height: theme.style == .compact ? 30 : 34)
             .background(theme.style == .soft ? theme.surface : theme.field,
                         in: RoundedRectangle(cornerRadius: theme.style == .compact ? 8 : 17, style: .continuous))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.vertical, theme.style == .compact ? -7 : -5)
     }
 }
 

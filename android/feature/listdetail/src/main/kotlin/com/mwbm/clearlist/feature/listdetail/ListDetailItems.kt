@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.BasicText
@@ -62,6 +63,7 @@ import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
@@ -406,16 +408,24 @@ internal fun CollectedHeader(
         }
         if (onClear != null) {
             val label = pluralStringResource(R.plurals.collected_clear_label, count, count)
-            BasicText(
-                stringResource(R.string.collected_clear),
+            // The pill drawn where it was, its target at least 48 dp (iOS: 44 pt), taking in the row's space above and below
+            // it as the title's does: the first collected row, just below, would otherwise take Compose's reach.
+            Box(
                 Modifier
-                    .padding(padding)
-                    .background(red.copy(alpha = 0.1f), StyleMetrics.Capsule)
+                    .sizeIn(minWidth = MinTouch, minHeight = MinTouch)
                     .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onClear)
                     .semantics { contentDescription = label }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                style = appText(12f, red, FontWeight.SemiBold),
-            )
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    stringResource(R.string.collected_clear),
+                    Modifier
+                        .background(red.copy(alpha = 0.1f), StyleMetrics.Capsule)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = appText(12f, red, FontWeight.SemiBold),
+                )
+            }
         }
     }
 }

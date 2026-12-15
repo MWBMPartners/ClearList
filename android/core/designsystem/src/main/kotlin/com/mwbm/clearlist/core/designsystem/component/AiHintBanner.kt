@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -56,11 +57,11 @@ public fun AiHintBanner(
         Box(
             Modifier
                 .layout { measurable, constraints ->
-                    // 44 tall to touch, 20 in the row, as iOS's negative padding lays it out.
+                    // 48 tall to touch (iOS 44), 20 in the row, as iOS's negative padding lays it out.
                     val placeable = measurable.measure(constraints)
                     val overhang = OVERHANG.roundToPx()
                     layout(placeable.width, placeable.height - 2 * overhang) { placeable.placeRelative(0, -overhang) }
-                }.size(44.dp)
+                }.size(MinTouch)
                 .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onDismiss)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
@@ -68,4 +69,4 @@ public fun AiHintBanner(
     }
 }
 
-private val OVERHANG = 12.dp
+private val OVERHANG = 14.dp

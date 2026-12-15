@@ -318,7 +318,7 @@ struct RecurringBillEditor: View {
             dismiss()
             onDone()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 
@@ -329,7 +329,7 @@ struct RecurringBillEditor: View {
             dismiss()
             onDone()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 }

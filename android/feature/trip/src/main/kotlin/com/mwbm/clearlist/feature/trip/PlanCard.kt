@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.CheckboxButton
 import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
@@ -198,7 +199,7 @@ internal fun PlanCard(
     val details: @Composable (Modifier) -> Unit = { frame ->
         Column(
             frame
-                .heightIn(min = 44.dp)
+                .heightIn(min = MinTouch)
                 .combinedClickable(
                     role = Role.Button,
                     onClick = actions.open,
@@ -522,7 +523,7 @@ internal const val VOTE_UNDER_TEXT_FONT_SCALE: Float = 1.5f
 /**
  * The thumbs-up on an Idea card (iOS `PlanVoteButton`, ViewsPlanCard.swift:189-221; `plan-vote-<uuid>`): the count beside it once
  * anyone has voted, on a pill (the accent's tint when it's this person's vote). One element for TalkBack: "Vote", its state the
- * tally in words ([VoteText.value]), selected when it is this person's vote. At least 44 x 44 dp.
+ * tally in words ([VoteText.value]), selected when it is this person's vote. At least 48 x 48 dp ([MinTouch]; iOS 44 pt).
  */
 @Composable
 internal fun PlanVoteButton(
@@ -538,7 +539,7 @@ internal fun PlanVoteButton(
     val tint = if (vote.mine) accent else colors.textSecondary
     Box(
         modifier
-            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .sizeIn(minWidth = MinTouch, minHeight = MinTouch)
             .clickable(role = Role.Button) {
                 haptics(ClearlistHaptic.LIGHT)
                 vote.toggle()

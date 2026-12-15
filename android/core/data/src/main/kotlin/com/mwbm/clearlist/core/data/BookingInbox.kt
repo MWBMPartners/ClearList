@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.AtomicFiles
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.featureslogic.BookingInbox
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -46,7 +47,9 @@ public class BookingInboxStore(
     private val clock: () -> Instant = Instant::now,
 ) {
     /** The PDF was larger than [BookingInbox.MAX_PDF_BYTES]: nothing was kept. */
-    public class TooLarge : IOException("This PDF is too large to import (over 10 MB).")
+    public class TooLarge :
+        IOException("This PDF is too large to import (over 10 MB)."),
+        LocalizedError
 
     /**
      * Keeps a shared booking for [accountScope]: [text] prepared ([BookingInbox.prepare]), and a PDF's [pdf] bytes with its

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -18,7 +19,8 @@ import kotlin.time.Duration.Companion.seconds
 /** Why an AI receipt read failed, worded as iOS words it (`ClaudeReceiptError`, ServicesClaudeReceiptService.swift:379-408). */
 public sealed class ClaudeReceiptError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     /** Signed out and no personal key: nothing can read the receipt with AI. */
     public class NoApiKey : ClaudeReceiptError("No Anthropic API key configured. Add one in Settings → Receipt AI.")
 

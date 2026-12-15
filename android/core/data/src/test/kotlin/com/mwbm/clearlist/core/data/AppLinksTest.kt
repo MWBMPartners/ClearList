@@ -4,12 +4,12 @@ import com.mwbm.clearlist.core.featureslogic.TripDayLink
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -228,8 +228,8 @@ class AppLinksTest {
 
     /**
      * A join refused or unanswered, through the real PostgREST client and backend: "Couldn't Join List" says what iOS's
-     * `error.localizedDescription` says (ContentView.swift `join(token:)`): the server's reason, iOS's account-unavailable
-     * text, `SupabaseError`'s wording for a refused request, and `NSURLError`'s for one that got no reply, never the
+     * `ErrorText.message(for:)` says (ContentView.swift `join(token:)`): the server's reason, iOS's account-unavailable
+     * text, `SupabaseError`'s wording for a refused request, and one plain sentence for one that got no reply, never the
      * exception's own text.
      */
     @Test
@@ -244,9 +244,9 @@ class AppLinksTest {
                     { HttpResponse(400, """{"message":"invalid input syntax for type uuid"}""") } to
                         "Supabase error 400: invalid input syntax for type uuid",
                     { HttpResponse(502, "<html>Bad gateway</html>") } to "Supabase error 502: HTTP 502",
-                    { throw UnknownHostException("Unable to resolve host \"example.invalid\"") } to NetworkErrorText.OFFLINE,
-                    { throw SocketTimeoutException("timeout") } to NetworkErrorText.TIMED_OUT,
-                    { throw ConnectException("Failed to connect to /10.0.2.2:443") } to NetworkErrorText.CANNOT_CONNECT,
+                    { throw UnknownHostException("Unable to resolve host \"example.invalid\"") } to ErrorText.CONNECTION,
+                    { throw SocketTimeoutException("timeout") } to ErrorText.CONNECTION,
+                    { throw ConnectException("Failed to connect to /10.0.2.2:443") } to ErrorText.CONNECTION,
                 )
             for ((accept, wording) in cases) {
                 val sent = mutableListOf<String>()
@@ -282,7 +282,7 @@ class AppLinksTest {
             backend.failAt = "accept"
             app.router.open(invite)
             runCurrent()
-            // The fake's "accept failed" never shows: the alert reads as iOS's for a dropped connection.
-            assertEquals(JoinNotice.Failed(NetworkErrorText.CONNECTION_LOST), app.invites.notice.value)
+            // The fake's "accept failed" never shows: the alert reads as iOS's for a dropped connection (`ErrorText`).
+            assertEquals(JoinNotice.Failed(ErrorText.CONNECTION), app.invites.notice.value)
         }
 }

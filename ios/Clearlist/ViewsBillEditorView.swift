@@ -561,7 +561,7 @@ struct BillEditorView: View {
         } catch BillStoreError.alreadySplit where onAlreadySplit != nil {
             onAlreadySplit?()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 }

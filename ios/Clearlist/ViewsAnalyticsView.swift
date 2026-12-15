@@ -479,7 +479,7 @@ struct AnalyticsView: View {
                     Text("\((avgPerTrip).asCurrency)")
                         .appFont(size: 20, weight: .bold)
                         .monospacedDigit()
-                    Text("avg/trip")
+                    Text("average per trip")
                         .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
@@ -511,7 +511,7 @@ struct AnalyticsView: View {
                     Text("\((avgMonthly).asCurrencyWhole)")
                         .appFont(size: 18, weight: .bold)
                         .monospacedDigit()
-                    Text("avg/month")
+                    Text("average per month")
                         .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
@@ -571,7 +571,7 @@ struct AnalyticsView: View {
                         Image(systemName: "flame.fill")
                             .foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Avg. per shop")
+                            Text("Average per shop")
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -1387,7 +1387,7 @@ struct AnalyticsView: View {
             }
 
             LazyVGrid(columns: statColumns, spacing: 12) {
-                statCell(title: "Avg Price", value: "\((stats.averagePrice).asCurrency)")
+                statCell(title: "Average Price", value: "\((stats.averagePrice).asCurrency)")
                 statCell(title: "Times Bought", value: "\(stats.purchaseCount)")
                 statCell(title: "Price Range", value: "\((stats.minPrice).asCurrency)–\((stats.maxPrice).asCurrency)")
                 statCell(title: "Total Spent", value: "\((stats.totalSpend).asCurrency)")
@@ -1395,7 +1395,7 @@ struct AnalyticsView: View {
                 if let interval = ItemDetailSheet.purchaseIntervalText(stats.averageDaysBetween) {
                     statCell(title: "Buy Every", value: interval)
                 }
-                statCell(title: "Avg Qty", value: "\(String(format: "%.1f", stats.averageQuantity))")
+                statCell(title: "Average Quantity", value: "\(String(format: "%.1f", stats.averageQuantity))")
 
                 if let store = stats.cheapestStore {
                     statCell(title: "Cheapest At", value: store)
@@ -1472,7 +1472,7 @@ struct AnalyticsView: View {
                                     .foregroundStyle(.secondary)
 
                                 if let days = item.averageDaysBetween, days.isFinite, days > 0, days < 36_500 {
-                                    Text("· Every \(Int(days))d")
+                                    Text("· Every ^[\(Int(days)) day](inflect: true)")
                                         .appFont(size: 12, weight: .medium)
                                         .foregroundStyle(.tertiary)
                                 }
@@ -1516,11 +1516,11 @@ struct AnalyticsView: View {
                 }
 
                 if let price = item.averagePrice {
-                    statCell(title: "Avg Price", value: "\((price).asCurrency)")
+                    statCell(title: "Average Price", value: "\((price).asCurrency)")
                 }
 
                 if let qty = item.averageQuantity {
-                    statCell(title: "Avg Qty", value: "\(String(format: "%.1f", qty))")
+                    statCell(title: "Average Quantity", value: "\(String(format: "%.1f", qty))")
                 }
 
                 if let store = item.cheapestStore {

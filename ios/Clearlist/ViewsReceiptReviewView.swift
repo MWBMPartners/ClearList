@@ -303,7 +303,7 @@ struct ReceiptReviewView: View {
                         .lineLimit(2)
 
                     if item.wrappedValue.quantity > 1 {
-                        Text("\(item.wrappedValue.quantity)x @ \(item.wrappedValue.formattedUnitPrice)")
+                        Text("\(item.wrappedValue.quantity) × \(item.wrappedValue.formattedUnitPrice)")
                             .appFont(size: 13)
                             .foregroundStyle(.tertiary)
                     }

@@ -712,8 +712,12 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                             .frame(minHeight: 34)
                             .background(accentColor.opacity(0.12), in: Capsule())
                             .foregroundStyle(headerAction.isDone ? Color.secondary : accentColor)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // A 44 pt tap target that reaches into the space around the pill, so the header stays its height.
+                    .padding(.vertical, -5)
                     .disabled(headerAction.isDone)
                     .padding(.top, 4)
                     .accessibilityIdentifier("tell-everyone")

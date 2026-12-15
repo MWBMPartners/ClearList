@@ -543,7 +543,7 @@ struct BillClaimView: View {
             try work(store)
             revision += 1
         } catch {
-            show((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            show(ErrorText.message(for: error))
         }
     }
 

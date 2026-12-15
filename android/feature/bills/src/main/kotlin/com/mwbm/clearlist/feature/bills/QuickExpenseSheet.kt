@@ -40,6 +40,7 @@ import com.mwbm.clearlist.core.featureslogic.BillWords
 import com.mwbm.clearlist.core.featureslogic.ExpenseForm
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
+import com.mwbm.clearlist.core.network.ErrorText
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -197,7 +198,7 @@ public class QuickExpenseViewModel
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    mutable.update { it.copy(errorMessage = failure.message ?: failure.toString()) }
+                    mutable.update { it.copy(errorMessage = ErrorText.message(failure)) }
                 } finally {
                     saving = false
                 }

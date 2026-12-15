@@ -32,7 +32,7 @@ struct DeleteAccountView: View {
                                 dismiss()
                             } catch {
                                 isDeleting = false
-                                errorMessage = error.localizedDescription
+                                errorMessage = ErrorText.message(for: error)
                             }
                         }
                     }
@@ -47,7 +47,7 @@ struct DeleteAccountView: View {
                             nonce = fresh
                             request.nonce = AppleAuthorizationNonce.hash(fresh)
                             request.requestedScopes = []
-                        } catch { errorMessage = error.localizedDescription }
+                        } catch { errorMessage = ErrorText.message(for: error) }
                     } onCompletion: { result in complete(result) }
                     .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                     // Built once by UIKit: rebuild it when light/dark changes after launch.
@@ -92,12 +92,12 @@ struct DeleteAccountView: View {
                     dismiss()
                 } catch {
                     isDeleting = false
-                    errorMessage = "Deletion couldn't be completed. Your personal device and iCloud data is preserved. \(error.localizedDescription)"
+                    errorMessage = "Deletion couldn't be completed. Your personal device and iCloud data is preserved. \(ErrorText.message(for: error))"
                 }
             }
         } catch {
             if (error as? ASAuthorizationError)?.code != .canceled {
-                errorMessage = error.localizedDescription
+                errorMessage = ErrorText.message(for: error)
             }
         }
     }

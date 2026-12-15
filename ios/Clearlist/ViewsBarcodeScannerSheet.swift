@@ -270,7 +270,7 @@ struct BarcodeScannerSheet: View {
         } catch {
             guard !Task.isCancelled else { return }
             isLookingUp = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
             // Auto-clear error and allow retry after 2.5 s
             try? await Task.sleep(for: .milliseconds(2500))
             guard !Task.isCancelled else { return }
