@@ -129,7 +129,7 @@ struct BuyAgainSheet: View {
                                 .appFont(size: 12, weight: .medium)
                                 .lineLimit(1)
                             Text(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))
-                                .appFont(size: 10)
+                                .appFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
                         // As wide as the store's name needs, never narrower than before.
@@ -190,14 +190,16 @@ struct BuyAgainSheet: View {
 
                             Spacer()
 
+                            // The empty circle in the secondary ink: grey 4 was too faint to see.
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                 .appFont(size: 22)
-                                .foregroundStyle(isSelected ? accentColor : Color.systemGray4)
+                                .foregroundStyle(isSelected ? accentColor : Theme.current.textSecondary)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
 
                     if item.id != availableItems.last?.id {
                         Divider().padding(.leading, 64)

@@ -213,6 +213,7 @@ struct ReceiptDetailView: View {
                     Image(systemName: "checkmark.seal.fill")
                         .appFont(size: 22)
                         .foregroundStyle(.green)
+                        .accessibilityLabel("Verified")
                 }
             }
 

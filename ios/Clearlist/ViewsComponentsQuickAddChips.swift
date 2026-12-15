@@ -57,6 +57,7 @@ struct QuickAddChipsRow: View {
                         .frame(minHeight: 36)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(tappedChips.contains(chip.id) ? .isSelected : [])
                 Text(", ").foregroundStyle(theme.textSecondary)
             }
             Button("More…", action: onMoreTap)
@@ -116,6 +117,9 @@ struct QuickAddChipsRow: View {
             .scaleEffect(checked ? 1.06 : 1.0)
         }
         .buttonStyle(.plain)
+        // The orange dot in words, and the tick as VoiceOver's "Selected".
+        .accessibilityLabel(chip.isSeasonal ? Text("\(chip.name), Seasonal") : Text(chip.name))
+        .accessibilityAddTraits(checked ? .isSelected : [])
         .animation(.spring(response: 0.3, dampingFraction: 0.55), value: checked)
     }
 

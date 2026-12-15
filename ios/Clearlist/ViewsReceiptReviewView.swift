@@ -300,7 +300,7 @@ struct ReceiptReviewView: View {
                     Text(item.wrappedValue.name.isEmpty ? "New Item" : item.wrappedValue.name)
                         .appFont(size: 16, weight: .medium)
                         .foregroundStyle(Color.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
 
                     if item.wrappedValue.quantity > 1 {
                         Text("\(item.wrappedValue.quantity)x @ \(item.wrappedValue.formattedUnitPrice)")
@@ -318,13 +318,15 @@ struct ReceiptReviewView: View {
 
                     // Price alert badge — shown when price moved ≥ 5% vs historical median
                     // As Analytics' change: dearer in the warning colour, cheaper with a green arrow.
+                    // VoiceOver reads it as one phrase, the direction in words.
                     if let delta = priceDeltas[item.wrappedValue.id] {
+                        let percent = Text("\(abs(delta), specifier: "%.0f")%")
                         HStack(spacing: 2) {
                             Image(systemName: delta > 0 ? "arrow.up" : "arrow.down")
-                                .appFont(size: 9, weight: .bold)
+                                .appFont(size: 11, weight: .bold)
                                 .foregroundStyle(delta > 0 ? Color.warningText : Color.green)
-                            Text("\(abs(delta), specifier: "%.0f")%")
-                                .appFont(size: 10, weight: .semibold)
+                            percent
+                                .appFont(size: 12, weight: .semibold)
                         }
                         .foregroundStyle(delta > 0 ? Color.warningText : Color.primary)
                         .padding(.horizontal, 5)
@@ -333,18 +335,22 @@ struct ReceiptReviewView: View {
                             (delta > 0 ? Color.orange : Color.green).opacity(0.12),
                             in: Capsule()
                         )
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(delta > 0 ? Text("Up \(percent)") : Text("Down \(percent)"))
                     }
                 }
 
-                // Confidence indicator
+                // Confidence indicator, named for VoiceOver
                 if item.wrappedValue.isVerified {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                         .appFont(size: 18)
+                        .accessibilityLabel("Verified")
                 } else if item.wrappedValue.needsReview {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .appFont(size: 18)
+                        .accessibilityLabel("Needs review")
                 }
             }
             .padding(.horizontal, 20)
@@ -424,7 +430,7 @@ struct ReceiptReviewView: View {
                     .appFont(size: 15)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.decimalPad)
-                    .frame(width: 80)
+                    .frame(minWidth: 80)
                     .onChange(of: item.wrappedValue.unitPriceText) { _, _ in
                         item.wrappedValue.recalcFromUnitPrice()
                     }

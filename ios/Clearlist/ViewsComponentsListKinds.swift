@@ -214,11 +214,13 @@ struct ListKindPicker: View {
                                 .frame(width: 42, height: 42)
                                 .background(isSelected ? tint : tint.opacity(0.12),
                                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            // Grows with Dynamic Type up to the largest size the 78 pt row holds.
                             Text(kind.name)
-                                .font(.app(size: 11, weight: isSelected ? .semibold : .medium))
+                                .appFont(size: 11, weight: isSelected ? .semibold : .medium)
                                 .foregroundStyle(isSelected ? .primary : .secondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                         }
                         .frame(width: 74)
                         .contentShape(Rectangle())

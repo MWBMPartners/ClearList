@@ -98,7 +98,7 @@ struct WeatherChip: View {
     @ScaledMetric(relativeTo: .footnote) private var tempFont: CGFloat = 13
     @ScaledMetric(relativeTo: .caption2) private var rainFont: CGFloat = 11
     @ScaledMetric(relativeTo: .caption2) private var dropFont: CGFloat = 9
-    @ScaledMetric(relativeTo: .caption2) private var badgeFont: CGFloat = 10
+    @ScaledMetric(relativeTo: .caption) private var badgeFont: CGFloat = 12
     @ScaledMetric(relativeTo: .body) private var minWidth: CGFloat = 64
 
     var body: some View {

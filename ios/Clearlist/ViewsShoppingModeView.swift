@@ -645,13 +645,13 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 Text(details.joined(separator: " · "))
                     .font(.app(.title3))
                     .foregroundStyle(Theme.current.textSecondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             if showsNext, let next = focus.next {
                 Text("Then \(next.name)")
                     .font(.app(.subheadline))
                     .foregroundStyle(Theme.current.textTertiary)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .padding(.top, 6)
             }
         }
@@ -922,7 +922,7 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
                     Text(subtitle)
                         .font(subtitleFont)
                         .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .opacity(fade)
                 }
             }

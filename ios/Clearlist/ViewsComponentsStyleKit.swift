@@ -247,7 +247,7 @@ struct StyleSectionTitle: View {
                     .accessibilityLabel(title)
                 Spacer(minLength: 8)
                 if let detail {
-                    Text(detail).font(.appNumber(size: 12))
+                    Text(detail).appNumberFont(size: 12)
                 }
             }
             .foregroundStyle(theme.textSecondary)

@@ -539,11 +539,31 @@ private struct ScaledAppFont: ViewModifier {
     func body(content: Content) -> some View { content.font(.app(size: size, weight: weight, design: design)) }
 }
 
+/// `Font.appNumber(size:)` that follows Dynamic Type, as `ScaledAppFont` does for `Font.app(size:)`.
+private struct ScaledAppNumberFont: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    let weight: Font.Weight
+
+    init(size: CGFloat, weight: Font.Weight, style: Font.TextStyle?) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style ?? ScaledAppFont.style(for: size))
+        self.weight = weight
+    }
+
+    func body(content: Content) -> some View { content.font(.appNumber(size: size, weight: weight)) }
+}
+
 extension View {
     /// The current style's typeface at `size`, growing with Dynamic Type (use instead of `.font(.app(size:))`).
     func appFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design? = nil,
                  relativeTo style: Font.TextStyle? = nil) -> some View {
         modifier(ScaledAppFont(size: size, weight: weight, design: design, style: style))
+    }
+
+    /// Counts and meta in the style's number face, growing with Dynamic Type (use instead of
+    /// `.font(.appNumber(size:))` beside text that grows; a glyph in a fixed box keeps the fixed font).
+    func appNumberFont(size: CGFloat, weight: Font.Weight = .regular,
+                       relativeTo style: Font.TextStyle? = nil) -> some View {
+        modifier(ScaledAppNumberFont(size: size, weight: weight, style: style))
     }
 
     /// A multicolour weather symbol that stays readable on a white card: the cloud's white gets a thin shade.

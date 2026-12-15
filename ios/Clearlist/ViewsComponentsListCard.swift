@@ -97,7 +97,7 @@ struct HomeListRow: View {
             }
             Spacer(minLength: 8)
             Text("\(summary.remaining)")
-                .font(.appNumber(size: 19))
+                .appNumberFont(size: 19)
                 .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.text)
         }
         .padding(.vertical, 14)
@@ -189,7 +189,7 @@ struct HomeListRow: View {
             Spacer(minLength: 8)
             if summary.yours > 0 {
                 Text("\(summary.yours) yours")
-                    .font(.appNumber(size: 12))
+                    .appNumberFont(size: 12)
                     .foregroundStyle(theme.accent)
             }
             if summary.isShared {
@@ -199,7 +199,7 @@ struct HomeListRow: View {
                     .accessibilityLabel("Shared")
             }
             Text(summary.remaining == 0 ? "—" : "\(summary.remaining)")
-                .font(.appNumber(size: 13))
+                .appNumberFont(size: 13)
                 .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.textSecondary)
                 .frame(minWidth: 28, alignment: .trailing)
                 .accessibilityLabel("\(summary.remaining) to get")

@@ -205,10 +205,11 @@ private struct AddHouseholdMemberSheet: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(emoji == e ? .isSelected : [])
                             }
                         }
                     }
-    
+
                     Section("Colour") {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
                             ForEach(HouseholdMember.memberColors, id: \.hex) { item in
@@ -233,6 +234,8 @@ private struct AddHouseholdMemberSheet: View {
                                         }
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(item.label)
+                                .accessibilityAddTraits(selectedColorHex == item.hex ? .isSelected : [])
                             }
                         }
                     }

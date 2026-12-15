@@ -238,7 +238,7 @@ private struct AddLoyaltyCardSheet: View {
                                 .keyboardType(.decimalPad)
                                 #endif
                                 .multilineTextAlignment(.trailing)
-                                .frame(width: 80)
+                                .frame(minWidth: 80)
                         }
                         HStack {
                             Text("Point Value (\(PointValue.unit))")
@@ -249,7 +249,7 @@ private struct AddLoyaltyCardSheet: View {
                                 .keyboardType(.decimalPad)
                                 #endif
                                 .multilineTextAlignment(.trailing)
-                                .frame(width: 80)
+                                .frame(minWidth: 80)
                         }
                     }
                 }
