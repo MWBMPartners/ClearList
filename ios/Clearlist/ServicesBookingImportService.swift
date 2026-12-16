@@ -282,9 +282,11 @@ enum BookingImportService {
 // MARK: - Text for the screens
 
 extension BookingText {
-    /// "Added 3 plans to Spring tour" / "Added 1 plan to Spring tour".
+    /// "Added 3 plans to Spring tour" / "Added 1 plan to Spring tour". Only the count is inflected: the trip's name
+    /// stays out of the Markdown, which would eat a name's `*`, `_` or `[…](…)`.
     static func addedMessage(count: Int, trip: String) -> String {
-        String(AttributedString(localized: "Added ^[\(count) plan](inflect: true) to \(trip)").characters)
+        let plans = String(AttributedString(localized: "^[\(count) plan](inflect: true)").characters)
+        return "Added \(plans) to \(trip)"
     }
 }
 

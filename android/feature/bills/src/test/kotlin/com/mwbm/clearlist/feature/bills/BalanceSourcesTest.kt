@@ -413,7 +413,7 @@ class BalanceSourcesTest {
     fun `the symbols the screens name`() {
         val named =
             mapOf(
-                "ViewsBalancesView.swift" to listOf("arrow.left.arrow.right", "info.circle", "plus", "trash"),
+                "ViewsBalancesView.swift" to listOf("arrow.left.arrow.right", "info.circle", "plus", "trash", "checkmark.circle.fill"),
                 "ViewsSettleUpSheet.swift" to listOf("doc.on.doc", "info.circle"),
                 "ViewsQuickExpenseSheet.swift" to listOf("person.badge.plus", "trash"),
                 "ViewsRecurringBillsView.swift" to listOf("repeat", "person.badge.plus", "plus", "chevron.forward"),

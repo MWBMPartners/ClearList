@@ -329,7 +329,8 @@
     <string name="booking_near_stop_label">%1$s, near %2$s: check the stop</string>
     <string name="booking_move_to_stop">Move to %1$s</string>
     <string name="booking_near_stop_note">The hotel is near %1$s, not the stop its dates are in.</string>
-    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:287). -->
+    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:288-289: iOS inflects "^[\(count) plan]"
+         and builds the sentence around it). -->
     <plurals name="booking_added">
         <item quantity="one">Added %1$d plan to %2$s</item>
         <item quantity="other">Added %1$d plans to %2$s</item>

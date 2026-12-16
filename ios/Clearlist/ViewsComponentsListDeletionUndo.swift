@@ -129,8 +129,8 @@ private struct ListDeletionUndo: ViewModifier {
 
 /// The app's one toast: an icon, a message of up to two lines and, when there
 /// is one, a single action (Undo, Rename) with a 44 pt target, on a floating
-/// card. A deleted list, a deleted item, the link toast and List Detail's
-/// confirmations all draw it, so they look alike.
+/// card. A deleted list, a deleted item, the link toast, List Detail's
+/// confirmations and Balances' payments all draw it, so they look alike.
 struct ToastBar: View {
     let message: String
     var systemImage = "trash"
