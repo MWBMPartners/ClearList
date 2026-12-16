@@ -10,6 +10,18 @@
 > and confirming the first real push (`APNs 200` in the function logs) and the
 > first Sign in with Apple deletion from a TestFlight build.
 >
+> **The rest of step A, up to `20261128180000`, is live too.** The twelve files
+> `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
+> staged copy without the drop file. `20261128180000` is in the migration
+> history as well. Confirm with `supabase migration list --linked`, read-only,
+> on 16 December 2026. **The only pending step A file is
+> `20261216150000_trip_ai`.** Push it only when the owner decides to start the
+> AI trips beta ("AI trip planning" below); its switch starts off. **The Edge
+> functions are behind the schema.** `link-preview`, `fx`, `places`, `weather`
+> and `trip-ai` are not deployed. The live `parse-receipt` dates from 18 October
+> and `list-notify` / `delete-account` from 6 November, so they predate bills.
+> Deploying any of them waits for the owner.
+>
 > Before step A the live database had these exposures:
 >
 > - any signed-in user (anyone with Sign in with Apple) can read every
@@ -62,9 +74,10 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (thirty files, no table drops;
-the first fifteen went live on 18 October 2026, the last fifteen are pending)
-closes the live exposures above and goes out now. Step B, the one destructive
+Pending migrations go out in two pushes. Step A has thirty files and no table
+drops. Twenty-nine are live: fifteen since 18 October 2026, `20261027120000`,
+twelve since 16 November and `20261128180000`. The thirtieth,
+`20261216150000_trip_ai`, waits for the owner's AI trips beta. Step B, the one destructive
 file, waits for the legacy-table export. Twenty-one step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
@@ -100,9 +113,8 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. The first fifteen (through
-# 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last fifteen (20261027120000 onwards):
+# Expected: these files in this order. All but the last are live (checked on
+# 16 December 2026), so the dry run now lists only 20261216150000_trip_ai:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
