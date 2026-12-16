@@ -24,9 +24,21 @@ export const MAX_CANDIDATES = 16;
 /** Drafts a day at each pace. */
 export const PACE_PER_DAY = { relaxed: 2, balanced: 3, busy: 4 } as const;
 
-/** Apple calls (the `trip-ai` service): per generation, and per accept or edit request. */
+/** Apple calls (the `trip-ai` service): per generation, and per accept or edit request. A cache hit is no call. */
 export const APPLE_CALLS_PER_RUN = 48;
 export const APPLE_CALLS_PER_DECISION = 12;
+/** Apple's share of the run deadline: the places stage stops asking after this long (the rest of the routes fall back
+ *  and their rows need checking), leaving the schedule and publish time before RUN_DEADLINE_MS. A decision's Apple
+ *  calls get [APPLE_DECISION_MS]; each call [APPLE_CALL_TIMEOUT_MS] (as places); at most [APPLE_PARALLEL] at once. */
+export const APPLE_STAGE_MS = 30_000;
+export const APPLE_DECISION_MS = 10_000;
+export const APPLE_CALL_TIMEOUT_MS = 8_000;
+export const APPLE_PARALLEL = 4;
+/** Place search: the results kept (Apple's order), their language, and how far apart two equally good matches must
+ *  be for the search to count as ambiguous (metres). */
+export const SEARCH_RESULTS = 5;
+export const SEARCH_LANG = "en-GB";
+export const AMBIGUOUS_METRES = 250;
 
 /** Drafts one accept may decide, and one generation may replace. */
 export const ACCEPT_BATCH_MAX = 24;

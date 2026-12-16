@@ -39,7 +39,7 @@ const INTERNAL = ["clearlist_trip_ai_generation_allowed(uuid)", "clearlist_trip_
   "clearlist_trip_ai_snapshot(uuid)",
   "clearlist_trip_ai_accept(uuid,uuid,jsonb,text,jsonb)", "clearlist_trip_ai_edit(uuid,uuid,uuid,integer,jsonb,jsonb,text,jsonb)",
   "clearlist_trip_ai_lock_trip(uuid)", "clearlist_trip_ai_decision_snapshot(text,uuid,jsonb)",
-  "clearlist_trip_ai_own_drafts(uuid,uuid,text,uuid[])",
+  "clearlist_trip_ai_own_drafts(uuid,uuid,text,uuid[])", "clearlist_trip_ai_drafts(uuid,uuid,uuid[])",
   "clearlist_trip_ai_conflict(jsonb,uuid,date,timestamp with time zone,timestamp with time zone,tstzrange[])"];
 // SECURITY INVOKER: the feed guard reads current_user; the formatters and checks read no table of the app.
 const INVOKER = ["clearlist_utc_z(timestamp with time zone)", "list_activity_admin_actions()", "clearlist_trip_ai_count(jsonb)",

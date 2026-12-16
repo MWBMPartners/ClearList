@@ -1,9 +1,12 @@
 // The trip-ai test harness: the real handler and store over the AI trip fixture's PGlite database, as the Edge
 // function runs them, with every network call forbidden and console output recorded. Not a test file itself.
+import { supabaseAppleStore } from "../functions/_shared/apple.ts";
+import { resetMapsToken } from "../functions/places/maps.ts";
 import { anthropicGenerator } from "../functions/trip-ai/anthropic.ts";
 import { createTripAIHandler } from "../functions/trip-ai/handler.ts";
 import { scheduledPlanner } from "../functions/trip-ai/schedule.ts";
 import { supabaseTripAIStore } from "../functions/trip-ai/store.ts";
+import { reply, testKey, testKeys } from "./apple-fixtures.mjs";
 import { claudeMessage } from "./receipt-harness.mjs";
 import { tripAiFixture } from "./trip-ai-fixture.mjs";
 
@@ -114,25 +117,86 @@ export function fakeGenerator(make = null) {
   return g;
 }
 
+/** One place as Apple's /v1/search answers it. */
+export const applePlace = (name, lat, lng, { id = `I${Math.abs(Math.round(lat * 1e4) * 7 + Math.round(lng * 1e4))}`, address = ["Rome", "Italy"] } = {}) =>
+  ({ name, id, coordinate: { latitude: lat, longitude: lng }, formattedAddressLines: [name, ...address] });
+
+const MODE_OF = { Walking: "walk", Automobile: "drive", Transit: "transit" };
+
+/**
+ * A stubbed Apple Maps Server API (no network): s.fetch answers the token exchange (s.token: a status, 200 by default)
+ * and records every other call in s.calls as {path, params}. /v1/search answers s.search(query, params) (a list of
+ * Apple results, a number for an HTTP error, "hang" for a call that waits until its signal aborts, or a Response);
+ * /v1/etas answers, for each destination, s.eta(mode, from, to): seconds, or null for no route; a number from
+ * s.etaCall(mode, from, destinations), if it gives one, is an HTTP error for the whole call ("hang" waits). A 429
+ * carries Retry-After s.retryAfter (120).
+ */
+export function appleStub({ search = () => [], eta = () => 600, etaCall = () => null } = {}) {
+  const s = { calls: [], exchanges: 0, token: 200, retryAfter: 120, search, eta, etaCall };
+  const status = (n, init) => n === "hang"
+    ? new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal.reason), { once: true }))
+    : reply(n, { error: { message: "Apple says no" } }, n === 429 ? { "Retry-After": String(s.retryAfter) } : {});
+  s.fetch = async (url, init) => {
+    const u = new URL(url);
+    if (u.origin !== "https://maps-api.apple.com") throw new Error(`not Apple: ${u.origin}`);
+    if (init?.signal?.aborted) throw init.signal.reason;
+    if (u.pathname === "/v1/token") {
+      s.exchanges++;
+      return s.token === 200 ? reply(200, { accessToken: `access-${s.exchanges}`, expiresInSeconds: 1800 }) : status(s.token, init);
+    }
+    const params = Object.fromEntries(u.searchParams);
+    s.calls.push({ path: u.pathname, params });
+    if (u.pathname === "/v1/search") {
+      const r = await s.search(params.q, params);
+      if (typeof r === "number" || r === "hang") return status(r, init);
+      return r instanceof Response ? r : reply(200, { results: r });
+    }
+    if (u.pathname === "/v1/etas") {
+      const mode = MODE_OF[params.transportType];
+      const point = t => { const [lat, lng] = t.split(",").map(Number); return { lat, lng }; };
+      const from = point(params.origin);
+      const to = params.destinations.split("|").map(point);
+      const whole = await s.etaCall(mode, from, to);
+      if (whole !== null && whole !== undefined) return status(whole, init);
+      const etas = to.flatMap(t => {
+        const seconds = s.eta(mode, from, t);
+        return seconds === null ? [] : [{ destination: { latitude: t.lat, longitude: t.lng }, distanceMeters: Math.round(seconds * 1.4),
+          expectedTravelTimeSeconds: seconds, staticTravelTimeSeconds: seconds, transportType: params.transportType }];
+      });
+      return reply(200, { etas });
+    }
+    throw new Error(`unexpected Apple path ${u.pathname}`);
+  };
+  /** The calls to [path] ("/v1/search" or "/v1/etas"). */
+  s.on = path => s.calls.filter(c => c.path === path);
+  return s;
+}
+
 /**
  * The handler under test on the AI trip fixture with generation switched on. Options: configured (the secrets),
- * generator (the model stage; null as in production until B4), planner. h.send(uid, body) posts as [uid] (null: no
- * Authorization); background generations wait until h.settle() runs them; h.skew moves the handler's clock.
+ * generator (the model stage; null as in production until B4), planner (scheduledPlanner unless [apple] is given:
+ * then the handler's own Apple planner), apple (an appleStub: Apple is that stub, the reservations and the cache are
+ * the real SQL's through the service client; without it every Apple call is forbidden). h.send(uid, body) posts as
+ * [uid] (null: no Authorization); background generations wait until h.settle() runs them; h.skew moves the clock.
  */
-export async function edgeFixture({ configured = true, generator = fakeGenerator(), planner = scheduledPlanner, flag = "on" } = {}) {
+export async function edgeFixture({ configured = true, generator = fakeGenerator(), planner, flag = "on", apple = null } = {}) {
   const f = await tripAiFixture();
   await f.db.query("UPDATE clearlist_trip_ai_settings SET generation = $1", [flag]);
   const client = pgServiceClient(f);
   const store = supabaseTripAIStore(client);
   const tasks = [];
-  const h = { ...f, client, store, tasks, skew: 0, generator };
+  const h = { ...f, client, store, tasks, skew: 0, generator, apple };
   const forbidden = () => { throw new Error("trip-ai made a network call"); };
-  h.handler = createTripAIHandler(store, configured ? { anthropicKey: "test-only", maps: { teamID: "T", keyID: "K", privateKey: "P" } }
-    : { anthropicKey: "", maps: null }, {
-    fetcher: forbidden, now: () => Date.now() + h.skew, background: start => { tasks.push(start); },
-    apple: { user: forbidden, reserve: forbidden, cacheGet: forbidden, cachePut: forbidden }, cacheKey: forbidden,
-    generator, planner,
-  });
+  if (apple) resetMapsToken();
+  const privateKey = apple ? (await testKey()).pem : "P";
+  const deps = {
+    fetcher: apple ? apple.fetch : forbidden, now: () => Date.now() + h.skew, background: start => { tasks.push(start); },
+    apple: apple ? supabaseAppleStore(client) : { user: forbidden, reserve: forbidden, cacheGet: forbidden, cachePut: forbidden },
+    cacheKey: apple ? testKeys : forbidden, generator,
+  };
+  if (planner !== undefined || !apple) deps.planner = planner ?? scheduledPlanner;
+  h.handler = createTripAIHandler(store, configured ? { anthropicKey: "test-only", maps: { teamID: "T", keyID: "K", privateKey } }
+    : { anthropicKey: "", maps: null }, deps);
   h.request = (uid, body, { method = "POST", auth } = {}) => new Request("https://edge.test/functions/v1/trip-ai", {
     method, headers: auth !== undefined ? (auth === null ? {} : { Authorization: auth }) : uid ? { Authorization: `Bearer ${jwtOf(uid)}` } : {},
     ...(method === "GET" ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),

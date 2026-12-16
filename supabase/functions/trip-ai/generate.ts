@@ -4,7 +4,8 @@
  *  error code and refunds it; earlier drafts are never touched. Nothing from the trip, the model or Apple is logged.
  *
  *  The model stage is a Generator (anthropicGenerator in anthropic.ts, batch B4); places, routes and the schedule are a
- *  Planner (ideasOnlyPlanner here; batch B5b: Apple and the scheduler). */
+ *  Planner (applePlanner in planner.ts, batch B5b: Apple and the scheduler; ideasOnlyPlanner here is the frame's test
+ *  fixture). */
 
 import { TripAIError } from "./errors.ts";
 import { MAX_CANDIDATES, RUN_DEADLINE_MS } from "./limits.ts";

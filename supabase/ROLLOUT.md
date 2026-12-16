@@ -528,7 +528,8 @@ feature ships; this paragraph follows it. Batch B1a adds delegated trip admins
 and the server's AI planning switch; batch B1b the drafts, polls, consents and
 runs and the member RPCs; batch B2a the planning snapshot, consent sessions,
 quotas, the run lifecycle, the Apple `trip-ai` service and retention; batch
-B2b accepting and editing drafts under the trip lock (all described below). `trip_admins` (one row per
+B2b accepting and editing drafts under the trip lock; batch B5b the drafts
+read before a decision's travel checks (all described below). `trip_admins` (one row per
 delegated admin of a trip root, with `granted_by` and `granted_at`),
 `clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
 **inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
@@ -627,7 +628,10 @@ the app inserts the returned ids itself. Nothing calls these until the
 B3 (the `trip-ai` Edge function, "AI trip planning (`trip-ai`)" below) adds
 one run error code, `too_many`, to `clearlist_trip_ai_fail`'s list (a
 generation whose drafts would take the trip past 120 suggested drafts ends
-with it).
+with it). B5b adds one more service-only read, `clearlist_trip_ai_drafts`
+(the drafts an accept or edit names, for the Edge function's travel checks;
+the caller's rights and ownership of every draft checked as accept checks
+them); it locks and writes nothing.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -1145,19 +1149,21 @@ drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
 
 The `trip-ai` Edge function (API_CONTRACT §3.30) runs the AI trip planning
 sessions on top of `20261216150000_trip_ai` (step A): consent, the
-questionnaire, generation in the background, cancel, and (batch B5b) accepting
-and editing drafts. It needs that file: without it every op fails closed with
+questionnaire, generation in the background, cancel, and accepting and
+editing drafts. It needs that file: without it every op fails closed with
 500 before any provider call. Its secrets, in a protected local environment
 file outside the checkout: `ANTHROPIC_API_KEY` (the same key as
 `parse-receipt`), `APPLE_TEAM_ID`, `MAPS_KEY_ID`, `MAPS_PRIVATE_KEY` (the Maps
 `.p8` key `places` uses), and optionally `CACHE_KEY_SECRET` (otherwise derived
 from `SUPABASE_SERVICE_ROLE_KEY`, as `places`). Until the four are set,
 `consent`, `questions` and `generate` answer `503 generation_unavailable` after
-authentication, with nothing read; `cancel` still works.
+authentication, with nothing read; `cancel`, `accept` and `edit` still work
+(without the Maps secrets every accepted or edited draft's travel is
+unverified, so the apps ask the admin to confirm). B5b needs no new secret.
 
 ```sh
-# Only once the AI trips batches have shipped (B4 added the model stage, so a
-# deployed generate calls Anthropic; B5b adds Apple places and the decisions).
+# Only once the AI trips batches have shipped (a deployed generate calls
+# Anthropic and Apple; accept and edit call Apple).
 # The Apple and Anthropic secrets are usually set already for places and
 # parse-receipt.
 supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_TRIP_AI_ENV_FILE"
@@ -1184,6 +1190,29 @@ model, token counts and latency with the run and its usage row. The model
 constant `claude-sonnet-5-5` is flagged for the owner (plan §8 O1). The
 function logs nothing about trips, models or places: only error class names,
 HTTP statuses and run error codes.
+
+Apple (B5b, `trip-ai/apple.ts`, `planner.ts`, `decide.ts`): after the model
+stage, each activity's query is searched near its stop and a place is kept
+only when the match is close (50 km) and plausible; then the routes the
+scheduler needs are asked as ETA matrices. Every Apple call is reserved first
+under the `trip-ai` service of `clearlist_reserve_apple_call` (60 a minute,
+120 an hour, 240 a day per account, and the shared Maps budget of 20,000 a
+day), at most 48 a generation and 12 an accept or edit; the account's own
+`places` and `eta` limits are never touched. Searches share the Apple cache
+table with `places` (a day; a hit costs nothing), routes stay in the
+function's memory (ten minutes). Apple's 429 and a refused key write the same
+breakers as `places` (`places:v1:quota`, `places:v1:refused`), so one pause
+stops both functions. A spent budget, an open breaker, Apple failing or the
+places stage's 30 seconds running out never fail a generation: the rest of the
+activities become Ideas or fall back to estimates that "need checking". Accept
+and edit check each draft against the trip as it is (the hard rules SQL checks
+again, and the travel from the plan before it and to the one after), answer
+`409 conflict` or `422 checks_required` (the admin confirms with
+`acknowledgeChecks`), and check once more if the trip changes before the
+commit. Measure on staging before the beta: the search-match rate (places
+found per activity), the share of drafts that need checking, Apple calls per
+generation, and the SMOKE TEST fields `places` already lists (the ETA
+coordinate echo and transit ETAs), which these routes rely on too.
 
 ## Smoke and lifecycle checks
 

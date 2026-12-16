@@ -13,6 +13,10 @@ export interface MapsConfig {
 }
 
 export const MAPS_HOST = "https://maps-api.apple.com";
+/** The Maps breakers in the shared Apple cache (`{until}` entries: pause and pausedFor in _shared/apple.ts), for every
+ *  function that calls Maps (places, trip-ai): Apple's 429 pauses every account's calls, and a refused key stops them. */
+export const MAPS_QUOTA_KEY = "places:v1:quota";
+export const MAPS_REFUSED_KEY = "places:v1:refused";
 const REFUSED_LOG = "Apple Maps refused the key";
 
 let cached: { key: string; accessToken: string; expiresAt: number } | null = null;
