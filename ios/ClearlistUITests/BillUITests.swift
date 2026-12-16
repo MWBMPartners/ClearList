@@ -184,7 +184,9 @@ final class BillUITests: XCTestCase {
         line("Bread", in: app).tap()
         XCTAssertTrue(waitUntil { self.line("Bread", in: app).value as? String == "You have 1 of 1" }, "Claims work again")
         element(app, "bill-menu").tap()
-        element(app, "bill-delete").tap()
+        // The destructive row can lose its identifier when the menu is a popover (the wide Duo), so it is found by its title too.
+        let deleteRow = element(app, "bill-delete")
+        if deleteRow.waitForExistence(timeout: 3) { deleteRow.tap() } else { app.buttons["Delete Bill"].firstMatch.tap() }
         let delete = app.alerts.buttons["Delete Bill"]
         XCTAssertTrue(delete.waitForExistence(timeout: 5))
         delete.tap()
@@ -214,7 +216,7 @@ final class BillUITests: XCTestCase {
         price.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         price.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "5.50")
         capture("Editor, editing a saved bill", app: app)
-        element(app, "bill-save").tap()
+        save(in: app)
         XCTAssertTrue(app.navigationBars["\(place) 2"].waitForExistence(timeout: 10), "The new name is the title")
         XCTAssertTrue(waitUntil { self.line("Tea", in: app).label.contains("5.50") }, line("Tea", in: app).label)
     }
@@ -388,7 +390,8 @@ final class BillUITests: XCTestCase {
     @MainActor
     private func save(in app: XCUIApplication) {
         let save = element(app, "bill-save")
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        if !save.waitForExistence(timeout: 2) { app.dismissKeyboardByDragging() }
+        XCTAssertTrue(save.waitForExistence(timeout: 5), "Save Bill is in the toolbar (the keyboard is away)")
         XCTAssertTrue(waitUntil { save.isEnabled }, "Save Bill is on once there is a line")
         save.tap()
     }

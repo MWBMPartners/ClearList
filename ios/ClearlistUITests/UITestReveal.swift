@@ -9,13 +9,17 @@ extension XCUIApplication {
     @MainActor
     func reveal(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let height = windows.firstMatch.frame.height
-        let band = 170...(height * 0.8)
-        let middle = (band.lowerBound + band.upperBound) / 2
-        // The keyboard can cover the lower third, so every drag stays in the upper-middle of the screen (see `drag`).
-        let step = height * 0.3
         var looked = 0
         var lastY: CGFloat?
         for _ in 0..<10 {
+            // The band and step follow the keyboard, which may have come up since the last drag: the target must end clear of it
+            // and its suggestion bar. A drag moves content about 1.45x its length, so the step is scaled down to match.
+            let clearBottom = visibleBottomAboveKeyboard()
+            let navBottom = navigationBars.firstMatch.exists ? navigationBars.firstMatch.frame.maxY : 100
+            let bottom = min(height * 0.8, clearBottom - 10)
+            let band = 170...bottom
+            let middle = (band.lowerBound + band.upperBound) / 2
+            let step = min(height * 0.3, bottom * 0.5)
             guard target.exists else {
                 drag(by: looked < 7 ? -step : step)
                 looked += 1
@@ -23,12 +27,23 @@ extension XCUIApplication {
             }
             let y = target.frame.midY
             let atContentEnd = lastY.map { abs($0 - y) < 2 } ?? false
-            if target.isHittable, band.contains(y) || atContentEnd { return }
+            // A row that is hittable and wholly between the navigation bar and the suggestion bar is as good as one in the band.
+            if target.isHittable, band.contains(y) || atContentEnd || (target.frame.minY >= navBottom && target.frame.maxY <= clearBottom) { return }
             lastY = y
-            drag(by: min(step, max(-step, middle - y)))
+            drag(by: min(step, max(-step, (middle - y) / 1.4)))
         }
         XCTFail("\(target) isn't on screen after 10 drags (frame \(target.exists ? "\(target.frame)" : "none"))",
                 file: file, line: line)
+    }
+
+    /// Puts the keyboard away by dragging a scrolling form down (the forms dismiss it interactively). On the closed Duo the cover
+    /// screen's toolbar column drops its Save button while the keyboard is up, so a test that saves dismisses it first.
+    @MainActor
+    func dismissKeyboardByDragging() {
+        guard keyboards.firstMatch.exists else { return }
+        drag(by: 150)
+        let deadline = Date().addingTimeInterval(3)
+        while keyboards.firstMatch.exists && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
     }
 
     /// Makes a row on Lists tappable. Lists grows as tests add lists, and the banners above it don't scroll, so a row can sit
@@ -73,6 +88,6 @@ extension XCUIApplication {
         let height = windows.firstMatch.frame.height
         let keyboard = keyboards.firstMatch
         guard keyboard.exists else { return height }
-        return min(height, keyboard.frame.minY - 50)
+        return min(height, keyboard.frame.minY - 44)
     }
 }
