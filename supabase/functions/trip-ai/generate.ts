@@ -3,8 +3,8 @@
  *  and cancellation (SQL ends the run itself when one fails), under one deadline. Any failure ends the run with its
  *  error code and refunds it; earlier drafts are never touched. Nothing from the trip, the model or Apple is logged.
  *
- *  The model stage is a Generator (batch B4: the Anthropic gateway); places, routes and the schedule are a Planner
- *  (ideasOnlyPlanner here; batch B5b: Apple and the scheduler). */
+ *  The model stage is a Generator (anthropicGenerator in anthropic.ts, batch B4); places, routes and the schedule are a
+ *  Planner (ideasOnlyPlanner here; batch B5b: Apple and the scheduler). */
 
 import { TripAIError } from "./errors.ts";
 import { MAX_CANDIDATES, RUN_DEADLINE_MS } from "./limits.ts";
@@ -51,13 +51,16 @@ export interface Planner<R = unknown> {
   schedule(input: RunInput, resolved: R): DraftRow[];
 }
 
-/** Ends a run with [code]: thrown by a stage. */
+/** Ends a run with [code]: thrown by a stage. [usage] is what the stage spent before it failed (a paid reply that was
+ *  refused, cut short or unusable), recorded with the run; counts only. */
 export class GenerationError extends Error {
   code: RunErrorCode;
-  constructor(code: RunErrorCode) {
+  usage: Usage | null;
+  constructor(code: RunErrorCode, usage: Usage | null = null) {
     super(code);
     this.name = "GenerationError";
     this.code = code;
+    this.usage = usage;
   }
 }
 
@@ -147,6 +150,7 @@ export async function runGeneration(deps: PipelineDeps, input: RunInput): Promis
     }
     // Otherwise published, or ended at publish's checkpoint (SQL recorded why).
   } catch (e) {
+    if (e instanceof GenerationError && e.usage) Object.assign(usage, e.usage);
     const code = runError(e, timedOut());
     try {
       await store.fail(input.runId, code, usage);

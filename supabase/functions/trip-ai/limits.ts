@@ -7,12 +7,14 @@ export const MAX_BODY_BYTES = 262_144;
 /** A generation's whole budget, from the 202 to its publication; past it the run fails with `deadline`. */
 export const RUN_DEADLINE_MS = 140_000;
 
-/** The model stage (B4): its deadline, the model, effort, output budget and retries (429, 529 and 5xx only). */
+/** The model stage (B4): its deadline (every attempt and the wait between them), the model, effort, output budget,
+ *  and retries (429, 529 and 5xx only) with the wait before each. */
 export const ANTHROPIC_TIMEOUT_MS = 90_000;
 export const MODEL = "claude-sonnet-5-5";
 export const EFFORT = "medium";
 export const MAX_TOKENS = 16_000;
 export const PROVIDER_RETRIES = 1;
+export const PROVIDER_BACKOFF_MS = 2_000;
 
 /** One run's reach: stops and days of the scope (SQL checks them too), and drafts published at once. */
 export const MAX_RUN_NODES = 10;

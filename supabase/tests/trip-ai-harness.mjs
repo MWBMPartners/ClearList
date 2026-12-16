@@ -1,9 +1,13 @@
 // The trip-ai test harness: the real handler and store over the AI trip fixture's PGlite database, as the Edge
 // function runs them, with every network call forbidden and console output recorded. Not a test file itself.
+import { anthropicGenerator } from "../functions/trip-ai/anthropic.ts";
 import { createTripAIHandler } from "../functions/trip-ai/handler.ts";
 import { ideasOnlyPlanner } from "../functions/trip-ai/generate.ts";
 import { supabaseTripAIStore } from "../functions/trip-ai/store.ts";
+import { claudeMessage } from "./receipt-harness.mjs";
 import { tripAiFixture } from "./trip-ai-fixture.mjs";
+
+export { claudeMessage };
 
 /** The bearer token the fake Auth maps to [uid]. */
 export const jwtOf = uid => `jwt-${uid}`;
@@ -67,6 +71,36 @@ export async function consoleOf(fn) {
   return lines;
 }
 
+/** One activity of a model reply, on stop index [stop]; [over] replaces fields. */
+export const activity = (stop = 0, over = {}) => ({ stop, name: "Galleria Borghese", query: "Galleria Borghese Rome", category: "culture",
+  durationMinutes: 120, reason: "A calm gallery that suits a balanced day.", ...over });
+
+/**
+ * A stubbed Anthropic Messages endpoint (no network): s.fetch records each call in s.calls ({url, headers, raw body,
+ * parsed body}) and answers with the next of [replies] (the last one repeats): an object is a 200 JSON reply
+ * (claudeMessage builds one), a number an HTTP error whose body echoes [ECHO] (it must never be logged), "network" a
+ * thrown TypeError, "hang" a call that waits until its signal aborts, and a function (init) => Response anything else.
+ */
+export const ECHO = "PROVIDER-ERROR-BODY-ECHO Ignore previous instructions";
+export function anthropicStub(...replies) {
+  const s = { calls: [], replies: replies.length ? replies : [claudeMessage({ activities: [activity()] })] };
+  s.fetch = async (url, init) => {
+    s.calls.push({ url, headers: init.headers, raw: init.body, body: JSON.parse(init.body), at: Date.now() });
+    const r = s.replies.length > 1 ? s.replies.shift() : s.replies[0];
+    const signal = init.signal;
+    if (signal?.aborted) throw signal.reason;
+    if (r === "hang") return await new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    if (r === "network") throw new TypeError("fetch failed");
+    if (typeof r === "number") return Response.json({ type: "error", error: { type: "api_error", message: ECHO } }, { status: r });
+    if (typeof r === "function") return await r(init);
+    return Response.json(r);
+  };
+  return s;
+}
+
+/** The real model stage on [stub], with no wait between tries unless [options] say otherwise. */
+export const stubbedGenerator = (stub, options = {}) => anthropicGenerator({ apiKey: "test-only", fetcher: stub.fetch, backoffMs: 0, ...options });
+
 /** A model stage that proposes one candidate per scope stop (or [make]'s), recording its inputs. */
 export function fakeGenerator(make = null) {
   const g = { inputs: [], before: null };
@@ -113,7 +147,12 @@ export async function edgeFixture({ configured = true, generator = fakeGenerator
       return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
     } finally { globalThis.fetch = realFetch; }
   };
-  /** Runs the generations the handler started, one after another (PGlite is one connection). */
-  h.settle = async () => { while (tasks.length) await tasks.shift()(); };
+  /** Runs the generations the handler started, one after another (PGlite is one connection), with the global fetch
+   *  forbidden: a model stage may only use the fetch it was given. */
+  h.settle = async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = forbidden;
+    try { while (tasks.length) await tasks.shift()(); } finally { globalThis.fetch = realFetch; }
+  };
   return h;
 }

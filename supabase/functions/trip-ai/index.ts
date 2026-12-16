@@ -10,10 +10,12 @@
  * and the non-AI writes (state, vote, poll, discard, restore, revoke consent, admins) are PostgREST RPCs, not ops
  * here. Never logs a request, a trip, a model reply or a place. Handler: ./handler.ts; pipeline: ./generate.ts.
  *
- * Batch B3 is the frame: consent, questions, generate (with the model stage behind the Generator interface, null
- * until B4, so generate answers 503 generation_unavailable without charging), and cancel. accept and edit are
- * validated and checked for the caller's rights and snapshot, then answer 503 generation_unavailable until B5b adds
- * the travel checks.
+ * Batch B3 is the frame: consent, questions, generate and cancel. Batch B4 is the model stage (./anthropic.ts, text
+ * rules in ./sanitize.ts): one Anthropic Messages call (claude-sonnet-5-5, flagged for the owner) with fixed
+ * instructions and the trip as a cleaned JSON document without ids, its reply schema-constrained and validated again.
+ * Places and the schedule stay ideasOnlyPlanner (every candidate an Idea needing checking) until B5b; accept and edit
+ * are validated and checked for the caller's rights and snapshot, then answer 503 generation_unavailable until B5b
+ * adds the travel checks.
  *
  * Secrets: ANTHROPIC_API_KEY, APPLE_TEAM_ID, MAPS_KEY_ID, MAPS_PRIVATE_KEY (the .p8 PEM). Until all are set, consent,
  * questions and generate answer 503 generation_unavailable after authentication, with nothing read from the database;
@@ -47,10 +49,12 @@
 import { serviceAdapter } from "../_shared/supabase.ts";
 import { cacheKeyer, configured, supabaseAppleStore } from "../_shared/apple.ts";
 import { createTripAIHandler } from "./handler.ts";
+import { anthropicGenerator } from "./anthropic.ts";
 import { ideasOnlyPlanner } from "./generate.ts";
 import { supabaseTripAIStore } from "./store.ts";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
+const anthropicKey = env("ANTHROPIC_API_KEY");
 // Deno's types don't declare EdgeRuntime; Supabase's runtime defines it. Without it (local serve) a generation runs
 // before the 202 is sent.
 const edge = (globalThis as unknown as { EdgeRuntime?: { waitUntil(task: Promise<unknown>): void } }).EdgeRuntime;
@@ -58,7 +62,7 @@ const edge = (globalThis as unknown as { EdgeRuntime?: { waitUntil(task: Promise
 Deno.serve(createTripAIHandler(
   supabaseTripAIStore(serviceAdapter),
   {
-    anthropicKey: env("ANTHROPIC_API_KEY"),
+    anthropicKey,
     maps: configured({ teamID: env("APPLE_TEAM_ID"), keyID: env("MAPS_KEY_ID"), privateKey: env("MAPS_PRIVATE_KEY") }),
   },
   {
@@ -67,7 +71,8 @@ Deno.serve(createTripAIHandler(
     background: start => edge ? edge.waitUntil(start()) : start(),
     apple: supabaseAppleStore(serviceAdapter),
     cacheKey: cacheKeyer(env("CACHE_KEY_SECRET"), env("SUPABASE_SERVICE_ROLE_KEY")),
-    generator: null,
+    // Without the key the handler refuses generate before this is needed.
+    generator: anthropicKey ? anthropicGenerator({ apiKey: anthropicKey, fetcher: fetch }) : null,
     planner: ideasOnlyPlanner,
   },
 ));

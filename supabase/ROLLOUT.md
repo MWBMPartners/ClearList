@@ -1090,6 +1090,12 @@ covers nothing else. When the limit is hit every AI scan fails (given back) and
 the app falls back to on-device OCR. Recheck the model's own rate-limit tier
 before a launch spike.
 
+AI trip generations (`trip-ai`, below) bill the same key: one Messages call
+per generation attempt (`claude-sonnet-5-5` at medium effort, at most 16 000
+output tokens, server-side fallback), plus one retry after a 429, 529 or 5xx,
+so at most two calls an attempt and 200 charged generations a day for
+everyone (`clearlist_trip_ai_begin`'s cap); size the limit for both.
+
 ## Booking import (`parse-receipt` mode `booking`, M9b)
 
 No migration. Booking uses the existing scan allowance and usage rows, and
@@ -1150,9 +1156,10 @@ from `SUPABASE_SERVICE_ROLE_KEY`, as `places`). Until the four are set,
 authentication, with nothing read; `cancel` still works.
 
 ```sh
-# Only once the AI trips batches have shipped (B4 adds the model stage; until
-# then generate answers 503 and charges nothing). The Apple and Anthropic
-# secrets are usually set already for places and parse-receipt.
+# Only once the AI trips batches have shipped (B4 added the model stage, so a
+# deployed generate calls Anthropic; B5b adds Apple places and the decisions).
+# The Apple and Anthropic secrets are usually set already for places and
+# parse-receipt.
 supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_TRIP_AI_ENV_FILE"
 supabase functions deploy trip-ai --project-ref awflqeelefizohkgcopn
 ```
@@ -1167,8 +1174,16 @@ with `generation = 'off'` (a generation already running isn't stopped: it
 publishes, or ends at a checkpoint if its consent or the requester's rights are
 gone). A generation runs after the 202 through `EdgeRuntime.waitUntil` with a
 140-second deadline; the project's background wall-clock limit must allow it
-(measure it on staging before the beta). The function logs nothing about
-trips, models or places: only error class names.
+(measure it on staging before the beta). The model stage (B4,
+`trip-ai/anthropic.ts`) makes one Anthropic Messages call with a 90-second
+deadline of its own (every try and the 2-second wait before the one retry,
+after a 429, 529 or 5xx); it sends fixed instructions and a cleaned JSON
+document of the trip without ids, notes, booking references, costs, links,
+addresses or people (API_CONTRACT §3.30 "The model stage"), and records the
+model, token counts and latency with the run and its usage row. The model
+constant `claude-sonnet-5-5` is flagged for the owner (plan §8 O1). The
+function logs nothing about trips, models or places: only error class names,
+HTTP statuses and run error codes.
 
 ## Smoke and lifecycle checks
 
