@@ -185,3 +185,14 @@ References reviewed during planning:
 - Repository product rule: `CLAUDE.md`, “Suggest, don't decide”.
 
 This plan adds no runtime code, applies no migrations, makes no provider calls with trip data and deploys nothing.
+
+## 12. Implementation status
+
+16 December 2026. The first attempt (commit `dd4cfaf7`: a migration, a `trip-ai` Edge function and iOS and Android screens) was a sketch that didn't follow this design: it failed three backend tests, put a lock trigger on every plan write, implemented an unsafe ownership transfer, ran generation inside one HTTP request and had no tests. It has been taken out. The iOS and Android clients were removed rather than finished, and will be rebuilt against the contract. The backend is down to a placeholder migration, `supabase/migrations/20261216150000_trip_ai.sql` (`SELECT 1;`, never applied anywhere, so it is rewritten in place), and the Edge function is gone. The old code stays readable at `dd4cfaf7`.
+
+Version one is being rebuilt in batches from the implementation plan kept with the run notes (`loop-ai-trip-plan.md`, §2 scope, §3 contract). Its scope:
+
+- Included: delegated trip admins with server-side cleanup of stale grants; a server capability flag that starts `off`; consent (Allow once, Always allow, Cancel); scope, questionnaire and asynchronous generation with quotas and a global cap; Apple place and route checks through their own budget; typed shared drafts with polls and votes; atomic accept, edit, discard and undo discard; local-only trips; retention.
+- Deferred: ownership transfer and everything that depends on it (owner leave by transfer, the transfer offer on account deletion), undo accept, offline vote queue, realtime for drafts, marking drafts stale on ordinary trip edits, model-tailored questions, opening hours, timetable-aware transit, a privacy-settings list of always-allowed trips, concurrent runs on one trip.
+
+The wire contract is written into `android/docs/API_CONTRACT.md` and the runbook into `supabase/ROLLOUT.md` batch by batch, in the same commit as each schema or wire change.

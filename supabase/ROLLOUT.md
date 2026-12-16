@@ -130,6 +130,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107200000_bill_extras
 #   20261107200100_item_link_price
 #   20261128180000_clearlist_api_usage_retention
+#   20261216150000_trip_ai
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -520,6 +521,8 @@ send the columns, and their full rows (merge-duplicates updates only the
 columns sent) and PATCHes keep a baseline. No Edge function changes: Check
 Price Now is one ordinary `link-preview` request inside its existing limit
 (60 an hour, 300 a day per account).
+`20261216150000_trip_ai` (AI trip itineraries) is a placeholder, `SELECT 1;`, that
+changes nothing; the AI trips backend batches (B1a onwards) rewrite it in place, and this paragraph with it.
 
 ### Step B: legacy-table drop (export-gated)
 
