@@ -2296,12 +2296,12 @@ private struct CollectedSectionHeader: View {
             if let onClear {
                 // Destructive by its role, on no tint (red on the red tint was 3.1:1). The word sits where the title's
                 // padding puts it, and its 44 pt tap target takes in the row's space above and below as the title's
-                // does: reaching past the row instead, the first collected row just below would take those taps.
+                // does: reaching past the row instead, the first collected row just below would take those taps. The
+                // insets replace the 4 above and below the word had, so the row keeps its height at every text size.
                 Button(role: .destructive, action: onClear) {
                     Text("Clear")
                         .appFont(size: 12, weight: .semibold)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
                         .padding(detailTitleInsets(theme))
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())

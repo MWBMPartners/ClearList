@@ -163,7 +163,7 @@
     <string name="start_shopping">Start Shopping</string>
     <string name="viewer_footer">View only — ask the owner for edit access</string>
 
-    <!-- The add panel's strips (ViewsListDetailView.swift:3250, 2622, 2655, 2704). -->
+    <!-- The add panel's strips (ViewsListDetailView.swift:3260, 2622, 2655, 2704). -->
     <string name="receipt_variants_title">From receipts:</string>
     <string name="bought_together_title">Often with %1$s:</string>
     <string name="bought_together_dismiss">Dismiss suggestions</string>

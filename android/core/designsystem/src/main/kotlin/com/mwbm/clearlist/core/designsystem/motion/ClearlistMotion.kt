@@ -43,7 +43,7 @@ public object ClearlistMotion {
     /** The checkbox filling or emptying (ViewsComponentsItemRow.swift:373). */
     public fun <T> checkboxFill(visibilityThreshold: T? = null): SpringSpec<T> = iosSpring(0.3, 0.6, visibilityThreshold)
 
-    /** A quick-add chip ticking (ViewsComponentsQuickAddChips.swift:119). */
+    /** A quick-add chip ticking (ViewsComponentsQuickAddChips.swift:127). */
     public fun <T> chipTap(visibilityThreshold: T? = null): SpringSpec<T> = iosSpring(0.3, 0.55, visibilityThreshold)
 }
 
