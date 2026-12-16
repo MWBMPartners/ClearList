@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.sync.ListAlerts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +70,8 @@ public class SettingsAccount(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SharedListError.describe(e)
+                // Signing out is the phone's own work, so its failure doesn't blame the connection (iOS: ErrorText.tryAgain).
+                ErrorText.message(e, ErrorText.TRY_AGAIN)
             }
         }
 }

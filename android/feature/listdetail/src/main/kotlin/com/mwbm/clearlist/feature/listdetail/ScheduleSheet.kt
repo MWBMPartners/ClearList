@@ -65,7 +65,7 @@ import java.time.ZoneId
  * Schedule & Reminders (iOS `ListScheduleSheet`, ViewsListScheduleSheet.swift), from More: at the large detent, the
  * title with Done, then iOS 26's Form on the style's canvas. **Recurring Reset** (a personal list, or a shared list's
  * owner: it repeats for everyone): Repeat (Off, Daily, Weekly, Monthly), then On (Sun … Sat) or Day of month (1 … 28),
- * and Time, with what a reset does underneath. **Completion reminder**: "Remind me to finish", then Remind at (a time on
+ * and Time, with what a reset does underneath. **Completion Reminder**: "Remind me to finish", then Remind at (a time on
  * a recurring list, else a date and time), with when it alerts. Then where the alerts are delivered. Each change is
  * written at once ([onChange], as iOS binds the sheet to the list) and the list's notices follow it; turning a repeat or
  * the reminder on asks once to post notifications (iOS `requestAuthorizationIfNeeded`). Done, a drag or Back close it.

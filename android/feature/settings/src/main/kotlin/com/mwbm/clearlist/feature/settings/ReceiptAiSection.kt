@@ -199,8 +199,13 @@ private fun KeyField(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
-                // Done saves the key as Save Key does, never an empty field (iOS's Return, ViewsSettingsView.swift:650-651).
-                keyboardActions = KeyboardActions(onDone = { if (rows.canSaveKey) actions.saveKey() }),
+                // Done saves the key as Save Key does, never an empty field, and closes the keyboard (iOS's Return,
+                // ViewsSettingsView.swift:658-659).
+                keyboardActions =
+                    KeyboardActions(onDone = {
+                        if (rows.canSaveKey) actions.saveKey()
+                        defaultKeyboardAction(ImeAction.Done)
+                    }),
             )
         }
         if (rows.canClearKey) {

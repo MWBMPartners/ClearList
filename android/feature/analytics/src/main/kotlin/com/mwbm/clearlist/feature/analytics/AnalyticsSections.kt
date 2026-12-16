@@ -169,7 +169,7 @@ internal fun OverviewSection(
     }
 }
 
-/** This Month (:419-480): the total, the change against last month to date, trips and the average per trip. */
+/** This Month (:419-480): the total, the change against last month to date, shops and the average per shop. */
 @Composable
 private fun ThisMonthCard(
     overview: Analytics.Overview,

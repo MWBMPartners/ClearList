@@ -152,8 +152,7 @@ public fun QuickAddChipButton(
             .semantics {
                 if (checked) selected = true
                 seasonalLabel?.let { contentDescription = it }
-            }
-            .height(if (compact) 30.dp else 34.dp)
+            }.height(if (compact) 30.dp else 34.dp)
             .padding(horizontal = if (compact) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,

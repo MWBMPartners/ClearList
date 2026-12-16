@@ -214,7 +214,12 @@ class TripSourcesTest {
             listOf("plan_no_time", day, "Button(\"No Time\") { minute = nil; showTime = false }", "No Time"),
             listOf("day_time_none", day, "\"Time, no time\"", "Time, no time"),
             // The trip's Share is labelled as a list's, with the trip's noun (TC10).
-            listOf("trip_share", root, ".accessibilityLabel(root.isSharedRemotely ? \"Manage shared trip\" : \"Share trip\")", "Share trip"),
+            listOf(
+                "trip_share",
+                root,
+                ".accessibilityLabel(root.isSharedRemotely ? \"Manage shared trip\" : \"Share trip\")",
+                "Share trip",
+            ),
             listOf(
                 "trip_manage_share",
                 root,

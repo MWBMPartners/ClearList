@@ -67,7 +67,11 @@ public class RecipeImports(
         val url = RecipeImport.fetchUrl(typed)
         return when (val page = pages(url)) {
             RecipePage.InvalidUrl -> RecipeFetch.Failed(RecipeImport.NOT_VALID_URL)
-            is RecipePage.FetchFailed -> RecipeFetch.Failed(RecipeImport.fetchFailed(page.message))
+            is RecipePage.FetchFailed -> {
+                // People read the plain sentence; the request's own failure goes to the log (iOS `RecipeImportError.fetchFailed`).
+                ErrorText.log("Recipe page not fetched: ${page.message}")
+                RecipeFetch.Failed(RecipeImport.fetchFailed(ErrorText.CONNECTION))
+            }
             RecipePage.TooLarge -> RecipeFetch.Failed(RecipeImport.PARSING_FAILED)
             is RecipePage.Html ->
                 withContext(parsing) { RecipeImport.parsePage(page.html, url) }?.let { RecipeFetch.Found(it) }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -234,11 +236,12 @@ private fun RateRow(
 ) {
     FormRow(position) {
         BasicText(label, Modifier.weight(1f), style = formBody(formSecondaryText()))
+        // At least 80, wider as the text grows (iOS `.frame(minWidth: 80)`), so a large font isn't cut.
         FormTextField(
             text,
             onChange,
             stringResource(R.string.loyalty_rate_placeholder),
-            Modifier.width(RATE_FIELD_WIDTH),
+            Modifier.widthIn(min = RATE_FIELD_WIDTH).width(IntrinsicSize.Max),
             label = label,
             keyboardType = KeyboardType.Decimal,
             textAlign = TextAlign.End,

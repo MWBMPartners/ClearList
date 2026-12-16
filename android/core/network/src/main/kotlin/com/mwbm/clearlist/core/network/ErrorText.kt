@@ -6,7 +6,7 @@ import com.mwbm.clearlist.core.common.LocalizedError
  * What a person is told when something fails (iOS `ErrorText`, ios/Clearlist/UtilitiesErrorText.swift; readability audit
  * M10). The app's own errors are written for people ([LocalizedError]), so they're shown as they are; anything else (a
  * dropped connection, a system, parsing or decoding error) reads as one plain sentence, never as
- * "java.net.UnknownHostException: …". The JVM modules have no log, so the raw text is dropped here.
+ * "java.net.UnknownHostException: …". Its raw text goes to [log] only.
  */
 public object ErrorText {
     /** What's shown for an error that wasn't written for people. */
@@ -14,6 +14,13 @@ public object ErrorText {
 
     /** The plain sentence for a failure on the phone itself, where the connection isn't the cause (a file not written). */
     public const val TRY_AGAIN: String = "Try again."
+
+    /**
+     * Where an error shown as a plain sentence is written (iOS logs it, `Logger` category "Errors"). The JVM modules
+     * have no log of their own, so the app sets this to Android's at launch; tests leave it quiet.
+     */
+    @Volatile
+    public var log: (String) -> Unit = {}
 
     /**
      * [error]'s own words when the app wrote them for people (a [LocalizedError] with a message; iOS: a `LocalizedError`
@@ -24,7 +31,9 @@ public object ErrorText {
         error: Throwable,
         fallback: String = CONNECTION,
     ): String {
-        if (error !is LocalizedError || error is SupabaseError.DecodingFailed) return fallback
-        return error.message?.takeIf { it.isNotBlank() } ?: fallback
+        val own = if (error is LocalizedError && error !is SupabaseError.DecodingFailed) error.message else null
+        if (!own.isNullOrBlank()) return own
+        log("Shown as \"$fallback\": $error")
+        return fallback
     }
 }

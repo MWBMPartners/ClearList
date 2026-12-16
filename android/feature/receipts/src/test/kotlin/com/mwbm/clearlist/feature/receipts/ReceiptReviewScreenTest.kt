@@ -134,7 +134,7 @@ class ReceiptReviewScreenTest {
         compose.onNodeWithText("ITEMS (5)").assert(isHeading())
         compose
             .onNodeWithContentDescription(
-                "Couldn't reach the AI, so your phone read the receipt. Check the items. ${ReviewSamples.LIMIT_MESSAGE}",
+                "The AI didn't read this receipt, so your phone did. Check the items. ${ReviewSamples.LIMIT_MESSAGE}",
             ).assertIsDisplayed()
         compose.onNodeWithText("Store").assertIsDisplayed()
         field("Tesco").assertIsDisplayed()

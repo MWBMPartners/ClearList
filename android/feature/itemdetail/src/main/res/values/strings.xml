@@ -44,7 +44,7 @@
     <!-- UtilitiesLinkPrice.swift:181, :183, :184 -->
     <string name="item_link_price_saved">Saved as the starting price.</string>
     <string name="item_link_price_no_baseline">No starting price was saved for this link.</string>
-    <!-- UtilitiesLinkPrice.swift:186 -->
+    <!-- UtilitiesLinkPrice.swift:203 -->
     <string name="item_link_price_other_currency">The price was in %1$s when added, so it can\'t be compared.</string>
     <!-- UtilitiesLinkPrice.swift:188, :190 -->
     <string name="item_link_price_none">No price found on the page.</string>

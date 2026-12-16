@@ -32,7 +32,7 @@ public sealed interface RecipePage {
     /** Not an https URL to a public host. */
     public data object InvalidUrl : RecipePage
 
-    /** The connection failed; [message] says why, in iOS's words (`URLError.localizedDescription`). */
+    /** The connection failed; [message] says why, in iOS's words (`URLError.localizedDescription`), for the log. */
     public data class FetchFailed(
         val message: String,
     ) : RecipePage

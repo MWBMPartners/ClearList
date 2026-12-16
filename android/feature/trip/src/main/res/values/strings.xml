@@ -45,7 +45,7 @@
     <string name="trip_first_stop_keep">Keep Them in the Trip</string>
     <string name="trip_undo">Undo</string>
     <!-- What TalkBack hears with the undo toast, as VoiceOver's announcement: the message, then the action (iOS
-         `TripUndoToast.announce`, ViewsTripRootView.swift:935). -->
+         `TripUndoToast.announce`, ViewsTripRootView.swift:943). -->
     <string name="trip_toast_available">%1$s. %2$s available.</string>
 
     <!-- Why Move Out of Trip failed (seams review S3): TripMoveOut (UtilitiesTripBills.swift:83) and SharedListError.stopHasBills
@@ -54,19 +54,19 @@
     <string name="trip_move_out_has_bills">This stop has bills, so it can\'t move out of the trip.</string>
 
     <!-- Bills on trips and stops (seams review S1) and the trip's alerts (S2), as a list's More menu has them. -->
-    <!-- ViewsTripRootView.swift:676 -->
+    <!-- ViewsTripRootView.swift:685 -->
     <string name="trip_scan_bill">Scan Bill…</string>
     <!-- ViewsTripRootView.swift:418 -->
     <string name="trip_bills">Bills (%1$d)</string>
-    <!-- ViewsTripRootView.swift:364 -->
+    <!-- ViewsTripRootView.swift:616 -->
     <string name="trip_mute_alerts">Mute Alerts</string>
-    <!-- ViewsTripRootView.swift:364 -->
+    <!-- ViewsTripRootView.swift:616 -->
     <string name="trip_unmute_alerts">Unmute Alerts</string>
     <!-- ViewsTripRootView.swift:434 -->
     <string name="trip_alerts_muted">Alerts muted for this trip</string>
-    <!-- ViewsTripRootView.swift:434 -->
+    <!-- ViewsTripRootView.swift:715 -->
     <string name="trip_alerts_on">Alerts back on for this trip</string>
-    <!-- ViewsTripRootView.swift:436 -->
+    <!-- ViewsTripRootView.swift:717 -->
     <string name="trip_alerts_failed">Couldn\'t change alerts. Check your connection.</string>
 
     <!-- The overview (ViewsTripOverviewView.swift:12-330). -->
@@ -329,7 +329,7 @@
     <string name="booking_near_stop_label">%1$s, near %2$s: check the stop</string>
     <string name="booking_move_to_stop">Move to %1$s</string>
     <string name="booking_near_stop_note">The hotel is near %1$s, not the stop its dates are in.</string>
-    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:278). -->
+    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:285). -->
     <plurals name="booking_added">
         <item quantity="one">Added %1$d plan to %2$s</item>
         <item quantity="other">Added %1$d plans to %2$s</item>
@@ -356,7 +356,7 @@
     <string name="trip_export_failed_message">The calendar file couldn\'t be written.</string>
 
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
-    <!-- ViewsTripRootView.swift:681 -->
+    <!-- ViewsTripRootView.swift:690 -->
     <string name="trip_add_expense">Add Expense…</string>
     <!-- ViewsTripRootView.swift:483 -->
     <string name="trip_balances">Balances</string>

@@ -37,8 +37,8 @@ public object RecipeImport {
     public const val NO_RECIPE_FOUND: String = "No recipe data found on this page."
     public const val PARSING_FAILED: String = "Could not parse the recipe data."
 
-    /** iOS `RecipeImportError.fetchFailed`: [reason] is the request's own failure, in `URLError`'s words. */
-    public fun fetchFailed(reason: String): String = "Could not fetch the page: $reason"
+    /** iOS `RecipeImportError.fetchFailed`: [reason] is `ErrorText`'s plain sentence, never the request's own text. */
+    public fun fetchFailed(reason: String): String = "Could not fetch the page. $reason"
 
     /**
      * What the sheet fetches for what was typed (iOS `fetchRecipe`): trimmed of spaces and tabs, with "https://" put

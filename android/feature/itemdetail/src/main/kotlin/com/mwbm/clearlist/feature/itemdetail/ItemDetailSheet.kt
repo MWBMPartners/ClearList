@@ -371,7 +371,7 @@ private fun ItemDetailContent(
             state.linkPreview,
             state.linkPicture,
             accent,
-            list?.let { ClearlistTheme.tokens.listColors(it.accentColorHex).ink } ?: accent,
+            state.list?.let { ClearlistTheme.tokens.listColors(it.accentColorHex).ink } ?: accent,
             readOnly,
             actions.setLink,
             state.linkPrice,

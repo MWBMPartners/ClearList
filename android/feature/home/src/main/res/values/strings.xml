@@ -127,7 +127,7 @@
     <string name="archive_empty_message">Swipe left on a list and tap Archive to store it here.</string>
     <string name="archive_collected">Collected</string>
     <string name="archive_not_collected">Not collected</string>
-    <!-- A crossed-out item in the read-only view (ViewsArchivedListDetailView.swift:170). -->
+    <!-- A crossed-out item in the read-only view (ViewsArchivedListDetailView.swift:181). -->
     <string name="archive_crossed_out">Crossed out</string>
     <!-- Android only: the read-only view's back button, which UIKit's navigation bar labels "Back" itself. -->
     <string name="archive_back">Back</string>

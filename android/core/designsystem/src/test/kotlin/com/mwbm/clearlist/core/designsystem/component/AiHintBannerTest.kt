@@ -31,7 +31,7 @@ class AiHintBannerTest {
     val compose = createComposeRule()
 
     @Test
-    fun `the message shows, and Dismiss Tip is a 44-point button that dismisses`() {
+    fun `the message shows, and Dismiss Tip is a 48 dp button that dismisses`() {
         var dismissed = 0
         compose.setContent {
             ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
@@ -44,11 +44,12 @@ class AiHintBannerTest {
                 .onNodeWithContentDescription("Dismiss Tip")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         val target = dismiss.getBoundsInRoot()
-        assertEquals(44.dp, target.bottom - target.top)
-        assertEquals(44.dp, target.right - target.left)
+        // Android's minimum touch target (iOS: 44 pt; house style §9, audit L1).
+        assertEquals(48.dp, target.bottom - target.top)
+        assertEquals(48.dp, target.right - target.left)
         dismiss.performClick()
         assertEquals(1, dismissed)
-        // The target overhangs: the banner is the text's line and 8 above and below, not 44 and 16.
+        // The target overhangs: the banner is the text's line and 8 above and below, not the target and 16.
         val banner = compose.onRoot().getBoundsInRoot()
         assertTrue("${banner.bottom - banner.top}", banner.bottom - banner.top < 44.dp + 16.dp)
     }

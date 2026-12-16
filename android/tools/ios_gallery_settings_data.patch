@@ -105,7 +105,7 @@ diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsVi
                      quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
 @@ -155,6 +178,9 @@
                  }
-                 catch { displayNameError = error.localizedDescription }
+                 catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                  anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
 +                #if DEBUG
 +                if SettingsGallery.isOn { anthropicAPIKey = SettingsGallery.key }

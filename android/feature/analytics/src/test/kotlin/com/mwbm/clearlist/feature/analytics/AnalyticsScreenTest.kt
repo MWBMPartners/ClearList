@@ -228,7 +228,7 @@ class AnalyticsScreenTest : LondonTest() {
             .assertContentDescriptionEquals(
                 "Store Comparison: UI Test Superstore, £42.17; UI Test Corner Shop 🛒, £3.20; UI Test Empty Receipt, £0.00",
             )
-        compose.onNodeWithText("avg £42.17/trip").assertIsDisplayed()
+        compose.onNodeWithText("£42.17 average per shop").assertIsDisplayed()
         compose.onAllNodesWithText("1 visit").assertCountEquals(3)
     }
 

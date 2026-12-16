@@ -407,7 +407,7 @@ private fun Processing(
                 style = appText(14f, ClearlistTheme.colors.textSecondary),
             )
         }
-        state.aiFallbackMessage?.let { message -> AiFallbackBanner(message, Modifier.padding(horizontal = 20.dp)) }
+        state.aiFallbackMessage?.let { message -> AiFallbackBanner(message, Modifier.padding(horizontal = 20.dp), isBill) }
     }
 }
 
@@ -453,7 +453,7 @@ private fun NoItems(
                 style = appText(15f, ClearlistTheme.colors.textSecondary).copy(textAlign = TextAlign.Center),
             )
         }
-        state.aiFallbackMessage?.let { AiFallbackBanner(it) }
+        state.aiFallbackMessage?.let { AiFallbackBanner(it, isBill = isBill) }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val shape = RoundedCornerShape(14.dp)
             Box(
@@ -503,13 +503,17 @@ private fun CentredColumn(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** The AI read failed and the device read the receipt instead (iOS `ReceiptAIFallbackBanner`). */
+/**
+ * The AI didn't read the receipt or bill and the phone did instead (iOS `ReceiptAIFallbackBanner`); [message] says why
+ * (a dropped connection, or the AI's own refusal).
+ */
 @Composable
 public fun AiFallbackBanner(
     message: String,
     modifier: Modifier = Modifier,
+    isBill: Boolean = false,
 ) {
-    val text = stringResource(R.string.scanner_ai_unavailable, message)
+    val text = stringResource(if (isBill) R.string.scanner_ai_unavailable_bill else R.string.scanner_ai_unavailable, message)
     Row(
         modifier
             .background(ClearlistTheme.colors.field, RoundedCornerShape(10.dp))

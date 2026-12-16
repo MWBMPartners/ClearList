@@ -16,7 +16,7 @@
     <string name="menu_reorder">Reorder Items</string>
     <string name="menu_set_budget">Set Budget…</string>
     <string name="menu_edit_budget">Edit Budget…</string>
-    <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:998). -->
+    <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:1238). -->
     <string name="menu_scan_receipt">Scan Receipt…</string>
     <!-- More ▸ Trips (ViewsListDetailView.swift:1213-1226; holiday plan M5, design 6.2). -->
     <string name="list_make_trip">Make This a Trip</string>
@@ -163,7 +163,7 @@
     <string name="start_shopping">Start Shopping</string>
     <string name="viewer_footer">View only — ask the owner for edit access</string>
 
-    <!-- The add panel's strips (ViewsListDetailView.swift:2571, 2622, 2655, 2704). -->
+    <!-- The add panel's strips (ViewsListDetailView.swift:3250, 2622, 2655, 2704). -->
     <string name="receipt_variants_title">From receipts:</string>
     <string name="bought_together_title">Often with %1$s:</string>
     <string name="bought_together_dismiss">Dismiss suggestions</string>
@@ -302,7 +302,7 @@
     <string name="schedule_time">Time</string>
     <string name="schedule_recurring_shared">The list un-ticks everything for everyone on it, keeping the items and who\'s doing them — perfect for weekly chores.</string>
     <string name="schedule_recurring_personal">The list un-ticks everything (keeping the same items) and alerts you — perfect for weekly packing or trips.</string>
-    <string name="schedule_reminder">Completion reminder</string>
+    <string name="schedule_reminder">Completion Reminder</string>
     <string name="schedule_remind_me">Remind me to finish</string>
     <string name="schedule_remind_at">Remind at</string>
     <string name="schedule_reminder_footer">You\'ll only be alerted if items are still unticked — e.g. a nudge before you leave to check you\'ve packed everything.</string>
@@ -340,7 +340,7 @@
 
 
     <!-- Bills (holiday plan M7): the More menu and the pick banner. -->
-    <!-- ViewsListDetailView.swift:1212 -->
+    <!-- ViewsListDetailView.swift:1255 -->
     <string name="menu_scan_bill">Scan Bill…</string>
     <!-- ViewsListDetailView.swift:1218 -->
     <string name="menu_bills">Bills (%1$d)</string>
@@ -354,7 +354,7 @@
     <string name="bill_pick_dismiss">Dismiss</string>
 
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
-    <!-- ViewsListDetailView.swift:1223 -->
+    <!-- ViewsListDetailView.swift:1260 -->
     <string name="menu_add_expense">Add Expense…</string>
     <!-- ViewsListDetailView.swift:1233 -->
     <string name="menu_balances">Balances</string>

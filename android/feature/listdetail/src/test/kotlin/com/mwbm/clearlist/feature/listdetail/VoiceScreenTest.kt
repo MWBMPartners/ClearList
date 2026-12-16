@@ -196,7 +196,7 @@ class VoiceScreenTest {
     }
 
     @Test
-    fun `a new, empty list shows no tip yet: its own message points at the add bar`() {
+    fun `a new, empty list shows no tip yet, and its own message points at the add bar`() {
         panel = panel.copy(showsMicTip = true)
         show(Gallery.state(Gallery.groceries, emptyList()))
         compose.onNodeWithText("Tap below to start adding items").assertIsDisplayed()

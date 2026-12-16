@@ -34,8 +34,8 @@
 
     <!-- Overview (ViewsAnalyticsView.swift:370-540). -->
     <string name="overview_this_month">This Month</string>
-    <string name="overview_trips">trips</string>
-    <string name="overview_avg_trip">average per trip</string>
+    <string name="overview_trips">shops</string>
+    <string name="overview_avg_trip">average per shop</string>
     <string name="overview_this_year">This Year</string>
     <string name="overview_avg_month">average per month</string>
     <string name="overview_highest">highest (%1$s)</string>
@@ -74,7 +74,7 @@
         <item quantity="one">%1$d visit</item>
         <item quantity="other">%1$d visits</item>
     </plurals>
-    <string name="avg_per_trip">avg %1$s/trip</string>
+    <string name="avg_per_trip">%1$s average per shop</string>
 
     <!-- Items (ViewsAnalyticsView.swift:1309-1540); iOS writes "..." in the search prompt. -->
     <string name="items_most_purchased">Most Purchased</string>
@@ -84,7 +84,7 @@
     </plurals>
     <string name="frequency_title">Shopping Frequency</string>
     <string name="frequency_empty">Check off items while shopping to see frequency data</string>
-    <!-- The days spelled out, not "7d" (ViewsAnalyticsView.swift:1466, an inflected count). -->
+    <!-- The days spelled out, not "7d" (ViewsAnalyticsView.swift:1475, an inflected count). -->
     <plurals name="frequency_every">
         <item quantity="one">· Every %1$d day</item>
         <item quantity="other">· Every %1$d days</item>
@@ -136,12 +136,12 @@
     <string name="points_card_line">%1$s %2$s</string>
     <string name="points_over_time">Points Over Time</string>
 
-    <!-- Household (ViewsAnalyticsView.swift:975, :983, :1036, :1038). -->
+    <!-- Household (ViewsAnalyticsView.swift:965, :973, :1026, :1028). -->
     <string name="analytics_household_title">Household Spending</string>
     <string name="household_empty">Assign household members to receipts to see breakdown</string>
     <plurals name="household_trips">
-        <item quantity="one">%1$d trip</item>
-        <item quantity="other">%1$d trips</item>
+        <item quantity="one">%1$d shop</item>
+        <item quantity="other">%1$d shops</item>
     </plurals>
     <string name="household_store">· %1$s</string>
 
@@ -159,7 +159,7 @@
         <item quantity="one">%1$d shop</item>
         <item quantity="other">%1$d shops</item>
     </plurals>
-    <string name="receipts_avg_per_shop">avg %1$s/shop</string>
+    <string name="receipts_avg_per_shop">%1$s average per shop</string>
     <!-- Receipts' empty state (ViewsReceiptsHistoryView.swift:230-240, a ContentUnavailableView). -->
     <string name="receipts_empty_title">No Receipts Yet</string>
     <string name="receipts_empty_message">Scan your first receipt to start tracking your spending.</string>
@@ -281,7 +281,7 @@
     <!-- ViewsReceiptsHistoryView.swift:168 -->
     <string name="receipts_bills">Bills</string>
     <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
-    <!-- ViewsReceiptDetailView.swift:633 -->
+    <!-- ViewsReceiptDetailView.swift:634 -->
     <string name="receipt_detail_split">Split This Receipt…</string>
     <!-- ViewsGrocerySplitSheet.swift:355 -->
     <string name="receipt_split_with">Split With</string>

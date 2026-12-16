@@ -140,7 +140,7 @@ class RecipeImportViewModelTest : ViewModelTestBase() {
             assertNull(vm.state.value.form.errorMessage)
             held?.complete(Unit)
             runCurrent()
-            assertEquals("Could not fetch the page: The request timed out.", vm.state.value.form.errorMessage)
+            assertEquals("Could not fetch the page. Check your connection and try again.", vm.state.value.form.errorMessage)
 
             // http isn't fetched.
             vm.typeUrl("http://example.com/pesto")

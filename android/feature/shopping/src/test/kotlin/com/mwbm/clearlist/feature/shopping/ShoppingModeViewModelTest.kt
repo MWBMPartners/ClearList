@@ -293,7 +293,11 @@ class ShoppingModeViewModelTest : ShoppingTestBase() {
             runCurrent()
             assertNull(shop.vm.state.value.summary)
             assertFalse(shop.vm.state.value.isFinished)
-            assertEquals(4, shop.vm.liveState.value?.checkedCount)
+            assertEquals(
+                4,
+                shop.vm.liveState.value
+                    ?.checkedCount,
+            )
         }
 
     /** F3 §17: a collaborator collecting the last item (a remote change) leaves the shop on screen; only an own swipe opens it. */

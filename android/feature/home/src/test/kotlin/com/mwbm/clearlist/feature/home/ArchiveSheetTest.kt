@@ -229,7 +229,7 @@ class ArchiveSheetTest {
 
     /** F3 §17 (iOS `onOpen`): Restore in the read-only view opens the restored list, the archive closing first. */
     @Test
-    fun `Restore in the read-only view opens the list once it's back, the archive closing; the row's Restore keeps it open`() {
+    fun `Restore in the read-only view opens the list once it's back, the archive closing, and the row's Restore keeps it open`() {
         val seed = HomeSamples.seed()
         val restored = HomeSamples.state(seed = seed.copy(lists = seed.lists.map { it.copy(isArchived = false) }))
         show(actions.copy(onOpenList = record("open")))

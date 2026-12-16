@@ -7,7 +7,7 @@
     <string name="new_list_templates">Start from a Template</string>
     <string name="new_list_type">Type</string>
     <string name="new_list_colour">Colour</string>
-    <string name="new_list_budget">Budget (optional)</string>
+    <string name="new_list_budget">Budget (Optional)</string>
     <!-- A template chip's count (:171). -->
     <plurals name="new_list_template_items">
         <item quantity="one">%1$d item</item>

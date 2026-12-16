@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -192,12 +191,12 @@ private fun UrlInput(
                         CircularProgressIndicator(Modifier.size(20.dp), color = colors.textSecondary, strokeWidth = 2.dp)
                     }
                 } else {
-                    // iOS greys nothing while the field is empty: the button only stops answering.
+                    // Greyed while the field is empty, as iOS's accent button reads `isEnabled` (audit L3).
                     AccentButton(
                         stringResource(R.string.recipe_import),
-                        onClick = { if (form.canImport) actions.importRecipe() },
-                        modifier = Modifier.semantics { if (!form.canImport) disabled() },
+                        onClick = { actions.importRecipe() },
                         color = tokens.brand,
+                        enabled = form.canImport,
                     )
                 }
             }

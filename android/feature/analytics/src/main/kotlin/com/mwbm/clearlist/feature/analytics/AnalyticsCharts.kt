@@ -754,7 +754,17 @@ internal fun DonutChart(
                     val black = PieChart.SliceLabel.Inside(blackText)
                     PieChart.SliceProvider.series(
                         slices.map {
-                            PieChart.Slice(fill = Fill(it.color), label = if (!labelled) null else if (it.darkInside) black else white)
+                            PieChart.Slice(
+                                fill = Fill(it.color),
+                                label =
+                                    if (!labelled) {
+                                        null
+                                    } else if (it.darkInside) {
+                                        black
+                                    } else {
+                                        white
+                                    },
+                            )
                         },
                     )
                 },

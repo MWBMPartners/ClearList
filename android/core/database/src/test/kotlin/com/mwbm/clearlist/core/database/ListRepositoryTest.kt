@@ -1251,7 +1251,7 @@ class ListRepositoryTest {
             assertEquals(RecipeFetch.Failed("No recipe data found on this page."), imports.fetch("example.com/blog"))
             assertEquals(RecipeFetch.Failed("Could not parse the recipe data."), imports.fetch("https://example.com/huge"))
             assertEquals(
-                RecipeFetch.Failed("Could not fetch the page: The Internet connection appears to be offline."),
+                RecipeFetch.Failed("Could not fetch the page. Check your connection and try again."),
                 imports.fetch("example.com/offline"),
             )
             assertEquals(RecipeFetch.Failed("The URL is not valid."), imports.fetch("http://example.com/pesto"))

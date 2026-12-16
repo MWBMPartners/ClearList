@@ -2,6 +2,7 @@ package com.mwbm.clearlist
 
 import android.app.Application
 import android.content.res.Configuration
+import android.util.Log
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
@@ -10,6 +11,7 @@ import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.designsystem.AppLocales
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
@@ -51,6 +53,8 @@ class ClearlistApp : Application() {
         // Dates, numbers and money in English with the person's region, as on iOS (M14b): the JVM modules format with
         // the default locale, which Android sets from the device's.
         AppLocales.setDefault(this)
+        // An error shown as a plain sentence keeps its raw text in the log (iOS `ErrorText`, Logger category "Errors").
+        ErrorText.log = { Log.w("ClearlistErrors", it) }
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
         // The kinds of notification, each with its own switch in Android's settings.

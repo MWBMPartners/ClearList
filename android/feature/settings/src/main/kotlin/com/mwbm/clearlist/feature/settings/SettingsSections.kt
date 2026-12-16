@@ -53,7 +53,7 @@ import com.mwbm.clearlist.core.platform.NotificationAccess
 /** Account ▸ Delete Account (iOS `delete-account`, inventory §6). */
 public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 
-/** About ▸ Privacy Policy (iOS `privacy-policy`, ViewsSettingsView.swift:963-967). */
+/** About ▸ Privacy Policy (iOS `privacy-policy`, ViewsSettingsView.swift:971-975). */
 public const val PRIVACY_POLICY_TAG: String = "privacy-policy"
 
 /**
@@ -248,7 +248,12 @@ private fun DisplayNameRow(
                 singleLine = true,
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { actions.saveName() }),
+                // Done saves the name and closes the keyboard, as iOS's Return does.
+                keyboardActions =
+                    KeyboardActions(onDone = {
+                        actions.saveName()
+                        defaultKeyboardAction(ImeAction.Done)
+                    }),
             )
         }
         Spacer(Modifier.width(10.dp))
@@ -532,7 +537,7 @@ private fun listsSection(
 // About (:935-973), Privacy Policy before Credits.
 
 /**
- * iOS's rows, Privacy Policy among them (M14d, ViewsSettingsView.swift:963-967): Play's User Data policy and App
+ * iOS's rows, Privacy Policy among them (M14d, ViewsSettingsView.swift:971-975): Play's User Data policy and App
  * Review want a link to the privacy policy inside the app, so the website's /privacy opens in the browser, with
  * Apple's privacy glyph (`hand.raised`).
  */

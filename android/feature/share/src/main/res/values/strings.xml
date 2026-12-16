@@ -12,7 +12,7 @@
     <string name="share_items_to_add">Items to Add</string>
     <string name="share_item_name">Item name</string>
     <string name="share_add_item">Add Item</string>
-    <!-- A row's circle for TalkBack: iOS's accessibilityLabel (ShareView.swift:156). -->
+    <!-- A row's circle for TalkBack: iOS's accessibilityLabel (ShareView.swift:164). -->
     <string name="share_dont_add">Don’t add %1$s</string>
     <string name="share_add_named">Add %1$s</string>
     <!-- iOS ShareView.swift: the travel booking form (ShareView.swift:68-108). -->

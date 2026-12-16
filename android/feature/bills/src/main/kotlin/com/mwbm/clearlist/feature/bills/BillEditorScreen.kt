@@ -223,7 +223,9 @@ internal fun BillEditorPage(
         // Lazy, and each line keyed by its id: a keystroke recomposes the rows on screen, not all 300 lines.
         LazyColumn(Modifier.weight(1f).fillMaxWidth().imePadding()) {
             state.aiFallbackMessage?.let { message ->
-                item(key = "ai-fallback") { AiFallbackBanner(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                item(
+                    key = "ai-fallback",
+                ) { AiFallbackBanner(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), isBill = true) }
             }
             formSections(sections)
             item(key = "end") { Spacer(Modifier.height(32.dp)) }

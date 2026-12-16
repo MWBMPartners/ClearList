@@ -252,6 +252,10 @@ offTagsGiveAnAisleOnlyWhenRecognised = P AddSourcesTest › Open Food Facts tags
 promptStartsWithTheTemplateNameAndUsesTheTypedOne = P HomeViewModelTest › a template starts a list with the typed name, or its own for a blank one
 ## DayMap
 theWordsMatchTheDesign = P DayMapSourcesTest › the Android-only words are the design's
+## ErrorText
+aDroppedConnectionIsOnePlainSentence = P ErrorTextTest › no reply reads as one plain sentence, never the system's text
+systemAndDecodingErrorsNeverShowTheirText = P ErrorTextTest › a parser's or the platform's text is never shown
+aFailureOnThisDeviceSaysTryAgain = P ErrorTextTest › the given fallback replaces the connection sentence
 ## ExportService
 csvTotalsMatchReceiptsAndEscapeCommasQuotes = P ExportTest › csv escape quotes separators, quotes and line breaks
 summaryGroupsByLocalMonth = P ExportTest › summary csv has one row per month, oldest first
@@ -493,6 +497,7 @@ theChosenStyleIsSaved = P ThemeChoiceTest › every saved style is the design sy
 everyIconExists = P ClearlistIconsTest › every icon a list can show exists
 theEmojiKeyboardTakesEmojiNotLetters = N iOS forced emoji keyboard: Android uses the Jetpack emoji picker in a sheet (PLAN §6.3 'Forced emoji keyboard')
 rowsInAGroupKnowTheirPlace = G accessibility | rows in a group know their place (position in set)
+textOnAListColourReads = P ListColorsTest › text on a list colour's base reads at 4,5 to 1
 ## SyncMergeAndMoney
 sumsArePennyExact = P CurrencyFormatTest › money sums are exact in pennies
 emptySumIsZero = G money | an empty sum is zero

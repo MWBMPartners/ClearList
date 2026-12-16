@@ -9,11 +9,13 @@
     <string name="scanner_upload_photo">Upload Screenshot or Photo</string>
     <string name="scanner_import_files">Import from Files</string>
     <string name="scanner_analysing">Analysing with AI…</string>
-    <!-- Plain words, not the model's name or "OCR" (ViewsReceiptScannerView.swift:236, :405). -->
+    <!-- Plain words, not the model's name or "OCR" (ViewsReceiptScannerView.swift:244, :415). -->
     <string name="scanner_claude_reading">Reading your receipt…</string>
     <string name="scanner_reading">Reading receipt…</string>
     <string name="scanner_extracting">Extracting items, prices, and totals</string>
-    <string name="scanner_ai_unavailable">Couldn\'t reach the AI, so your phone read the receipt. Check the items. %1$s</string>
+    <!-- The fallback banner (ViewsReceiptScannerView.swift:415-416): %1$s says why, so the lead doesn't guess. -->
+    <string name="scanner_ai_unavailable">The AI didn\'t read this receipt, so your phone did. Check the items. %1$s</string>
+    <string name="scanner_ai_unavailable_bill">The AI didn\'t read this bill, so your phone did. Check the lines. %1$s</string>
     <string name="scanner_no_items">No Items Found</string>
     <string name="scanner_no_items_message">We couldn\'t read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.</string>
     <string name="scanner_try_another">Try Another Photo</string>
@@ -167,21 +169,21 @@
     <string name="scanner_add_bill">Add Bill</string>
     <!-- ViewsReceiptScannerView.swift:134 -->
     <string name="scanner_add_bill_message">Photograph the bill, or upload a photo or screenshot of it.</string>
-    <!-- ViewsReceiptScannerView.swift:132 -->
+    <!-- ViewsReceiptScannerView.swift:138 -->
     <string name="scanner_scan_paper_bill">Scan Paper Bill</string>
-    <!-- ViewsReceiptScannerView.swift:134 -->
+    <!-- ViewsReceiptScannerView.swift:140 -->
     <string name="scanner_enter_bill_manually">Enter Bill Manually</string>
-    <!-- ViewsReceiptScannerView.swift:239 -->
+    <!-- ViewsReceiptScannerView.swift:241 -->
     <string name="scanner_reading_bill">Reading your bill…</string>
-    <!-- ViewsReceiptScannerView.swift:242 -->
+    <!-- ViewsReceiptScannerView.swift:244 -->
     <string name="scanner_finding_lines">Finding lines, service and tip</string>
-    <!-- ViewsReceiptScannerView.swift:248 -->
+    <!-- ViewsReceiptScannerView.swift:250 -->
     <string name="scanner_reading_bill_ocr">Reading bill…</string>
-    <!-- ViewsReceiptScannerView.swift:251 -->
+    <!-- ViewsReceiptScannerView.swift:253 -->
     <string name="scanner_extracting_lines">Extracting lines and prices</string>
-    <!-- ViewsReceiptScannerView.swift:278 -->
-    <string name="scanner_no_lines">No Lines Found</string>
     <!-- ViewsReceiptScannerView.swift:280 -->
+    <string name="scanner_no_lines">No Lines Found</string>
+    <!-- ViewsReceiptScannerView.swift:282 -->
     <string name="scanner_no_lines_message">We couldn\'t read any lines on this bill. Try a sharper photo, or enter it by hand.</string>
     <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
     <!-- ViewsGrocerySplitSheet.swift:211 -->

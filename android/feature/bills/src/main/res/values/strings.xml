@@ -6,15 +6,15 @@
     <!-- Bills (holiday plan M7, docs/plans/designs/M7-bills.md §5.8): each string cites the Swift line. -->
     <!-- ViewsBillClaimView.swift:156 -->
     <string name="bill_untitled">Bill</string>
-    <!-- ViewsBillClaimView.swift:242 -->
+    <!-- ViewsBillClaimView.swift:247 -->
     <string name="bill_closed_banner">This bill is closed.</string>
-    <!-- ViewsBillClaimView.swift:250 -->
+    <!-- ViewsBillClaimView.swift:255 -->
     <string name="bill_compliance">Calculated from the receipt; check before paying.</string>
     <!-- ViewsBillClaimView.swift:276 -->
     <string name="bill_claiming_for">Claiming For</string>
-    <!-- ViewsBillEditorView.swift:385 -->
+    <!-- ViewsBillEditorView.swift:467 -->
     <string name="bill_mode_one_paid">One Person Paid</string>
-    <!-- ViewsBillEditorView.swift:386 -->
+    <!-- ViewsBillEditorView.swift:468 -->
     <string name="bill_mode_pay_at_table">Everyone Pays at the Table</string>
     <!-- UtilitiesBillText.swift:146 -->
     <string name="bill_your_total">Your total %1$s</string>
@@ -101,7 +101,7 @@
     <!-- Android only: TalkBack's custom actions for VoiceOver's adjust gesture (ViewsComponentsBillLineRow.swift:62-68), whole units. -->
     <string name="bill_claim_unit_more">Claim a Whole Unit More</string>
     <string name="bill_claim_unit_fewer">Claim a Whole Unit Fewer</string>
-    <!-- ViewsBillClaimView.swift:469 -->
+    <!-- ViewsBillClaimView.swift:489 -->
     <string name="bill_options">Bill Options</string>
     <!-- The bill editor's title (ViewsBillEditorView.swift:112). -->
     <string name="bill_edit">Edit Bill</string>
@@ -110,43 +110,43 @@
     <string name="bill_menu_edit">Edit Bill…</string>
     <!-- It only asks first, so no ellipsis (ViewsBillClaimView.swift:446). -->
     <string name="bill_split_rest">Split the Rest Evenly</string>
-    <!-- ViewsBillClaimView.swift:432 -->
+    <!-- ViewsBillClaimView.swift:449 -->
     <string name="bill_everyone">Everyone\'s Totals</string>
-    <!-- ViewsBillClaimView.swift:447 -->
+    <!-- ViewsBillClaimView.swift:464 -->
     <string name="bill_share_summary">Share Summary</string>
-    <!-- ViewsBillClaimView.swift:437 -->
+    <!-- ViewsBillClaimView.swift:454 -->
     <string name="bill_share_text">Share as Text</string>
-    <!-- ViewsBillClaimView.swift:442 -->
+    <!-- ViewsBillClaimView.swift:459 -->
     <string name="bill_share_image">Share as Image</string>
     <!-- ViewsBillClaimView.swift:455 -->
     <string name="bill_close">Close Bill</string>
-    <!-- ViewsBillClaimView.swift:459 -->
+    <!-- ViewsBillClaimView.swift:476 -->
     <string name="bill_reopen">Reopen Bill</string>
     <!-- Bill Options' item, and the question's button (ViewsBillClaimView.swift:480, :215). -->
     <string name="bill_delete">Delete Bill</string>
-    <!-- ViewsBillClaimView.swift:192 -->
+    <!-- ViewsBillClaimView.swift:197 -->
     <string name="bill_split_rest_title">Split the Rest Evenly?</string>
-    <!-- UtilitiesBillText.swift:435 -->
+    <!-- UtilitiesBillText.swift:438 -->
     <string name="bill_split_rest_message">The unclaimed %1$s is shared equally by everyone on the bill.</string>
-    <!-- UtilitiesBillText.swift:434 -->
+    <!-- UtilitiesBillText.swift:437 -->
     <string name="bill_split_rest_message_leaving_out">The unclaimed %1$s is shared equally, leaving out anyone who didn\'t have a line.</string>
-    <!-- UtilitiesBillText.swift:437: iOS appends " <amount> that nobody had stays unclaimed." to the message; the space is joined in Kotlin -->
+    <!-- UtilitiesBillText.swift:440: iOS appends " <amount> that nobody had stays unclaimed." to the message; the space is joined in Kotlin -->
     <string name="bill_split_rest_stays">%1$s that nobody had stays unclaimed.</string>
-    <!-- ViewsBillClaimView.swift:193 -->
+    <!-- ViewsBillClaimView.swift:198 -->
     <string name="bill_split_evenly">Split Evenly</string>
-    <!-- ViewsBillClaimView.swift:203 -->
+    <!-- ViewsBillClaimView.swift:208 -->
     <string name="bill_close_title">Close This Bill?</string>
-    <!-- ViewsBillClaimView.swift:207 -->
+    <!-- ViewsBillClaimView.swift:212 -->
     <string name="bill_close_message">%1$s is still unclaimed. Close it anyway?</string>
-    <!-- ViewsBillClaimView.swift:209 -->
+    <!-- ViewsBillClaimView.swift:214 -->
     <string name="bill_delete_title">Delete This Bill?</string>
-    <!-- ViewsBillClaimView.swift:216 -->
+    <!-- ViewsBillClaimView.swift:221 -->
     <string name="bill_delete_shared">It\'s removed for everyone on the list.</string>
-    <!-- ViewsBillClaimView.swift:216 -->
+    <!-- ViewsBillClaimView.swift:221 -->
     <string name="bill_delete_personal">This can\'t be undone.</string>
-    <!-- ViewsBillClaimView.swift:218 -->
+    <!-- ViewsBillClaimView.swift:223 -->
     <string name="bill_delete_line_title">Delete This Line?</string>
-    <!-- ViewsBillClaimView.swift:225 -->
+    <!-- ViewsBillClaimView.swift:230 -->
     <string name="bill_delete_line_message">Its claims are removed with it.</string>
     <!-- ViewsBillClaimView.swift:199 -->
     <string name="bill_cancel">Cancel</string>
@@ -162,7 +162,7 @@
     <string name="bill_save_line">Save</string>
     <!-- ViewsBillShareAmongSheet.swift:56 -->
     <string name="bill_share_among_title">Share Among</string>
-    <!-- ViewsBillShareAmongSheet.swift:51 -->
+    <!-- ViewsBillShareAmongSheet.swift:60 -->
     <string name="bill_share_among_footer">Split evenly between the people you choose.</string>
     <!-- ViewsBillShareAmongSheet.swift:65 -->
     <string name="bill_share_confirm">Share</string>
@@ -180,21 +180,21 @@
     <string name="bill_summary_put_in">(put in %1$s)</string>
     <!-- UtilitiesBillText.swift:210 -->
     <string name="bill_summary_unclaimed">Unclaimed %1$s</string>
-    <!-- ViewsBillClaimView.swift:441 -->
+    <!-- ViewsBillClaimView.swift:458 -->
     <string name="bill_summary_preview">Bill summary</string>
-    <!-- ViewsBillEditorView.swift:97 -->
+    <!-- ViewsBillEditorView.swift:112 -->
     <string name="bill_new">New Bill</string>
     <!-- ViewsBillEditorView.swift:107 -->
     <string name="bill_save">Save Bill</string>
-    <!-- ViewsBillEditorView.swift:182 -->
+    <!-- ViewsBillEditorView.swift:199 -->
     <string name="bill_section_where">Where and When</string>
-    <!-- ViewsBillEditorView.swift:158 -->
+    <!-- ViewsBillEditorView.swift:175 -->
     <string name="bill_merchant_placeholder">Restaurant or shop</string>
     <!-- ViewsBillEditorView.swift:162 -->
     <string name="bill_date">Date</string>
-    <!-- ViewsBillEditorView.swift:172 -->
+    <!-- ViewsBillEditorView.swift:189 -->
     <string name="bill_add_date">Add Date</string>
-    <!-- ViewsBillEditorView.swift:168 -->
+    <!-- ViewsBillEditorView.swift:185 -->
     <string name="bill_remove_date">Remove Date</string>
     <!-- ViewsBillEditorView.swift:178 -->
     <string name="bill_currency">Currency</string>
@@ -206,35 +206,35 @@
     <string name="bill_currency_search">Search currencies</string>
     <!-- Android only: iOS's `ContentUnavailableView.search(text:)`, whose words are the system's. %1$s: what was typed. -->
     <string name="bill_currency_no_results">No Results for “%1$s”</string>
-    <!-- ViewsBillEditorView.swift:185 -->
+    <!-- ViewsBillEditorView.swift:202 -->
     <string name="bill_currency_guessed">Check the currency: it wasn\'t printed on the bill.</string>
     <!-- ViewsBillEditorView.swift:192 -->
     <string name="bill_section_lines">Lines</string>
-    <!-- ViewsBillEditorView.swift:201 -->
+    <!-- ViewsBillEditorView.swift:218 -->
     <string name="bill_add_line">Add Line</string>
     <!-- ViewsBillEditorView.swift:229 -->
     <string name="bill_line_quantity">Qty</string>
     <!-- ViewsBillEditorView.swift:261 -->
     <string name="bill_section_extras">Extras</string>
-    <!-- ViewsBillEditorView.swift:258 -->
+    <!-- ViewsBillEditorView.swift:275 -->
     <string name="bill_tax_added">Tax Added</string>
     <!-- ViewsBillEditorView.swift:283 -->
     <string name="bill_split">Split</string>
-    <!-- ViewsBillEditorView.swift:284 -->
+    <!-- ViewsBillEditorView.swift:366 -->
     <string name="bill_split_pro_rata">By What They Had</string>
     <!-- ViewsBillEditorView.swift:285 -->
     <string name="bill_split_equal">Equally</string>
-    <!-- ViewsBillEditorView.swift:264 -->
+    <!-- ViewsBillEditorView.swift:281 -->
     <string name="bill_tax_included">VAT of %1$s is already in the prices.</string>
-    <!-- ViewsBillEditorView.swift:297 -->
+    <!-- ViewsBillEditorView.swift:379 -->
     <string name="bill_lines_total">Lines Total</string>
-    <!-- ViewsBillEditorView.swift:304 -->
+    <!-- ViewsBillEditorView.swift:386 -->
     <string name="bill_total">Bill Total</string>
-    <!-- ViewsBillEditorView.swift:314 -->
+    <!-- ViewsBillEditorView.swift:396 -->
     <string name="bill_total_mismatch">The receipt says %1$s. Check the lines and extras.</string>
-    <!-- ViewsBillEditorView.swift:319 -->
+    <!-- ViewsBillEditorView.swift:401 -->
     <string name="bill_discount_too_big">The discount can\'t be more than the lines.</string>
-    <!-- ViewsBillEditorView.swift:337 -->
+    <!-- ViewsBillEditorView.swift:419 -->
     <string name="bill_section_people">Who Was There?</string>
     <!-- ViewsBillEditorView.swift:69 -->
     <string name="bill_you">You</string>
@@ -260,11 +260,11 @@
     <string name="bill_section_paying">Who\'s Paying?</string>
     <!-- ViewsBillEditorView.swift:392 -->
     <string name="bill_paid_by">Paid By</string>
-    <!-- ViewsBillEditorView.swift:138 -->
+    <!-- ViewsBillEditorView.swift:155 -->
     <string name="bill_saved_with_note">Saved, With a Note</string>
     <!-- ViewsBillEditorView.swift:141 -->
     <string name="bill_ok">OK</string>
-    <!-- ViewsBillEditorView.swift:145 -->
+    <!-- ViewsBillEditorView.swift:162 -->
     <string name="bill_save_failed">Couldn\'t Save This Bill</string>
     <!-- ViewsBillRefusals.swift:46 -->
     <string name="bill_change_failed">Couldn\'t Change This Bill</string>
@@ -288,9 +288,9 @@
     <string name="bills_row_owed">You\'re owed %1$s</string>
     <!-- UtilitiesBillText.swift:181 -->
     <string name="bills_row_even">You\'re even</string>
-    <!-- ViewsBillsListView.swift:77 -->
+    <!-- ViewsBillsListView.swift:109 -->
     <string name="bills_empty_title">No Bills Yet</string>
-    <!-- ViewsBillsListView.swift:78 -->
+    <!-- ViewsBillsListView.swift:110 -->
     <string name="bills_empty_message">Scan a bill to split it with the people you were with.</string>
 
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
@@ -300,7 +300,7 @@
     <string name="balances_settle_up">Settle Up</string>
     <!-- A row's button, which opens the Settle Up sheet (ViewsBalancesView.swift:410). -->
     <string name="balances_settle_up_action">Settle Up…</string>
-    <!-- ViewsBalancesView.swift:467 -->
+    <!-- ViewsBalancesView.swift:470 -->
     <string name="balances_pending_title">Waiting to Be Confirmed</string>
     <!-- ViewsBalancesView.swift:437 -->
     <string name="balances_declined_dismiss">Dismiss</string>
@@ -308,45 +308,45 @@
     <string name="balances_confirm">Confirm</string>
     <!-- A waiting row's button, which asks first, and the question's button (ViewsBalancesView.swift:451, :260). -->
     <string name="balances_cancel_payment">Cancel Payment</string>
-    <!-- ViewsBalancesView.swift:489 -->
+    <!-- ViewsBalancesView.swift:492 -->
     <string name="balances_former_title">Former Members</string>
-    <!-- ViewsBalancesView.swift:508 -->
+    <!-- ViewsBalancesView.swift:511 -->
     <string name="balances_show_bills">Show Bills</string>
     <!-- ViewsBalancesView.swift:525 -->
     <string name="balances_history_title">Payments</string>
     <!-- ViewsBalancesView.swift:555 -->
     <string name="balances_remove_payment">Remove Payment</string>
-    <!-- ViewsBalancesView.swift:584 -->
+    <!-- ViewsBalancesView.swift:587 -->
     <string name="balances_offline">Showing what this phone last saw.</string>
     <!-- ViewsBalancesView.swift:647 -->
     <string name="balances_undo">Undo</string>
-    <!-- ViewsBalancesView.swift:401 -->
+    <!-- ViewsBalancesView.swift:402 -->
     <string name="balances_row_hint">settle up</string>
-    <!-- ViewsBalancesView.swift:225 -->
+    <!-- ViewsBalancesView.swift:232 -->
     <string name="balances_error_title">Couldn\'t Record This Payment</string>
     <!-- ViewsBalancesView.swift:239 -->
     <string name="prompt_later">Later</string>
-    <!-- ViewsBalancesView.swift:249 -->
-    <string name="balances_decline_message">It won\'t count, and they can send it again.</string>
-    <!-- ViewsBalancesView.swift:251 -->
-    <string name="balances_cancel_title">Cancel This Payment?</string>
     <!-- ViewsBalancesView.swift:256 -->
+    <string name="balances_decline_message">It won\'t count, and they can send it again.</string>
+    <!-- ViewsBalancesView.swift:258 -->
+    <string name="balances_cancel_title">Cancel This Payment?</string>
+    <!-- ViewsBalancesView.swift:263 -->
     <string name="balances_cancel_message">%1$s won\'t be asked to confirm it.</string>
     <!-- ViewsBalancesView.swift:254 -->
     <string name="balances_keep">Keep</string>
-    <!-- ViewsBalancesView.swift:258 -->
+    <!-- ViewsBalancesView.swift:265 -->
     <string name="balances_remove_title">Remove This Payment?</string>
-    <!-- ViewsBalancesView.swift:258 -->
+    <!-- ViewsBalancesView.swift:265 -->
     <string name="balances_remove_title_many">Remove These Payments?</string>
     <!-- ViewsBalancesView.swift:260 -->
     <string name="balances_remove">Remove</string>
-    <!-- ViewsBalancesView.swift:263 -->
+    <!-- ViewsBalancesView.swift:270 -->
     <string name="balances_remove_message">Balances go back to what they were before.</string>
-    <!-- ViewsBalancesView.swift:275 -->
+    <!-- ViewsBalancesView.swift:276 -->
     <string name="balances_empty_title">No Balances Yet</string>
-    <!-- ViewsBalancesView.swift:277 -->
+    <!-- ViewsBalancesView.swift:278 -->
     <string name="balances_empty_message">Add a bill or an expense to see who owes whom.</string>
-    <!-- ViewsBalancesView.swift:214 -->
+    <!-- ViewsBalancesView.swift:221 -->
     <string name="balances_unavailable_title">Bills Aren\'t Available</string>
     <!-- ViewsSettleUpSheet.swift:121 -->
     <string name="settle_open_title">Open %1$s?</string>
@@ -370,19 +370,19 @@
     <string name="settle_amount_placeholder" translatable="false">0.00</string>
     <!-- ViewsSettleUpSheet.swift:227 -->
     <string name="settle_pay_with">Pay With</string>
-    <!-- ViewsSettleUpSheet.swift:223 -->
+    <!-- ViewsSettleUpSheet.swift:224 -->
     <string name="settle_copy_amount">Copy Amount</string>
     <!-- ViewsSettleUpSheet.swift:225 -->
     <string name="settle_copied">Copied %1$s</string>
-    <!-- ViewsSettleUpSheet.swift:232 -->
+    <!-- ViewsSettleUpSheet.swift:233 -->
     <string name="settle_no_links">%1$s hasn\'t added a payment link.</string>
-    <!-- ViewsSettleUpSheet.swift:272 -->
+    <!-- ViewsSettleUpSheet.swift:273 -->
     <string name="settle_unavailable">Payments on shared lists aren\'t available yet.</string>
-    <!-- ViewsSettleUpSheet.swift:281 -->
+    <!-- ViewsSettleUpSheet.swift:282 -->
     <string name="settle_confirm_note">%1$s will be asked to confirm it.</string>
-    <!-- ViewsSettleUpSheet.swift:297 -->
+    <!-- ViewsSettleUpSheet.swift:298 -->
     <string name="settle_disclaimer">ClearList doesn\'t handle payments. Links open the provider\'s own app or website.</string>
-    <!-- ViewsSettleUpSheet.swift:256 -->
+    <!-- ViewsSettleUpSheet.swift:257 -->
     <string name="settle_pay_label">Pay with %1$s, opens %2$s</string>
     <!-- ViewsQuickExpenseSheet.swift:121 -->
     <string name="expense_new">Add Expense</string>
@@ -390,17 +390,17 @@
     <string name="expense_new_menu">Add Expense…</string>
     <!-- ViewsQuickExpenseSheet.swift:121 -->
     <string name="expense_edit">Edit Expense</string>
-    <!-- ViewsQuickExpenseSheet.swift:62 -->
+    <!-- ViewsQuickExpenseSheet.swift:65 -->
     <string name="expense_name">What was it for?</string>
     <!-- ViewsQuickExpenseSheet.swift:124 -->
     <string name="expense_save">Save</string>
-    <!-- ViewsQuickExpenseSheet.swift:106 -->
+    <!-- ViewsQuickExpenseSheet.swift:113 -->
     <string name="expense_split_between">Split Between</string>
-    <!-- ViewsQuickExpenseSheet.swift:101 -->
+    <!-- ViewsQuickExpenseSheet.swift:108 -->
     <string name="expense_split_shares">By Shares</string>
     <!-- ViewsQuickExpenseSheet.swift:165 -->
     <string name="expense_shares">Shares</string>
-    <!-- ViewsQuickExpenseSheet.swift:139 -->
+    <!-- ViewsQuickExpenseSheet.swift:146 -->
     <string name="expense_save_failed">Couldn\'t Save This Expense</string>
     <!-- ViewsRecurringBillsView.swift:41 -->
     <string name="recurring_title">Recurring Bills</string>

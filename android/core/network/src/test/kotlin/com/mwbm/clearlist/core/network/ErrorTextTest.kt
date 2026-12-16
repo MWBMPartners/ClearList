@@ -55,6 +55,26 @@ class ErrorTextTest {
         assertEquals(ErrorText.TRY_AGAIN, ErrorText.message(PeopleError(""), ErrorText.TRY_AGAIN))
     }
 
+    @Test
+    fun `the raw error goes to the log, and the app's own words don't`() {
+        val logged = mutableListOf<String>()
+        val quiet = ErrorText.log
+        ErrorText.log = { logged += it }
+        try {
+            val dropped = UnknownHostException("Unable to resolve host \"example.supabase.co\"")
+            ErrorText.message(dropped)
+            ErrorText.message(SupabaseError.RateLimited("Too many attempts."))
+            assertEquals(
+                listOf(
+                    "Shown as \"Check your connection and try again.\": java.net.UnknownHostException: Unable to resolve host \"example.supabase.co\"",
+                ),
+                logged,
+            )
+        } finally {
+            ErrorText.log = quiet
+        }
+    }
+
     private class PeopleError(
         message: String?,
     ) : Exception(message),

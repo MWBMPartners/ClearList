@@ -518,7 +518,7 @@ private fun NameRow(
 }
 
 /**
- * "Budget (optional)" (ViewsNewListSheet.swift:252-303): the currency's symbol in a washed circle, the amount field
+ * "Budget (Optional)" (ViewsNewListSheet.swift:252-303): the currency's symbol in a washed circle, the amount field
  * (a decimal keyboard), the "✨ Suggested: £75" pill while the field is empty and recent receipts suggest one, and the
  * helper line.
  */
@@ -756,6 +756,7 @@ private fun TripRows(
                                 }.testTag("new-trip-place$suffix"),
                         )
                         if (share != null) {
+                            // Its 48 dp target drawn where the 44 dp one was: 2 higher, and no room kept below it.
                             TripShareChip(
                                 TripText.dayRange(share.first, share.second, locale),
                                 pinned = index in pins,
@@ -763,7 +764,6 @@ private fun TripRows(
                                 tint = tint,
                                 ink = listColors.ink,
                                 modifier =
-                                    // Its 48 dp target drawn where the 44 dp one was: 2 higher, and no room kept below it.
                                     Modifier
                                         .padding(start = 50.dp)
                                         .offset(y = (-10).dp)

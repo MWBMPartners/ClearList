@@ -96,7 +96,7 @@ diff -ru a/ios/Clearlist/ViewsLoyaltyCardsView.swift b/ios/Clearlist/ViewsLoyalt
                      Section("Choose a Template") {
 @@ -266,11 +278,23 @@
                                  .multilineTextAlignment(.trailing)
-                                 .frame(width: 80)
+                                 .frame(minWidth: 80)
                          }
 +                        .id("gallery-points")
                      }

@@ -17,9 +17,9 @@
     <string name="settings_sign_out_title">Sign Out of Collaboration?</string>
     <!-- Android wording: personal data stays on this device (iOS: "belong to this device and iCloud"). -->
     <string name="settings_sign_out_message">Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device, and will remain available.</string>
-    <!-- Signed out (ViewsSettingsView.swift:330). -->
+    <!-- Signed out (ViewsSettingsView.swift:337). -->
     <string name="settings_sign_in_prompt">Sign in to use AI receipt scanning, cloud backup, and shared lists.</string>
-    <!-- iOS's row, which opens the sign-in sheet (ViewsSettingsView.swift:341); Android's sheet offers Google. -->
+    <!-- iOS's row, which opens the sign-in sheet (ViewsSettingsView.swift:344); Android's sheet offers Google. -->
     <string name="settings_sign_in">Sign In…</string>
     <!-- Android wording: iOS says "belong to your device and iCloud". -->
     <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in ClearList account. Your display name appears beside edits in shared lists.</string>
@@ -39,7 +39,7 @@
     <string name="settings_delete_title">Delete Your ClearList Account Permanently?</string>
     <!--
         The row: it asks first, then a sheet asks you to confirm with your account, so it ends in an ellipsis
-        (ViewsSettingsView.swift:366).
+        (ViewsSettingsView.swift:369).
     -->
     <string name="settings_delete_account_action">Delete Account…</string>
     <!--
@@ -95,7 +95,7 @@
     <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-538). -->
     <string name="settings_routes">Learned Shopping Routes</string>
     <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store.</string>
-    <!-- iOS writes "^[\(n) shop](inflect: true) learned" (ViewsSettingsView.swift:504). -->
+    <!-- iOS writes "^[\(n) shop](inflect: true) learned" (ViewsSettingsView.swift:520). -->
     <plurals name="settings_routes_trips">
         <item quantity="one">%1$d shop learned</item>
         <item quantity="other">%1$d shops learned</item>
@@ -105,7 +105,7 @@
     <string name="settings_routes_footer">Each route is learned per list from the order you check items off. Swipe to reset one and start fresh.</string>
     <string name="settings_routes_reset">Reset</string>
     <string name="settings_routes_reset_title">Reset Learned Route?</string>
-    <!-- %1$s: the store, capitalised (ViewsSettingsView.swift:517). -->
+    <!-- %1$s: the store, capitalised (ViewsSettingsView.swift:554). -->
     <string name="settings_routes_reset_message">This will delete all learned route data for %1$s. This can\'t be undone.</string>
 
     <!-- Features (ViewsSettingsView.swift:542-573). -->
@@ -119,7 +119,7 @@
     <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
     <string name="settings_save_key">Save Key</string>
     <string name="settings_key_saved">Saved</string>
-    <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:658). -->
+    <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:675). -->
     <string name="settings_clear_key">Clear Key</string>
     <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
     <string name="settings_receipt_ai_footer" tools:ignore="PluralsCandidate">Signed-in accounts get %1$d free AI receipt scans a month; after that, receipts are read on your phone until the 1st. A personal Anthropic key is optional: it\'s used once your AI scans run out and is stored encrypted on this device. Without a sign-in or a key, scanning uses on-device text recognition.</string>
@@ -232,7 +232,7 @@
     <string name="settings_temperature_celsius">Celsius (°C)</string>
     <string name="settings_temperature_fahrenheit">Fahrenheit (°F)</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>
-    <!-- Travel's footer, after the line above: the trip settings below Temperature (ViewsSettingsView.swift:781; holiday plans M5, M6 and M9a). -->
+    <!-- Travel's footer, after the line above: the trip settings below Temperature (ViewsSettingsView.swift:819; holiday plans M5, M6 and M9a). -->
     <string name="settings_trip_footer">When a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.</string>
     <!-- Scan Calendar Now's alert (ViewsSettingsView.swift:730-734). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
     <string name="settings_travel_scan_title">Calendar Scan Complete</string>
@@ -303,7 +303,7 @@
     <string name="settings_share_app_message">Shop together with ClearList:</string>
     <string name="settings_send_feedback">Send Feedback…</string>
     <!--
-        About's Privacy Policy, before Credits (ViewsSettingsView.swift:963-967): Play's User Data policy (M14d) and App
+        About's Privacy Policy, before Credits (ViewsSettingsView.swift:971-975): Play's User Data policy (M14d) and App
         Review guideline 5.1.1(i) both want the privacy policy linked inside the app.
     -->
     <string name="settings_privacy_policy">Privacy Policy</string>
@@ -377,7 +377,7 @@
     <string name="loyalty_card_number">Card Number (optional)</string>
     <string name="loyalty_points_system">Points System</string>
     <string name="loyalty_points_name">Points Name</string>
-    <!-- %1$s: one unit of the app's currency, "£1" (ViewsLoyaltyCardsView.swift:248). -->
+    <!-- %1$s: one unit of the app's currency, "£1" (ViewsLoyaltyCardsView.swift:233). -->
     <string name="loyalty_points_per">Points per %1$s</string>
     <!-- %1$s: "pence" or "cents" (ViewsLoyaltyCardsView.swift:179, :259). -->
     <string name="loyalty_point_value">Point Value (%1$s)</string>
@@ -406,7 +406,7 @@
     <string name="household_avatar">Avatar</string>
     <string name="household_color">Colour</string>
     <string name="household_add">Add</string>
-    <!-- Features ▸ Store Locations (ViewsStoreLocationsView.swift:121). -->
+    <!-- Features ▸ Store Locations (ViewsStoreLocationsView.swift:112). -->
     <string name="stores_title">Store Locations</string>
     <!-- The toolbar's plus, as VoiceOver names it (ViewsStoreLocationsView.swift:127). -->
     <string name="stores_add">Add Store</string>
@@ -453,11 +453,11 @@
     <string name="settings_payments">Payments</string>
     <!-- ViewsPaymentLinksSection.swift:50 -->
     <string name="settings_payments_username">username</string>
-    <!-- ViewsPaymentLinksSection.swift:78 -->
-    <string name="settings_payments_monzo_rule">Use 2 to 40 letters, numbers or hyphens.</string>
     <!-- ViewsPaymentLinksSection.swift:79 -->
-    <string name="settings_payments_paypal_rule">Use up to 20 letters or numbers.</string>
+    <string name="settings_payments_monzo_rule">Use 2 to 40 letters, numbers or hyphens.</string>
     <!-- ViewsPaymentLinksSection.swift:80 -->
+    <string name="settings_payments_paypal_rule">Use up to 20 letters or numbers.</string>
+    <!-- ViewsPaymentLinksSection.swift:81 -->
     <string name="settings_payments_revolut_rule">Use 3 to 32 letters or numbers.</string>
     <!-- ViewsPaymentLinksSection.swift:36 -->
     <string name="settings_payments_footer">Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can see them. ClearList never handles the money.</string>

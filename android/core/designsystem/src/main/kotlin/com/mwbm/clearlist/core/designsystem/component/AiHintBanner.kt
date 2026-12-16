@@ -28,7 +28,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 
 /**
  * The AI hint (iOS `AIHintBanner`, ViewsComponentsAIHintBanner.swift): yellow `sparkles` (14), [message] in secondary
- * text (13), and the `xmark` (11 medium, tertiary) in a 44-point target that overhangs the banner 12 above and below
+ * text (13), and the `xmark` (11 medium, tertiary) in a 48 dp target (iOS 44) that overhangs the banner above and below
  * (iOS's `.padding(.vertical, -12)`), "Dismiss Tip" for TalkBack; 12 across and 8 down inside, on the field colour with
  * corners of 10, 16 in from its container's edges. The screen shows it only while AI & Automation is on and its hint
  * hasn't been dismissed (`clearlist.ai.hint.*.dismissed`).

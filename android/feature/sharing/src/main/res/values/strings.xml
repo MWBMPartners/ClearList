@@ -73,13 +73,13 @@
     <string name="share_invite_send">Send %1$s invite link</string>
     <string name="share_invite_elsewhere">Created on another device · revoke and make a new one here</string>
     <string name="share_invite_single_use">Single use</string>
-    <!-- %1$s: when it expires, e.g. "next week", "in 6 days" (ViewsShareListSheet.swift:360). -->
+    <!-- %1$s: when it expires, e.g. "next week", "in 6 days" (ViewsShareListSheet.swift:398). -->
     <string name="share_invite_expires">Single use · expires %1$s</string>
     <!-- What the share sheet sends before the link (%1$s: the list's name) (ViewsShareListSheet.swift:321, :337, :353). -->
     <string name="share_invite_message">Tap to join %1$s on ClearList:</string>
     <string name="share_copy_link">Copy Link</string>
     <string name="share_revoke">Revoke</string>
-    <!-- %1$s: why, in the failed step's words (ViewsShareListSheet.swift:368), under "Couldn't Revoke Link". -->
+    <!-- %1$s: why, in the failed step's words (ViewsShareListSheet.swift:387), under "Couldn't Revoke Link". -->
     <string name="share_revoke_failed">The link may still work. %1$s</string>
     <!-- Members (:382-492). -->
     <string name="share_members">Members</string>

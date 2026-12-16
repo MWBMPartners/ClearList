@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -418,9 +419,10 @@ internal fun CollectedHeader(
                     .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
+                // The pill's word is its face; TalkBack reads the button's label once ("Clear 3 collected items").
                 BasicText(
                     stringResource(R.string.collected_clear),
-                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    Modifier.semantics { hideFromAccessibility() }.padding(horizontal = 10.dp, vertical = 4.dp),
                     style = appText(12f, red, FontWeight.SemiBold),
                 )
             }

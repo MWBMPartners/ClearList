@@ -31,6 +31,6 @@
     <string name="watch_all_done">All Done!</string>
     <!-- WatchCompletionView.swift:26 -->
     <string name="watch_is_complete">%1$s is complete</string>
-    <!-- The Tile's description in the picker: iOS's widget's (ClearlistWidget.swift:59). -->
+    <!-- The Tile's description in the picker: iOS's widget's (ClearlistWidget.swift:68). -->
     <string name="tile_description">See your shopping list at a glance.</string>
 </resources>

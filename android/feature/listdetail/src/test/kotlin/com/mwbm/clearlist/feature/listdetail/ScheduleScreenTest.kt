@@ -112,7 +112,7 @@ class ScheduleScreenTest {
     fun `with nothing set, Repeat Off, the switch off, and where alerts are delivered`() {
         show()
         compose.onNode(hasText("Recurring Reset") and isHeading()).assertIsDisplayed()
-        compose.onNode(hasText("Completion reminder") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Completion Reminder") and isHeading()).assertIsDisplayed()
         compose
             .onNode(
                 hasText("Repeat") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList),

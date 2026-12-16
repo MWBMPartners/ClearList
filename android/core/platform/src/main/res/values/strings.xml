@@ -33,6 +33,6 @@
     <string name="channel_event_countdown_description">A countdown on the lock screen in the last hour before a list\'s event.</string>
     <string name="channel_trip_now_next_description">Your trip\'s next plan and when to leave, while a trip is on.</string>
     <string name="channel_trip_leave_description">A reminder 10 minutes before you need to set off for your next plan.</string>
-    <!-- The event countdown notification (EventCountdownActivityWidget.swift:56). -->
+    <!-- The event countdown notification (EventCountdownActivityWidget.swift:72). -->
     <string name="event_countdown_title">Starts soon · %1$s</string>
 </resources>
