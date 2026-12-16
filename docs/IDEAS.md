@@ -48,6 +48,10 @@
 | 44 | Optimise Day keeps working out travel times after its sheet is swiped away, and offers the result on the Day screen | A slow fetch isn't lost by closing the sheet | Small to medium | Fresh look 1, trips |
 | 45 | Separate words for a refused microphone and refused Speech Recognition in the voice alert (iOS asks for both; Android only for the microphone) | People are sent to the switch that is actually off | Tiny (wording, owner's call) | Fresh look 1, lists |
 | 46 | New List's kinds grid grows with Dynamic Type and font scale, so long kind names take two lines at large sizes (DT-2) | Kind names stay whole at the largest sizes instead of the fixed 78 pt/dp cell | Small | Fresh look 1, lists |
+| 47 | The iPhone barcode scanner keeps scanning (the list of scanned products as the folded layout has, "Add 3 Products") instead of closing after each code | Scanning a basket of 10 things is one visit instead of ten (it is already so on a folded phone) | Small to medium | Fresh look 2, shop |
+| 48 | A "Not Here" swipe in Shopping Mode that moves an item to the end (or to a "Couldn't Find" row) | An out-of-stock item stops being the focus item without being collected | Small to medium | Fresh look 2, shop |
+| 49 | Receipts History: filter chips for Store and Month (from the Analytics periods) | Find "Tesco in October" without typing and scrolling | Small to medium | Fresh look 2, receipts |
+| 50 | Undo on Mark All Verified in Receipt Review (a toast, as the list's Undo) | A mis-tap on the bar next to Save no longer clears every "needs review" flag | Small | Fresh look 2, receipts |
 
 ## Under the hood (no visible change, makes consistency easier to keep)
 

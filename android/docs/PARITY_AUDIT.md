@@ -570,7 +570,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 |---|---|---|---|
 | Cancel; the fallback note; Store, Date, Payment, Card, By (:83-206) | `ReceiptReviewScreen.kt:207-433` | ✅ | M11c |
 | Rows, editor, Verified with haptic, Remove Item; Add Missing Item (:237-456) | `ReceiptReviewScreen.kt:217-683` | ✅ |  |
-| Totals, mismatch, Add Difference (:464-508) | `ReceiptReviewScreen.kt:688-777` | ✅ |  |
+| Totals, mismatch, Add as Miscellaneous (:464-508) | `ReceiptReviewScreen.kt:688-777` | ✅ |  |
 | Needs review, Mark All Verified, Save Receipt with haptics (:529-579) | `ReceiptReviewScreen.kt:235-242`, `:782-827` | ✅ |  |
 | Check off grocery items? (:114-122) | `ReceiptReviewScreen.kt:245`, `:851-863` | ✅ |  |
 
