@@ -61,6 +61,7 @@ const SECRETS = {
     apns: ["APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_BUNDLE_ID"], fcm: ["FCM_PROJECT_ID", "FCM_CLIENT_EMAIL", "FCM_PRIVATE_KEY"],
   },
   places: { required: ["APPLE_TEAM_ID", "MAPS_KEY_ID", "MAPS_PRIVATE_KEY"], optional: ["CACHE_KEY_SECRET", "SUPABASE_SERVICE_ROLE_KEY"] },
+  "trip-ai": { required: ["ANTHROPIC_API_KEY", "APPLE_TEAM_ID", "MAPS_KEY_ID", "MAPS_PRIVATE_KEY"], optional: ["CACHE_KEY_SECRET", "SUPABASE_SERVICE_ROLE_KEY"] },
   weather: { required: ["APPLE_TEAM_ID", "WEATHERKIT_SERVICE_ID", "WEATHERKIT_KEY_ID", "WEATHERKIT_PRIVATE_KEY"], optional: ["WEATHERKIT_TYPICAL", "CACHE_KEY_SECRET", "SUPABASE_SERVICE_ROLE_KEY"] },
   "delete-account": {
     required: [], optional: [],
@@ -123,6 +124,29 @@ for (const [name, other] of [["places", "maps_unconfigured"], ["weather", "weath
     assert.equal((await res.json()).code, "invalid_body");
   });
 }
+
+test("trip-ai: unconfigured answers 503 generation_unavailable after authentication, with nothing read; with its secrets set the request goes on", async () => {
+  const { required } = SECRETS["trip-ai"];
+  const consent = JSON.stringify({ op: "consent", tripId: "00000000-0000-4000-8000-000000000010", mode: "once" });
+  for (const env of [{}, ...required.map(drop => setTo(without(required, drop)))]) {
+    const h = await boot("trip-ai", env);
+    calls.length = 0;
+    const res = await h.send(consent);
+    assert.equal(res.status, 503, JSON.stringify(Object.keys(env)));
+    const json = await res.json();
+    assert.deepEqual([json.code, json.retryAfter, res.headers.get("Retry-After")], ["generation_unavailable", 21600, "21600"]);
+    assert.deepEqual(calls, [["getUser", "session"]], "the caller was identified and nothing else was asked of the store");
+  }
+  // Without a session it is a plain 401: configuration is not revealed to the unauthenticated.
+  assert.deepEqual(await (await (await boot("trip-ai", {})).send(consent, null)).json(), { error: "Missing or malformed Authorization header" });
+  // Set: a bad body is read and refused, and a consent reaches the database.
+  const set = await boot("trip-ai", setTo(required));
+  const bad = await set.send("not json");
+  assert.deepEqual([bad.status, (await bad.json()).code], [400, "invalid_body"]);
+  calls.length = 0;
+  await set.send(consent);
+  assert.deepEqual(calls, [["getUser", "session"], ["rpc", "clearlist_trip_ai_open_run"]]);
+});
 
 test("list-notify: push is unconfigured unless APNs or FCM has every one of its secrets", async () => {
   const { apns, fcm } = SECRETS["list-notify"];

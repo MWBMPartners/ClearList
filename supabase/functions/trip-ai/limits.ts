@@ -1,0 +1,54 @@
+/** The trip-ai function's constants (AI trips plan §2.6; every one flagged for the owner). The quotas, consent
+ *  windows and retention live in SQL (20261216150000_trip_ai); these are the Edge function's own. */
+
+/** The largest request body (a local trip's snapshot is the big part). */
+export const MAX_BODY_BYTES = 262_144;
+
+/** A generation's whole budget, from the 202 to its publication; past it the run fails with `deadline`. */
+export const RUN_DEADLINE_MS = 140_000;
+
+/** The model stage (B4): its deadline, the model, effort, output budget and retries (429, 529 and 5xx only). */
+export const ANTHROPIC_TIMEOUT_MS = 90_000;
+export const MODEL = "claude-sonnet-5-5";
+export const EFFORT = "medium";
+export const MAX_TOKENS = 16_000;
+export const PROVIDER_RETRIES = 1;
+
+/** One run's reach: stops and days of the scope (SQL checks them too), and drafts published at once. */
+export const MAX_RUN_NODES = 10;
+export const MAX_RUN_DAYS = 7;
+export const MAX_CANDIDATES = 16;
+
+/** Drafts a day at each pace. */
+export const PACE_PER_DAY = { relaxed: 2, balanced: 3, busy: 4 } as const;
+
+/** Apple calls (the `trip-ai` service): per generation, and per accept or edit request. */
+export const APPLE_CALLS_PER_RUN = 48;
+export const APPLE_CALLS_PER_DECISION = 12;
+
+/** Drafts one accept may decide, and one generation may replace. */
+export const ACCEPT_BATCH_MAX = 24;
+export const REPLACE_MAX = 50;
+
+/** Scheduling buffers in minutes (B5a): around a fixed plan, around a booked one, parking a car, waiting for a taxi,
+ *  the rest gap between drafts, and the slot step. A plan this long or longer is a stay (the day's base). */
+export const BUFFERS = { fixed: 15, booked: 45, parking: 10, pickup: 10, rest: 30, step: 15 } as const;
+export const STAY_MIN_HOURS = 12;
+export const SEARCH_RADIUS_KM = 50;
+
+/** A local trip's upload: nodes, plans and tree depth (root, stop, sub-stop). */
+export const MAX_SNAPSHOT_NODES = 50;
+export const MAX_SNAPSHOT_PLANS = 500;
+export const MAX_DEPTH = 3;
+
+/** The app-owned taxonomy, in the order the questionnaire lists it. The apps hold every label. */
+export const INTERESTS = ["food", "culture", "history", "nature", "shopping", "nightlife", "relaxation"] as const;
+export const AVOID = ["crowds", "nightlife", "strenuous", "expensive", "long_walks"] as const;
+export const TRANSPORT = ["walk", "car", "taxi", "transit"] as const;
+export const PACES = ["relaxed", "balanced", "busy"] as const;
+export const BUDGETS = ["low", "medium", "high"] as const;
+
+/** Retry-After for generation_unavailable: the function lacks its secrets (as places and weather), or the switch is
+ *  off for the caller. */
+export const UNCONFIGURED_RETRY_S = 21_600;
+export const UNAVAILABLE_RETRY_S = 3_600;

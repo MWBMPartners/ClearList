@@ -1637,7 +1637,8 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_publish(uuid, text, jsonb, jsonb
 GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_publish(uuid, text, jsonb, jsonb) TO service_role;
 
 -- Ends a generation that can't finish: p_code is one of the run error codes
--- (API_CONTRACT §3.30); 'cancelled' ends it cancelled, any other failed. Its
+-- (API_CONTRACT §3.30; too_many when publish found the trip full of
+-- suggested drafts); 'cancelled' ends it cancelled, any other failed. Its
 -- charge is refunded and p_usage recorded. A run that has already ended is
 -- left as it is (true when this call ended it).
 CREATE FUNCTION public.clearlist_trip_ai_fail(p_run uuid, p_code text, p_usage jsonb) RETURNS boolean
@@ -1645,7 +1646,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF p_run IS NULL OR p_code IS NULL OR p_code NOT IN ('provider_unavailable', 'provider_timeout', 'provider_refused',
        'provider_truncated', 'invalid_provider_response', 'no_candidates', 'trip_changed', 'cancelled', 'consent_revoked',
-       'forbidden', 'interrupted', 'deadline') THEN
+       'forbidden', 'interrupted', 'deadline', 'too_many') THEN
     RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.trip_ai_runs r WHERE r.id = p_run AND r.status = 'generating' FOR UPDATE) THEN
