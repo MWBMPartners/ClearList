@@ -2,7 +2,7 @@
 // function runs them, with every network call forbidden and console output recorded. Not a test file itself.
 import { anthropicGenerator } from "../functions/trip-ai/anthropic.ts";
 import { createTripAIHandler } from "../functions/trip-ai/handler.ts";
-import { ideasOnlyPlanner } from "../functions/trip-ai/generate.ts";
+import { scheduledPlanner } from "../functions/trip-ai/schedule.ts";
 import { supabaseTripAIStore } from "../functions/trip-ai/store.ts";
 import { claudeMessage } from "./receipt-harness.mjs";
 import { tripAiFixture } from "./trip-ai-fixture.mjs";
@@ -119,7 +119,7 @@ export function fakeGenerator(make = null) {
  * generator (the model stage; null as in production until B4), planner. h.send(uid, body) posts as [uid] (null: no
  * Authorization); background generations wait until h.settle() runs them; h.skew moves the handler's clock.
  */
-export async function edgeFixture({ configured = true, generator = fakeGenerator(), planner = ideasOnlyPlanner, flag = "on" } = {}) {
+export async function edgeFixture({ configured = true, generator = fakeGenerator(), planner = scheduledPlanner, flag = "on" } = {}) {
   const f = await tripAiFixture();
   await f.db.query("UPDATE clearlist_trip_ai_settings SET generation = $1", [flag]);
   const client = pgServiceClient(f);

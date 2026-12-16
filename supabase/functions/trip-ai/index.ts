@@ -13,7 +13,7 @@
  * Batch B3 is the frame: consent, questions, generate and cancel. Batch B4 is the model stage (./anthropic.ts, text
  * rules in ./sanitize.ts): one Anthropic Messages call (claude-sonnet-5-5, flagged for the owner) with fixed
  * instructions and the trip as a cleaned JSON document without ids, its reply schema-constrained and validated again.
- * Places and the schedule stay ideasOnlyPlanner (every candidate an Idea needing checking) until B5b; accept and edit
+ * The schedule is scheduledPlanner (schedule.ts); places and routes stay unresolved (every candidate an Idea needing checking) until B5b; accept and edit
  * are validated and checked for the caller's rights and snapshot, then answer 503 generation_unavailable until B5b
  * adds the travel checks.
  *
@@ -50,7 +50,7 @@ import { serviceAdapter } from "../_shared/supabase.ts";
 import { cacheKeyer, configured, supabaseAppleStore } from "../_shared/apple.ts";
 import { createTripAIHandler } from "./handler.ts";
 import { anthropicGenerator } from "./anthropic.ts";
-import { ideasOnlyPlanner } from "./generate.ts";
+import { scheduledPlanner } from "./schedule.ts";
 import { supabaseTripAIStore } from "./store.ts";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
@@ -73,6 +73,6 @@ Deno.serve(createTripAIHandler(
     cacheKey: cacheKeyer(env("CACHE_KEY_SECRET"), env("SUPABASE_SERVICE_ROLE_KEY")),
     // Without the key the handler refuses generate before this is needed.
     generator: anthropicKey ? anthropicGenerator({ apiKey: anthropicKey, fetcher: fetch }) : null,
-    planner: ideasOnlyPlanner,
+    planner: scheduledPlanner,
   },
 ));

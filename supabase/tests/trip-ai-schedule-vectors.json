@@ -1,0 +1,3052 @@
+{
+ "points": {
+  "H": [
+   48.8566,
+   2.3522
+  ],
+  "A": [
+   48.8606,
+   2.3376
+  ],
+  "A2": [
+   48.8608,
+   2.3378
+  ],
+  "B": [
+   48.853,
+   2.3499
+  ],
+  "C": [
+   48.86,
+   2.3266
+  ],
+  "D": [
+   48.8554,
+   2.345
+  ],
+  "E": [
+   48.8584,
+   2.2945
+  ],
+  "F": [
+   48.8867,
+   2.3431
+  ],
+  "G": [
+   48.8738,
+   2.295
+  ],
+  "GN": [
+   48.8809,
+   2.3553
+  ],
+  "HOTEL": [
+   48.87,
+   2.33
+  ],
+  "VS": [
+   48.8049,
+   2.1204
+  ],
+  "NY_BASE": [
+   40.758,
+   -73.9855
+  ],
+  "NY_A": [
+   40.7614,
+   -73.9776
+  ],
+  "LY_BASE": [
+   45.764,
+   4.8357
+  ],
+  "LY_A": [
+   45.7578,
+   4.832
+  ],
+  "LY_STATION": [
+   45.7606,
+   4.859
+  ]
+ },
+ "cases": [
+  {
+   "name": "dense day leaves an idea",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Morning",
+     "start": "2027-03-01T08:00:00Z",
+     "end": "2027-03-01T11:00:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    },
+    {
+     "stop": "s1",
+     "name": "Afternoon",
+     "start": "2027-03-01T11:30:00Z",
+     "end": "2027-03-01T14:30:00Z",
+     "durationMinutes": null,
+     "at": "B",
+     "booked": false,
+     "day": null
+    },
+    {
+     "stop": "s1",
+     "name": "Evening",
+     "start": "2027-03-01T15:00:00Z",
+     "end": "2027-03-01T18:00:00Z",
+     "durationMinutes": null,
+     "at": "C",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "pace": "busy"
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Orsay",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Sainte-Chapelle",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "F",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ],
+   "note": "09:00-12:00, 12:30-15:30 and 16:00-19:00 local fill the 09:00-19:00 window; the 30-minute gaps are too short for a visit plus travel and buffers."
+  },
+  {
+   "name": "empty day fills to the pace",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Three",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Four",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Five",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "F",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "12:45-13:45",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ],
+   "note": "Start 09:15: 09:00 + 10 min walk, on the 15-minute grid. Next: 10:15 + 10 walk + 30 rest = 10:55 -> 11:00. Balanced pace is 3 a day."
+  },
+  {
+   "name": "unknown durations are 60 minutes and need checking",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Lunch somewhere",
+     "start": "2027-03-01T11:00:00Z",
+     "end": null,
+     "durationMinutes": null,
+     "at": "B",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Three",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "needs_checking",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "13:30-14:30",
+     "validation": "needs_checking",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ],
+   "note": "The plan has no end and no duration: it blocks 12:00-13:00 local and marks both neighbours; the plan also counts toward the pace (3 - 1 = 2 left)."
+  },
+  {
+   "name": "a candidate without a duration takes 60 minutes and needs checking",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": null,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "needs_checking",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  },
+  {
+   "name": "duplicate name or place is skipped",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Louvre Museum!",
+     "start": null,
+     "end": null,
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Louvre museum",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "G",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Pyramid",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A2",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Sainte-Chapelle",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": "M1"
+    },
+    {
+     "stop": "s1",
+     "name": "Visit La Sainte Chapelle",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "G",
+     "mapsId": "M1"
+    },
+    {
+     "stop": "s1",
+     "name": "SAINTE-CHAPELLE",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "G",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Musée d'Orsay",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "Same normalised name as a plan; within 50 m of a plan; same Apple id as an earlier draft; same name as an earlier draft."
+  },
+  {
+   "name": "an existing idea is not duplicated",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "eiffel tower",
+     "start": null,
+     "end": null,
+     "durationMinutes": null,
+     "at": "E",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Eiffel Tower",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "E",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Sacré-Cœur",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "F",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  },
+  {
+   "name": "a hotel stay is the base, not a blocker",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Hotel",
+     "start": "2027-03-01T14:00:00Z",
+     "end": "2027-03-02T10:00:00Z",
+     "durationMinutes": null,
+     "at": "HOTEL",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    },
+    "set": [
+     {
+      "mode": "walk",
+      "from": "HOTEL",
+      "to": "A",
+      "minutes": 25
+     }
+    ]
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "09:30-10:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 25,
+     "routed": true
+    }
+   ],
+   "note": "The 20-hour stay covers the morning and blocks nothing; its place is the day's base: a 25-minute walk starts the day at 09:25 -> 09:30."
+  },
+  {
+   "name": "a plan of 11 hours blocks the day",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Long tour",
+     "start": "2027-03-02T08:00:00Z",
+     "end": "2027-03-02T19:00:00Z",
+     "durationMinutes": null,
+     "at": "B",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "a plan of 12 hours is a stay and blocks nothing",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Long stay",
+     "start": "2027-03-02T08:00:00Z",
+     "end": "2027-03-02T20:00:00Z",
+     "durationMinutes": null,
+     "at": "B",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  },
+  {
+   "name": "a booked flight keeps 45 minutes either side",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Flight",
+     "start": "2027-03-02T09:30:00Z",
+     "end": "2027-03-02T10:30:00Z",
+     "durationMinutes": null,
+     "at": "GN",
+     "booked": true,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "12:30-13:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-02",
+     "at": "14:15-15:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "Flight 10:30-11:30 local. Before it: 10:15 + 10 + 45 > 10:30. After it: 11:30 + 10 + 45 = 12:25 -> 12:30."
+  },
+  {
+   "name": "a plan with a duration but no end blocks for the duration",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Class",
+     "start": "2027-03-02T08:00:00Z",
+     "end": null,
+     "durationMinutes": 120,
+     "at": "B",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "11:30-12:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "09:00-11:00 local; 11:00 + 10 + 15 = 11:25 -> 11:30."
+  },
+  {
+   "name": "a plan that starts and ends at once blocks nothing, as in SQL",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Check-in",
+     "start": "2027-03-02T09:00:00Z",
+     "end": "2027-03-02T09:00:00Z",
+     "durationMinutes": null,
+     "at": "B",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "SQL's range is empty, so a draft may cover it."
+  },
+  {
+   "name": "an untimed plan blocks nothing",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Someday",
+     "start": null,
+     "end": null,
+     "durationMinutes": null,
+     "at": "B",
+     "booked": false,
+     "day": "2027-03-02"
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  },
+  {
+   "name": "a plan on another stop blocks too",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    },
+    {
+     "id": "s2",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s2",
+     "name": "Elsewhere",
+     "start": "2027-03-02T08:00:00Z",
+     "end": "2027-03-02T11:00:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "12:30-13:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  },
+  {
+   "name": "transition day respects both stops' plans",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-03",
+     "at": "H"
+    },
+    {
+     "id": "s2",
+     "zone": "Europe/Paris",
+     "start": "2027-03-03",
+     "end": "2027-03-05",
+     "at": "LY_BASE"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Museum",
+     "start": "2027-03-03T08:30:00Z",
+     "end": "2027-03-03T10:00:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    },
+    {
+     "stop": "s2",
+     "name": "Train to Lyon",
+     "start": "2027-03-03T11:00:00Z",
+     "end": "2027-03-03T13:00:00Z",
+     "durationMinutes": null,
+     "at": "LY_STATION",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1",
+     "s2"
+    ],
+    "days": [
+     "2027-03-03"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s2",
+     "name": "Vieux Lyon",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "LY_A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Sainte-Chapelle",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-03",
+     "at": "14:30-15:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ],
+   "note": "No route links Paris and Lyon places, so a Lyon visit can't follow the Paris museum, nor a Paris one the train."
+  },
+  {
+   "name": "spring forward in Paris",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-26",
+     "end": "2027-03-30",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Gallery",
+     "start": "2027-03-28T07:00:00Z",
+     "end": "2027-03-28T08:00:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-28"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-28",
+     "at": "10:30-11:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true,
+     "startAt": "2027-03-28T08:30:00Z",
+     "endAt": "2027-03-28T09:30:00Z"
+    }
+   ],
+   "note": "The clocks went forward at 02:00 on 28 March: 07:00Z is 09:00 local (UTC+2)."
+  },
+  {
+   "name": "fall back in Paris",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-10-30",
+     "end": "2027-11-01",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Gallery",
+     "start": "2027-10-31T08:00:00Z",
+     "end": "2027-10-31T09:00:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-10-31"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-10-31",
+     "at": "10:30-11:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true,
+     "startAt": "2027-10-31T09:30:00Z",
+     "endAt": "2027-10-31T10:30:00Z"
+    }
+   ],
+   "note": "The clocks went back at 03:00 on 31 October: 08:00Z is 09:00 local (UTC+1)."
+  },
+  {
+   "name": "a plan across midnight blocks both days",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-04",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Night train",
+     "start": "2027-03-02T21:00:00Z",
+     "end": "2027-03-03T05:30:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02",
+     "2027-03-03"
+    ]
+   },
+   "prefs": {
+    "startHour": 6,
+    "endHour": 23,
+    "pace": "relaxed"
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 90,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "06:15-07:45",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-03",
+     "at": "07:00-08:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "22:00 on the 2nd to 06:30 on the 3rd. Relaxed is 2 a day and the plan counts on the 2nd, so the second visit goes to the 3rd, after 06:30 + 10 + 15."
+  },
+  {
+   "name": "the daily walking cap",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "maxWalkMinutes": 45
+   },
+   "routes": {
+    "all": {
+     "walk": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 15,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ],
+   "note": "Each visit uses its in and out legs: 30 of 45 minutes; the second would need 15 + 15 more."
+  },
+  {
+   "name": "walking cap of zero allows no walk",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "maxWalkMinutes": 0
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "the walking cap sends later legs to a taxi",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "transport": [
+     "walk",
+     "taxi"
+    ],
+    "maxWalkMinutes": 30
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 8
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "Visit 2's walk in fits the cap (20 of 30 used, then 10 more), its walk out doesn't: the out leg is a taxi."
+  },
+  {
+   "name": "car legs add parking and keep the car",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "transport": [
+     "walk",
+     "car"
+    ]
+   },
+   "routes": {
+    "all": {
+     "walk": 5,
+     "drive": 10
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:30-10:30",
+     "validation": "current",
+     "mode": "drive",
+     "transport": "car",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:30-12:30",
+     "validation": "current",
+     "mode": "drive",
+     "transport": "car",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "Every leg drives (the car stays with the party): 10 + 10 parking -> 09:20 -> 09:30."
+  },
+  {
+   "name": "taxi legs add pickup",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "transport": [
+     "taxi"
+    ]
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:30-10:30",
+     "validation": "current",
+     "mode": "drive",
+     "transport": "taxi",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  },
+  {
+   "name": "a short walk walks and a long one takes a taxi",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "transport": [
+     "walk",
+     "taxi"
+    ]
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 8
+    },
+    "set": [
+     {
+      "mode": "walk",
+      "from": "A",
+      "to": "B",
+      "minutes": 40
+     }
+    ]
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:15-12:15",
+     "validation": "current",
+     "mode": "drive",
+     "transport": "taxi",
+     "travel": 8,
+     "routed": true
+    }
+   ],
+   "note": "A -> B on foot is 40 minutes: a taxi (8 + 10 pickup) after the 30-minute rest: 10:15 + 48 = 11:03 -> 11:15."
+  },
+  {
+   "name": "transit without a route becomes an idea",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "transport": [
+     "transit"
+    ]
+   },
+   "routes": {
+    "all": {},
+    "set": [
+     {
+      "mode": "transit",
+      "from": "H",
+      "to": "A",
+      "minutes": 20
+     },
+     {
+      "mode": "transit",
+      "from": "A",
+      "to": "H",
+      "minutes": 20
+     }
+    ]
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Three",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:30-10:30",
+     "validation": "current",
+     "mode": "transit",
+     "transport": "transit",
+     "travel": 20,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "a missing route is never zero minutes",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "transport": [
+     "taxi"
+    ]
+   },
+   "routes": {
+    "all": {}
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:45-10:45",
+     "validation": "needs_checking",
+     "mode": "drive",
+     "transport": "taxi",
+     "travel": 30,
+     "routed": false
+    }
+   ],
+   "note": "No route: driving falls back to 30 minutes (the least), + 10 pickup -> 09:40 -> 09:45; the row needs checking and carries no route source."
+  },
+  {
+   "name": "a missing walking route falls back to 30 minutes and needs checking",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {}
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:30-10:30",
+     "validation": "needs_checking",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 30,
+     "routed": false
+    }
+   ]
+  },
+  {
+   "name": "a route Apple could not find is not zero minutes either",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": null,
+     "drive": null
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:30-10:30",
+     "validation": "needs_checking",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 30,
+     "routed": false
+    }
+   ]
+  },
+  {
+   "name": "no window at all gives no drafts",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": null,
+     "end": null,
+     "at": "H"
+    },
+    {
+     "id": "s2",
+     "zone": null,
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1",
+     "s2"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s2",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "idea": true,
+     "place": true
+    }
+   ],
+   "note": "A stop without dates has no days; a stop without a zone has no local time, so its candidate gets no row at all."
+  },
+  {
+   "name": "a candidate longer than the day's window stays an idea",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "startHour": 9,
+    "endHour": 12
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Long",
+     "category": "culture",
+     "durationMinutes": 240,
+     "at": "A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "preferred hours are local to the stop",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-02",
+     "at": "H"
+    },
+    {
+     "id": "s2",
+     "zone": "America/New_York",
+     "start": "2027-03-03",
+     "end": "2027-03-04",
+     "at": "NY_BASE"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1",
+     "s2"
+    ],
+    "days": [
+     "2027-03-02",
+     "2027-03-03"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Paris",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s2",
+     "name": "New York",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "NY_A",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true,
+     "startAt": "2027-03-02T08:15:00Z"
+    },
+    {
+     "day": "2027-03-03",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true,
+     "startAt": "2027-03-03T14:15:00Z"
+    }
+   ]
+  },
+  {
+   "name": "relaxed, balanced, busy caps: relaxed",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "pace": "relaxed"
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Visit 0",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 1",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 2",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 3",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 4",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "F",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 5",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "G",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "relaxed, balanced, busy caps: balanced",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "pace": "balanced"
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Visit 0",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 1",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 2",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 3",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 4",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "F",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 5",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "G",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "12:45-13:45",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "relaxed, balanced, busy caps: busy",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "pace": "busy"
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Visit 0",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 1",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 2",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 3",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 4",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "F",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 5",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "G",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "12:45-13:45",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "14:30-15:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "the rest gap between drafts",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {},
+   "routes": {
+    "all": {
+     "walk": 5
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "One",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Two",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 5,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 5,
+     "routed": true
+    }
+   ],
+   "note": "10:15 + 5 walk + 30 rest = 10:50 -> 11:00."
+  },
+  {
+   "name": "meal windows stay free",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Morning tour",
+     "start": "2027-03-02T08:00:00Z",
+     "end": "2027-03-02T11:00:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {
+    "pace": "busy",
+    "needs": {
+     "children": false,
+     "stepFree": false,
+     "meals": true
+    }
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Gallery",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Lunch spot",
+     "category": "food",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Museum",
+     "category": "culture",
+     "durationMinutes": 90,
+     "at": "D",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "13:30-14:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-02",
+     "at": "15:15-16:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-02",
+     "at": "17:00-18:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ],
+   "note": "Lunch window 12:00-13:30 and dinner 18:30-20:00 are kept free of non-food visits."
+  },
+  {
+   "name": "without meal needs the lunch hour is used",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [
+    {
+     "stop": "s1",
+     "name": "Morning tour",
+     "start": "2027-03-02T08:00:00Z",
+     "end": "2027-03-02T11:00:00Z",
+     "durationMinutes": null,
+     "at": "A",
+     "booked": false,
+     "day": null
+    }
+   ],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-02"
+    ]
+   },
+   "prefs": {
+    "pace": "busy"
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Gallery",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Lunch spot",
+     "category": "food",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Museum",
+     "category": "culture",
+     "durationMinutes": 90,
+     "at": "D",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-02",
+     "at": "12:30-13:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-02",
+     "at": "14:15-15:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-02",
+     "at": "16:00-17:30",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  },
+  {
+   "name": "a candidate for one stop never lands on another stop's day",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-02",
+     "at": "H"
+    },
+    {
+     "id": "s2",
+     "zone": "Europe/Paris",
+     "start": "2027-03-03",
+     "end": "2027-03-04",
+     "at": "VS"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1",
+     "s2"
+    ],
+    "days": [
+     "2027-03-01",
+     "2027-03-02",
+     "2027-03-03",
+     "2027-03-04"
+    ]
+   },
+   "prefs": {
+    "pace": "relaxed"
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Visit 0",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 1",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "B",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 2",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "C",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 3",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "D",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Visit 4",
+     "category": "culture",
+     "durationMinutes": 60,
+     "at": "F",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "day": "2027-03-01",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-02",
+     "at": "09:15-10:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "day": "2027-03-02",
+     "at": "11:00-12:00",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    },
+    {
+     "idea": true,
+     "place": true
+    }
+   ]
+  },
+  {
+   "name": "drafts never cross the evening window or midnight",
+   "stops": [
+    {
+     "id": "s1",
+     "zone": "Europe/Paris",
+     "start": "2027-03-01",
+     "end": "2027-03-05",
+     "at": "H"
+    }
+   ],
+   "plans": [],
+   "scope": {
+    "stops": [
+     "s1"
+    ],
+    "days": [
+     "2027-03-01"
+    ]
+   },
+   "prefs": {
+    "startHour": 19,
+    "endHour": 23
+   },
+   "routes": {
+    "all": {
+     "walk": 10,
+     "drive": 10,
+     "transit": 15
+    }
+   },
+   "candidates": [
+    {
+     "stop": "s1",
+     "name": "Long",
+     "category": "culture",
+     "durationMinutes": 240,
+     "at": "A",
+     "mapsId": null
+    },
+    {
+     "stop": "s1",
+     "name": "Short",
+     "category": "culture",
+     "durationMinutes": 120,
+     "at": "B",
+     "mapsId": null
+    }
+   ],
+   "expect": [
+    {
+     "idea": true,
+     "place": true
+    },
+    {
+     "day": "2027-03-01",
+     "at": "19:15-21:15",
+     "validation": "current",
+     "mode": "walk",
+     "transport": "walk",
+     "travel": 10,
+     "routed": true
+    }
+   ]
+  }
+ ]
+}
