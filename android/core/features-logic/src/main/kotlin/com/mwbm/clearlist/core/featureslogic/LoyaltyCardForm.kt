@@ -3,6 +3,8 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.SwiftDouble
 import com.mwbm.clearlist.core.model.LoyaltyCard
+import java.math.RoundingMode
+import java.text.NumberFormat
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -102,8 +104,21 @@ public data class LoyaltyCardForm(
 
 /** What a card's detail shows of its points (iOS `LoyaltyCardDetailView`, ViewsLoyaltyCardsView.swift:401-421). */
 public object LoyaltyCardPoints {
-    /** Points per unit spent, as `String(format: "%.1f")` writes it: "1.0", "0.5". */
-    public fun perUnit(card: LoyaltyCard): String = CsvExport.printf(card.pointsPerPound, 1)
+    /**
+     * Points per unit spent with one decimal, in [locale]'s digits and separator as iOS's `.formatted(.number.precision(
+     * .fractionLength(1)))` writes it: "1.0" and "0.5", "1,5" for a German reader. Half to even, as ICU rounds.
+     */
+    public fun perUnit(
+        card: LoyaltyCard,
+        locale: Locale = Locale.getDefault(),
+    ): String =
+        NumberFormat
+            .getNumberInstance(locale)
+            .apply {
+                minimumFractionDigits = 1
+                maximumFractionDigits = 1
+                roundingMode = RoundingMode.HALF_EVEN
+            }.format(card.pointsPerPound)
 
     /** A point's value: "0.5p" for GBP, "0.5 cents" otherwise ([PointValue]). */
     public fun value(

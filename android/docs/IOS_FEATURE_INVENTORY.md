@@ -368,7 +368,7 @@ Per-style screen background: Tint → list wash with a white "sheet" (top radius
 
 ### 2.10 ShareListSheet (`app/ViewsShareListSheet.swift`)
 States:
-1. Not signed in: `person.2.circle` 56, "Sign in to share lists", "Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.", "Sign In" → AuthView sheet.
+1. Not signed in: `person.2.circle` 56, "Sign In to Share Lists", "Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.", "Sign In" → AuthView sheet.
 2. Not shared: section "How Sharing Works": `bolt.fill` "Everyone sees changes live", `checkmark.circle` "See who checked off each item", `link` "Single-use invite links, 7-day expiry". Picker "New members can": "Add & check items" (editor) / "View only" (viewer). Button "Share This List" (`person.badge.plus`; display-name prompt first). Footer "{list} and its N items will be uploaded to your ClearList account so invited members can sync it."
 3. Shared management:
    - Load error: "Couldn't load sharing details. Check your connection." + "Try Again".
@@ -391,7 +391,7 @@ States:
 
 ### 2.12 ListScheduleSheet — "Schedule & Reminders" (`app/ViewsListScheduleSheet.swift`)
 - "Recurring Reset" (only personal lists or owner of shared): Picker Repeat Off/Daily/Weekly/Monthly; Weekly → "On" Sun…Sat; Monthly → "Day of Month" 1–28; "Time" (default 20:00). Footer: shared "The list un-ticks everything for everyone on it, keeping the items and who's doing them — perfect for weekly chores." / personal "The list un-ticks everything (keeping the same items) and alerts you — perfect for weekly packing or trips."
-- "Completion Reminder": Toggle "Remind Me to Finish"; recurring → "Remind At" time (default 17:00); else date+time (default now+1 h). Footer "You'll only be alerted if items are still unticked — e.g. a nudge before you leave to check you've packed everything."
+- "Completion Reminder": Toggle "Remind Me to Finish"; recurring → "Remind At" time (default 17:00); else date+time (default now+1 h). Footer "You'll only be alerted if items are still to collect — e.g. a nudge before you leave to check you've packed everything."
 - Info footnote about device delivery / owner-only repeat. Requests notification permission when enabling. Switching the reminder on with no date on a list that doesn't repeat stores the time the picker shows, now + 1 h to the minute, with its hour and minute (`ListScheduleSheet.armReminder`, F3 §7; before F3 it stored nothing until the picker changed, so the reminder never fired). Notices: reset `clearlist.reset.{LIST-ID}` (repeating), reminder `clearlist.reminder.{LIST-ID}` (repeating on a recurring list, else once at the minute), re-armed by `refresh` on every change and by `reconcile` in the foreground (recurring lists only); a check-off cancels or re-arms the reminder (`cancelReminderIfComplete`). Android (M12n): exact alarms on the Reminders channel, armed at each next time and again after firing, following the store.
 
 ### 2.13 ListEventSheet — "Event" + ListEventCard (`app/ViewsListEventSheet.swift`)
@@ -1083,7 +1083,7 @@ Internal state keys worth keeping: `clearlist.skippedAuth`, `clearlist.pendingIn
 | Notification | Trigger | Title / body | Tap |
 |---|---|---|---|
 | Recurring reset | repeating calendar | "{emoji} {name}" / "Your list has reset — time to get everything ready." | open list |
-| Completion reminder | repeating (recurring) or one-time, only if items unticked | "{emoji} {name}" / "Check you have everything on your list." or "N items still unticked — check you have everything." | open list |
+| Completion reminder | repeating (recurring) or one-time, only if items unticked | "{emoji} {name}" / "Check you have everything on your list." or "N items still to collect. Check you have everything." | open list |
 | Due item | one-time at due date | "⏰ {emoji} {item}" / "Due now for {person} · {emoji} {list}" | open list |
 | Store arrival | geofence entry | "You're at {store}" / "Start shopping for {list}?" or "Time to start shopping?" | open linked list |
 | Leave reminder (M9a) | one-time, 10 min before leave-by, for a trip's plan that has a travel time (none without one) | "Leave in N min for {plan}" / "{journey} · starts {time}" (Android says "Time to leave for {plan}" when it is late) | the trip's Day for that stop |

@@ -345,9 +345,9 @@ public sealed interface WidgetContent {
         /** "85%" of the budget, or null for the count. */
         val budgetPercent: String?,
     ) : WidgetContent {
-        /** "2", then "/ 8" beneath it. */
+        /** "2", then "of 8" beneath it (the same words as the other sizes' "2 of 8"). */
         val checkedText: String get() = "${snapshot.checkedCount}"
-        val totalText: String get() = "/ ${snapshot.totalCount}"
+        val totalText: String get() = "of ${snapshot.totalCount}"
     }
 
     /** Medium: the name and "2 of 8", the countdown, up to four unchecked items (three with a countdown), an accent line. */
@@ -360,7 +360,7 @@ public sealed interface WidgetContent {
     }
 
     /**
-     * Large: the name and "2 / 8", the countdown, up to eight unchecked items (seven with a countdown), each ticked
+     * Large: the name and "2 of 8", the countdown, up to eight unchecked items (seven with a countdown), each ticked
      * from the widget unless the list is view-only ([interactive]), and the progress bar.
      */
     public data class Large(
@@ -368,7 +368,7 @@ public sealed interface WidgetContent {
         val countdown: WidgetCountdown?,
         val rows: List<WidgetRow>,
     ) : WidgetContent {
-        val countText: String get() = "${snapshot.checkedCount} / ${snapshot.totalCount}"
+        val countText: String get() = "${snapshot.checkedCount} of ${snapshot.totalCount}"
         val interactive: Boolean get() = snapshot.allowsChanges
         val progress: Double get() = snapshot.progress
     }

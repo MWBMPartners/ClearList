@@ -58,7 +58,7 @@ class ShareSheetTest {
             .forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Groceries").assertExists()
         // Each row's circle says what a tap does.
-        compose.onNodeWithContentDescription("Don’t add Eggs").performClick()
+        compose.onNodeWithContentDescription("Don't add Eggs").performClick()
         compose.onNodeWithContentDescription("Add Eggs").assertExists()
         assertEquals(listOf("Milk", "Sourdough", "Bananas"), state().form?.selectedItemNames)
         compose.onNodeWithTag(SHARE_RECIPE_TAG).performTextReplacement("Tikka Masala")
@@ -125,7 +125,7 @@ class ShareSheetTest {
     @Test
     fun `account changed and a list gone are said as iOS says them`() {
         show(ShareSamples.state(ShareSamples.items).copy(error = ShareError.ACCOUNT_CHANGED))
-        compose.onNodeWithText("Couldn’t Save Changes").assertExists()
+        compose.onNodeWithText("Couldn't Save Changes").assertExists()
         compose.onNodeWithText("Your ClearList account changed. Reopen this action and try again.").assertExists()
     }
 

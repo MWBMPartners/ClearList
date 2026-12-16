@@ -42,8 +42,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -279,7 +281,8 @@ private fun Buttons(
         state.errorMessage?.let { message ->
             BasicText(
                 message,
-                Modifier.fillMaxWidth(),
+                // The failure appears under the button; TalkBack says it, since focus stays where it was (iOS announces it).
+                Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                 style = AppFont.app(AppTextStyle.CALLOUT).copy(color = WarningText.color(), textAlign = TextAlign.Center),
             )
         }
@@ -308,7 +311,7 @@ private fun Buttons(
 private fun SigningIn() {
     val colors = ClearlistTheme.colors
     Column(
-        Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT),
+        Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

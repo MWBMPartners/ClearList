@@ -26,7 +26,7 @@
     <!-- Android only: its dialogs' Cancel, which iOS's confirmationDialog adds itself. -->
     <string name="share_cancel">Cancel</string>
     <!-- Signed out (:142-167). -->
-    <string name="share_sign_in_title">Sign in to share lists</string>
+    <string name="share_sign_in_title">Sign In to Share Lists</string>
     <string name="share_sign_in_message">Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.</string>
     <string name="share_sign_in">Sign In</string>
     <!--

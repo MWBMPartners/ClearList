@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,6 +85,17 @@ fun WatchListDetailScreen(
             val unchecked = list.items.filter { !it.isChecked }
             val checked = list.items.filter { it.isChecked }
             val enabled = state.isReadyForChanges && list.allowsChanges
+            // Rows that can't be tapped say why, rather than only dimming (iOS `unavailableNote`).
+            if (!enabled) {
+                item {
+                    Text(
+                        stringResource(if (!list.allowsChanges) R.string.watch_view_only else R.string.watch_waiting_for_phone),
+                        Modifier.fillMaxWidth().transformedHeight(this, spec).testTag("watch-list-unavailable"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WatchColors.secondary,
+                    )
+                }
+            }
             when {
                 unchecked.isEmpty() && list.items.isNotEmpty() ->
                     item {

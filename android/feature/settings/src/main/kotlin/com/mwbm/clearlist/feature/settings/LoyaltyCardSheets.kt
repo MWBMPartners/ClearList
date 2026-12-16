@@ -379,7 +379,8 @@ private fun PointsInfo(
     ) {
         BasicText(card.pointsName, style = appText(15f, colors.text, FontWeight.SemiBold))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            PointsFigure(LoyaltyCardPoints.perUnit(card), stringResource(R.string.loyalty_per_spent, unit))
+            val locale = LocalLocale.current.platformLocale
+            PointsFigure(LoyaltyCardPoints.perUnit(card, locale), stringResource(R.string.loyalty_per_spent, unit))
             PointsFigure(LoyaltyCardPoints.value(card, currencyCode), stringResource(R.string.loyalty_per_point))
         }
     }

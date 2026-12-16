@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -398,16 +399,17 @@ private fun ColorGrid(
     val colors = ClearlistTheme.colors
     Grid(position, HouseholdMember.memberColors) { item ->
         val chosen = item.hex == form.colorHex
+        val fill = Rgb.fromHex(item.hex).toColor()
         Box(
             Modifier
                 .size(COLOR_CHOICE_SIZE)
-                .background(Rgb.fromHex(item.hex).toColor(), CircleShape)
+                .background(fill, CircleShape)
                 .border(2.5.dp, if (chosen) colors.text.copy(alpha = 0.5f) else Color.Transparent, CircleShape)
                 .clip(CircleShape)
                 .selectable(selected = chosen, role = Role.RadioButton) { onPick(item.hex) }
                 .semantics { contentDescription = item.label },
             contentAlignment = Alignment.Center,
-        ) { if (chosen) Symbol("checkmark", 14f, Color.White) }
+        ) { if (chosen) Symbol("checkmark", 14f, Contrast.textOn(fill)) }
     }
 }
 

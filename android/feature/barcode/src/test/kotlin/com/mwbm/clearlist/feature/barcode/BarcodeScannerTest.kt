@@ -161,7 +161,7 @@ class BarcodeScannerTest {
             }
         }
         compose.onNodeWithText("Camera Restricted").assertIsDisplayed()
-        compose.onNodeWithText("Camera access is restricted on this device, so you can’t scan product barcodes here.").assertIsDisplayed()
+        compose.onNodeWithText("Camera access is restricted on this device, so you can't scan product barcodes here.").assertIsDisplayed()
     }
 
     @Test

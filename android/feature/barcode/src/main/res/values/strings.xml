@@ -13,7 +13,7 @@
     <string name="barcode_denied_title">Camera Access Needed</string>
     <string name="barcode_denied_message">Allow camera access in Settings to scan product barcodes.</string>
     <string name="barcode_restricted_title">Camera Restricted</string>
-    <string name="barcode_restricted_message">Camera access is restricted on this device, so you can’t scan product barcodes here.</string>
+    <string name="barcode_restricted_message">Camera access is restricted on this device, so you can\'t scan product barcodes here.</string>
     <string name="barcode_unavailable_title">No Camera Available</string>
     <string name="barcode_unavailable_message">This device has no camera to scan product barcodes.</string>
 </resources>

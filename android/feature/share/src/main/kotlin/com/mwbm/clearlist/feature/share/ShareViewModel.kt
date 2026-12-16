@@ -27,7 +27,7 @@ import javax.inject.Inject
 /** The share sheet's state: the form once the lists are read, and what it says after Add. */
 public data class ShareState(
     val form: ShareForm? = null,
-    /** "Couldn’t Save Changes" with this message. */
+    /** "Couldn't Save Changes" with this message. */
     val error: ShareError? = null,
     /** The items went to another list than the one chosen ("Added to {list}"). */
     val redirected: Redirected? = null,

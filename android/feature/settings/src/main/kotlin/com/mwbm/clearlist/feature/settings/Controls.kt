@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
@@ -185,7 +186,7 @@ private fun AccentSwatch(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            isSelected -> Symbol("checkmark", 14f, if (auto) colors.text else Color.White)
+            isSelected -> Symbol("checkmark", 14f, if (auto) colors.text else Contrast.textOn(fill))
             auto ->
                 BasicText(
                     stringResource(R.string.settings_accent_auto_mark),

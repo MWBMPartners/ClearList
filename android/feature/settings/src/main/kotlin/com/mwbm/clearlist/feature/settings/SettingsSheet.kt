@@ -77,6 +77,7 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.AndroidCalendarEvents
+import com.mwbm.clearlist.core.platform.AndroidLocationAccess
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.core.platform.NotificationAccess
@@ -112,6 +113,8 @@ public class SettingsActions(
     public val setItemsGiven: (Boolean) -> Unit = {},
     /** Shared List Alerts ▸ "Items Others Collect". */
     public val setItemsCollected: (Boolean) -> Unit = {},
+    /** The calendar refusal's "Open Settings": Android's settings page for the app. */
+    public val openAppSettings: () -> Unit = {},
     /** "Turn On Notifications": Android asks (13+); "… in Settings": Android's notification settings for the app. */
     public val turnOnNotifications: () -> Unit = {},
     /** "Reset Learned Route?" ▸ Reset: forgets the store's route (its stored name). */
@@ -298,6 +301,13 @@ public fun SettingsSheet(
                     // iOS asks for the calendar when Calendar Scanning is turned on without access (ViewsSettingsView.swift:715-721).
                     if (setting == AppSetting.TRAVEL_DETECTION_ENABLED && on && !calendarReadable) {
                         askCalendar.launch(Manifest.permission.READ_CALENDAR)
+                    }
+                },
+                openAppSettings = {
+                    try {
+                        context.startActivity(AndroidLocationAccess.settingsIntent(context))
+                    } catch (_: ActivityNotFoundException) {
+                        // No settings app to open.
                     }
                 },
                 setDefaultListType = viewModel::setDefaultListType,

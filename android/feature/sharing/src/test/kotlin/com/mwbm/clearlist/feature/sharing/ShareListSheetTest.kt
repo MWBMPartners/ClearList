@@ -105,7 +105,7 @@ class ShareListSheetTest {
         var signIns = 0
         show(ShareListSamples.signedOut(), SheetDetent.Medium) { signIns++ }
         compose.onNodeWithText("Share List").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        compose.onNodeWithText("Sign in to share lists").assertIsDisplayed()
+        compose.onNodeWithText("Sign In to Share Lists").assertIsDisplayed()
         compose
             .onNodeWithText("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
             .assertIsDisplayed()
