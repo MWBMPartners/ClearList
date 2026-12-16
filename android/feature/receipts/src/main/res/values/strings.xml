@@ -4,7 +4,7 @@
     <string name="scanner_title">Scan Receipt</string>
     <string name="scanner_cancel">Cancel</string>
     <string name="scanner_add_receipt">Add Receipt</string>
-    <string name="scanner_add_receipt_message">Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.</string>
+    <string name="scanner_add_receipt_message">Photograph a paper receipt, upload a screenshot, or import a digital receipt.</string>
     <string name="scanner_scan_paper">Scan Paper Receipt</string>
     <string name="scanner_upload_photo">Upload Screenshot or Photo</string>
     <string name="scanner_import_files">Import from Files</string>
@@ -49,9 +49,9 @@
     <string name="review_date">Date</string>
     <string name="review_payment">Payment</string>
     <string name="review_payment_unknown">Unknown</string>
-    <string name="review_card">Card</string>
+    <string name="review_card">Loyalty Card</string>
     <string name="review_card_none">None</string>
-    <string name="review_by">By</string>
+    <string name="review_by">Shopped By</string>
     <string name="review_by_nobody" translatable="false">—</string>
     <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-493). -->
     <string name="review_emoji_name">%1$s %2$s</string>
@@ -62,7 +62,7 @@
     <string name="review_add_missing">Add Missing Item</string>
     <string name="review_name">Name</string>
     <string name="review_name_placeholder">Item name</string>
-    <string name="review_qty">Qty</string>
+    <string name="review_qty">Quantity</string>
     <string name="review_unit_price">Unit Price</string>
     <string name="review_price_placeholder" translatable="false">0.00</string>
     <string name="review_category">Category</string>
@@ -74,10 +74,10 @@
     <string name="review_total">Total</string>
     <string name="review_mismatch">Items total (%1$s) doesn\'t match receipt total (%2$s)</string>
     <string name="review_add_difference">Add Difference</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review" (ViewsReceiptReviewView.swift:545). -->
+    <!-- iOS inflects "^[\(n) item](inflect: true) to review" (ViewsReceiptReviewView.swift:574). -->
     <plurals name="review_need_review">
-        <item quantity="one">%1$d item needs review</item>
-        <item quantity="other">%1$d items need review</item>
+        <item quantity="one">%1$d item to review</item>
+        <item quantity="other">%1$d items to review</item>
     </plurals>
     <string name="review_mark_all_verified">Mark All Verified</string>
     <string name="review_save">Save Receipt</string>
@@ -107,13 +107,13 @@
     <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:599-617), word for word. -->
     <string name="buy_again_title">Buy Again</string>
     <string name="buy_again_cancel">Cancel</string>
-    <string name="buy_again_quantity">Qty: %1$d</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added" (ViewsBuyAgainSheet.swift:217). -->
+    <string name="buy_again_quantity">Quantity: %1$d</string>
+    <!-- iOS inflects "^[\(n) item](inflect: true) added" (ViewsBuyAgainSheet.swift:217). -->
     <plurals name="buy_again_added">
         <item quantity="one">%1$d item added</item>
         <item quantity="other">%1$d items added</item>
     </plurals>
-    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:226; ViewsReceiptDetailView.swift:605-611). -->
+    <!-- iOS inflects "Add ^[\(n) Item](inflect: true) to List" (ViewsBuyAgainSheet.swift:226). -->
     <plurals name="buy_again_add">
         <item quantity="one">Add %1$d Item to List</item>
         <item quantity="other">Add %1$d Items to List</item>

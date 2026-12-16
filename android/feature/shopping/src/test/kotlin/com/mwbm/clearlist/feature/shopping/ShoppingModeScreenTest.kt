@@ -191,7 +191,7 @@ class ShoppingModeScreenTest {
         compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("Finishing clears collected items from this list. This shop is saved in Archive.").assertDoesNotExist()
         // With no scanner to open (no scanReceipt action) there's no Scan Receipt.
-        compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+        compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
         compose.onNodeWithText("Finish").performClick()
         compose.onNodeWithText("Keep Shopping").performClick()
         // The dim reads as Keep Shopping too, and a tap on it goes back to the shop.
@@ -204,14 +204,14 @@ class ShoppingModeScreenTest {
         show(ShoppingSamples.state(summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = true)), scanReceipt = true)
         settle()
         compose.onNodeWithText("Finishing clears collected items from this list. This shop is saved in Archive.").assertExists()
-        compose.onNodeWithText("Scan Receipt").performClick()
+        compose.onNodeWithText("Scan Receipt…").performClick()
         assertEquals(listOf("scan"), calls)
         state =
             ShoppingSamples.state(
                 ShoppingSamples.groceries.copy(listType = ListType.TODO),
                 summary = ShoppingSummary(3, 4, isGrocery = false, clearsCollected = false),
             )
-        compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+        compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
     }
 
     @Test

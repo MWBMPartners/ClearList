@@ -63,7 +63,7 @@ class ShoppingScreenshotTest(
         capture("shopping-basket")
     }
 
-    /** iOS `shopping-summary-*`: "3 of 4 items collected", Scan Receipt (a grocery list), Finish and Keep Shopping. */
+    /** iOS `shopping-summary-*`: "3 of 4 items collected", Scan Receipt… (a grocery list), Finish and Keep Shopping. */
     @Test
     fun summary() {
         compose.showForCapture(style, dark) {
@@ -159,7 +159,7 @@ class ShoppingScreenshotTest(
 /**
  * Shopping's other states in each style, light (no iOS reference: the gallery can't show them): rows with chosen
  * emoji, notes and amounts; a row just collected, washed green; a shared list's "Tell everyone you're shopping" and
- * "Everyone knows you're shopping"; a permanent list's summary note; the summary's Scan Receipt; combined shopping
+ * "Everyone knows you're shopping"; a permanent list's summary note; the summary's Scan Receipt…; combined shopping
  * with its collected rows open and a row just collected; and the combined summary's note for a permanent list.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)

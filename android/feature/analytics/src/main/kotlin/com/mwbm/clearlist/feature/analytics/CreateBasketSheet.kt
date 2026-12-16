@@ -401,7 +401,7 @@ private fun RemoveButton(
     }
 }
 
-/** Quick Start's button: ✨ in the brand colour and `Use "Weekly Essentials" template` at 15 medium. */
+/** Quick Start's button: ✨ in the brand colour and `Use “Weekly Essentials” Template` at 15 medium. */
 @Composable
 private fun TemplateRow(
     position: FormRowPosition,

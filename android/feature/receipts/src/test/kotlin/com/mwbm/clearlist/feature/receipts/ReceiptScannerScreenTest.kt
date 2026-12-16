@@ -82,7 +82,7 @@ class ReceiptScannerScreenTest {
         show(ReceiptScannerState(allowance = ReceiptSamples.threeLeft))
         compose.onNodeWithText("Scan Receipt").assert(isHeading())
         compose.onNodeWithText("Add Receipt").assert(isHeading())
-        compose.onNodeWithText("Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.").assertIsDisplayed()
+        compose.onNodeWithText("Photograph a paper receipt, upload a screenshot, or import a digital receipt.").assertIsDisplayed()
         compose.onNodeWithTag("scan-allowance").assertIsDisplayed()
         compose.onNodeWithText("AI scans: 3 of 4 left this month").assertIsDisplayed()
         for (source in listOf("Scan Paper Receipt", "Upload Screenshot or Photo", "Import from Files")) {

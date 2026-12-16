@@ -334,14 +334,14 @@ private fun StoreDetails(
     }
 }
 
-/** A store-details row: its label 70 wide (15, secondary), then the control. */
+/** A store-details row: its label at least 70 wide (15, secondary), then the control. */
 @Composable
 private fun DetailRow(
     label: String,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(label, Modifier.width(70.dp), style = appText(15f, ClearlistTheme.colors.textSecondary), maxLines = 1)
+        BasicText(label, Modifier.widthIn(min = 70.dp), style = appText(15f, ClearlistTheme.colors.textSecondary), maxLines = 1)
         content()
     }
 }
@@ -575,7 +575,7 @@ private fun PriceAlert(
 
 /**
  * A line's editor (iOS `itemEditView`, :346-460), on the canvas under its row: Name (its emoji and aisle follow it),
- * Qty from 1 to 999 with the Unit Price, Category, "Verified", and "Remove Item".
+ * Quantity from 1 to 999 with the Unit Price, Category, "Verified", and "Remove Item".
  */
 @Composable
 private fun ItemEditor(
@@ -684,10 +684,10 @@ private fun EditorRow(content: @Composable RowScope.() -> Unit) {
     )
 }
 
-/** An editor row's label: 14, secondary, 60 wide. */
+/** An editor row's label: 14, secondary, at least 60 wide. */
 @Composable
 private fun EditorLabel(text: String) {
-    BasicText(text, Modifier.width(60.dp), style = appText(14f, ClearlistTheme.colors.textSecondary), maxLines = 1)
+    BasicText(text, Modifier.widthIn(min = 60.dp), style = appText(14f, ClearlistTheme.colors.textSecondary), maxLines = 1)
 }
 
 @Composable

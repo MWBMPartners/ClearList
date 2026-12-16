@@ -140,7 +140,7 @@
 #                          with no cost
 #   basket-empty           no baskets: "Track Basket Costs" and Create Basket
 #   basket-create          the Create Basket sheet as it opens over the tracker, the Quick Start template offered
-#   basket-create-template the same after "Use "Weekly Essentials" template": the name, "Items (10)" and ten chips
+#   basket-create-template the same after "Use “Weekly Essentials” Template": the name, "Items (10)" and ten chips
 #   basket-create-search   "mi" in "Search receipt items...": one match, 🥛 Milk (no keyboard)
 #   basket-detail          Weekly Essentials' detail at the top, 3M: £11.20, up 9% on 18 Aug's £10.24 (like for like:
 #                          the seven items Aldi priced), the chart's four points (£0–£15; 31 Aug to 12 Oct), the items

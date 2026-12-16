@@ -298,7 +298,7 @@ class AnalyticsScreenTest : LondonTest() {
     @Test
     fun `item lookup says when nothing is known`() {
         show(AnalyticsSamples.state(AnalyticsSection.ITEMS, lookupText = "tofu"))
-        compose.onNodeWithText("No purchase data found for \"tofu\"").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No purchase data found for “tofu”").performScrollTo().assertIsDisplayed()
     }
 
     @Test

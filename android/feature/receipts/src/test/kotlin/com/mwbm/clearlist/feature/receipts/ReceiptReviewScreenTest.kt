@@ -145,7 +145,7 @@ class ReceiptReviewScreenTest {
         compose.onNodeWithContentDescription("Down 12%").assertIsDisplayed()
         compose.onNodeWithContentDescription("Up 21%").assertIsDisplayed()
         row("Bananas").assert(hasState("Needs review"))
-        compose.onNodeWithText("1 item needs review").assertIsDisplayed()
+        compose.onNodeWithText("1 item to review").assertIsDisplayed()
         compose.onNodeWithText("Mark All Verified").assert(hasRole(Role.Button))
         compose.onNodeWithText("Save Receipt").assert(hasRole(Role.Button))
         scrollTo("TOTALS")
@@ -190,7 +190,7 @@ class ReceiptReviewScreenTest {
         compose.waitForIdle()
         compose.onNodeWithText("Remove Item").assertDoesNotExist()
         row("Bananas").assert(hasState("Verified"))
-        compose.onNodeWithText("1 item needs review").assertDoesNotExist()
+        compose.onNodeWithText("1 item to review").assertDoesNotExist()
 
         row("Semi Skimmed Milk").performClick()
         compose.waitForIdle()
@@ -236,7 +236,7 @@ class ReceiptReviewScreenTest {
         show()
         compose.onNodeWithText("Mark All Verified").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("1 item needs review").assertDoesNotExist()
+        compose.onNodeWithText("1 item to review").assertDoesNotExist()
         row("Bananas").assert(hasState("Verified"))
         compose.onNodeWithText("Save Receipt").performClick()
         assertEquals(listOf("save"), calls)
@@ -257,18 +257,18 @@ class ReceiptReviewScreenTest {
     }
 
     @Test
-    fun `with cards there's a Card row, and with a household a By row`() {
+    fun `with cards there's a Loyalty Card row, and with a household a Shopped By row`() {
         val clubcard = LoyaltyCard(cardName = "Clubcard", storeName = "Tesco", emoji = "💙")
         val me = HouseholdMember(name = "You", emoji = "🙂", isCurrentUser = true)
         val jo = HouseholdMember(name = "Jo", emoji = "🦊")
         form = form.suggestingCardAndShopper(listOf(clubcard), listOf(me, jo))
         show(cards = listOf(clubcard), members = listOf(me, jo))
-        compose.onNodeWithText("Card").assertIsDisplayed()
+        compose.onNodeWithText("Loyalty Card").assertIsDisplayed()
         compose.onNodeWithText("💙 Clubcard").performClick()
         compose.onNode(hasText("None") and hasAnyAncestor(isPopup())).performClick()
         compose.waitForIdle()
         assertEquals(null, form.loyaltyCardId)
-        compose.onNodeWithText("By").assertIsDisplayed()
+        compose.onNodeWithText("Shopped By").assertIsDisplayed()
         compose.onNodeWithText("🙂 You").performClick()
         compose.onNode(hasText("🦊 Jo") and hasAnyAncestor(isPopup())).performClick()
         compose.waitForIdle()
@@ -276,10 +276,10 @@ class ReceiptReviewScreenTest {
     }
 
     @Test
-    fun `one person is no household, so no By row, and with no cards no Card row`() {
+    fun `one person is no household, so no Shopped By row, and with no cards no Loyalty Card row`() {
         show(members = listOf(HouseholdMember(name = "You", isCurrentUser = true)))
-        compose.onNodeWithText("By").assertDoesNotExist()
-        compose.onNodeWithText("Card").assertDoesNotExist()
+        compose.onNodeWithText("Shopped By").assertDoesNotExist()
+        compose.onNodeWithText("Loyalty Card").assertDoesNotExist()
     }
 
     @Test

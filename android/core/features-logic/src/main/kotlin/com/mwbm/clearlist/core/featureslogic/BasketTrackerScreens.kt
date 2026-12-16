@@ -75,7 +75,7 @@ public data class CreateBasketForm(
         emoji: String,
     ): CreateBasketForm = adding(name, emoji).copy(searchText = "")
 
-    /** "Use "Weekly Essentials" template": its name, 🛒, its ten products, and no more Quick Start. */
+    /** "Use “Weekly Essentials” Template": its name, 🛒, its ten products, and no more Quick Start. */
     public fun withWeeklyEssentials(): CreateBasketForm =
         TrackedBasket.weeklyEssentials.fold(
             copy(name = TrackedBasket.WEEKLY_ESSENTIALS_NAME, emoji = TrackedBasket.DEFAULT_EMOJI, showTemplate = false),

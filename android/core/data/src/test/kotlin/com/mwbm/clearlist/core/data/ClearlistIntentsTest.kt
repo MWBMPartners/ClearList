@@ -366,11 +366,11 @@ class ClearlistIntentsTest {
     fun `grocery spending is this month's total and trips`() =
         runTest {
             aiOn()
-            assertEquals("You've spent £42.50 on groceries this month across 3 shopping trips.", say(AppIntent.GROCERY_SPENDING))
+            assertEquals("You've spent £42.50 on groceries this month across 3 shops.", say(AppIntent.GROCERY_SPENDING))
             data.summary = summary.copy(thisMonthTotal = 8.0, thisMonthTripCount = 1)
-            assertEquals("You've spent £8.00 on groceries this month across 1 shopping trip.", say(AppIntent.GROCERY_SPENDING))
+            assertEquals("You've spent £8.00 on groceries this month across 1 shop.", say(AppIntent.GROCERY_SPENDING))
             settings.set(AppSetting.CURRENCY_CODE, "EUR")
-            assertEquals("You've spent €8.00 on groceries this month across 1 shopping trip.", say(AppIntent.GROCERY_SPENDING))
+            assertEquals("You've spent €8.00 on groceries this month across 1 shop.", say(AppIntent.GROCERY_SPENDING))
             data.summary = null
             assertEquals("No spending data available yet. Open ClearList and scan some receipts first.", say(AppIntent.GROCERY_SPENDING))
         }
@@ -562,7 +562,7 @@ class ClearlistIntentsTest {
         runTest {
             aiOn()
             data.summary = summary.copy(thisMonthTripCount = 1)
-            assertEquals("This month: £42.50 across 1 trip. Last month: £30.00.", say(AppIntent.GET_SPENDING_DATA))
+            assertEquals("This month: £42.50 across 1 shop. Last month: £30.00.", say(AppIntent.GET_SPENDING_DATA))
             data.sections =
                 sections(
                     listOf(
@@ -573,11 +573,11 @@ class ClearlistIntentsTest {
                     ),
                 )
             assertEquals(
-                "This month: £42.50 across 1 trip. Last month: £30.00. Top categories: Produce (40%), Dairy & Eggs (30%), Bakery (20%).",
+                "This month: £42.50 across 1 shop. Last month: £30.00. Top categories: Produce (40%), Dairy & Eggs (30%), Bakery (20%).",
                 say(AppIntent.GET_SPENDING_DATA),
             )
             data.summary = summary
-            assertTrue(say(AppIntent.GET_SPENDING_DATA).startsWith("This month: £42.50 across 3 trips."))
+            assertTrue(say(AppIntent.GET_SPENDING_DATA).startsWith("This month: £42.50 across 3 shops."))
             data.summary = null
             assertEquals("No spending data available. Scan some receipts in ClearList first.", say(AppIntent.GET_SPENDING_DATA))
         }
@@ -589,13 +589,13 @@ class ClearlistIntentsTest {
             val day = Instant.parse("2026-10-01T00:00:00Z")
             data.sections = sections(prices = mapOf("milk" to listOf(1.10, 1.30, 1.20).map { AiExport.PricePoint(day, it) }))
             assertEquals(
-                "Milk: avg £1.20, range £1.10–£1.30 over 3 purchases.",
+                "Milk: average £1.20, range £1.10–£1.30 over 3 purchases.",
                 say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "Milk"),
             )
             // One purchase is said in the singular (iOS recommended change 1.10).
             data.sections = sections(prices = mapOf("milk" to listOf(AiExport.PricePoint(day, 1.10))))
             assertEquals(
-                "Milk: avg £1.10, range £1.10–£1.10 over 1 purchase.",
+                "Milk: average £1.10, range £1.10–£1.10 over 1 purchase.",
                 say(AppIntent.GET_ITEM_PRICE_HISTORY, "itemName" to "Milk"),
             )
             data.sections = sections(prices = mapOf("milk" to listOf(1.10, 1.30, 1.20).map { AiExport.PricePoint(day, it) }))
@@ -631,7 +631,7 @@ class ClearlistIntentsTest {
             aiOn()
             data.sections = sections(nutrition = Analytics.NutritionSummary(1234.9, 50.2, 300.7, 80.0, emptyMap(), emptyMap(), 4))
             assertEquals(
-                "Avg 1234 cal/shop. Total macros: 50g protein, 300g carbs, 80g fat across 4 receipts.",
+                "On average, 1234 calories per shop. In total, 50g protein, 300g carbs and 80g fat across 4 receipts.",
                 say(AppIntent.GET_NUTRITION_PROFILE),
             )
             data.sections =
@@ -639,7 +639,8 @@ class ClearlistIntentsTest {
                     nutrition = Analytics.NutritionSummary(Double.NaN, Double.POSITIVE_INFINITY, 1e300, -0.5, emptyMap(), emptyMap(), 1),
                 )
             assertEquals(
-                "Avg 0 cal/shop. Total macros: ${Long.MAX_VALUE}g protein, ${Long.MAX_VALUE}g carbs, 0g fat across 1 receipt.",
+                "On average, 0 calories per shop. In total, ${Long.MAX_VALUE}g protein, ${Long.MAX_VALUE}g carbs and 0g fat " +
+                    "across 1 receipt.",
                 say(AppIntent.GET_NUTRITION_PROFILE),
             )
             data.sections = sections()

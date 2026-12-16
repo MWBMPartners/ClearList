@@ -307,7 +307,7 @@ private fun ReceiptPicker(
 }
 
 /**
- * The lines to buy again (iOS `itemsList`): each the line's emoji, name and "Qty: N" when more than one, and its tick
+ * The lines to buy again (iOS `itemsList`): each the line's emoji, name and "Quantity: N" when more than one, and its tick
  * (the accent's filled circle, or a ring in the secondary text colour), divided from the next 64 in.
  */
 @Composable

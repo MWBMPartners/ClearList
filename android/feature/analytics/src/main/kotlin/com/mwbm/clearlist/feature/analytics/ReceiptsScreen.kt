@@ -304,7 +304,7 @@ private fun ReceiptCard(
             BasicText(receipt.storeEmoji, style = appText(28f, colors.text))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Line(receipt.storeName, appText(16f, colors.text, FontWeight.SemiBold))
+            Line(receipt.storeName, appText(16f, colors.text, FontWeight.SemiBold), maxLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Line(dates.medium(receipt.receiptDate), appText(13f, colors.textSecondary))
                 Line(stringResource(R.string.receipt_dot), appText(13f, colors.textTertiary))

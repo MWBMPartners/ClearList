@@ -369,7 +369,7 @@ class StringResourcesTest {
         /**
          * Texts iOS sets as views of their own beside another, the gap or separator in the text (not strings joined to
          * another): Ledger's "Suggested: " before its suggestion links (ViewsComponentsQuickAddChips.swift:49), and
-         * Analytics' "· Tesco" and "· Every 7 days" after a name (ViewsAnalyticsView.swift:1028, :1475), and an item row's
+         * Analytics' "· Tesco" and "· Every 7 days" after a name (ViewsAnalyticsView.swift:1031, :1478), and an item row's
          * due date and note beside who's getting it (ViewsComponentsItemRow.swift:193, :207).
          */
         val SET_BESIDE_ANOTHER =
@@ -467,8 +467,6 @@ class StringResourcesTest {
                 "home_left_count" to "case .general: return \"left\"",
                 "home_ledger_shared" to "(isShared ? \"Shared · \" : \"\") + list.updatedAt.relativeFormatted",
                 "archive_count" to "\"\\(archived.count) archived \\(archived.count == 1 ? \"list\" : \"lists\")\"",
-                "review_need_review" to
-                    "\"\\(reviewCount) item\\(reviewCount == 1 ? \"\" : \"s\") need\\(reviewCount == 1 ? \"s\" : \"\") review\"",
                 "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"Member\")?\"",
                 // An item row's note (ViewsComponentsItemRow.swift:207) and a people chip's spoken label (ViewsListDetailView.swift:2092).
                 "item_note" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",

@@ -214,7 +214,7 @@ class BasketTrackerScreenTest : LondonTest() {
     @Test
     fun `the template fills the form, and a chip's ✕ removes its product`() {
         showCreate()
-        compose.onNodeWithTag(BasketTags.TEMPLATE).assert(hasText("Use \"Weekly Essentials\" template")).performClick()
+        compose.onNodeWithTag(BasketTags.TEMPLATE).assert(hasText("Use “Weekly Essentials” Template")).performClick()
         compose.waitForIdle()
         assertEquals("Weekly Essentials", form.name)
         heading("Items (10)").assertExists()

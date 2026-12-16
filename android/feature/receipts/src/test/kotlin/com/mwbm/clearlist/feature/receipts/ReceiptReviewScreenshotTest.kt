@@ -66,7 +66,7 @@ class ReceiptReviewScreenshotTest(
 
     private fun state(form: ReceiptReviewForm = this.form) = ReceiptReviewState(form, priceDeltas = ReviewSamples.deltas)
 
-    /** iOS `review-*`: Store Details, the five lines with milk's and eggs' price alerts, "1 item needs review". */
+    /** iOS `review-*`: Store Details, the five lines with milk's and eggs' price alerts, "1 item to review". */
     @Test
     fun opened() {
         show(state())

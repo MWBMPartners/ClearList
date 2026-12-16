@@ -361,7 +361,7 @@ internal fun SpendingSection(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText(change.emoji, style = appText(24f, colors.text))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Line(AnalyticsText.capitalized(change.name), appText(15f, colors.text, FontWeight.Medium))
+                            Line(AnalyticsText.capitalized(change.name), appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
                             Line(
                                 stringResource(R.string.price_change_prices, money.of(change.oldPrice), money.of(change.newPrice)),
                                 appText(13f, colors.textSecondary),
@@ -490,7 +490,7 @@ internal fun StoresSection(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             BasicText("🏪", style = appText(24f, colors.text))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Line(store.store, appText(15f, colors.text, FontWeight.Medium))
+                                Line(store.store, appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
                                 Line(
                                     pluralStringResource(R.plurals.stores_visits, store.tripCount, store.tripCount),
                                     appText(13f, colors.textSecondary),
@@ -728,7 +728,7 @@ private fun ItemHeader(
     val colors = ClearlistTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(emoji, style = appText(32f, colors.text))
-        Line(name, appText(18f, colors.text, FontWeight.Bold), Modifier.weight(1f))
+        Line(name, appText(18f, colors.text, FontWeight.Bold), Modifier.weight(1f), maxLines = 2)
     }
 }
 
@@ -745,7 +745,7 @@ private fun StatGrid(cells: List<Pair<String, String>>) {
     }
 }
 
-/** iOS `statCell` (:1537-1551). */
+/** iOS `statCell` (:1540-1554). */
 @Composable
 private fun StatCell(
     title: String,
@@ -758,11 +758,11 @@ private fun StatCell(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Line(title, appText(12f, colors.textSecondary))
-        // `.lineLimit(1).minimumScaleFactor(0.8)`: a long value shrinks to 80% before it's cut short.
+        // `.lineLimit(2).minimumScaleFactor(0.8)`: a long value takes two lines, then shrinks to 80% before it's cut short.
         BasicText(
             value,
             style = digitsText(16f, colors.text, FontWeight.SemiBold),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(minFontSize = (16f * 0.8f).sp, maxFontSize = 16.sp, stepSize = 0.2.sp),
         )
@@ -943,7 +943,7 @@ private fun NutritionProfileCard(summary: Analytics.NutritionSummary) {
                                         locale,
                                     ),
                                 ),
-                                AppFont.app(AppTextStyle.CAPTION, FontWeight.SemiBold).copy(color = hexColor(group.colorHex)),
+                                AppFont.app(AppTextStyle.CAPTION, FontWeight.SemiBold).copy(color = colors.text),
                             )
                             Line(group.displayName, caption2(colors.textSecondary))
                         }
@@ -1056,7 +1056,7 @@ internal fun LoyaltySection(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             BasicText(card.emoji, style = appText(24f, colors.text))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Line(card.cardName, appText(15f, colors.text, FontWeight.Medium))
+                                Line(card.cardName, appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
                                 Line(
                                     stringResource(R.string.points_card_line, AnalyticsText.fixed(card.totalPoints, 0), card.pointsName),
                                     appText(13f, colors.textSecondary),
@@ -1162,7 +1162,7 @@ internal fun HouseholdSection(
                                 BasicText(member.emoji, style = appText(24f, colors.text))
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Line(member.memberName, appText(15f, colors.text, FontWeight.Medium))
+                                Line(member.memberName, appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val style = appText(13f, colors.textSecondary)
                                     Line(pluralStringResource(R.plurals.household_trips, member.tripCount, member.tripCount), style)

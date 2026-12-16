@@ -321,7 +321,7 @@ public class ClearlistIntents(
 
     /**
      * "1 item", "3 items": iOS's automatic grammar agreement (`^[\(n) item](inflect: true)`, `spokenItems` in
-     * AppIntentsGroceryHelpers.swift:51), in English as the replies are. [noun] takes an "s" (item, purchase, receipt).
+     * AppIntentsGroceryHelpers.swift:51), in English as the replies are. [noun] takes an "s" (item, purchase, receipt, shop).
      */
     private fun counted(
         count: Int,
@@ -363,9 +363,8 @@ public class ClearlistIntents(
     /** iOS GrocerySpendingIntent. */
     private suspend fun grocerySpending(): String {
         val summary = data.spendingSummary() ?: return "No spending data available yet. Open ClearList and scan some receipts first."
-        val trips = summary.thisMonthTripCount
-        val tripsText = if (trips == 1) "1 shopping trip" else "$trips shopping trips"
-        return "You've spent ${money(summary.thisMonthTotal)} on groceries this month across $tripsText."
+        val shops = counted(summary.thisMonthTripCount, "shop")
+        return "You've spent ${money(summary.thisMonthTotal)} on groceries this month across $shops."
     }
 
     /** iOS CheckOffItemIntent. */
@@ -488,9 +487,8 @@ public class ClearlistIntents(
     /** iOS GetSpendingDataIntent: the top three categories when the export has them. */
     private suspend fun getSpendingData(): String {
         val summary = data.spendingSummary() ?: return "No spending data available. Scan some receipts in ClearList first."
-        val trips = summary.thisMonthTripCount
         var msg =
-            "This month: ${money(summary.thisMonthTotal)} across $trips trip${if (trips == 1) "" else "s"}. " +
+            "This month: ${money(summary.thisMonthTotal)} across ${counted(summary.thisMonthTripCount, "shop")}. " +
                 "Last month: ${money(summary.lastMonthTotal)}."
         val cats =
             data
@@ -520,7 +518,7 @@ public class ClearlistIntents(
         val max = prices.maxOrNull()
         if (min == null || max == null) return "No price history found for \"$itemName\". Scan receipts in ClearList to track prices."
         val avg = prices.fold(0.0, Double::plus) / prices.size
-        return "$itemName: avg ${money(avg)}, range ${money(min)}–${money(max)} over ${counted(prices.size, "purchase")}."
+        return "$itemName: average ${money(avg)}, range ${money(min)}–${money(max)} over ${counted(prices.size, "purchase")}."
     }
 
     /** iOS GetFullAnalyticsExportIntent: the JSON is the value, for whatever comes next (Android: the share sheet). */
@@ -540,6 +538,7 @@ public class ClearlistIntents(
         val p = AppIntentHelpers.spokenInt(profile.totalProtein)
         val c = AppIntentHelpers.spokenInt(profile.totalCarbs)
         val f = AppIntentHelpers.spokenInt(profile.totalFat)
-        return "Avg $cal cal/shop. Total macros: ${p}g protein, ${c}g carbs, ${f}g fat across ${counted(profile.receiptCount, "receipt")}."
+        val receipts = counted(profile.receiptCount, "receipt")
+        return "On average, $cal calories per shop. In total, ${p}g protein, ${c}g carbs and ${f}g fat across $receipts."
     }
 }
