@@ -136,6 +136,9 @@ class IosSettingsSourcesTest {
             // UtilitiesAppGroup.swift (M9a): the widget's snapshot of upcoming plans in the App Group; Android's widget reads
             // NowNextFeed in-process (PLAN §2.3).
             "clearlist.tripNowNext" to "App Group snapshot, not ported",
+            // ServicesTripAI.swift:77, :84 (`clearlist.trip-ai.<account>.<trip>`): iOS's cache of AI itinerary runs; the Android client is
+            // out of the build until it follows the AI trip contract (docs/plans/designs/2026-12-16-ai-trip-itineraries.md).
+            "clearlist.trip" to "AI itinerary cache, Android client not built yet",
             // ServicesTripSeed.swift, ViewsLeavePromptCard.swift (M9a T2b): iOS UI-test launch flags.
             "clearlist.uiTestSeedTripToday" to "iOS UI-test launch flag",
             "clearlist.uiTestLeavePrompt" to "iOS UI-test launch flag",
