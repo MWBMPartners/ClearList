@@ -30,7 +30,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -209,13 +208,7 @@ public fun ShareListSheet(
         }
     }
     var signingIn by rememberSaveable { mutableStateOf(false) }
-    val tripAdminModel = if (state.isTrip && state.isSignedIn) hiltViewModel<TripAiViewModel>(key = "trip-admin/${state.list?.id}") else null
-    LaunchedEffect(tripAdminModel, state.list?.id) {
-        state.list?.id?.let { tripAdminModel?.call(it.toString(), "state") }
-    }
-    CompositionLocalProvider(LocalTripAdminModel provides tripAdminModel) {
-        ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true })
-    }
+    ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true })
     // The sign-in sheet over this one (iOS `AuthView(returnToListID:)`); signing in rebuilds the app for the account.
     val listId = state.list?.id
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false }, returnToListId = listId)
@@ -608,7 +601,6 @@ private fun SharedManagement(
     }
     // The invite links' footer, when they show, spaces them from the members.
     MembersSection(state, actions, onRemove, first, afterFooter = state.isOwner)
-    if (state.isTrip) TripAdminSection(state.isOwner)
     if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
     DangerSection(state.isOwner, state.isTrip, onStopSharing, onLeave)
 }

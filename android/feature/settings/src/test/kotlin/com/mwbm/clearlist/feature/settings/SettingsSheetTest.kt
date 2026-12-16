@@ -29,7 +29,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
@@ -301,8 +300,11 @@ class SettingsSheetTest {
 
         val last = AccentColors.presets.last()
         compose
-            .onNode(hasScrollAction() and hasAnyDescendant(hasContentDescription("Auto")))
-            .performSemanticsAction(SemanticsActions.ScrollBy) { it(10_000f, 0f) }
+            // The accent row alone scrolls sideways; the sheet's own column (which also holds Auto) scrolls up and down.
+            .onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                    hasAnyDescendant(hasContentDescription("Auto")),
+            ).performSemanticsAction(SemanticsActions.ScrollBy) { it(10_000f, 0f) }
         compose.onNodeWithContentDescription(last.label).performTouchInput { click(Offset(width + 8.dp.toPx(), centerY)) }
         assertEquals("accent ${last.hex}", calls.last())
     }

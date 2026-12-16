@@ -1,12 +1,5 @@
 package com.mwbm.clearlist.feature.trip
 
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import com.mwbm.clearlist.feature.sharing.TripAiViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -113,18 +106,6 @@ public fun TripRoot(
 ) {
     val model = hiltViewModel<TripViewModel, TripViewModel.Factory>(key = "trip/$rootId") { it.create(rootId) }
     val state by model.state.collectAsStateWithLifecycle()
-    val aiModel = hiltViewModel<TripAiViewModel>(key = "trip-ai/$rootId")
-    val aiState by aiModel.state.collectAsStateWithLifecycle()
-    SideEffect {
-        aiModel.snapshot = if (state.root?.isSharedRemotely == false) state.aiSnapshot() else null
-        aiModel.afterChange = model::applyAiResult
-    }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(aiModel, state.root != null, lifecycle) {
-        if (state.root != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) { aiModel.call(rootId.toString(), "state"); delay(15_000) }
-        }
-    }
     DisposableEffect(model, readOnly) {
         model.shown(readOnly)
         onDispose { model.hidden() }
@@ -134,7 +115,7 @@ public fun TripRoot(
     val alertsMuted by model.alertsMuted.collectAsStateWithLifecycle()
     val muteResult by model.muteResult.collectAsStateWithLifecycle()
     val openTripDay by model.openTripDay.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalTripAi provides TripAiUi(aiState, aiModel, state), LocalLeavePrompt provides { upcoming -> LeavePromptHost(upcoming) }) {
+    CompositionLocalProvider(LocalLeavePrompt provides { upcoming -> LeavePromptHost(upcoming) }) {
         TripScreen(
             state,
             actions,

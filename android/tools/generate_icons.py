@@ -163,6 +163,7 @@ SYMBOLS = {
     "envelope": "mail",
     "eurosign.circle": "ring:euro_symbol",
     "eurosign.circle.fill": "disc:euro_symbol",
+    "exclamationmark.circle": "error",
     "exclamationmark.circle.fill": "error:fill",
     "exclamationmark.triangle": "warning",
     "exclamationmark.triangle.fill": "warning:fill",

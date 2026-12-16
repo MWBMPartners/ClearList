@@ -117,27 +117,6 @@ public class TripViewModel
         private val billsSource: ListBillsSource,
         private val votesSource: TripVotesSource,
     ) : ViewModel() {
-        internal suspend fun applyAiResult(result: com.mwbm.clearlist.core.network.TripAiState) {
-            val current = state.value
-            if (current.root?.isSharedRemotely == true) {
-                if (result.suggestions.any { it.status == "accepted" }) engine.reconcile(rootId)
-                return
-            }
-            result.suggestions.filter { it.status == "accepted" && it.acceptedItemId != null }.forEach { draft ->
-                val list = current.lists.firstOrNull { it.id.toString() == draft.listId } ?: return@forEach
-                val id = UUID.fromString(draft.acceptedItemId)
-                repository.addItems(list, announce = false) { _, existing ->
-                    if (existing.any { it.id == id }) emptyList() else listOf(ListItem(
-                        id = id, name = draft.name, dayDate = draft.dayDate,
-                        startAt = draft.startAt?.let(java.time.Instant::parse), endAt = draft.endAt?.let(java.time.Instant::parse),
-                        place = draft.place?.let { Place(name = it.name, address = it.address, latitude = it.lat, longitude = it.lng, timeZoneId = it.tz) },
-                        travelModeToNext = draft.travelMode,
-                        sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
-                    ))
-                }
-            }
-        }
-
         @AssistedFactory
         public interface Factory {
             public fun create(rootId: UUID): TripViewModel
