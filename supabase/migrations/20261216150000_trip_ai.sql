@@ -1,5 +1,5 @@
 -- AI trip itineraries, version one (docs/plans/designs/2026-12-16-ai-trip-itineraries.md;
--- contract in android/docs/API_CONTRACT.md §2.14, §2.15 and §3.22-§3.28).
+-- contract in android/docs/API_CONTRACT.md §2.14-§2.16 and §3.22-§3.28).
 --
 -- NEVER APPLIED; REWRITTEN IN PLACE. This file has not been pushed to any
 -- database. It replaces the unfinished draft of commit dd4cfaf7 (a lock
@@ -11,6 +11,9 @@
 -- Part 1 (batch B1a): trip admins and the AI planning switch.
 -- Part 2 (batch B1b): drafts, polls and votes, consents and runs, and the
 -- member RPCs (state, vote, poll, discard, restore, revoke consent).
+-- Part 3 (batch B2a): the trip snapshot and its hash, consent sessions,
+-- quotas, the run lifecycle (begin, checkpoint, publish, fail, cancel), the
+-- Apple 'trip-ai' service and retention.
 --
 -- A trip keeps one owner and its owner / editor / viewer memberships. A
 -- delegated trip admin is a grant on the trip's root (trip_admins) held by a
@@ -955,6 +958,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_uid uuid := auth.uid();
   v_consent boolean;
+  v_run record;
   v_runs integer;
 BEGIN
   IF v_uid IS NULL OR NOT public.clearlist_user_active(v_uid) THEN
@@ -966,15 +970,846 @@ BEGIN
   UPDATE public.trip_ai_consents c SET revoked_at = now()
   WHERE c.trip_id = p_trip AND c.user_id = v_uid AND c.revoked_at IS NULL;
   v_consent := FOUND;
-  UPDATE public.trip_ai_runs r
-  SET status = CASE WHEN r.status IN ('questions', 'generating') THEN 'cancelled' ELSE r.status END,
-      error_code = CASE WHEN r.status IN ('questions', 'generating') THEN 'consent_revoked' ELSE r.error_code END,
-      finished_at = CASE WHEN r.status IN ('questions', 'generating') THEN now() ELSE r.finished_at END,
-      consent_expires_at = now(), updated_at = now()
-  WHERE r.trip_id = p_trip AND r.user_id = v_uid AND (r.consent_expires_at > now() OR r.status IN ('questions', 'generating'));
+  -- Live sessions end as cancelled (a generation's charge is refunded, part 3);
+  -- every other session of the caller on the trip can't be resumed.
+  FOR v_run IN SELECT r.id FROM public.trip_ai_runs r
+    WHERE r.trip_id = p_trip AND r.user_id = v_uid AND r.status IN ('questions', 'generating') ORDER BY r.id FOR UPDATE
+  LOOP
+    PERFORM public.clearlist_trip_ai_end_run(v_run.id, 'cancelled', 'consent_revoked', NULL);
+  END LOOP;
+  UPDATE public.trip_ai_runs r SET consent_expires_at = now(), updated_at = now()
+  WHERE r.trip_id = p_trip AND r.user_id = v_uid AND (r.consent_expires_at > now() OR r.finished_at >= now());
   GET DIAGNOSTICS v_runs = ROW_COUNT;
   RETURN json_build_object('revoked', v_consent OR v_runs > 0);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_revoke_consent(uuid) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_revoke_consent(uuid) TO authenticated;
+
+-- ═══ Part 3 (B2a): snapshots, sessions, quotas and the run lifecycle ═══════
+--
+-- What the trip-ai Edge function calls to run a generation safely. Every
+-- function here is service-only: the Edge function passes the account it
+-- authenticated as p_actor, and each function checks that account's rights
+-- again itself (design §8: enforce permissions inside service operations).
+-- Refusals raise with HINT = the Edge function's error code and, where the
+-- contract has extras, DETAIL = a JSON object (API_CONTRACT §2.16).
+--
+-- Constants, all flagged for the owner (plan §2.6):
+--   consent sessions: 20 per account an hour; "Allow once" lasts 30 minutes
+--     (a generation started inside it may finish: begin extends it by 5).
+--   generations, counted in clearlist_api_usage under endpoint
+--     'trip-ai-generation' (no content; the Apple calls have their own
+--     endpoint 'trip-ai'): 5 per account in a rolling 24 hours and 20 per UTC
+--     calendar month, successful or running; 8 per trip in a rolling 24
+--     hours, anyone's; 10 failed attempts per account in a rolling 24 hours;
+--     200 for everyone per UTC day (the spend cap). A failed run is refunded.
+--   a run: 2 attempts; 1-10 stops and 1-7 days; at most 16 drafts published
+--     at once and 120 suggested drafts per trip; a heartbeat older than 240
+--     seconds is dead.
+--   the model: the Edge function's constant is claude-sonnet-5-5 (decided 16
+--     December 2026, the receipts' model, about half Opus's price); usage rows
+--     record whichever model ran.
+--   Apple: the 'trip-ai' service, 60 calls a minute, 120 an hour, 240 a day per
+--     account, spending the shared Maps budget.
+--   retention (daily job cleanup-trip-ai, 03:45 UTC): runs 30 days after they
+--     end; discarded and superseded drafts 30 days; local drafts 30 days;
+--     accepted drafts 90 days; revoked consents 30 days.
+
+-- ── The trip snapshot ───────────────────────────────────────────────────────
+
+-- What a generation may know about a shared trip (design §4), and what the
+-- apps build for a local trip with the same rules (API_CONTRACT §3.30's
+-- localSnapshot; canonical vectors in ios/ClearlistTests/TripAISnapshotVectors.json):
+--   nodes: the live root, its live stops and their live sub-stops, by id:
+--     id, parentId, name (its first 200 code points), zone (the node's own
+--     place zone, else its parent's, else the root's, else null; a zone
+--     counts only when the place is complete and the server knows the name
+--     as a time zone), startDate and endDate (the local dates of event_at
+--     and of event_end_at, else event_at, in that zone; null without a zone
+--     or a start), place (name, address, lat, lng, tz: the validated zone).
+--   plans: the live plans of those lists that aren't crossed out (a ticked
+--     plan counts), by id: id, listId, name, dayDate, startAt, endAt
+--     (whole-second UTC), durationMinutes, place (as above), travelMode
+--     (walk, drive or transit, else null) and booked (whether a booking
+--     reference exists, never its text).
+-- No notes, costs, links, assignees, attribution, members or other lists.
+CREATE FUNCTION public.clearlist_trip_ai_snapshot(p_trip uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  WITH lists AS (
+    SELECT l.id, l.parent_list_id, l.name, l.event_at, l.event_end_at, l.place_name, l.place_address, l.place_lat,
+           l.place_lng, l.place_tz
+    FROM public.grocery_lists l
+    WHERE (l.id = p_trip OR l.root_list_id = p_trip) AND l.deleted_at IS NULL
+  ), nodes AS (
+    SELECT n.* FROM lists n WHERE n.id = p_trip AND n.parent_list_id IS NULL
+    UNION ALL
+    SELECT n.* FROM lists n WHERE n.parent_list_id = p_trip AND EXISTS (SELECT 1 FROM lists r WHERE r.id = p_trip)
+    UNION ALL
+    SELECT n.* FROM lists n JOIN lists s ON s.id = n.parent_list_id
+    WHERE s.parent_list_id = p_trip AND EXISTS (SELECT 1 FROM lists r WHERE r.id = p_trip)
+  ), plans AS (
+    SELECT i.id, i.list_id, i.name, i.day_date, i.start_at, i.end_at, i.duration_minutes, i.place_name, i.place_address,
+           i.place_lat, i.place_lng, i.place_tz, i.travel_mode_to_next, i.booking_ref
+    FROM public.list_items i
+    WHERE i.list_id IN (SELECT n.id FROM nodes n) AND i.deleted_at IS NULL AND (i.crossed_out_at IS NULL OR i.is_checked)
+  ), known AS (
+    SELECT z.name FROM pg_catalog.pg_timezone_names z
+    WHERE z.name IN (SELECT n.place_tz FROM nodes n UNION SELECT p.place_tz FROM plans p)
+  ), own AS (
+    SELECT n.*, CASE WHEN n.place_name IS NOT NULL THEN (SELECT k.name FROM known k WHERE k.name = n.place_tz) END AS tz
+    FROM nodes n
+  ), zoned AS (
+    SELECT o.*, COALESCE(o.tz, p.tz, r.tz) AS zone
+    FROM own o LEFT JOIN own p ON p.id = o.parent_list_id LEFT JOIN own r ON r.id = p_trip
+  )
+  SELECT jsonb_build_object(
+    'nodes', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+      'id', z.id, 'parentId', z.parent_list_id, 'name', left(z.name, 200), 'zone', z.zone,
+      'startDate', CASE WHEN z.zone IS NOT NULL AND z.event_at IS NOT NULL
+                        THEN to_char(z.event_at AT TIME ZONE z.zone, 'YYYY-MM-DD') END,
+      'endDate', CASE WHEN z.zone IS NOT NULL AND z.event_at IS NOT NULL
+                      THEN to_char(COALESCE(z.event_end_at, z.event_at) AT TIME ZONE z.zone, 'YYYY-MM-DD') END,
+      'place', CASE WHEN z.place_name IS NULL THEN NULL ELSE jsonb_build_object('name', z.place_name,
+        'address', z.place_address, 'lat', z.place_lat, 'lng', z.place_lng, 'tz', z.tz) END)
+      ORDER BY z.id) FROM zoned z), '[]'::jsonb),
+    'plans', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+      'id', p.id, 'listId', p.list_id, 'name', left(p.name, 1000), 'dayDate', to_char(p.day_date, 'YYYY-MM-DD'),
+      'startAt', public.clearlist_utc_z(p.start_at), 'endAt', public.clearlist_utc_z(p.end_at),
+      'durationMinutes', p.duration_minutes,
+      'place', CASE WHEN p.place_name IS NULL THEN NULL ELSE jsonb_build_object('name', p.place_name,
+        'address', p.place_address, 'lat', p.place_lat, 'lng', p.place_lng,
+        'tz', (SELECT k.name FROM known k WHERE k.name = p.place_tz)) END,
+      'travelMode', CASE WHEN p.travel_mode_to_next IN ('walk', 'drive', 'transit') THEN p.travel_mode_to_next END,
+      'booked', p.booking_ref IS NOT NULL)
+      ORDER BY p.id) FROM plans p), '[]'::jsonb));
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_snapshot(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_snapshot(uuid) TO service_role;
+
+-- SHA-256 of a snapshot's canonical text (jsonb orders keys), lowercase hex:
+-- what a run, a publication and a decision compare.
+CREATE FUNCTION public.clearlist_trip_ai_hash(p jsonb) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$
+  SELECT encode(extensions.digest(convert_to(p::text, 'UTF8'), 'sha256'), 'hex');
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_hash(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_hash(jsonb) TO service_role;
+
+-- A planning stage's view of p_trip for p_actor, who must manage it: the
+-- mode, the snapshot (a shared trip's from the server; a local trip's is
+-- p_local, the Edge function's validated upload, required there and refused
+-- for a shared trip), its hash, and the nodes without days (no zone or no
+-- start: the trip_incomplete ones, sorted).
+CREATE FUNCTION public.clearlist_trip_ai_prepare(p_actor uuid, p_trip uuid, p_local jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_mode text := public.clearlist_trip_ai_access(p_actor, p_trip, true);
+  v_snapshot jsonb;
+BEGIN
+  IF v_mode = 'shared' THEN
+    IF p_local IS NOT NULL THEN
+      RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
+    END IF;
+    v_snapshot := public.clearlist_trip_ai_snapshot(p_trip);
+  ELSE
+    IF p_local IS NULL OR jsonb_typeof(p_local) <> 'object' OR jsonb_typeof(p_local->'nodes') <> 'array'
+       OR jsonb_typeof(p_local->'plans') <> 'array' THEN
+      RAISE EXCEPTION 'clearlist_trip_ai: a local trip needs its snapshot' USING ERRCODE = '22023', HINT = 'snapshot_required';
+    END IF;
+    v_snapshot := p_local;
+  END IF;
+  RETURN jsonb_build_object('mode', v_mode, 'snapshot', v_snapshot, 'hash', public.clearlist_trip_ai_hash(v_snapshot),
+    'incomplete', COALESCE((SELECT jsonb_agg(n->>'id' ORDER BY n->>'id') FROM jsonb_array_elements(v_snapshot->'nodes') n
+                            WHERE n->>'startDate' IS NULL OR n->>'zone' IS NULL), '[]'::jsonb));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_prepare(uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_prepare(uuid, uuid, jsonb) TO service_role;
+
+-- ── Runs: shared pieces ─────────────────────────────────────────────────────
+
+-- Whether p is a real calendar day written YYYY-MM-DD (no exception for 2027-02-30).
+CREATE FUNCTION public.clearlist_trip_ai_is_day(p text) RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$
+BEGIN
+  RETURN p ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND to_char(p::date, 'YYYY-MM-DD') = p;
+EXCEPTION WHEN OTHERS THEN
+  RETURN false;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_is_day(text) FROM PUBLIC, anon, authenticated;
+
+-- Whether a run's consent still holds: its session hasn't expired, it was
+-- given under the current data-policy version, and an "always" session's
+-- consent row is unrevoked.
+CREATE FUNCTION public.clearlist_trip_ai_consent_ok(p_run uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT COALESCE((
+    SELECT r.consent_expires_at > now()
+       AND r.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1)
+       AND (r.consent = 'once' OR EXISTS (SELECT 1 FROM public.trip_ai_consents c
+             WHERE c.trip_id = r.trip_id AND c.user_id = r.user_id AND c.revoked_at IS NULL AND c.policy_version = r.policy_version))
+    FROM public.trip_ai_runs r WHERE r.id = p_run), false);
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_consent_ok(uuid) FROM PUBLIC, anon, authenticated;
+
+-- A whole number from a JSON value, or null (usage figures).
+CREATE FUNCTION public.clearlist_trip_ai_count(p jsonb) RETURNS integer
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE WHEN jsonb_typeof(p) = 'number' AND p::text ~ '^[0-9]{1,9}$' THEN p::text::integer END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_count(jsonb) FROM PUBLIC, anon, authenticated;
+
+-- Ends a live run (questions or generating) as p_status with error p_code,
+-- recording p_usage ({model, inputTokens, outputTokens, latencyMs,
+-- appleCalls}, nothing else), and settles its usage row: kept for 'ready',
+-- refunded (success false, the code) otherwise. Does nothing to a run that
+-- has already ended, so every caller may retry it.
+CREATE FUNCTION public.clearlist_trip_ai_end_run(p_run uuid, p_status text, p_code text, p_usage jsonb) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_usage uuid;
+  v_ready boolean := p_status = 'ready';
+BEGIN
+  IF p_status NOT IN ('ready', 'failed', 'cancelled', 'expired')
+     OR (p_usage IS NOT NULL AND (jsonb_typeof(p_usage) <> 'object' OR EXISTS (
+       SELECT 1 FROM jsonb_object_keys(p_usage) k WHERE k NOT IN ('model', 'inputTokens', 'outputTokens', 'latencyMs', 'appleCalls'))))
+     OR (p_usage ? 'model' AND (jsonb_typeof(p_usage->'model') <> 'string' OR p_usage->>'model' !~ '^[a-z0-9.-]{1,100}$')) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: invalid run outcome' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  UPDATE public.trip_ai_runs r SET
+    status = p_status, error_code = CASE WHEN v_ready THEN NULL ELSE p_code END,
+    stage = CASE WHEN v_ready THEN r.stage END, finished_at = now(), updated_at = now(),
+    model = COALESCE(p_usage->>'model', r.model),
+    input_tokens = COALESCE(public.clearlist_trip_ai_count(p_usage->'inputTokens'), r.input_tokens),
+    output_tokens = COALESCE(public.clearlist_trip_ai_count(p_usage->'outputTokens'), r.output_tokens),
+    apple_calls = COALESCE(public.clearlist_trip_ai_count(p_usage->'appleCalls'), r.apple_calls)
+  WHERE r.id = p_run AND r.status IN ('questions', 'generating')
+  RETURNING CASE WHEN r.attempts > 0 THEN r.usage_id END INTO v_usage;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  UPDATE public.clearlist_api_usage a SET
+    success = v_ready, error_code = CASE WHEN v_ready THEN NULL ELSE left(COALESCE(p_code, p_status), 40) END,
+    model = left(p_usage->>'model', 100),
+    input_tokens = public.clearlist_trip_ai_count(p_usage->'inputTokens'),
+    output_tokens = public.clearlist_trip_ai_count(p_usage->'outputTokens'),
+    latency_ms = public.clearlist_trip_ai_count(p_usage->'latencyMs')
+  WHERE a.id = v_usage AND a.endpoint = 'trip-ai-generation' AND a.error_code = 'PENDING';
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_end_run(uuid, text, text, jsonb) FROM PUBLIC, anon, authenticated;
+
+-- Frees p_trip of generations whose heartbeat stopped (failed, interrupted,
+-- refunded): on a shared trip anyone's, on a local trip p_user's.
+CREATE FUNCTION public.clearlist_trip_ai_free_stale(p_trip uuid, p_mode text, p_user uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_run record;
+BEGIN
+  FOR v_run IN SELECT r.id FROM public.trip_ai_runs r
+    WHERE r.trip_id = p_trip AND r.mode = p_mode AND (p_mode = 'shared' OR r.user_id = p_user)
+      AND r.status = 'generating' AND r.updated_at < now() - interval '240 seconds'
+    ORDER BY r.id FOR UPDATE
+  LOOP
+    PERFORM public.clearlist_trip_ai_end_run(v_run.id, 'failed', 'interrupted', NULL);
+  END LOOP;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_free_stale(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+
+-- p_actor's run p_run on p_trip (whose mode is p_mode), locked FOR UPDATE: a
+-- run that doesn't exist or belongs to another trip or mode is run_not_found;
+-- someone else's run is consent_required (it isn't the caller's session).
+CREATE FUNCTION public.clearlist_trip_ai_own_run(p_actor uuid, p_trip uuid, p_mode text, p_run uuid)
+RETURNS SETOF public.trip_ai_runs
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_run public.trip_ai_runs;
+BEGIN
+  SELECT * INTO v_run FROM public.trip_ai_runs r WHERE r.id = p_run FOR UPDATE;
+  IF NOT FOUND OR v_run.trip_id <> p_trip OR v_run.mode <> p_mode THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: no such run' USING ERRCODE = '22023', HINT = 'run_not_found';
+  END IF;
+  IF v_run.user_id <> p_actor THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: not your planning session' USING ERRCODE = '42501', HINT = 'consent_required';
+  END IF;
+  RETURN NEXT v_run;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_own_run(uuid, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+
+-- ── Consent sessions ────────────────────────────────────────────────────────
+
+-- The Edge op 'consent': p_actor (owner or admin; a local trip's own
+-- account), with generation allowed for them, starts a planning session on
+-- p_trip: a run in 'questions' whose consent lasts 30 minutes. 'always' also
+-- stores "Always allow" for this account and trip under the current policy
+-- version (granted again, revoked_at cleared). Their earlier questionnaires
+-- on the trip expire. While a generation is live on the trip (anyone's on a
+-- shared trip) it is run_active: the state shows that run instead. At most
+-- 20 sessions per account an hour (rate_limited, DETAIL {"retryAfter":
+-- seconds}). Returns the state, whose run is the new questionnaire.
+CREATE FUNCTION public.clearlist_trip_ai_open_run(p_actor uuid, p_trip uuid, p_consent text) RETURNS json
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_mode text := public.clearlist_trip_ai_access(p_actor, p_trip, true);
+  v_policy integer := COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1);
+  v_oldest timestamptz;
+BEGIN
+  IF p_consent IS NULL OR p_consent NOT IN ('once', 'always') THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  IF NOT public.clearlist_trip_ai_generation_allowed(p_actor) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: generation is off' USING ERRCODE = 'P0001', HINT = 'generation_unavailable';
+  END IF;
+  -- Another admin's live generation: they see it instead of starting a second (design §3.5).
+  IF EXISTS (SELECT 1 FROM public.trip_ai_runs r WHERE r.trip_id = p_trip AND r.mode = v_mode AND r.status = 'generating'
+             AND r.updated_at >= now() - interval '240 seconds' AND (v_mode = 'shared' OR r.user_id = p_actor)) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a generation is running on this trip' USING ERRCODE = 'P0001', HINT = 'run_active';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('trip-ai-session:' || p_actor::text, 0));
+  SELECT r.created_at INTO v_oldest FROM public.trip_ai_runs r
+  WHERE r.user_id = p_actor AND r.created_at > now() - interval '1 hour'
+  ORDER BY r.created_at DESC OFFSET 19 LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: too many planning sessions' USING ERRCODE = 'P0001', HINT = 'rate_limited',
+      DETAIL = json_build_object('retryAfter', greatest(1, ceil(extract(epoch FROM v_oldest + interval '1 hour' - now())))::int)::text;
+  END IF;
+  UPDATE public.trip_ai_runs r SET status = 'expired', finished_at = now(), updated_at = now()
+  WHERE r.trip_id = p_trip AND r.user_id = p_actor AND r.status = 'questions';
+  INSERT INTO public.trip_ai_runs (trip_id, user_id, mode, consent, policy_version, consent_expires_at)
+  VALUES (p_trip, p_actor, v_mode, p_consent, v_policy, now() + interval '30 minutes');
+  IF p_consent = 'always' THEN
+    INSERT INTO public.trip_ai_consents AS c (trip_id, user_id, policy_version, granted_at, revoked_at)
+    VALUES (p_trip, p_actor, v_policy, now(), NULL)
+    ON CONFLICT (trip_id, user_id) DO UPDATE SET policy_version = EXCLUDED.policy_version, granted_at = now(), revoked_at = NULL;
+  END IF;
+  RETURN public.clearlist_trip_ai_state_for(p_actor, p_trip);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_open_run(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_open_run(uuid, uuid, text) TO service_role;
+
+-- The Edge op 'questions': stores the scope of p_actor's questionnaire run.
+-- p_scope is exactly {"listIds": 1-10 distinct lowercase stop ids, "days":
+-- 1-7 distinct YYYY-MM-DD}; every stop must be a node of the trip's snapshot
+-- (the server's, or p_local for a local trip) with days, and every day within
+-- the chosen stops' days. Refusals: scope_invalid (DETAIL {"reason": shape,
+-- unknown_stop or day_outside}), trip_incomplete (DETAIL {"listIds": the
+-- chosen stops without days}), consent_required (consent over, or not the
+-- questionnaire any more), run_active (it is generating). Returns the state.
+CREATE FUNCTION public.clearlist_trip_ai_set_scope(p_actor uuid, p_trip uuid, p_run uuid, p_scope jsonb, p_local jsonb)
+RETURNS json
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_prep jsonb := public.clearlist_trip_ai_prepare(p_actor, p_trip, p_local);
+  v_run public.trip_ai_runs;
+  v_lists text[];
+  v_days text[];
+  v_missing jsonb;
+BEGIN
+  IF NOT public.clearlist_trip_ai_generation_allowed(p_actor) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: generation is off' USING ERRCODE = 'P0001', HINT = 'generation_unavailable';
+  END IF;
+  SELECT * INTO v_run FROM public.clearlist_trip_ai_own_run(p_actor, p_trip, v_prep->>'mode', p_run);
+  IF v_run.status = 'generating' THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: the run is generating' USING ERRCODE = 'P0001', HINT = 'run_active';
+  END IF;
+  IF v_run.status <> 'questions' OR NOT public.clearlist_trip_ai_consent_ok(p_run) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: consent is needed again' USING ERRCODE = '42501', HINT = 'consent_required';
+  END IF;
+  IF p_scope IS NULL OR jsonb_typeof(p_scope) <> 'object'
+     OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_scope) k) <> ARRAY['days', 'listIds']
+     OR jsonb_typeof(p_scope->'listIds') <> 'array' OR jsonb_typeof(p_scope->'days') <> 'array'
+     OR jsonb_array_length(p_scope->'listIds') NOT BETWEEN 1 AND 10 OR jsonb_array_length(p_scope->'days') NOT BETWEEN 1 AND 7
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_scope->'listIds') e
+                WHERE jsonb_typeof(e) <> 'string' OR e #>> '{}' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_scope->'days') e
+                WHERE jsonb_typeof(e) <> 'string' OR NOT public.clearlist_trip_ai_is_day(e #>> '{}')) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: invalid scope' USING ERRCODE = '22023', HINT = 'scope_invalid', DETAIL = '{"reason":"shape"}';
+  END IF;
+  SELECT array_agg(DISTINCT e ORDER BY e) INTO v_lists FROM jsonb_array_elements_text(p_scope->'listIds') e;
+  SELECT array_agg(DISTINCT e ORDER BY e) INTO v_days FROM jsonb_array_elements_text(p_scope->'days') e;
+  IF cardinality(v_lists) <> jsonb_array_length(p_scope->'listIds') OR cardinality(v_days) <> jsonb_array_length(p_scope->'days') THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: invalid scope' USING ERRCODE = '22023', HINT = 'scope_invalid', DETAIL = '{"reason":"shape"}';
+  END IF;
+  IF EXISTS (SELECT 1 FROM unnest(v_lists) l WHERE NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_prep->'snapshot'->'nodes') n WHERE n->>'id' = l)) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a stop is not in the trip' USING ERRCODE = '22023', HINT = 'scope_invalid',
+      DETAIL = '{"reason":"unknown_stop"}';
+  END IF;
+  SELECT jsonb_agg(l ORDER BY l) INTO v_missing FROM unnest(v_lists) l WHERE l IN (SELECT jsonb_array_elements_text(v_prep->'incomplete'));
+  IF v_missing IS NOT NULL THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: stops need dates and a place' USING ERRCODE = '22023', HINT = 'trip_incomplete',
+      DETAIL = jsonb_build_object('listIds', v_missing)::text;
+  END IF;
+  IF EXISTS (SELECT 1 FROM unnest(v_days) d WHERE NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_prep->'snapshot'->'nodes') n
+       WHERE n->>'id' = ANY(v_lists) AND d BETWEEN n->>'startDate' AND n->>'endDate')) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a day is outside the chosen stops' USING ERRCODE = '22023', HINT = 'scope_invalid',
+      DETAIL = '{"reason":"day_outside"}';
+  END IF;
+  UPDATE public.trip_ai_runs r SET scope = jsonb_build_object('listIds', to_jsonb(v_lists), 'days', to_jsonb(v_days)), updated_at = now()
+  WHERE r.id = p_run;
+  RETURN public.clearlist_trip_ai_state_for(p_actor, p_trip);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_set_scope(uuid, uuid, uuid, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_set_scope(uuid, uuid, uuid, jsonb, jsonb) TO service_role;
+
+-- ── Starting a generation: quotas ───────────────────────────────────────────
+
+-- The Edge op 'generate': starts (or restarts) p_actor's run as a
+-- generation. Returns {"allowed", "reason", "retry_after", "run"}:
+--   allowed true: charged and 'generating' (attempts + 1); the Edge function
+--     starts the background work. A once session is extended to cover it.
+--   reason 'running' (already generating: same run, no new charge), 'ready'
+--     (done), 'run_active' (another live run on the trip), 'consent_required'
+--     (the session is over: cancelled, expired, consent gone, or both
+--     attempts used), 'generation_unavailable' (the switch), 'rate_limited'
+--     or 'budget_exhausted' (with retry_after in seconds).
+-- Quotas, in clearlist_api_usage rows of endpoint 'trip-ai-generation' (one
+-- per attempt: PENDING while it runs, kept when it publishes, refunded when
+-- it fails; a PENDING row older than 15 minutes is dead): per account 5 in a
+-- rolling 24 hours, 20 in the UTC month, 10 refunded in a rolling 24 hours;
+-- per trip 8 in a rolling 24 hours; for everyone 200 per UTC day. Raises
+-- for access (as clearlist_trip_ai_access), run_not_found / consent_required
+-- (not the caller's run), and invalid_request (no scope yet, bad arguments).
+-- Begins queue on one lock, so no quota can be passed by sending requests
+-- together; generations whose heartbeat stopped are freed first.
+CREATE FUNCTION public.clearlist_trip_ai_begin(p_actor uuid, p_trip uuid, p_run uuid, p_preferences jsonb, p_replace uuid[],
+  p_snapshot_hash text)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  c_user_day CONSTANT integer := 5;
+  c_user_month CONSTANT integer := 20;
+  c_trip_day CONSTANT integer := 8;
+  c_failed_day CONSTANT integer := 10;
+  c_global_day CONSTANT integer := 200;
+  v_mode text := public.clearlist_trip_ai_access(p_actor, p_trip, true);
+  v_run public.trip_ai_runs;
+  v_month timestamptz := date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+  v_midnight timestamptz := date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+  v_at timestamptz;
+  v_usage uuid;
+  v_n integer;
+BEGIN
+  IF p_preferences IS NULL OR jsonb_typeof(p_preferences) <> 'object' OR cardinality(p_replace) > 50
+     OR p_snapshot_hash IS NULL OR p_snapshot_hash !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('trip-ai-begin', 0));
+  SELECT * INTO v_run FROM public.clearlist_trip_ai_own_run(p_actor, p_trip, v_mode, p_run);
+  PERFORM public.clearlist_trip_ai_free_stale(p_trip, v_mode, p_actor);
+  SELECT * INTO v_run FROM public.trip_ai_runs r WHERE r.id = p_run;
+
+  IF v_run.status = 'generating' THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'running', 'retry_after', NULL, 'run', public.clearlist_trip_ai_run_json(p_run, p_actor));
+  ELSIF v_run.status = 'ready' THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'ready', 'retry_after', NULL, 'run', public.clearlist_trip_ai_run_json(p_run, p_actor));
+  ELSIF v_run.status NOT IN ('questions', 'failed') OR v_run.attempts >= 2 OR NOT public.clearlist_trip_ai_consent_ok(p_run) THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'consent_required', 'retry_after', NULL, 'run', public.clearlist_trip_ai_run_json(p_run, p_actor));
+  END IF;
+  IF v_run.scope IS NULL THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: choose what to plan first' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  IF NOT public.clearlist_trip_ai_generation_allowed(p_actor) THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'generation_unavailable', 'retry_after', NULL, 'run', NULL);
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.trip_ai_runs r WHERE r.trip_id = p_trip AND r.mode = v_mode AND r.status = 'generating'
+             AND (v_mode = 'shared' OR r.user_id = p_actor)) THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'run_active', 'retry_after', NULL, 'run', NULL);
+  END IF;
+
+  -- Per account: a rolling day, the UTC month, refunded attempts.
+  SELECT a.called_at INTO v_at FROM public.clearlist_api_usage a
+  WHERE a.user_id = p_actor AND a.endpoint = 'trip-ai-generation' AND a.called_at > now() - interval '24 hours'
+    AND a.success AND NOT (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes')
+  ORDER BY a.called_at DESC OFFSET c_user_day - 1 LIMIT 1;
+  IF FOUND THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
+      'retry_after', greatest(1, ceil(extract(epoch FROM v_at + interval '24 hours' - now())))::int, 'run', NULL);
+  END IF;
+  SELECT count(*) INTO v_n FROM public.clearlist_api_usage a
+  WHERE a.user_id = p_actor AND a.endpoint = 'trip-ai-generation' AND a.called_at >= v_month
+    AND a.success AND NOT (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes');
+  IF v_n >= c_user_month THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
+      'retry_after', greatest(1, ceil(extract(epoch FROM v_month + interval '1 month' - now())))::int, 'run', NULL);
+  END IF;
+  SELECT a.called_at INTO v_at FROM public.clearlist_api_usage a
+  WHERE a.user_id = p_actor AND a.endpoint = 'trip-ai-generation' AND a.called_at > now() - interval '24 hours' AND NOT a.success
+  ORDER BY a.called_at DESC OFFSET c_failed_day - 1 LIMIT 1;
+  IF FOUND THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
+      'retry_after', greatest(1, ceil(extract(epoch FROM v_at + interval '24 hours' - now())))::int, 'run', NULL);
+  END IF;
+  -- Per trip: anyone's generations on it (a local trip: the account's).
+  SELECT a.called_at INTO v_at FROM public.clearlist_api_usage a JOIN public.trip_ai_runs r ON r.usage_id = a.id
+  WHERE r.trip_id = p_trip AND r.mode = v_mode AND (v_mode = 'shared' OR r.user_id = p_actor)
+    AND a.called_at > now() - interval '24 hours'
+    AND a.success AND NOT (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes')
+  ORDER BY a.called_at DESC OFFSET c_trip_day - 1 LIMIT 1;
+  IF FOUND THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
+      'retry_after', greatest(1, ceil(extract(epoch FROM v_at + interval '24 hours' - now())))::int, 'run', NULL);
+  END IF;
+  -- Everyone: the day's spend cap.
+  SELECT count(*) INTO v_n FROM public.clearlist_api_usage a
+  WHERE a.endpoint = 'trip-ai-generation' AND a.called_at >= v_midnight
+    AND a.success AND NOT (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes');
+  IF v_n >= c_global_day THEN
+    RETURN jsonb_build_object('allowed', false, 'reason', 'budget_exhausted',
+      'retry_after', greatest(1, ceil(extract(epoch FROM v_midnight + interval '1 day' - now())))::int, 'run', NULL);
+  END IF;
+
+  INSERT INTO public.clearlist_api_usage (user_id, endpoint, success, error_code)
+  VALUES (p_actor, 'trip-ai-generation', true, 'PENDING') RETURNING id INTO v_usage;
+  UPDATE public.trip_ai_runs r SET
+    status = 'generating', stage = NULL, error_code = NULL, finished_at = NULL,
+    preferences = p_preferences, replace_ids = COALESCE(p_replace, '{}'), snapshot_hash = p_snapshot_hash,
+    attempts = r.attempts + 1, usage_id = v_usage, updated_at = now(),
+    consent_expires_at = CASE WHEN r.consent = 'always' THEN now() + interval '30 minutes'
+                              ELSE greatest(r.consent_expires_at, now() + interval '5 minutes') END
+  WHERE r.id = p_run;
+  RETURN jsonb_build_object('allowed', true, 'reason', NULL, 'retry_after', NULL, 'run', public.clearlist_trip_ai_run_json(p_run, p_actor));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_begin(uuid, uuid, uuid, jsonb, uuid[], text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_begin(uuid, uuid, uuid, jsonb, uuid[], text) TO service_role;
+
+-- ── During a generation ─────────────────────────────────────────────────────
+
+-- Before each stage (model, places, schedule, publish): the run must still
+-- be generating with a live heartbeat, its requester active and still
+-- managing the trip (a shared trip: still shared, owner or admin with the
+-- editor role), and its consent still holding. Then the heartbeat and stage
+-- are written. Otherwise the run is ended here (refunded) and the answer
+-- says why: {"ok": false, "code": cancelled | consent_revoked | forbidden |
+-- interrupted | run_not_found | <the run's error>}. {"ok": true} to go on.
+CREATE FUNCTION public.clearlist_trip_ai_checkpoint(p_run uuid, p_stage text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_run public.trip_ai_runs;
+  v_code text;
+BEGIN
+  IF p_stage IS NULL OR p_stage NOT IN ('model', 'places', 'schedule', 'publish') THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  SELECT * INTO v_run FROM public.trip_ai_runs r WHERE r.id = p_run FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'run_not_found');
+  END IF;
+  IF v_run.status <> 'generating' THEN
+    RETURN jsonb_build_object('ok', false, 'code', COALESCE(v_run.error_code, CASE v_run.status WHEN 'cancelled' THEN 'cancelled' ELSE 'interrupted' END));
+  END IF;
+  v_code := CASE
+    WHEN v_run.updated_at < now() - interval '240 seconds' THEN 'interrupted'
+    WHEN NOT public.clearlist_user_active(v_run.user_id) THEN 'forbidden'
+    WHEN v_run.mode = 'shared' AND (public.clearlist_trip_ai_mode(v_run.trip_id) <> 'shared'
+                                    OR NOT public.clearlist_trip_ai_manager(v_run.trip_id, v_run.user_id)) THEN 'forbidden'
+    WHEN NOT public.clearlist_trip_ai_consent_ok(p_run) THEN 'consent_revoked'
+  END;
+  IF v_code IS NOT NULL THEN
+    PERFORM public.clearlist_trip_ai_end_run(p_run, 'failed', v_code, NULL);
+    RETURN jsonb_build_object('ok', false, 'code', v_code);
+  END IF;
+  UPDATE public.trip_ai_runs r SET stage = p_stage, updated_at = now() WHERE r.id = p_run;
+  RETURN jsonb_build_object('ok', true, 'code', NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_checkpoint(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_checkpoint(uuid, text) TO service_role;
+
+-- Publishes a run's drafts, all or nothing. First the 'publish' checkpoint
+-- (its answer is returned if it fails). On a shared trip p_snapshot_hash
+-- must still be the trip's: otherwise {"ok": false, "code": "trip_changed"}
+-- and nothing changes (the run stays generating, so the Edge function can
+-- reschedule once). p_rows: 0-16 objects, each with exactly the keys listId,
+-- name, category, zone, reason, travelMode, transport, validation (required)
+-- and dayDate, startAt, endAt, place {name, address, lat, lng, tz, mapsId},
+-- travelMinutes, routeSource, routeCheckedAt (optional, may be null). A row
+-- must be on a stop and day of the run's scope; on a shared trip its stop
+-- must be in the trip and its zone the stop's; a timed row's start falls on
+-- its day in its zone; every table CHECK holds; the trip may hold at most 120
+-- suggested drafts afterwards. Any failure raises (invalid_rows, or too_many
+-- with hint too_many) and publishes nothing. Then the run's replace_ids that
+-- are still suggested drafts of this trip become 'superseded' (polls
+-- closed), the run is 'ready' and its usage kept with p_usage.
+-- {"ok": true, "suggestionIds": [...]}.
+CREATE FUNCTION public.clearlist_trip_ai_publish(p_run uuid, p_snapshot_hash text, p_rows jsonb, p_usage jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  c_max_rows CONSTANT integer := 16;
+  c_max_live CONSTANT integer := 120;
+  v_check jsonb := public.clearlist_trip_ai_checkpoint(p_run, 'publish');
+  v_run public.trip_ai_runs;
+  v_snapshot jsonb;
+  v_row jsonb;
+  v_node jsonb;
+  v_place jsonb;
+  v_ids uuid[] := '{}';
+  v_id uuid;
+BEGIN
+  IF NOT (v_check->>'ok')::boolean THEN
+    RETURN v_check;
+  END IF;
+  SELECT * INTO v_run FROM public.trip_ai_runs r WHERE r.id = p_run;
+  IF v_run.mode = 'shared' THEN
+    v_snapshot := public.clearlist_trip_ai_snapshot(v_run.trip_id);
+    IF p_snapshot_hash IS DISTINCT FROM public.clearlist_trip_ai_hash(v_snapshot) THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'trip_changed');
+    END IF;
+  END IF;
+  IF p_rows IS NULL OR jsonb_typeof(p_rows) <> 'array' OR jsonb_array_length(p_rows) > c_max_rows THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: invalid drafts' USING ERRCODE = '22023', HINT = 'invalid_rows';
+  END IF;
+  BEGIN
+    FOR v_row IN SELECT e FROM jsonb_array_elements(p_rows) e LOOP
+      IF jsonb_typeof(v_row) <> 'object'
+         OR EXISTS (SELECT 1 FROM jsonb_object_keys(v_row) k WHERE k NOT IN ('listId', 'name', 'category', 'zone', 'reason',
+              'travelMode', 'transport', 'validation', 'dayDate', 'startAt', 'endAt', 'place', 'travelMinutes', 'routeSource', 'routeCheckedAt'))
+         OR NOT (v_row ?& ARRAY['listId', 'name', 'category', 'zone', 'reason', 'travelMode', 'transport', 'validation'])
+         OR NOT COALESCE(v_run.scope->'listIds' ? (v_row->>'listId'), false)
+         OR (jsonb_typeof(v_row->'dayDate') = 'string' AND NOT COALESCE(v_run.scope->'days' ? (v_row->>'dayDate'), false))
+         OR jsonb_typeof(v_row->'dayDate') NOT IN ('string', 'null')
+         OR (jsonb_typeof(v_row->'dayDate') = 'string' AND NOT public.clearlist_trip_ai_is_day(v_row->>'dayDate'))
+         OR EXISTS (SELECT 1 FROM unnest(ARRAY['startAt', 'endAt', 'routeCheckedAt']) k
+                    WHERE jsonb_typeof(v_row->k) NOT IN ('string', 'null')
+                       OR (v_row->>k) !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
+         OR jsonb_typeof(v_row->'zone') <> 'string'
+         OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names z WHERE z.name = v_row->>'zone') THEN
+        RAISE EXCEPTION 'invalid row';
+      END IF;
+      IF v_run.mode = 'shared' THEN
+        v_node := NULL;
+        SELECT n INTO v_node FROM jsonb_array_elements(v_snapshot->'nodes') n WHERE n->>'id' = v_row->>'listId';
+        IF v_node IS NULL OR v_node->>'zone' IS DISTINCT FROM v_row->>'zone' THEN
+          RAISE EXCEPTION 'invalid row';
+        END IF;
+      END IF;
+      IF jsonb_typeof(v_row->'startAt') = 'string'
+         AND to_char((v_row->>'startAt')::timestamptz AT TIME ZONE (v_row->>'zone'), 'YYYY-MM-DD') IS DISTINCT FROM v_row->>'dayDate' THEN
+        RAISE EXCEPTION 'invalid row';
+      END IF;
+      v_place := CASE WHEN jsonb_typeof(v_row->'place') = 'object' THEN v_row->'place' END;
+      IF jsonb_typeof(v_row->'place') NOT IN ('object', 'null') OR (v_place IS NOT NULL AND EXISTS (
+           SELECT 1 FROM jsonb_object_keys(v_place) k WHERE k NOT IN ('name', 'address', 'lat', 'lng', 'tz', 'mapsId'))) THEN
+        RAISE EXCEPTION 'invalid row';
+      END IF;
+      INSERT INTO public.trip_ai_suggestions (trip_id, run_id, mode, owner_user_id, list_id, name, reason, category,
+        day_date, start_at, end_at, zone, place_name, place_address, place_lat, place_lng, place_maps_id, place_tz,
+        travel_minutes, travel_mode, transport, route_source, route_checked_at, validation)
+      VALUES (v_run.trip_id, v_run.id, v_run.mode, CASE WHEN v_run.mode = 'local' THEN v_run.user_id END,
+        (v_row->>'listId')::uuid, v_row->>'name', v_row->>'reason', v_row->>'category',
+        (v_row->>'dayDate')::date, (v_row->>'startAt')::timestamptz, (v_row->>'endAt')::timestamptz, v_row->>'zone',
+        v_place->>'name', v_place->>'address', (v_place->>'lat')::double precision, (v_place->>'lng')::double precision,
+        v_place->>'mapsId', v_place->>'tz',
+        (v_row->>'travelMinutes')::integer, v_row->>'travelMode', v_row->>'transport', v_row->>'routeSource',
+        (v_row->>'routeCheckedAt')::timestamptz, v_row->>'validation')
+      RETURNING id INTO v_id;
+      v_ids := v_ids || v_id;
+    END LOOP;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: invalid drafts' USING ERRCODE = '22023', HINT = 'invalid_rows';
+  END;
+  UPDATE public.trip_ai_suggestions s SET status = 'superseded', poll_open = false, updated_at = now()
+  WHERE s.id = ANY(v_run.replace_ids) AND s.trip_id = v_run.trip_id AND s.mode = v_run.mode
+    AND (v_run.mode = 'shared' OR s.owner_user_id = v_run.user_id) AND s.status = 'suggested';
+  IF (SELECT count(*) FROM public.trip_ai_suggestions s
+      WHERE s.trip_id = v_run.trip_id AND s.mode = v_run.mode AND (v_run.mode = 'shared' OR s.owner_user_id = v_run.user_id)
+        AND s.status = 'suggested') > c_max_live THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: too many suggestions on this trip' USING ERRCODE = '23514', HINT = 'too_many';
+  END IF;
+  PERFORM public.clearlist_trip_ai_end_run(p_run, 'ready', NULL, p_usage);
+  RETURN jsonb_build_object('ok', true, 'code', NULL, 'suggestionIds', to_jsonb(v_ids));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_publish(uuid, text, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_publish(uuid, text, jsonb, jsonb) TO service_role;
+
+-- Ends a generation that can't finish: p_code is one of the run error codes
+-- (API_CONTRACT §3.30); 'cancelled' ends it cancelled, any other failed. Its
+-- charge is refunded and p_usage recorded. A run that has already ended is
+-- left as it is (true when this call ended it).
+CREATE FUNCTION public.clearlist_trip_ai_fail(p_run uuid, p_code text, p_usage jsonb) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF p_run IS NULL OR p_code IS NULL OR p_code NOT IN ('provider_unavailable', 'provider_timeout', 'provider_refused',
+       'provider_truncated', 'invalid_provider_response', 'no_candidates', 'trip_changed', 'cancelled', 'consent_revoked',
+       'forbidden', 'interrupted', 'deadline') THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.trip_ai_runs r WHERE r.id = p_run AND r.status = 'generating' FOR UPDATE) THEN
+    RETURN false;
+  END IF;
+  RETURN public.clearlist_trip_ai_end_run(p_run, CASE WHEN p_code = 'cancelled' THEN 'cancelled' ELSE 'failed' END, p_code, p_usage);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_fail(uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_fail(uuid, text, jsonb) TO service_role;
+
+-- The Edge op 'cancel': any owner or admin of a shared trip cancels its run
+-- p_run (another admin's included); on a local trip, its own account. A
+-- questionnaire or generation becomes 'cancelled' (a generation is
+-- refunded and stops at its next checkpoint); an ended run is left as it
+-- is. Returns the state.
+CREATE FUNCTION public.clearlist_trip_ai_cancel(p_actor uuid, p_trip uuid, p_run uuid) RETURNS json
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_mode text := public.clearlist_trip_ai_access(p_actor, p_trip, true);
+  v_run record;
+BEGIN
+  SELECT r.trip_id, r.mode, r.user_id INTO v_run FROM public.trip_ai_runs r WHERE r.id = p_run FOR UPDATE;
+  IF NOT FOUND OR v_run.trip_id <> p_trip OR v_run.mode <> v_mode OR (v_mode = 'local' AND v_run.user_id <> p_actor) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: no such run' USING ERRCODE = '22023', HINT = 'run_not_found';
+  END IF;
+  PERFORM public.clearlist_trip_ai_end_run(p_run, 'cancelled', 'cancelled', NULL);
+  RETURN public.clearlist_trip_ai_state_for(p_actor, p_trip);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_cancel(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_cancel(uuid, uuid, uuid) TO service_role;
+
+-- ── Apple calls: the trip-ai service ────────────────────────────────────────
+
+-- As 20261107140100 (same signature, security, search_path, grants and
+-- replies), with one more service: 'trip-ai', the itinerary planner's place
+-- searches and route matrices, 60 a minute, 120 an hour and 240 a day per
+-- account, spending the shared Maps budget. Its own limits keep a
+-- generation from using up the account's places and eta limits (the user's
+-- own place search). Every other service is unchanged.
+CREATE OR REPLACE FUNCTION public.clearlist_reserve_apple_call(p_user uuid, p_service text, p_cost integer DEFAULT 1)
+RETURNS json
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  -- The budgets: change them here.
+  c_maps_daily_budget CONSTANT integer := 20000;
+  c_weatherkit_daily_budget CONSTANT integer := 12900;
+  c_max_cost CONSTANT integer := 12;
+  v_minute_limit integer := CASE p_service WHEN 'places' THEN 30 WHEN 'eta' THEN 20 WHEN 'weather' THEN 20 WHEN 'weather-history' THEN 12 WHEN 'trip-ai' THEN 60 END;
+  v_hour_limit integer := CASE p_service WHEN 'places' THEN 240 WHEN 'eta' THEN 120 WHEN 'weather' THEN 120 WHEN 'weather-history' THEN 36 WHEN 'trip-ai' THEN 120 END;
+  v_day_limit integer := CASE p_service WHEN 'places' THEN 1000 WHEN 'eta' THEN 600 WHEN 'weather' THEN 600 WHEN 'weather-history' THEN 60 WHEN 'trip-ai' THEN 240 END;
+  v_product text := CASE WHEN p_service IN ('places', 'eta', 'trip-ai') THEN 'maps' WHEN p_service IN ('weather', 'weather-history') THEN 'weatherkit' END;
+  v_units integer := greatest(p_cost, 1);
+  v_minute integer;
+  v_hour integer;
+  v_day integer;
+  v_until timestamptz;
+  v_today date := (now() AT TIME ZONE 'UTC')::date;
+  v_spent integer;
+BEGIN
+  IF p_user IS NULL OR v_product IS NULL OR p_cost IS NULL OR p_cost < 0 OR p_cost > c_max_cost THEN
+    RAISE EXCEPTION 'Invalid Apple service reservation' USING ERRCODE = '22023';
+  END IF;
+  IF NOT public.clearlist_user_active(p_user) THEN
+    RETURN json_build_object('allowed', false, 'reason', 'account_unavailable', 'retry_after', NULL);
+  END IF;
+  -- Concurrent requests for one account and service queue here, so no limit
+  -- can be passed by sending them together.
+  PERFORM pg_advisory_xact_lock(hashtextextended('apple:' || p_service || ':' || p_user::text, 0));
+  SELECT count(*) FILTER (WHERE a.called_at > now() - interval '1 minute'),
+         count(*) FILTER (WHERE a.called_at > now() - interval '1 hour'),
+         count(*)
+    INTO v_minute, v_hour, v_day
+  FROM public.clearlist_api_usage a
+  WHERE a.user_id = p_user AND a.endpoint = p_service AND a.called_at > now() - interval '24 hours';
+  IF v_minute + v_units > v_minute_limit OR v_hour + v_units > v_hour_limit OR v_day + v_units > v_day_limit THEN
+    -- A full window frees enough when its (count + units - limit)-th oldest row
+    -- ages out (units never exceed a limit, so that row exists); greatest
+    -- ignores the NULLs of windows that aren't full.
+    v_until := greatest(
+      CASE WHEN v_minute + v_units > v_minute_limit THEN (
+        SELECT a.called_at FROM public.clearlist_api_usage a
+        WHERE a.user_id = p_user AND a.endpoint = p_service AND a.called_at > now() - interval '1 minute'
+        ORDER BY a.called_at OFFSET v_minute + v_units - v_minute_limit - 1 LIMIT 1) + interval '1 minute' END,
+      CASE WHEN v_hour + v_units > v_hour_limit THEN (
+        SELECT a.called_at FROM public.clearlist_api_usage a
+        WHERE a.user_id = p_user AND a.endpoint = p_service AND a.called_at > now() - interval '1 hour'
+        ORDER BY a.called_at OFFSET v_hour + v_units - v_hour_limit - 1 LIMIT 1) + interval '1 hour' END,
+      CASE WHEN v_day + v_units > v_day_limit THEN (
+        SELECT a.called_at FROM public.clearlist_api_usage a
+        WHERE a.user_id = p_user AND a.endpoint = p_service AND a.called_at > now() - interval '24 hours'
+        ORDER BY a.called_at OFFSET v_day + v_units - v_day_limit - 1 LIMIT 1) + interval '24 hours' END);
+    RETURN json_build_object('allowed', false, 'reason', 'rate_limited',
+      'retry_after', greatest(1, ceil(extract(epoch FROM v_until - now())))::int);
+  END IF;
+  IF p_cost > 0 THEN
+    -- Takes the product's row for today, or creates it; the WHERE leaves a
+    -- spent budget untouched, and then nothing is returned.
+    INSERT INTO public.clearlist_apple_budget AS b (product, day, calls) VALUES (v_product, v_today, p_cost)
+    ON CONFLICT (product, day) DO UPDATE SET calls = b.calls + EXCLUDED.calls
+      WHERE b.calls + EXCLUDED.calls <= CASE v_product WHEN 'maps' THEN c_maps_daily_budget ELSE c_weatherkit_daily_budget END
+    RETURNING b.calls INTO v_spent;
+    IF v_spent IS NULL THEN
+      RETURN json_build_object('allowed', false, 'reason', 'budget_exhausted',
+        'retry_after', greatest(1, ceil(extract(epoch FROM ((v_today + 1)::timestamp AT TIME ZONE 'UTC') - now())))::int);
+    END IF;
+    DELETE FROM public.clearlist_apple_budget WHERE day < v_today - 60;
+  END IF;
+  INSERT INTO public.clearlist_api_usage (user_id, endpoint, success)
+  SELECT p_user, p_service, true FROM generate_series(1, v_units);
+  RETURN json_build_object('allowed', true, 'reason', NULL, 'retry_after', NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_reserve_apple_call(uuid, text, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_reserve_apple_call(uuid, text, integer) TO service_role;
+
+-- ── Retention ───────────────────────────────────────────────────────────────
+
+-- The daily clean-up: questionnaires past their consent expire; generations
+-- whose heartbeat stopped fail as interrupted (refunded); runs that ended
+-- more than 30 days ago go (their drafts keep run_id null); discarded and
+-- superseded drafts 30 days after they were set aside; local drafts 30 days
+-- after they were made; accepted drafts 90 days after the decision; shared
+-- drafts and runs of a trip that no longer exists; revoked consents after 30
+-- days. Votes go with their drafts. Returns what it removed, by kind.
+CREATE FUNCTION public.clearlist_trip_ai_cleanup() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_run record;
+  v_expired integer;
+  v_interrupted integer := 0;
+  v_runs integer;
+  v_drafts integer;
+  v_consents integer;
+BEGIN
+  UPDATE public.trip_ai_runs r SET status = 'expired', finished_at = now(), updated_at = now()
+  WHERE r.status = 'questions' AND r.consent_expires_at <= now();
+  GET DIAGNOSTICS v_expired = ROW_COUNT;
+  FOR v_run IN SELECT r.id FROM public.trip_ai_runs r
+    WHERE r.status = 'generating' AND r.updated_at < now() - interval '240 seconds' ORDER BY r.id FOR UPDATE
+  LOOP
+    PERFORM public.clearlist_trip_ai_end_run(v_run.id, 'failed', 'interrupted', NULL);
+    v_interrupted := v_interrupted + 1;
+  END LOOP;
+  DELETE FROM public.trip_ai_suggestions s
+  WHERE (s.status IN ('discarded', 'superseded') AND COALESCE(s.decided_at, s.updated_at) < now() - interval '30 days')
+     OR (s.mode = 'local' AND s.created_at < now() - interval '30 days')
+     OR (s.status = 'accepted' AND s.decided_at < now() - interval '90 days')
+     OR (s.mode = 'shared' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = s.trip_id));
+  GET DIAGNOSTICS v_drafts = ROW_COUNT;
+  DELETE FROM public.trip_ai_runs r
+  WHERE (r.status NOT IN ('questions', 'generating') AND COALESCE(r.finished_at, r.updated_at) < now() - interval '30 days')
+     OR (r.mode = 'shared' AND r.status <> 'generating' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = r.trip_id));
+  GET DIAGNOSTICS v_runs = ROW_COUNT;
+  DELETE FROM public.trip_ai_consents c WHERE c.revoked_at < now() - interval '30 days';
+  GET DIAGNOSTICS v_consents = ROW_COUNT;
+  RETURN jsonb_build_object('expired', v_expired, 'interrupted', v_interrupted, 'runs', v_runs, 'drafts', v_drafts,
+    'consents', v_consents);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_cleanup() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_cleanup() TO service_role;
+
+-- Daily at 03:45 UTC, after the usage purge (03:00) and the cron history
+-- clean-up (03:30) of 20261128180000. Idempotent as that file: the extension
+-- statement does nothing once pg_cron is installed, and an existing job of
+-- this name is unscheduled first.
+create extension if not exists pg_cron;
+SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'cleanup-trip-ai';
+SELECT cron.schedule('cleanup-trip-ai', '45 3 * * *', $$SELECT public.clearlist_trip_ai_cleanup()$$);

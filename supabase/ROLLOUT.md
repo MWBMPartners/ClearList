@@ -526,7 +526,9 @@ Price Now is one ordinary `link-preview` request inside its existing limit
 anywhere and is **rewritten in place** by each AI trips backend batch until the
 feature ships; this paragraph follows it. Batch B1a adds delegated trip admins
 and the server's AI planning switch; batch B1b the drafts, polls, consents and
-runs and the member RPCs (both described below). `trip_admins` (one row per
+runs and the member RPCs; batch B2a the planning snapshot, consent sessions,
+quotas, the run lifecycle, the Apple `trip-ai` service and retention (all
+described below). `trip_admins` (one row per
 delegated admin of a trip root, with `granted_by` and `granted_at`),
 `clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
 **inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
@@ -577,6 +579,35 @@ nothing until an admin accepts a draft (a later batch). A trip with no
 memberships, or an id the server doesn't hold as a list, is "local": its
 drafts are private to the account that asked, keyed by account and trip id.
 None of this needs the switch: with it `off`, nothing creates drafts yet.
+B2a adds only functions (all service-only: the `trip-ai` Edge function, a
+later batch, calls them) and one cron job. `clearlist_trip_ai_snapshot` and
+`clearlist_trip_ai_hash` build and fingerprint what a generation may know about
+a shared trip (no notes, costs, links, assignees, members or other trips; the
+canonical vectors are `ios/ClearlistTests/TripAISnapshotVectors.json`);
+`clearlist_trip_ai_prepare`, `…_open_run`, `…_set_scope`, `…_begin`,
+`…_checkpoint`, `…_publish`, `…_fail` and `…_cancel` run a session from
+consent to published drafts (API_CONTRACT §2.16). Generation quotas are counted
+in `clearlist_api_usage` under the new endpoint `trip-ai-generation` (one row
+per attempt, no content; refunded when it fails): 5 per account a rolling day,
+20 a UTC month, 10 failed attempts a day, 8 per trip a day, and a spend cap of
+200 for everyone per UTC day, all flagged for the owner; the receipt allowance,
+the link-preview limit and the Apple limits count only their own endpoints.
+`clearlist_reserve_apple_call` is replaced in place (same signature, security,
+grants and replies) with one more service, `trip-ai`: 60 calls a minute, 120 an
+hour and 240 a day per account, spending the shared Maps budget, so a
+generation never uses up the account's own `places` and `eta` limits; the other
+services are unchanged and the deployed `places`/`weather` functions need no
+redeploy. The file repeats `create extension if not exists pg_cron` (a no-op
+where `20261128180000` installed it) and schedules `cleanup-trip-ai` daily at
+03:45 UTC (`SELECT public.clearlist_trip_ai_cleanup()`; idempotent: an existing
+job of that name is unscheduled first): runs 30 days after they end, discarded
+and superseded drafts after 30 days, local drafts after 30 days, accepted
+drafts after 90, a deleted trip's drafts and runs, revoked consents after 30
+days. Check it after the push with
+`SELECT jobname, schedule FROM cron.job WHERE jobname = 'cleanup-trip-ai';`. The
+Edge function's model will be `claude-sonnet-5-5` (decided 16 December 2026,
+about half the cost of Opus; flagged for the owner), recorded per attempt in
+the usage row.
 
 ### Step B: legacy-table drop (export-gated)
 

@@ -49,14 +49,15 @@ export async function tripAiFixture({ skip = [] } = {}) {
   const people = [[tripAdmin, "Ada"], [removed, "Remy"]];
   await f.db.exec(`INSERT INTO auth.users(id,email) VALUES ${people.map(([u]) => `('${u}','${u}@example.test')`).join(",")};
     INSERT INTO clearlist_profiles(id,display_name,email) VALUES ${people.map(([u, n]) => `('${u}','${n}','${u}@example.test')`).join(",")};
-    -- Dates and places: Rome and Florence have their own place and zone; Trastevere has a place without one.
+    -- Dates and places (event_place names the place, as the apps send it): Rome and Florence have their own
+    -- place and zone; Trastevere has a place without one; Italy, the root, has dates but no place.
     UPDATE grocery_lists SET event_at='2027-03-01T08:00:00Z', event_end_at='2027-03-07T18:00:00Z' WHERE id='${R}';
     UPDATE grocery_lists SET event_at='2027-03-01T08:00:00Z', event_end_at='2027-03-04T09:00:00Z',
-      place_name='Rome', place_lat=41.9028, place_lng=12.4964, place_tz='Europe/Rome' WHERE id='${S1}';
+      event_place='Rome', place_name='Rome', place_lat=41.9028, place_lng=12.4964, place_tz='Europe/Rome' WHERE id='${S1}';
     UPDATE grocery_lists SET event_at='2027-03-04T09:00:00Z', event_end_at='2027-03-07T18:00:00Z',
-      place_name='Florence', place_lat=43.7696, place_lng=11.2558, place_tz='Europe/Rome' WHERE id='${S2}';
+      event_place='Florence', place_name='Florence', place_lat=43.7696, place_lng=11.2558, place_tz='Europe/Rome' WHERE id='${S2}';
     UPDATE grocery_lists SET event_at='2027-03-02T09:00:00Z', event_end_at='2027-03-03T21:00:00Z',
-      place_name='Trastevere', place_lat=41.8896, place_lng=12.4695 WHERE id='${T1}';
+      event_place='Trastevere', place_name='Trastevere', place_lat=41.8896, place_lng=12.4695 WHERE id='${T1}';
     INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES
       ('${R}','${tripAdmin}','editor','Ada'),('${R}','${removed}','editor','Remy');
     -- Grants as clearlist_set_trip_admin leaves them (Pat's from before his deletion started).

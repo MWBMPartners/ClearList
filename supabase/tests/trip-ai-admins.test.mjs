@@ -29,9 +29,17 @@ const INTERNAL = ["clearlist_trip_ai_generation_allowed(uuid)", "clearlist_trip_
   "grocery_lists_release_trip_admins()", "list_activity_admin_actions()", "list_shares_demote_trip_admin()", "list_shares_release_trip_admin()",
   "clearlist_trip_ai_access(uuid,uuid,boolean)", "clearlist_trip_ai_draft_access(uuid,uuid,boolean)", "clearlist_trip_ai_members(uuid)",
   "clearlist_trip_ai_mode(uuid)", "clearlist_trip_ai_run_json(uuid,uuid)", "clearlist_trip_ai_state_for(uuid,uuid)",
-  "clearlist_trip_ai_suggestion_json(uuid,uuid)", "clearlist_utc_z(timestamp with time zone)", "list_shares_release_trip_ai()"];
-// SECURITY INVOKER: the feed guard reads current_user; the formatter reads nothing.
-const INVOKER = ["clearlist_utc_z(timestamp with time zone)", "list_activity_admin_actions()"];
+  "clearlist_trip_ai_suggestion_json(uuid,uuid)", "clearlist_utc_z(timestamp with time zone)", "list_shares_release_trip_ai()",
+  "clearlist_trip_ai_begin(uuid,uuid,uuid,jsonb,uuid[],text)", "clearlist_trip_ai_cancel(uuid,uuid,uuid)", "clearlist_trip_ai_checkpoint(uuid,text)",
+  "clearlist_trip_ai_cleanup()", "clearlist_trip_ai_consent_ok(uuid)", "clearlist_trip_ai_count(jsonb)",
+  "clearlist_trip_ai_end_run(uuid,text,text,jsonb)", "clearlist_trip_ai_fail(uuid,text,jsonb)", "clearlist_trip_ai_free_stale(uuid,text,uuid)",
+  "clearlist_trip_ai_hash(jsonb)", "clearlist_trip_ai_is_day(text)", "clearlist_trip_ai_open_run(uuid,uuid,text)",
+  "clearlist_trip_ai_own_run(uuid,uuid,text,uuid)", "clearlist_trip_ai_prepare(uuid,uuid,jsonb)",
+  "clearlist_trip_ai_publish(uuid,text,jsonb,jsonb)", "clearlist_trip_ai_set_scope(uuid,uuid,uuid,jsonb,jsonb)",
+  "clearlist_trip_ai_snapshot(uuid)"];
+// SECURITY INVOKER: the feed guard reads current_user; the formatters and checks read no table.
+const INVOKER = ["clearlist_utc_z(timestamp with time zone)", "list_activity_admin_actions()", "clearlist_trip_ai_count(jsonb)",
+  "clearlist_trip_ai_hash(jsonb)", "clearlist_trip_ai_is_day(text)"];
 const FUNCTIONS = [...RPCS, ...INTERNAL].sort();
 // Constraint names by table (the CHECKs' bounds are exercised in trip-ai-drafts.test.mjs).
 const CONSTRAINTS = {
@@ -117,7 +125,8 @@ test("the file adds only its tables, functions, triggers, the widened action che
     const before = await catalog(db);
     await db.exec(sqlForPglite(patch(TRIP_AI)));
     const after = await catalog(db);
-    // The one thing replaced: the activity action check, by name, with two more actions.
+    // The one catalog entry replaced: the activity action check, by name, with two more actions. (The file also
+    // replaces clearlist_reserve_apple_call's body in place, same signature, security and grants: trip-ai-runs.test.mjs.)
     assert.deepEqual([...before].filter(k => !after.has(k)), [`con:list_activity:list_activity_action_check:${OLD_ACTIONS}`]);
     const added = [...after].filter(k => !before.has(k));
     const kinds = prefix => added.filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length)).sort();
@@ -141,7 +150,7 @@ test("the file adds only its tables, functions, triggers, the widened action che
     for (const table of TABLES) assert.equal((await db.query("SELECT relrowsecurity FROM pg_class WHERE oid = $1::regclass", [`public.${table}`])).rows[0].relrowsecurity, true, table);
     // Nothing is published for realtime (the test database has no publication; the file adds none).
     assert.deepEqual(kinds("pub:"), []);
-    assert.doesNotMatch(patch(TRIP_AI), /PUBLICATION/i);
+    assert.doesNotMatch(patch(TRIP_AI), /(ALTER|CREATE) PUBLICATION/i);
     assert.deepEqual(added.filter(k => !/^(rel|con|idx|pol|trg|fn|exec|grant|pub):/.test(k)), []);
     // The switch starts off, with one row.
     assert.deepEqual((await db.query("SELECT id, generation, policy_version FROM clearlist_trip_ai_settings")).rows, [{ id: true, generation: "off", policy_version: 1 }]);
@@ -191,11 +200,12 @@ test("every new definer function has search_path '' and only its documented EXEC
     }
     for (const r of rows) assert.deepEqual(r.execute, [RPCS.includes(r.fn) ? "authenticated" : "service_role"], r.fn);
     // Calls: each RPC is refused to anon and the service role; each internal function to every client role. (A STRICT
-    // function called with a constant NULL is folded away unchecked, so the formatter gets a value.)
+    // function called with a constant NULL is folded away unchecked, so those get values.)
+    const SAMPLE = { "timestamp with time zone": "now()", jsonb: "'{}'::jsonb", text: "'x'::text" };
     const noExecute = fn => new RegExp(`permission denied for function ${fn}`);
     for (const fn of FUNCTIONS.filter(fn => !fn.endsWith("()"))) {
       const name = fn.slice(0, fn.indexOf("("));
-      const sql = `SELECT public.${name}(${fn.slice(fn.indexOf("(") + 1, -1).split(",").map(t => t === "timestamp with time zone" ? "now()" : `NULL::${t}`).join(",")})`;
+      const sql = `SELECT public.${name}(${fn.slice(fn.indexOf("(") + 1, -1).split(",").map(t => SAMPLE[t] ?? `NULL::${t}`).join(",")})`;
       const roles = RPCS.includes(fn) ? [[null, "anon"], [null, "service_role"]] : [[null, "anon"], [owner, "authenticated"]];
       for (const [uid, role] of roles) {
         await f.asUser(uid, role);
