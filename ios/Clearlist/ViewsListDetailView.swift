@@ -481,7 +481,12 @@ struct ListDetailView: View {
 
             Group {
                 if list.items.isEmpty {
-                    emptyState
+                    // Where the whole message doesn't fit (the Duo closed, with the keyboard up), it scrolls: it can't
+                    // push the add bar down under the keyboard's suggestions.
+                    ViewThatFits(in: .vertical) {
+                        emptyState
+                        ScrollView { emptyState.frame(maxWidth: .infinity) }
+                    }
                 } else {
                     listContent(people: people, filter: filter)
                 }

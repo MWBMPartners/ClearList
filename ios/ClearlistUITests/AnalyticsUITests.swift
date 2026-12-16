@@ -62,7 +62,8 @@ final class AnalyticsUITests: XCTestCase {
                        "Both from the seeded shop")
         XCTAssertTrue(app.staticTexts["Need more receipts to show trend"].exists, "One receipt is no trend")
         capture("Basket detail", app: app)
-        app.navigationBars[basket].buttons.firstMatch.tap()
+        // Back, wherever the system puts it: in the bar, or in Apple's strip down the side (the Duo closed).
+        app.buttons["BackButton"].firstMatch.tap()
 
         // Deleted (the store outlives the test).
         XCTAssertTrue(card.waitForExistence(timeout: 10))

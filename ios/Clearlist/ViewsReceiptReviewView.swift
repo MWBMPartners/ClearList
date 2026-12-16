@@ -126,7 +126,9 @@ struct ReceiptReviewView: View {
             }
             Button("Skip", role: .cancel) { continueAfterCheckOff() }
         } message: {
-            Text(String(AttributedString(localized: "Found ^[\(matchedGroceryCount) matching item](inflect: true) in \(checkOffListName).").characters))
+            // Only the count goes through the markdown: the list's name, the user's own words, is set in as it is.
+            let found = String(AttributedString(localized: "^[\(matchedGroceryCount) matching item](inflect: true)").characters)
+            Text(verbatim: "Found \(found) in \(checkOffListName).")
         }
         .grocerySplitPresentation(
             stage: $splitStage, request: $splitRequest,

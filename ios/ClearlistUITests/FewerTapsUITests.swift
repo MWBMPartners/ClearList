@@ -1,8 +1,8 @@
 import XCTest
 
-/// F3 batch A on a fresh list (docs/plans/designs/F3-fewer-taps-everywhere.md §1, §3, §4): Return in New List creates
-/// the list with no tap on Create, an amount typed with the name becomes the item's quantity, and More ▸ Rename
-/// renames the list where it is.
+/// F3 batch A on a fresh list (docs/plans/designs/F3-fewer-taps-everywhere.md §1, §3, §4, §17): Return in New List creates
+/// the list with no tap on Create and opens it with the keyboard in its add bar, an amount typed with the name becomes
+/// the item's quantity, and More ▸ Rename renames the list where it is.
 final class FewerTapsUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -24,6 +24,12 @@ final class FewerTapsUITests: XCTestCase {
         name.typeText(listName + "\n")
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5), "Return created the list and opened it")
+        // §17: the new list's add bar has the keyboard, and stands above it and its suggestions, even with the empty
+        // list's message above it on a short screen (the Duo closed).
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: addItem)
+        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 5), .completed, "The new list's add bar has the keyboard")
+        let clear = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: addItem)
+        XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: 5), .completed, "The add bar is above the keyboard (frame \(addItem.frame))")
 
         addItem.tap()
         addItem.typeText("2 milk\n")
