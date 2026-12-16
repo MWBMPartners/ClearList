@@ -6,8 +6,8 @@ Branch `claude/gallant-faraday-dqickt` (PR #13). Pushed in full on 16 December 2
 
 1. Get the branch:
    ```
-   git clone https://github.com/Xavim987/Clearlist.git   # or: git fetch && git checkout claude/gallant-faraday-dqickt
-   cd Clearlist && git checkout claude/gallant-faraday-dqickt
+   git clone https://github.com/MWBMPartners/ClearList.git   # or: git fetch && git checkout claude/gallant-faraday-dqickt
+   cd ClearList && git checkout claude/gallant-faraday-dqickt
    ```
 2. Install the tools:
    - **iOS:** Xcode 27.1 (with an iPhone simulator on iOS 26.2 or newer).
