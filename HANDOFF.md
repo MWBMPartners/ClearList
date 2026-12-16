@@ -24,7 +24,7 @@ Branch `claude/gallant-faraday-dqickt` (PR #13). Pushed up to `16d0ebf9`. Everyt
 - **Android, before the fresh-look merges (`e37266f6`):**
   - the full record run with Temurin 21 passed;
   - all JVM and Robolectric tests passed.
-- **Android, after the merges:** the last session ran a compile and ktlint check; its result is in the Log line of `android/STATUS.md`.
+- **Android, after the merges:** `assembleDebug`, `compileDebugUnitTestKotlin` and `ktlintCheck` pass with Temurin 21. The tests, screenshots and Lint are not yet run.
 
 ## Not verified yet: do these first
 

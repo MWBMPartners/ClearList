@@ -553,7 +553,14 @@ class ComponentBehaviourTest {
                 Modifier.testTag("seasonal"),
                 isSeasonal = true,
             )
-            QuickAddChipButton("Turkey", checked = false, accentColor = Color.Green, ink = Color.Green, onClick = {}, Modifier.testTag("plain"))
+            QuickAddChipButton(
+                "Turkey",
+                checked = false,
+                accentColor = Color.Green,
+                ink = Color.Green,
+                onClick = {},
+                Modifier.testTag("plain"),
+            )
         }
         assertEquals(
             listOf("Asparagus, Seasonal"),
