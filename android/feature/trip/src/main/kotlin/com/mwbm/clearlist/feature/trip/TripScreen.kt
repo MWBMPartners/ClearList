@@ -406,7 +406,6 @@ private fun TripNodeScreen(
                             style = appText(17f, ClearlistTheme.colors.accent, FontWeight.SemiBold),
                         )
                     } else if (!state.readOnly) {
-                        TripAiButton()
                         // The list's Share button: its symbol, and its words with the trip's noun.
                         StyleIconButton(
                             if (root.isSharedRemotely) "person.2" else "square.and.arrow.up",
