@@ -9,16 +9,20 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -117,7 +121,7 @@ class CombinedShoppingScreenTest {
         compose.onNode(hasText("Lists") and hasText("2")).assertExists()
         // The items to get show once, on Start Combined, not again in the summary.
         compose.onNodeWithText("Total Items").assertDoesNotExist()
-        compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Just Groceries")
+        compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Just Groceries").assertHeightIsAtLeast(48.dp)
 
         compose.onNodeWithText("Start Combined (4 items)").performClick()
         settle()
@@ -215,7 +219,7 @@ class CombinedShoppingScreenTest {
         // Under the summary the shop is out of TalkBack's reach, as it's out of sight.
         compose.onNode(hiddenShop).assertExists()
         // Said as solo's summary says it: not "complete", as two of the three are still to get.
-        compose.onNodeWithText("✅").assertExists()
+        compose.onAllNodesWithText("✅").assertCountEquals(0) // decoration: hidden from TalkBack (FL2-S1)
         compose.onNodeWithText("1 of 3").assertExists()
         compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("From 2 lists").assertExists()

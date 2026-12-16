@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,10 +53,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -69,6 +75,8 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
@@ -210,6 +218,7 @@ internal fun ShoppingMode(
             ShoppingSummaryOverlay(
                 summary = summary,
                 accent = listAccent(content.list),
+                ink = ClearlistTheme.tokens.listColors(content.list.accentColorHex).ink,
                 onFinish = actions.finish,
                 onKeepShopping = actions.keepShopping,
                 onScanReceipt = actions.scanReceipt?.takeIf { summary.isGrocery },
@@ -404,8 +413,8 @@ private fun Header(
         val close = stringResource(R.string.shopping_mode_close)
         Box(
             Modifier
-                .size(44.dp)
-                .clickable(interactionSource = null, indication = ripple(bounded = false, radius = 22.dp), role = Role.Button) {
+                .size(MinTouch)
+                .clickable(interactionSource = null, indication = ripple(bounded = false, radius = 24.dp), role = Role.Button) {
                     onClose()
                 }.semantics { contentDescription = close },
             contentAlignment = Alignment.Center,
@@ -649,11 +658,14 @@ private fun CollectedToggle(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val text = appText(15f, colors.textSecondary, FontWeight.Medium)
+    val state = stringResource(if (showing) R.string.shopping_mode_expanded else R.string.shopping_mode_collapsed)
     Row(
         Modifier
             .fillMaxWidth()
             .background(colors.canvas)
             .clickable(role = Role.Button, onClick = onToggle)
+            // Whether the section is open, which iOS says as the value (FL2-S12).
+            .semantics { stateDescription = state }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -762,6 +774,8 @@ private fun BottomBar(
 internal fun ShoppingSummaryOverlay(
     summary: ShoppingSummary,
     accent: Color,
+    /** Text and icons on the list's wash (Scan Receipt's capsule): the list's `ink` (iOS `ink`). */
+    ink: Color,
     onFinish: () -> Unit,
     onKeepShopping: () -> Unit,
     onScanReceipt: (() -> Unit)?,
@@ -781,21 +795,33 @@ internal fun ShoppingSummaryOverlay(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.45f))
                 .clickable(interactionSource = null, indication = null, onClick = onKeepShopping)
-                .semantics {
-                    contentDescription = keepShopping
-                    role = Role.Button
-                },
+                // The real Keep Shopping is on the card: the dim isn't a second one for TalkBack (FL2-S1).
+                .clearAndSetSemantics {},
         )
+        // The summary opens by itself when the last item is collected: it is its own pane (TalkBack announces its title and
+        // reads it first), and its count is a live region (iOS `isModal` and `ScreenChanged`).
+        val collected = if (summary.totalCount == 1) R.string.shopping_summary_item_collected else R.string.shopping_summary_items_collected
+        val count = stringResource(R.string.shopping_summary_count, summary.collectedCount, summary.totalCount)
+        val summaryTitle = count + " " + stringResource(collected)
         Column(
             Modifier
                 .padding(horizontal = 32.dp)
                 .scale(cardScale)
-                .background(colors.surface, RoundedCornerShape(24.dp))
+                .semantics {
+                    isTraversalGroup = true
+                    paneTitle = summaryTitle
+                }.background(colors.surface, RoundedCornerShape(24.dp))
+                // At the largest text and font scale the card is taller than the screen: it scrolls (FL2-S3).
+                .verticalScroll(rememberScrollState())
                 .padding(40.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BasicText(stringResource(R.string.shopping_summary_emoji), Modifier.scale(emojiScale), style = appText(80f, colors.text))
+            BasicText(
+                stringResource(R.string.shopping_summary_emoji),
+                Modifier.scale(emojiScale).clearAndSetSemantics {},
+                style = appText(80f, colors.text),
+            )
             Column(
                 Modifier.alpha(countAlpha),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -827,13 +853,13 @@ internal fun ShoppingSummaryOverlay(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Symbol("doc.text.viewfinder", 16f, accent)
-                        BasicText(stringResource(R.string.shopping_summary_scan_receipt), style = appText(16f, accent, FontWeight.SemiBold))
+                        Symbol("doc.text.viewfinder", 16f, ink)
+                        BasicText(stringResource(R.string.shopping_summary_scan_receipt), style = appText(16f, ink, FontWeight.SemiBold))
                     }
                 }
                 SummaryFinishButton(accent, onFinish)
                 Box(
-                    Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onKeepShopping),
+                    Modifier.heightIn(min = MinTouch).clickable(role = Role.Button, onClick = onKeepShopping),
                     contentAlignment = Alignment.Center,
                 ) { BasicText(keepShopping, style = appText(15f, colors.textSecondary, FontWeight.Medium)) }
             }
@@ -851,7 +877,11 @@ internal fun SummaryCount(
     totalCount: Int,
 ) {
     val colors = ClearlistTheme.tokens.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         BasicText(
             stringResource(R.string.shopping_summary_count, collectedCount, totalCount),
             style = appText(32f, colors.text, FontWeight.Bold),
@@ -869,6 +899,7 @@ internal fun SummaryFinishButton(
     onFinish: () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
+    val finishInk = if (tokens.style == ClearlistStyle.LEDGER) tokens.colors.onCta else Contrast.textOn(accent)
     BasicText(
         stringResource(R.string.shopping_summary_finish),
         Modifier
@@ -876,7 +907,8 @@ internal fun SummaryFinishButton(
             .background(accent)
             .clickable(role = Role.Button, onClick = onFinish)
             .padding(horizontal = 52.dp, vertical = 14.dp),
-        style = appText(17f, if (tokens.style == ClearlistStyle.LEDGER) tokens.colors.onCta else Color.White, FontWeight.SemiBold),
+        // White or black, whichever reads on the list's colour: a light teal or yellow can't take white (FL2-S2).
+        style = appText(17f, finishInk, FontWeight.SemiBold),
     )
 }
 

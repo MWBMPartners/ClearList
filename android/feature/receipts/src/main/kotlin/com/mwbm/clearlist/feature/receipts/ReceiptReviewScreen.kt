@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -81,6 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -631,6 +633,7 @@ private fun ItemEditor(
                 Modifier.widthIn(min = 80.dp).roundedBorder(),
                 key = item.id,
                 keyboardType = KeyboardType.Decimal,
+                label = stringResource(R.string.review_unit_price),
             )
         }
         EditorRow {
@@ -663,6 +666,8 @@ private fun ItemEditor(
         }
         Row(
             Modifier
+                // 48 dp to hit: a miss beside Verified deleted a line (FL2-S9).
+                .heightIn(min = MinTouch)
                 .clickable(interactionSource = null, indication = ripple(), role = Role.Button) { actions.remove(item.id) }
                 .semantics(mergeDescendants = true) {},
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -787,6 +792,7 @@ private fun TotalRow(
                 .copy(fontFeatureSettings = AppFont.TABULAR_DIGITS),
             Modifier.weight(1f),
             keyboardType = KeyboardType.Decimal,
+            label = label,
         )
     }
 }
@@ -811,10 +817,11 @@ private fun MismatchWarning(
         BasicText(
             stringResource(R.string.review_add_difference),
             Modifier
+                .heightIn(min = MinTouch)
                 .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onAddDifference)
-                .padding(vertical = 4.dp),
-            style = appText(13f, ScannerAccent, FontWeight.Medium),
-            maxLines = 1,
+                .wrapContentHeight(),
+            style = appText(13f, ScannerAccent, FontWeight.Medium).copy(textAlign = TextAlign.End),
+            maxLines = 2,
         )
     }
 }
@@ -850,13 +857,16 @@ private fun BottomBar(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BarButton(
-                    stringResource(R.string.review_mark_all_verified),
-                    appText(15f, ScannerAccent, FontWeight.Medium),
-                    ScannerAccent.copy(alpha = 0.12f),
-                    enabled = true,
-                    onClick = markAllVerified,
-                )
+                // Every line already verified: no button that does nothing, and Save takes the width (FL2-S10).
+                if (!state.form.isFullyVerified) {
+                    BarButton(
+                        stringResource(R.string.review_mark_all_verified),
+                        appText(15f, ScannerAccent, FontWeight.Medium),
+                        ScannerAccent.copy(alpha = 0.12f),
+                        enabled = true,
+                        onClick = markAllVerified,
+                    )
+                }
                 BarButton(
                     stringResource(R.string.review_save),
                     appText(15f, colors.onAccentFill, FontWeight.SemiBold),
@@ -948,6 +958,8 @@ private fun TextInput(
     modifier: Modifier = Modifier,
     key: Any? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
+    /** The field's name for TalkBack, where a sibling text names it and the field is only "0.00" (iOS `accessibilityLabel`). */
+    label: String? = null,
 ) {
     var value by rememberSaveable(key) { mutableStateOf(text) }
     BasicTextField(
@@ -958,7 +970,7 @@ private fun TextInput(
                 onChange(new)
             }
         },
-        modifier,
+        if (label != null) modifier.semantics { contentDescription = label } else modifier,
         textStyle = style,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),

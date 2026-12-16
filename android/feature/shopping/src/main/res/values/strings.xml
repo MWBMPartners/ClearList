@@ -23,6 +23,8 @@
     <string name="start_shopping_just">Just %1$s</string>
     <string name="start_shopping_selected">Selected</string>
     <string name="start_shopping_not_selected">Not selected</string>
+    <!-- iOS says "Selected" as the row's value and "Always included" as its hint (ViewsCombineShoppingSheet.swift:222-224); TalkBack has no hint. -->
+    <string name="start_shopping_always_included">Selected, always included</string>
 
     <!--
         Shopping mode (ViewsShoppingModeView.swift:132-749). The counts agree with the total, as iOS's automatic grammar
@@ -43,6 +45,9 @@
     <string name="shopping_mode_usual_path">Sorted by your usual path</string>
     <string name="shopping_mode_hide_collected">Hide Collected</string>
     <string name="shopping_mode_show_collected">Show Collected (%1$d)</string>
+    <!-- The Collected header's state for a screen reader (ViewsShoppingModeView.swift:838). -->
+    <string name="shopping_mode_expanded">Expanded</string>
+    <string name="shopping_mode_collapsed">Collapsed</string>
     <string name="shopping_mode_basket">Basket</string>
     <string name="shopping_mode_of_budget">of %1$s</string>
     <string name="shopping_mode_done">Done Shopping</string>

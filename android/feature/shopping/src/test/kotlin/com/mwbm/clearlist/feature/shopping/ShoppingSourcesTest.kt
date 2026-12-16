@@ -56,6 +56,12 @@ class ShoppingSourcesTest {
             listOf("start_shopping_current_list", sheet, "Text(\"Current List\")", "Current List"),
             listOf("start_shopping_selected", sheet, "? \"Selected\" : \"Not selected\"", "Selected"),
             listOf("start_shopping_not_selected", sheet, "? \"Selected\" : \"Not selected\"", "Not selected"),
+            listOf(
+                "start_shopping_always_included",
+                sheet,
+                ".accessibilityHint(locked ? \"Always included\" : \"\")",
+                "Selected, always included",
+            ),
             listOf("start_shopping_combine_with", sheet, "Text(\"Combine With\")", "Combine With"),
             listOf(
                 "start_shopping_combine_footer",
@@ -89,6 +95,8 @@ class ShoppingSourcesTest {
             listOf("shopping_mode_usual_path", shopping, "Text(\"Sorted by your usual path\")", "Sorted by your usual path"),
             listOf("shopping_mode_hide_collected", shopping, "\"Hide Collected\"", "Hide Collected"),
             listOf("shopping_mode_show_collected", shopping, "\"Show Collected (\\(collected.count))\"", "Show Collected (%1\$d)"),
+            listOf("shopping_mode_expanded", shopping, ".accessibilityValue(showCollected ? \"Expanded\" : \"Collapsed\")", "Expanded"),
+            listOf("shopping_mode_collapsed", shopping, ".accessibilityValue(showCollected ? \"Expanded\" : \"Collapsed\")", "Collapsed"),
             listOf("shopping_mode_basket", shopping, "Label(\"Basket\", systemImage: \"cart.fill\")", "Basket"),
             listOf("shopping_mode_of_budget", shopping, "Text(\"of \\(budget.asCurrencyWhole)\")", "of %1\$s"),
             listOf("shopping_mode_done", shopping, "Label(\"Done Shopping\", systemImage: \"checkmark.circle.fill\")", "Done Shopping"),

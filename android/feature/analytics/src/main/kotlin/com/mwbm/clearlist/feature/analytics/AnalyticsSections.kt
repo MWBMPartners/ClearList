@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -65,6 +66,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.model.NovaGroup
 import com.mwbm.clearlist.core.model.NutriScore
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // The eight sections of the Analytics tab, each as iOS lays it out (ViewsAnalyticsView.swift:334-1560).
 
@@ -958,12 +960,32 @@ private fun NutritionProfileCard(summary: Analytics.NutritionSummary) {
     }
 }
 
+/** Each score's share of the distribution in whole percent, A to E, those with none left out (the bar's own total). */
+internal fun nutriScoreShares(scores: Map<NutriScore, Int>): List<Pair<NutriScore, Int>> {
+    val total = maxOf(scores.values.sum(), 1)
+    return listOf(NutriScore.A, NutriScore.B, NutriScore.C, NutriScore.D, NutriScore.E)
+        .filter { (scores[it] ?: 0) > 0 }
+        .map { it to (((scores[it] ?: 0).toDouble() / total * 100).roundToInt()) }
+}
+
 /** The Nutri-Score distribution (:607-638): one capsule split A to E by share, a letter on each wide enough part. */
 @Composable
 private fun ScoreBar(scores: Map<NutriScore, Int>) {
     val total = maxOf(scores.values.sum(), 1)
     val shown = listOf(NutriScore.A, NutriScore.B, NutriScore.C, NutriScore.D, NutriScore.E).filter { (scores[it] ?: 0) > 0 }
-    Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(percent = 50))) {
+    // The parts under 8% carry no letter and none has a share on screen: TalkBack gets every one (iOS `accessibilityValue`).
+    val title = stringResource(R.string.nutrition_score_distribution)
+    val spoken =
+        nutriScoreShares(scores)
+            .map { (score, percent) -> stringResource(R.string.nutrition_score_share, score.displayName, percent) }
+            .joinToString(", ")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .clearAndSetSemantics { contentDescription = "$title, $spoken" },
+    ) {
         for (score in shown) {
             val fraction = (scores[score] ?: 0).toFloat() / total
             Box(Modifier.weight(fraction).height(24.dp).background(hexColor(score.colorHex)), contentAlignment = Alignment.Center) {

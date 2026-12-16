@@ -5,25 +5,36 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -39,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Shopping mode's and the Start Shopping sheet's controls and how TalkBack reads them (iOS `ShoppingModeView`,
@@ -48,6 +60,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = IPHONE_QUALIFIERS)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShoppingModeScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -186,7 +199,7 @@ class ShoppingModeScreenTest {
         compose.onNodeWithText("Done Shopping").performClick()
         state = ShoppingSamples.state(summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = false))
         settle()
-        compose.onNodeWithText("✅").assertExists()
+        compose.onAllNodesWithText("✅").assertCountEquals(0) // decoration: hidden from TalkBack (FL2-S1)
         compose.onNodeWithText("3 of 4").assertExists()
         compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("Finishing clears collected items from this list. This shop is saved in Archive.").assertDoesNotExist()
@@ -194,9 +207,55 @@ class ShoppingModeScreenTest {
         compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
         compose.onNodeWithText("Finish").performClick()
         compose.onNodeWithText("Keep Shopping").performClick()
-        // The dim reads as Keep Shopping too, and a tap on it goes back to the shop.
-        compose.onNodeWithContentDescription("Keep Shopping").performClick()
+        // A tap on the dim goes back to the shop too; TalkBack doesn't get it as a second Keep Shopping (FL2-S1).
+        compose.onRoot().performTouchInput { click(Offset(8f, 8f)) }
         assertEquals(listOf("done", "finish", "keep", "keep"), calls)
+        compose.onAllNodesWithContentDescription("Keep Shopping").assertCountEquals(0)
+        compose.onAllNodesWithText("Keep Shopping").assertCountEquals(1)
+    }
+
+    /** FL2-S1: the summary opens by itself when the last item is collected, so it is its own pane with the count as its title. */
+    @Test
+    fun `the summary is its own pane, titled with the count, and the count is a live region`() {
+        show(ShoppingSamples.state(summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = false)))
+        settle()
+        val pane =
+            compose.onNode(
+                SemanticsMatcher("is the summary's pane") {
+                    it.config.getOrNull(SemanticsProperties.PaneTitle) == "3 of 4 items collected"
+                },
+            )
+        pane.assertExists()
+        assertEquals(true, pane.fetchSemanticsNode().config.getOrNull(SemanticsProperties.IsTraversalGroup))
+        compose.onNode(hasText("3 of 4"), useUnmergedTree = false).assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+        )
+        // The ✅ is decoration.
+        compose.onAllNodesWithText("✅").assertCountEquals(0)
+    }
+
+    /** FL2-S2: Finish takes white or black, whichever reads on the list's colour: a yellow list can't take white. */
+    @Test
+    fun `Finish reads in black on a light list colour and white on a dark one`() {
+        fun summaryOn(hex: String) =
+            ShoppingSamples.state(
+                ShoppingSamples.groceries.copy(accentColorHex = hex),
+                summary = ShoppingSummary(3, 4, isGrocery = false, clearsCollected = false),
+            )
+        show(summaryOn("#FFD60A"))
+        for ((hex, darkText) in listOf("#FFD60A" to true, "#AF52DE" to false)) {
+            state = summaryOn(hex)
+            settle()
+            val pixels = compose.onNodeWithText("Finish").captureToImage().toPixelMap()
+            val ink = (0 until pixels.width).flatMap { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
+            val darkest = ink.minOf { it.luminance() }
+            val lightest = ink.maxOf { it.luminance() }
+            if (darkText) {
+                assertTrue("black text on $hex (darkest $darkest)", darkest < 0.1f)
+            } else {
+                assertTrue("white text on $hex (lightest $lightest)", lightest > 0.9f)
+            }
+        }
     }
 
     @Test
@@ -268,9 +327,11 @@ class ShoppingModeScreenTest {
         showSheet(ShoppingSamples.startState())
         compose.onNodeWithText("Start Shopping").assertExists()
         compose.onNodeWithText("Current List").assertExists()
+        // FL2-L7: always in, said as such; not "disabled", which TalkBack reads as a fault.
         compose
             .onNode(hasText("Groceries") and hasText("1 item"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected, always included"))
+            .assertIsEnabled()
         compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Start Shopping (1 item)").performClick()
         settle()
         assertEquals(listOf("solo"), calls)

@@ -121,6 +121,11 @@ internal fun ReceiptsFrame(
                 BillsRow(state.billCount, actions.onOpenBills, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
                 ReceiptsEmptyState(actions.onScanReceipt, Modifier.weight(1f))
             }
+            // A search nothing matches isn't a blank page under the cards (FL2-S6): the Bills row stays, as on iOS.
+            state.query.isNotEmpty() && state.shown.isEmpty() -> {
+                BillsRow(state.billCount, actions.onOpenBills, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+                ReceiptsNoResults(state.query, Modifier.weight(1f))
+            }
             else ->
                 Column(
                     Modifier
@@ -291,19 +296,33 @@ private fun ReceiptCard(
     val colors = tokens.colors
     val money = money(currencyCode)
     val dates = analyticsDates()
+    // One spoken line in the order a person says it, not the emoji, a dot and the pieces (iOS `accessibilityLabel`, FL2-S7).
+    val items = pluralStringResource(R.plurals.receipt_items, receipt.itemCount, receipt.itemCount)
+    val spoken =
+        stringResource(
+            if (receipt.isFullyVerified) R.string.receipt_spoken_verified else R.string.receipt_spoken,
+            receipt.storeName,
+            dates.long(receipt.receiptDate),
+            items,
+            money.of(receipt.total),
+        )
+    val shows = stringResource(R.string.receipt_shows_hint)
     Row(
         Modifier
             .analyticsCard(14.dp)
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)
-            .semantics(mergeDescendants = true) {}
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = shows, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
             .testTag(AnalyticsTags.receipt(receipt.storeName)),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(54.dp).background(tokens.system.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(54.dp).background(tokens.system.fill, RoundedCornerShape(10.dp)).clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
             BasicText(receipt.storeEmoji, style = appText(28f, colors.text))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Line(receipt.storeName, appText(16f, colors.text, FontWeight.SemiBold), maxLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Line(dates.medium(receipt.receiptDate), appText(13f, colors.textSecondary))
@@ -314,12 +333,39 @@ private fun ReceiptCard(
                 )
             }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Line(money.of(receipt.total), digitsText(18f, colors.text, FontWeight.Bold))
             if (receipt.isFullyVerified) {
                 Symbol("checkmark.seal.fill", 14f, tokens.system.green, contentDescription = stringResource(R.string.receipt_verified))
             }
         }
+    }
+}
+
+/** A search nothing matches (iOS `ContentUnavailableView`, ViewsReceiptsHistoryView.swift:143-146), as Home's search says it. */
+@Composable
+private fun ReceiptsNoResults(
+    query: String,
+    modifier: Modifier,
+) {
+    val colors = ClearlistTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Symbol("magnifyingglass", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.receipts_no_results_title, query.trim()),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            stringResource(R.string.receipts_no_results_message),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
     }
 }
 

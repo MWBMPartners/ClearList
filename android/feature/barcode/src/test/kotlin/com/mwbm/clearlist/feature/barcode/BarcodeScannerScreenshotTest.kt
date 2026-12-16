@@ -63,7 +63,7 @@ class BarcodeScannerScreenshotTest(
         capture("barcode-lookup")
     }
 
-    /** iOS `barcode-error-*`: "Product not found. Try searching by name instead." */
+    /** iOS `barcode-error-*`: "Product not found. Try adding it by name instead." */
     @Test
     fun notFound() {
         show(CameraAccess.GRANTED, BarcodeScanSession.Status(error = BarcodeScanError.PRODUCT_NOT_FOUND.message))
