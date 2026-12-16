@@ -93,7 +93,7 @@ struct WatchListRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(snapshot.name)
                     .font(.headline)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text("\(uncheckedCount) remaining")
                     .font(.caption2)
                     .foregroundStyle(.secondary)

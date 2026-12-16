@@ -182,7 +182,7 @@ struct SettingsView: View {
             } message: {
                 Text("Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device and iCloud data will remain. You will confirm with Apple before deletion.")
             }
-            .confirmationDialog("Sign Out of Collaboration?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
+            .confirmationDialog("Sign Out of Your ClearList Account?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
                 Button("Sign Out", role: .destructive) {
                     Task {
                         // This phone stops getting the account's shared-list alerts.
@@ -215,7 +215,7 @@ struct SettingsView: View {
             } message: {
                 Text("This device contains older shared copies whose account couldn't be verified. Recover only if these are your lists. New personal copies will remain on this device and in iCloud; they will never replay changes to shared lists or be backed up until you explicitly choose to do so. Originals are kept.")
             }
-            .confirmationDialog("Export Older Queued Changes?", isPresented: $showQueueRecoveryConfirmation, titleVisibility: .visible) {
+            .confirmationDialog(queueRecoveryScope == nil ? "Export Older Queued Changes?" : "Export Pending Changes?", isPresented: $showQueueRecoveryConfirmation, titleVisibility: .visible) {
                 Button("Prepare Recovery Export") {
                     do {
                         let data = try queueRecoveryScope.map { try AppGroupService.exportPendingOperationsData(accountScope: $0) }
@@ -253,7 +253,7 @@ struct SettingsView: View {
                 Button("Clear", role: .destructive) { clearHistory() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes all ^[\(historyCount) purchase record](inflect: true) used for quantity suggestions and quick-add chips. This can't be undone.")
+                Text("This removes all ^[\(historyCount) purchase record](inflect: true) used for quantity and item suggestions. This can't be undone.")
             }
             .sheet(isPresented: $showExportSheet) {
                 ExportSheet()
@@ -428,7 +428,7 @@ struct SettingsView: View {
                     .appFont(size: 15)
                 ScrollView(.horizontal, showsIndicators: false) {
                     // 14 apart, so each 30 pt circle's 44 pt tap target meets the next one's without overlapping;
-                    // 7 above and below, so the targets fit inside the scroll view, which takes no taps past its edge.
+                    // 7 on every side, so the targets fit inside the scroll view, which takes no taps past its edge.
                     HStack(spacing: 14) {
                         // "Auto" swatch — removes global override, uses type default
                         accentSwatch(hex: "", label: "Auto")
@@ -436,8 +436,10 @@ struct SettingsView: View {
                             accentSwatch(hex: item.hex, label: item.label)
                         }
                     }
-                    .padding(.vertical, 7)
+                    .padding(7)
                 }
+                // The scroll view reaches 7 into the row's inset, so the first circle stays under the label.
+                .padding(.horizontal, -7)
             }
             .padding(.vertical, 4)
 
@@ -986,7 +988,7 @@ struct SettingsView: View {
                 Section {
                     Text("ClearList is built with SwiftUI and SwiftData.")
                     Text("Icons from SF Symbols by Apple.")
-                    Text("OCR powered by Apple Vision framework.")
+                    Text("Text recognition powered by Apple Vision framework.")
                     Text("Voice input powered by Apple Speech framework.")
                     Text("Live Activities powered by ActivityKit.")
                     Text("Weather by Apple Weather.")

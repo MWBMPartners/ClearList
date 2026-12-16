@@ -34,7 +34,7 @@ enum AppStyle: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .native:  return "Familiar iOS lists"
+        case .native:  return "Clean, familiar lists"
         case .ledger:  return "Black and white, editorial"
         case .tint:    return "Every list in its own colour"
         case .soft:    return "Warm, rounded cards"

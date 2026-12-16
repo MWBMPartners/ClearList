@@ -159,8 +159,14 @@ struct ShareView: View {
                         } label: {
                             Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(item.isSelected ? .blue : .secondary)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // A 44 pt tap target that reaches into the row's padding, so the row stays its height
+                        // and the circle stays where it was.
+                        .padding(.vertical, -11)
+                        .padding(.leading, -11)
                         .accessibilityLabel(item.isSelected ? "Don’t add \(item.name)" : "Add \(item.name)")
 
                         TextField("Item name", text: $item.name)

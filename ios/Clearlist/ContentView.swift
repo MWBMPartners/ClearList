@@ -499,8 +499,9 @@ struct ContentView: View {
         inbox.drainAll()
         var notice: (String, String)?
         if let (redirectedCount, fallback) = inbox.redirect {
+            let count = String(AttributedString(localized: "^[\(redirectedCount) item](inflect: true)").characters)
             notice = ("Added to \(fallback.name)",
-                      "\(redirectedCount) \(redirectedCount == 1 ? "item" : "items") from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
+                      "\(count) from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
         }
         return (inbox.reportedStuckImports, notice, inbox.errorMessage)
     }
