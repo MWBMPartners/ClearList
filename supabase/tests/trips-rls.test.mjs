@@ -3,8 +3,8 @@ import test from "node:test";
 import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import { editor, id, other, owner, p1, p2, pending, PLANS, pR, pT, px, R, S1, S2, stranger, T1, token, TREE, TRIPS, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
 
-// Later files whose triggers or policies need the tree columns (plan votes) are left out with it.
-const WITHOUT_TRIPS = [TRIPS, "20261107190000"];
+// Later files whose triggers or policies need the tree columns (plan votes, AI trips) are left out with it.
+const WITHOUT_TRIPS = [TRIPS, "20261107190000", "20261216150000"];
 
 // Trips (20261107150000) against the recovered live schema and every pending
 // migration: access to a stop or sub-stop and their plans comes from the

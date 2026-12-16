@@ -521,8 +521,44 @@ send the columns, and their full rows (merge-duplicates updates only the
 columns sent) and PATCHes keep a baseline. No Edge function changes: Check
 Price Now is one ordinary `link-preview` request inside its existing limit
 (60 an hour, 300 a day per account).
-`20261216150000_trip_ai` (AI trip itineraries) is a placeholder, `SELECT 1;`, that
-changes nothing; the AI trips backend batches (B1a onwards) rewrite it in place, and this paragraph with it.
+`20261216150000_trip_ai` (AI trip itineraries, design
+`docs/plans/designs/2026-12-16-ai-trip-itineraries.md`) has never been applied
+anywhere and is **rewritten in place** by each AI trips backend batch until the
+feature ships; this paragraph follows it. So far (batch B1a) it adds delegated
+trip admins and the server's AI planning switch. `trip_admins` (one row per
+delegated admin of a trip root, with `granted_by` and `granted_at`),
+`clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
+**inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
+(the accounts allowed while it is `beta`) have RLS on, only the restrictive
+active-account policy and no anon or authenticated privilege. Two service-only
+helpers, `clearlist_trip_ai_generation_allowed` and `clearlist_trip_ai_manager`
+(owner, or a granted member whose role is editor; active account; live trip
+root). One RPC, `clearlist_set_trip_admin(p_trip, p_member, p_enabled)`
+(authenticated only, not anon or the service role): owners and admins appoint
+and remove delegated admins, never the owner; making a viewer an admin makes
+them an editor in the same transaction; it writes one `admin_added` /
+`admin_removed` feed row when something changed. Three SECURITY DEFINER
+clean-ups delete grants so no stale authority survives:
+`list_shares_release_trip_admin` (AFTER DELETE: leave, removal, Stop Sharing,
+account deletion's cascade), `list_shares_demote_trip_admin` (AFTER UPDATE OF
+`role`, `user_id`, `list_id` when the role is no longer editor) and
+`grocery_lists_release_trip_admins` (AFTER UPDATE OF `parent_list_id`,
+`user_id`, `layout`, with a `WHEN` on the stored rows, so it runs only when a
+trip root stops being one or changes owner, never on ordinary list or plan
+writes). `list_activity_action_check` is dropped and re-added by name with
+`admin_added` and `admin_removed` appended (it re-checks `list_activity` under
+its lock, as `20261017120000` did), and `list_activity_admin_actions` (BEFORE
+INSERT, only for those two actions) refuses them from client roles. It changes
+no existing rows, policies or grants and no `grocery_lists`, `list_items` or
+`list_shares` column. Older apps see an admin as an editor (a promoted viewer
+shows as an editor), drop the two feed actions they don't know (iOS
+`ServicesSharedListSyncEngine.swift:2171`, Android `Collaboration.kt:93`), and
+their leave, removal, Stop Sharing and role changes clean grants up through the
+triggers. No Edge function or app depends on it yet. The switch stays `off`
+until the owner decides to start the beta; then, in the SQL editor:
+`UPDATE public.clearlist_trip_ai_settings SET generation = 'beta', updated_at = now();`
+and `INSERT INTO public.clearlist_trip_ai_beta_users (user_id) VALUES ('<account uuid>');`
+Setting `generation` back to `'off'` stops new generations at once.
 
 ### Step B: legacy-table drop (export-gated)
 
