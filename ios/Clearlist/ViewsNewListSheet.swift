@@ -635,6 +635,7 @@ struct NewListSheet: View {
             .foregroundStyle(.secondary)
             .textCase(.uppercase)
             .tracking(0.5)
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder

@@ -19,6 +19,17 @@ extension XCUIApplication {
         }
     }
 
+    /// Item Details' name field: a multi-line `TextField(axis: .vertical)`, which XCUI exposes as a text
+    /// view on some systems and a text field on others, so it is looked up as either.
+    @MainActor
+    var itemNameField: XCUIElement {
+        let named = NSPredicate(format: "identifier == %@", "item-name-field")
+        return descendants(matching: .any).matching(named)
+            .matching(NSPredicate(format: "elementType == %d OR elementType == %d",
+                                  XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue))
+            .firstMatch
+    }
+
     /// A button of the screen whose navigation bar is `bar`: in the bar where
     /// it runs across the top, or in Apple's strip where the bars stand down
     /// the side (the Duo closed), which isn't inside the bar. Matched by its

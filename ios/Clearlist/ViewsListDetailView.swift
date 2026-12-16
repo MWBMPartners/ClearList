@@ -63,6 +63,7 @@ struct ListDetailView: View {
 
     // ── Empty state ───────────────────────────────────────────────────
     @State private var emojiBobbing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // ── Quick add chips ───────────────────────────────────────────────
     @State private var tappedChips: Set<String>  = []   // currently showing checkmark
@@ -388,7 +389,7 @@ struct ListDetailView: View {
         } message: {
             Text("Every item goes back to nobody. Items stay on the list.")
         }
-        .alert("Someone Else", isPresented: .init(
+        .alert("Add Someone", isPresented: .init(
             get: { itemForNewPerson != nil },
             set: { if !$0 { itemForNewPerson = nil } }
         )) {
@@ -549,7 +550,8 @@ struct ListDetailView: View {
                 let everyone = people
                 let canAssign = !isReadOnlyShare && !list.isTemplate && ListAssignments.offersAssigning(on: list, people: everyone)
                 ItemDetailSheet(item: item, accentColor: accentColor, people: canAssign ? everyone : [],
-                                onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id })
+                                onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id },
+                                onDelete: { deleteWithUndo($0) })
             }
         }
         .sheet(isPresented: $showQuickAddMore) {
@@ -824,7 +826,7 @@ struct ListDetailView: View {
                     .easeInOut(duration: 1.1).repeatForever(autoreverses: true),
                     value: emojiBobbing
                 )
-                .onAppear { emojiBobbing = true }
+                .onAppear { if !reduceMotion { emojiBobbing = true } }
             Text("Your list is empty")
                 .appFont(size: 22, weight: .bold)
             // A view-only member has no add bar below to point at.
@@ -3086,6 +3088,7 @@ private struct AddItemBar: View {
     var onBarcodeTap: () -> Void = {}
 
     @State private var micPulse: CGFloat = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The add field in the style: Native's grey capsule, Ledger's ruled line,
     /// Tint's and Soft's capsules with a filled mic, Compact's bordered box.
@@ -3151,7 +3154,9 @@ private struct AddItemBar: View {
         .padding(.top, 6)
         .padding(.bottom, 10)
         .onChange(of: isRecording) {
-            if isRecording {
+            if isRecording && reduceMotion {
+                micPulse = 1.1          // a still, larger mic: no endless pulse under Reduce Motion
+            } else if isRecording {
                 withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
                     micPulse = 1.2
                 }
