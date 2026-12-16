@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -327,22 +328,24 @@ internal fun LoyaltyCardDetailSheet(
     }
 }
 
-/** The card itself (:353-399). */
+/** The card itself (:353-399), its text white or black, whichever reads on the card's colour. */
 @Composable
 private fun CardFace(card: LoyaltyCard) {
     val text = ClearlistTheme.colors.text
+    val fill = Rgb.fromHex(card.accentColorHex).toColor()
+    val ink = Contrast.textOn(fill)
     Column(
         Modifier
             .padding(horizontal = DETAIL_INSET)
             .fillMaxWidth()
-            .background(Rgb.fromHex(card.accentColorHex).toColor(), RoundedCornerShape(FACE_RADIUS))
+            .background(fill, RoundedCornerShape(FACE_RADIUS))
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         BasicText(card.emoji, style = appText(64f, text), maxLines = 1)
-        BasicText(card.cardName, style = appText(24f, Color.White, FontWeight.Bold).copy(textAlign = TextAlign.Center))
-        BasicText(card.storeName, style = appText(16f, Color.White.copy(alpha = 0.8f)).copy(textAlign = TextAlign.Center))
+        BasicText(card.cardName, style = appText(24f, ink, FontWeight.Bold).copy(textAlign = TextAlign.Center))
+        BasicText(card.storeName, style = appText(16f, ink.copy(alpha = 0.8f)).copy(textAlign = TextAlign.Center))
         card.cardNumber?.let { number ->
             val barcode = remember(number, card.barcodeFormat) { LoyaltyBarcode.make(number, card.barcodeFormat) }
             Column(
@@ -351,7 +354,7 @@ private fun CardFace(card: LoyaltyCard) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 barcode?.let { LoyaltyBarcodeView(it, Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(BARCODE_HEIGHT)) }
-                BasicText(number, style = appText(18f, Color.White, FontWeight.Medium, FontDesign.MONOSPACED))
+                BasicText(number, style = appText(18f, ink, FontWeight.Medium, FontDesign.MONOSPACED))
             }
         }
     }

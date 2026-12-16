@@ -30,7 +30,7 @@ class ClearlistStyleTest {
     fun `names and summaries are the iOS words`() {
         assertEquals(
             listOf(
-                "Native" to "Familiar iOS lists",
+                "Native" to "Clean, familiar lists",
                 "Ledger" to "Black and white, editorial",
                 "Tint" to "Every list in its own colour",
                 "Soft" to "Warm, rounded cards",

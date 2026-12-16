@@ -124,7 +124,7 @@ class DeleteAccountScreenTest {
         compose
             .onNodeWithText(
                 "Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud " +
-                    "backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, " +
+                    "backups, and shared lists you own. Your memberships in other lists will be removed. Personal lists, " +
                     "receipts, and history stored on this device will remain.",
             ).assertIsDisplayed()
         // One button for TalkBack, the logo decorative.

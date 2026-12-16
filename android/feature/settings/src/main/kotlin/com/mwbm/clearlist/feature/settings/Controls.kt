@@ -128,9 +128,10 @@ internal fun LightDarkPicker(
 }
 
 /**
- * "Default Accent Colour" (ViewsSettingsView.swift:408-461): Auto, then the ten presets, as 30-point circles 10 apart,
- * swiped sideways within the row. Auto is grey with an "A"; the chosen one is ringed in the text colour at 35% and
- * ticked (in the text colour on Auto, white on a colour). TalkBack reads each colour's name and which is chosen.
+ * "Default Accent Colour" (ViewsSettingsView.swift:425-489): Auto, then the ten presets, as 30-point circles 14 apart
+ * (each with a 44-point target), swiped sideways within the row. Auto is grey with an "A"; the chosen one is ringed in
+ * the text colour at 35% and ticked (in the text colour on Auto, white on a colour). TalkBack reads each colour's name
+ * and which is chosen.
  */
 @Composable
 internal fun AccentSwatches(
@@ -141,13 +142,13 @@ internal fun AccentSwatches(
     val colors = tokens.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BasicText(stringResource(R.string.settings_default_accent), style = appText(15f, colors.text))
+        // iOS sets them 14 apart, each with a 44 pt target; 18 gives each 30 dp circle Android's 48 dp to touch (M14a).
         Row(
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(vertical = 2.dp)
                 .selectableGroup(),
-            // iOS sets them 10 apart; 18 gives each 30 dp circle Android's 48 dp to touch (M14a).
             horizontalArrangement = Arrangement.spacedBy(ACCENT_GAP),
         ) {
             AccentSwatch("", stringResource(R.string.settings_accent_auto), tokens.system.gray4, selectedHex.isEmpty(), onPick)

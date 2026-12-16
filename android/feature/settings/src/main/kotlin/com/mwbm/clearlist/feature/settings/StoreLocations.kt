@@ -70,7 +70,6 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
-import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.LocationPermissions
 import com.mwbm.clearlist.core.featureslogic.LocationProblem
@@ -422,8 +421,9 @@ private fun EmptyStores(position: RowPosition) {
 }
 
 /**
- * A saved store (:170-200): `mappin.circle.fill` in red, the name (15 semibold), and the time since its last visit
- * (the caption, tertiary) at the trailing edge; under them, 6 apart, its Linked List picker. A swipe deletes it.
+ * A saved store (:170-200): `mappin.circle.fill` in red, the name (15 semibold, up to two lines), and the time since its
+ * last visit (the caption, in the style's secondary text) at the trailing edge; under them, 6 apart, its Linked List
+ * picker. A swipe deletes it.
  */
 @Composable
 private fun StoreRow(
@@ -453,14 +453,14 @@ private fun StoreRow(
                     store.name,
                     Modifier.weight(1f),
                     style = appText(15f, colors.text, FontWeight.SemiBold),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 store.lastVisitedAt?.let { visited ->
                     Spacer(Modifier.width(8.dp))
                     BasicText(
                         StoreLocations.visitText(visited, state.now, zone),
-                        style = textStyle(AppTextStyle.CAPTION, formTertiaryLabel()),
+                        style = textStyle(AppTextStyle.CAPTION, colors.textSecondary),
                     )
                 }
             }

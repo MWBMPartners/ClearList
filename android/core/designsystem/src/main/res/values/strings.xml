@@ -8,7 +8,7 @@
     <string name="app_name" translatable="false">ClearList</string>
     <!-- The five styles' names and summaries (iOS AppStyle, UtilitiesStyle.swift:25-43). -->
     <string name="style_native">Native</string>
-    <string name="style_native_summary">Familiar iOS lists</string>
+    <string name="style_native_summary">Clean, familiar lists</string>
     <string name="style_ledger">Ledger</string>
     <string name="style_ledger_summary">Black and white, editorial</string>
     <string name="style_tint">Tint</string>

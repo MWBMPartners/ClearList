@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * AI & Automation ▸ AI Shortcuts Pack as a tap and TalkBack meet it (iOS `AIShortcutsPackView`): the row only while AI &
- * Automation is on, pushing the page; the six cards in iOS's order, each a heading with its tags; How to set up opening
+ * Automation is on, pushing the page; the six cards in iOS's order, each a heading with its tags; How to Set Up opening
  * and closing its numbered steps (TalkBack hears Expanded or Collapsed); and each card's button doing its card's thing.
  */
 @RunWith(AndroidJUnit4::class)
@@ -46,8 +46,8 @@ class AiShortcutsScreenTest {
 
     private fun button(label: String) = compose.onNode(hasText(label) and hasClickAction())
 
-    /** The page's list (every card has How to set up). */
-    private fun cards() = compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("How to set up")))
+    /** The page's list (every card has How to Set Up). */
+    private fun cards() = compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("How to Set Up")))
 
     @Test
     fun `AI & Automation offers the pack only while it's on`() {
@@ -79,19 +79,19 @@ class AiShortcutsScreenTest {
     }
 
     @Test
-    fun `How to set up opens and closes the steps, and the buttons do their cards' things`() {
+    fun `How to Set Up opens and closes the steps, and the buttons do their cards' things`() {
         show()
         button("AI Shortcuts Pack").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodesWithText("Open ChatGPT, Claude or Gemini").fetchSemanticsNodes().size)
-        val howTo = compose.onAllNodes(hasText("How to set up") and hasClickAction())[0]
+        val howTo = compose.onAllNodes(hasText("How to Set Up") and hasClickAction())[0]
         howTo.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed")).performClick()
         compose.onNodeWithText("Open ChatGPT, Claude or Gemini").assertIsDisplayed()
         compose
             .onNodeWithText("Prompt: 'Plan 7 dinners for the week. Reply with only the ingredients, as one comma-separated list'")
             .assertIsDisplayed()
         compose
-            .onAllNodes(hasText("How to set up") and hasClickAction())[0]
+            .onAllNodes(hasText("How to Set Up") and hasClickAction())[0]
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
             .performClick()
         assertEquals(0, compose.onAllNodesWithText("Open ChatGPT, Claude or Gemini").fetchSemanticsNodes().size)

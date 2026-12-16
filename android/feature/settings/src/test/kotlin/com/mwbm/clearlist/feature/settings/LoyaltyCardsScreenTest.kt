@@ -236,7 +236,7 @@ class LoyaltyCardsScreenTest {
         compose.onNodeWithContentDescription("Card Name").performTextInput("Gym")
         compose.onNode(hasText("Custom") and isButton()).assertIsSelected()
         compose.onNodeWithContentDescription("Store Name").performTextInput("PureGym")
-        compose.onNodeWithContentDescription("Card Number (optional)").performTextInput("123456")
+        compose.onNodeWithContentDescription("Card Number (Optional)").performTextInput("123456")
         compose.onNodeWithContentDescription("Points per £1").performScrollTo().performTextReplacement("2.5")
         save.assertIsEnabled().performClick()
         compose.waitUntil(3_000) { !heading("Add Loyalty Card") }

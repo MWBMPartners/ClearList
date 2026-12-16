@@ -203,7 +203,7 @@ fun WatchItemRow(
                     item.name,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
                     color = if (item.isChecked) WatchColors.secondary else Color.White,

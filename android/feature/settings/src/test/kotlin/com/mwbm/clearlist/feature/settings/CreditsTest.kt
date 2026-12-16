@@ -107,7 +107,7 @@ class CreditsTest {
         listOf(
             "ClearList is built with Jetpack Compose and Room.",
             "Icons from Material Symbols by Google, under the Apache License 2.0.",
-            "OCR powered by ML Kit text recognition.",
+            "Text recognition powered by ML Kit.",
             // iOS's "Voice input powered by Apple Speech framework.": the add bar's mic (M12l).
             "Voice input powered by Android speech recognition.",
             // iOS's "Live Activities powered by ActivityKit.": the ongoing shopping notification (M10c).

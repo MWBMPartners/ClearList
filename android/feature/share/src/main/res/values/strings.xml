@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- iOS ShareView.swift: the item import form (ShareView.swift:105-180). -->
+    <!-- iOS ShareView.swift: the item import form (ShareView.swift:105-186). -->
     <string name="share_target_title">Add to ClearList</string>
     <string name="share_cancel">Cancel</string>
     <string name="share_add">Add</string>
@@ -12,7 +12,7 @@
     <string name="share_items_to_add">Items to Add</string>
     <string name="share_item_name">Item name</string>
     <string name="share_add_item">Add Item</string>
-    <!-- A row's circle for TalkBack: iOS's accessibilityLabel (ShareView.swift:164). -->
+    <!-- A row's circle for TalkBack: iOS's accessibilityLabel (ShareView.swift:170). -->
     <string name="share_dont_add">Don’t add %1$s</string>
     <string name="share_add_named">Add %1$s</string>
     <!-- iOS ShareView.swift: the travel booking form (ShareView.swift:68-108). -->
@@ -40,15 +40,15 @@
     <string name="share_ok">OK</string>
     <string name="share_account_changed">Your ClearList account changed. Reopen this action and try again.</string>
     <!--
-        iOS ContentView.swift processImportQueue: items whose list went were added to the primary list (ContentView.swift:493,
-        :494, where the count's "item" and "it was" follow it inline).
+        iOS ContentView.swift drainCompanionInbox: items whose list went were added to the primary list (ContentView.swift:503,
+        :504). Android wording: iOS says "Siri or the Share sheet"; here only the share sheet redirects.
     -->
     <string name="share_redirected_title">Added to %1$s</string>
     <plurals name="share_redirected">
-        <item quantity="one">%1$d item from Siri or the Share sheet went to %2$s: the list it was sent to was deleted, archived or is read-only.</item>
-        <item quantity="other">%1$d items from Siri or the Share sheet went to %2$s: the list they were sent to was deleted, archived or is read-only.</item>
+        <item quantity="one">%1$d item from the share sheet went to %2$s: the list it was sent to was deleted, archived or is read-only.</item>
+        <item quantity="other">%1$d items from the share sheet went to %2$s: the list they were sent to was deleted, archived or is read-only.</item>
     </plurals>
-    <!-- Import into a Trip (holiday plan M9b, design §1.12): the share target's booking import (ShareView.swift:208, :221-246). -->
+    <!-- Import into a Trip (holiday plan M9b, design §1.12): the share target's booking import (ShareView.swift:214, :227-252). -->
     <string name="share_import_booking">Import into a Trip</string>
     <string name="share_booking_title">Import Booking</string>
     <string name="share_booking_too_large">This PDF is too large to import (over 10 MB).</string>
