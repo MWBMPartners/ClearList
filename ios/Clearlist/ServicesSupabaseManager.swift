@@ -1885,8 +1885,8 @@ final class SupabaseManager: ObservableObject {
     /// outbox decides per status and PostgREST code what to do (`SharedBills`). Throws only when the request
     /// couldn't be made or sent (no session, an account transition, the network).
     func billRequest(path: String, method: String, body: Any? = nil,
-                     prefer: String? = nil) async throws -> (status: Int, data: Data) {
-        let reply = try await sharingResponse(path: path, method: method, body: body, prefer: prefer)
+                     prefer: String? = nil, timeout: TimeInterval = 30) async throws -> (status: Int, data: Data) {
+        let reply = try await sharingResponse(path: path, method: method, body: body, prefer: prefer, timeout: timeout)
         return (reply.http.statusCode, reply.data)
     }
 

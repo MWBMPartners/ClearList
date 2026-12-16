@@ -42,16 +42,17 @@ enum CurrencyFormat {
         return Int64(exactly: (value * 100).rounded())
     }
 
-    static let defaultsKey = "clearlist.currencyCode"
+    nonisolated static let defaultsKey = "clearlist.currencyCode"
 
-    /// Where the chosen code is stored; shared with the widget, Live Activity and intents.
-    static let sharedDefaults = UserDefaults(suiteName: AppGroup.identifier)
+    /// Where the chosen code is stored; shared with the widget, Live Activity and intents. UserDefaults is
+    /// thread-safe but not marked Sendable, hence `unsafe`.
+    nonisolated(unsafe) static let sharedDefaults = UserDefaults(suiteName: AppGroup.identifier)
 
     /// The active ISO 4217 currency code.
-    static var currencyCode: String { currencyCode(shared: sharedDefaults, legacy: .standard) }
+    nonisolated static var currencyCode: String { currencyCode(shared: sharedDefaults, legacy: .standard) }
 
     /// The App Group choice, else a value stored in `legacy` before the picker existed, else GBP.
-    static func currencyCode(shared: UserDefaults?, legacy: UserDefaults) -> String {
+    nonisolated static func currencyCode(shared: UserDefaults?, legacy: UserDefaults) -> String {
         for defaults in [shared, legacy] {
             if let code = defaults?.string(forKey: defaultsKey), !code.isEmpty { return code }
         }
@@ -103,8 +104,8 @@ enum CurrencyFormat {
 
     /// Formats `value` as currency with a fixed number of fraction digits,
     /// using the active currency code and the current locale (or `locale`).
-    static func string(_ value: Double, fractionDigits: Int, code: String = currencyCode,
-                       locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func string(_ value: Double, fractionDigits: Int, code: String = currencyCode,
+                                   locale: Locale = .autoupdatingCurrent) -> String {
         value.formatted(
             .currency(code: code).precision(.fractionLength(fractionDigits)).locale(locale)
         )
@@ -133,7 +134,7 @@ enum MinorUnits {
 
     /// `minor` minor units of `code` as currency text in `locale`, with the
     /// code's ISO digits ("£239.00", "¥1,500", "KWD 1.234").
-    static func text(_ minor: Int64, code: String, locale: Locale = .current) -> String {
+    nonisolated static func text(_ minor: Int64, code: String, locale: Locale = .current) -> String {
         let digits = exponent(code)
         let value = Double(minor) / pow(10, Double(digits))
         return CurrencyFormat.string(value, fractionDigits: digits, code: code, locale: locale)

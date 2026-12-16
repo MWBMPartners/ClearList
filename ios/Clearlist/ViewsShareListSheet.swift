@@ -282,6 +282,7 @@ struct ShareListSheet: View {
                     inviteSection
                 }
                 membersSection
+                if isTrip { TripTreeReader(rootID: list.treeRootID) { lists in TripAIManagement(root: list, lists: lists) } }
                 if !recentActivity.isEmpty {
                     activitySection
                 }

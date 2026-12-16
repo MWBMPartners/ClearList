@@ -122,6 +122,10 @@ private sealed interface AgendaRow {
         override val key: String = "ideas"
     }
 
+    data class Suggestion(val value: com.mwbm.clearlist.core.network.TripAiSuggestion) : AgendaRow {
+        override val key: String = "ai-${value.id}"
+    }
+
     data class Plan(
         val item: ListItem,
         val idea: Boolean,
@@ -201,12 +205,14 @@ private fun agendaRows(
     today: String,
     offered: List<ListItem>,
     ideasTip: Boolean,
+    suggestions: List<com.mwbm.clearlist.core.network.TripAiSuggestion> = emptyList(),
 ): List<AgendaRow> =
     buildList {
         if (view == null || view == StopAgendaSelection.Ideas || view == StopAgendaSelection.All) {
             add(AgendaRow.IdeasHeader)
             if (ideas.isEmpty() && ideasTip) add(AgendaRow.IdeasEmpty)
             ideas.forEach { add(AgendaRow.Plan(it, true)) }
+            suggestions.filter { it.dayDate == null }.forEach { add(AgendaRow.Suggestion(it)) }
         }
         val shown =
             when (view) {
@@ -223,10 +229,15 @@ private fun agendaRows(
             if (plans.isEmpty() && view is StopAgendaSelection.Day && offered.isNotEmpty()) add(AgendaRow.DayIdeas(day, offered))
             val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
             val byId = plans.associateBy { it.id.toString() }
+            val drafts = suggestions.filter { it.dayDate == day }.sortedBy { it.startAt }.toMutableList()
             plans.forEach { plan ->
+                while (drafts.firstOrNull()?.startAt?.let { java.time.Instant.parse(it) <= (plan.startAt ?: java.time.Instant.MAX) } == true) {
+                    add(AgendaRow.Suggestion(drafts.removeAt(0)))
+                }
                 add(AgendaRow.Plan(plan, false))
                 gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
             }
+            drafts.forEach { add(AgendaRow.Suggestion(it)) }
         }
     }
 
@@ -320,7 +331,7 @@ internal fun StopAgenda(
                     actions,
                     nodeActions,
                     view,
-                    agendaRows(view, ideas, items, days, tripDays, today, offered, ideasTip = state.access.allowsDrag),
+                    agendaRows(view, ideas, items, days, tripDays, today, offered, ideasTip = state.access.allowsDrag, suggestions = LocalTripAi.current.state.suggestions.filter { it.listId == node.id.toString() && it.status == "suggested" }),
                     ideas.size,
                     byVotes,
                     showsVotes,
@@ -445,6 +456,7 @@ private fun AgendaList(
                             style = appText(13f, ClearlistTheme.colors.textSecondary),
                         )
                     }
+                is AgendaRow.Suggestion -> item(key = row.key) { TripAiCard(row.value) }
                 is AgendaRow.Plan ->
                     item(key = row.key) {
                         // An Idea card shows a vote while votes are shown and it isn't crossed out (iOS `card(_:idea:showsVotes:)`).

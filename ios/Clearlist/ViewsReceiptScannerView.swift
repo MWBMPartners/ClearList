@@ -476,11 +476,11 @@ enum ReceiptPDF {
 
     /// Renders the first page of a PDF as a UIImage (for OCR, and for a booking PDF too long to send whole).
     static func firstPage(url: URL) -> UIImage? {
-        CGPDFDocument(url as CFURL).flatMap(firstPage(document:))
+        CGPDFDocument(url as CFURL).flatMap { firstPage(document: $0) }
     }
 
     static func firstPage(data: Data) -> UIImage? {
-        CGDataProvider(data: data as CFData).flatMap { CGPDFDocument($0) }.flatMap(firstPage(document:))
+        CGDataProvider(data: data as CFData).flatMap { CGPDFDocument($0) }.flatMap { firstPage(document: $0) }
     }
 
     private static func firstPage(document doc: CGPDFDocument) -> UIImage? {

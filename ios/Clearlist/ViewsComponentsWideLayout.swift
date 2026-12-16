@@ -19,7 +19,17 @@ extension EnvironmentValues {
     /// scenes stack them (Lists, then the list pushed over it), as on a phone.
     @Entry var listsBesideList = false
     /// Tells Home that a screen pushed inside the open list's column appeared (+1) or went (-1).
-    @Entry var detailPushReport: (Int) -> Void = { _ in }
+    @Entry var detailPushReport = DetailPushReport()
+}
+
+/// The action behind `detailPushReport`. Always equal, so Home setting a new closure on every redraw doesn't
+/// invalidate the screens that read it: the closure only ever updates Home's own state.
+struct DetailPushReport: Equatable {
+    var action: (Int) -> Void = { _ in }
+
+    func callAsFunction(_ delta: Int) { action(delta) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
 }
 
 /// What a narrow Home does when its split view reports the column now showing. Popping a screen pushed inside the

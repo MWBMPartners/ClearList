@@ -125,7 +125,8 @@ private struct TripDayContent: View {
 
     @ViewBuilder
     private var buttons: some View {
-        if TripFeatures.dayMap, DayMap.isAvailable(TripPlanEdits.plans(of: stop, on: current).map(DayMapPlan.init)) {
+        if !readOnly { TripAIButton(root: root, lists: lists, selectedNode: stop.id, selectedDay: current) }
+        if TripFeatures.dayMap, DayMap.isAvailable(TripPlanEdits.plans(of: stop, on: current).map { DayMapPlan($0) }) {
             Button { showMap = true } label: { BarIcon("Map", systemImage: "map") }
                 .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
@@ -237,7 +238,7 @@ private struct DayPage: View {
                         .listRowBackground(Color.clear)
                 }
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
-                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
+                              pins: DayMap.pins(plans.map { DayMapPlan($0) }, defaultMode: TravelDefaults.mode))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
@@ -267,6 +268,7 @@ private struct DayPage: View {
                 }
             }
             ForEach(Array(plans.enumerated()), id: \.element.id) { offset, item in
+                TripAIDrafts(node: stop, lists: lists, day: day, before: item, plans: plans)
                 let next = gapTo[item.id.uuidString].flatMap { byID[$0] } // skips crossed-out plans, like the rules
                 VStack(spacing: 0) {
                     PlanRailRow(item: item, zone: zone, accent: accent, access: access, railWidth: railWidth,
@@ -281,7 +283,7 @@ private struct DayPage: View {
                     }
                 }
                 .modifier(PlanDraggable(id: item.id, enabled: access.allowsDrag))
-                .dropDestination(for: String.self) { payloads, _ in reorder(payloads, before: offset, in: plans) }
+                .dropDestination(for: String.self) { payloads, _ in _ = reorder(payloads, before: offset, in: plans) }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -302,6 +304,8 @@ private struct DayPage: View {
                     }
                 }
             }
+            TripAIDrafts(node: stop, lists: lists, day: day, before: nil, plans: plans)
+            TripAIDayActions(node: stop, lists: lists, day: day)
         }
         .styledList()
         .listStyle(.plain)

@@ -32,7 +32,7 @@ enum CrossOutGesture: String, CaseIterable, Identifiable {
 /// single tap at once (it opens that row), then starts its own wait.
 /// The window is Android's double-tap timeout (`combinedClickable`, 300 ms).
 @MainActor final class RowTapGate {
-    static let window: TimeInterval = 0.3
+    nonisolated static let window: TimeInterval = 0.3
     /// UI tests only (`-clearlist.uiTestTapWindow <seconds>`): XCUITest can't land two taps in 300 ms
     /// (its double tap is one touch, which a Button fires once), so the test widens the window.
     static var configuredWindow: TimeInterval {

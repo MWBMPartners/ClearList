@@ -667,11 +667,11 @@ final class BookingImportModel: ObservableObject {
         discardFile(entry.payload)
     }
 
-    nonisolated static func acknowledgeInQueue(_ entry: InboxEntry<BookingImportItem>) {
+    static func acknowledgeInQueue(_ entry: InboxEntry<BookingImportItem>) {
         try? AppGroupService.clearBookingQueue(processedIDs: [entry.id], accountScope: entry.accountScope)
     }
 
-    nonisolated static func deleteQueuedFile(_ item: BookingImportItem) {
+    static func deleteQueuedFile(_ item: BookingImportItem) {
         guard let directory = AppGroupService.bookingInboxDirectory, let url = BookingInbox.pdfURL(for: item, in: directory) else { return }
         try? FileManager.default.removeItem(at: url)
     }
