@@ -1,6 +1,23 @@
 # Handoff: round 4 and the fresh-look passes (16 December 2026)
 
-Branch `claude/gallant-faraday-dqickt` (PR #13). Pushed up to `16d0ebf9`. Everything after it is committed locally only and not pushed.
+Branch `claude/gallant-faraday-dqickt` (PR #13). Pushed in full on 16 December 2026, at the user's request, so work can continue on another device. The tests after `16d0ebf9` are not all run yet (see below).
+
+## Continue on another device
+
+1. Get the branch:
+   ```
+   git clone https://github.com/Xavim987/Clearlist.git   # or: git fetch && git checkout claude/gallant-faraday-dqickt
+   cd Clearlist && git checkout claude/gallant-faraday-dqickt
+   ```
+2. Install the tools:
+   - **iOS:** Xcode 27.1 (with an iPhone simulator on iOS 26.2 or newer).
+   - **Android:** Android Studio's SDK in `~/Library/Android/sdk`, plus **Temurin 21** (`brew install --cask temurin@21`). Run Gradle with it: `JAVA_HOME=$(/usr/libexec/java_home -v 21)`. Android Studio's own JDK 25 draws the screenshots differently from CI.
+   - **Backend tests:** Node, then `npm ci --prefix supabase/tests --ignore-scripts`.
+3. Tell Claude: "Read HANDOFF.md and continue from 'Not verified yet'".
+4. Each of the last commits records its state in its own message:
+   - `dd4cfaf7` is another session's unfinished **AI trip itineraries** work, committed as it was. It has not been compiled or tested, and the `20261216150000_trip_ai` migration isn't applied to production. The design is in `docs/plans/designs/2026-12-16-ai-trip-itineraries.md`.
+   - `c3de5e50` holds the screenshot goldens recorded before the fresh-look merges, so re-record them.
+5. **App Store Connect export compliance:** answer "None of the algorithms mentioned above". The app uses only Apple's own encryption: CryptoKit hashing, the Keychain and HTTPS.
 
 ## Done locally
 
@@ -37,7 +54,7 @@ Branch `claude/gallant-faraday-dqickt` (PR #13). Pushed up to `16d0ebf9`. Everyt
    - Fix whatever fails.
    - Look at a sample of the re-recorded screenshots.
    - Commit them as `test(android): …`.
-   - The working tree still holds about 2,200 modified PNGs from a record run at `e37266f6`, before the fresh-look merges. They are not committed; the new record run overwrites them.
+   - The goldens committed in `c3de5e50` were recorded at `e37266f6`, before the fresh-look merges; the new record run replaces them.
 2. **iOS full check:** `bash ios/scripts/check.sh`.
    - It picks the "iPhone Duo (folds)" simulator.
    - Run it with the machine idle; the UI tests flake while Gradle runs.
