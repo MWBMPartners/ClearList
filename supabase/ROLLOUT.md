@@ -527,8 +527,8 @@ anywhere and is **rewritten in place** by each AI trips backend batch until the
 feature ships; this paragraph follows it. Batch B1a adds delegated trip admins
 and the server's AI planning switch; batch B1b the drafts, polls, consents and
 runs and the member RPCs; batch B2a the planning snapshot, consent sessions,
-quotas, the run lifecycle, the Apple `trip-ai` service and retention (all
-described below). `trip_admins` (one row per
+quotas, the run lifecycle, the Apple `trip-ai` service and retention; batch
+B2b accepting and editing drafts under the trip lock (all described below). `trip_admins` (one row per
 delegated admin of a trip root, with `granted_by` and `granted_at`),
 `clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
 **inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
@@ -608,6 +608,22 @@ days. Check it after the push with
 Edge function's model will be `claude-sonnet-5-5` (decided 16 December 2026,
 about half the cost of Opus; flagged for the owner), recorded per attempt in
 the usage row.
+B2b adds service-only functions for the Edge function's `accept` and `edit`
+(API_CONTRACT §2.16): `clearlist_trip_ai_accept`, `clearlist_trip_ai_edit`, the
+trip lock `clearlist_trip_ai_lock_trip` and three internal helpers. They take
+no lock on any ordinary write path and add no trigger: only an accept or a
+material edit locks one trip's lists and live plans (`FOR UPDATE`, in id
+order) for the length of its own transaction, so a plan edit or insert on that
+trip waits a moment behind it. Accepting a draft on a shared trip is **the
+only write this file makes to an existing table**: one new ordinary
+`list_items` row per draft (no column, policy or trigger change), written as
+the admin who accepted it (`user_id`, `last_modified_by`, `added_by` from
+their profile) with `quantity` 1, `unit` `each`, `category` `other`, `source`
+`manual`, the draft's name, day, times, place and travel mode. Older apps sync
+it as any plan, through realtime and delta pulls, and can edit or delete it;
+no existing plan is moved or changed. A local trip's accept writes no plan:
+the app inserts the returned ids itself. Nothing calls these until the
+`trip-ai` Edge function is deployed.
 
 ### Step B: legacy-table drop (export-gated)
 

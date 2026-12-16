@@ -14,6 +14,7 @@
 -- Part 3 (batch B2a): the trip snapshot and its hash, consent sessions,
 -- quotas, the run lifecycle (begin, checkpoint, publish, fail, cancel), the
 -- Apple 'trip-ai' service and retention.
+-- Part 4 (batch B2b): accepting and editing drafts under the trip lock.
 --
 -- A trip keeps one owner and its owner / editor / viewer memberships. A
 -- delegated trip admin is a grant on the trip's root (trip_admins) held by a
@@ -36,10 +37,13 @@
 -- clearlist_trip_ai_beta_users) or 'on'. It gates new generations only;
 -- reading drafts, voting and decisions keep working while it is off.
 --
--- Step A. Non-destructive: three new tables (no client access), two
--- internal helpers, three clean-up trigger functions, one RPC, and a wider
--- list_activity action check whose two new actions only the server may
--- write. No existing row, policy or grant changes.
+-- Step A. Non-destructive: new tables (no client access), internal helpers,
+-- clean-up trigger functions, the member RPCs, the Edge function's service
+-- functions, a wider list_activity action check whose two new actions only
+-- the server may write, and clearlist_reserve_apple_call replaced in place
+-- with one more service. No existing row, policy or grant changes. The only
+-- writes to existing tables are an accepted draft's new plan (part 4), as
+-- the admin who accepted it.
 
 -- ── The AI planning switch ──────────────────────────────────────────────────
 
@@ -1813,3 +1817,393 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_cleanup() TO service_role;
 create extension if not exists pg_cron;
 SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'cleanup-trip-ai';
 SELECT cron.schedule('cleanup-trip-ai', '45 3 * * *', $$SELECT public.clearlist_trip_ai_cleanup()$$);
+
+-- ═══ Part 4 (B2b): accepting and editing drafts under the trip lock ═════════
+--
+-- The Edge ops 'accept' (one draft, a day's drafts or any selection) and
+-- 'edit'. The Edge function checks a decision against a snapshot (prepare)
+-- and the travel around it, then commits it here with that snapshot's hash.
+-- Here, under the trip lock, the decision is checked again: each draft
+-- (still this trip's, at the revision the admin saw, still suggested), the
+-- hard rules (a live stop, its days and zone, no overlap with a plan or with
+-- an earlier draft of the same batch) and last the hash, so a trip that
+-- changed since the Edge function looked answers trip_changed. All or
+-- nothing: any refusal writes nothing. Existing plans are never moved or
+-- changed; an accepted draft becomes one new ordinary plan, written as the
+-- admin who accepted it. Refusals as part 3: HINT = the Edge code, DETAIL =
+-- its extras ({"conflicts": [{"suggestionId", "reason"}]}).
+
+-- The trip lock: the trip's lists (root, stops, sub-stops, deleted ones
+-- too), then its live plans, each FOR UPDATE in id order; then the trip's
+-- snapshot, read after the locks. Held to the end of the transaction, it
+-- makes every plan update wait, and every plan insert into the trip and
+-- every stop added under it too (their foreign keys take KEY SHARE on the
+-- locked list rows), so the snapshot can't change before the decision
+-- commits. Ordinary writes never take it: only accept and edit do.
+CREATE FUNCTION public.clearlist_trip_ai_lock_trip(p_trip uuid) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  PERFORM 1 FROM public.grocery_lists l WHERE l.id = p_trip OR l.root_list_id = p_trip ORDER BY l.id FOR UPDATE;
+  PERFORM 1 FROM public.list_items i
+  WHERE i.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = p_trip OR l.root_list_id = p_trip)
+    AND i.deleted_at IS NULL
+  ORDER BY i.id FOR UPDATE;
+  RETURN public.clearlist_trip_ai_snapshot(p_trip);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_lock_trip(uuid) FROM PUBLIC, anon, authenticated;
+
+-- The hard rules a draft must meet to be accepted, or after an edit, against
+-- a trip snapshot (the server's for a shared trip, the upload for a local
+-- one). Returns the conflict reason, or null:
+--   stop_gone: its stop is no node of the snapshot (deleted, or moved out).
+--   outside_stop: it has a day, but its stop has no zone (one the server
+--     knows) or no days, or the day isn't one of them; or it is timed and
+--     doesn't start and end inside that local day in the stop's zone.
+--   overlap: it is timed and overlaps a plan of the trip, or one of p_taken
+--     (the drafts of the same batch already passed). A plan's busy time runs
+--     from its start to its end, else its start plus its duration, else an
+--     hour; a plan of 12 hours or more is a stay (the day's base, a hotel),
+--     not a blocker; a plan without a start blocks nothing.
+-- The travel between plans is the Edge function's check, not this one.
+CREATE FUNCTION public.clearlist_trip_ai_conflict(p_snapshot jsonb, p_list uuid, p_day date, p_start timestamptz,
+  p_end timestamptz, p_taken tstzrange[])
+RETURNS text
+LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+DECLARE
+  v_node jsonb;
+  v_zone text;
+  v_slot tstzrange;
+BEGIN
+  SELECT n INTO v_node FROM jsonb_array_elements(p_snapshot->'nodes') n WHERE n->>'id' = p_list::text;
+  IF v_node IS NULL THEN
+    RETURN 'stop_gone';
+  END IF;
+  IF p_day IS NULL THEN
+    RETURN NULL;
+  END IF;
+  v_zone := (SELECT z.name FROM pg_catalog.pg_timezone_names z WHERE z.name = v_node->>'zone');
+  IF v_zone IS NULL OR v_node->>'startDate' IS NULL OR v_node->>'endDate' IS NULL
+     OR p_day NOT BETWEEN (v_node->>'startDate')::date AND (v_node->>'endDate')::date THEN
+    RETURN 'outside_stop';
+  END IF;
+  IF p_start IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF (p_start AT TIME ZONE v_zone)::date <> p_day OR (p_end AT TIME ZONE v_zone) > (p_day + 1)::timestamp THEN
+    RETURN 'outside_stop';
+  END IF;
+  v_slot := tstzrange(p_start, p_end);
+  IF EXISTS (SELECT 1 FROM unnest(p_taken) t WHERE t && v_slot)
+     OR EXISTS (
+       SELECT 1 FROM jsonb_array_elements(p_snapshot->'plans') p
+       CROSS JOIN LATERAL (SELECT (p->>'startAt')::timestamptz AS s) a
+       CROSS JOIN LATERAL (SELECT COALESCE((p->>'endAt')::timestamptz,
+                                           a.s + make_interval(mins => (p->>'durationMinutes')::integer),
+                                           a.s + interval '1 hour') AS e) b
+       WHERE p->>'startAt' IS NOT NULL AND b.e - a.s < interval '12 hours'
+         AND tstzrange(a.s, greatest(a.s, b.e)) && v_slot) THEN
+    RETURN 'overlap';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_conflict(jsonb, uuid, date, timestamptz, timestamptz, tstzrange[])
+  FROM PUBLIC, anon, authenticated;
+
+-- The snapshot p_actor's decision on p_trip (mode p_mode) is checked
+-- against: a shared trip's own, read under the trip lock (an upload is
+-- snapshot_not_allowed); a local trip's upload p_local, which the Edge
+-- function validated (required: snapshot_required).
+CREATE FUNCTION public.clearlist_trip_ai_decision_snapshot(p_mode text, p_trip uuid, p_local jsonb) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF p_mode = 'shared' THEN
+    IF p_local IS NOT NULL THEN
+      RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
+    END IF;
+    RETURN public.clearlist_trip_ai_lock_trip(p_trip);
+  END IF;
+  IF p_local IS NULL OR jsonb_typeof(p_local) <> 'object' OR jsonb_typeof(p_local->'nodes') <> 'array'
+     OR jsonb_typeof(p_local->'plans') <> 'array' THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a local trip needs its snapshot' USING ERRCODE = '22023', HINT = 'snapshot_required';
+  END IF;
+  RETURN p_local;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_decision_snapshot(text, uuid, jsonb) FROM PUBLIC, anon, authenticated;
+
+-- Whether every draft of p_ids is one p_actor may decide on p_trip (mode
+-- p_mode): a draft of that trip and mode, and on a local trip their own.
+-- Anything else (an unknown id, another trip's draft, someone else's local
+-- draft) is "Not a member of this trip", one answer for all, before any
+-- draft is locked.
+CREATE FUNCTION public.clearlist_trip_ai_own_drafts(p_actor uuid, p_trip uuid, p_mode text, p_ids uuid[]) RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF (SELECT count(*) FROM public.trip_ai_suggestions s
+      WHERE s.id = ANY(p_ids) AND s.trip_id = p_trip AND s.mode = p_mode
+        AND (p_mode = 'shared' OR s.owner_user_id = p_actor)) <> cardinality(p_ids) THEN
+    RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_own_drafts(uuid, uuid, text, uuid[]) FROM PUBLIC, anon, authenticated;
+
+-- The Edge op 'accept': p_actor (owner or admin; a local trip's own
+-- account) accepts p_items, 1-24 objects {"suggestionId", "revision"} (no
+-- repeated id), all or nothing. Order of the answers:
+--   1. Access (as clearlist_trip_ai_access), the arguments (invalid_request;
+--      p_snapshot_hash is required), the upload (as prepare).
+--   2. The trip lock (a shared trip) and the snapshot; then every draft must
+--      be p_actor's to decide on this trip (else 42501 forbidden), and is
+--      locked FOR UPDATE in id order.
+--   3. Each draft, in the request's order: at another revision
+--      (revision_changed); already accepted at this revision (kept: its item
+--      id is answered again, nothing is written); discarded or superseded
+--      (not_suggested); then the hard rules (clearlist_trip_ai_conflict:
+--      stop_gone, outside_stop, overlap with a plan or with an earlier draft
+--      of the batch that passed). Any of these: conflict, DETAIL
+--      {"conflicts": [{"suggestionId", "reason"}]} in the request's order,
+--      and nothing changes.
+--   4. Nothing left to accept: the answer (a retried accept, or a second
+--      admin accepting the same drafts) writes nothing.
+--   5. p_snapshot_hash must be the hash of the snapshot just read (a local
+--      trip: of its upload): else trip_changed, and nothing changes.
+--   6. A shared trip: one new plan per draft in the draft's stop (id
+--      gen_random_uuid(), user_id and last_modified_by p_actor, added_by
+--      their profile name, the draft's name, day, times, place and travel
+--      mode as travel_mode_to_next, quantity 1, unit 'each', category
+--      'other', source 'manual', sort_order after the stop's other live
+--      plans of that day); no other plan is touched (no reflow). A local
+--      trip: a fresh item id per draft for the app to insert. Each draft
+--      becomes 'accepted' with that id, decided_by, decided_at and its poll
+--      closed (its votes kept).
+-- Returns {"state": the state, "acceptedItemIds": {"<suggestionId>": "<itemId>"}}.
+CREATE FUNCTION public.clearlist_trip_ai_accept(p_actor uuid, p_trip uuid, p_items jsonb, p_snapshot_hash text, p_local jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  c_max_items CONSTANT integer := 24;
+  v_mode text := public.clearlist_trip_ai_access(p_actor, p_trip, true);
+  v_snapshot jsonb;
+  v_ids uuid[];
+  v_row record;
+  v_reason text;
+  v_conflicts jsonb := '[]';
+  v_taken tstzrange[] := '{}';
+  v_todo uuid[] := '{}';
+  v_accepted jsonb := '{}';
+  v_item uuid;
+  v_name text;
+BEGIN
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) NOT BETWEEN 1 AND c_max_items
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_items) e(v)
+                WHERE jsonb_typeof(e.v) <> 'object'
+                   OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(e.v) k) <> ARRAY['revision', 'suggestionId']
+                   OR jsonb_typeof(e.v->'suggestionId') <> 'string'
+                   OR e.v->>'suggestionId' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                   OR jsonb_typeof(e.v->'revision') <> 'number' OR e.v->>'revision' !~ '^[0-9]{1,4}$')
+     OR p_snapshot_hash IS NULL OR p_snapshot_hash !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  SELECT array_agg(DISTINCT (e.v->>'suggestionId')::uuid) INTO v_ids FROM jsonb_array_elements(p_items) e(v);
+  IF cardinality(v_ids) <> jsonb_array_length(p_items) THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
+  PERFORM public.clearlist_trip_ai_own_drafts(p_actor, p_trip, v_mode, v_ids);
+  PERFORM 1 FROM public.trip_ai_suggestions s WHERE s.id = ANY(v_ids) ORDER BY s.id FOR UPDATE;
+
+  FOR v_row IN
+    SELECT s.id, s.status, s.revision, s.list_id, s.day_date, s.start_at, s.end_at, s.accepted_item_id,
+           (e.v->>'revision')::integer AS seen
+    FROM jsonb_array_elements(p_items) WITH ORDINALITY e(v, n)
+    JOIN public.trip_ai_suggestions s ON s.id = (e.v->>'suggestionId')::uuid
+    ORDER BY e.n
+  LOOP
+    v_reason := CASE
+      WHEN v_row.revision <> v_row.seen THEN 'revision_changed'
+      WHEN v_row.status = 'accepted' THEN NULL
+      WHEN v_row.status <> 'suggested' THEN 'not_suggested'
+      ELSE public.clearlist_trip_ai_conflict(v_snapshot, v_row.list_id, v_row.day_date, v_row.start_at, v_row.end_at, v_taken) END;
+    IF v_reason IS NOT NULL THEN
+      v_conflicts := v_conflicts || jsonb_build_array(jsonb_build_object('suggestionId', v_row.id, 'reason', v_reason));
+    ELSIF v_row.status = 'accepted' THEN
+      v_accepted := v_accepted || jsonb_build_object(v_row.id::text, v_row.accepted_item_id);
+    ELSE
+      v_todo := v_todo || v_row.id;
+      IF v_row.start_at IS NOT NULL THEN
+        v_taken := v_taken || tstzrange(v_row.start_at, v_row.end_at);
+      END IF;
+    END IF;
+  END LOOP;
+  IF jsonb_array_length(v_conflicts) > 0 THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: the suggestions can''t be accepted as they are' USING ERRCODE = 'P0001', HINT = 'conflict',
+      DETAIL = jsonb_build_object('conflicts', v_conflicts)::text;
+  END IF;
+  IF cardinality(v_todo) = 0 THEN
+    RETURN jsonb_build_object('state', public.clearlist_trip_ai_state_for(p_actor, p_trip)::jsonb, 'acceptedItemIds', v_accepted);
+  END IF;
+  IF p_snapshot_hash <> public.clearlist_trip_ai_hash(v_snapshot) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: the trip changed' USING ERRCODE = 'P0001', HINT = 'trip_changed';
+  END IF;
+
+  v_name := (SELECT left(NULLIF(trim(p.display_name), ''), 200) FROM public.clearlist_profiles p WHERE p.id = p_actor);
+  FOR v_row IN
+    SELECT s.* FROM unnest(v_todo) WITH ORDINALITY t(id, n) JOIN public.trip_ai_suggestions s ON s.id = t.id ORDER BY t.n
+  LOOP
+    v_item := gen_random_uuid();
+    IF v_mode = 'shared' THEN
+      INSERT INTO public.list_items (id, list_id, user_id, name, quantity, unit, category, source, added_by, last_modified_by,
+        sort_order, day_date, start_at, end_at, place_name, place_address, place_lat, place_lng, place_maps_id, place_tz,
+        travel_mode_to_next)
+      VALUES (v_item, v_row.list_id, p_actor, v_row.name, 1, 'each', 'other', 'manual', v_name, p_actor,
+        COALESCE((SELECT max(i.sort_order) + 1 FROM public.list_items i
+                  WHERE i.list_id = v_row.list_id AND i.day_date IS NOT DISTINCT FROM v_row.day_date AND i.deleted_at IS NULL), 0),
+        v_row.day_date, v_row.start_at, v_row.end_at, v_row.place_name, v_row.place_address, v_row.place_lat, v_row.place_lng,
+        v_row.place_maps_id, v_row.place_tz, v_row.travel_mode);
+    END IF;
+    UPDATE public.trip_ai_suggestions s
+    SET status = 'accepted', accepted_item_id = v_item, decided_by = p_actor, decided_at = now(), poll_open = false, updated_at = now()
+    WHERE s.id = v_row.id;
+    v_accepted := v_accepted || jsonb_build_object(v_row.id::text, v_item);
+  END LOOP;
+  RETURN jsonb_build_object('state', public.clearlist_trip_ai_state_for(p_actor, p_trip)::jsonb, 'acceptedItemIds', v_accepted);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_accept(uuid, uuid, jsonb, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_accept(uuid, uuid, jsonb, text, jsonb) TO service_role;
+
+-- The Edge op 'edit': p_actor (owner or admin; a local trip's own account)
+-- changes the suggested draft p_suggestion, seen at p_revision. p_changes is
+-- a non-empty object of only: name (1-200 characters, plain text), listId (a
+-- stop of the trip), travelMode (walk, drive or transit), and the time group
+-- dayDate, startAt, endAt, sent together or not at all (YYYY-MM-DD and
+-- whole-second UTC Z, or null: all three null make it an Idea, a day alone
+-- a day's Idea); anything else is invalid_request. p_checks is the Edge
+-- function's check of the new placement: null, or exactly {"validation":
+-- "current" | "needs_checking", "travelMinutes": 0-600 | null,
+-- "routeSource": "apple" | null, "routeCheckedAt": Z | null}.
+-- A material change (stop, day, times or mode actually different) is
+-- checked like an accepted draft (clearlist_trip_ai_conflict against the
+-- locked snapshot, conflict DETAIL {"conflicts": [one]}; then the hash,
+-- trip_changed), and starts a new revision: votes on the old one stop
+-- counting, the poll closes (pollRevisedAt now if it was open), the zone
+-- becomes the stop's, the transport follows the mode (walk, transit; drive
+-- keeps car or taxi, else car), and validation and the route come from
+-- p_checks (without them: needs_checking, no route). A name-only change
+-- keeps the revision, the poll and the votes, and needs no lock or hash.
+-- Another revision is revision_changed, a decided draft not_suggested (both
+-- as conflicts). Returns the state.
+CREATE FUNCTION public.clearlist_trip_ai_edit(p_actor uuid, p_trip uuid, p_suggestion uuid, p_revision integer, p_changes jsonb,
+  p_checks jsonb, p_snapshot_hash text, p_local jsonb)
+RETURNS json
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_mode text := public.clearlist_trip_ai_access(p_actor, p_trip, true);
+  v_uuid CONSTANT text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+  v_instant CONSTANT text := '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$';
+  v_times boolean := p_changes ?| ARRAY['dayDate', 'startAt', 'endAt'];
+  v_material boolean;
+  v_snapshot jsonb;
+  v_old public.trip_ai_suggestions;
+  v_new public.trip_ai_suggestions;
+  v_reason text;
+BEGIN
+  IF p_suggestion IS NULL OR p_revision IS NULL OR p_changes IS NULL OR jsonb_typeof(p_changes) <> 'object'
+     OR p_changes = '{}'::jsonb
+     OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_changes) k WHERE k NOT IN ('name', 'listId', 'travelMode', 'dayDate', 'startAt', 'endAt'))
+     OR (v_times AND NOT p_changes ?& ARRAY['dayDate', 'startAt', 'endAt'])
+     OR (p_changes ? 'name' AND jsonb_typeof(p_changes->'name') <> 'string')
+     OR (p_changes ? 'listId' AND (jsonb_typeof(p_changes->'listId') <> 'string' OR p_changes->>'listId' !~ v_uuid))
+     OR (p_changes ? 'travelMode' AND (jsonb_typeof(p_changes->'travelMode') <> 'string'
+                                       OR p_changes->>'travelMode' NOT IN ('walk', 'drive', 'transit')))
+     OR (v_times AND (jsonb_typeof(p_changes->'dayDate') NOT IN ('string', 'null')
+                      OR (jsonb_typeof(p_changes->'dayDate') = 'string' AND NOT public.clearlist_trip_ai_is_day(p_changes->>'dayDate'))
+                      OR EXISTS (SELECT 1 FROM unnest(ARRAY['startAt', 'endAt']) k
+                                 WHERE jsonb_typeof(p_changes->k) NOT IN ('string', 'null')
+                                    OR (jsonb_typeof(p_changes->k) = 'string' AND p_changes->>k !~ v_instant))))
+     OR (p_checks IS NOT NULL AND (jsonb_typeof(p_checks) <> 'object'
+       OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_checks) k) <> ARRAY['routeCheckedAt', 'routeSource', 'travelMinutes', 'validation']
+       OR jsonb_typeof(p_checks->'validation') <> 'string' OR p_checks->>'validation' NOT IN ('current', 'needs_checking')
+       OR jsonb_typeof(p_checks->'travelMinutes') NOT IN ('number', 'null') OR p_checks->>'travelMinutes' !~ '^[0-9]{1,3}$'
+       OR jsonb_typeof(p_checks->'routeSource') NOT IN ('string', 'null') OR p_checks->>'routeSource' <> 'apple'
+       OR jsonb_typeof(p_checks->'routeCheckedAt') NOT IN ('string', 'null') OR p_checks->>'routeCheckedAt' !~ v_instant))
+     OR p_snapshot_hash IS NULL OR p_snapshot_hash !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  PERFORM public.clearlist_trip_ai_own_drafts(p_actor, p_trip, v_mode, ARRAY[p_suggestion]);
+
+  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion;
+  v_new := v_old;
+  IF p_changes ? 'name' THEN
+    v_new.name := p_changes->>'name';
+  END IF;
+  IF p_changes ? 'listId' THEN
+    v_new.list_id := (p_changes->>'listId')::uuid;
+  END IF;
+  IF p_changes ? 'travelMode' THEN
+    v_new.travel_mode := p_changes->>'travelMode';
+    v_new.transport := CASE v_new.travel_mode WHEN 'walk' THEN 'walk' WHEN 'transit' THEN 'transit'
+                         ELSE CASE WHEN v_old.transport IN ('car', 'taxi') THEN v_old.transport ELSE 'car' END END;
+  END IF;
+  IF v_times THEN
+    v_new.day_date := (p_changes->>'dayDate')::date;
+    v_new.start_at := (p_changes->>'startAt')::timestamptz;
+    v_new.end_at := (p_changes->>'endAt')::timestamptz;
+  END IF;
+  -- The draft's own rules (its table CHECKs), before any lock or placement check.
+  IF char_length(v_new.name) NOT BETWEEN 1 AND 200 OR v_new.name ~ '[\u0001-\u001f\u007f-\u009f]'
+     OR (v_new.start_at IS NULL) <> (v_new.end_at IS NULL)
+     OR (v_new.start_at IS NOT NULL AND (v_new.day_date IS NULL OR v_new.end_at <= v_new.start_at
+                                         OR v_new.end_at > v_new.start_at + interval '8 hours')) THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  v_material := (v_new.list_id, v_new.day_date, v_new.start_at, v_new.end_at, v_new.travel_mode)
+                IS DISTINCT FROM (v_old.list_id, v_old.day_date, v_old.start_at, v_old.end_at, v_old.travel_mode);
+
+  -- A material change is checked against the trip under its lock, as an accept is.
+  IF v_material THEN
+    v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
+  ELSIF v_mode = 'shared' AND p_local IS NOT NULL THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
+  END IF;
+  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion FOR UPDATE;
+  v_reason := CASE WHEN v_old.revision <> p_revision THEN 'revision_changed' WHEN v_old.status <> 'suggested' THEN 'not_suggested' END;
+  IF v_reason IS NULL AND v_material THEN
+    v_reason := public.clearlist_trip_ai_conflict(v_snapshot, v_new.list_id, v_new.day_date, v_new.start_at, v_new.end_at, '{}');
+  END IF;
+  IF v_reason IS NOT NULL THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: the suggestion can''t be changed like that' USING ERRCODE = 'P0001', HINT = 'conflict',
+      DETAIL = jsonb_build_object('conflicts', jsonb_build_array(jsonb_build_object('suggestionId', p_suggestion, 'reason', v_reason)))::text;
+  END IF;
+  IF v_material AND p_snapshot_hash <> public.clearlist_trip_ai_hash(v_snapshot) THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: the trip changed' USING ERRCODE = 'P0001', HINT = 'trip_changed';
+  END IF;
+
+  BEGIN
+    UPDATE public.trip_ai_suggestions s SET
+      name = v_new.name,
+      list_id = v_new.list_id,
+      day_date = v_new.day_date, start_at = v_new.start_at, end_at = v_new.end_at,
+      travel_mode = v_new.travel_mode, transport = v_new.transport,
+      zone = CASE WHEN v_material THEN COALESCE((SELECT n->>'zone' FROM jsonb_array_elements(v_snapshot->'nodes') n
+                                                 WHERE n->>'id' = v_new.list_id::text), s.zone) ELSE s.zone END,
+      revision = s.revision + CASE WHEN v_material THEN 1 ELSE 0 END,
+      poll_open = s.poll_open AND NOT v_material,
+      poll_revised_at = CASE WHEN v_material AND s.poll_open THEN now() ELSE s.poll_revised_at END,
+      validation = CASE WHEN v_material THEN COALESCE(p_checks->>'validation', 'needs_checking') ELSE s.validation END,
+      travel_minutes = CASE WHEN v_material THEN (p_checks->>'travelMinutes')::integer ELSE s.travel_minutes END,
+      route_source = CASE WHEN v_material THEN p_checks->>'routeSource' ELSE s.route_source END,
+      route_checked_at = CASE WHEN v_material THEN (p_checks->>'routeCheckedAt')::timestamptz ELSE s.route_checked_at END,
+      updated_at = now()
+    WHERE s.id = p_suggestion;
+  EXCEPTION WHEN check_violation OR invalid_datetime_format OR datetime_field_overflow THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END;
+  RETURN public.clearlist_trip_ai_state_for(p_actor, p_trip);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_edit(uuid, uuid, uuid, integer, jsonb, jsonb, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_edit(uuid, uuid, uuid, integer, jsonb, jsonb, text, jsonb) TO service_role;
