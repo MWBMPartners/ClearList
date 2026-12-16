@@ -16,10 +16,91 @@ import {
 // The schema just before this file, then this file (later AI trip batches append to it).
 const BEFORE = pendingPatches.filter(p => p.version >= TRIP_AI).map(p => p.version);
 const RPC = "clearlist_set_trip_admin";
-const TABLES = ["clearlist_trip_ai_beta_users", "clearlist_trip_ai_settings", "trip_admins"];
-const FUNCTIONS = ["clearlist_set_trip_admin(uuid,uuid,boolean)", "clearlist_trip_ai_generation_allowed(uuid)",
-  "clearlist_trip_ai_manager(uuid,uuid)", "grocery_lists_release_trip_admins()", "list_activity_admin_actions()",
-  "list_shares_demote_trip_admin()", "list_shares_release_trip_admin()"];
+
+// Everything 20261216150000 adds, by kind. Each AI trips batch that rewrites the file extends these lists.
+const TABLES = ["clearlist_trip_ai_beta_users", "clearlist_trip_ai_settings", "trip_admins",
+  "trip_ai_consents", "trip_ai_runs", "trip_ai_suggestions", "trip_ai_votes"];
+// Client RPCs: SECURITY DEFINER, EXECUTE for authenticated only.
+const RPCS = ["clearlist_set_trip_admin(uuid,uuid,boolean)",
+  "clearlist_trip_ai_discard(jsonb)", "clearlist_trip_ai_poll(uuid,integer,boolean)", "clearlist_trip_ai_restore(uuid,integer)",
+  "clearlist_trip_ai_revoke_consent(uuid)", "clearlist_trip_ai_state(uuid)", "clearlist_trip_ai_vote(uuid,integer,text)"];
+// Everything else: EXECUTE for the service role only (internal helpers keep it from the default privileges).
+const INTERNAL = ["clearlist_trip_ai_generation_allowed(uuid)", "clearlist_trip_ai_manager(uuid,uuid)",
+  "grocery_lists_release_trip_admins()", "list_activity_admin_actions()", "list_shares_demote_trip_admin()", "list_shares_release_trip_admin()",
+  "clearlist_trip_ai_access(uuid,uuid,boolean)", "clearlist_trip_ai_draft_access(uuid,uuid,boolean)", "clearlist_trip_ai_members(uuid)",
+  "clearlist_trip_ai_mode(uuid)", "clearlist_trip_ai_run_json(uuid,uuid)", "clearlist_trip_ai_state_for(uuid,uuid)",
+  "clearlist_trip_ai_suggestion_json(uuid,uuid)", "clearlist_utc_z(timestamp with time zone)", "list_shares_release_trip_ai()",
+  "clearlist_trip_ai_begin(uuid,uuid,uuid,jsonb,uuid[],text)", "clearlist_trip_ai_cancel(uuid,uuid,uuid)", "clearlist_trip_ai_checkpoint(uuid,text)",
+  "clearlist_trip_ai_cleanup()", "clearlist_trip_ai_consent_ok(uuid)", "clearlist_trip_ai_count(jsonb)",
+  "clearlist_trip_ai_end_run(uuid,text,text,jsonb)", "clearlist_trip_ai_fail(uuid,text,jsonb)", "clearlist_trip_ai_free_stale(uuid,text,uuid)",
+  "clearlist_trip_ai_hash(jsonb)", "clearlist_trip_ai_is_day(text)", "clearlist_trip_ai_open_run(uuid,uuid,text)",
+  "clearlist_trip_ai_own_run(uuid,uuid,text,uuid)", "clearlist_trip_ai_prepare(uuid,uuid,jsonb)",
+  "clearlist_trip_ai_publish(uuid,text,jsonb,jsonb)", "clearlist_trip_ai_set_scope(uuid,uuid,uuid,jsonb,jsonb)",
+  "clearlist_trip_ai_snapshot(uuid)"];
+// SECURITY INVOKER: the feed guard reads current_user; the formatters and checks read no table.
+const INVOKER = ["clearlist_utc_z(timestamp with time zone)", "list_activity_admin_actions()", "clearlist_trip_ai_count(jsonb)",
+  "clearlist_trip_ai_hash(jsonb)", "clearlist_trip_ai_is_day(text)"];
+const FUNCTIONS = [...RPCS, ...INTERNAL].sort();
+// Constraint names by table (the CHECKs' bounds are exercised in trip-ai-drafts.test.mjs).
+const CONSTRAINTS = {
+  clearlist_trip_ai_beta_users: ["pkey", "user_id_fkey"],
+  clearlist_trip_ai_settings: ["generation_values", "one_row", "pkey", "policy_version_range"],
+  list_activity: [],
+  trip_admins: ["granted_by_fkey", "pkey", "trip_id_fkey", "user_id_fkey"],
+  trip_ai_consents: ["pkey", "policy_version_range", "user_id_fkey"],
+  trip_ai_runs: ["apple_calls_range", "attempts_range", "consent_values", "error_code_format", "input_tokens_range", "mode_values",
+    "model_length", "output_tokens_range", "pkey", "policy_version_range", "preferences_object", "replace_ids_count", "scope_object",
+    "snapshot_hash_format", "stage_values", "status_values", "user_id_fkey"],
+  trip_ai_suggestions: ["accepted_item", "category_values", "day_date_range", "decided_by_fkey", "end_at_finite", "local_owner",
+    "mode_values", "name_text", "owner_user_id_fkey", "pkey", "place_address_length", "place_complete", "place_lat_range",
+    "place_lng_range", "place_maps_id_format", "place_name_length", "place_tz_format", "poll_open", "reason_text", "revision_range",
+    "route_checked_at_finite", "route_source_values", "run_id_fkey", "start_at_finite", "status_values", "times",
+    "transport_values", "travel_minutes_range", "travel_mode_values", "validation_values", "zone_format"],
+  trip_ai_votes: ["pkey", "revision_range", "suggestion_id_fkey", "user_id_fkey", "value_values"],
+};
+// Who goes with whom: no foreign key reaches a trip (local trips aren't on the server) except the admin grants'.
+const FOREIGN_KEYS = [
+  "clearlist_trip_ai_beta_users:clearlist_trip_ai_beta_users_user_id_fkey:FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+  "trip_admins:trip_admins_granted_by_fkey:FOREIGN KEY (granted_by) REFERENCES auth.users(id) ON DELETE SET NULL",
+  "trip_admins:trip_admins_trip_id_fkey:FOREIGN KEY (trip_id) REFERENCES grocery_lists(id) ON DELETE CASCADE",
+  "trip_admins:trip_admins_user_id_fkey:FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+  "trip_ai_consents:trip_ai_consents_user_id_fkey:FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+  "trip_ai_runs:trip_ai_runs_user_id_fkey:FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+  "trip_ai_suggestions:trip_ai_suggestions_decided_by_fkey:FOREIGN KEY (decided_by) REFERENCES auth.users(id) ON DELETE SET NULL",
+  "trip_ai_suggestions:trip_ai_suggestions_owner_user_id_fkey:FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+  "trip_ai_suggestions:trip_ai_suggestions_run_id_fkey:FOREIGN KEY (run_id) REFERENCES trip_ai_runs(id) ON DELETE SET NULL",
+  "trip_ai_votes:trip_ai_votes_suggestion_id_fkey:FOREIGN KEY (suggestion_id) REFERENCES trip_ai_suggestions(id) ON DELETE CASCADE",
+  "trip_ai_votes:trip_ai_votes_user_id_fkey:FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+];
+const INDEXES = [
+  "clearlist_trip_ai_beta_users:clearlist_trip_ai_beta_users_pkey:CREATE UNIQUE INDEX clearlist_trip_ai_beta_users_pkey ON public.clearlist_trip_ai_beta_users USING btree (user_id)",
+  "clearlist_trip_ai_settings:clearlist_trip_ai_settings_pkey:CREATE UNIQUE INDEX clearlist_trip_ai_settings_pkey ON public.clearlist_trip_ai_settings USING btree (id)",
+  "trip_admins:trip_admins_granted_by:CREATE INDEX trip_admins_granted_by ON public.trip_admins USING btree (granted_by) WHERE (granted_by IS NOT NULL)",
+  "trip_admins:trip_admins_pkey:CREATE UNIQUE INDEX trip_admins_pkey ON public.trip_admins USING btree (trip_id, user_id)",
+  "trip_admins:trip_admins_user:CREATE INDEX trip_admins_user ON public.trip_admins USING btree (user_id)",
+  "trip_ai_consents:trip_ai_consents_pkey:CREATE UNIQUE INDEX trip_ai_consents_pkey ON public.trip_ai_consents USING btree (trip_id, user_id)",
+  "trip_ai_consents:trip_ai_consents_user:CREATE INDEX trip_ai_consents_user ON public.trip_ai_consents USING btree (user_id)",
+  "trip_ai_runs:trip_ai_runs_one_live_local:CREATE UNIQUE INDEX trip_ai_runs_one_live_local ON public.trip_ai_runs USING btree (trip_id, user_id) WHERE ((status = 'generating'::text) AND (mode = 'local'::text))",
+  "trip_ai_runs:trip_ai_runs_one_live_shared:CREATE UNIQUE INDEX trip_ai_runs_one_live_shared ON public.trip_ai_runs USING btree (trip_id) WHERE ((status = 'generating'::text) AND (mode = 'shared'::text))",
+  "trip_ai_runs:trip_ai_runs_pkey:CREATE UNIQUE INDEX trip_ai_runs_pkey ON public.trip_ai_runs USING btree (id)",
+  "trip_ai_runs:trip_ai_runs_trip:CREATE INDEX trip_ai_runs_trip ON public.trip_ai_runs USING btree (trip_id, created_at DESC)",
+  "trip_ai_runs:trip_ai_runs_user:CREATE INDEX trip_ai_runs_user ON public.trip_ai_runs USING btree (user_id, created_at DESC)",
+  "trip_ai_suggestions:trip_ai_suggestions_decided_by:CREATE INDEX trip_ai_suggestions_decided_by ON public.trip_ai_suggestions USING btree (decided_by) WHERE (decided_by IS NOT NULL)",
+  "trip_ai_suggestions:trip_ai_suggestions_owner:CREATE INDEX trip_ai_suggestions_owner ON public.trip_ai_suggestions USING btree (owner_user_id) WHERE (owner_user_id IS NOT NULL)",
+  "trip_ai_suggestions:trip_ai_suggestions_pkey:CREATE UNIQUE INDEX trip_ai_suggestions_pkey ON public.trip_ai_suggestions USING btree (id)",
+  "trip_ai_suggestions:trip_ai_suggestions_run:CREATE INDEX trip_ai_suggestions_run ON public.trip_ai_suggestions USING btree (run_id)",
+  "trip_ai_suggestions:trip_ai_suggestions_trip:CREATE INDEX trip_ai_suggestions_trip ON public.trip_ai_suggestions USING btree (trip_id, status)",
+  "trip_ai_votes:trip_ai_votes_pkey:CREATE UNIQUE INDEX trip_ai_votes_pkey ON public.trip_ai_votes USING btree (suggestion_id, user_id)",
+  "trip_ai_votes:trip_ai_votes_user:CREATE INDEX trip_ai_votes_user ON public.trip_ai_votes USING btree (user_id)",
+];
+// Clean-ups on membership and trip-shape changes only, and the feed guard on the two new actions only.
+const TRIGGERS = [
+  "grocery_lists:grocery_lists_release_trip_admins:CREATE TRIGGER grocery_lists_release_trip_admins AFTER UPDATE OF parent_list_id, user_id, layout ON public.grocery_lists FOR EACH ROW WHEN (((old.parent_list_id IS NULL) AND (old.layout = 'itinerary'::text) AND ((new.parent_list_id IS NOT NULL) OR (new.layout IS DISTINCT FROM 'itinerary'::text) OR (new.user_id IS DISTINCT FROM old.user_id)))) EXECUTE FUNCTION grocery_lists_release_trip_admins()",
+  "list_activity:list_activity_admin_actions:CREATE TRIGGER list_activity_admin_actions BEFORE INSERT ON public.list_activity FOR EACH ROW WHEN ((new.action = ANY (ARRAY['admin_added'::text, 'admin_removed'::text]))) EXECUTE FUNCTION list_activity_admin_actions()",
+  "list_shares:list_shares_demote_trip_admin:CREATE TRIGGER list_shares_demote_trip_admin AFTER UPDATE OF role, user_id, list_id ON public.list_shares FOR EACH ROW WHEN (((new.role IS DISTINCT FROM 'editor'::text) OR (new.user_id IS DISTINCT FROM old.user_id) OR (new.list_id IS DISTINCT FROM old.list_id))) EXECUTE FUNCTION list_shares_demote_trip_admin()",
+  "list_shares:list_shares_release_trip_admin:CREATE TRIGGER list_shares_release_trip_admin AFTER DELETE ON public.list_shares FOR EACH ROW EXECUTE FUNCTION list_shares_release_trip_admin()",
+  "list_shares:list_shares_release_trip_ai:CREATE TRIGGER list_shares_release_trip_ai AFTER DELETE ON public.list_shares FOR EACH ROW EXECUTE FUNCTION list_shares_release_trip_ai()",
+];
 const OLD_ACTIONS = "CHECK ((action = ANY (ARRAY['added'::text, 'checked'::text, 'unchecked'::text, 'deleted'::text, 'joined'::text, 'left'::text, 'claimed'::text, 'assigned'::text, 'unassigned'::text])))";
 const NEW_ACTIONS = "CHECK ((action = ANY (ARRAY['added'::text, 'checked'::text, 'unchecked'::text, 'deleted'::text, 'joined'::text, 'left'::text, 'claimed'::text, 'assigned'::text, 'unassigned'::text, 'admin_added'::text, 'admin_removed'::text])))";
 
@@ -44,58 +125,32 @@ test("the file adds only its tables, functions, triggers, the widened action che
     const before = await catalog(db);
     await db.exec(sqlForPglite(patch(TRIP_AI)));
     const after = await catalog(db);
-    // The one thing replaced: the activity action check, by name, with two more actions.
+    // The one catalog entry replaced: the activity action check, by name, with two more actions. (The file also
+    // replaces clearlist_reserve_apple_call's body in place, same signature, security and grants: trip-ai-runs.test.mjs.)
     assert.deepEqual([...before].filter(k => !after.has(k)), [`con:list_activity:list_activity_action_check:${OLD_ACTIONS}`]);
     const added = [...after].filter(k => !before.has(k));
-    const kinds = prefix => added.filter(k => k.startsWith(prefix)).sort();
-    assert.deepEqual(kinds("rel:"), TABLES.map(t => `rel:r:${t}`));
-    assert.deepEqual(kinds("con:"), [
-      "con:clearlist_trip_ai_beta_users:clearlist_trip_ai_beta_users_pkey:PRIMARY KEY (user_id)",
-      "con:clearlist_trip_ai_beta_users:clearlist_trip_ai_beta_users_user_id_fkey:FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
-      "con:clearlist_trip_ai_settings:clearlist_trip_ai_settings_generation_values:CHECK ((generation = ANY (ARRAY['off'::text, 'beta'::text, 'on'::text])))",
-      "con:clearlist_trip_ai_settings:clearlist_trip_ai_settings_one_row:CHECK (id)",
-      "con:clearlist_trip_ai_settings:clearlist_trip_ai_settings_pkey:PRIMARY KEY (id)",
-      "con:clearlist_trip_ai_settings:clearlist_trip_ai_settings_policy_version_range:CHECK ((policy_version >= 1))",
-      `con:list_activity:list_activity_action_check:${NEW_ACTIONS}`,
-      "con:trip_admins:trip_admins_granted_by_fkey:FOREIGN KEY (granted_by) REFERENCES auth.users(id) ON DELETE SET NULL",
-      "con:trip_admins:trip_admins_pkey:PRIMARY KEY (trip_id, user_id)",
-      "con:trip_admins:trip_admins_trip_id_fkey:FOREIGN KEY (trip_id) REFERENCES grocery_lists(id) ON DELETE CASCADE",
-      "con:trip_admins:trip_admins_user_id_fkey:FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
-    ]);
-    assert.deepEqual(kinds("idx:"), [
-      "idx:clearlist_trip_ai_beta_users:clearlist_trip_ai_beta_users_pkey:CREATE UNIQUE INDEX clearlist_trip_ai_beta_users_pkey ON public.clearlist_trip_ai_beta_users USING btree (user_id)",
-      "idx:clearlist_trip_ai_settings:clearlist_trip_ai_settings_pkey:CREATE UNIQUE INDEX clearlist_trip_ai_settings_pkey ON public.clearlist_trip_ai_settings USING btree (id)",
-      "idx:trip_admins:trip_admins_granted_by:CREATE INDEX trip_admins_granted_by ON public.trip_admins USING btree (granted_by) WHERE (granted_by IS NOT NULL)",
-      "idx:trip_admins:trip_admins_pkey:CREATE UNIQUE INDEX trip_admins_pkey ON public.trip_admins USING btree (trip_id, user_id)",
-      "idx:trip_admins:trip_admins_user:CREATE INDEX trip_admins_user ON public.trip_admins USING btree (user_id)",
-    ]);
+    const kinds = prefix => added.filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length)).sort();
+    assert.deepEqual(kinds("rel:"), TABLES.map(t => `r:${t}`).sort());
+    const constraints = kinds("con:");
+    assert.deepEqual(constraints.map(k => k.split(":").slice(0, 2).join(":")),
+      [...Object.entries(CONSTRAINTS).flatMap(([t, names]) => names.map(n => `${t}:${t}_${n}`)), "list_activity:list_activity_action_check"].sort());
+    assert.deepEqual(constraints.filter(k => k.includes(":FOREIGN KEY ")), [...FOREIGN_KEYS].sort());
+    assert.ok(constraints.includes(`list_activity:list_activity_action_check:${NEW_ACTIONS}`));
+    assert.deepEqual(kinds("idx:"), [...INDEXES].sort());
     // Only the restrictive active-account policy every public table carries; no permissive policy, so no client row.
     const active = "( SELECT clearlist_account_active() AS clearlist_account_active)";
-    assert.deepEqual(kinds("pol:"), TABLES.map(t => `pol:${t}:clearlist: active account:RESTRICTIVE:{authenticated}:ALL:${active}:${active}`));
-    // Clean-ups on membership and trip-shape changes only, and the feed guard on the two new actions only.
-    assert.deepEqual(kinds("trg:"), [
-      "trg:grocery_lists:grocery_lists_release_trip_admins:CREATE TRIGGER grocery_lists_release_trip_admins AFTER UPDATE OF parent_list_id, user_id, layout ON public.grocery_lists FOR EACH ROW WHEN (((old.parent_list_id IS NULL) AND (old.layout = 'itinerary'::text) AND ((new.parent_list_id IS NOT NULL) OR (new.layout IS DISTINCT FROM 'itinerary'::text) OR (new.user_id IS DISTINCT FROM old.user_id)))) EXECUTE FUNCTION grocery_lists_release_trip_admins()",
-      "trg:list_activity:list_activity_admin_actions:CREATE TRIGGER list_activity_admin_actions BEFORE INSERT ON public.list_activity FOR EACH ROW WHEN ((new.action = ANY (ARRAY['admin_added'::text, 'admin_removed'::text]))) EXECUTE FUNCTION list_activity_admin_actions()",
-      "trg:list_shares:list_shares_demote_trip_admin:CREATE TRIGGER list_shares_demote_trip_admin AFTER UPDATE OF role, user_id, list_id ON public.list_shares FOR EACH ROW WHEN (((new.role IS DISTINCT FROM 'editor'::text) OR (new.user_id IS DISTINCT FROM old.user_id) OR (new.list_id IS DISTINCT FROM old.list_id))) EXECUTE FUNCTION list_shares_demote_trip_admin()",
-      "trg:list_shares:list_shares_release_trip_admin:CREATE TRIGGER list_shares_release_trip_admin AFTER DELETE ON public.list_shares FOR EACH ROW EXECUTE FUNCTION list_shares_release_trip_admin()",
-    ]);
-    // Every function has an empty search_path; all but the feed guard (which reads current_user) are SECURITY DEFINER.
-    assert.deepEqual(kinds("fn:"), FUNCTIONS.map(fn => `fn:${fn}:${fn !== "list_activity_admin_actions()"}:search_path=""`).sort());
-    // The RPC for signed-in users only; the helpers for the service role only; the trigger functions keep the
-    // service role's EXECUTE from the snapshot's default privileges (as plan_votes' do); anon nothing.
-    assert.deepEqual(kinds("exec:"), [
-      "exec:clearlist_set_trip_admin(uuid,uuid,boolean):authenticated",
-      "exec:clearlist_trip_ai_generation_allowed(uuid):service_role",
-      "exec:clearlist_trip_ai_manager(uuid,uuid):service_role",
-      "exec:grocery_lists_release_trip_admins():service_role",
-      "exec:list_activity_admin_actions():service_role",
-      "exec:list_shares_demote_trip_admin():service_role",
-      "exec:list_shares_release_trip_admin():service_role",
-    ]);
+    assert.deepEqual(kinds("pol:"), TABLES.map(t => `${t}:clearlist: active account:RESTRICTIVE:{authenticated}:ALL:${active}:${active}`).sort());
+    assert.deepEqual(kinds("trg:"), [...TRIGGERS].sort());
+    // Every function has an empty search_path; all but the two invokers are SECURITY DEFINER.
+    assert.deepEqual(kinds("fn:"), FUNCTIONS.map(fn => `${fn}:${!INVOKER.includes(fn)}:search_path=""`).sort());
+    // RPCs for signed-in users only; everything else for the service role only; anon nothing.
+    assert.deepEqual(kinds("exec:"), FUNCTIONS.map(fn => `${fn}:${RPCS.includes(fn) ? "authenticated" : "service_role"}`).sort());
     // No client privilege on the tables; the service role has plain DML only.
-    assert.deepEqual(kinds("grant:"), TABLES.flatMap(t => ["DELETE", "INSERT", "SELECT", "UPDATE"].map(p => `grant:${t}:service_role:${p}`)).sort());
+    assert.deepEqual(kinds("grant:"), TABLES.flatMap(t => ["DELETE", "INSERT", "SELECT", "UPDATE"].map(p => `${t}:service_role:${p}`)).sort());
     for (const table of TABLES) assert.equal((await db.query("SELECT relrowsecurity FROM pg_class WHERE oid = $1::regclass", [`public.${table}`])).rows[0].relrowsecurity, true, table);
+    // Nothing is published for realtime (the test database has no publication; the file adds none).
     assert.deepEqual(kinds("pub:"), []);
+    assert.doesNotMatch(patch(TRIP_AI), /(ALTER|CREATE) PUBLICATION/i);
     assert.deepEqual(added.filter(k => !/^(rel|con|idx|pol|trg|fn|exec|grant|pub):/.test(k)), []);
     // The switch starts off, with one row.
     assert.deepEqual((await db.query("SELECT id, generation, policy_version FROM clearlist_trip_ai_settings")).rows, [{ id: true, generation: "off", policy_version: 1 }]);
@@ -108,17 +163,16 @@ test("no client role can read or write the new tables directly", async () => {
   try {
     await f.db.query("INSERT INTO clearlist_trip_ai_beta_users(user_id) VALUES ($1)", [owner]);
     const before = await snapshot(f);
-    const writes = {
-      clearlist_trip_ai_settings: ["INSERT INTO clearlist_trip_ai_settings(id) VALUES (true)", "UPDATE clearlist_trip_ai_settings SET generation='on'", "DELETE FROM clearlist_trip_ai_settings"],
-      clearlist_trip_ai_beta_users: ["INSERT INTO clearlist_trip_ai_beta_users(user_id) VALUES ($1)", "UPDATE clearlist_trip_ai_beta_users SET added_at=now()", "DELETE FROM clearlist_trip_ai_beta_users"],
-      trip_admins: ["INSERT INTO trip_admins(trip_id,user_id) VALUES ('" + R + "', $1)", "UPDATE trip_admins SET granted_by=$1", "DELETE FROM trip_admins"],
-    };
+    const column = { clearlist_trip_ai_settings: "generation", clearlist_trip_ai_beta_users: "added_at", trip_admins: "granted_by",
+      trip_ai_consents: "revoked_at", trip_ai_runs: "status", trip_ai_suggestions: "status", trip_ai_votes: "value" };
+    await f.seedDrafts({ poll_open: true });
+    await f.seedRuns({});
     for (const [name, uid] of ACTORS) {
       for (const table of TABLES) {
         const denied = f.refusal("42501", new RegExp(`permission denied for table ${table}`));
-        await assert.rejects(f.as(uid, `SELECT * FROM ${table}`), denied, `${name} select ${table}`);
-        for (const sql of writes[table]) {
-          await assert.rejects(f.as(uid, sql, sql.includes("$1") ? [uid ?? owner] : []), denied, `${name} ${sql}`);
+        for (const sql of [`SELECT * FROM ${table}`, `INSERT INTO ${table} DEFAULT VALUES`, `UPDATE ${table} SET ${column[table]} = ${column[table]}`,
+          `DELETE FROM ${table}`]) {
+          await assert.rejects(f.as(uid, sql), denied, `${name} ${sql}`);
         }
       }
     }
@@ -140,24 +194,30 @@ test("every new definer function has search_path '' and only its documented EXEC
     assert.deepEqual(rows.map(r => r.fn), [...FUNCTIONS].sort());
     for (const r of rows) {
       assert.deepEqual(r.proconfig, ['search_path=""'], r.fn);
-      assert.equal(r.prosecdef, r.fn !== "list_activity_admin_actions()", r.fn);
+      assert.equal(r.prosecdef, !INVOKER.includes(r.fn), r.fn);
       // Never PUBLIC or anon.
       assert.ok(!r.execute.includes("PUBLIC") && !r.execute.includes("anon"), `${r.fn} ${r.execute}`);
     }
-    const execute = Object.fromEntries(rows.map(r => [r.fn, r.execute]));
-    assert.deepEqual(execute["clearlist_set_trip_admin(uuid,uuid,boolean)"], ["authenticated"]);
-    assert.deepEqual(execute["clearlist_trip_ai_manager(uuid,uuid)"], ["service_role"]);
-    assert.deepEqual(execute["clearlist_trip_ai_generation_allowed(uuid)"], ["service_role"]);
-    // Calls: the RPC is refused to anon and the service role, the helpers to every client.
+    for (const r of rows) assert.deepEqual(r.execute, [RPCS.includes(r.fn) ? "authenticated" : "service_role"], r.fn);
+    // Calls: each RPC is refused to anon and the service role; each internal function to every client role. (A STRICT
+    // function called with a constant NULL is folded away unchecked, so those get values.)
+    const SAMPLE = { "timestamp with time zone": "now()", jsonb: "'{}'::jsonb", text: "'x'::text" };
     const noExecute = fn => new RegExp(`permission denied for function ${fn}`);
-    refused(await setAdmin(f, null, editor, true), "42501", noExecute(RPC));
-    await assert.rejects(f.service(`SELECT ${RPC}($1,$2,true)`, [R, editor]), f.refusal("42501", noExecute(RPC)));
-    for (const uid of [owner, tripAdmin, null]) {
-      refused(await f.call(uid, "clearlist_trip_ai_manager", { p_trip: R, p_user: uid ?? owner }), "42501", noExecute("clearlist_trip_ai_manager"));
-      refused(await f.call(uid, "clearlist_trip_ai_generation_allowed", { p_user: uid ?? owner }), "42501", noExecute("clearlist_trip_ai_generation_allowed"));
+    for (const fn of FUNCTIONS.filter(fn => !fn.endsWith("()"))) {
+      const name = fn.slice(0, fn.indexOf("("));
+      const sql = `SELECT public.${name}(${fn.slice(fn.indexOf("(") + 1, -1).split(",").map(t => SAMPLE[t] ?? `NULL::${t}`).join(",")})`;
+      const roles = RPCS.includes(fn) ? [[null, "anon"], [null, "service_role"]] : [[null, "anon"], [owner, "authenticated"]];
+      for (const [uid, role] of roles) {
+        await f.asUser(uid, role);
+        try { await assert.rejects(f.db.query(sql), f.refusal("42501", noExecute(name)), `${role} ${fn}`); } finally { await f.admin(); }
+      }
     }
-    // No parameter names the caller: a forged id can't be sent.
-    assert.equal((await f.db.query("SELECT pg_get_function_arguments($1::regprocedure) AS a", [`public.${FUNCTIONS[0]}`])).rows[0].a,
+    // No client RPC has a parameter naming the caller: a forged id can't be sent.
+    for (const fn of RPCS) {
+      const args = (await f.db.query("SELECT pg_get_function_arguments($1::regprocedure) AS a", [`public.${fn}`])).rows[0].a;
+      assert.doesNotMatch(args, /p_(user|actor|caller)\b/, fn);
+    }
+    assert.equal((await f.db.query("SELECT pg_get_function_arguments($1::regprocedure) AS a", [`public.${RPCS[0]}`])).rows[0].a,
       "p_trip uuid, p_member uuid, p_enabled boolean");
   } finally { await f.db.close(); }
 });

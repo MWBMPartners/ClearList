@@ -22,6 +22,10 @@ const extensions = { pgcrypto, pg_trgm };
 // `create extension if not exists pg_cron` on real Postgres (that statement
 // creates the cron schema). Tests swap only that statement for a stand-in so
 // the rest of the migration, including the idempotent schedule, still applies.
+// Every occurrence: more than one migration schedules a job (each repeats the
+// statement), and bootstrap.py emits them all in one script, each migration's
+// text also inside a quoted history literal. So the stand-in is idempotent
+// and has no single quote (it stays valid inside such a literal).
 const PGLITE_CRON = `
 CREATE SCHEMA IF NOT EXISTS cron;
 CREATE TABLE IF NOT EXISTS cron.job (
@@ -52,7 +56,7 @@ LANGUAGE plpgsql AS $schedule$
 DECLARE new_id bigint;
 BEGIN
   IF EXISTS (SELECT 1 FROM cron.job AS j WHERE j.jobname = job_name) THEN
-    RAISE EXCEPTION 'cron job % already exists', job_name;
+    RAISE EXCEPTION USING MESSAGE = format($m$cron job %s already exists$m$, job_name);
   END IF;
   SELECT coalesce(max(j.jobid), 0) + 1 INTO new_id FROM cron.job AS j;
   INSERT INTO cron.job (jobid, jobname, schedule, command) VALUES (new_id, job_name, p_schedule, p_command);
@@ -60,7 +64,7 @@ BEGIN
 END
 $schedule$;
 `;
-export const sqlForPglite = sql => sql.replace(/create extension if not exists pg_cron\s*;/i, PGLITE_CRON);
+export const sqlForPglite = sql => sql.replace(/create extension if not exists pg_cron\s*;/gi, PGLITE_CRON);
 
 /** Builds the database from nothing: platform stand-ins, the snapshot, then every pending patch not in [skip]. */
 export async function buildDb({ skip = [] } = {}) {

@@ -411,7 +411,7 @@ RLS (`public-schema.sql:1784-1796`):
 | UPDATE | the caller holds the `owner` role |
 | DELETE | the row is the caller's own (leave), or the caller is owner (remove) |
 
-AFTER DELETE triggers: `list_shares_release_assignments` (for a trip, in every list of the tree) and `list_shares_release_extras` (deletes the leaver's `list_rsvps`), and on a trip `list_shares_release_votes` (§2.13) and `list_shares_release_trip_admin` (the leaver's delegated admin grant, §2.14). AFTER UPDATE trigger `list_shares_demote_trip_admin` (OF `role`, `user_id`, `list_id`, when the new role isn't `editor` or the row moved): an owner's downgrade to viewer takes the member's admin grant, and making them an editor again doesn't bring it back.
+AFTER DELETE triggers: `list_shares_release_assignments` (for a trip, in every list of the tree) and `list_shares_release_extras` (deletes the leaver's `list_rsvps`), and on a trip `list_shares_release_votes` (§2.13), `list_shares_release_trip_admin` (the leaver's delegated admin grant, §2.14) and `list_shares_release_trip_ai` (their AI draft votes and "Always allow" for the trip, §2.15). AFTER UPDATE trigger `list_shares_demote_trip_admin` (OF `role`, `user_id`, `list_id`, when the new role isn't `editor` or the row moved): an owner's downgrade to viewer takes the member's admin grant, and making them an editor again doesn't bring it back.
 
 ### 2.4 `share_invites`
 
@@ -516,7 +516,7 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_push_devices(token PK, user_id, environment, platform, updated_at)` | push targets; `platform` in (`apns`, `fcm`); APNs tokens match `^[0-9a-f]{64,200}$`; FCM tokens match `^[A-Za-z0-9_:-]{32,}$` with length ≤1024 | `20261018120000:16-22`, `20261027120000:12-17` |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` | `20261018120000:34-40`, `20261107160000` (`bill`) |
-| `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`; one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query or position). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
+| `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`, and the AI trip planner's `trip-ai` (its Apple calls) and `trip-ai-generation` (one per generation attempt, §2.16); one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query, position or trip content). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
 | `clearlist_apple_cache(key PK, value jsonb, expires_at)` | Apple's answers for the `places` and `weather` functions, shared by every account: no user id. Data keys are `places:v1:<ac\|geo>:`, `weather:v1:forecast:` or `weather:v1:day:` plus a 64-hex HMAC-SHA-256 of the request's parts (no query, coordinate or zone in the clear); eta answers are never stored here; `weather:v1:attribution:<lang>` is plain. `places:v1:quota` / `weather:v1:quota` are the breakers and `places:v1:refused` / `weather:v1:refused` the refused-key entries, each `{"until": epochMs}`. The `fx` function (§3.17) keeps two user-free keys: `fx:v1:latest` (`{date, rates, fetchedAt: epochMs}`, TTL 30 days, the put's maximum) and `fx:v1:pause` (its breaker, `{"until": epochMs}`). Key CHECK `^[a-z]+:v[0-9]+:[!-~]{1,180}$`, value at most 262144 bytes as text, NULL value = negative entry. Expiries are rounded up to the next 10 minutes. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. | `20261107140000:140-150`, `20261107140100:179-205` |
 | `clearlist_apple_budget(product, day, calls)` | Apple calls per UTC day by every account together, for the global budget: `product` is `maps` (places, eta) or `weatherkit` (weather, weather-history). No user. Rows older than 60 days are pruned. RLS on, only the restrictive active-account policy, no privilege for anon, authenticated or service_role (only the reservation writes it). | `20261107140100:31-41` |
 | `clearlist_account_deletions` | deletion ledger | `20260926182918:3-14` |
@@ -534,7 +534,7 @@ Service-only RPC: **`clearlist_reserve_link_preview(p_user uuid) → json`** (`2
 `retry_after` is in seconds. A null `p_user` raises `Invalid link preview reservation` (ERRCODE 22023).
 
 Service-only RPCs of the `places` and `weather` functions (§3.15, §3.16; `20261107140000_list_places_and_weather.sql`, replaced by `20261107140100_apple_call_budget.sql`). Each is SECURITY DEFINER with `search_path = ''`, and `EXECUTE` is granted to `service_role` only.
-- **`clearlist_reserve_apple_call(p_user uuid, p_service text, p_cost integer DEFAULT 1) → json`** (`20261107140100:46-149`; it replaces the two-argument function, so a two-argument call means cost 1). `p_service` is `places`, `eta`, `weather` or `weather-history`, and `p_cost` (the Apple calls the request will make, 0 for a cache hit) is 0-12; anything else, or a null `p_user`, raises `Invalid Apple service reservation` (22023). A request counts `max(p_cost, 1)` `clearlist_api_usage` rows with `endpoint = p_service`. Per account and service, rolling, in those rows:
+- **`clearlist_reserve_apple_call(p_user uuid, p_service text, p_cost integer DEFAULT 1) → json`** (`20261107140100:46-149`; it replaces the two-argument function, so a two-argument call means cost 1). `p_service` is `places`, `eta`, `weather`, `weather-history` or (since `20261216150000`, the AI trip planner's place searches and route matrices, counted apart from the account's own `places` and `eta` limits) `trip-ai`, and `p_cost` (the Apple calls the request will make, 0 for a cache hit) is 0-12; anything else, or a null `p_user`, raises `Invalid Apple service reservation` (22023). A request counts `max(p_cost, 1)` `clearlist_api_usage` rows with `endpoint = p_service`. Per account and service, rolling, in those rows:
 
   | service | a minute | an hour | a day |
   |---|---|---|---|
@@ -542,8 +542,9 @@ Service-only RPCs of the `places` and `weather` functions (§3.15, §3.16; `2026
   | `eta` | 20 | 120 | 600 |
   | `weather` | 20 | 120 | 600 |
   | `weather-history` | 12 | 36 | 60 |
+  | `trip-ai` (AI trips, `20261216150000`) | 60 | 120 | 240 |
 
-  Over one: `rate_limited`, with `retry_after` when enough of the latest-freeing full window has aged out for this cost. Then, for `p_cost > 0` only, the product's global budget for the UTC day (`clearlist_apple_budget`, constants at the top of the function): `maps` 20,000 (80% of the Maps Server API's 25,000 a day) and `weatherkit` 12,900 (80% of WeatherKit's 500,000 a month over 31 days). Past it: `{"allowed":false,"reason":"budget_exhausted","retry_after":<seconds to the next UTC midnight>}`, for every account; a cache hit (cost 0) is never refused by it. A refusal records nothing. Replies are otherwise the three shapes of `clearlist_reserve_link_preview`.
+  Over one: `rate_limited`, with `retry_after` when enough of the latest-freeing full window has aged out for this cost. Then, for `p_cost > 0` only, the product's global budget for the UTC day (`clearlist_apple_budget`, constants at the top of the function): `maps` (`places`, `eta`, `trip-ai`) 20,000 (80% of the Maps Server API's 25,000 a day) and `weatherkit` 12,900 (80% of WeatherKit's 500,000 a month over 31 days). Past it: `{"allowed":false,"reason":"budget_exhausted","retry_after":<seconds to the next UTC midnight>}`, for every account; a cache hit (cost 0) is never refused by it. A refusal records nothing. Replies are otherwise the three shapes of `clearlist_reserve_link_preview`.
 - **`clearlist_apple_cache_get(p_keys text[]) → jsonb`** (`20261107140100:156-170`): at most 200 keys, else `Invalid cache keys` (22023). Returns `{"<key>": {"value": <value>, "ttl": <seconds left, at least 1>}, …}` for the unexpired keys only: a negative entry's value is `null`, and a miss is absent. The functions keep a hit in memory for at most its `ttl` and never more than 10 minutes.
 - **`clearlist_apple_cache_put(p_entries jsonb) → void`** (`20261107140100:179-205`): `p_entries` is an array of at most 200 objects `{"key": text, "value": json | null, "ttl": seconds}`, else `Invalid cache entries` (22023). The TTL is clamped to 60 s…30 days (a missing one is 60 s), and the expiry, `now() +` that TTL, is rounded up to the next whole 10 minutes of the UTC epoch; a repeated key keeps its first entry; an existing key is replaced. A key that fails the CHECK fails the whole put. Each put deletes up to 200 expired rows.
 
@@ -822,6 +823,53 @@ Internal helpers (SECURITY DEFINER, `search_path = ''`, `EXECUTE` for `service_r
 - `clearlist_trip_ai_generation_allowed(p_user uuid) → bool`: `generation = 'on'`, or `'beta'` and `p_user` is listed; false for a null user or a missing row.
 - `clearlist_trip_ai_manager(p_trip uuid, p_user uuid) → bool`: the admin rule above.
 
+### 2.15 AI trip drafts, polls, consents and runs (server only; AI trips)
+
+`20261216150000_trip_ai.sql` (part 2, AI trips plan batch B1b). Four tables, none readable or writable by apps (RLS on with only the restrictive active-account policy, no anon or authenticated privilege; the service role has SELECT, INSERT, UPDATE, DELETE; nothing is published for realtime). Apps read them only through `clearlist_trip_ai_state` (§3.22) and change them through §3.23–§3.27 and the `trip-ai` Edge function. **Drafts never live in `list_items`**: an older app sees only plans an admin accepted, and no draft reaches a widget, the Watch, a reminder or a calendar export.
+
+**Shared and local trips.** A trip is **shared** when its id is a live trip root (`layout = 'itinerary'`, no parent, not deleted) with at least one `list_shares` row; its drafts belong to the trip and every member reads them. It is **local** when its id is a live trip root with no memberships, or not a list on the server at all (a trip kept on the device, or one the server only has as a personal backup); its drafts belong to the account that asked for them, keyed by (account, trip id), so two accounts can use the same id without seeing each other's. Any other list (a stop, a sub-stop, a list that isn't a trip, a deleted list) is invalid for AI planning.
+
+- `trip_ai_suggestions` (one draft): `id`, `trip_id` (no FK: local trips aren't on the server), `run_id` (FK `trip_ai_runs` SET NULL), `mode` (`shared` | `local`), `owner_user_id` (local drafts only; FK `auth.users` CASCADE), `list_id` (the stop), `name` (1–200 code points), `reason` (≤ 500), both with no C0/C1 control character, `category` (`food`, `culture`, `history`, `nature`, `shopping`, `nightlife`, `relaxation`), `day_date`, `start_at`, `end_at` (both or neither; `end_at` after `start_at` and at most 8 hours later; a timed draft has a `day_date`), `zone` (the stop's IANA zone, the `place_tz` format), the place columns of `list_items` with their CHECKs and completeness rule (`place_name`, `place_address`, `place_lat`, `place_lng`, `place_maps_id`, `place_tz`), `travel_minutes` (0–600), `travel_mode` (`walk`, `drive`, `transit`), `transport` (`walk`, `car`, `taxi`, `transit`: car and taxi both route as `drive`), `route_source` (`apple`), `route_checked_at`, `validation` (`current`, `needs_checking`, `stale`), `revision` (1–1000), `status` (`suggested`, `accepted`, `discarded`, `superseded`), `poll_open` (only on a suggested shared draft), `poll_revised_at`, `accepted_item_id` (set exactly when accepted), `decided_by` (FK SET NULL), `decided_at`, `created_at`, `updated_at`.
+- `trip_ai_votes` (one opinion): primary key (`suggestion_id` FK CASCADE, `user_id` FK CASCADE), `revision` (the revision it was cast on: a vote on an older revision counts as none), `value` (`yes` | `no`), `updated_at` (`clock_timestamp()`).
+- `trip_ai_consents` ("Always allow for this trip"): primary key (`trip_id`, `user_id` FK CASCADE), `policy_version`, `granted_at`, `revoked_at`. Counts only unrevoked and under the current `policy_version` (§2.14). "Allow once" lives on the run.
+- `trip_ai_runs` (one planning session): `id`, `trip_id`, `user_id` (FK CASCADE), `mode`, `consent` (`once` | `always`), `policy_version`, `consent_expires_at`, `status` (`questions`, `generating`, `ready`, `failed`, `cancelled`, `expired`), `stage` (`model`, `places`, `schedule`, `publish`), `scope` and `preferences` (JSON objects; the preferences are the requester's own and appear in no reply), `replace_ids` (≤ 50), `snapshot_hash` (64 hex), `attempts` (0–2), `error_code`, `usage_id`, `model`, `input_tokens`, `output_tokens`, `apple_calls`, `created_at`, `updated_at` (the generation's heartbeat), `finished_at`. At most one `generating` run per shared trip (`trip_ai_runs_one_live_shared`) and per account on a local trip (`trip_ai_runs_one_live_local`).
+
+Clean-ups: `list_shares_release_trip_ai` (AFTER DELETE ON `list_shares`, §2.3): leaving, removal and Stop Sharing take the member's votes on the trip's shared drafts and their consent row for the trip. Account deletion cascades through every `user_id` FK (votes, consents, runs, local drafts) and clears `decided_by`.
+
+Internal functions (SECURITY DEFINER unless said, `search_path = ''`, `EXECUTE` for `service_role` only): `clearlist_trip_ai_mode(p_trip) → text` (`shared`, `local` or `invalid`, as above), `clearlist_trip_ai_access(p_user, p_trip, p_manage) → text` (the refusals of §3.22–§3.27 for any user; `shared` or `local`), `clearlist_trip_ai_state_for(p_user, p_trip) → json` (the state object of §3.22 for any user; the Edge function's replies), `clearlist_trip_ai_draft_access`, `clearlist_trip_ai_members`, `clearlist_trip_ai_suggestion_json`, `clearlist_trip_ai_run_json`, and `clearlist_utc_z(timestamptz) → text` (invoker, immutable: whole-second UTC `Z`).
+
+### 2.16 AI trip planning: snapshots, sessions, quotas and runs (server only; AI trips)
+
+`20261216150000_trip_ai.sql` (part 3, AI trips plan batch B2a). The SQL the `trip-ai` Edge function (§3.30, a later batch) calls; **not client contract**, documented here because the apps build the same snapshot for a local trip. Every function is SECURITY DEFINER (except where said), `search_path = ''`, `EXECUTE` for `service_role` only; `p_actor` is the account the Edge function authenticated, and each function checks that account's rights again itself. Refusals raise with `hint` = the Edge error code (`account_unavailable`, `forbidden`, `invalid_request`, `snapshot_required`, `snapshot_not_allowed`, `run_not_found`, `consent_required`, `scope_invalid`, `trip_incomplete`, `run_active`, `rate_limited`, `generation_unavailable`, `invalid_rows`, `too_many`) and, where the code has extras, `details` = a JSON object (`{"reason": …}`, `{"listIds": […]}`, `{"retryAfter": seconds}`).
+
+**The snapshot** (`clearlist_trip_ai_snapshot(p_trip) → jsonb`, and the rules for the apps' `localSnapshot`). Canonical vectors: `ios/ClearlistTests/TripAISnapshotVectors.json` (iOS and Android copy them; `trip-ai-runs.test.mjs` runs them against the SQL).
+```json
+{"nodes":[{"id":"<uuid>","parentId":null,"name":"Rome","zone":"Europe/Rome","startDate":"2027-03-01","endDate":"2027-03-04",
+           "place":{"name":"Rome","address":null,"lat":41.9028,"lng":12.4964,"tz":"Europe/Rome"}}],
+ "plans":[{"id":"<uuid>","listId":"<uuid>","name":"Colosseum","dayDate":"2027-03-02","startAt":"2027-03-02T09:00:00Z",
+           "endAt":"2027-03-02T11:00:00Z","durationMinutes":null,"place":null,"travelMode":"walk","booked":false}]}
+```
+- `nodes`: the live root, its live stops and their live sub-stops (a node whose parent is deleted is left out), ordered by lowercase id. `name`: the first **200 Unicode scalars** (code points, not grapheme clusters: Swift `unicodeScalars.prefix(200)`, Kotlin by code point). `zone`: the node's own place zone, else its parent's, else the root's, else `null`; a zone counts only when the place is complete and the platform knows the name as a time zone (never the device's zone). `startDate` / `endDate`: the local dates (`YYYY-MM-DD`) of `event_at` and of `event_end_at` (else `event_at`) in that zone; `null` without a zone or `event_at`. `place`: `null`, or `name`, `address`, `lat`, `lng` and `tz` (the validated zone, else `null`); never `maps_id`.
+- `plans`: the live plans of those lists, not crossed out unless ticked, ordered by lowercase id: `name` (≤ 1000), `dayDate`, `startAt` / `endAt` (whole-second UTC `Z`, rounded down; `endAt` only as stored, never computed from the duration), `durationMinutes`, `place` (as above), `travelMode` (`walk`, `drive` or `transit`, else `null`), `booked` (whether a booking reference exists, never its text).
+- Nothing else: no notes, costs, links, assignees, attribution, members, other lists or other trips.
+- `clearlist_trip_ai_hash(jsonb) → text` (invoker, immutable): SHA-256 of the snapshot's canonical `jsonb` text, lowercase hex. Notes, costs, links and assignees don't change it; any plan time, place, mode, booking flag, crossing out, deletion, or node name, place or date does.
+
+**Functions** (the Edge op that calls each in brackets):
+- `clearlist_trip_ai_prepare(p_actor, p_trip, p_local jsonb) → jsonb` [questions, generate, accept, edit]: an owner or admin (a local trip's own account); `{"mode","snapshot","hash","incomplete":[node ids without days, sorted]}`. A shared trip's snapshot is the server's (`p_local` refused: `snapshot_not_allowed`); a local trip's is `p_local`, the Edge function's validated upload (required: `snapshot_required`).
+- `clearlist_trip_ai_open_run(p_actor, p_trip, p_consent 'once'|'always') → json` [consent]: needs generation allowed for the account (`generation_unavailable`) and no live generation on the trip (`run_active`); starts a session (a run in `questions`, consent for 30 minutes; the account's earlier questionnaires on the trip expire); `always` also stores "Always allow" (§2.15) under the current policy version. 20 sessions per account an hour (`rate_limited`). Returns the state (§3.22) with the new run.
+- `clearlist_trip_ai_set_scope(p_actor, p_trip, p_run, p_scope jsonb, p_local jsonb) → json` [questions]: the caller's questionnaire (`run_not_found` for an unknown run or another trip's, `consent_required` for someone else's or an expired one, `run_active` while it generates); `p_scope` exactly `{"listIds": 1–10 distinct lowercase ids, "days": 1–7 distinct real YYYY-MM-DD}` (`scope_invalid`, reason `shape`); every stop in the snapshot (`unknown_stop`) with days (`trip_incomplete`, `listIds`), every day within the chosen stops' days (`day_outside`). Stored sorted. Returns the state.
+- `clearlist_trip_ai_begin(p_actor, p_trip, p_run, p_preferences jsonb, p_replace uuid[] ≤ 50, p_snapshot_hash) → jsonb` [generate]: `{"allowed","reason","retry_after","run"}`. `allowed: true`: charged, `generating`, `attempts + 1` (a once session is extended to cover the run). Otherwise `reason`: `running` (already generating, no new charge), `ready`, `run_active`, `consent_required` (session over, or both attempts used), `generation_unavailable`, `rate_limited` / `budget_exhausted` with `retry_after` seconds. Generations whose heartbeat stopped are freed first.
+- `clearlist_trip_ai_checkpoint(p_run, p_stage) → jsonb` [before each stage: `model`, `places`, `schedule`, `publish`]: `{"ok": true}` and the heartbeat written, or the run is ended here (refunded) and `{"ok": false, "code": cancelled | consent_revoked | forbidden | interrupted | run_not_found}`: the requester's account, their admin rights on a still-shared trip, the consent and a live heartbeat are all checked.
+- `clearlist_trip_ai_publish(p_run, p_snapshot_hash, p_rows jsonb, p_usage jsonb) → jsonb` [after scheduling]: the publish checkpoint; on a shared trip a changed snapshot answers `{"ok": false, "code": "trip_changed"}` and changes nothing (the run stays generating for one reschedule); 0–16 rows, each with exactly `listId`, `name`, `category`, `zone`, `reason`, `travelMode`, `transport`, `validation` and the optional `dayDate`, `startAt`, `endAt`, `place` `{name, address, lat, lng, tz, mapsId}`, `travelMinutes`, `routeSource`, `routeCheckedAt`, on a stop and day of the scope (a shared trip's stop with its zone), a timed row starting on its day in its zone, every §2.15 CHECK holding (`invalid_rows`), at most 120 suggested drafts on the trip afterwards (`too_many`): all or nothing. Then the run's `replace_ids` that are still suggested drafts of the trip become `superseded`, the run is `ready`, and its usage is kept. `{"ok": true, "suggestionIds": […]}`.
+- `clearlist_trip_ai_fail(p_run, p_code, p_usage) → boolean` [any failure]: `p_code` one of the run error codes (§3.22's `run.error`): `provider_unavailable`, `provider_timeout`, `provider_refused`, `provider_truncated`, `invalid_provider_response`, `no_candidates`, `trip_changed`, `cancelled`, `consent_revoked`, `forbidden`, `interrupted`, `deadline`. Ends a generating run (`cancelled` for that code, else `failed`) and refunds it; true when this call ended it.
+- `clearlist_trip_ai_cancel(p_actor, p_trip, p_run) → json` [cancel]: any owner or admin of the trip (a local trip's own account) ends a questionnaire or generation, another admin's included (refunded); an ended run is left as it is; `run_not_found` for another trip's run. Returns the state.
+- `p_usage` (publish, fail): `null` or an object with only `model` (lowercase id), `inputTokens`, `outputTokens`, `latencyMs`, `appleCalls`; anything else is `invalid_request`. Nothing from the trip, the model's reply or Apple is ever stored with it.
+- Internal: `clearlist_trip_ai_consent_ok`, `clearlist_trip_ai_end_run`, `clearlist_trip_ai_free_stale`, `clearlist_trip_ai_own_run`, and the invokers `clearlist_trip_ai_count`, `clearlist_trip_ai_is_day`.
+
+**Quotas** (constants flagged for the owner), in `clearlist_api_usage` rows of endpoint `trip-ai-generation` (one per attempt: `PENDING` while it runs, kept when it publishes, refunded, i.e. `success = false` with the code, when it fails; a `PENDING` row older than 15 minutes is dead and doesn't count): per account 5 generations in a rolling 24 hours and 20 in the UTC calendar month, 10 refunded attempts in a rolling 24 hours; per trip 8 in a rolling 24 hours (anyone's; a local trip: the account's); everyone together 200 per UTC day (`budget_exhausted` until midnight UTC). At most 2 attempts per session. The receipt allowance, the link-preview limit and the Apple services count only their own endpoints. The Edge function's model is `claude-sonnet-5-5` (decided 16 December 2026; flagged for the owner).
+
+**Retention**: `clearlist_trip_ai_cleanup() → jsonb`, scheduled daily at 03:45 UTC as `cleanup-trip-ai`: questionnaires past their consent expire; generations whose heartbeat stopped fail as `interrupted` (refunded); runs go 30 days after they end; discarded and superseded drafts 30 days after; local drafts 30 days after they were made; accepted drafts 90 days after the decision; a shared trip's drafts and runs once the trip no longer exists; revoked consents after 30 days. Votes go with their drafts.
+
 ---
 
 ## 3. RPCs and Edge functions
@@ -832,7 +880,7 @@ PostgREST error mapping:
 - `RAISE EXCEPTION` with no ERRCODE: 400, message is the exception text.
 - ERRCODE `42501`: 403 for an authenticated caller.
 - ERRCODE `22023`: 400.
-- ERRCODE `23514` (check violation): 400 with `code`, `message` and `hint`. A tree refusal has a message starting `clearlist_tree: ` and one of the hints in §2.1; an AI trip refusal starts `clearlist_trip_ai: ` and carries the hint its RPC lists (§3.28); any other 23514 is a CHECK naming its constraint.
+- ERRCODE `23514` (check violation): 400 with `code`, `message` and `hint`. A tree refusal has a message starting `clearlist_tree: ` and one of the hints in §2.1; an AI trip refusal starts `clearlist_trip_ai: ` and carries one of the hints listed before §3.22; any other 23514 is a CHECK naming its constraint.
 
 iOS recognises the account-deletion state by HTTP 403 with message `"Account unavailable"` (`ServicesSupabaseManager.swift:477-478,485`).
 
@@ -1503,6 +1551,71 @@ Checks, in this order (PostgREST mapping as above):
 
 The apps drop a refused op and pull the list again, with no message (design §A4.5).
 
+### AI trip RPCs (§3.22–§3.28): common rules
+
+`20261216150000_trip_ai.sql`. Each is SECURITY DEFINER with `search_path = ''`, `EXECUTE` for `authenticated` only (not anon, not the service role), and takes no caller id (so none can be forged). Requests use lowercase UUIDs; replies carry lowercase UUIDs, whole-second UTC `Z` timestamps and `YYYY-MM-DD` days. Refusals (PostgREST: `42501` → 403, `22023`, `23514` → 400; the apps read `code` and `hint`):
+- **`42501` "Not a member of this trip"**: no caller, an account being deleted (hint `account_unavailable`), someone not on the trip, an unknown suggestion id, someone else's local draft, or a list (or its stop or trip) that is deleted (hint `forbidden`). One message for all, so ids can't be probed.
+- **`42501` "Only trip admins can do this"** (hint `forbidden`): a member who is neither the owner nor an admin.
+- **`22023` "Invalid trip AI request"** (hint `invalid_request`): malformed arguments, or, for a member, a stop, a sub-stop or a list that isn't a trip where a trip root is expected. Someone off the trip gets the 42501 above for those too.
+- **`23514`**, message starting `clearlist_trip_ai: `, `hint` one of: `revision_changed` (the draft was edited since the app read it), `not_suggested` (already accepted, discarded or superseded), `poll_closed`, `local_draft` (a private draft has no poll), `not_restorable`, `owner`, `not_member`.
+
+After a refusal the apps refresh the state (§3.22) instead of retrying.
+
+Availability probe (once per signed-in session, as plan votes): `POST /rest/v1/rpc/clearlist_trip_ai_state` with `{"p_trip":"00000000-0000-0000-0000-000000000000"}`. `404 PGRST202` means the server lacks the feature: hide every AI control. 200 (an empty local state) means present.
+
+### 3.22 `clearlist_trip_ai_state(p_trip uuid) → json` (AI trips)
+
+Request `{"p_trip":"<trip root>"}`. Any member of a shared trip, viewers included; on a local trip (§2.15), anyone signed in, scoped to themselves. Returns the **state object**, which every AI trip RPC that "returns the state" and every `trip-ai` Edge op answer with:
+```json
+{
+  "tripId": "<root uuid>",
+  "mode": "shared",
+  "available": true,
+  "policyVersion": 1,
+  "isOwner": false, "canManage": true,
+  "ownerId": "<uuid>", "adminIds": ["<uuid>"], "memberCount": 4,
+  "consent": {"always": false, "grantedAt": null},
+  "run": null,
+  "suggestions": [],
+  "serverTime": "2026-12-16T12:00:00Z"
+}
+```
+- `mode`: `shared` | `local`. `available`: whether the server's switch lets this caller start a generation (`on`, or `beta` and listed; §2.14). `policyVersion`: the data-policy version consent is given under.
+- `isOwner`, `canManage` (owner, or a delegated admin whose role is editor; local: always true), `ownerId`, `adminIds` (delegated admins, sorted; never the owner), `memberCount` (the owner and members with active accounts; the tallies count the same people). Local: `ownerId` is the caller, `adminIds` `[]`, `memberCount` 1.
+- `consent`: the caller's own "Always allow" for the trip: `always` true only while unrevoked and under the current `policyVersion`; `grantedAt` then.
+- `run`: the trip's generating run whoever started it (on a local trip, the caller's), else the caller's latest run started in the last hour, else `null`:
+  `{"id","status","stage","mine","requestedBy","scope","error","consentExpiresAt","createdAt","updatedAt"}`. `status`: `questions`, `generating`, `ready`, `failed`, `cancelled`, `expired`; a generating run whose heartbeat (`updatedAt`) is more than 240 seconds old reads as `failed` with `error` `interrupted` (and isn't the trip's live run any more), and a questionnaire past its consent as `expired`. `stage` (`model`, `places`, `schedule`, `publish`) only while generating. `scope`: `{"listIds": […], "days": […]}` or `null`. `error`: a run error code (listed under `clearlist_trip_ai_fail`, §2.16) or `null`. `consentExpiresAt` only when `mine`. A run never carries its preferences.
+- `suggestions`: every `suggested` draft, `discarded` ones decided in the last 24 hours (for Undo), `accepted` ones decided in the last 90 days; never `superseded`. A shared trip shows its shared drafts whose stop is still a live list of the trip; a local trip only the caller's own. At most 200, ordered by `dayDate` (nulls last), `startAt` (nulls last), `createdAt`, `id`. Each **Suggestion**:
+```json
+{"id":"<uuid>","revision":1,"listId":"<stop uuid>","name":"Musée d'Orsay","category":"culture",
+ "dayDate":"2027-03-01","startAt":"2027-03-01T09:00:00Z","endAt":"2027-03-01T11:00:00Z","zone":"Europe/Paris",
+ "place":{"name":"Musée d'Orsay","address":"1 Rue de la Légion d'Honneur, Paris","lat":48.86,"lng":2.3266,"tz":"Europe/Paris","mapsId":"I1234"},
+ "reason":"…","travelMinutes":12,"travelMode":"walk","transport":"walk","routeSource":"apple","routeCheckedAt":"2027-02-27T10:00:00Z",
+ "validation":"current","status":"suggested","pollOpen":false,"pollRevisedAt":null,"interested":2,"notInterested":1,"myVote":"yes",
+ "acceptedItemId":null,"decidedBy":null,"decidedAt":null,"createdAt":"2027-02-27T10:00:00Z"}
+```
+  `dayDate`, `startAt`, `endAt` are null for an Idea (`startAt`/`endAt` both or neither). `place` is null or the object shown (`address`, `tz`, `mapsId` may be null). `validation`: `current` (place and routes found; opening hours are never checked), `needs_checking` (a place or a route is missing), `stale` (restored, or a same-stop same-day neighbour was discarded). `interested` / `notInterested` count the current members' votes on the current revision; `myVote` is the caller's (`yes`, `no` or `null`); "haven't voted" is `memberCount − interested − notInterested`. Names and reasons are plain text: render them verbatim, never as Markdown or HTML. Apps ignore unknown keys and hide drafts whose `status` they don't know.
+
+### 3.23 `clearlist_trip_ai_vote(p_suggestion uuid, p_revision integer, p_value text) → json` (AI trips)
+
+Request `{"p_suggestion":"…","p_revision":2,"p_value":"yes"}`; `"yes"`, `"no"`, or `null` to take the vote back. Any member of the draft's shared trip, viewers included, while its poll is open, on the revision they saw. One vote per member and draft (changing it replaces it); a new revision starts with no votes. Returns the Suggestion. Refusals in order: the common ones, `22023` for another value, then `23514` `local_draft`, `not_suggested`, `revision_changed`, `poll_closed`. The draft is locked `FOR SHARE`, so a vote and a decision or an edit of the same draft wait for each other.
+
+### 3.24 `clearlist_trip_ai_poll(p_suggestion uuid, p_revision integer, p_open boolean) → json` (AI trips)
+
+Request `{"p_suggestion":"…","p_revision":2,"p_open":true}`. The owner or an admin opens ("Ask Group to Vote") or closes the poll of a suggested shared draft; repeating changes nothing; closing keeps the votes. Returns the Suggestion. Refusals: the common ones, then `23514` `local_draft`, `not_suggested`, `revision_changed`. Deciding (accept, discard) closes the poll.
+
+### 3.25 `clearlist_trip_ai_discard(p_items jsonb) → json` (AI trips)
+
+Request `{"p_items":[{"suggestionId":"…","revision":2}]}`: 1–50 objects with exactly those two keys (lowercase id, integer revision), no repeated id, all drafts of one trip (else `22023`). The owner or an admin (a local trip's own drafts: the caller). All or nothing: any draft at another revision is `23514` `revision_changed`, any accepted or superseded one `not_suggested`, and nothing changes. Idempotent: a draft already discarded at that revision is left as it was (a retried Discard Remaining succeeds). Each draft becomes `discarded` with `decidedBy`/`decidedAt`, its poll closed and its votes kept (for Undo). Suggested drafts on the same stop and day whose `validation` was `current` become `stale`. Locks the drafts `FOR UPDATE` in id order. Returns the state.
+
+### 3.26 `clearlist_trip_ai_restore(p_suggestion uuid, p_revision integer) → json` (AI trips)
+
+Request `{"p_suggestion":"…","p_revision":2}`. Undo Discard: the owner or an admin (local: the caller) restores a draft discarded in the last 24 hours, at the same revision, so its votes count again; it comes back `suggested`, `stale`, poll closed, `decidedBy`/`decidedAt` null. A draft already suggested at that revision is left as it is (a retried undo). Refusals: the common ones, then `23514` `revision_changed`, or `not_restorable` (discarded more than 24 hours ago, accepted, superseded). Returns the state.
+
+### 3.27 `clearlist_trip_ai_revoke_consent(p_trip uuid) → json` (AI trips)
+
+Request `{"p_trip":"<trip id>"}`. Any signed-in account, for itself, on any trip id (no membership needed: someone who left can still revoke): its "Always allow" for the trip is revoked, and every session of its own on the trip ends (consent expired; a questionnaire or a generation still running becomes `cancelled` with error `consent_revoked`, and a generation stops at its next stage). Other people's consent and runs are untouched. Returns `{"revoked":true}` when anything was still in force, else `{"revoked":false}`. Refusals: no caller or an account being deleted (`42501`), a null id (`22023`). Revoking can't recall data already sent to Anthropic or Apple; the apps say so.
+
 ### 3.28 `clearlist_set_trip_admin(p_trip uuid, p_member uuid, p_enabled bool) → json` (AI trips)
 
 `20261216150000` (part 1). Request `{"p_trip":"<trip root>","p_member":"<member>","p_enabled":true}` (lowercase UUIDs; no caller id, so none can be forged). SECURITY DEFINER, `search_path = ''`; `EXECUTE` for `authenticated` only (not anon, not the service role). The owner or an admin of a shared trip makes a member a delegated trip admin (`true`) or removes them (`false`); an admin may remove themselves (step down). Making a viewer an admin makes them an editor in the same transaction; removing admin keeps their role. Repeating a change succeeds and changes nothing. Returns:
@@ -1511,7 +1624,7 @@ The apps drop a refused op and pull the list again, with no message (design §A4
 ```
 `adminIds`: the trip's delegated admins after the call (a grant, role `editor`, an active account), sorted; never the owner. `memberRole`: `p_member`'s role after the call.
 
-Checks, in this order (PostgREST: `42501` → 403, `22023` and `23514` → 400; the apps read `code` and `hint`):
+Checks, in this order (the common refusals above, in their places):
 1. No caller, or an account being deleted: **`42501` "Not a member of this trip"**.
 2. A null argument: **`22023` "Invalid trip AI request"**.
 3. The caller isn't a member of `p_trip` (any role, through the trip's root; also a list that doesn't exist, or one that, or whose stop or trip, is deleted): **`42501` "Not a member of this trip"**.
@@ -1520,7 +1633,7 @@ Checks, in this order (PostgREST: `42501` → 403, `22023` and `23514` → 400; 
 6. `p_member` is the owner: **`23514` "clearlist_trip_ai: the owner is always a trip admin"**, hint `owner`.
 7. `p_member` isn't a current member of the trip, or their account is being deleted: **`23514` "clearlist_trip_ai: not a member of this trip"**, hint `not_member`.
 
-When the grant changed, and only then, one feed row (§2.5): `admin_added` or `admin_removed` on the trip's root, by the caller, naming the member. Calls for one trip queue on a lock, and the caller's rights are read again under it after the caller's and the member's memberships are locked, so a concurrent leave, removal or downgrade of either one waits for the call or has already won. After a refusal the apps refresh the members and the trip's AI state rather than retrying.
+When the grant changed, and only then, one feed row (§2.5): `admin_added` or `admin_removed` on the trip's root, by the caller, naming the member. Calls for one trip queue on a lock, and the caller's rights are read again under it after the caller's and the member's memberships are locked, so a concurrent leave, removal or downgrade of either one waits for the call or has already won. After a refusal the apps refresh the members and the trip's AI state rather than retrying. (The `42501` refusals carry hint `forbidden`, or `account_unavailable` for an account being deleted, as above.)
 
 ---
 

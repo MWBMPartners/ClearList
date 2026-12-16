@@ -524,8 +524,11 @@ Price Now is one ordinary `link-preview` request inside its existing limit
 `20261216150000_trip_ai` (AI trip itineraries, design
 `docs/plans/designs/2026-12-16-ai-trip-itineraries.md`) has never been applied
 anywhere and is **rewritten in place** by each AI trips backend batch until the
-feature ships; this paragraph follows it. So far (batch B1a) it adds delegated
-trip admins and the server's AI planning switch. `trip_admins` (one row per
+feature ships; this paragraph follows it. Batch B1a adds delegated trip admins
+and the server's AI planning switch; batch B1b the drafts, polls, consents and
+runs and the member RPCs; batch B2a the planning snapshot, consent sessions,
+quotas, the run lifecycle, the Apple `trip-ai` service and retention (all
+described below). `trip_admins` (one row per
 delegated admin of a trip root, with `granted_by` and `granted_at`),
 `clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
 **inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
@@ -559,6 +562,52 @@ until the owner decides to start the beta; then, in the SQL editor:
 `UPDATE public.clearlist_trip_ai_settings SET generation = 'beta', updated_at = now();`
 and `INSERT INTO public.clearlist_trip_ai_beta_users (user_id) VALUES ('<account uuid>');`
 Setting `generation` back to `'off'` stops new generations at once.
+B1b adds four service-only tables (`trip_ai_suggestions`, `trip_ai_votes`,
+`trip_ai_consents`, `trip_ai_runs`; RLS on, only the restrictive active-account
+policy, no anon or authenticated privilege, nothing published for realtime) and
+six RPCs for signed-in users only: `clearlist_trip_ai_state` (the state object
+every AI trip reply uses; any member, viewers included; the apps' availability
+probe sends the zero uuid), `clearlist_trip_ai_vote`, `clearlist_trip_ai_poll`,
+`clearlist_trip_ai_discard`, `clearlist_trip_ai_restore` and
+`clearlist_trip_ai_revoke_consent` (API_CONTRACT §3.22–§3.27), plus
+service-only helpers (`clearlist_trip_ai_mode`, `…_access`, `…_state_for` and
+the JSON builders) and `clearlist_utc_z`. One more SECURITY DEFINER trigger,
+`list_shares_release_trip_ai` (AFTER DELETE on `list_shares`), deletes a leaving
+or removed member's draft votes and consent on that trip. Drafts never touch
+`list_items`, `grocery_lists` or anything an older app reads, so older apps see
+nothing until an admin accepts a draft (a later batch). A trip with no
+memberships, or an id the server doesn't hold as a list, is "local": its
+drafts are private to the account that asked, keyed by account and trip id.
+None of this needs the switch: with it `off`, nothing creates drafts yet.
+B2a adds only functions (all service-only: the `trip-ai` Edge function, a
+later batch, calls them) and one cron job. `clearlist_trip_ai_snapshot` and
+`clearlist_trip_ai_hash` build and fingerprint what a generation may know about
+a shared trip (no notes, costs, links, assignees, members or other trips; the
+canonical vectors are `ios/ClearlistTests/TripAISnapshotVectors.json`);
+`clearlist_trip_ai_prepare`, `…_open_run`, `…_set_scope`, `…_begin`,
+`…_checkpoint`, `…_publish`, `…_fail` and `…_cancel` run a session from
+consent to published drafts (API_CONTRACT §2.16). Generation quotas are counted
+in `clearlist_api_usage` under the new endpoint `trip-ai-generation` (one row
+per attempt, no content; refunded when it fails): 5 per account a rolling day,
+20 a UTC month, 10 failed attempts a day, 8 per trip a day, and a spend cap of
+200 for everyone per UTC day, all flagged for the owner; the receipt allowance,
+the link-preview limit and the Apple limits count only their own endpoints.
+`clearlist_reserve_apple_call` is replaced in place (same signature, security,
+grants and replies) with one more service, `trip-ai`: 60 calls a minute, 120 an
+hour and 240 a day per account, spending the shared Maps budget, so a
+generation never uses up the account's own `places` and `eta` limits; the other
+services are unchanged and the deployed `places`/`weather` functions need no
+redeploy. The file repeats `create extension if not exists pg_cron` (a no-op
+where `20261128180000` installed it) and schedules `cleanup-trip-ai` daily at
+03:45 UTC (`SELECT public.clearlist_trip_ai_cleanup()`; idempotent: an existing
+job of that name is unscheduled first): runs 30 days after they end, discarded
+and superseded drafts after 30 days, local drafts after 30 days, accepted
+drafts after 90, a deleted trip's drafts and runs, revoked consents after 30
+days. Check it after the push with
+`SELECT jobname, schedule FROM cron.job WHERE jobname = 'cleanup-trip-ai';`. The
+Edge function's model will be `claude-sonnet-5-5` (decided 16 December 2026,
+about half the cost of Opus; flagged for the owner), recorded per attempt in
+the usage row.
 
 ### Step B: legacy-table drop (export-gated)
 
