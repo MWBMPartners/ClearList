@@ -9,7 +9,7 @@ import java.time.DateTimeException
 import java.time.LocalDate
 
 /**
- * A link that opens the app (iOS `ContentView.handleDeepLink`, ContentView.swift:528-545; inventory §1.3): an
+ * A link that opens the app (iOS `ContentView.handleDeepLink`, ContentView.swift:529-546; inventory §1.3): an
  * invite, or one of the `clearlist://` routes that widgets, shortcuts and the recipe site open. Values are kept as
  * the link spells them; whoever acts on one checks it (a list id that names no list does nothing, as on iOS).
  */
@@ -20,7 +20,7 @@ public sealed interface DeepLink {
     ) : DeepLink
 
     /**
-     * `clearlist://list?id=…`: a widget tap opens that list (ContentView.swift:607-615). A bill alert's tap adds
+     * `clearlist://list?id=…`: a widget tap opens that list (ContentView.swift:608-616). A bill alert's tap adds
      * `&bill=<id>` (holiday plan M7 §4.3): [billId] is that id, lowercase, when it's one (iOS keeps a valid UUID only,
      * ClearlistApp.swift `AlertRoute`). A trip day's tap (a Now and next widget or a "Leave in 10 min" reminder, holiday plan M9a §2.8) adds
      * `&stop=<stop>&day=<yyyy-MM-dd>`: [tripDay] is `<stop lowercase>|<day>` when the stop is a UUID and the day a real date (iOS
@@ -35,7 +35,7 @@ public sealed interface DeepLink {
     ) : DeepLink
 
     /**
-     * `clearlist://addItems?listId=…&items=a,b,c&recipe=…` (ContentView.swift:592-605): [items] are the
+     * `clearlist://addItems?listId=…&items=a,b,c&recipe=…` (ContentView.swift:593-606): [items] are the
      * comma-separated names, trimmed of spaces and tabs, blanks dropped (possibly none); [recipe] is null when empty.
      */
     public data class AddItems(
@@ -44,7 +44,7 @@ public sealed interface DeepLink {
         val recipe: String?,
     ) : DeepLink
 
-    /** `clearlist://recipe?code=…`: a shared recipe's ingredients go into a list (ContentView.swift:617-650). */
+    /** `clearlist://recipe?code=…`: a shared recipe's ingredients go into a list (ContentView.swift:618-651). */
     public data class Recipe(
         val code: String,
     ) : DeepLink

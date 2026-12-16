@@ -297,5 +297,5 @@ internal val sfSymbolsNotDrawn: Map<String, String> =
         "envelope.open" to "Trip ▸ More ▸ Import Booking… (ViewsTripRootView.swift:353): Android draws envelope",
         "location.fill" to "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
         "photo" to "The half-folded scanners' photo area (ViewsComponentsScannerCamera.swift:439); Choose Photo uses another symbol",
-        "suitcase.rolling" to "Share ▸ Import into a Trip (ShareView.swift:208): Android draws suitcase",
+        "suitcase.rolling" to "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
     )

@@ -126,7 +126,7 @@ public class SupabaseSharedRecipes(
     ): Unit = rest.recordRecipeImport(recipeId, listId)
 }
 
-/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :633, :647). */
+/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :634, :648). */
 public data class RecipeLinkNotice(
     val message: String,
 ) {

@@ -9,7 +9,7 @@ import com.mwbm.clearlist.core.network.DeepLink
 import java.time.Instant
 
 /**
- * Items from a link go into a list (iOS ContentView `handleAddItemsLink`, ContentView.swift:592-605):
+ * Items from a link go into a list (iOS ContentView `handleAddItemsLink`, ContentView.swift:593-606):
  * `clearlist://addItems?listId=…&items=a,b,c&recipe=…` appends each name to that list when this account can see it
  * and edit it (archived lists and templates too, as iOS looks through every list), each with the person's own
  * emoji for the name and the catalog's aisle, placed after the list's last item, from the recipe when the link
