@@ -10,6 +10,18 @@
 > and confirming the first real push (`APNs 200` in the function logs) and the
 > first Sign in with Apple deletion from a TestFlight build.
 >
+> **The rest of step A, up to `20261128180000`, is live too.** The twelve files
+> `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
+> staged copy without the drop file. `20261128180000` is in the migration
+> history as well. Confirm with `supabase migration list --linked`, read-only,
+> on 16 December 2026. **The only pending step A file is
+> `20261216150000_trip_ai`.** Push it only when the owner decides to start the
+> AI trips beta ("AI trip planning" below); its switch starts off. **The Edge
+> functions are behind the schema.** `link-preview`, `fx`, `places`, `weather`
+> and `trip-ai` are not deployed. The live `parse-receipt` dates from 18 October
+> and `list-notify` / `delete-account` from 6 November, so they predate bills.
+> Deploying any of them waits for the owner.
+>
 > Before step A the live database had these exposures:
 >
 > - any signed-in user (anyone with Sign in with Apple) can read every
@@ -62,14 +74,17 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-eight files, no table drops)
-closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Nineteen step A files sort after the drop
+Pending migrations go out in two pushes. Step A has thirty files and no table
+drops. Twenty-nine are live: fifteen since 18 October 2026, `20261027120000`,
+twelve since 16 November and `20261128180000`. The thirtieth,
+`20261216150000_trip_ai`, waits for the owner's AI trips beta. Step B, the one destructive
+file, waits for the legacy-table export. Twenty-one step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
-`20261107190000`, `20261107200000`, `20261107200100`), so production applies
+`20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
+`20261216150000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -98,9 +113,8 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. The first fifteen (through
-# 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last fourteen (20261027120000 onwards):
+# Expected: these files in this order. All but the last are live (checked on
+# 16 December 2026), so the dry run now lists only 20261216150000_trip_ai:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -522,14 +536,15 @@ columns sent) and PATCHes keep a baseline. No Edge function changes: Check
 Price Now is one ordinary `link-preview` request inside its existing limit
 (60 an hour, 300 a day per account).
 `20261216150000_trip_ai` (AI trip itineraries, design
-`docs/plans/designs/2026-12-16-ai-trip-itineraries.md`) has never been applied
-anywhere and is **rewritten in place** by each AI trips backend batch until the
-feature ships; this paragraph follows it. Batch B1a adds delegated trip admins
-and the server's AI planning switch; batch B1b the drafts, polls, consents and
-runs and the member RPCs; batch B2a the planning snapshot, consent sessions,
-quotas, the run lifecycle, the Apple `trip-ai` service and retention; batch
-B2b accepting and editing drafts under the trip lock; batch B5b the drafts
-read before a decision's travel checks (all described below). `trip_admins` (one row per
+`docs/plans/designs/2026-12-16-ai-trip-itineraries.md`) is **NOT applied to
+production** and has never been applied to any database. It is in the step A
+list only because it is a pending file. It is rewritten in place until the
+feature ships, and this paragraph follows it. Its four parts: trip admins and
+the AI planning switch; drafts, polls, consents and runs with the member RPCs;
+the planning snapshot, consent sessions, quotas, the run lifecycle (including
+the `too_many` run error code), the Apple `trip-ai` service and retention;
+accepting and editing drafts under the trip lock, and the read the Edge function
+uses before a decision's travel checks (all described below). `trip_admins` (one row per
 delegated admin of a trip root, with `granted_by` and `granted_at`),
 `clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
 **inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
@@ -545,7 +560,8 @@ them an editor in the same transaction; it writes one `admin_added` /
 clean-ups delete grants so no stale authority survives:
 `list_shares_release_trip_admin` (AFTER DELETE: leave, removal, Stop Sharing,
 account deletion's cascade), `list_shares_demote_trip_admin` (AFTER UPDATE OF
-`role`, `user_id`, `list_id` when the role is no longer editor) and
+`role`, `user_id`, `list_id`, when the role is no longer editor or the
+membership row moves to another person or list) and
 `grocery_lists_release_trip_admins` (AFTER UPDATE OF `parent_list_id`,
 `user_id`, `layout`, with a `WHEN` on the stored rows, so it runs only when a
 trip root stops being one or changes owner, never on ordinary list or plan
@@ -616,8 +632,8 @@ no lock on any ordinary write path and add no trigger: only an accept or a
 material edit locks one trip's lists and live plans (`FOR UPDATE`, in id
 order) for the length of its own transaction, so a plan edit or insert on that
 trip waits a moment behind it. Accepting a draft on a shared trip is **the
-only write this file makes to an existing table**: one new ordinary
-`list_items` row per draft (no column, policy or trigger change), written as
+only write the AI functions make to `list_items`**: one new ordinary row per
+draft (no column, policy or trigger change), written as
 the admin who accepted it (`user_id`, `last_modified_by`, `added_by` from
 their profile) with `quantity` 1, `unit` `each`, `category` `other`, `source`
 `manual`, the draft's name, day, times, place and travel mode. Older apps sync
@@ -1147,6 +1163,13 @@ drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
 
 ## AI trip planning (`trip-ai`)
 
+**Status: not applied to production, and the function is not deployed.** The
+switch `clearlist_trip_ai_settings.generation` is created `off` by
+`20261216150000_trip_ai` and stays `off` until the owner starts the beta (plan
+§8 O7). The function needs these secrets before it works: `ANTHROPIC_API_KEY`,
+and the Apple Maps secrets it shares with `places`: `APPLE_TEAM_ID`,
+`MAPS_KEY_ID` and `MAPS_PRIVATE_KEY`.
+
 The `trip-ai` Edge function (API_CONTRACT §3.30) runs the AI trip planning
 sessions on top of `20261216150000_trip_ai` (step A): consent, the
 questionnaire, generation in the background, cancel, and accepting and
@@ -1162,8 +1185,8 @@ authentication, with nothing read; `cancel`, `accept` and `edit` still work
 unverified, so the apps ask the admin to confirm). B5b needs no new secret.
 
 ```sh
-# Only once the AI trips batches have shipped (a deployed generate calls
-# Anthropic and Apple; accept and edit call Apple).
+# Not before the owner starts the beta (a deployed generate calls Anthropic
+# and Apple; accept and edit call Apple).
 # The Apple and Anthropic secrets are usually set already for places and
 # parse-receipt.
 supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_TRIP_AI_ENV_FILE"
@@ -1213,6 +1236,28 @@ commit. Measure on staging before the beta: the search-match rate (places
 found per activity), the share of drafts that need checking, Apple calls per
 generation, and the SMOKE TEST fields `places` already lists (the ETA
 coordinate echo and transit ETAs), which these routes rely on too.
+
+**Owner decisions still open for AI trips** (plan §8; each value is flagged in the code or the migration):
+- O1, the model: `MODEL` in `supabase/functions/trip-ai/limits.ts` is `claude-sonnet-5-5`
+  (decided by the conductor on 16 December 2026, about half `claude-opus-5-5`'s price). Confirm it, or change it
+  before the beta, and size the Anthropic spend limit above to match. Also O1: whether a shared trip's
+  generations count against the requester (as built) or the owner.
+- O1, the quotas (plan §2.6; in `clearlist_trip_ai_begin`, `clearlist_trip_ai_open_run` and `supabase/functions/trip-ai/limits.ts`):
+  5 generations per account a rolling day, 20 a UTC month, 8 per trip a rolling day, 10 failed attempts a rolling
+  day (refunded), 200 for everyone per UTC day (the spend cap), 20 consent sessions per account an hour, 2 attempts
+  per session; the run deadline (140 s), the model's timeout (90 s), the heartbeat (240 s), 48 Apple calls a
+  generation and 12 an accept or edit; the trip's 120-draft limit.
+- O2, packaging: a free allowance or a subscription, and who funds a shared trip (design §11).
+- O3, the planning horizon: 7 days and 10 stops per run, or more.
+- O4, retention (30 days for runs, discarded and superseded and local drafts; 90 for accepted drafts) and the consent
+  and privacy wording, including Anthropic's data handling and the mapping provider's terms.
+- O5, whether and when to start ownership transfer (plan §2.4; not in version one).
+- O6, the opening-hours provider (none yet: every draft says "Opening hours not checked").
+- O7, rollout: the beta allowlist, when to switch `generation` to `on`, and a staging project for the
+  concurrency and timing checks.
+- O8, whether to keep or drop the `dd4cfaf7` toolchain edits (saved as a patch by batch B0).
+- O9, whether local-only trips ship in version one (plan: yes; they need a signed-in account, and the snapshot
+  leaves the device only after consent).
 
 ## Smoke and lifecycle checks
 
