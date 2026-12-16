@@ -83,11 +83,9 @@ class DeleteAccountScreenTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()
         compose.onNodeWithText("Delete Your ClearList Account Permanently?").assertIsDisplayed()
-        compose
-            .onNodeWithText(
-                "Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists " +
-                    "you own. Personal device data will remain. You will confirm with Google before deletion.",
-            ).assertIsDisplayed()
+        // The question says only what happens next; what goes and what stays is on the sheet, once.
+        compose.onNodeWithText("You'll confirm with Google next. Nothing is deleted until you do.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("permanently delete your account", substring = true).fetchSemanticsNodes().size)
         button("Cancel").performClick()
         assertEquals(0, compose.onAllNodesWithText("Confirm Your Google Account").fetchSemanticsNodes().size)
         compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performClick()

@@ -20,6 +20,8 @@ public data class BalanceContext(
     val rows: List<BalanceRow>,
     val home: String,
     val table: FxTable?,
+    /** The footer's caution, by what the scope's bills are (receipts, or only expenses). */
+    val compliance: String = BalanceText.COMPLIANCE,
 ) {
     val myKey: String get() = names.myKey
 

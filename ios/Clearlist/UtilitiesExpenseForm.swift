@@ -120,8 +120,16 @@ struct ExpenseForm: Equatable {
         return "Everyone in the split owes \(names(payer)) their share."
     }
 
+    /// Why Save is off for a name or an amount, shown under the field once it has been visited.
+    static let nameHint = "Add a name."
+    static func amountHint(currency: String, locale: Locale = .current) -> String {
+        "Enter an amount above 0 and up to \(MinorUnits.text(BillMath.maxMinor, code: currency, locale: locale))."
+    }
+
     /// "1 share" / "3 shares".
-    static func sharesText(_ shares: Int64) -> String { shares == 1 ? "1 share" : "\(shares) shares" }
+    static func sharesText(_ shares: Int64) -> String {
+        String(AttributedString(localized: "^[\(shares) share](inflect: true)").characters)
+    }
 
     /// The form for an expense being edited: its one line's name and total, who's in the split (those with
     /// claims) and their shares when they aren't equal, and who paid.

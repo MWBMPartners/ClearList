@@ -481,7 +481,7 @@ class StringResourcesTest {
                 // The scanners' camera notice, finished with the barcode scanner's purpose (ViewsComponentsScannerCamera.swift:40-42,
                 // ViewsBarcodeScannerSheet.swift:78; BarcodeScannerTest reads each in full).
                 "barcode_denied_message" to "\"Allow camera access in Settings to \\(purpose).\"",
-                "barcode_restricted_message" to "\"Camera access is restricted on this device, so you can’t \\(purpose) here.\"",
+                "barcode_restricted_message" to "\"Camera access is restricted on this device, so you can't \\(purpose) here.\"",
                 "barcode_unavailable_message" to "\"This device has no camera to \\(purpose).\"",
             )
 
@@ -576,6 +576,7 @@ class StringResourcesTest {
                 "stores_background_message" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
                 "stores_background_continue" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
                 "stores_background_not_now" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
+                "watch_waiting_for_phone" to "Android wording: \"your phone\" for iOS's \"your iPhone\" (WatchListDetailView.swift:23)",
                 "watch_empty" to "Android wording: \"your phone\" for iOS's \"your iPhone\" (WatchHomeView.swift:71)",
                 "sheet_collapse" to "TalkBack's action on a sheet's grabber (iOS's sheets collapse by VoiceOver's own escape gesture)",
                 "channel_due_items" to "Android notification channel (M13e): iOS has no per-kind notification settings",

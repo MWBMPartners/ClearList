@@ -57,6 +57,9 @@ struct DeleteAccountView: View {
                 }
                 if let errorMessage {
                     Text(errorMessage).foregroundStyle(Color.warningText).font(.app(.callout))
+                        .accessibilityIdentifier("delete-account-error")
+                        .onAppear { AccessibilityNotification.Announcement(errorMessage).post() }
+                        .onChange(of: errorMessage) { _, new in AccessibilityNotification.Announcement(new).post() }
                 }
             }
             .multilineTextAlignment(.center)

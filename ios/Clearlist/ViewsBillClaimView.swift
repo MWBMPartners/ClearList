@@ -252,11 +252,13 @@ struct BillClaimView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("bill-closed")
             }
-            Label("Calculated from the receipt; check before paying.", systemImage: "info.circle")
-                .font(.app(.footnote))
-                .foregroundStyle(Theme.current.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("bill-compliance")
+            if let compliance = BillText.compliance(for: bill.source) {
+                Label(compliance, systemImage: "info.circle")
+                    .font(.app(.footnote))
+                    .foregroundStyle(Theme.current.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("bill-compliance")
+            }
         }
     }
 

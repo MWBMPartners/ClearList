@@ -58,7 +58,7 @@ struct SmallWidgetView: View {
                         } else {
                             Text("\(s.checkedCount)")
                                 .font(.system(size: 24, weight: .bold, design: .rounded))
-                            Text("/ \(s.totalCount)")
+                            Text("of \(s.totalCount)")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
@@ -75,6 +75,9 @@ struct SmallWidgetView: View {
                         .lineLimit(1)
                 }
             }
+            // The ring, count, emoji and name are one sentence, not four fragments.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(s.spokenSummary)
             .widgetURL(listURL(s))
         } else {
             WidgetEmptyStateView()
@@ -107,6 +110,8 @@ struct MediumWidgetView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(s.spokenSummary)
                 .padding(.bottom, 6)
 
                 if let event {
@@ -131,6 +136,8 @@ struct MediumWidgetView: View {
                         }
                     }
                     .padding(.vertical, 2)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
                 }
 
                 Spacer(minLength: 4)
@@ -168,10 +175,12 @@ struct LargeWidgetView: View {
                         .font(.system(size: 17, weight: .bold))
                         .lineLimit(1)
                     Spacer()
-                    Text("\(s.checkedCount) / \(s.totalCount)")
+                    Text("\(s.checkedCount) of \(s.totalCount)")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(s.spokenSummary)
                 .padding(.bottom, 8)
 
                 if let event {
@@ -207,6 +216,8 @@ struct LargeWidgetView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
+                    .accessibilityHint("Collects it")
                     .disabled(!s.allowsChanges)
                 }
 
@@ -268,7 +279,7 @@ private struct WidgetEmptyStateView: View {
             Image(systemName: "checklist")
                 .font(.system(size: 30))
                 .foregroundStyle(.secondary)
-            Text("Open ClearList\nto sync lists")
+            Text("Open ClearList to sync lists")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

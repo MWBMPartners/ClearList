@@ -185,7 +185,7 @@ class WidgetFlowTest {
     fun `a placed widget shows the primary list from Room, and a row's tap ticks its item`() {
         val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(place())
         drawn(glanceId).let {
-            assertTrue(it.toString(), it.containsAll(listOf("Groceries", "0 / 2", "Milk", "Sourdough")))
+            assertTrue(it.toString(), it.containsAll(listOf("Groceries", "0 of 2", "Milk", "Sourdough")))
         }
 
         val data = runBlocking { widgetLists.data.first() }
@@ -212,7 +212,7 @@ class WidgetFlowTest {
         runBlocking { tap.await() }
         waitFor("Milk ticked") { runBlocking { store.items(groceries.key) }.first { it.name == "Milk" }.isChecked }
         drawn(glanceId).let {
-            assertTrue(it.toString(), it.containsAll(listOf("1 / 2", "Sourdough")))
+            assertTrue(it.toString(), it.containsAll(listOf("1 of 2", "Sourdough")))
             assertFalse(it.toString(), "Milk" in it)
         }
     }

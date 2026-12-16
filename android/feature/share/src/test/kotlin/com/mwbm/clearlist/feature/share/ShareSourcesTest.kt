@@ -25,7 +25,7 @@ class ShareSourcesTest {
                 name.startsWith("share_redirected") -> Unit
                 // Android only: iOS shows the system's own description of why its inbox couldn't be written.
                 name == "share_booking_not_saved" -> Unit
-                name == "share_dont_add" -> assertTrue(view.contains("\"Don’t add \\(item.name)\""))
+                name == "share_dont_add" -> assertTrue(view.contains("\"Don't add \\(item.name)\""))
                 name == "share_add_named" -> assertTrue(view.contains("\"Add \\(item.name)\""))
                 else -> assertTrue("$name: \"$text\"", view.contains("\"$text\""))
             }

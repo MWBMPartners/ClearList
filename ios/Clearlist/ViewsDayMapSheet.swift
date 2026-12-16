@@ -239,15 +239,18 @@ struct DayMapBadge: View {
     let accent: Color
     let selected: Bool
     let done: Bool
+    @Environment(\.self) private var environment
 
     var body: some View {
+        // The number and tick read on the list's colour (white on Teal or Amber is 1.4:1); the ring stays white.
+        let ink = accent.textOnFill(in: environment)
         ZStack {
             Circle().fill(accent)
             Circle().strokeBorder(.white, lineWidth: selected ? 3 : 2)
             if done {
-                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(ink)
             } else {
-                Text("\(number)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                Text("\(number)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(ink)
             }
         }
         .frame(width: selected ? 36 : 28, height: selected ? 36 : 28)

@@ -84,7 +84,7 @@ class WatchScreenshotTest(
     @Test
     fun detailOffline() = capture("detail-offline", WatchGallery.state(ready = false), WatchGallery.GROCERIES)
 
-    /** iOS `alert`: Couldn’t Sync Changes. */
+    /** iOS `alert`: Couldn't Sync Changes. */
     @Test
     fun alert() = capture("alert", WatchGallery.state(error = "This list is read-only. Open ClearList to refresh your access."))
 

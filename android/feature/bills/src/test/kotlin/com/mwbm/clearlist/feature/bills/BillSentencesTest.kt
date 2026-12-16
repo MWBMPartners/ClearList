@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillNames
 import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.NoneState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -41,6 +42,7 @@ class BillSentencesTest {
             billDate = "2026-11-07",
             currency = "GBP",
             mode = mode,
+            source = BillSource.SCAN,
             payerParticipantId = sam,
             createdAt = Instant.ofEpochSecond(1_800_000_000),
             participants =
@@ -141,6 +143,21 @@ class BillSentencesTest {
         assertTrue("no merchant, no date, no payer in pay-at-table: $tableText", tableText.startsWith("Bill\nTotal £34.20\n"))
         assertTrue(tableText, "You £24.20 (put in £24.50)" in tableText)
         assertTrue("the row is left out when nothing is unclaimed", "Unclaimed" !in tableText)
+    }
+
+    @Test
+    fun `the caution under a bill follows where its lines came from`() {
+        assertEquals(R.string.bill_compliance, billComplianceRes(BillSource.SCAN))
+        assertEquals(R.string.bill_compliance_manual, billComplianceRes(BillSource.MANUAL))
+        assertNull(billComplianceRes(BillSource.EXPENSE))
+        assertNull(billComplianceRes(BillSource.RECURRING))
+        val typed = bill().copy(source = BillSource.MANUAL)
+        val typedText = sentences.summary(typed, checkNotNull(typed.result), names)
+        assertTrue(typedText, typedText.endsWith("Calculated from the lines you entered; check before paying."))
+        val expense = bill().copy(source = BillSource.EXPENSE)
+        val expenseText = sentences.summary(expense, checkNotNull(expense.result), names)
+        assertTrue("A quick expense has no receipt to quote: $expenseText", "Calculated" !in expenseText)
+        assertTrue(expenseText, expenseText.endsWith("Unclaimed £20.00"))
     }
 
     @Test

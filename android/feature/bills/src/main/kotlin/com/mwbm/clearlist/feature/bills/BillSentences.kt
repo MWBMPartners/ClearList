@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.bills
 
 import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -12,6 +13,7 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillNames
 import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillText
 import com.mwbm.clearlist.core.featureslogic.BillWords
 import com.mwbm.clearlist.core.featureslogic.HadNoneCaption
@@ -231,7 +233,9 @@ public class BillSentences(
             rows += row
         }
         if (result.unclaimed.total != 0L) rows += res.getString(R.string.bill_summary_unclaimed, money(result.unclaimed.total, currency))
-        return listOf(head, total, "", rows.joinToString("\n"), "", res.getString(R.string.bill_compliance)).joinToString("\n")
+        val lines = mutableListOf(head, total, "", rows.joinToString("\n"))
+        billComplianceRes(bill.source)?.let { lines += listOf("", res.getString(it)) }
+        return lines.joinToString("\n")
     }
 }
 
@@ -248,3 +252,15 @@ public fun BillSentences.names(
     members: Map<String, String>,
     myUserId: String?,
 ): BillNames = BillNames(members, myUserId, words)
+
+/**
+ * The caution under a bill, by where its lines came from (iOS `BillText.compliance(for:)`, UtilitiesBillText.swift:216-224);
+ * null for a quick expense or a recurring bill, which have no receipt and no lines to check.
+ */
+@StringRes
+internal fun billComplianceRes(source: BillSource): Int? =
+    when (source) {
+        BillSource.SCAN -> R.string.bill_compliance
+        BillSource.MANUAL -> R.string.bill_compliance_manual
+        BillSource.EXPENSE, BillSource.RECURRING -> null
+    }

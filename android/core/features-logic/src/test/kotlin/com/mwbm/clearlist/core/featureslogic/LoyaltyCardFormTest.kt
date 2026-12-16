@@ -118,10 +118,19 @@ class LoyaltyCardFormTest {
     @Test
     fun `a card's points read as iOS writes them`() {
         val card = LoyaltyCard(cardName = "Nectar", storeName = "Sainsbury's", pointsPerPound = 1.25, pointValue = 0.5)
-        assertEquals("1.2", LoyaltyCardPoints.perUnit(card))
+        assertEquals("1.2", LoyaltyCardPoints.perUnit(card, Locale.UK))
         assertEquals("0.5p", LoyaltyCardPoints.value(card, "GBP"))
         assertEquals("0.5 cents", LoyaltyCardPoints.value(card, "EUR"))
-        assertEquals("0.0", LoyaltyCardPoints.perUnit(card.copy(pointsPerPound = 0.0)))
-        assertEquals("5.0", LoyaltyCardPoints.perUnit(card.copy(pointsPerPound = 5.0)))
+        assertEquals("0.0", LoyaltyCardPoints.perUnit(card.copy(pointsPerPound = 0.0), Locale.UK))
+        assertEquals("5.0", LoyaltyCardPoints.perUnit(card.copy(pointsPerPound = 5.0), Locale.UK))
+    }
+
+    /** iOS formats the figure in the reader's locale; a person who typed "1,5" sees "1,5" (fresh look 2, FL2-X11). */
+    @Test
+    fun `the points rate uses the reader's decimal separator`() {
+        val card = LoyaltyCard(cardName = "Payback", storeName = "Rewe", pointsPerPound = 1.5)
+        assertEquals("1.5", LoyaltyCardPoints.perUnit(card, Locale.UK))
+        assertEquals("1,5", LoyaltyCardPoints.perUnit(card, Locale.GERMANY))
+        assertEquals("1,5", LoyaltyCardPoints.perUnit(card, Locale.FRANCE))
     }
 }

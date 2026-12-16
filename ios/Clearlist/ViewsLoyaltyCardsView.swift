@@ -393,7 +393,7 @@ private struct LoyaltyCardDetailView: View {
                         .appFont(size: 15, weight: .semibold)
                     HStack(spacing: 20) {
                         VStack {
-                            Text("\(String(format: "%.1f", card.pointsPerPound))")
+                            Text(card.pointsPerPound.formatted(.number.precision(.fractionLength(1))))
                                 .appFont(size: 20, weight: .bold)
                             Text("per \(1.0.asCurrencyWhole) spent")
                                 .appFont(size: 12)

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.bills
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,7 +113,11 @@ public fun BillEditorSheet(
     onDismiss: () -> Unit,
     onSaved: (BillRef) -> Unit = {},
 ) {
-    BillSheet(onDismiss) { close -> BillEditorHost(request, close, onSaved = onSaved, onSavedClose = close) }
+    // A new bill holding a scan or typing can't be swiped or backed away: Cancel asks first (iOS `interactiveDismissDisabled`).
+    var guarded by remember { mutableStateOf(false) }
+    BillSheet(onDismiss, dismissible = !guarded) { close ->
+        BillEditorHost(request, close, onSaved = onSaved, onSavedClose = close, onGuard = { guarded = it })
+    }
 }
 
 /**
@@ -126,13 +132,15 @@ internal fun BillEditorHost(
     onSavedClose: () -> Unit,
     /** A grocery split the server already has a bill for (iOS `onAlreadySplit`). */
     onAlreadySplit: () -> Unit = {},
+    /** Tells a sheet around the editor whether closing it would lose something (see [BillEditorPage]). */
+    onGuard: (Boolean) -> Unit = {},
 ) {
     val owner = rememberBillShowing()
     val viewModel = hiltViewModel<BillEditorViewModel, BillEditorViewModel.Factory>(owner, key = "bill-editor") { it.create(request) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sentences = rememberBillSentences()
     val actions = remember(viewModel) { viewModel.actions { viewModel.start(sentences.words) } }
-    BillEditorPage(state, actions, onCancel, onSaved, onSavedClose, onAlreadySplit = onAlreadySplit)
+    BillEditorPage(state, actions, onCancel, onSaved, onSavedClose, onAlreadySplit = onAlreadySplit, onGuard = onGuard)
 }
 
 internal fun BillEditorViewModel.actions(start: () -> Unit): BillEditorActions =
@@ -158,6 +166,7 @@ internal fun BillEditorPage(
     onSavedClose: () -> Unit,
     initialAddGuest: Boolean = false,
     onAlreadySplit: () -> Unit = {},
+    onGuard: (Boolean) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { actions.start() }
     val alreadySplitHandled by rememberUpdatedState(onAlreadySplit)
@@ -178,6 +187,13 @@ internal fun BillEditorPage(
             if (state.skippedNote == null) closeHandled()
         }
     }
+    // A new bill that holds a scan or typing is kept behind a question; a grocery split's receipt stays on its list (iOS
+    // `needsDiscardCheck`, ViewsBillEditorView.swift:74).
+    val needsDiscardCheck = state.isNew && !form.isGrocerySplit && form.hasEntries
+    val guardChanged by rememberUpdatedState(onGuard)
+    SideEffect { guardChanged(needsDiscardCheck) }
+    var discarding by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = needsDiscardCheck) { discarding = true }
     var addingGuest by rememberSaveable { mutableStateOf(initialAddGuest) }
     var guestName by rememberSaveable { mutableStateOf("") }
     // Off while a save runs and once it has landed (the sheet is still sliding away), so Save Bill can't make a second bill.
@@ -209,7 +225,7 @@ internal fun BillEditorPage(
                     stringResource(R.string.bill_cancel),
                     barButtonText(),
                     Modifier.testTag(BillTags.CANCEL),
-                    onClick = onCancel,
+                    onClick = { if (needsDiscardCheck) discarding = true else onCancel() },
                 )
             },
             trailing = {
@@ -235,6 +251,20 @@ internal fun BillEditorPage(
         NavigationBarClearance()
     }
 
+    if (discarding) {
+        // iOS's confirmation dialog (ViewsBillEditorView.swift:135-138): Discard Bill in red, Keep Editing.
+        Prompt(
+            stringResource(R.string.bill_discard_title),
+            onDismiss = { discarding = false },
+            buttons = {
+                PromptButton(stringResource(R.string.bill_keep_editing), { discarding = false }, bold = true)
+                PromptButton(stringResource(R.string.bill_discard), {
+                    discarding = false
+                    onCancel()
+                }, color = ClearlistTheme.tokens.system.red)
+            },
+        ) {}
+    }
     if (addingGuest) {
         Prompt(
             stringResource(R.string.bill_add_guest),

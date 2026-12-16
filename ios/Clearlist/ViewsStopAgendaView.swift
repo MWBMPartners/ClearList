@@ -145,7 +145,7 @@ struct IdeaSuggestionRow: View {
                 ForEach(ideas, id: \.id) { idea in
                     Button { onPick(idea) } label: {
                         Label {
-                            Text(idea.name).lineLimit(1)
+                            Text(idea.name).lineLimit(2)
                         } icon: {
                             Image(systemName: "lightbulb").foregroundStyle(theme.listBaseColor(accentHex))
                         }
@@ -427,7 +427,7 @@ struct StopAgendaView: View {
             if let updated = weather.updated {
                 Text(verbatim: WeatherText.updated(updated, now: Date(), deviceZone: deviceZone))
                     .appFont(size: 13)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.current.textTertiary)
                     .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("weather-updated")

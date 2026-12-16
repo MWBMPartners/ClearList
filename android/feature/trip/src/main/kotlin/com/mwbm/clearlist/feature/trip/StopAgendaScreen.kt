@@ -1132,7 +1132,8 @@ internal fun IdeaSuggestionRow(
                     BasicText(
                         idea.name,
                         style = appText(15f, colors.text, FontWeight.Medium),
-                        maxLines = 1,
+                        // Two lines, as iOS: "Sagrada Família guided tour" isn't cut at the first (HOUSE_STYLE 15).
+                        maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }

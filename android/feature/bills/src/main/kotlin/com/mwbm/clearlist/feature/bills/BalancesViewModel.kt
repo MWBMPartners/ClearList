@@ -170,6 +170,7 @@ internal object BalancesPresenter {
             rows = ledger.rows(myKey),
             home = input.home,
             table = input.table,
+            compliance = BalanceText.complianceText(input.bills.map { it.source }),
         )
     }
 

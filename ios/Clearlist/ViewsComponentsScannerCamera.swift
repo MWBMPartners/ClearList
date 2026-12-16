@@ -38,7 +38,7 @@ enum CameraAccess {
         switch self {
         case .granted:     nil
         case .denied:      ("Camera Access Needed", "Allow camera access in Settings to \(purpose).")
-        case .restricted:  ("Camera Restricted", "Camera access is restricted on this device, so you can’t \(purpose) here.")
+        case .restricted:  ("Camera Restricted", "Camera access is restricted on this device, so you can't \(purpose) here.")
         case .unavailable: ("No Camera Available", "This device has no camera to \(purpose).")
         }
     }

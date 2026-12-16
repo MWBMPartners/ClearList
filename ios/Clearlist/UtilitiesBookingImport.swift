@@ -472,7 +472,7 @@ nonisolated enum BookingText {
 
     /// The "Add" button's text: "Add 3 Plans", "Add 1 Plan", "Add" (an accepted proposal alone), "Add Plans".
     static func addLabel(plans: Int, proposals: Int) -> String {
-        if plans > 0 { return plans == 1 ? "Add 1 Plan" : "Add \(plans) Plans" }
+        if plans > 0 { return "Add " + String(AttributedString(localized: "^[\(plans) Plan](inflect: true)").characters) }
         return proposals > 0 ? "Add" : "Add Plans"
     }
 }

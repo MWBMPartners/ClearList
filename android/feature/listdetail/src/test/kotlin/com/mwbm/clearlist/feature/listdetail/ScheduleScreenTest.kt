@@ -164,7 +164,7 @@ class ScheduleScreenTest {
         compose.onNodeWithText("10:41").assertIsDisplayed()
         compose
             .onNodeWithText(
-                "You'll only be alerted if items are still unticked — e.g. a nudge before you leave to check you've packed everything.",
+                "You'll only be alerted if items are still to collect — e.g. a nudge before you leave to check you've packed everything.",
             ).assertIsDisplayed()
 
         list = list.copy(recurrence = RecurrenceFrequency.DAILY, lastResetAt = now)

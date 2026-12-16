@@ -618,13 +618,15 @@ private fun Header(
                 )
             }
         }
-        Row(
-            Modifier.testTag(BillTags.COMPLIANCE),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BillSymbol("info.circle", 13f, colors.textSecondary)
-            BasicText(stringResource(R.string.bill_compliance), style = billText(AppTextStyle.FOOTNOTE, colors.textSecondary))
+        billComplianceRes(bill.source)?.let { compliance ->
+            Row(
+                Modifier.testTag(BillTags.COMPLIANCE),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BillSymbol("info.circle", 13f, colors.textSecondary)
+                BasicText(stringResource(compliance), style = billText(AppTextStyle.FOOTNOTE, colors.textSecondary))
+            }
         }
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -101,6 +102,7 @@ class SettingsSheetTest {
             clearKey = { calls += "clear key" },
             openLink = { calls += "link $it" },
             scanCalendar = { calls += "scan calendar" },
+            openAppSettings = { calls += "app settings" },
             dismissTravelScan = {
                 calls += "scan seen"
                 state = state.copy(travelScanFound = null)
@@ -348,7 +350,8 @@ class SettingsSheetTest {
         compose.onNodeWithTag("settings-shift-later").assertExists().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),
         )
-        picker.performClick()
+        // The page is taller by a calendar line or two than it was: bring the picker back before tapping it.
+        picker.performScrollTo().performClick()
         compose.onNodeWithText("Double Tap").assertExists()
         compose.onNodeWithText("Long-Press Menu").performClick()
         assertEquals(listOf("cross out longPress"), calls)
@@ -487,6 +490,21 @@ class SettingsSheetTest {
     fun `Scan Calendar Now shows, but off, as iOS shows it without calendar access`() {
         show()
         compose.onNodeWithText("Scan Calendar Now").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `Calendar Scanning on without calendar access says what to do and opens Settings`() {
+        show()
+        compose.onNodeWithText("Turn on Calendars for ClearList in Settings to scan.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Open Settings").performScrollTo().performClick()
+        assertEquals(listOf("app settings"), calls)
+        calendarAccess = true
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("Turn on Calendars for ClearList in Settings to scan.").fetchSemanticsNodes().size)
+        calendarAccess = false
+        state = state.copy(switches = state.switches + (AppSetting.TRAVEL_DETECTION_ENABLED to false))
+        compose.waitForIdle()
+        assertEquals("Scanning off: nothing to explain", 0, compose.onAllNodesWithText("Open Settings").fetchSemanticsNodes().size)
     }
 
     @Test

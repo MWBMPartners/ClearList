@@ -25,7 +25,7 @@ struct WatchHomeView: View {
                 WatchListDetailView(listID: listID)
             }
         }
-        .alert("Couldn’t Sync Changes", isPresented: .init(
+        .alert("Couldn't Sync Changes", isPresented: .init(
             get: { connectivity.syncError != nil },
             set: { if !$0 { connectivity.syncError = nil } }
         )) { Button("OK", role: .cancel) {} }
@@ -68,7 +68,7 @@ struct WatchHomeView: View {
             Image(systemName: "iphone.and.arrow.forward")
                 .font(.system(size: 32))
                 .foregroundStyle(.secondary)
-            Text("Open ClearList on\nyour iPhone to sync")
+            Text("Open ClearList on your iPhone to sync")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)

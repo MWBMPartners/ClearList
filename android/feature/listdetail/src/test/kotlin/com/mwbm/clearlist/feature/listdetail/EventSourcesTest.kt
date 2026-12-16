@@ -91,11 +91,12 @@ class EventSourcesTest {
                 "Text(\"Hourly forecast isn't available for this day yet.\")",
                 "Hourly forecast isn't available for this day yet.",
             ),
+            // One sample reads "last year"; the rest inflect (WeatherSheetText.typicalDetail).
             listOf(
-                "weather_typical_detail",
+                "weather_typical_detail_one_year",
                 weather,
-                "Text(\"Typical for this time of year, from the same dates in the last \\(day.samples ?? 3) years.\")",
-                "Typical for this time of year, from the same dates in the last %1\$d years.",
+                "return \"Typical for this time of year, from the same dates last year.\"",
+                "Typical for this time of year, from the same dates last year.",
             ),
         )
 
@@ -105,6 +106,16 @@ class EventSourcesTest {
             assertTrue("$name: not in $file: $swiftText", swiftText in swift(file))
             assertEquals(name, text, strings[name])
         }
+    }
+
+    @Test
+    fun `the typical day's detail inflects its years as iOS does`() {
+        val source = swift(weather)
+        assertTrue("if samples == 1 {" in source)
+        assertTrue("from the same dates in the last ^[\\(samples) year](inflect: true)." in source)
+        val file = File("src/main/res/values/strings.xml").readText()
+        assertTrue("<plurals name=\"weather_typical_detail\">" in file)
+        assertTrue("in the last %1\$d year.</item>" in file && "in the last %1\$d years.</item>" in file)
     }
 
     @Test

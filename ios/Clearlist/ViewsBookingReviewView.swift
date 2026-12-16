@@ -129,8 +129,10 @@ struct BookingReviewView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(draft.included ? "Exclude" : "Include")
-            .accessibilityValue(draft.included ? "included" : "not included")
+            // One name for the control and its state as the value: "Include in Trip, On, switch button".
+            .accessibilityLabel("Include in Trip")
+            .accessibilityValue(draft.included ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
             .accessibilityIdentifier("booking-row-toggle-\(index)")
 
             Button { editing = draft.key } label: {

@@ -46,14 +46,18 @@ class PlanVoteVectorsSourcesTest {
     fun `the vote words are iOS's words`() {
         val swift = File(iosRoot, "Clearlist/UtilitiesPlanVotes.swift").readText()
         val body = swift.substringAfter("enum VoteText {")
-        val tally = "\\(tally.count)"
         val cases =
             listOf(
                 Triple("case (...0, false): return \"No votes\"", VoteTally(0, false), "No votes"),
                 Triple("case (...1, true): return \"Your vote\"", VoteTally(1, true), "Your vote"),
-                Triple("case (1, false): return \"1 vote\"", VoteTally(1, false), "1 vote"),
-                Triple("case (_, false): return \"$tally votes\"", VoteTally(3, false), "3 votes"),
-                Triple("case (_, true): return \"$tally votes, including yours\"", VoteTally(3, true), "3 votes, including yours"),
+                // The counts inflect ("^[\\(n) vote](inflect: true)"): the one case is the many case.
+                Triple("case (_, false): return votes(tally.count)", VoteTally(1, false), "1 vote"),
+                Triple("case (_, false): return votes(tally.count)", VoteTally(3, false), "3 votes"),
+                Triple(
+                    "case (_, true): return \"\\(votes(tally.count)), including yours\"",
+                    VoteTally(3, true),
+                    "3 votes, including yours",
+                ),
             )
         for ((line, votes, expected) in cases) {
             assertTrue("UtilitiesPlanVotes.swift has: $line", line in body)

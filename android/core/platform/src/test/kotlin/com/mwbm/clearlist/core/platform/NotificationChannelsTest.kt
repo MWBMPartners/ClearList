@@ -67,7 +67,7 @@ class NotificationChannelsTest {
         )
         assertEquals(
             mapOf(
-                "reminders" to "When a list resets on its schedule, and its completion reminder while items are still unticked.",
+                "reminders" to "When a list resets on its schedule, and its completion reminder while items are still to collect.",
                 "due_items" to "When an item's due date comes: on your lists, and on shared lists the items given to you or to no one.",
                 "store_arrival" to "When you arrive at a store you saved, to start shopping for its list.",
                 "shared_lists" to "When someone on a list you share gives you items, collects items, is at the shop or leaves notes.",

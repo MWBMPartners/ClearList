@@ -252,7 +252,7 @@ internal fun SettleUpContent(
                     markSection(form, balancesUnavailable, recordNow),
                 ),
             )
-            SettleFooter()
+            SettleFooter(context.compliance)
             Spacer(Modifier.height(32.dp))
         }
         NavigationBarClearance()
@@ -579,7 +579,7 @@ private fun markSection(
 }
 
 @Composable
-private fun SettleFooter() {
+private fun SettleFooter(compliance: String) {
     val color = formSecondaryText()
     val style = billText(AppTextStyle.FOOTNOTE, color)
     Column(
@@ -588,7 +588,7 @@ private fun SettleFooter() {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BillSymbol("info.circle", 13f, color)
-            BasicText(BalanceText.COMPLIANCE, style = style)
+            BasicText(compliance, style = style)
         }
         BasicText(stringResource(R.string.settle_disclaimer), Modifier.testTag(BalanceTags.SETTLE_DISCLAIMER), style = style)
     }

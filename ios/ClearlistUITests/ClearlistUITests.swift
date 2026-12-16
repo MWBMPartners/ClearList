@@ -112,7 +112,7 @@ final class ClearlistUITests: XCTestCase {
             addItem.typeText(itemName + "\n")
 
             app.buttons["Share list"].tap()
-            XCTAssertTrue(app.staticTexts["Sign in to share lists"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Sign In to Share Lists"].waitForExistence(timeout: 5))
             app.barButton("Done", in: app.navigationBars["Share List"]).tap()
             XCTAssertTrue(addItem.waitForExistence(timeout: 5))
 
@@ -1174,7 +1174,7 @@ final class ClearlistUITests: XCTestCase {
                                "-ClearlistGallery", "sharesheet", "-ClearlistStyle", "native"]
         app.launch()
         XCTAssertTrue(app.navigationBars["Shared List"].waitForExistence(timeout: 30), "The seeded list's share sheet opens")
-        XCTAssertFalse(app.staticTexts["Sign in to share lists"].exists, "It opens as the seeded account, signed in")
+        XCTAssertFalse(app.staticTexts["Sign In to Share Lists"].exists, "It opens as the seeded account, signed in")
 
         let editorLink = labelled("Editor invite link", in: app)
         let viewerLink = labelled("View-only invite link", in: app)

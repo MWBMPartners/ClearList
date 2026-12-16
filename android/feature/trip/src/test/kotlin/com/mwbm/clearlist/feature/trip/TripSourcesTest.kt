@@ -814,7 +814,7 @@ class TripSourcesTest {
             assertTrue("`$line` isn't in $agenda", line in agendaSwift)
         }
         assertTrue("IdeaOrder.sorted" in swift("ServicesTripPlanEdits.swift"))
-        for (words in listOf("No votes", "Your vote", "\\(tally.count) votes, including yours")) {
+        for (words in listOf("No votes", "Your vote", "\\(votes(tally.count)), including yours", "^[\\(n) vote](inflect: true)")) {
             assertTrue("`$words` isn't in UtilitiesPlanVotes.swift", words in swift("UtilitiesPlanVotes.swift"))
         }
         val agendaKotlin = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/StopAgendaScreen.kt").readText()

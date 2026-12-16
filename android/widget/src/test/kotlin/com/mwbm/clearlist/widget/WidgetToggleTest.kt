@@ -205,7 +205,7 @@ class WidgetToggleTest {
             assertNull(stored.checkedBy)
             assertEquals(listOf("milk"), world.purchases.all().map { it.itemName })
             val after = world.large("Groceries")
-            assertEquals("1 / 2", after.countText)
+            assertEquals("1 of 2", after.countText)
             assertEquals(listOf("Sourdough"), after.rows.map { it.item.name })
         }
 

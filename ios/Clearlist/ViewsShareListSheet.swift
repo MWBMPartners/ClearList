@@ -169,7 +169,7 @@ struct ShareListSheet: View {
                 .appFont(size: 56)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
-            Text("Sign in to share lists")
+            Text("Sign In to Share Lists")
                 .appFont(size: 20, weight: .bold, design: .rounded)
             Text("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
                 .appFont(size: 15)
@@ -557,7 +557,7 @@ struct ShareListSheet: View {
                     Spacer()
                     Text(entry.timestamp.relativeFormatted)
                         .appFont(size: 12)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.current.textTertiary)
                 }
                 .accessibilityElement(children: .combine)
             }

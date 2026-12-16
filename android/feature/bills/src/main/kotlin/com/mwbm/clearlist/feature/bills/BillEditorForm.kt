@@ -278,6 +278,17 @@ public data class BillEditorForm(
     val isGrocerySplit: Boolean get() = receiptId != null
 
     /**
+     * Whether a new bill holds anything its user would lose by closing the editor (iOS `hasEntries`,
+     * UtilitiesBillEditorForm.swift): a scan (it cost one of the month's reads), a line with a name or an amount, a merchant,
+     * or a guest they added.
+     */
+    val hasEntries: Boolean
+        get() {
+            val typed = lines.any { it.name.isNotBlank() || it.totalText.isNotBlank() }
+            return source == BillSource.SCAN || merchant.isNotBlank() || people.any { it.isGuest } || typed
+        }
+
+    /**
      * Who has [line] now: the people it was given to who are still on the bill, in the people's order. A person taken off the bill (or a
      * guest removed) leaves their lines unclaimed.
      */

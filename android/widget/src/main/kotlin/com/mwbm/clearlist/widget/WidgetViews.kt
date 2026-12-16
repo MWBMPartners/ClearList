@@ -44,6 +44,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.semantics.testTag
 import androidx.glance.text.FontWeight
@@ -54,6 +55,7 @@ import androidx.glance.unit.ColorProvider
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetCountdown
+import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetRow
 import com.mwbm.clearlist.core.platform.AppEntry
 import com.mwbm.clearlist.widget.WidgetColors.faded
@@ -121,11 +123,33 @@ internal fun openList(
     link: String,
 ): Action = actionStartActivity(Intent(Intent.ACTION_VIEW, link.toUri()).setPackage(context.packageName))
 
-/** A whole widget's tap: it opens the list ([openList]). */
+/** A whole widget's tap: it opens the list ([openList]); [description] is what a screen reader says for all of it. */
 private fun GlanceModifier.opensList(
     context: Context,
     link: String,
-): GlanceModifier = semantics { testTag = WIDGET_TAG }.clickable(openList(context, link))
+    description: String? = null,
+): GlanceModifier =
+    semantics {
+        testTag = WIDGET_TAG
+        if (description != null) contentDescription = description
+    }.clickable(openList(context, link))
+
+/**
+ * What a screen reader says for a list's header, one sentence (iOS `WidgetListSnapshot.spokenSummary`,
+ * UtilitiesAppGroup.swift:506-512): "Groceries, 3 of 8 collected", or "Groceries, 45 percent of budget used".
+ */
+internal fun Context.spokenSummary(snapshot: WidgetListSnapshot): String {
+    val ratio = snapshot.budgetUsageRatio?.coerceIn(0.0, WidgetContent.MAX_RATIO)
+    return if (ratio != null) {
+        getString(R.string.widget_summary_budget, snapshot.name, Math.round(ratio * 100).toInt())
+    } else {
+        getString(R.string.widget_summary_count, snapshot.name, snapshot.checkedCount, snapshot.totalCount)
+    }
+}
+
+/** A row's one phrase for a screen reader: "🥛 Milk, 2 L" (iOS combines the emoji, name and quantity). */
+private fun spokenRow(row: WidgetRow): String =
+    if (row.quantityText.isEmpty()) "${row.item.emoji} ${row.item.name}" else "${row.item.emoji} ${row.item.name}, ${row.quantityText}"
 
 /** The widget's content, which opens its list. */
 internal const val WIDGET_TAG: String = "widget"
@@ -178,7 +202,8 @@ internal fun SmallWidget(content: WidgetContent.Small) {
     val density = context.resources.displayMetrics.density
     val ring = remember(content.ring, ringColor, density) { ringBitmap(content.ring, ringColor, density) }
     Column(
-        modifier = GlanceModifier.fillMaxSize().opensList(context, content.link),
+        // The ring, count, emoji and name are one sentence, not four fragments.
+        modifier = GlanceModifier.fillMaxSize().opensList(context, content.link, context.spokenSummary(s)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -252,8 +277,12 @@ private fun Header(
     count: String,
     points: Float,
     countPoints: Float,
+    summary: String,
 ) {
-    Row(modifier = GlanceModifier.fillMaxWidth().height((points * LINE_HEIGHT).dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().height((points * LINE_HEIGHT).dp).semantics { contentDescription = summary },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(emoji, style = TextStyle(fontSize = fixed(points)))
         Spacer(GlanceModifier.width(5.dp))
         Text(
@@ -283,7 +312,7 @@ internal fun MediumWidget(
     val s = content.snapshot
     val accent = WidgetColors.accent(s.accentColorHex)
     Column(modifier = GlanceModifier.fillMaxSize().opensList(context, content.link)) {
-        Header(s.emoji, s.name, content.countText, points = 15f, countPoints = 12f)
+        Header(s.emoji, s.name, content.countText, points = 15f, countPoints = 12f, summary = context.spokenSummary(s))
         Spacer(GlanceModifier.height(6.dp))
         content.countdown?.let {
             Countdown(it, accent, now)
@@ -294,7 +323,10 @@ internal fun MediumWidget(
         // In a column of their own: Glance draws at most ten children in one.
         Column(GlanceModifier.fillMaxWidth()) {
             for (row in content.rows) {
-                Row(modifier = GlanceModifier.fillMaxWidth().height(MEDIUM_ROW), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth().height(MEDIUM_ROW).semantics { contentDescription = spokenRow(row) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(row.item.emoji, style = TextStyle(fontSize = fixed(15f)))
                     Spacer(GlanceModifier.width(6.dp))
                     Text(
@@ -333,7 +365,7 @@ internal fun LargeWidget(
     val s = content.snapshot
     val accent = WidgetColors.accent(s.accentColorHex)
     Column(modifier = GlanceModifier.fillMaxSize().opensList(context, content.link)) {
-        Header(s.emoji, s.name, content.countText, points = 17f, countPoints = 13f)
+        Header(s.emoji, s.name, content.countText, points = 17f, countPoints = 13f, summary = context.spokenSummary(s))
         Spacer(GlanceModifier.height(8.dp))
         content.countdown?.let {
             Countdown(it, accent, now)
@@ -364,7 +396,11 @@ private fun LargeRow(
     val dim = if (interactive) 1f else DISABLED_ALPHA
     val label = if (interactive) WidgetColors.label else WidgetColors.disabledLabel
     val secondary = if (interactive) WidgetColors.secondary else WidgetColors.disabledSecondary
-    val base = GlanceModifier.fillMaxWidth().height(LARGE_ROW).semantics { testTag = rowTag(row.item.id) }
+    val base =
+        GlanceModifier.fillMaxWidth().height(LARGE_ROW).semantics {
+            testTag = rowTag(row.item.id)
+            contentDescription = spokenRow(row)
+        }
     val modifier =
         if (interactive) {
             base.clickable(

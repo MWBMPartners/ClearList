@@ -34,6 +34,8 @@ struct BalanceContext {
     var rows: [BalanceRow]
     var home: String
     var table: FxTable?
+    /// The footer's caution, by what the scope's bills are (receipts, or only expenses).
+    var compliance = BalanceText.compliance
 
     var myKey: String { names.myKey }
     /// The recorder's key for a plan's status (nil on a personal scope, where everything counts at once).
@@ -135,7 +137,7 @@ struct BalancesView: View {
         }
         return BalanceContext(recordListID: recordListID, listIDs: listIDs, isShared: isShared, me: me, names: names,
                               settlements: settlements, ledger: ledger, rows: ledger.rows(myKey: myKey), home: CurrencyFormat.currencyCode,
-                              table: FxRates.shared.table)
+                              table: FxRates.shared.table, compliance: BalanceText.complianceText(sources: bills.map(\.source)))
     }
 
     private var billsScope: BillsListView.Scope {
@@ -404,17 +406,14 @@ struct BalancesView: View {
             .contentShape(Rectangle())
             .onTapGesture { if canSettle { settle = SettleRequest(row: row) } }
             .accessibilityElement(children: .ignore)
+            // Plain text for VoiceOver: the bordered button beside it is the one control for settling, so one debt
+            // is one focus stop plus one button, and Voice Control hears each button by its debt.
             .accessibilityLabel(label)
-            .accessibilityHint(canSettle ? "Double-tap to settle up." : "")
-            .accessibilityAddTraits(canSettle ? .isButton : [])
-            // A row I can't record has no action at all (an empty-named one would still be offered, §9.9).
-            .accessibilityActions {
-                if canSettle { Button("Settle Up…") { settle = SettleRequest(row: row) } }
-            }
             .accessibilityIdentifier(BalanceText.identifier("balances-transfer", row, names: names, ledger: ledger))
             if canSettle {
                 Button("Settle Up…") { settle = SettleRequest(row: row) }
                     .buttonStyle(.bordered)
+                    .accessibilityLabel("Settle Up, \(text)")
                     .accessibilityIdentifier(BalanceText.identifier("balances-settle", row, names: names, ledger: ledger))
             }
         }
@@ -582,7 +581,7 @@ struct BalancesView: View {
         let offline = context.isShared && context.listIDs.contains { !sharedStore.hasPulled(listID: $0) }
         return Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label(BalanceText.compliance, systemImage: "info.circle")
+                Label(context.compliance, systemImage: "info.circle")
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("balances-compliance")
                 if converted, let table = context.table {

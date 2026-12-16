@@ -43,10 +43,10 @@
     -->
     <string name="settings_delete_account_action">Delete Account…</string>
     <!--
-        Android wording: iOS says "Personal device and iCloud data will remain. You will confirm with Apple before
-        deletion."; Android accounts sign in with Google only, so they confirm with Google.
+        Android wording: iOS says "You'll confirm with Apple next. Nothing is deleted until you do." (ViewsSettingsView.swift:193);
+        Android accounts sign in with Google only, so they confirm with Google. What goes and what stays is on the sheet, once.
     -->
-    <string name="settings_delete_message_google">Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device data will remain. You will confirm with Google before deletion.</string>
+    <string name="settings_delete_message_google">You\'ll confirm with Google next. Nothing is deleted until you do.</string>
 
     <!-- The Delete Account sheet (ViewsDeleteAccountView.swift:18, :64). -->
     <string name="delete_account_title">Delete Account</string>
@@ -261,6 +261,9 @@
     <!-- Travel ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:766-772; holiday plan M9a §2.6). -->
     <string name="settings_leave_reminders">Leave Reminders</string>
     <string name="settings_leave_reminders_off">Turn on notifications for ClearList in Settings to get them.</string>
+    <!-- Calendar Scanning on, and the calendar refused: what to do (ViewsSettingsView.swift:789, :793). -->
+    <string name="settings_calendar_off">Turn on Calendars for ClearList in Settings to scan.</string>
+    <string name="settings_calendar_open_settings">Open Settings</string>
     <!-- Travel ▸ Default Travel Mode and its options (ViewsSettingsView.swift:761; UtilitiesTravel.swift:299-301; holiday plan M6). -->
     <string name="settings_default_travel_mode">Default Travel Mode</string>
     <string name="settings_travel_walk">Walk</string>

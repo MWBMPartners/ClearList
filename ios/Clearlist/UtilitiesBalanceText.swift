@@ -186,6 +186,11 @@ nonisolated enum BalanceText {
     // MARK: Footer (§9.3 item 6)
 
     static let compliance = "Calculated from the receipts; check before paying."
+    /// The footer's caution: quick expenses and recurring bills have no receipt, so when they are all there is, it says "bills".
+    static func complianceText(sources: [BillSource]) -> String {
+        let receiptless = !sources.isEmpty && sources.allSatisfy { $0 == .expense || $0 == .recurring }
+        return receiptless ? "Calculated from the bills; check before paying." : compliance
+    }
 
     /// "Rates from the European Central Bank, 12 Nov 2026".
     @MainActor static func rates(_ table: FxTable, locale: Locale = .current) -> String {

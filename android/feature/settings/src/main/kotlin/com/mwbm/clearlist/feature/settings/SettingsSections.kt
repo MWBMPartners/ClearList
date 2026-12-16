@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -464,40 +466,50 @@ private fun travelSection(
                 { stringResource(R.string.settings_calendar_scanning) },
                 symbol = "calendar.badge.clock",
             ),
-            { position ->
-                // iOS `.disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())`.
-                ActionRow(
-                    position,
-                    stringResource(R.string.settings_scan_calendar_now),
-                    actions.scanCalendar,
-                    symbol = "magnifyingglass",
-                    enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
-                )
-            },
-            { position -> TemperatureUnitPicker(position, state.temperatureUnit, actions.setTemperatureUnit) },
-            // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later".
-            { position ->
-                FormToggleRow(
-                    position,
-                    stringResource(R.string.settings_shift_later),
-                    state.isOn(AppSetting.SHIFT_LATER_PLANS),
-                    { actions.setSwitch(AppSetting.SHIFT_LATER_PLANS, it) },
-                    modifier = Modifier.testTag("settings-shift-later"),
-                )
-            },
-            // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode".
-            { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
-            // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders".
-            { position ->
-                FormToggleRow(
-                    position,
-                    stringResource(R.string.settings_leave_reminders),
-                    state.isOn(AppSetting.LEAVE_REMINDERS),
-                    { actions.setSwitch(AppSetting.LEAVE_REMINDERS, it) },
-                    modifier = Modifier.testTag("settings-leave-reminders"),
-                )
-            },
         ) +
+            // iOS shows the footnote and its Open Settings under the toggle while scanning is on but the calendar is refused.
+            (
+                if (state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && !calendarAccess) {
+                    listOf<@Composable (RowPosition) -> Unit>({ position -> CalendarRefusedRow(position, actions.openAppSettings) })
+                } else {
+                    emptyList()
+                }
+            ) +
+            listOf<@Composable (RowPosition) -> Unit>(
+                { position ->
+                    // iOS `.disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())`.
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_scan_calendar_now),
+                        actions.scanCalendar,
+                        symbol = "magnifyingglass",
+                        enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
+                    )
+                },
+                { position -> TemperatureUnitPicker(position, state.temperatureUnit, actions.setTemperatureUnit) },
+                // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later".
+                { position ->
+                    FormToggleRow(
+                        position,
+                        stringResource(R.string.settings_shift_later),
+                        state.isOn(AppSetting.SHIFT_LATER_PLANS),
+                        { actions.setSwitch(AppSetting.SHIFT_LATER_PLANS, it) },
+                        modifier = Modifier.testTag("settings-shift-later"),
+                    )
+                },
+                // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode".
+                { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
+                // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders".
+                { position ->
+                    FormToggleRow(
+                        position,
+                        stringResource(R.string.settings_leave_reminders),
+                        state.isOn(AppSetting.LEAVE_REMINDERS),
+                        { actions.setSwitch(AppSetting.LEAVE_REMINDERS, it) },
+                        modifier = Modifier.testTag("settings-leave-reminders"),
+                    )
+                },
+            ) +
             // iOS shows the footnote under the toggle only while it is on and notifications are refused.
             if (state.isOn(AppSetting.LEAVE_REMINDERS) && leaveRemindersRefused) {
                 listOf<@Composable (RowPosition) -> Unit>(
@@ -516,6 +528,35 @@ private fun travelSection(
             },
         footer = stringResource(R.string.settings_travel_footer) + "\n\n" + stringResource(R.string.settings_trip_footer),
     )
+
+/**
+ * "Turn on Calendars for ClearList in Settings to scan." in the warning colour, with "Open Settings" under it
+ * (iOS `settings-calendar-off` and `settings-calendar-open-settings`, ViewsSettingsView.swift:788-799).
+ */
+@Composable
+private fun CalendarRefusedRow(
+    position: RowPosition,
+    openSettings: () -> Unit,
+) {
+    FormRow(position) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(
+                stringResource(R.string.settings_calendar_off),
+                Modifier.testTag("settings-calendar-off"),
+                style = footnote(WarningText.color()),
+            )
+            BasicText(
+                stringResource(R.string.settings_calendar_open_settings),
+                Modifier
+                    .testTag("settings-calendar-open-settings")
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = openSettings)
+                    .wrapContentHeight(Alignment.CenterVertically),
+                style = footnote(ClearlistTheme.colors.accent).copy(fontWeight = FontWeight.SemiBold),
+            )
+        }
+    }
+}
 
 // Lists (ViewsSettingsView.swift:776-793)
 

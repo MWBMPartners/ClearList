@@ -67,7 +67,7 @@ struct WeatherStrip: View {
                     if let updated {
                         Text(verbatim: WeatherText.updated(updated, now: Date(), deviceZone: deviceZone))
                             .font(.app(size: updatedFont))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Theme.current.textTertiary)
                             .padding(.horizontal, 16)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("weather-updated")
@@ -272,7 +272,7 @@ struct WeatherDaySheet: View {
                         .foregroundStyle(RainInk.color)
                 }
                 if day.isTypical {
-                    Text("Typical for this time of year, from the same dates in the last \(day.samples ?? 3) years.")
+                    Text(WeatherSheetText.typicalDetail(samples: day.samples ?? 3))
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -319,6 +319,13 @@ struct WeatherDaySheet: View {
 
 /// The day sheet's sentences, pure so tests pin them.
 enum WeatherSheetText {
+    /// "Typical for this time of year, from the same dates in the last 3 years." (one sample: "...last year.")
+    static func typicalDetail(samples: Int) -> String {
+        if samples == 1 { return "Typical for this time of year, from the same dates last year." }
+        return String(AttributedString(
+            localized: "Typical for this time of year, from the same dates in the last ^[\(samples) year](inflect: true).").characters)
+    }
+
     /// "High 18° · Low 11°".
     static func highLow(_ day: WeatherDay, fahrenheit: Bool, locale: Locale = .current) -> String {
         "High \(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit, locale: locale)) · Low \(TemperatureText.degrees(day.lowC, fahrenheit: fahrenheit, locale: locale))"

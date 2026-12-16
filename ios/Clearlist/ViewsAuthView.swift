@@ -124,6 +124,7 @@ struct AuthView: View {
                         if isLoading {
                             ProgressView("Signing in…")
                                 .frame(minHeight: 52)
+                                .onAppear { AccessibilityNotification.Announcement("Signing in").post() }
                         } else {
                             SignInWithAppleButton(.signIn) { request in
                                 errorMessage = nil
@@ -147,6 +148,10 @@ struct AuthView: View {
                                 .foregroundStyle(Color.warningText)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("sign-in-error")
+                                // The failure appears under the button; say it aloud, since focus stays where it was.
+                                .onAppear { AccessibilityNotification.Announcement(error).post() }
+                                .onChange(of: error) { _, new in AccessibilityNotification.Announcement(new).post() }
                         }
 
                         if isAppGate {

@@ -31,6 +31,8 @@ struct QuickExpenseSheet: View {
     /// F3 §8: a new expense starts in its name, and Return moves to the amount.
     private enum Field: Hashable { case name, amount }
     @FocusState private var focus: Field?
+    /// The fields the person has been in, so a fresh form isn't red.
+    @State private var visited: Set<Field> = []
 
     init(list: ClearList?, editing: BillRef? = nil, onDone: @escaping () -> Void) {
         self.list = list
@@ -67,6 +69,9 @@ struct QuickExpenseSheet: View {
                     .submitLabel(.next)
                     .onSubmit { focus = .amount }
                     .accessibilityIdentifier("expense-name")
+                if problems.contains(.name) && visited.contains(.name) {
+                    FieldHint(text: ExpenseForm.nameHint, id: "expense-name-hint")
+                }
                 HStack {
                     Text("Amount")
                     Spacer(minLength: 8)
@@ -78,6 +83,9 @@ struct QuickExpenseSheet: View {
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Amount")
                         .accessibilityIdentifier("expense-amount")
+                }
+                if problems.contains(.amount) && (visited.contains(.amount) || !form.amountText.isEmpty) {
+                    FieldHint(text: ExpenseForm.amountHint(currency: form.currency), id: "expense-amount-hint")
                 }
                 NavigationLink {
                     CurrencyPickerView(selection: $form.currency)
@@ -135,6 +143,7 @@ struct QuickExpenseSheet: View {
             }
         }
         .onAppear(perform: loadIfNeeded)
+        .onChange(of: focus) { old, _ in if let old { visited.insert(old) } }
         .alert("Add Guest", isPresented: $showAddGuest) {
             TextField("Name", text: $guestName)
             Button("Add") {
@@ -220,5 +229,19 @@ struct QuickExpenseSheet: View {
         } catch {
             errorMessage = ErrorText.message(for: error)
         }
+    }
+}
+
+/// A reason Save is off, under the field that needs changing: warning-coloured footnote text.
+struct FieldHint: View {
+    let text: String
+    let id: String
+
+    var body: some View {
+        Text(text)
+            .font(.app(.footnote))
+            .foregroundStyle(Color.warningText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier(id)
     }
 }

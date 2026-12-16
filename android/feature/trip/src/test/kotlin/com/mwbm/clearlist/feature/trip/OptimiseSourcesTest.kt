@@ -45,7 +45,7 @@ class OptimiseSourcesTest {
             mapOf(
                 "optimise_day" to ("static let title = \"Optimise Day\"" to "Optimise Day"),
                 "optimise_loading" to ("static let loading = \"Checking travel times…\"" to "Checking travel times…"),
-                "optimise_new_order" to ("static let newOrder = \"New order\"" to "New order"),
+                "optimise_new_order" to ("static let newOrder = \"New Order\"" to "New Order"),
                 "optimise_moved" to ("static let moved = \"Moved\"" to "Moved"),
                 "plan_any_time" to ("static let anyTime = \"No time\"" to "No time"),
                 "optimise_apply" to ("static let apply = \"Use This Order\"" to "Use This Order"),

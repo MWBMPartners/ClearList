@@ -98,7 +98,7 @@ struct ActivityFeedSheet: View {
                     }
                     Text(entry.timestamp.relativeFormatted)
                         .appFont(size: 12)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.current.textTertiary)
                 }
             }
             .accessibilityElement(children: .combine)

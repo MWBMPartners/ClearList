@@ -118,7 +118,7 @@ struct ListScheduleSheet: View {
             Label("Completion Reminder", systemImage: "bell.badge")
         } footer: {
             if list.reminderEnabled {
-                Text("You'll only be alerted if items are still unticked — e.g. a nudge before you leave to check you've packed everything.")
+                Text("You'll only be alerted if items are still to collect — e.g. a nudge before you leave to check you've packed everything.")
             }
         }
         .onChange(of: list.reminderEnabled) { _, newValue in

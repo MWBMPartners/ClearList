@@ -294,7 +294,7 @@ struct SettleUpSheet: View {
     private var footerSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label(BalanceText.compliance, systemImage: "info.circle")
+                Label(context.compliance, systemImage: "info.circle")
                 Text("ClearList doesn't handle payments. Links open the provider's own app or website.")
                     .accessibilityIdentifier("settle-disclaimer")
             }

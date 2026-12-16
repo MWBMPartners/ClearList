@@ -266,6 +266,15 @@ public object BalanceText {
 
     public const val COMPLIANCE: String = "Calculated from the receipts; check before paying."
 
+    /**
+     * The footer's caution (iOS `BalanceText.complianceText(sources:)`, UtilitiesBalanceText.swift:190-193): quick expenses and
+     * recurring bills have no receipt, so when they are all there is, it says "bills".
+     */
+    public fun complianceText(sources: List<BillSource>): String {
+        val receiptless = sources.isNotEmpty() && sources.all { it == BillSource.EXPENSE || it == BillSource.RECURRING }
+        return if (receiptless) "Calculated from the bills; check before paying." else COMPLIANCE
+    }
+
     /** "Rates from the European Central Bank, 12 Nov 2026". */
     public fun rates(
         table: FxTable,

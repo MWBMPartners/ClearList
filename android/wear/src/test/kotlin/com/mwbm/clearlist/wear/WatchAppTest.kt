@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
  * The watch app as launched, with the phone played by [FakeWatchPhone]: iOS's Watch UI test target holds only Xcode's
  * template, whose `testLaunch` is ported as the launch to Home here; then a tick from the screen goes to the phone as
  * a queued operation, the phone's answer clears it, the listener service takes the phone's lists, answers and coming
- * back within reach, a Tile's tap opens its list, and "Couldn’t Sync Changes" shows and goes.
+ * back within reach, a Tile's tap opens its list, and "Couldn't Sync Changes" shows and goes.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w227dp-h1000dp-notround-watch-xhdpi")
@@ -180,10 +180,10 @@ class WatchAppTest {
         launch()
         waitFor { shows("Groceries") }
         runBlocking { app.graph.session.toggleItem(WatchGallery.GROCERIES, "0A1B2C3D-0000-4000-8000-000000000001", false) }
-        waitFor { shows("Couldn’t Sync Changes") }
+        waitFor { shows("Couldn't Sync Changes") }
         assertTrue(shows("This list is read-only. Open ClearList to refresh your access."))
         compose.onNodeWithText("OK").performClick()
-        waitFor { !shows("Couldn’t Sync Changes") }
+        waitFor { !shows("Couldn't Sync Changes") }
         assertEquals(null, app.graph.session.state.value.syncError)
     }
 

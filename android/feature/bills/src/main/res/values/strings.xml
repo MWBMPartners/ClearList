@@ -8,8 +8,10 @@
     <string name="bill_untitled">Bill</string>
     <!-- ViewsBillClaimView.swift:247 -->
     <string name="bill_closed_banner">This bill is closed.</string>
-    <!-- ViewsBillClaimView.swift:255 -->
+    <!-- UtilitiesBillText.swift:220 (BillText.compliance(for:), by where the bill's lines came from) -->
     <string name="bill_compliance">Calculated from the receipt; check before paying.</string>
+    <!-- UtilitiesBillText.swift:221 -->
+    <string name="bill_compliance_manual">Calculated from the lines you entered; check before paying.</string>
     <!-- ViewsBillClaimView.swift:276 -->
     <string name="bill_claiming_for">Claiming For</string>
     <!-- ViewsBillEditorView.swift:470 -->
@@ -150,6 +152,12 @@
     <string name="bill_delete_line_message">Its claims are removed with it.</string>
     <!-- ViewsBillClaimView.swift:199 -->
     <string name="bill_cancel">Cancel</string>
+    <!-- ViewsBillEditorView.swift:135 -->
+    <string name="bill_discard_title">Discard This Bill?</string>
+    <!-- ViewsBillEditorView.swift:136 -->
+    <string name="bill_discard">Discard Bill</string>
+    <!-- ViewsBillEditorView.swift:137 -->
+    <string name="bill_keep_editing">Keep Editing</string>
     <!-- ViewsBillClaimView.swift:102 -->
     <string name="bill_done">Done</string>
     <!-- ViewsBillClaimView.swift:622 -->
@@ -322,8 +330,8 @@
     <string name="balances_offline">Showing what this phone last saw.</string>
     <!-- ViewsBalancesView.swift:659 -->
     <string name="balances_undo">Undo</string>
-    <!-- ViewsBalancesView.swift:408 -->
-    <string name="balances_row_hint">settle up</string>
+    <!-- ViewsBalancesView.swift:416: the visible button's spoken name, the debt in its words. -->
+    <string name="balances_settle_up_label">Settle Up, %1$s</string>
     <!-- ViewsBalancesView.swift:232 -->
     <string name="balances_error_title">Couldn\'t Record This Payment</string>
     <!-- ViewsBalancesView.swift:239 -->

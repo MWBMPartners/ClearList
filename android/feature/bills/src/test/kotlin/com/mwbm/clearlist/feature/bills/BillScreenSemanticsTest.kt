@@ -253,6 +253,61 @@ class BillScreenSemanticsTest {
         frame { BillSheet(onDismiss = {}) { BillEditorPage(BillEditorState(form = form, loaded = true), actions, {}, {}, {}) } }
     }
 
+    @Test
+    fun `Cancel on a bill with lines asks before discarding, and a blank bill closes at once`() {
+        var cancelled = 0
+        frame {
+            BillSheet(onDismiss = {}) {
+                BillEditorPage(
+                    BillEditorState(form = scanForm(fromReceipt = true), loaded = true),
+                    BillEditorActions(),
+                    { cancelled++ },
+                    {},
+                    {},
+                )
+            }
+        }
+        compose.onNodeWithTag(BillTags.CANCEL).performClick()
+        compose.onNodeWithText("Discard This Bill?").assertExists()
+        assertEquals("Cancel asks first", 0, cancelled)
+        // The prompt is drawn in place below the editor, past the bottom of the test's screen: act through semantics.
+        compose.onNodeWithText("Keep Editing").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(0, compose.onAllNodesWithText("Discard This Bill?").fetchSemanticsNodes().size)
+        assertEquals("Keep Editing closes nothing", 0, cancelled)
+        compose.onNodeWithTag(BillTags.CANCEL).performClick()
+        compose.onNodeWithText("Discard Bill").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("Discard Bill closes the editor", 1, cancelled)
+    }
+
+    @Test
+    fun `a blank new bill is cancelled without a question`() {
+        var cancelled = 0
+        frame {
+            BillSheet(onDismiss = {}) {
+                BillEditorPage(
+                    BillEditorState(form = BillEditorForm(people = listOf(Person(Person.Key.Me, "You"))), loaded = true),
+                    BillEditorActions(),
+                    { cancelled++ },
+                    {},
+                    {},
+                )
+            }
+        }
+        compose.onNodeWithTag(BillTags.CANCEL).performClick()
+        assertEquals(0, compose.onAllNodesWithText("Discard This Bill?").fetchSemanticsNodes().size)
+        assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun `what a new bill holds decides whether closing it asks`() {
+        val blank = BillEditorForm(source = BillSource.MANUAL, lines = listOf(BillEditorForm.Line()))
+        assertTrue("a blank line is nothing to lose", !blank.hasEntries)
+        assertTrue(blank.copy(lines = listOf(BillEditorForm.Line(name = "Pasta"))).hasEntries)
+        assertTrue(blank.copy(merchant = "Dishoom").hasEntries)
+        assertTrue(blank.copy(source = BillSource.SCAN).hasEntries)
+        assertTrue(blank.copy(people = listOf(Person(Person.Key.Guest("Sam"), "Sam"))).hasEntries)
+    }
+
     private val guessed = "Check the currency: it wasn't printed on the bill."
 
     @Test

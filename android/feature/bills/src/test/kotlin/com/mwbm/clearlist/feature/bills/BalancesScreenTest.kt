@@ -97,13 +97,18 @@ class BalancesScreenTest {
     // Settle Up rows
 
     @Test
-    fun `a settle up row is one element that says what it does`() {
+    fun `a settle up row is plain text beside one button that names the debt`() {
         show(owing())
         val node = config("balances-transfer-You-Sam-GBP")
         assertEquals(listOf("You owe Sam £10.00"), node.getOrNull(SemanticsProperties.ContentDescription))
-        assertEquals(listOf("Settle Up…"), actionLabels("balances-transfer-You-Sam-GBP"))
-        assertEquals("settle up", node.getOrNull(SemanticsActions.OnClick)?.label)
+        // One debt is plain text plus one button: the row has no action of its own, and the button says whose debt it settles.
+        assertNull(node.getOrNull(SemanticsActions.CustomActions))
+        assertNull(node.getOrNull(SemanticsActions.OnClick))
         compose.onNodeWithTag("balances-settle-You-Sam-GBP").assertExists()
+        assertEquals(
+            listOf("Settle Up, You owe Sam £10.00"),
+            config("balances-settle-You-Sam-GBP").getOrNull(SemanticsProperties.ContentDescription),
+        )
         compose.onNodeWithTag("balances-transfer-You-Sam-GBP").performClick()
         assertEquals(listOf("settle m:${Ids.ME}>m:${Ids.SAM}"), asked)
     }

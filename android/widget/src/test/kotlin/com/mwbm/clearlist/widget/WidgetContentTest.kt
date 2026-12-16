@@ -63,7 +63,7 @@ class WidgetContentTest {
             setAppWidgetSize(small)
             provideComposable { WidgetBody(data(groceries), null, now) }
             onNode(hasText("2")).assertExists()
-            onNode(hasText("/ 8")).assertExists()
+            onNode(hasText("of 8")).assertExists()
             onNode(hasText("🛒")).assertExists()
             onNode(hasText("Groceries")).assertExists()
             onNode(hasTestTag(WIDGET_TAG)).assertHasStartActivityClickAction(open(groceries.id))
@@ -131,7 +131,7 @@ class WidgetContentTest {
             setContext(context)
             setAppWidgetSize(large)
             provideComposable { WidgetBody(data(groceries), null, now) }
-            onNode(hasText("2 / 8")).assertExists()
+            onNode(hasText("2 of 8")).assertExists()
             listOf("Milk", "Broccoli", "Cheddar", "Orange Juice", "Pasta", "Tomatoes").forEach { onNode(hasText(it)).assertExists() }
             onNode(hasTestTag(rowTag("1"))).assertHasRunCallbackClickAction<ToggleItemAction>(
                 actionParametersOf(
@@ -210,6 +210,6 @@ class WidgetContentTest {
             setContext(context)
             setAppWidgetSize(medium)
             provideComposable { WidgetBody(WidgetData.EMPTY, null, now) }
-            onNode(hasText("Open ClearList\nto sync lists")).assertExists()
+            onNode(hasText("Open ClearList to sync lists")).assertExists()
         }
 }

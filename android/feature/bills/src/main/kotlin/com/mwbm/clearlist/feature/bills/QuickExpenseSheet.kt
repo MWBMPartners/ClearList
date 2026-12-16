@@ -297,6 +297,10 @@ internal fun QuickExpensePage(
                             BillDates.EARLIEST..LocalDate.of(9999, 12, 31),
                             actions.edit,
                             NameToAmount(!state.isEditing && !startedInName) { startedInName = true },
+                            FieldProblems(
+                                name = QuickExpense.Problem.NAME in state.problems,
+                                amount = QuickExpense.Problem.AMOUNT in state.problems,
+                            ),
                         ),
                         payerSection(form, BalanceTags.EXPENSE_PAYER, actions.edit),
                         splitSection(

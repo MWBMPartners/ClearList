@@ -463,10 +463,10 @@ class SchedulesTest {
         val now = utc("2026-10-20T12:00:00Z")
         val party = ClearList(name = "Party", emoji = "🎉", reminderEnabled = true, reminderDate = utc("2026-10-25T10:00:00Z"))
         val (notice, trigger) = assertNotNull(ListNotifications.reminder(party, open, now))
-        assertEquals("1 item still unticked — check you have everything.", notice.body)
+        assertEquals("1 item still to collect. Check you have everything.", notice.body)
         assertIs<ListNotifications.Trigger.Once>(trigger)
         assertEquals(
-            "2 items still unticked — check you have everything.",
+            "2 items still to collect. Check you have everything.",
             ListNotifications.reminder(party, open + ListItem(name = "C"), now)?.first?.body,
         )
         // A finished or empty list never nags, nor does a past one-time reminder.

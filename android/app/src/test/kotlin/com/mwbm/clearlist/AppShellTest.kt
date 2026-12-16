@@ -478,11 +478,11 @@ class AppShellTest {
         open("clearlist://list?id=${groceries.id}")
         waitFor { compose.onAllNodesWithContentDescription("Share list").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Share list").performClick()
-        waitFor { compose.onAllNodesWithText("Sign in to share lists").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithText("Sign In to Share Lists").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Share List").assertExists()
         compose.onNode(hasText("Sign In") and hasClickAction()).assertExists()
         compose.onNode(hasText("Done") and hasClickAction()).performClick()
-        waitFor { compose.onAllNodesWithText("Sign in to share lists").fetchSemanticsNodes().isEmpty() }
+        waitFor { compose.onAllNodesWithText("Sign In to Share Lists").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithContentDescription("Share list").assertExists()
     }
 
