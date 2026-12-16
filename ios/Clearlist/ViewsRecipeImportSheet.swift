@@ -167,7 +167,7 @@ struct RecipeImportSheet: View {
                 .padding(.horizontal, 24)
 
             VStack(spacing: 12) {
-                TextField("https://example.com/recipe…", text: $urlText)
+                TextField("Recipe link", text: $urlText, prompt: Text("https://example.com/recipe"))
                     .textFieldStyle(.roundedBorder)
                     #if canImport(UIKit)
                     .keyboardType(.URL)
@@ -190,6 +190,7 @@ struct RecipeImportSheet: View {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
+                            .accessibilityLabel("Importing")
                     } else {
                         Text("Import Recipe")
                             .accentButton(color: AppTheme.brand)
@@ -262,6 +263,9 @@ struct RecipeImportSheet: View {
                 }
             }
             .appFont(size: 14, weight: .medium)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -13)
         }
         .padding(.horizontal, 20)
 

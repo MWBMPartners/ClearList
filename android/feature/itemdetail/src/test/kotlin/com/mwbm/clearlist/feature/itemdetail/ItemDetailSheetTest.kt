@@ -32,6 +32,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -57,6 +58,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.testing.screenshot.MainLooper
 import org.junit.Assert.assertEquals
@@ -136,6 +138,7 @@ class ItemDetailSheetTest {
         detent: SheetDetent = SheetDetent.Large,
         picker: EmojiPicker = emojiPicker,
         startsRenaming: Boolean = false,
+        deleteWithUndo: ((ListItem) -> Unit)? = null,
     ) {
         compose.setContent {
             view = LocalView.current
@@ -147,7 +150,14 @@ class ItemDetailSheetTest {
                     LocalItemDetailZone provides ItemGallery.ZONE,
                     LocalPhotoImageLoader provides ItemGallery.immediateLoader(LocalContext.current),
                 ) {
-                    ItemDetailSheet(state, actions, onDismiss = { closed++ }, initialDetent = detent, startsRenaming = startsRenaming)
+                    ItemDetailSheet(
+                        state,
+                        actions,
+                        onDismiss = { closed++ },
+                        initialDetent = detent,
+                        startsRenaming = startsRenaming,
+                        onDeleteWithUndo = deleteWithUndo,
+                    )
                 }
             }
         }
@@ -428,6 +438,24 @@ class ItemDetailSheetTest {
         compose.waitForIdle()
         assertEquals(listOf("delete", "dismissed"), calls)
         assertEquals(1, closed)
+    }
+
+    /** FL2-L4: where the list has an Undo, Delete Item goes the swipe's way: at once, no question, the sheet closing. */
+    @Test
+    fun `with the list's Undo, Delete Item deletes at once without asking and closes the sheet`() {
+        show(deleteWithUndo = { calls += "undo-delete ${it.name}" })
+        compose.onNodeWithText("Delete Item").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("undo-delete The play that goes wrong", "dismissed"), calls)
+        assertEquals(1, closed)
+        assertTrue(compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** FL2-L3: the price field is "Estimated Price" to TalkBack, not "0.00". */
+    @Test
+    fun `the price field is named Estimated Price`() {
+        show()
+        compose.onNode(hasSetTextAction() and hasContentDescription("Estimated Price")).performScrollTo().assertExists()
     }
 
     @Test

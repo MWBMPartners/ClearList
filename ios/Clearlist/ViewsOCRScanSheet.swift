@@ -218,6 +218,10 @@ struct OCRScanSheet: View {
                                 }
                             }
                             .appFont(size: 13)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                            // The 44 pt target reaches into the header's padding, so it keeps its height.
+                            .padding(.vertical, -13)
                         }
                     }
                 }

@@ -137,14 +137,21 @@ struct ReceiptsHistoryView: View {
             LazyVStack(spacing: 12) {
                 billsRow
 
-                // Monthly summary
-                monthlySummaryCard
+                if !searchText.isEmpty && filteredReceipts.isEmpty {
+                    // As Home's search says it: a search nothing matches isn't a blank page.
+                    ContentUnavailableView("No Results for \u{201C}\(searchText)\u{201D}", systemImage: "magnifyingglass",
+                                           description: Text("Try a different store or item."))
+                        .padding(.top, 40)
+                } else {
+                    // Monthly summary
+                    monthlySummaryCard
 
-                ForEach(filteredReceipts, id: \.persistentModelID) { receipt in
-                    Button { openedReceipt = receipt } label: {
-                        ReceiptCardView(receipt: receipt)
+                    ForEach(filteredReceipts, id: \.persistentModelID) { receipt in
+                        Button { openedReceipt = receipt } label: {
+                            ReceiptCardView(receipt: receipt)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
@@ -289,6 +296,10 @@ private struct ReceiptCardView: View {
         }
         .padding(14)
         .cardStyle()
+        // One spoken line, in the order a person says it, instead of the emoji, a dot and the pieces.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(receipt.storeName), \(receipt.receiptDate.formatted(date: .long, time: .omitted)), ^[\(receipt.itemCount) item](inflect: true), \(receipt.total.asCurrency)\(receipt.isFullyVerified ? ", verified" : "")"))
+        .accessibilityHint("Shows the receipt")
     }
 }
 

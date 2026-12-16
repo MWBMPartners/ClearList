@@ -73,7 +73,7 @@
     <string name="review_tax">Tax/VAT</string>
     <string name="review_total">Total</string>
     <string name="review_mismatch">Items total (%1$s) doesn\'t match receipt total (%2$s)</string>
-    <string name="review_add_difference">Add Difference</string>
+    <string name="review_add_difference">Add as Miscellaneous</string>
     <!-- iOS inflects "^[\(n) item](inflect: true) to review" (ViewsReceiptReviewView.swift:574). -->
     <plurals name="review_need_review">
         <item quantity="one">%1$d item to review</item>

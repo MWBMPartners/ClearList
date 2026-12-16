@@ -242,6 +242,8 @@ struct BarcodeScannerSheet: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(.black.opacity(0.55), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     // MARK: - Lookup
@@ -249,6 +251,8 @@ struct BarcodeScannerSheet: View {
     private func lookup(_ barcode: String) async {
         isLookingUp = true
         errorMessage = nil
+        // A screen reader can't see the pill: say a code was read, then what came of it.
+        AccessibilityNotification.Announcement("Looking up product").post()
         do {
             let result = try await BarcodeScannerService.lookup(barcode: barcode)
             // Closed (Cancel, swipe, or a newer scan) while the lookup ran: add nothing.
@@ -256,9 +260,15 @@ struct BarcodeScannerSheet: View {
             isLookingUp = false
             switch BarcodeScanFlow.afterLookup(isFolded: isFolded, waiting: found.count) {
             case .addAndClose:
+                AccessibilityNotification.Announcement("Added \(result.name)").post()
                 dismiss()
                 onScanned(result)
             case .keepForAdding:
+                // The list isn't added to yet, so nothing else says a code was read.
+                #if canImport(UIKit)
+                HapticFeedback.notification(.success)
+                #endif
+                AccessibilityNotification.Announcement("Found \(result.name), ready to add").post()
                 // The same product scanned again is already waiting.
                 guard !found.contains(where: { $0.barcode == barcode }) else { return }
                 withAnimation { found.append(ScannedProduct(barcode: barcode, product: result)) }
@@ -267,6 +277,7 @@ struct BarcodeScannerSheet: View {
             guard !Task.isCancelled else { return }
             isLookingUp = false
             errorMessage = ErrorText.message(for: error)
+            if let errorMessage { AccessibilityNotification.Announcement(errorMessage).post() }
             // Auto-clear error and allow retry after 2.5 s
             try? await Task.sleep(for: .milliseconds(2500))
             guard !Task.isCancelled else { return }

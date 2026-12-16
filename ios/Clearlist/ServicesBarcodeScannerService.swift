@@ -116,7 +116,7 @@ enum BarcodeScanError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .productNotFound: return "Product not found. Try searching by name instead."
+        case .productNotFound: return "Product not found. Try adding it by name instead."
         case .networkError:    return "Network error. Check your connection and try again."
         }
     }

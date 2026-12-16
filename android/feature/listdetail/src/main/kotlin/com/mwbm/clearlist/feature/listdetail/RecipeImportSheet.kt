@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -188,7 +192,12 @@ private fun UrlInput(
             Box(Modifier.padding(horizontal = 24.dp)) {
                 if (form.isLoading) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+                        val importing = stringResource(R.string.recipe_importing)
+                        CircularProgressIndicator(
+                            Modifier.size(20.dp).semantics { contentDescription = importing },
+                            color = colors.textSecondary,
+                            strokeWidth = 2.dp,
+                        )
                     }
                 } else {
                     // Greyed while the field is empty, as iOS's accent button reads `isEnabled` (audit L3).
@@ -219,6 +228,8 @@ private fun UrlField(
     val tokens = ClearlistTheme.tokens
     val dark = tokens.darkMode
     val placeholder = stringResource(R.string.recipe_url_placeholder)
+    // The placeholder is an example, so the field is named for a screen reader (iOS `TextField("Recipe link", prompt:)`).
+    val label = stringResource(R.string.recipe_link_label)
     val link = tokens.system.blue
     val placeholderColor = if (dark) Color(0x4DEBEBF5) else Color(0x4D3C3C43)
     val hint =
@@ -233,7 +244,12 @@ private fun UrlField(
     BasicTextField(
         value = text,
         onValueChange = onTextChange,
-        modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth().testTag(RECIPE_URL_TAG),
+        modifier =
+            Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .testTag(RECIPE_URL_TAG)
+                .semantics { contentDescription = label },
         singleLine = true,
         textStyle = appText(17f, primaryLabel()),
         cursorBrush = SolidColor(tokens.system.blue),
@@ -289,7 +305,8 @@ private fun RecipePreview(
                 )
                 BasicText(
                     stringResource(if (form.allSelected) R.string.recipe_deselect_all else R.string.recipe_select_all),
-                    Modifier.clickable(role = Role.Button, onClick = actions.toggleAll),
+                    // 48 dp tall to hit (iOS 44 pt, FL2-L6); the words stay as small as they were.
+                    Modifier.heightIn(min = MinTouch).clickable(role = Role.Button, onClick = actions.toggleAll).wrapContentHeight(),
                     style = appText(14f, primaryLabel(), FontWeight.Medium),
                 )
             }

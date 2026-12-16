@@ -51,8 +51,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.TextStyle
@@ -230,6 +232,8 @@ private fun StatusPill(
     Row(
         modifier
             .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+            // What the scanner is doing is only on screen: say it as it changes ("Looking up product…", the error, FL2-S4).
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if (status.isLookingUp) 10.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,

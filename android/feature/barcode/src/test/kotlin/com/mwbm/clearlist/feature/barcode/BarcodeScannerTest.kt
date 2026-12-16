@@ -3,6 +3,10 @@ package com.mwbm.clearlist.feature.barcode
 import android.Manifest
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -88,13 +92,17 @@ class BarcodeScannerTest {
         compose.runOnIdle { camera.read("123") }
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Looking up product…").assertIsDisplayed()
+        // FL2-S4: the pill is a live region, so TalkBack says a code was read, and then what came of it.
+        compose
+            .onNode(hasText("Looking up product…"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         held.complete(Unit)
         compose.mainClock.advanceTimeByFrame()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Product not found. Try searching by name instead.") == 1 }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Product not found. Try adding it by name instead.") == 1 }
         // The view model's 2.5 s runs on the main looper's clock.
         MainLooper.idleFor(Duration.ofMillis(BarcodeScanSession.ERROR_SHOWN_MILLIS - 100))
         compose.mainClock.advanceTimeByFrame()
-        compose.onNodeWithText("Product not found. Try searching by name instead.").assertIsDisplayed()
+        compose.onNodeWithText("Product not found. Try adding it by name instead.").assertIsDisplayed()
         MainLooper.idleFor(Duration.ofMillis(200))
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Point at a product barcode").assertIsDisplayed()

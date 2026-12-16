@@ -768,14 +768,18 @@ struct HomeView: View {
                 receiptDetector.acceptDetected()
                 showReceiptScanner = true
             } label: {
-                Text("Scan")
+                Text("Scan Receipt")
                     .appFont(size: 14, weight: .semibold)
                     .foregroundStyle(Theme.current.onCTA)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .background(Theme.current.cta, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // A 44 pt target that reaches into the card's padding, as the Archive button's does.
+            .padding(.vertical, -7)
 
             CardDismissButton(label: "Dismiss detected receipt") {
                 receiptDetector.dismissDetected()
@@ -796,7 +800,7 @@ struct HomeView: View {
         case 5..<12:  return "Good morning"
         case 12..<17: return "Good afternoon"
         case 17..<22: return "Good evening"
-        default:      return "Good night"
+        default:      return "Hello"
         }
     }
 
@@ -841,7 +845,7 @@ struct HomeView: View {
                         .appFont(size: 30, weight: .bold)
                         .tracking(-0.6)
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(totals.remaining) \(totals.remaining == 1 ? "thing" : "things") left across \(totals.lists) \(listWord)")
+                    Text("\(totals.remaining) \(itemWord) left across \(totals.lists) \(listWord)")
                         .appFont(size: 15)
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -1793,6 +1797,7 @@ private struct CompactQuickAdd: View {
 private struct EmptyStateView: View {
     let onCreateList: () -> Void
     @State private var bobbing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let theme = Theme.current
@@ -1810,7 +1815,7 @@ private struct EmptyStateView: View {
                         .easeInOut(duration: 1.0).repeatForever(autoreverses: true),
                         value: bobbing
                     )
-                    .onAppear { bobbing = true }
+                    .onAppear { if !reduceMotion { bobbing = true } }
             }
             .padding(.bottom, 24)
 

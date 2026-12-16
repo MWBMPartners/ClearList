@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -80,7 +82,7 @@ class RecipeImportScreenTest {
     fun `the URL view asks for a link, and Import Recipe answers only once something is typed`() {
         show(RecipeImportState(list = Gallery.groceries))
         compose.onNodeWithText("Paste a link to a recipe to import its ingredients").assertIsDisplayed()
-        compose.onNodeWithText("https://example.com/recipe…").assertIsDisplayed()
+        compose.onNodeWithText("https://example.com/recipe").assertIsDisplayed()
         button("Import Recipe").assert(disabled).performClick()
         assertTrue(calls.isEmpty())
 
@@ -99,6 +101,25 @@ class RecipeImportScreenTest {
         compose.waitForIdle()
         compose.onNodeWithText("No recipe found on this page.").assertIsDisplayed()
         button("Import Recipe").assertIsDisplayed()
+    }
+
+    /** FL2-L8: the placeholder is an example, so the field is named; the spinner that replaces the button says what it is. */
+    @Test
+    fun `the link field is named Recipe link, and the spinner says Importing`() {
+        show(RecipeImportState(list = Gallery.groceries))
+        compose
+            .onNodeWithTag(RECIPE_URL_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Recipe link")))
+        state = state.copy(form = RecipeImportForm(urlText = "example.com/pesto", isLoading = true))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Importing").assertIsDisplayed()
+    }
+
+    /** FL2-L6: Select All / Deselect All is 48 dp to hit, though its words stay small. */
+    @Test
+    fun `Select All has a 48 dp target`() {
+        show(RecipeImportState(list = Gallery.groceries, form = RecipeImportForm().found(Gallery.pesto)))
+        button("Deselect All").assertHeightIsAtLeast(48.dp)
     }
 
     @Test

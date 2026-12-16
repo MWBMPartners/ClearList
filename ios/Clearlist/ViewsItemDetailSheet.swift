@@ -24,6 +24,9 @@ struct ItemDetailSheet: View {
     /// selected (Rename from the list). A closure, because the list sets that request in the
     /// same update that presents the sheet.
     var startsRenaming: () -> Bool = { false }
+    /// Deletes the item with the list's own Undo toast (the swipe's way). Without it (a trip's plan, which has no
+    /// Undo) the button asks first, as it always did.
+    var onDelete: ((ListItem) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -271,16 +274,19 @@ struct ItemDetailSheet: View {
                 // pencil keeps its own room) and the field scrolls as before.
                 Text(item.name.isEmpty ? "Item name" : item.name)
                     .appFont(size: 24, weight: .bold)
-                    .lineLimit(1)
+                    .lineLimit(1...3)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 4)
                     .hidden()
                     .accessibilityHidden(true)
                     .overlay {
-                        TextField("Item name", text: editableBinding(\.name), selection: $nameSelection)
+                        TextField("Item name", text: editableBinding(\.name), selection: $nameSelection, axis: .vertical)
+                            .lineLimit(1...3)
                             .appFont(size: 24, weight: .bold)
                             .multilineTextAlignment(.center)
                             .submitLabel(.done)
                             .focused($nameFocused)
+                            .accessibilityIdentifier("item-name-field")
                     }
                 if !isReadOnly {
                     Button(action: beginRenaming) {
@@ -557,6 +563,7 @@ struct ItemDetailSheet: View {
                             #if canImport(UIKit)
                             .keyboardType(.decimalPad)
                             #endif
+                            .accessibilityLabel("Estimated Price")
                             .frame(minWidth: 70)
                             .fixedSize(horizontal: true, vertical: false)
                             .multilineTextAlignment(.trailing)
@@ -700,7 +707,13 @@ struct ItemDetailSheet: View {
 
     private var deleteSection: some View {
         Button(role: .destructive) {
-            showDeleteConfirm = true
+            if let onDelete {
+                guard !isReadOnly else { return }
+                onDelete(item)
+                dismiss()
+            } else {
+                showDeleteConfirm = true
+            }
         } label: {
             Label("Delete Item", systemImage: "trash")
                 .appFont(size: 15, weight: .medium)

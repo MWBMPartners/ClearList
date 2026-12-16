@@ -28,7 +28,7 @@ public data class BarcodeProduct(
 public enum class BarcodeScanError(
     public val message: String,
 ) {
-    PRODUCT_NOT_FOUND("Product not found. Try searching by name instead."),
+    PRODUCT_NOT_FOUND("Product not found. Try adding it by name instead."),
     NETWORK_ERROR("Network error. Check your connection and try again."),
 }
 

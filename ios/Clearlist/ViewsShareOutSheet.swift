@@ -122,6 +122,7 @@ struct ShareOutSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Who's helping?")
                 .appFont(size: 17, weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
                 ForEach(people) { person in
                     personCard(person)
@@ -159,7 +160,8 @@ struct ShareOutSheet: View {
                 PersonAvatar(person: person, size: 40)
                 Text(person.displayName)
                     .appFont(size: 13, weight: .medium)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
@@ -180,6 +182,7 @@ struct ShareOutSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("How?")
                 .appFont(size: 17, weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
             Picker("How", selection: $strategy) {
                 ForEach(ShareOutStrategy.allCases) { option in
                     Text(option.displayName(for: list.listType)).tag(option)
@@ -213,6 +216,7 @@ struct ShareOutSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Preview")
                 .appFont(size: 17, weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
             if plan.isEmpty {
                 Text("Nothing left to share out: every open item is already someone's.")
                     .font(.app(.subheadline))
@@ -233,7 +237,7 @@ struct ShareOutSheet: View {
                         }
                     }
                     Spacer()
-                    (kept > 0 ? Text("+\(items.count) (has \(kept))") : Text("^[\(items.count) item](inflect: true)"))
+                    (kept > 0 ? Text("^[\(items.count) new item](inflect: true), \(kept) kept") : Text("^[\(items.count) item](inflect: true)"))
                         .appFont(size: 13, weight: .medium)
                         .foregroundStyle(.secondary)
                 }

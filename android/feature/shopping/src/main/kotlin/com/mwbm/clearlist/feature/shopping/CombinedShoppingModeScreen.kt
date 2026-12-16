@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -37,13 +38,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
@@ -209,11 +214,19 @@ internal fun CombinedSummaryOverlay(
     LaunchedEffect(Unit) { appeared = true }
     val alpha by animateFloatAsState(if (appeared) 1f else 0f, ClearlistMotion.iosSpring(0.4, 0.75), label = "summary")
     val scale by animateFloatAsState(if (appeared) 1f else 0.92f, ClearlistMotion.iosSpring(0.4, 0.75), label = "summary scale")
+    val collected = if (content.totalCount == 1) R.string.shopping_summary_item_collected else R.string.shopping_summary_items_collected
+    val count = stringResource(R.string.shopping_summary_count, content.checkedCount, content.totalCount)
+    val summaryTitle = count + " " + stringResource(collected)
     Box(
         Modifier
             .fillMaxSize()
             .alpha(alpha.coerceIn(0f, 1f))
             .background(ultraThinMaterial())
+            // The summary opens by itself: it is its own pane, and TalkBack reads it first (FL2-S1).
+            .semantics {
+                isTraversalGroup = true
+                paneTitle = summaryTitle
+            }
             // The shop under it takes no touches.
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } },
     ) {
@@ -231,7 +244,7 @@ internal fun CombinedSummaryOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
-            BasicText(stringResource(R.string.shopping_summary_emoji), style = appText(64f, colors.text))
+            BasicText(stringResource(R.string.shopping_summary_emoji), Modifier.clearAndSetSemantics {}, style = appText(64f, colors.text))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 SummaryCount(content.checkedCount, content.totalCount)
                 BasicText(
@@ -248,7 +261,7 @@ internal fun CombinedSummaryOverlay(
             }
             SummaryFinishButton(accent, onFinish)
             Box(
-                Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onKeepShopping),
+                Modifier.heightIn(min = MinTouch).clickable(role = Role.Button, onClick = onKeepShopping),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(

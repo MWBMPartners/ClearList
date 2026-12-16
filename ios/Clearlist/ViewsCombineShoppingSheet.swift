@@ -159,6 +159,8 @@ struct CombineShoppingSheet: View {
                             Text("Just \(primaryList.name)")
                                 .appFont(size: 15, weight: .medium)
                                 .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
                         } else {
                             Text("Start Shopping (^[\(primaryList.uncheckedCount) item](inflect: true))")
                                 .accentButton(color: AppTheme.brand)
@@ -216,6 +218,9 @@ struct CombineShoppingSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(selectedIDs.contains(list.id) ? "Selected" : "Not selected")
-        .disabled(locked)
+        // The list you're in is always part of the shop. Its tap does nothing, but it isn't "dimmed": that
+        // reads as a fault.
+        .accessibilityHint(locked ? "Always included" : "")
+        .accessibilityAddTraits(locked ? .isSelected : [])
     }
 }

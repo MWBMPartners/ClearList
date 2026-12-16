@@ -92,6 +92,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -115,6 +116,7 @@ import coil3.request.ImageRequest
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -202,6 +204,11 @@ public fun ItemDetailSheet(
      * long-press menu or the link toast, ViewsItemDetailSheet.swift:26, :208).
      */
     startsRenaming: Boolean = false,
+    /**
+     * Deletes the item with the list's own Undo toast (iOS `onDelete`; the swipe's way): true once it is deleted. Without it
+     * (a trip's plan, which has no Undo) Delete Item asks first, as it always did.
+     */
+    deleteWithUndo: ((ListItem) -> Boolean)? = null,
 ) {
     viewModel.forceReadOnly = forceReadOnly
     val loaded by viewModel.state.collectAsStateWithLifecycle()
@@ -243,9 +250,14 @@ public fun ItemDetailSheet(
             )
         }
     if (state.loaded) {
-        ItemDetailSheet(state, actions, onDismiss, startsRenaming = startsRenaming, planPlacePicker = { query, onBack ->
-            planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack)
-        })
+        ItemDetailSheet(
+            state,
+            actions,
+            onDismiss,
+            startsRenaming = startsRenaming,
+            onDeleteWithUndo = deleteWithUndo?.let { delete -> { item -> delete(item) } },
+            planPlacePicker = { query, onBack -> planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack) },
+        )
     }
 }
 
@@ -262,6 +274,7 @@ internal fun ItemDetailSheet(
     initialEmojiPicker: Boolean = false,
     initialDeleteConfirm: Boolean = false,
     startsRenaming: Boolean = false,
+    onDeleteWithUndo: ((ListItem) -> Unit)? = null,
     planPlacePicker: @Composable (initialQuery: String, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
@@ -313,7 +326,15 @@ internal fun ItemDetailSheet(
                     accent,
                     actions,
                     onPickEmoji = { picking = true },
-                    onDelete = { confirmingDelete = true },
+                    onDelete = {
+                        if (onDeleteWithUndo == null) {
+                            confirmingDelete = true
+                        } else {
+                            // The row goes at once and the list offers Undo (iOS `onDelete`): no question first.
+                            if (!state.isReadOnly) onDeleteWithUndo(item)
+                            close()
+                        }
+                    },
                     onFindPlace = { placeQuery = it },
                     startsRenaming = startsRenaming,
                 )
@@ -498,7 +519,10 @@ private fun NameField(
             Modifier.weight(1f, fill = false).focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
             enabled = !readOnly,
             textStyle = appText(24f, labels.primary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
-            singleLine = true,
+            // A long name shows in full over up to three lines, as iOS's (a one-line field cut "…4 x 415g" off, FL2-L2).
+            singleLine = false,
+            minLines = 1,
+            maxLines = NAME_MAX_LINES,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions =
                 androidx.compose.foundation.text
@@ -526,7 +550,7 @@ private fun NameField(
             Box(
                 Modifier
                     .padding(start = 8.dp)
-                    .size(32.dp)
+                    .size(MinTouch)
                     .testTag(ITEM_NAME_EDIT_TAG)
                     .clickable(interactionSource = null, indication = null, role = Role.Button) { renames++ }
                     .semantics { contentDescription = rename },
@@ -1021,6 +1045,7 @@ private fun PriceField(
     onChange: (String) -> Unit,
 ) {
     val labels = systemLabels()
+    val label = stringResource(R.string.item_estimated_price)
     var text by rememberSaveable { mutableStateOf(ItemDetail.priceText(price, locale)) }
     val style = systemText(labels.primary).copy(textAlign = TextAlign.End)
     // iOS's 70 points fit "0.00" at its fixed size; Android's text grows with the font size, and "0.00" split across
@@ -1037,7 +1062,11 @@ private fun PriceField(
                 onChange(new)
             }
         },
-        Modifier.widthIn(min = PRICE_FIELD_WIDTH * grows).width(IntrinsicSize.Max),
+        Modifier
+            .widthIn(min = PRICE_FIELD_WIDTH * grows)
+            .width(IntrinsicSize.Max)
+            // The label is a sibling text, so a screen reader read the field as "0.00" (FL2-L3).
+            .semantics { contentDescription = label },
         enabled = !readOnly,
         textStyle = style,
         singleLine = true,
@@ -1048,6 +1077,8 @@ private fun PriceField(
                 if (text.isEmpty()) {
                     BasicText(
                         stringResource(R.string.item_price_placeholder),
+                        // The field is named by its label above; the placeholder isn't read again after it.
+                        Modifier.semantics { hideFromAccessibility() },
                         style = systemText(ClearlistTheme.tokens.system.placeholder).copy(textAlign = TextAlign.End),
                         maxLines = 1,
                     )
@@ -1372,6 +1403,9 @@ private val PICKER_MIN_HEIGHT = 29.dp
 
 /** iOS's price field's least width, `.frame(minWidth: 70)` (ViewsItemDetailSheet.swift:557), at font scale 1.0. */
 private val PRICE_FIELD_WIDTH = 70.dp
+
+/** A long item name takes up to three lines (iOS `lineLimit(1...3)`). */
+private const val NAME_MAX_LINES = 3
 
 /** iOS 26's bar at the medium detent: content 66 below the sheet's top, the title and Done 37 down (item-*.png). */
 private val ITEM_BAR_HEIGHT = 66.dp

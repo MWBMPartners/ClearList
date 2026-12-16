@@ -166,6 +166,8 @@ struct ArchivedListsView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Each row's button says whose it is, so a swipe through the Archive isn't "Restore" 12 times.
+            .accessibilityLabel("Restore \(list.name)")
         }
         .padding(.vertical, 6)
         .listRowBackground(Color.clear)

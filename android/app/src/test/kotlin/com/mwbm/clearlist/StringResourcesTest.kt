@@ -412,6 +412,12 @@ class StringResourcesTest {
                 "checkbox_action_uncollect" to "\"Double-tap to uncollect\"",
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
+                // A receipt's card as one line (FL2-S7): iOS interpolates the verified tail, TalkBack takes it whole.
+                "receipt_spoken" to
+                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(receipt.itemCount) item, " +
+                    "\\(receipt.total.asCurrency)",
+                "receipt_spoken_verified" to "\\(receipt.isFullyVerified ? \", verified\" : \"\")",
+                "receipt_shows_hint" to ".accessibilityHint(\"Shows the receipt\")",
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
                 "event_place_hint" to ".accessibilityHint(\"Changes the place\")",
                 "weather_day_hint" to ".accessibilityHint(\"Shows the day's weather\")",
@@ -458,9 +464,7 @@ class StringResourcesTest {
                 // Home's headers, each count's noun worded inline (ViewsHomeView.swift:717-759).
                 "home_summary" to "\"\\(totals.remaining) \\(itemWord) to get across \\(totals.lists) \\(listWord)\"",
                 "home_ledger_summary" to "\"\\(itemWord) to get\\nacross \\(totals.lists) \\(listWord)\"",
-                "home_tint_summary" to
-                    "\"\\(totals.remaining) \\(totals.remaining == 1 ? \"thing\" : \"things\") left across \\(totals.lists) \\(listWord)\"",
-                "home_things" to "totals.remaining == 1 ? \"thing\" : \"things\"",
+                "home_tint_summary" to "\"\\(totals.remaining) \\(itemWord) left across \\(totals.lists) \\(listWord)\"",
                 "home_items" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
                 "home_item_word" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
                 "home_lists" to "let listWord = totals.lists == 1 ? \"list\" : \"lists\"",
@@ -498,6 +502,9 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                // A combined shop's current list is always in: iOS's row says "Selected" as its value and "Always included" as its
+                // hint (ViewsCombineShoppingSheet.swift:222-224), which TalkBack has no hint for, so it says both as the state.
+                "start_shopping_always_included" to "iOS's value and hint for the locked row, said together as TalkBack's state",
                 // Words iOS's system controls say for themselves, which Android's own controls need from the app.
                 // Import Booking's Paste button reads the clipboard; iOS's system PasteButton labels itself (M9b design §1.3).
                 "booking_paste" to "The Paste button over the booking text, which iOS's PasteButton labels itself",

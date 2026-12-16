@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -217,7 +218,7 @@ class ReceiptReviewScreenTest {
         show()
         scrollTo("doesn't match")
         compose.onNodeWithText("Items total (£10.75) doesn't match receipt total (£11.50)").assertIsDisplayed()
-        compose.onNodeWithText("Add Difference").assert(hasRole(Role.Button)).performClick()
+        compose.onNodeWithText("Add as Miscellaneous").assert(hasRole(Role.Button)).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Items total (£10.75) doesn't match receipt total (£11.50)").assertDoesNotExist()
         scrollTo("Miscellaneous")
@@ -238,8 +239,24 @@ class ReceiptReviewScreenTest {
         compose.waitForIdle()
         compose.onNodeWithText("1 item to review").assertDoesNotExist()
         row("Bananas").assert(hasState("Verified"))
+        // FL2-S10: with every line verified there is nothing to verify, so no button for it.
+        compose.onNodeWithText("Mark All Verified").assertDoesNotExist()
         compose.onNodeWithText("Save Receipt").performClick()
         assertEquals(listOf("save"), calls)
+    }
+
+    /** FL2-S8: the money fields are named for TalkBack, not "0.00". */
+    @Test
+    fun `the totals and a line's unit price are named for a screen reader`() {
+        show()
+        scrollTo("Subtotal")
+        for (name in listOf("Subtotal", "Tax/VAT", "Total")) {
+            compose.onNode(hasSetTextAction() and hasContentDescription(name)).assertExists()
+        }
+        scrollTo("Free Range Eggs")
+        row("Free Range Eggs").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction() and hasContentDescription("Unit Price")).assertExists()
     }
 
     @Test

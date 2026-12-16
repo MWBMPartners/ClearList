@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -139,6 +140,21 @@ class ArchiveSheetTest {
                 .map { it.text }
         assertEquals(listOf(weekend, "1 item", "Seasonal", "Archived 4 wk ago"), label)
         compose.onNodeWithText("Done").assertIsDisplayed()
+    }
+
+    /** FL2-L1: a swipe through the Archive isn't "Restore" 12 times; each button says whose list it restores. */
+    @Test
+    fun `each row's Restore button is spoken with its list's name and still reads Restore`() {
+        show()
+        val spoken =
+            compose
+                .onNodeWithTag(archivedRestoreTag(weekend))
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription)
+                .orEmpty()
+        assertEquals(listOf("Restore $weekend"), spoken.filter { it.startsWith("Restore") && it != "Restore" })
+        compose.onNodeWithTag(archivedRestoreTag(weekend)).assertTextContains("Restore")
     }
 
     @Test

@@ -601,6 +601,7 @@ struct AnalyticsView: View {
                                 .foregroundStyle(Color(hex: "#FFCC00"))
                         }
                         .frame(height: 160)
+                        .accessibilityLabel("Macronutrient Balance")
 
                         HStack(spacing: 16) {
                             nutritionLegendDot(color: Color(hex: "#FF3B30"), label: "Protein", pct: summary.totalProtein / total * 100)
@@ -639,6 +640,10 @@ struct AnalyticsView: View {
                                 .clipShape(Capsule())
                             }
                             .frame(height: 24)
+                            // Parts under 8% carry no letter and none has a share on screen: say them all.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Nutri-Score Distribution")
+                            .accessibilityValue(Self.nutriScoreSpoken(scoreDist))
                         }
                     }
 
@@ -718,6 +723,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 180)
+                        .accessibilityLabel("Nutri-Score Trend")
                     }
                 }
                 .analyticsCard()
@@ -747,6 +753,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: CGFloat(min(catNutrition.count, 8)) * 36)
+                        .accessibilityLabel("Calories by Category")
                     }
                     .analyticsCard()
                 }
@@ -812,6 +819,16 @@ struct AnalyticsView: View {
                 )
             }
         }
+    }
+
+    /// The Nutri-Score bar in words: "A 40%, B 30%, C 20%, E 10%" (the bar's own total, A to E, none left out).
+    static func nutriScoreSpoken(_ distribution: [NutriScore: Int]) -> String {
+        let total = max(distribution.values.reduce(0, +), 1)
+        return [NutriScore.a, .b, .c, .d, .e].compactMap { score in
+            guard let count = distribution[score], count > 0 else { return nil }
+            let percent = Int((Double(count) / Double(total) * 100).rounded())
+            return "\(score.displayName) \(percent)%"
+        }.joined(separator: ", ")
     }
 
     private func nutritionLegendDot(color: Color, label: String, pct: Double) -> some View {
@@ -936,6 +953,7 @@ struct AnalyticsView: View {
                         .cornerRadius(4)
                     }
                     .frame(height: 180)
+                    .accessibilityLabel("Points Over Time")
                     .chartYAxis {
                         AxisMarks(position: .leading) { value in
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
@@ -994,6 +1012,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 200)
+                        .accessibilityLabel("Household Spending")
                         .chartYAxis { currencyYAxis }
 
                         Divider()
@@ -1010,6 +1029,7 @@ struct AnalyticsView: View {
                                 .cornerRadius(4)
                             }
                             .frame(height: 180)
+                            .accessibilityLabel("Household Spending Shares")
                         }
 
                         Divider()
@@ -1113,6 +1133,7 @@ struct AnalyticsView: View {
                         }
                     }
                     .frame(height: 220)
+                    .accessibilityLabel("Spending Over Time")
                     .chartYAxis { currencyYAxis }
                     .chartXAxis { dayXAxis }
                 }
@@ -1196,6 +1217,7 @@ struct AnalyticsView: View {
                             .cornerRadius(4)
                         }
                         .frame(height: 220)
+                        .accessibilityLabel("Spending by Category")
 
                         // Legend
                         ForEach(breakdown) { item in
@@ -1254,6 +1276,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 200)
+                        .accessibilityLabel("Store Comparison")
                         .chartYAxis { currencyYAxis }
 
                         // Store details
@@ -1427,6 +1450,7 @@ struct AnalyticsView: View {
                     .symbolSize(20)
                 }
                 .frame(height: 120)
+                .accessibilityLabel("Price History")
                 .chartYAxis {
                     AxisMarks(position: .leading) { value in
                         AxisValueLabel {

@@ -273,9 +273,15 @@ public fun ListDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onStartFromTemplate: (() -> Unit)? = null,
-    itemDetail: @Composable (listId: UUID, itemId: UUID, renaming: Boolean, onDismiss: () -> Unit) -> Unit =
-        { listId, itemId, renaming, onDismiss ->
-            ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss, startsRenaming = renaming)
+    itemDetail: @Composable (
+        listId: UUID,
+        itemId: UUID,
+        renaming: Boolean,
+        deleteWithUndo: (ListItem) -> Boolean,
+        onDismiss: () -> Unit,
+    ) -> Unit =
+        { listId, itemId, renaming, deleteWithUndo, onDismiss ->
+            ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss, startsRenaming = renaming, deleteWithUndo = deleteWithUndo)
         },
     shareSheet: @Composable (listId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { listId, onDismiss, onLeave ->
         ShareListSheet(shareListViewModel(listId), onDismiss, onLeave)
@@ -511,7 +517,8 @@ public fun ListDetailScreen(
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
         key(itemId) {
-            itemDetail(listId, itemId, renameItemId == itemId.toString()) {
+            // Item Details' Delete Item goes the swipe's way, with the list's Undo toast (iOS `onDelete`).
+            itemDetail(listId, itemId, renameItemId == itemId.toString(), viewModel::deleteItem) {
                 detailItemId = null
                 renameItemId = null
             }

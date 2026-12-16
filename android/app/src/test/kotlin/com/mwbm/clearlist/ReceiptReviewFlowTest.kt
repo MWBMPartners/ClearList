@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -175,7 +176,8 @@ class ReceiptReviewFlowTest {
         compose.waitForIdle()
         inSheet("Save Receipt").performClick()
         waitFor { !shows("Review Receipt") }
-        waitFor { shows("Tesco Extra") }
+        // The card is spoken as one line (FL2-S7): the store leads its content description.
+        waitFor { compose.onAllNodes(hasContentDescription("Tesco Extra", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
         val saved = runBlocking { receipts.newestReceipts(5) }.map { it.toDomain() }.single()
         assertEquals("Tesco Extra", saved.storeName)

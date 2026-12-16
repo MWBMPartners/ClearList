@@ -75,10 +75,25 @@ class ReceiptsScreenTest : LondonTest() {
         compose.onNodeWithText("2 shops").assertIsDisplayed()
         compose.onNodeWithText("£21.08 average per shop").assertIsDisplayed()
         val card = compose.onNodeWithTag(AnalyticsTags.receipt("UI Test Superstore"))
-        val read = card.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("🧾", "UI Test Superstore", "27 Oct 2026", "·", "16 items", "£42.17"), read)
+        // FL2-S7: one line in the order a person says it, not the emoji, a dot and the pieces.
+        val config = card.fetchSemanticsNode().config
+        assertEquals(emptyList<Any>(), config.getOrNull(SemanticsProperties.Text).orEmpty())
+        assertEquals(
+            listOf("UI Test Superstore, 27 October 2026, 16 items, £42.17"),
+            config[SemanticsProperties.ContentDescription].map { it.removeSuffix(", verified") },
+        )
         card.performClick()
         assertEquals(listOf<Any>(AnalyticsSamples.superstore.id), asked)
+    }
+
+    /** FL2-S6: a search nothing matches says so, as Home's does, and keeps the Bills row. */
+    @Test
+    fun `a search with no match says so instead of showing nothing`() {
+        showList(AnalyticsSamples.receiptsState().copy(query = "zzzqqq", shown = emptyList(), billCount = 2), onOpenBills = {})
+        compose.onNodeWithText("No Results for “zzzqqq”").assertIsDisplayed()
+        compose.onNodeWithText("Try a different store or item.").assertIsDisplayed()
+        compose.onNodeWithTag(AnalyticsTags.BILLS).assertIsDisplayed()
+        compose.onNodeWithText("This Month").assertDoesNotExist()
     }
 
     @Test

@@ -58,7 +58,7 @@ class BarcodeScanningTest {
             assertEquals(BarcodeScanError.NETWORK_ERROR.message, lookup.product("1").exceptionOrNull()?.message)
             answer = { throw IllegalStateException("anything else") }
             assertEquals(BarcodeScanError.NETWORK_ERROR.message, lookup.product("1").exceptionOrNull()?.message)
-            assertEquals("Product not found. Try searching by name instead.", BarcodeScanError.PRODUCT_NOT_FOUND.message)
+            assertEquals("Product not found. Try adding it by name instead.", BarcodeScanError.PRODUCT_NOT_FOUND.message)
             assertEquals("Network error. Check your connection and try again.", BarcodeScanError.NETWORK_ERROR.message)
         }
 

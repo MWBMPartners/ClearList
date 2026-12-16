@@ -120,7 +120,7 @@ final class ClearlistUITests: XCTestCase {
             XCTAssertTrue(rowName.waitForExistence(timeout: 5))
             app.closeKeyboard()
             rowName.tap()
-            let itemField = app.textFields["Item name"]
+            let itemField = app.itemNameField
             XCTAssertTrue(itemField.waitForExistence(timeout: 5))
             itemField.tap()
             itemField.press(forDuration: 1.1)
@@ -238,6 +238,8 @@ final class ClearlistUITests: XCTestCase {
             XCTAssertTrue(archiveButton.waitForExistence(timeout: 5))
             archiveButton.tap()
             XCTAssertTrue(row.waitForExistence(timeout: 5))
+            // FL2-L1: the row's Restore names its list, so a swipe through the Archive isn't "Restore" every time.
+            XCTAssertTrue(app.buttons["Restore \(listName)"].exists)
             row.tap()
 
             // Read-only: the item is listed with its state, with no way to edit it.
@@ -601,7 +603,7 @@ final class ClearlistUITests: XCTestCase {
     /// With the name field focused and its text selected, typing replaces the name; Done keeps the link chip.
     @MainActor
     private func replaceNameAndFinish(with newName: String, in app: XCUIApplication) {
-        let field = app.textFields["Item name"]
+        let field = app.itemNameField
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 5),
@@ -652,6 +654,26 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(rename.waitForExistence(timeout: 5))
         rename.tap()
         replaceNameAndFinish(with: "Kettle", in: app)
+    }
+
+    /// FL2-L4: Delete Item in Item Details deletes at once and the list offers its Undo, as a swipe does.
+    @MainActor
+    func testDeletingFromItemDetailsOffersTheListsUndo() {
+        let app = XCUIApplication()
+        listWithAddedLink(app)
+        app.closeKeyboard()
+        app.staticTexts["example.com"].firstMatch.tap()
+        let delete = app.buttons["Delete Item"]
+        app.reveal(delete)
+        // FL2-L3: the price field has a spoken label, not "0.00".
+        XCTAssertTrue(app.textFields["Estimated Price"].exists)
+        delete.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 2), "no question first")
+        XCTAssertTrue(app.staticTexts["Deleted \u{201C}example.com\u{201D}"].waitForExistence(timeout: 5))
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        XCTAssertTrue(checkbox(for: "example.com", in: app).waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -791,7 +813,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(result.label.contains("£5.00 less than when added"), result.label)
         XCTAssertTrue(result.label.contains("Checked at "), result.label)
         XCTAssertFalse(app.buttons["item-link-check-price"].isEnabled, "the button waits out the cooldown")
-        XCTAssertEqual(app.textFields["Item name"].value as? String, "Kettle 1.7L", "a check never renames the item")
+        XCTAssertEqual(app.itemNameField.value as? String, "Kettle 1.7L", "a check never renames the item")
         nudgeOnScreen(app.buttons["item-link-check-price"], in: app)
         capture("price-check-down", app: app)
     }
@@ -900,6 +922,29 @@ final class ClearlistUITests: XCTestCase {
             XCTAssertTrue(analytics.waitForExistence(timeout: 10))
             analytics.tap()
         }
+    }
+
+    /// FL2-S6, FL2-S7: a search nothing matches says so, and a receipt card reads as one line.
+    @MainActor
+    func testReceiptSearchWithNoMatchSaysSoAndCardsReadAsOneLine() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.uiTestSeedReceipts", "YES"]
+        app.launch()
+        let analytics = app.analyticsTab
+        XCTAssertTrue(analytics.waitForExistence(timeout: 10))
+        analytics.tap()
+        openReceipts(in: app)
+        let superstore = receiptCard("UI Test Superstore", in: app)
+        XCTAssertTrue(superstore.waitForExistence(timeout: 10))
+        XCTAssertTrue(superstore.label.hasPrefix("UI Test Superstore, "), superstore.label)
+        XCTAssertFalse(superstore.label.contains("·"))
+        let search = app.searchFields.firstMatch
+        if !search.exists { app.dragContent(below: app.navigationBars["Receipts"], by: 0.4) }
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("zzzqqq")
+        XCTAssertTrue(app.staticTexts["No Results for \u{201C}zzzqqq\u{201D}"].waitForExistence(timeout: 5))
+        XCTAssertTrue(superstore.waitForNonExistence(timeout: 5))
     }
 
     /// One tap opens the detail, and back returns to the history it came from.
@@ -1051,6 +1096,8 @@ final class ClearlistUITests: XCTestCase {
         let keep = app.buttons["Keep Shopping"].firstMatch
         XCTAssertTrue(keep.waitForExistence(timeout: 5), "Done Shopping asks before ending")
         XCTAssertTrue(keep.isHittable)
+        // FL2-S1: the dim behind the summary is no second "Keep Shopping" for a screen reader.
+        XCTAssertEqual(app.buttons.matching(identifier: "Keep Shopping").count, 1)
         capture("Done Shopping, largest text", app: app)
         keep.tap()
         XCTAssertTrue(close.waitForExistence(timeout: 5))
@@ -1084,7 +1131,7 @@ final class ClearlistUITests: XCTestCase {
         row.tap()
         let bar = app.navigationBars["Item Details"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
-        let field = app.textFields["Item name"]
+        let field = app.itemNameField
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "Wholemeal bread")
         let done = app.barButton("Done", in: bar)

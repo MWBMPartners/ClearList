@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -59,6 +60,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
@@ -327,7 +329,10 @@ internal fun StartShoppingSheet(
                         stringResource(R.string.start_shopping_just, list?.name.orEmpty()),
                         Modifier
                             .alpha(if (state.canStartSolo) 1f else DISABLED_ALPHA)
+                            // The way back to a solo shop was the smallest thing on the sheet: 48 dp to hit, as the words stay (FL2-L7).
+                            .heightIn(min = MinTouch)
                             .clickable(enabled = state.canStartSolo, role = Role.Button) { close(SheetExit.Solo) }
+                            .wrapContentHeight()
                             .testTag("start-shopping-solo"),
                         style = appText(15f, colors.textSecondary, FontWeight.Medium),
                     )
@@ -416,15 +421,23 @@ private fun ListChoiceRow(
     val colors = tokens.colors
     val list = choice.list
     val listColors = tokens.listColors(list.accentColorHex)
-    val value = stringResource(if (selected) R.string.start_shopping_selected else R.string.start_shopping_not_selected)
+    val value =
+        stringResource(
+            when {
+                locked -> R.string.start_shopping_always_included
+                selected -> R.string.start_shopping_selected
+                else -> R.string.start_shopping_not_selected
+            },
+        )
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = !locked, role = Role.Button, onClick = onTap)
+            // The list you're in is always part of the shop: its tap does nothing, but it isn't "disabled" (a fault to
+            // TalkBack), and it isn't drawn dimmed (FL2-L7).
+            .clickable(role = Role.Button) { if (!locked) onTap() }
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = verticalPadding)
-            .semantics(mergeDescendants = true) { stateDescription = value }
-            .alpha(if (locked) DISABLED_ALPHA else 1f),
+            .semantics(mergeDescendants = true) { stateDescription = value },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

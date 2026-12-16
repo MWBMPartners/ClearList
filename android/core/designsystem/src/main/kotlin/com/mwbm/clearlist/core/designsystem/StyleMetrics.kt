@@ -565,7 +565,7 @@ public enum class HomeHeader {
     /** Ledger: the open count, huge, beside "items to get / across m lists". */
     BIG_COUNT,
 
-    /** Tint: "Clearlist" and "{n} things left across {m} lists". */
+    /** Tint: "Clearlist" and "{n} items left across {m} lists". */
     BRAND_TITLE,
 
     /** Soft: a greeting, "Your lists" and a summary card. */
