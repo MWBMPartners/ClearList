@@ -511,7 +511,11 @@ struct ShareListSheet: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.systemFill, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                // A 44 pt tap target that reaches into the row's padding, so the row stays its height.
+                .padding(.vertical, -5)
                 .accessibilityLabel("Manage \(name)")
                 .accessibilityValue(roleLabel(member.role))
             } else {

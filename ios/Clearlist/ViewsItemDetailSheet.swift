@@ -754,7 +754,7 @@ struct ItemDetailSheet: View {
     static func purchaseIntervalText(_ days: Double?) -> String? {
         guard let days, days.isFinite, days > 0 else { return nil }
         guard let whole = Int(exactly: days.rounded()), (1...36_500).contains(whole) else { return nil }
-        return "\(whole) day\(whole == 1 ? "" : "s")"
+        return String(AttributedString(localized: "^[\(whole) day](inflect: true)").characters)
     }
 }
 

@@ -56,15 +56,23 @@ struct QuickAddChipsRow: View {
                         .underline(!tappedChips.contains(chip.id), color: theme.textTertiary)
                         .strikethrough(tappedChips.contains(chip.id))
                         .foregroundStyle(theme.text)
-                        .frame(minHeight: 36)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(tappedChips.contains(chip.id) ? .isSelected : [])
+                // A 44 pt tap target that reaches into the strip's padding, inside the scroll view that takes the taps.
+                .padding(.vertical, -2)
                 Text(", ").foregroundStyle(theme.textSecondary)
             }
-            Button("More…", action: onMoreTap)
-                .foregroundStyle(theme.textSecondary)
-                .buttonStyle(.plain)
+            Button(action: onMoreTap) {
+                Text("More…")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .foregroundStyle(theme.textSecondary)
+            .buttonStyle(.plain)
+            .padding(.vertical, -2)
         }
         .appFont(size: 13)
         .padding(.horizontal, 24)
@@ -195,7 +203,7 @@ struct QuickAddMoreSheet: View {
             #if canImport(UIKit)
             .listStyle(.insetGrouped)
             #endif
-            .searchable(text: $searchText, prompt: "Search items…")
+            .searchable(text: $searchText, prompt: "Search items")
             .navigationTitle("All \(listType.displayName) Items")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)

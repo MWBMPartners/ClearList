@@ -2,7 +2,7 @@
 //  ScheduleReminderTests.swift
 //  ClearlistTests
 //
-//  F3 §7 (docs/plans/designs/F3-fewer-taps-everywhere.md): switching on "Remind me to finish" on a list that doesn't
+//  F3 §7 (docs/plans/designs/F3-fewer-taps-everywhere.md): switching on "Remind Me to Finish" on a list that doesn't
 //  repeat stores the time the picker shows, so a reminder left there fires.
 //
 
