@@ -4,7 +4,9 @@ import {
   AppleCache, AppleError, type AppleStore, cacheKeyer, type CacheKeyer, invalid, pause, pausedFor, REFUSED_TTL, reserveCall,
   retryAfterSeconds, round, unavailable,
 } from "../_shared/apple.ts";
-import { MAPS_HOST, type MapsConfig, mapsJson, toEta, toPlace, toSuggestion } from "./maps.ts";
+import {
+  MAPS_HOST, MAPS_QUOTA_KEY as QUOTA_KEY, MAPS_REFUSED_KEY as REFUSED_KEY, type MapsConfig, mapsJson, toEta, toPlace, toSuggestion,
+} from "./maps.ts";
 
 /** `cacheKey` keys the shared cache; index.ts passes one keyed with the deployment's secret. This default has none,
  *  so it fails every request that reaches the cache (500) rather than key it guessably. */
@@ -14,9 +16,6 @@ export const DEFAULT_PLACES_OPTIONS: { deadlineMs: number; now: () => number; ca
 export type PlacesOptions = typeof DEFAULT_PLACES_OPTIONS;
 
 const DAY = 86400;
-/** Apple's 429 (the breaker) and a refused key: shared entries that stop every account's Apple calls. */
-const QUOTA_KEY = "places:v1:quota";
-const REFUSED_KEY = "places:v1:refused";
 const MODES: Record<string, string> = { walk: "Walking", drive: "Automobile", transit: "Transit" };
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 

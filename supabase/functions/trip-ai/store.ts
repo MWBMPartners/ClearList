@@ -5,6 +5,7 @@
 
 import { jwtUser, type ServiceClient } from "../_shared/auth.ts";
 import { isObject } from "../_shared/json.ts";
+import type { DecisionDraft } from "./decide.ts";
 import { isRefusal, TripAIError } from "./errors.ts";
 import type {
   AcceptItem, Changes, DraftRow, PlacementChecks, Preferences, RunErrorCode, RunJson, Scope, Snapshot, Stage, State, Usage,
@@ -50,6 +51,8 @@ export interface TripAIStore {
   publish(run: string, hash: string, rows: DraftRow[], usage: Usage): Promise<PublishResult>;
   fail(run: string, code: RunErrorCode, usage: Usage | null): Promise<boolean>;
   cancel(actor: string, trip: string, run: string): Promise<State>;
+  /** The drafts [ids] as the actor may decide them (clearlist_trip_ai_drafts), by id. */
+  drafts(actor: string, trip: string, ids: string[]): Promise<Map<string, DecisionDraft>>;
   accept(actor: string, trip: string, items: AcceptItem[], hash: string, local: Snapshot | null): Promise<AcceptResult>;
   edit(actor: string, trip: string, suggestion: string, revision: number, changes: Changes, checks: PlacementChecks | null,
     hash: string, local: Snapshot | null): Promise<State>;
@@ -115,6 +118,23 @@ function state(data: unknown): State {
   return data as State;
 }
 
+const MODES = new Set(["walk", "drive", "transit"]);
+const TRANSPORTS = new Set(["walk", "car", "taxi", "transit"]);
+const textOrNull = (v: unknown) => v === null || typeof v === "string";
+
+/** clearlist_trip_ai_drafts' answer, checked for the fields the decision reads. */
+function decisionDrafts(data: unknown): Map<string, DecisionDraft> {
+  if (!Array.isArray(data)) throw new Error("Invalid trip AI drafts");
+  const out = new Map<string, DecisionDraft>();
+  for (const d of data) {
+    if (!isObject(d) || typeof d.id !== "string" || typeof d.revision !== "number" || typeof d.status !== "string" || typeof d.listId !== "string"
+      || !textOrNull(d.dayDate) || !textOrNull(d.startAt) || !textOrNull(d.endAt) || !(d.place === null || isObject(d.place))
+      || !MODES.has(d.travelMode as string) || !TRANSPORTS.has(d.transport as string)) throw new Error("Invalid trip AI drafts");
+    out.set(d.id, d as unknown as DecisionDraft);
+  }
+  return out;
+}
+
 const runJson = (v: unknown): RunJson | null => isObject(v) && typeof v.id === "string" && typeof v.status === "string" ? v as unknown as RunJson : null;
 
 export function supabaseTripAIStore(client: ServiceClient): TripAIStore {
@@ -163,6 +183,9 @@ export function supabaseTripAIStore(client: ServiceClient): TripAIStore {
     },
     async cancel(actor, trip, run) {
       return state(await call("clearlist_trip_ai_cancel", { p_actor: actor, p_trip: trip, p_run: run }));
+    },
+    async drafts(actor, trip, ids) {
+      return decisionDrafts(await call("clearlist_trip_ai_drafts", { p_actor: actor, p_trip: trip, p_ids: ids }));
     },
     async accept(actor, trip, items, hash, local) {
       const a = await call("clearlist_trip_ai_accept", { p_actor: actor, p_trip: trip, p_items: items, p_snapshot_hash: hash, p_local: local });

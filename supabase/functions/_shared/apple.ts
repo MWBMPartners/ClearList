@@ -5,8 +5,9 @@ import { error as jsonError, fail, json, refusal, type Reservation, reservation 
 import { jwtUser, type ServiceClient } from "./auth.ts";
 
 /** clearlist_reserve_apple_call's services. weather-history is typical days' history windows, with their own small
- *  per-account limit (20261107140100_apple_call_budget). */
-export type AppleService = "places" | "eta" | "weather" | "weather-history";
+ *  per-account limit (20261107140100_apple_call_budget); trip-ai is the AI trip planner's place searches and route
+ *  matrices (20261216150000_trip_ai), kept apart from the account's own places and eta limits. */
+export type AppleService = "places" | "eta" | "weather" | "weather-history" | "trip-ai";
 
 /** The most Apple calls one reservation may cover (the RPC refuses more). */
 export const MAX_COST = 12;

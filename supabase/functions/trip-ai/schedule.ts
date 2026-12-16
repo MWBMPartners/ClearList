@@ -112,7 +112,8 @@ export function localInstant(day: string, minute: number, zone: string): number 
 }
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-const validZone = (zone: string | null): zone is string => {
+/** Whether [zone] is a time zone this runtime knows by name. */
+export const validZone = (zone: string | null): zone is string => {
   if (!zone) return false;
   try { offsetMinutes(zone, 0); return true; } catch { return false; }
 };

@@ -6,9 +6,15 @@ import { authenticate } from "../_shared/auth.ts";
 import { json, postHandler, readObject } from "../_shared/http.ts";
 import type { AppleStore, CacheKeyer } from "../_shared/apple.ts";
 import type { MapsConfig } from "../places/maps.ts";
+import { type AppleSession, tripAIMaps } from "./apple.ts";
+import { checkAccept, checkEdit, type Verdict } from "./decide.ts";
 import { respond, TripAIError } from "./errors.ts";
 import { type Generator, type Planner, runGeneration } from "./generate.ts";
-import { AVOID, INTERESTS, MAX_BODY_BYTES, UNAVAILABLE_RETRY_S, UNCONFIGURED_RETRY_S } from "./limits.ts";
+import {
+  APPLE_CALLS_PER_DECISION, APPLE_DECISION_MS, AVOID, INTERESTS, MAX_BODY_BYTES, UNAVAILABLE_RETRY_S, UNCONFIGURED_RETRY_S,
+} from "./limits.ts";
+import { applePlanner } from "./planner.ts";
+import type { RouteTable } from "./schedule.ts";
 import type { BeginResult, TripAIStore } from "./store.ts";
 import type { Questions, State } from "./types.ts";
 import { parseRequest, type TripAIRequest } from "./validate.ts";
@@ -25,13 +31,14 @@ export interface TripAIDeps {
   now: () => number;
   /** Starts a generation and keeps it running after the 202: EdgeRuntime.waitUntil(start()) in production. */
   background: (start: () => Promise<void>) => void | Promise<void>;
-  /** The `trip-ai` Apple service's reservations and the shared Apple cache (B5b). */
+  /** The `trip-ai` Apple service's reservations and the shared Apple cache. */
   apple: AppleStore;
   cacheKey: CacheKeyer;
   /** The model stage (anthropic.ts); null without ANTHROPIC_API_KEY, and then generate answers 503
    *  generation_unavailable without charging. */
   generator: Generator | null;
-  planner: Planner;
+  /** Places, routes and the schedule; when absent, Apple's (planner.ts) on this handler's Apple. */
+  planner?: Planner;
 }
 
 /** The ops that lead to a generation: refused while the function lacks its secrets. Cancel, accept and edit aren't. */
@@ -59,8 +66,80 @@ function beginRefusal(b: BeginResult): TripAIError {
   }
 }
 
+/** Checks a decision with [check] against the routes known, asking Apple (in [session]) for the legs it lacks, a few
+ *  rounds at most: each round's answers can change which drafts pass and so which legs the next one needs. */
+async function withRoutes<T extends Verdict>(session: AppleSession, routes: RouteTable, check: (routes: RouteTable) => T): Promise<T> {
+  let verdict = check(routes);
+  for (let round = 0; round < 4; round++) {
+    const ask = verdict.missing.filter(l => !session.asked(l));
+    if (ask.length === 0 || session.stopped) break;
+    Object.assign(routes, await session.routes(ask));
+    verdict = check(routes);
+  }
+  return verdict;
+}
+
+/** A decision's refusal from its checks: conflicts first (409, nothing changes), then unverified travel unless the
+ *  admin acknowledged it (422 checks_required). */
+function refuseUnless(verdict: Verdict, acknowledged: boolean): void {
+  if (verdict.conflicts.length) throw new TripAIError("conflict", { conflicts: verdict.conflicts });
+  if (verdict.unverified.length && !acknowledged) throw new TripAIError("checks_required", { suggestionIds: verdict.unverified });
+}
+
+const stamp = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+
 export function createTripAIHandler(store: TripAIStore, config: TripAIConfig, deps: TripAIDeps) {
   const configured = config.anthropicKey !== "" && config.maps !== null;
+  const maps = tripAIMaps({ fetcher: deps.fetcher, config: config.maps, store: deps.apple, cacheKey: deps.cacheKey, now: deps.now });
+  const planner = deps.planner ?? applePlanner(maps);
+
+  /** Runs a decision: [attempt] checks it against a fresh snapshot (Apple's routes kept across attempts, within one
+   *  allowance of APPLE_CALLS_PER_DECISION) and commits it; a trip that changed between the check and the commit is
+   *  checked once more, and a second change answers trip_changed. */
+  async function decide<T>(actor: string, attempt: (session: AppleSession, routes: RouteTable) => Promise<T>): Promise<T> {
+    const session = maps.session(actor, APPLE_CALLS_PER_DECISION, new AbortController().signal, APPLE_DECISION_MS);
+    const routes: RouteTable = {};
+    try {
+      try {
+        return await attempt(session, routes);
+      } catch (e) {
+        if (!(e instanceof TripAIError) || e.code !== "trip_changed") throw e;
+        return await attempt(session, routes);
+      }
+    } finally {
+      session.close();
+    }
+  }
+
+  /** accept: every draft checked against the trip as it is (decide.ts), then committed all or nothing by SQL. */
+  function accept(actor: string, r: Extract<TripAIRequest, { op: "accept" }>) {
+    return decide(actor, async (session, routes) => {
+      const prepared = await store.prepare(actor, r.tripId, r.localSnapshot);
+      const drafts = await store.drafts(actor, r.tripId, r.items.map(i => i.suggestionId));
+      const items = r.items.map(i => {
+        const draft = drafts.get(i.suggestionId);
+        if (!draft) throw new Error("Invalid trip AI drafts");
+        return { draft, seen: i.revision };
+      });
+      refuseUnless(await withRoutes(session, routes, known => checkAccept(prepared.snapshot, items, known)), r.acknowledgeChecks);
+      const a = await store.accept(actor, r.tripId, r.items, prepared.hash, r.localSnapshot);
+      return { ...a.state, acceptedItemIds: a.acceptedItemIds };
+    });
+  }
+
+  /** edit: a material change (stop, day, times, mode) checked like an accepted draft and stored with its checks; a
+   *  name-only change goes straight to SQL. */
+  function edit(actor: string, r: Extract<TripAIRequest, { op: "edit" }>) {
+    return decide(actor, async (session, routes) => {
+      const prepared = await store.prepare(actor, r.tripId, r.localSnapshot);
+      const draft = (await store.drafts(actor, r.tripId, [r.suggestionId])).get(r.suggestionId);
+      if (!draft) throw new Error("Invalid trip AI drafts");
+      const at = stamp(deps.now());
+      const verdict = await withRoutes(session, routes, known => checkEdit(prepared.snapshot, draft, r.revision, r.changes, known, at));
+      if (verdict.material) refuseUnless(verdict, r.acknowledgeChecks);
+      return await store.edit(actor, r.tripId, r.suggestionId, r.revision, r.changes, verdict.checks, prepared.hash, r.localSnapshot);
+    });
+  }
 
   /** One validated request for [actor]: the reply body and status. */
   async function perform(actor: string, r: TripAIRequest): Promise<Response> {
@@ -79,7 +158,7 @@ export function createTripAIHandler(store: TripAIStore, config: TripAIConfig, de
         if (begun.reason === "ready") return json(await store.state(actor, r.tripId));
         if (!begun.allowed || !begun.run?.scope) throw beginRefusal(begun);
         // Started before the reply is read, so a failed read never leaves a charged run without its pipeline.
-        const pipeline = { store, generator: deps.generator, planner: deps.planner, now: deps.now };
+        const pipeline = { store, generator: deps.generator, planner, now: deps.now };
         const input = { runId: r.runId, actor, tripId: r.tripId, mode: prepared.mode, snapshot: prepared.snapshot, hash: prepared.hash,
           scope: begun.run.scope, preferences: r.preferences, replaceIds: r.replaceIds, local: r.localSnapshot };
         await deps.background(() => runGeneration(pipeline, input));
@@ -88,12 +167,9 @@ export function createTripAIHandler(store: TripAIStore, config: TripAIConfig, de
       case "cancel":
         return json(await store.cancel(actor, r.tripId, r.runId));
       case "accept":
+        return json(await accept(actor, r));
       case "edit":
-        // The caller's rights and the snapshot (required on a local trip, refused on a shared one) are checked now.
-        // B5b: the travel checks around each draft against this snapshot, then store.accept / store.edit with its
-        // hash (clearlist_trip_ai_accept / _edit), preparing and checking again once on trip_changed.
-        await store.prepare(actor, r.tripId, r.localSnapshot);
-        throw new TripAIError("generation_unavailable", { retryAfter: UNAVAILABLE_RETRY_S });
+        return json(await edit(actor, r));
     }
   }
 

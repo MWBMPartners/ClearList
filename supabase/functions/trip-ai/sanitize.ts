@@ -64,3 +64,12 @@ export function incoming(raw: unknown, min: number, max: number): string | null 
   const text = cutCodePoints(full, max).trim();
   return Array.from(text).length >= min ? text : null;
 }
+
+/** Apple's text (a place's name or address) as plain data: cleaned as above (no control, bidi or zero-width
+ *  characters; whitespace collapsed) and cut to at most [max] code points; null when nothing is left or it isn't a
+ *  string. Nothing is blanked out or refused: it is stored and shown as plain text, and never sent to the model. */
+export function plain(raw: unknown, max: number): string | null {
+  if (typeof raw !== "string") return null;
+  const text = cutCodePoints(clean(cutCodePoints(raw, max * 2 + 64)), max).trim();
+  return text === "" ? null : text;
+}

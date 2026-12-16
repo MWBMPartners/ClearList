@@ -13,9 +13,11 @@
  * Batch B3 is the frame: consent, questions, generate and cancel. Batch B4 is the model stage (./anthropic.ts, text
  * rules in ./sanitize.ts): one Anthropic Messages call (claude-sonnet-5-5, flagged for the owner) with fixed
  * instructions and the trip as a cleaned JSON document without ids, its reply schema-constrained and validated again.
- * The schedule is scheduledPlanner (schedule.ts); places and routes stay unresolved (every candidate an Idea needing checking) until B5b; accept and edit
- * are validated and checked for the caller's rights and snapshot, then answer 503 generation_unavailable until B5b
- * adds the travel checks.
+ * Batch B5a is the scheduler (./schedule.ts). Batch B5b is Apple (./apple.ts, ./planner.ts): each candidate's place
+ * searched near its stop and the routes between places, on the `trip-ai` Apple service's own budget (at most 48 calls
+ * a generation, 12 a decision; cache hits free), and accept and edit (./decide.ts): every draft checked against the
+ * trip as it is now (the hard rules, and the travel from the plan before it and to the one after) before SQL commits
+ * it under the trip lock.
  *
  * Secrets: ANTHROPIC_API_KEY, APPLE_TEAM_ID, MAPS_KEY_ID, MAPS_PRIVATE_KEY (the .p8 PEM). Until all are set, consent,
  * questions and generate answer 503 generation_unavailable after authentication, with nothing read from the database;
@@ -37,12 +39,14 @@
  * RESPONSE (the state object of API_CONTRACT §3.22)
  *   200 consent (run.status "questions"), cancel; questions adds "questions": { "interests": [...], "avoid": [...] }
  *   202 generate: the generating run (a repeat while it runs: the same run, no new charge); 200 once it is ready
+ *   200 accept: adds "acceptedItemIds": { "<suggestionId>": "<itemId>" }; edit: the state
  *
  * ERRORS  { error, code, ...extra } (401 is { error } only; 429 and 503 add retryAfter and a Retry-After header)
  *   400/413 invalid_body / body_too_large        422 invalid_request, invalid_snapshot, snapshot_required,
  *   403 account_unavailable, forbidden,               snapshot_not_allowed, invalid_preferences, run_not_found,
- *       consent_required                              scope_invalid (+reason), trip_incomplete (+listIds)
- *   409 run_active (+state), conflict, trip_changed 429 rate_limited (+retryAfter)
+ *       consent_required                              scope_invalid (+reason), trip_incomplete (+listIds),
+ *   409 run_active (+state), trip_changed,            checks_required (+suggestionIds)
+ *       conflict (+conflicts)                     429 rate_limited (+retryAfter)
  *   503 generation_unavailable, budget_exhausted (+retryAfter)    500 { error }
  */
 
@@ -50,7 +54,6 @@ import { serviceAdapter } from "../_shared/supabase.ts";
 import { cacheKeyer, configured, supabaseAppleStore } from "../_shared/apple.ts";
 import { createTripAIHandler } from "./handler.ts";
 import { anthropicGenerator } from "./anthropic.ts";
-import { scheduledPlanner } from "./schedule.ts";
 import { supabaseTripAIStore } from "./store.ts";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
@@ -71,8 +74,8 @@ Deno.serve(createTripAIHandler(
     background: start => edge ? edge.waitUntil(start()) : start(),
     apple: supabaseAppleStore(serviceAdapter),
     cacheKey: cacheKeyer(env("CACHE_KEY_SECRET"), env("SUPABASE_SERVICE_ROLE_KEY")),
-    // Without the key the handler refuses generate before this is needed.
+    // Without the key the handler refuses generate before this is needed. The planner is Apple's (planner.ts), on the
+    // handler's own Apple sessions.
     generator: anthropicKey ? anthropicGenerator({ apiKey: anthropicKey, fetcher: fetch }) : null,
-    planner: scheduledPlanner,
   },
 ));

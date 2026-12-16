@@ -14,7 +14,8 @@
 -- Part 3 (batch B2a): the trip snapshot and its hash, consent sessions,
 -- quotas, the run lifecycle (begin, checkpoint, publish, fail, cancel), the
 -- Apple 'trip-ai' service and retention.
--- Part 4 (batch B2b): accepting and editing drafts under the trip lock.
+-- Part 4 (batch B2b): accepting and editing drafts under the trip lock; and
+-- (batch B5b) the drafts the Edge function reads to check their travel first.
 --
 -- A trip keeps one owner and its owner / editor / viewer memberships. A
 -- delegated trip admin is a grant on the trip's root (trip_admins) held by a
@@ -2208,3 +2209,37 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_edit(uuid, uuid, uuid, integer, jsonb, jsonb, text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_edit(uuid, uuid, uuid, integer, jsonb, jsonb, text, jsonb) TO service_role;
+
+-- The drafts p_ids (1-24 distinct ids) of p_trip, as the Edge function reads
+-- them before an accept or an edit to check the travel around each one
+-- (batch B5b; the decision itself is checked again above, under the lock).
+-- p_actor must manage the trip (as clearlist_trip_ai_access) and every id
+-- must be theirs to decide (clearlist_trip_ai_own_drafts: else 42501
+-- forbidden for the whole call, one answer for every kind of id). A JSON
+-- array in p_ids' order of {"id", "revision", "status", "listId", "dayDate",
+-- "startAt", "endAt", "place": {"name", "address", "lat", "lng", "tz",
+-- "mapsId"} | null, "travelMode", "transport"}: a draft whose stop is gone
+-- is included (accept answers stop_gone for it).
+CREATE FUNCTION public.clearlist_trip_ai_drafts(p_actor uuid, p_trip uuid, p_ids uuid[]) RETURNS json
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_mode text := public.clearlist_trip_ai_access(p_actor, p_trip, true);
+BEGIN
+  IF p_ids IS NULL OR cardinality(p_ids) NOT BETWEEN 1 AND 24 OR array_position(p_ids, NULL) IS NOT NULL
+     OR (SELECT count(DISTINCT x) FROM unnest(p_ids) x) <> cardinality(p_ids) THEN
+    RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  PERFORM public.clearlist_trip_ai_own_drafts(p_actor, p_trip, v_mode, p_ids);
+  RETURN (
+    SELECT json_agg(json_build_object(
+      'id', s.id, 'revision', s.revision, 'status', s.status, 'listId', s.list_id,
+      'dayDate', to_char(s.day_date, 'YYYY-MM-DD'), 'startAt', public.clearlist_utc_z(s.start_at),
+      'endAt', public.clearlist_utc_z(s.end_at),
+      'place', CASE WHEN s.place_name IS NULL THEN NULL ELSE json_build_object('name', s.place_name,
+        'address', s.place_address, 'lat', s.place_lat, 'lng', s.place_lng, 'tz', s.place_tz, 'mapsId', s.place_maps_id) END,
+      'travelMode', s.travel_mode, 'transport', s.transport) ORDER BY t.n)
+    FROM unnest(p_ids) WITH ORDINALITY t(id, n) JOIN public.trip_ai_suggestions s ON s.id = t.id);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_drafts(uuid, uuid, uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_drafts(uuid, uuid, uuid[]) TO service_role;
