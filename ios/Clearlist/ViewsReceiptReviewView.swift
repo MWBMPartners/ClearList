@@ -432,6 +432,7 @@ struct ReceiptReviewView: View {
                     .appFont(size: 15)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.decimalPad)
+                    .accessibilityLabel("Unit Price")
                     .frame(minWidth: 80)
                     .onChange(of: item.wrappedValue.unitPriceText) { _, _ in
                         item.wrappedValue.recalcFromUnitPrice()
@@ -488,6 +489,8 @@ struct ReceiptReviewView: View {
                 Label("Remove Item", systemImage: "trash")
                     .appFont(size: 14)
                     .foregroundStyle(.red)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -521,7 +524,7 @@ struct ReceiptReviewView: View {
                                 .appFont(size: 13)
                                 .foregroundStyle(Theme.current.textSecondary)
                             Spacer()
-                            Button("Add Difference") {
+                            Button("Add as Miscellaneous") {
                                 let miscItem = EditableReceiptItem(
                                     name: "Miscellaneous",
                                     unitPrice: total - itemSum,
@@ -532,6 +535,10 @@ struct ReceiptReviewView: View {
                             }
                             .appFont(size: 13, weight: .medium)
                             .foregroundStyle(accentColor)
+                            .multilineTextAlignment(.trailing)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                            .padding(.vertical, -10)
                         }
                         .padding(12)
                         .background(Color.yellow.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
@@ -558,6 +565,7 @@ struct ReceiptReviewView: View {
                 .keyboardType(.decimalPad)
                 .textFieldStyle(.plain)
                 .monospacedDigit()
+                .accessibilityLabel(label)
         }
     }
 
@@ -580,18 +588,23 @@ struct ReceiptReviewView: View {
                 }
 
                 HStack(spacing: 12) {
-                    Button {
-                        markAllVerified()
-                    } label: {
-                        Text("Mark All Verified")
-                            .appFont(size: 15, weight: .medium)
-                            .foregroundStyle(accentColor)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(accentColor.opacity(0.12),
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    // Every line already verified: no button that does nothing, and Save takes the width. (Not
+                    // "0 to review": the button also verifies the lines that were read with confidence, which
+                    // is what earns the receipt its seal.)
+                    if items.contains(where: { !$0.isVerified }) {
+                        Button {
+                            markAllVerified()
+                        } label: {
+                            Text("Mark All Verified")
+                                .appFont(size: 15, weight: .medium)
+                                .foregroundStyle(accentColor)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .background(accentColor.opacity(0.12),
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     Button {
                         saveReceipt()

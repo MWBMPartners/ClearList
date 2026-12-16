@@ -286,6 +286,7 @@ struct ShoppingModeView: View {
                     collectedCount: summaryCollected,
                     totalCount:     summaryTotal,
                     accentColor:    accentColor,
+                    ink:            Theme.current.listColors(list.accentColorHex).ink,
                     isGrocery:      list.listType == .grocery,
                     clearsCollected: list.isPermanent && summaryCollected > 0,
                     onDismiss:      { finishShopping() },
@@ -834,6 +835,8 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                             .padding(.vertical, 14)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityValue(showCollected ? "Expanded" : "Collapsed")
+                        .accessibilityHint("Shows or hides the collected items")
 
                         if showCollected {
                             ForEach(collected) { item in
@@ -993,6 +996,8 @@ private struct ShoppingSummaryView: View {
     let collectedCount: Int
     let totalCount: Int
     let accentColor: Color
+    /// Text and icons on the list's wash (Scan Receipt's capsule): the list's `ink`.
+    let ink: Color
     let isGrocery: Bool
     let clearsCollected: Bool
     let onDismiss: () -> Void
@@ -1006,24 +1011,31 @@ private struct ShoppingSummaryView: View {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
                 .onTapGesture { onKeepShopping() }
-                .accessibilityLabel("Keep Shopping")
-                .accessibilityAddTraits(.isButton)
+                // The real Keep Shopping is on the card; a screen reader doesn't need the dim as a second one.
+                .accessibilityHidden(true)
 
             // Half-folded, the card sits on the flat bottom half, off the
             // crease; a short half gets the tighter card.
             ViewThatFits(in: .vertical) {
                 card(compact: false)
                 card(compact: true)
+                // At the largest text sizes even the compact card is taller than the screen: it scrolls.
+                ScrollView { card(compact: true) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .keepingClearOfFolds(keep: .after)
         }
         .onAppear { appeared = true }
+        // The summary opens by itself when the last item is collected: say so, and keep VoiceOver on it (not on the
+        // list behind).
+        .accessibilityAddTraits(.isModal)
+        .onAppear { AccessibilityNotification.ScreenChanged(nil).post() }
     }
 
     private func card(compact: Bool) -> some View {
         VStack(spacing: compact ? 14 : 24) {
             Text("✅")
+                .accessibilityHidden(true)
                 .font(.app(size: compact ? 48 : 80))
                 .scaleEffect(appeared ? 1 : 0.3)
                 .animation(.spring(response: 0.5, dampingFraction: 0.6), value: appeared)
@@ -1046,7 +1058,7 @@ private struct ShoppingSummaryView: View {
                     Button(action: onScanReceipt) {
                         Label("Scan Receipt…", systemImage: "doc.text.viewfinder")
                             .appFont(size: 16, weight: .semibold)
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(ink)
                             .padding(.horizontal, 32)
                             .padding(.vertical, 12)
                             .background(accentColor.opacity(0.12), in: Capsule())
@@ -1099,11 +1111,14 @@ struct ShoppingSummaryFinishButton: View {
     let accentColor: Color
     let action: () -> Void
 
+    @Environment(\.self) private var environment
+
     var body: some View {
         Button(action: action) {
             Text("Finish")
                 .appFont(size: 17, weight: .semibold)
-                .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
+                // White or black, whichever reads on the list's colour (a light teal or yellow can't take white).
+                .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : accentColor.textOnFill(in: environment))
                 .padding(.horizontal, 52)
                 .padding(.vertical, 14)
                 .background(accentColor, in: Capsule())

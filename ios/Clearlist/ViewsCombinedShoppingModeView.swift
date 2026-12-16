@@ -133,6 +133,7 @@ struct CombinedShoppingModeView: View {
 
             Text("✅")
                 .font(.app(size: 64))
+                .accessibilityHidden(true)
 
             VStack(spacing: 8) {
                 ShoppingSummaryCount(collectedCount: session.checkedCount, totalCount: session.totalCount)
@@ -177,6 +178,9 @@ struct CombinedShoppingModeView: View {
         // Half-folded, the summary and its buttons sit on the flat bottom half.
         .keepingClearOfFolds(keep: .after)
         .background(.ultraThinMaterial)
+        // The summary opens by itself: keep VoiceOver on it, not on the rows behind.
+        .accessibilityAddTraits(.isModal)
+        .onAppear { AccessibilityNotification.ScreenChanged(nil).post() }
     }
 
     // MARK: Actions
