@@ -256,7 +256,7 @@ private struct ReceiptCardView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(receipt.storeName)
                     .appFont(size: 16, weight: .semibold)
-                    .lineLimit(1)
+                    .lineLimit(2)
 
                 HStack(spacing: 6) {
                     Text(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))

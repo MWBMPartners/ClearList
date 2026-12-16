@@ -308,8 +308,11 @@ struct AnalyticsView: View {
                             in: Capsule()
                         )
                         .foregroundStyle(selectedSection == section ? Theme.current.onAccentFill : Theme.current.text)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
                 }
             }
         }
@@ -578,7 +581,7 @@ struct AnalyticsView: View {
                                 Text("\(summary.avgCaloriesPerShop, specifier: "%.0f")")
                                     .appFont(size: 24, weight: .bold, design: .rounded)
                                     .monospacedDigit()
-                                Text("kcal (est.)")
+                                Text("kcal (estimated)")
                                     .font(.app(.caption))
                                     .foregroundStyle(.secondary)
                             }
@@ -657,7 +660,7 @@ struct AnalyticsView: View {
                                             Text("\(pct, specifier: "%.0f")%")
                                                 .font(.app(.caption))
                                                 .fontWeight(.semibold)
-                                                .foregroundStyle(Color(hex: group.colorHex))
+                                                .foregroundStyle(Theme.current.text)
                                             Text(group.displayName)
                                                 .font(.app(.caption2))
                                                 .foregroundStyle(.secondary)
@@ -1360,7 +1363,7 @@ struct AnalyticsView: View {
                     } else if let checkOff = checkOffStats {
                         checkOffItemStatsView(checkOff)
                     } else {
-                        Text("No purchase data found for \"\(itemSearchText)\"")
+                        Text("No purchase data found for “\(itemSearchText)”")
                             .appFont(size: 14)
                             .foregroundStyle(.secondary)
                     }
@@ -1548,7 +1551,7 @@ struct AnalyticsView: View {
             Text(value)
                 .appFont(size: 16, weight: .semibold)
                 .monospacedDigit()
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1791,8 +1794,11 @@ struct PillPicker<Option: Identifiable & Equatable>: View {
                         .padding(.vertical, isSmall ? 5 : 6)
                         .background(selection == option ? accent.opacity(0.15) : Color.clear, in: Capsule())
                         .foregroundStyle(selection == option ? accent : .secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
             }
         }
     }

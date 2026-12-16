@@ -170,7 +170,7 @@ class ReceiptReviewFlowTest {
         inSheet("BREAD").assertExists()
         compose.onNode(hasScrollToNodeAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Store"))
         // The bread was read with low confidence.
-        inSheet("1 item needs review").assertExists()
+        inSheet("1 item to review").assertExists()
         compose.onNode(hasSetTextAction() and hasText("TESCO")).performTextReplacement("Tesco Extra")
         compose.waitForIdle()
         inSheet("Save Receipt").performClick()

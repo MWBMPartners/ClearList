@@ -400,9 +400,9 @@ private fun CardSeparator(inset: Dp) {
 }
 
 /**
- * A list on the sheet (iOS `listRow`): its icon on a 36 tile of its wash, its name (15 semibold) and "{n} items", and
- * the circle on the right: ticked in its colour when chosen, an empty systemGray3 ring when not. A tap chooses it or
- * not; the current list is [locked], which iOS draws at half strength (a disabled button).
+ * A list on the sheet (iOS `listRow`): its icon on a 36 tile of its wash, its name (15 semibold, up to 2 lines) and
+ * "{n} items", and the circle on the right: ticked in its colour when chosen, an empty ring in the secondary ink when
+ * not. A tap chooses it or not; the current list is [locked], which iOS draws at half strength (a disabled button).
  */
 @Composable
 private fun ListChoiceRow(
@@ -433,13 +433,13 @@ private fun ListChoiceRow(
             contentAlignment = Alignment.Center,
         ) { ListSymbol(list, 18f, listColors.base) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(list.name, style = appText(15f, colors.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(list.name, style = appText(15f, colors.text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             BasicText(
                 pluralStringResource(R.plurals.start_shopping_list_items, choice.uncheckedCount, choice.uncheckedCount),
                 style = appText(13f, colors.textSecondary),
             )
         }
-        Symbol(if (selected) "checkmark.circle.fill" else "circle", 22f, if (selected) listColors.base else systemGray3())
+        Symbol(if (selected) "checkmark.circle.fill" else "circle", 22f, if (selected) listColors.base else colors.textSecondary)
     }
 }
 
@@ -484,10 +484,6 @@ private fun bodyLines(color: Color): TextStyle {
 
 /** SF Pro's body: 22 pt lines for 17 pt text. */
 private const val BODY_LINE_SPACING = 22f / 17f
-
-/** UIKit's `systemGray3`, the unticked ring. */
-@Composable
-private fun systemGray3(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF48484A) else Color(0xFFC7C7CC)
 
 private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 

@@ -31,6 +31,6 @@ struct GetItemPriceHistoryIntent: AppIntent {
 
         let avg = prices.reduce(0, +) / Double(prices.count)
         let purchases = String(AttributedString(localized: "^[\(prices.count) purchase](inflect: true)").characters)
-        return .result(dialog: "\(itemName): avg \(avg.asCurrency), range \(min.asCurrency)–\(max.asCurrency) over \(purchases).")
+        return .result(dialog: "\(itemName): average \(avg.asCurrency), range \(min.asCurrency)–\(max.asCurrency) over \(purchases).")
     }
 }

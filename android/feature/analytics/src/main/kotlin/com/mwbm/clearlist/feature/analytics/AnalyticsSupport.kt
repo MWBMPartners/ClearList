@@ -107,7 +107,7 @@ internal fun digitsText(
     weight: FontWeight = FontWeight.Normal,
 ): TextStyle = AppFont.app(size, weight).copy(color = color, fontFeatureSettings = AppFont.TABULAR_DIGITS)
 
-/** One line of text, cut short with an ellipsis. */
+/** Text on up to [maxLines] lines (one unless given; a name gets two), cut short with an ellipsis. */
 @Composable
 internal fun Line(
     text: String,

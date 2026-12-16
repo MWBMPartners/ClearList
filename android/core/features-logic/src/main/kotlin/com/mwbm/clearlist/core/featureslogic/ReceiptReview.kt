@@ -39,7 +39,7 @@ public data class ReceiptReviewForm(
     val loyaltyCardId: UUID? = null,
     val householdMemberId: UUID? = null,
 ) {
-    /** Lines still flagged that nobody has verified ("N items need review"). */
+    /** Lines still flagged that nobody has verified ("N items to review"). */
     val reviewCount: Int get() = items.count { it.needsReview && !it.isVerified }
 
     /** Every line verified: the receipt is saved as fully verified. */

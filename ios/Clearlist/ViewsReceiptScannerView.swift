@@ -132,7 +132,7 @@ struct ReceiptScannerView: View {
 
     private var pickMessage: String {
         purpose == .bill ? "Photograph the bill, or upload a photo or screenshot of it."
-            : "Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt."
+            : "Photograph a paper receipt, upload a screenshot, or import a digital receipt."
     }
 
     private var cameraTitle: String { purpose == .bill ? "Scan Paper Bill" : "Scan Paper Receipt" }

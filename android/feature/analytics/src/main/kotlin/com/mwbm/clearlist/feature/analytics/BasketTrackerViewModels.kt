@@ -131,7 +131,7 @@ public class CreateBasketViewModel
             form.update { it.removing(id) }
         }
 
-        /** Quick Start's "Use "Weekly Essentials" template". */
+        /** Quick Start's "Use “Weekly Essentials” Template". */
         public fun useWeeklyEssentials() {
             form.update { it.withWeeklyEssentials() }
         }

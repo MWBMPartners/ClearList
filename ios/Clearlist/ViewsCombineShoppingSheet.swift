@@ -144,7 +144,7 @@ struct CombineShoppingSheet: View {
                             dismiss()
                             onStartCombined(session)
                         } label: {
-                            Text("Start Combined (\(totalUnchecked) \(totalUnchecked == 1 ? "item" : "items"))")
+                            Text("Start Combined (^[\(totalUnchecked) item](inflect: true))")
                                 .accentButton(color: AppTheme.brand)
                         }
                         .disabled(totalUnchecked == 0)
@@ -160,7 +160,7 @@ struct CombineShoppingSheet: View {
                                 .appFont(size: 15, weight: .medium)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text("Start Shopping (\(primaryList.uncheckedCount) \(primaryList.uncheckedCount == 1 ? "item" : "items"))")
+                            Text("Start Shopping (^[\(primaryList.uncheckedCount) item](inflect: true))")
                                 .accentButton(color: AppTheme.brand)
                         }
                     }
@@ -197,7 +197,7 @@ struct CombineShoppingSheet: View {
                     Text(list.name)
                         .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(.primary)
-                    Text("\(list.uncheckedCount) \(list.uncheckedCount == 1 ? "item" : "items")")
+                    Text("^[\(list.uncheckedCount) item](inflect: true)")
                         .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
@@ -209,7 +209,7 @@ struct CombineShoppingSheet: View {
                     .foregroundStyle(
                         selectedIDs.contains(list.id)
                             ? Theme.current.listBaseColor(list.accentColorHex)
-                            : Color.systemGray3
+                            : Theme.current.textSecondary
                     )
             }
             .padding(.vertical, 4)

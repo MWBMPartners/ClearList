@@ -69,9 +69,9 @@ public data class ReceiptReviewState(
     val aiFallbackMessage: String? = null,
     /** Lines whose price moved 5% or more against their six-month median, by line: the move in percent. */
     val priceDeltas: Map<UUID, Double> = emptyMap(),
-    /** The loyalty cards, oldest first: the Card row shows when there are any. */
+    /** The loyalty cards, oldest first: the Loyalty Card row shows when there are any. */
     val loyaltyCards: List<LoyaltyCard> = emptyList(),
-    /** The household, oldest first: the By row shows when there are two people or more. */
+    /** The household, oldest first: the Shopped By row shows when there are two people or more. */
     val householdMembers: List<HouseholdMember> = emptyList(),
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
     /** Save Receipt was tapped: it can't be again, nor the review cancelled (iOS `isSaving`). */
