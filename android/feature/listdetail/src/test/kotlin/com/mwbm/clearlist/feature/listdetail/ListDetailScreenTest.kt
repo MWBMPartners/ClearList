@@ -821,14 +821,15 @@ class ListDetailScreenTest {
         // The first aisle's item, as the short screen shows only it.
         compose.onNodeWithTag("assign-Order the cake").performClick()
         menuEntry("Someone Else…").performClick()
-        compose.onNodeWithText("Someone Else").assertIsDisplayed()
+        // The alert is "Add Someone", as Share Out's is (FL2-L14); the menu row still names the choice.
+        compose.onNodeWithText("Add Someone").assertIsDisplayed()
         compose.onNodeWithText("For someone without ClearList, like a child. Everyone on the list sees the name.").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and !hasTestTag("add-item")).performTextInput("Kim")
         assertTrue(lastHaptic() != HapticFeedbackConstants.CLOCK_TICK)
         dialogButton("Add").performClick()
 
         assertEquals(listOf("someone else Order the cake Kim"), calls)
-        assertTrue(compose.onAllNodesWithText("Someone Else").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Add Someone").fetchSemanticsNodes().isEmpty())
         // Given out with the light haptic, as the menu's own choices are (iOS `assign`, ViewsListDetailView.swift:1465-1469).
         assertEquals(HapticFeedbackConstants.CLOCK_TICK, lastHaptic())
     }

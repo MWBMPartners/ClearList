@@ -138,7 +138,7 @@ internal fun HomeHeader(
                 BasicText(
                     stringResource(
                         R.string.home_tint_summary,
-                        pluralStringResource(R.plurals.home_things, totals.remaining, totals.remaining),
+                        pluralStringResource(R.plurals.home_items, totals.remaining, totals.remaining),
                         lists,
                     ),
                     style = appText(15f, colors.textSecondary),

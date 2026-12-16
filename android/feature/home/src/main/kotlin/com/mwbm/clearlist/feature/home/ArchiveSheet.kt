@@ -345,11 +345,14 @@ private fun ArchivedRow(
                     .clickable(interactionSource = null, indication = null, role = Role.Button) { onRestore(list) },
                 contentAlignment = Alignment.Center,
             ) {
+                val restoreNamed = stringResource(R.string.archive_restore_named, list.name)
                 BasicText(
                     restoreLabel,
                     Modifier
                         .background(accent.copy(alpha = 0.1f), StyleMetrics.Capsule)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        // Each row's button says whose it is: "Restore" 12 times in a swipe through the Archive was no help.
+                        .semantics { contentDescription = restoreNamed },
                     style = appText(13f, ink, FontWeight.SemiBold),
                     maxLines = 1,
                 )

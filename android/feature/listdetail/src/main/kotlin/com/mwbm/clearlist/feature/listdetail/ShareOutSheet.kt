@@ -46,9 +46,12 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
@@ -181,7 +184,11 @@ private fun PeopleSection(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BasicText(stringResource(R.string.share_out_helping), style = appText(17f, colors.text, FontWeight.SemiBold))
+        BasicText(
+            stringResource(R.string.share_out_helping),
+            Modifier.semantics { heading() },
+            style = appText(17f, colors.text, FontWeight.SemiBold),
+        )
         AdaptiveGrid {
             sheet.people.forEach { person -> PersonCard(person, sheet.isHelping(person)) { onToggle(person) } }
             AddSomeoneCard(onAddSomeone)
@@ -254,8 +261,9 @@ private fun PersonCard(
         BasicText(
             person.displayName,
             Modifier.padding(horizontal = 4.dp),
-            style = appText(13f, colors.text, FontWeight.Medium),
-            maxLines = 1,
+            style = appText(13f, colors.text, FontWeight.Medium).copy(textAlign = TextAlign.Center),
+            // Two lines, so "Alexandra" and "Alexander" aren't both "Alexan…" (FL2-L12).
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -289,7 +297,11 @@ private fun StrategySection(
 ) {
     val colors = ClearlistTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BasicText(stringResource(R.string.share_out_how), style = appText(17f, colors.text, FontWeight.SemiBold))
+        BasicText(
+            stringResource(R.string.share_out_how),
+            Modifier.semantics { heading() },
+            style = appText(17f, colors.text, FontWeight.SemiBold),
+        )
         SegmentedControl(ShareOutStrategy.entries.map { it to it.displayName(listType) }, strategy, onChoose)
         BasicText(strategy.description(listType), style = AppFont.app(AppTextStyle.CAPTION).copy(color = colors.textSecondary))
     }
@@ -403,7 +415,11 @@ private fun KeepClaimsToggle(
 private fun PreviewSection(sheet: ShareOut) {
     val colors = ClearlistTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BasicText(stringResource(R.string.share_out_preview), style = appText(17f, colors.text, FontWeight.SemiBold))
+        BasicText(
+            stringResource(R.string.share_out_preview),
+            Modifier.semantics { heading() },
+            style = appText(17f, colors.text, FontWeight.SemiBold),
+        )
         if (sheet.plan.isEmpty()) {
             BasicText(
                 stringResource(R.string.share_out_nothing_left),
@@ -435,7 +451,7 @@ private fun PreviewRow(row: ShareOut.Row) {
         }
         BasicText(
             if (row.kept > 0) {
-                stringResource(R.string.share_out_more_kept, count, row.kept)
+                pluralStringResource(R.plurals.share_out_more_kept, count, count, row.kept)
             } else {
                 pluralStringResource(R.plurals.share_out_items, count, count)
             },

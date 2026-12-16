@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ListMarker
@@ -106,19 +108,19 @@ internal fun ListDetailHeader(
                 }
                 Title(list.name, colors.text)
                 if (others != null) {
-                    SharedButton(
-                        onShare,
-                        Modifier
-                            .padding(top = 4.dp)
-                            .height(36.dp)
-                            .background(colors.surface, StyleMetrics.Capsule)
-                            .padding(start = 4.dp, end = 12.dp),
-                    ) {
-                        CollaboratorAvatars(participants, 28.dp)
-                        BasicText(
-                            stringResource(R.string.header_shared_with, ListHeaderText.others(others)),
-                            style = appText(14f, colors.textSecondary),
-                        )
+                    // The pill is drawn 36 tall, inside a 48 dp target (FL2-L10).
+                    SharedButton(onShare, Modifier.heightIn(min = MinTouch)) {
+                        Row(
+                            Modifier.height(36.dp).background(colors.surface, StyleMetrics.Capsule).padding(start = 4.dp, end = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CollaboratorAvatars(participants, 28.dp)
+                            BasicText(
+                                stringResource(R.string.header_shared_with, ListHeaderText.others(others)),
+                                style = appText(14f, colors.textSecondary),
+                            )
+                        }
                     }
                 }
             }

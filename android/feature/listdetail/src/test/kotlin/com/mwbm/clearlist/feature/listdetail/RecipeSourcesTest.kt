@@ -35,9 +35,11 @@ class RecipeSourcesTest {
             listOf(
                 "recipe_url_placeholder",
                 sheet,
-                "TextField(\"https://example.com/recipe…\", text: \$urlText)",
-                "https://example.com/recipe…",
+                "prompt: Text(\"https://example.com/recipe\")",
+                "https://example.com/recipe",
             ),
+            listOf("recipe_link_label", sheet, "TextField(\"Recipe link\", text: \$urlText", "Recipe link"),
+            listOf("recipe_importing", sheet, ".accessibilityLabel(\"Importing\")", "Importing"),
             listOf("recipe_import", sheet, "Text(\"Import Recipe\")\n                            .accentButton", "Import Recipe"),
             listOf("recipe_prep", sheet, "Label(\"Prep: \\(prep)\", systemImage: \"clock\")", "Prep: %1\$s"),
             listOf("recipe_cook", sheet, "Label(\"Cook: \\(cook)\", systemImage: \"flame\")", "Cook: %1\$s"),

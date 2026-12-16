@@ -395,7 +395,7 @@ class LinkSourcesTest {
         for (line in listOf(
             "if (!readOnly) {",
             "Symbol(\"pencil\", 16f, accent)",
-            "size(32.dp)",
+            "size(MinTouch)",
             "padding(start = 8.dp)",
             "testTag(ITEM_NAME_EDIT_TAG)",
         )) {

@@ -213,7 +213,8 @@
     <string name="assign_label_person">%1$s: %2$s</string>
     <string name="assign_hint">choose who\'s getting it</string>
     <string name="menu_whos_getting_it">Who\'s Getting It</string>
-    <string name="someone_else_title">Someone Else</string>
+    <!-- The alert is Share Out's Add Someone, whichever way it is opened (ViewsListDetailView.swift:392). -->
+    <string name="someone_else_title">Add Someone</string>
     <string name="someone_else_field">Name</string>
     <string name="someone_else_message">For someone without ClearList, like a child. Everyone on the list sees the name.</string>
     <string name="someone_else_add">Add</string>
@@ -244,7 +245,11 @@
     </plurals>
     <string name="share_out_preview">Preview</string>
     <string name="share_out_nothing_left">Nothing left to share out: every open item is already someone\'s.</string>
-    <string name="share_out_more_kept">+%1$d (has %2$d)</string>
+    <!-- "3 new items, 2 kept" for what a person gets and what they already had (ViewsShareOutSheet.swift:240). -->
+    <plurals name="share_out_more_kept">
+        <item quantity="one">%1$d new item, %2$d kept</item>
+        <item quantity="other">%1$d new items, %2$d kept</item>
+    </plurals>
     <plurals name="share_out_items">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
@@ -318,7 +323,10 @@
     <string name="menu_import_recipe">Import Recipe…</string>
     <string name="recipe_title">Import Recipe</string>
     <string name="recipe_prompt">Paste a link to a recipe to import its ingredients</string>
-    <string name="recipe_url_placeholder">https://example.com/recipe…</string>
+    <!-- The field's name for a screen reader, and its example (ViewsRecipeImportSheet.swift:170); "Importing" over the spinner (:193). -->
+    <string name="recipe_link_label">Recipe link</string>
+    <string name="recipe_url_placeholder">https://example.com/recipe</string>
+    <string name="recipe_importing">Importing</string>
     <string name="recipe_import">Import Recipe</string>
     <string name="recipe_prep">Prep: %1$s</string>
     <string name="recipe_cook">Cook: %1$s</string>
