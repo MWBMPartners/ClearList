@@ -524,8 +524,9 @@ Price Now is one ordinary `link-preview` request inside its existing limit
 `20261216150000_trip_ai` (AI trip itineraries, design
 `docs/plans/designs/2026-12-16-ai-trip-itineraries.md`) has never been applied
 anywhere and is **rewritten in place** by each AI trips backend batch until the
-feature ships; this paragraph follows it. So far (batch B1a) it adds delegated
-trip admins and the server's AI planning switch. `trip_admins` (one row per
+feature ships; this paragraph follows it. Batch B1a adds delegated trip admins
+and the server's AI planning switch; batch B1b the drafts, polls, consents and
+runs and the member RPCs (both described below). `trip_admins` (one row per
 delegated admin of a trip root, with `granted_by` and `granted_at`),
 `clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
 **inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
@@ -559,6 +560,23 @@ until the owner decides to start the beta; then, in the SQL editor:
 `UPDATE public.clearlist_trip_ai_settings SET generation = 'beta', updated_at = now();`
 and `INSERT INTO public.clearlist_trip_ai_beta_users (user_id) VALUES ('<account uuid>');`
 Setting `generation` back to `'off'` stops new generations at once.
+B1b adds four service-only tables (`trip_ai_suggestions`, `trip_ai_votes`,
+`trip_ai_consents`, `trip_ai_runs`; RLS on, only the restrictive active-account
+policy, no anon or authenticated privilege, nothing published for realtime) and
+six RPCs for signed-in users only: `clearlist_trip_ai_state` (the state object
+every AI trip reply uses; any member, viewers included; the apps' availability
+probe sends the zero uuid), `clearlist_trip_ai_vote`, `clearlist_trip_ai_poll`,
+`clearlist_trip_ai_discard`, `clearlist_trip_ai_restore` and
+`clearlist_trip_ai_revoke_consent` (API_CONTRACT §3.22–§3.27), plus
+service-only helpers (`clearlist_trip_ai_mode`, `…_access`, `…_state_for` and
+the JSON builders) and `clearlist_utc_z`. One more SECURITY DEFINER trigger,
+`list_shares_release_trip_ai` (AFTER DELETE on `list_shares`), deletes a leaving
+or removed member's draft votes and consent on that trip. Drafts never touch
+`list_items`, `grocery_lists` or anything an older app reads, so older apps see
+nothing until an admin accepts a draft (a later batch). A trip with no
+memberships, or an id the server doesn't hold as a list, is "local": its
+drafts are private to the account that asked, keyed by account and trip id.
+None of this needs the switch: with it `off`, nothing creates drafts yet.
 
 ### Step B: legacy-table drop (export-gated)
 

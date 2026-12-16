@@ -7,13 +7,13 @@
 // deleted). Remy was an admin and was removed from the trip. Sam is on
 // nothing; Xavi owns trip XR. Olive also has a personal trip P (stop PS),
 // shared with nobody, and a plain shared list L (Eddie editor, Vera viewer).
-import { id, other, owner, pending, R, S1, S2, stranger, T1, tripFixture, viewer, editor } from "./trips-fixture.mjs";
+import { editor, id, other, owner, pending, R, S1, S2, stranger, T1, tripFixture, viewer } from "./trips-fixture.mjs";
 
 export * from "./trips-fixture.mjs";
 export const TRIP_AI = "20261216150000";
 export const tripAdmin = id(7), removed = id(8);
 export const P = id(60), PS = id(61), L = id(70);
-// Every caller the authorisation matrices try, by name (null: anon).
+// Every caller the authorisation matrices try, by name (null: anon). "other" is Xavi, XR's owner.
 export const ACTORS = [["owner", owner], ["admin", tripAdmin], ["editor", editor], ["viewer", viewer], ["stranger", stranger],
   ["other", other], ["removed", removed], ["deleting", pending], ["anon", null]];
 export const NOT_MEMBER = "Not a member of this trip";
@@ -99,5 +99,24 @@ export async function tripAiFixture({ skip = [] } = {}) {
     WHERE action IN ('admin_added', 'admin_removed') ORDER BY created_at, id`)).rows;
   /** clearlist_trip_ai_manager's answer, as the Edge function would ask it. */
   const manager = (trip, user) => serviceCall("clearlist_trip_ai_manager", { p_trip: trip, p_user: user });
-  return { ...f, call, serviceCall, grants, roles, adminActivity, manager };
+  /** Inserts rows of [table] as the service role, each [defaults] overlaid with a row; their ids. */
+  const insertAs = async (table, defaults, rows) => {
+    const ids = [];
+    for (const row of rows) {
+      const r = { ...defaults, ...row };
+      const cols = Object.keys(r);
+      const sql = `INSERT INTO ${table}(${cols.join(",")}) VALUES (${cols.map((c, i) => "$" + (i + 1)).join(",")}) RETURNING id`;
+      ids.push((await f.service(sql, Object.values(r)))[0].id);
+    }
+    return ids;
+  };
+  /** Drafts as the Edge function publishes them (shared, on R's stop S1, an untimed Idea, unless a row says otherwise). */
+  const seedDrafts = (...rows) => insertAs("trip_ai_suggestions", { trip_id: R, mode: "shared", list_id: S1, name: "Pantheon",
+    reason: "A short walk from your stop", category: "history", zone: "Europe/Rome", travel_mode: "walk", transport: "walk" }, rows);
+  /** Runs (Olive's "once" session on R, in its questionnaire, unless a row says otherwise). */
+  const seedRuns = (...rows) => insertAs("trip_ai_runs", { trip_id: R, user_id: owner, mode: "shared", consent: "once", policy_version: 1,
+    consent_expires_at: new Date(Date.now() + 30 * 60000).toISOString() }, rows);
+  /** The trip AI state as [uid] sees [trip]: {ok, data} or the refusal. */
+  const state = (uid, trip = R) => call(uid, "clearlist_trip_ai_state", { p_trip: trip });
+  return { ...f, call, serviceCall, grants, roles, adminActivity, manager, seedDrafts, seedRuns, state };
 }
