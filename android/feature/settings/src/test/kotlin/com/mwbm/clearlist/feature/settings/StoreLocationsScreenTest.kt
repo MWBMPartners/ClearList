@@ -203,7 +203,7 @@ class StoreLocationsScreenTest {
         show()
         compose.onNodeWithContentDescription("Add Store").assert(isButton()).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Save your current location as a store for arrival notifications.").assertExists()
+        compose.onNodeWithText("Save your current location as a store for arrival alerts.").assertExists()
         compose.onNode(hasText("Store name")).performTextInput("Waitrose")
         compose.onNodeWithText("Use Current Location").performClick()
         compose.waitForIdle()

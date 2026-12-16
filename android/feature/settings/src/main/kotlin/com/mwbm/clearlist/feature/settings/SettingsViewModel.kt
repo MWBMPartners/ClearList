@@ -145,7 +145,7 @@ public data class AlertRows(
 public data class DataRows(
     /** Most recently updated first. */
     val routes: List<LearnedRoutes.Row> = emptyList(),
-    /** The records list check-offs left (iOS `historyCount`): what quantity suggestions and quick-add chips learn from. */
+    /** The records list check-offs left (iOS `historyCount`): what quantity and item suggestions learn from. */
     val historyCount: Int = 0,
     /** Cleared while Settings shows (iOS `historyCleared`): "Cleared" in place of "Empty". */
     val historyCleared: Boolean = false,

@@ -628,7 +628,7 @@ fun ShortcutReplyDialog(
     onDismiss: () -> Unit,
 ) = OkAlert(reply.title, reply.message, onDismiss)
 
-/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :633, :647). */
+/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :634, :648). */
 @Composable
 fun RecipeNoticeDialog(
     notice: RecipeLinkNotice,

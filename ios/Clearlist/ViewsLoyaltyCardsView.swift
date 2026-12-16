@@ -221,7 +221,7 @@ private struct AddLoyaltyCardSheet: View {
                     Section("Card Details") {
                         TextField("Card Name", text: $cardName)
                         TextField("Store Name", text: $storeName)
-                        TextField("Card Number (optional)", text: $cardNumber)
+                        TextField("Card Number (Optional)", text: $cardNumber)
                             #if canImport(UIKit)
                             .keyboardType(.numberPad)
                             #endif
@@ -314,7 +314,11 @@ private struct LoyaltyCardDetailView: View {
     let card: LoyaltyCard
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.self) private var environment
     @State private var barcode: LoyaltyBarcode?
+
+    /// The card's text: white or black, whichever reads on the card's colour.
+    private var ink: Color { Color(hex: card.accentColorHex).textOnFill(in: environment) }
 
     var body: some View {
         Group {
@@ -342,11 +346,11 @@ private struct LoyaltyCardDetailView: View {
 
                     Text(card.cardName)
                         .appFont(size: 24, weight: .bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ink)
 
                     Text(card.storeName)
                         .appFont(size: 16)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(ink.opacity(0.8))
 
                     if let number = card.cardNumber {
                         // Barcode area
@@ -369,7 +373,7 @@ private struct LoyaltyCardDetailView: View {
 
                             Text(number)
                                 .appFont(size: 18, weight: .medium, design: .monospaced)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(ink)
                         }
                         .padding(.top, 8)
                     }

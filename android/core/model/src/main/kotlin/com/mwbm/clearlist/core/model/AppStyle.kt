@@ -11,7 +11,7 @@ public enum class AppStyle(
     public val displayName: String,
     public val summary: String,
 ) {
-    NATIVE("native", "Native", "Familiar iOS lists"),
+    NATIVE("native", "Native", "Clean, familiar lists"),
     LEDGER("ledger", "Ledger", "Black and white, editorial"),
     TINT("tint", "Tint", "Every list in its own colour"),
     SOFT("soft", "Soft", "Warm, rounded cards"),

@@ -104,7 +104,7 @@ private fun Context.openAssistant() {
 
 /**
  * AI Shortcuts Pack (iOS `AIShortcutsPackView`, ViewsAIShortcutsPackView.swift): the back button and "AI Shortcuts
- * Pack", then a plain list of the six cards, each the emoji and name, what it does, its actions as tags, "How to set up"
+ * Pack", then a plain list of the six cards, each the emoji and name, what it does, its actions as tags, "How to Set Up"
  * opening the numbered steps, and its button. [initiallyOpen] opens cards' steps (by index) for screenshots.
  */
 @Composable

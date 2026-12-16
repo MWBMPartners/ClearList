@@ -179,7 +179,7 @@ public class ShareViewModel
         }
 
         /**
-         * "Import into a Trip" (iOS `importBooking`, ShareView.swift:216-229): the prepared text, or the PDF (at most 10 MB), is
+         * "Import into a Trip" (iOS `importBooking`, ShareView.swift:222-235): the prepared text, or the PDF (at most 10 MB), is
          * kept in the inbox, and [ShareState.importedId] tells the activity to open the app on it. It runs once.
          */
         public fun importBooking() {

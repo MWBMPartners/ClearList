@@ -250,7 +250,7 @@
 # switch from the gallery; nothing is stored), in British English. The Settings ones go in CLEARLIST_IOS_OUT=docs/
 # ios-reference/settings, hint-list in components and hint-analytics in analytics:
 #   settings-aishortcuts       Settings with AI Shortcuts Pack pushed, at the top
-#   settings-aishortcuts-open  the same with AI Meal Planner's "How to set up" open
+#   settings-aishortcuts-open  the same with AI Meal Planner's "How to Set Up" open
 #   settings-aishortcuts-end   the same at its foot (Budget Check)
 #   hint-list                  the LOML list with its AI hint under the header (as after its first five opens: no mic tip)
 #   hint-analytics             the Analytics tab with its AI hint (no receipts)

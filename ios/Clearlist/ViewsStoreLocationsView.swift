@@ -136,7 +136,7 @@ struct StoreLocationsView: View {
                 newStoreName = ""
             }
         } message: {
-            Text("Save your current location as a store for arrival notifications.")
+            Text("Save your current location as a store for arrival alerts.")
         }
         .alert("Location Unavailable", isPresented: .init(
             get: { locationProblem != nil },
@@ -170,7 +170,7 @@ struct StoreLocationsView: View {
                 if let visited = store.lastVisitedAt {
                     Text(visited, style: .relative)
                         .font(.app(.caption))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.current.textSecondary)
                 }
             }
 

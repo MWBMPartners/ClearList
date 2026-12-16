@@ -128,7 +128,7 @@ private fun WatchEmptyHome() {
     }
 }
 
-/** A list's row (iOS `WatchListRow`): its emoji, its name on one line, "{n} remaining". */
+/** A list's row (iOS `WatchListRow`): its emoji, its name on up to two lines, "{n} remaining". */
 @Composable
 fun WatchListRow(
     list: WatchListSnapshot,
@@ -142,7 +142,7 @@ fun WatchListRow(
         transformation = transformation,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = WatchColors.row, secondaryContentColor = WatchColors.secondary),
         icon = { Text(list.emoji, fontSize = 20.sp) },
-        label = { Text(list.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = { Text(list.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         secondaryLabel = { Text(stringResource(R.string.watch_remaining, list.uncheckedCount)) },
     )
 }

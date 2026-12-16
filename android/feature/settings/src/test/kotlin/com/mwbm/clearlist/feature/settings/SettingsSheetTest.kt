@@ -179,7 +179,7 @@ class SettingsSheetTest {
         show(state.copy(style = AppStyle.LEDGER))
         val summaries =
             mapOf(
-                AppStyle.NATIVE to "Native: Familiar iOS lists",
+                AppStyle.NATIVE to "Native: Clean, familiar lists",
                 AppStyle.LEDGER to "Ledger: Black and white, editorial",
                 AppStyle.TINT to "Tint: Every list in its own colour",
                 AppStyle.SOFT to "Soft: Warm, rounded cards",
@@ -436,7 +436,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Save").assertDoesNotExist()
 
         compose.onNodeWithText("Sign Out").performScrollTo().performClick()
-        compose.onNodeWithText("Sign Out of Collaboration?").assertIsDisplayed()
+        compose.onNodeWithText("Sign Out of Your ClearList Account?").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history " +
@@ -564,7 +564,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Clear Purchase History?").assertIsDisplayed()
         compose
             .onNodeWithText(
-                "This removes all 12 purchase records used for quantity suggestions and quick-add chips. This can't be undone.",
+                "This removes all 12 purchase records used for quantity and item suggestions. This can't be undone.",
             ).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertTrue("clear history" !in calls)

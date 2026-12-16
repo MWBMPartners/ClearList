@@ -143,7 +143,7 @@ class ShellViewModel
 
         val joinNotice: StateFlow<JoinNotice?> get() = invites.notice
 
-        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:633, :647). */
+        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:634, :648). */
         val recipeNotice: StateFlow<RecipeLinkNotice?> get() = recipeLinks.notice
 
         /** A launcher shortcut's or App Action's reply (iOS: what Siri shows and says for an App Intent). */

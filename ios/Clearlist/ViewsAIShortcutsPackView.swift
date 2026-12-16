@@ -54,7 +54,7 @@ private struct ShortcutConceptCard: View {
             }
 
             // Setup steps
-            DisclosureGroup("How to set up") {
+            DisclosureGroup("How to Set Up") {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(concept.setupSteps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 8) {

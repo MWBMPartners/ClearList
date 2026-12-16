@@ -53,7 +53,7 @@ public fun styleTag(style: AppStyle): String = "style-${style.raw}"
  * Settings ▸ Appearance's five styles as small previews (iOS `StylePicker`, ViewsComponentsStyleKit.swift:408-433),
  * spread evenly across the row: each drawn in its own colours and typeface (in the current Light & Dark), the chosen
  * one ringed in the current style's accent with its name in the accent. Choosing one plays the light haptic and
- * restyles the app at once. TalkBack reads "Native: Familiar iOS lists" and which one is chosen. At a font scale where
+ * restyles the app at once. TalkBack reads "Native: Clean, familiar lists" and which one is chosen. At a font scale where
  * a name is wider than its share of the row, each swatch takes the widest name's room and the row scrolls sideways,
  * rather than cut a name off (M14a).
  */

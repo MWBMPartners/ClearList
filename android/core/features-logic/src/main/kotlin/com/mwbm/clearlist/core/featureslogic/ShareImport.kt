@@ -194,7 +194,7 @@ public data class ShareForm(
     }
 }
 
-/** How the share sheet starts (iOS `ShareView.setupInitialState`, ShareView.swift:270-308). */
+/** How the share sheet starts (iOS `ShareView.setupInitialState`, ShareView.swift:276-314). */
 public object ShareImport {
     /** A long article mustn't become thousands of rows. */
     public const val MAX_SEEDED_ITEMS: Int = 100

@@ -656,7 +656,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 
 | iOS (file:line) | Android (file:line, how it's reached) | Status | Note |
 |---|---|---|---|
-| Six cards, How to set up (:15-73) | `AiShortcutsPage.kt:117-206` | ✅ | M12o |
+| Six cards, How to Set Up (:15-73) | `AiShortcutsPage.kt:117-206` | ✅ | M12o |
 | Open Shortcuts App (:75-85) | Open Assistant, Share Data for AI (`AiShortcutsPage.kt:207-218`) | ❌ | M12o |
 
 **ViewsDeleteAccountView.swift**

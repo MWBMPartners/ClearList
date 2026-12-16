@@ -475,8 +475,6 @@ class StringResourcesTest {
                 "item_note_beside_due" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
                 "filter_chip_leader" to "replacingOccurrences(of: \"👑 \", with: \"Leader, \")",
                 "filter_chip_stars" to "replacingOccurrences(of: \"⭐️\", with: \"stars \")",
-                "share_redirected" to
-                    "from Siri or the Share sheet went to \\(fallback.name): the list \\(redirectedCount == 1 ? \"it was\" : \"they were\") sent to was deleted, archived or is read-only.\"",
                 // The scanners' camera notice, finished with the barcode scanner's purpose (ViewsComponentsScannerCamera.swift:40-42,
                 // ViewsBarcodeScannerSheet.swift:78; BarcodeScannerTest reads each in full).
                 "barcode_denied_message" to "\"Allow camera access in Settings to \\(purpose).\"",
@@ -548,6 +546,7 @@ class StringResourcesTest {
                 "settings_ai_adding_items" to "Android wording: Assistant and shortcuts for Siri and Apple Shortcuts",
                 "settings_ai_footer_on" to "Android wording: Google Assistant and shortcuts for Siri and Apple Shortcuts",
                 "settings_ai_footer_off" to "Android wording: Google Assistant and shortcuts for Siri and Apple Shortcuts",
+                "share_redirected" to "Android has no Siri: the share sheet's own notice",
                 "ai_shortcuts_open_assistant" to "Android has no Shortcuts app (iOS: \"Open Shortcuts App\"), M12o owner decision",
                 "ai_shortcuts_share_data" to "The AI export made on demand (iOS's Shortcuts action returns it), M12o owner decision",
                 "ai_meal_step_1" to "AI Meal Planner's steps worded for Android's share sheet (M12o owner decision)",
@@ -616,7 +615,7 @@ class StringResourcesTest {
                 "ai_shortcuts_collapsed" to "TalkBack's state for a collapsed card (iOS's DisclosureGroup speaks its own)",
                 "credits_built_with" to "Android's frameworks in Credits (M12d)",
                 "credits_icons" to "Android's icons in Credits (M12d)",
-                "credits_ocr" to "Android's OCR in Credits (M12d)",
+                "credits_ocr" to "Android's text recognition in Credits (M12d)",
                 "credits_voice" to "Android's speech recognition in Credits (M12d)",
                 "credits_live_updates" to "Android's ongoing notifications in Credits (M12d)",
                 "credits_licenses" to "Android's open-source notices in Credits (M12d)",

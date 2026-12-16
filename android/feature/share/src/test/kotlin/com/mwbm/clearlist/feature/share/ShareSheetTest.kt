@@ -135,7 +135,7 @@ class ShareSheetTest {
         compose.onNodeWithText("Added to Groceries").assertExists()
         compose
             .onNodeWithText(
-                "2 items from Siri or the Share sheet went to Groceries: the list they were sent to was deleted, archived or is read-only.",
+                "2 items from the share sheet went to Groceries: the list they were sent to was deleted, archived or is read-only.",
             ).assertExists()
     }
 

@@ -282,7 +282,7 @@ internal fun ShareSheet(
 }
 
 /**
- * "Import into a Trip" (iOS `importBookingSection`, ShareView.swift:204-211; `share-import-booking`): the booking is kept for the
+ * "Import into a Trip" (iOS `importBookingSection`, ShareView.swift:210-217; `share-import-booking`): the booking is kept for the
  * app, which opens on it. Off while it is being kept.
  */
 @Composable
@@ -316,7 +316,7 @@ private fun ImportBookingSection(
     )
 }
 
-/** A shared PDF's form (iOS `bookingFileForm`, ShareView.swift:213-232): its name, the 10 MB note, and Import into a Trip. */
+/** A shared PDF's form (iOS `bookingFileForm`, ShareView.swift:219-238): its name, the 10 MB note, and Import into a Trip. */
 @Composable
 private fun BookingFileForm(
     state: ShareState,

@@ -33,7 +33,7 @@ public sealed interface ShareResult {
 
     /**
      * The list chosen was deleted, archived or made view-only meanwhile: added to the primary list instead (iOS's
-     * "Added to {list}" notice, `ContentView.drainCompanionInbox`, ContentView.swift:501-504).
+     * "Added to {list}" notice, `ContentView.drainCompanionInbox`, ContentView.swift:501-505).
      */
     public data class Redirected(
         val list: ClearList,

@@ -117,7 +117,7 @@ struct WatchItemRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name)
                         .font(.system(size: 14, weight: .medium))
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .strikethrough(item.isChecked)
                         .foregroundStyle(item.isChecked ? .secondary : .primary)
 
