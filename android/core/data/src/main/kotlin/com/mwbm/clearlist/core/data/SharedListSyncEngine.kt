@@ -120,6 +120,11 @@ public class SharedListSyncEngine(
      * [SharedVotes.apply]. Null for an engine that doesn't exercise them (iOS `votes`, ServicesSharedListSyncEngine.swift:101-103).
      */
     private val votes: SharedVotes? = null,
+    /**
+     * AI trip suggestions (AI trips A1): their state cache and applied ledgers go with the account. Null for an engine that doesn't
+     * exercise them (iOS `tripAI`, ServicesSharedListSyncEngine.swift:106).
+     */
+    private val tripAi: TripAiStore? = null,
 ) {
     private var configuredLease: AccountLease? = null
 
@@ -349,6 +354,7 @@ public class SharedListSyncEngine(
         paymentLinks?.resetForAccountTransition()
         // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
         votes?.removeDeletedAccountData(scope)
+        tripAi?.removeDeletedAccountData(scope)
         // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
         queueWriter.now()
         for (prefix in listOf("$QUEUE_PREFIX.$scope.", "clearlist.sharedSync.$scope.", "clearlist.backup.$scope.")) {
@@ -430,6 +436,8 @@ public class SharedListSyncEngine(
         fxRates?.resetForAccountTransition()
         // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
         votes?.resetForAccountTransition()
+        // AI trip suggestions are the account's: the state cache and the applied ledger go with it (AI trips A1).
+        tripAi?.resetForAccountTransition()
     }
 
     public suspend fun loadMyDisplayName(): String? =

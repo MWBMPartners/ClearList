@@ -61,6 +61,9 @@ class IosSettingsSourcesTest {
             // UtilitiesSuggestionTally.swift (F8 §3): this device's suggestion counts, under the same key on Android (an internal
             // setting outside AppSetting.ALL, read and written only through SuggestionTallyStore).
             SuggestionTally.KEY to "SuggestionTallyStore, this device's suggestion counts",
+            // ServicesTripAILocalApply.swift (AI trips I1): the applied ledger `clearlist.trip-ai.<account>.<trip>.applied`; the scan reads
+            // the prefix up to its hyphen. Android keeps it under the same key (TripAiLedger, sync-state preferences).
+            TripAiLedger.PREFIX.trimEnd('.').substringBefore('-') to "TripAiLedger, applied AI plans per account and trip",
         )
 
     /** iOS keys with no Android counterpart, and why. */

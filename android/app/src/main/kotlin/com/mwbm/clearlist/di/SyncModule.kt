@@ -17,6 +17,10 @@ import com.mwbm.clearlist.core.data.SharedVotes
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TripAiCache
+import com.mwbm.clearlist.core.data.TripAiLocalApply
+import com.mwbm.clearlist.core.data.TripAiStore
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.VoteCache
 import com.mwbm.clearlist.core.data.VoteOutbox
 import com.mwbm.clearlist.core.network.AuthClient
@@ -27,6 +31,7 @@ import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.SupabaseListAlertsHost
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
+import com.mwbm.clearlist.core.network.TripAiClient
 import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.core.sync.ListAlertsHost
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -100,6 +105,7 @@ object SyncModule {
         paymentLinks: PaymentLinksRepository,
         fxRates: FxRates,
         votes: SharedVotes,
+        tripAi: TripAiStore,
     ): SharedListSyncEngine =
         SharedListSyncEngine(
             auth,
@@ -113,6 +119,7 @@ object SyncModule {
             paymentLinks = paymentLinks,
             fxRates = fxRates,
             votes = votes,
+            tripAi = tripAi,
         )
 
     /**
@@ -136,6 +143,37 @@ object SyncModule {
             VoteCache(File(context.cacheDir, VoteCache.DIRECTORY_NAME)),
             now = clock::instant,
         )
+
+    /** The AI trip calls (AI trips A1; iOS `TripAIClient`). */
+    @Provides
+    @Singleton
+    fun tripAiClient(rest: SupabaseRest): TripAiClient = TripAiClient(rest)
+
+    /**
+     * AI trip suggestions (AI trips A1; iOS `TripAIStore.shared`): their state cache in `cacheDir/trip-ai/`, on the main-thread
+     * [ApplicationScope] as the engine that resets them with the account.
+     */
+    @Provides
+    @Singleton
+    fun tripAiStore(
+        auth: AuthClient,
+        client: TripAiClient,
+        @ApplicationScope scope: CoroutineScope,
+        @ApplicationContext context: Context,
+        prefs: PreferenceStore,
+        clock: Clock,
+    ): TripAiStore =
+        TripAiStore(auth, client, scope, TripAiCache(File(context.cacheDir, TripAiCache.DIRECTORY_NAME)), prefs, clock::instant)
+
+    /** A local trip's accepted AI suggestions becoming plans (AI trips A1; iOS `TripAILocalApply`). */
+    @Provides
+    @Singleton
+    fun tripAiLocalApply(
+        trips: TripRepository,
+        store: SharedListStore,
+        auth: AuthClient,
+        prefs: PreferenceStore,
+    ): TripAiLocalApply = TripAiLocalApply(trips, store, auth, prefs)
 
     @Provides
     @Singleton

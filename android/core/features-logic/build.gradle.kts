@@ -10,3 +10,14 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
 }
+
+dependencies {
+    // IosSources, for the tests that read the iOS app's shared vectors (TripAiSnapshotTest).
+    testImplementation(project(":testing:ios-sources"))
+}
+
+// TripAiSnapshotTest reads ios/ClearlistTests/TripAISnapshotVectors.json itself, so an edit there fails it here and reruns it.
+val iosVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/TripAISnapshotVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(iosVectors).withPropertyName("tripAiSnapshotVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
