@@ -101,6 +101,9 @@ final class SharedListSyncEngine: ObservableObject {
     /// Ideas board votes (M9c §A4): their binding rides on each trip's channel once the server has votes.
     /// Nil for a test engine that doesn't exercise them.
     private let votes: SharedVotes?
+    /// AI trip suggestions (AI trips I1): their state cache and the applied ledger go with the account. Nil for
+    /// a test engine that doesn't exercise them.
+    private let tripAI: TripAIStore?
 
     private var storedContext: ModelContext?
     private var configuredLease: AccountLease?
@@ -175,6 +178,8 @@ final class SharedListSyncEngine: ObservableObject {
         fxRates?.resetForAccountTransition()
         // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
         votes?.resetForAccountTransition()
+        // AI trip suggestions are the account's: the state cache and the applied ledger go with it (AI trips I1).
+        tripAI?.resetForAccountTransition()
     }
 
     func removeDeletedAccountData(scope: String) throws {
@@ -197,6 +202,7 @@ final class SharedListSyncEngine: ObservableObject {
         paymentLinks?.resetForAccountTransition()
         // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
         votes?.removeDeletedAccountData(scope: scope)
+        tripAI?.removeDeletedAccountData(scope: scope)
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where
             key.hasPrefix("clearlist.coopQueue.\(scope).") || key.hasPrefix("clearlist.sharedSync.\(scope).")
@@ -315,7 +321,7 @@ final class SharedListSyncEngine: ObservableObject {
 
     private convenience init() {
         self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared,
-                  paymentLinks: .shared, fxRates: .shared, votes: .shared)
+                  paymentLinks: .shared, fxRates: .shared, votes: .shared, tripAI: .shared)
     }
 
     /// For tests (`TripTreeEngineTests`): an engine whose requests go through `supabase` (a manager with a
@@ -323,7 +329,8 @@ final class SharedListSyncEngine: ObservableObject {
     /// events itself (`RealtimeChannel.onPostgresChange`, `onJoined`). `bills` (`SharedBillsTests`) joins
     /// shared bills to its channels, and `votes` (`SharedVotesTests`) the Ideas board's votes to its trips' channels.
     init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool, bills: SharedBills? = nil,
-         paymentLinks: PaymentLinksService? = nil, fxRates: FxRates? = nil, votes: SharedVotes? = nil) {
+         paymentLinks: PaymentLinksService? = nil, fxRates: FxRates? = nil, votes: SharedVotes? = nil,
+         tripAI: TripAIStore? = nil) {
         self.supabase = supabase
         self.realtime = realtime
         self.connectsRealtime = connectsRealtime
@@ -331,6 +338,7 @@ final class SharedListSyncEngine: ObservableObject {
         self.paymentLinks = paymentLinks
         self.fxRates = fxRates
         self.votes = votes
+        self.tripAI = tripAI
     }
 
     // MARK: - Configuration
