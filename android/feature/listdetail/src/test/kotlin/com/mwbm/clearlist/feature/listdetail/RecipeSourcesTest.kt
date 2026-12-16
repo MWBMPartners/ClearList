@@ -29,8 +29,8 @@ class RecipeSourcesTest {
             listOf(
                 "recipe_prompt",
                 sheet,
-                "Text(\"Paste a recipe URL to import ingredients\")",
-                "Paste a recipe URL to import ingredients",
+                "Text(\"Paste a link to a recipe to import its ingredients\")",
+                "Paste a link to a recipe to import its ingredients",
             ),
             listOf(
                 "recipe_url_placeholder",

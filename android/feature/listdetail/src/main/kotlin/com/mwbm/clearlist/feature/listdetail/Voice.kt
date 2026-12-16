@@ -93,7 +93,7 @@ internal fun VoiceAddedBanner(count: Int) {
 }
 
 /**
- * "Microphone Access Required" (iOS ViewsListDetailView.swift:665-676), when the microphone is refused: Open Settings
+ * "Microphone Access Required" (iOS ViewsListDetailView.swift:687-698), when the microphone is refused: Open Settings
  * opens the app's page in Android's settings, where it can be allowed; Cancel.
  */
 @Composable

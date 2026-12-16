@@ -38,15 +38,16 @@ class ItemDetailTest {
     @Test
     fun `purchase interval never traps on stored numbers`() {
         for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 1e300, -3.0, 0.0, 0.3)) {
-            assertNull(ItemDetail.purchaseIntervalText(bad), "$bad")
+            assertNull(ItemDetail.purchaseIntervalDays(bad), "$bad")
         }
-        assertNull(ItemDetail.purchaseIntervalText(null))
-        assertEquals("1 day", ItemDetail.purchaseIntervalText(1.2))
-        assertEquals("7 days", ItemDetail.purchaseIntervalText(6.6))
+        assertNull(ItemDetail.purchaseIntervalDays(null))
+        // The whole days: the screens' buy_every_days plural words them ("1 day", "7 days"), as iOS inflects them.
+        assertEquals(1, ItemDetail.purchaseIntervalDays(1.2))
+        assertEquals(7, ItemDetail.purchaseIntervalDays(6.6))
         // Swift rounds halves away from zero.
-        assertEquals("3 days", ItemDetail.purchaseIntervalText(2.5))
-        assertEquals("36500 days", ItemDetail.purchaseIntervalText(36_500.4))
-        assertNull(ItemDetail.purchaseIntervalText(36_500.5))
+        assertEquals(3, ItemDetail.purchaseIntervalDays(2.5))
+        assertEquals(36_500, ItemDetail.purchaseIntervalDays(36_500.4))
+        assertNull(ItemDetail.purchaseIntervalDays(36_500.5))
     }
 
     @Test

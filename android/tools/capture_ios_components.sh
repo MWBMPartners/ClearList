@@ -23,7 +23,7 @@
 #
 # Import Recipe's other states: CLEARLIST_IOS_PATCH=tools/ios_gallery_recipe.patch sets the sheet's state from the
 # gallery (`#if DEBUG` only), over Groceries:
-#   recipe-error    "example.com/pasta" typed and "No recipe data found on this page." under it
+#   recipe-error    "example.com/pasta" typed and "No recipe found on this page." under it
 #   recipe-preview  Pesto pasta as if just read (4, Prep: 10m, Cook: 15m; six ingredients, all chosen)
 #   recipe-some     four of the six chosen ("4 of 6 selected", Select All, "Add 4 Items to Groceries")
 #   recipe-rows     Groceries after adding three of them through the sheet's own add (once; later launches find them
@@ -98,7 +98,7 @@
 #   event-details      the Event sheet on it (medium): Starts, the place, Open in Maps, Remove Event Details
 #   event-shared       the list as an editor's copy Aleesha shared, Sam and Jo on it too (signed out, it's treated as
 #                      this account's; no alerts prompt): the card's "2 going · 1 maybe"
-#   event-rsvp         its Event sheet at the large detent: Who's Coming, Your reply Going, Jo not replied
+#   event-rsvp         its Event sheet at the large detent: Who's Coming, Your Reply Going, Jo not replied
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_buyagain.patch stores receipts beside the gallery's Groceries, replacing them
 # on every launch, in British English: Tesco on 28 Oct 2026 (Semi Skimmed Milk, Sourdough Bread, 2 Free Range Eggs,
 # Bananas, Mature Cheddar, 3 Greek Yoghurt and a Clubcard Price saving of 50p: £12.80), Sainsbury's on 21 Oct (Whole
@@ -206,7 +206,7 @@
 #   shake-added            the first two chips added: "Done · 2 added"
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_schedule.patch sets the LOML list's schedule on every launch before More ▸
 # Schedule & Reminders opens (`schedule` itself needs no patch), in British English:
-#   schedule               nothing set: Repeat Off, Remind me to finish off
+#   schedule               nothing set: Repeat Off, Remind Me to Finish off
 #   schedule-weekly        resetting weekly on Mondays at 08:00, reminding at 07:30, with both footers
 #   schedule-once          a one-time reminder on 2 Nov 2026 at 18:00
 #   schedule-shared        as a member of a shared list sees it: no Recurring Reset, the owner-only footnote

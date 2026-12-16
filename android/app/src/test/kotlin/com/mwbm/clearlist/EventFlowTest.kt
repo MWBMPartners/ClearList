@@ -60,7 +60,7 @@ import javax.inject.Inject
 
 /**
  * A list's event end to end on the app's Hilt graph (M9f): signed in, a shared list with an event opened from its
- * link. Who's coming is read (`list_rsvps`) and the card counts them; the card opens the Event sheet, whose Your reply
+ * link. Who's coming is read (`list_rsvps`) and the card counts them; the card opens the Event sheet, whose Your Reply
  * goes to `rpc/clearlist_set_rsvp` with the account's bearer; a new place and Done go as one `grocery_lists` field
  * patch after the engine's pause. Only the project is scripted ([TestServer], [AssignmentsGraphTest]'s project with
  * the list's members, its row with the event, and the replies). In British English, as the iOS references are.
@@ -177,7 +177,7 @@ class EventFlowTest {
 
         compose.onNodeWithTag("event-card").performClick()
         waitFor { shows("Who's Coming") }
-        compose.onNode(hasText("Your reply") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Your Reply") and hasClickAction()).performScrollTo().performClick()
         // The menu's popup composes a frame after the tap (ShareOutFlowTest's `menuEntry`): wait for it.
         waitFor { compose.onAllNodes(hasText("Maybe") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText("Maybe") and hasAnyAncestor(isPopup())).performClick()

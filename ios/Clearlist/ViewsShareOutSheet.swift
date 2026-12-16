@@ -89,9 +89,12 @@ struct ShareOutSheet: View {
                     onShareOut(plan)
                     dismiss()
                 } label: {
-                    Label(plan.isEmpty ? "Share Out" : "Share Out \(plan.count) Item\(plan.count == 1 ? "" : "s")",
-                          systemImage: "person.2.fill")
-                        .accentButton(color: AppTheme.brand)
+                    Label {
+                        plan.isEmpty ? Text("Share Out") : Text("Share Out ^[\(plan.count) Item](inflect: true)")
+                    } icon: {
+                        Image(systemName: "person.2.fill")
+                    }
+                    .accentButton(color: AppTheme.brand)
                 }
                 .buttonStyle(.plain)
                 .disabled(plan.isEmpty)
@@ -230,7 +233,7 @@ struct ShareOutSheet: View {
                         }
                     }
                     Spacer()
-                    Text(kept > 0 ? "+\(items.count) (has \(kept))" : "\(items.count) item\(items.count == 1 ? "" : "s")")
+                    (kept > 0 ? Text("+\(items.count) (has \(kept))") : Text("^[\(items.count) item](inflect: true)"))
                         .appFont(size: 13, weight: .medium)
                         .foregroundStyle(.secondary)
                 }

@@ -85,6 +85,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -1082,9 +1083,9 @@ private fun PurchaseIntelligence(
                 Divider()
                 StatRow(stringResource(R.string.item_cheapest_at), it)
             }
-            ItemDetail.purchaseIntervalText(stats.averageDaysBetween)?.let {
+            ItemDetail.purchaseIntervalDays(stats.averageDaysBetween)?.let {
                 Divider()
-                StatRow(stringResource(R.string.item_buy_every), it)
+                StatRow(stringResource(R.string.item_buy_every), pluralStringResource(R.plurals.buy_every_days, it, it))
             }
         }
     }

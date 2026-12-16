@@ -194,7 +194,7 @@ public class ListDetailActions(
     public val editSchedule: (change: (list: ClearList, now: Instant) -> ClearList) -> Unit = {},
     /** The Event sheet's Done or Remove Event Details, with its form. */
     public val saveEvent: (EventForm) -> Unit = {},
-    /** "Your reply" on a shared list's event; null takes it back. */
+    /** "Your Reply" on a shared list's event; null takes it back. */
     public val replyToEvent: (RsvpStatus?) -> Unit = {},
     /** "Open in Maps": the place, in a maps app. */
     public val openMaps: (place: String) -> Unit = {},
@@ -928,7 +928,9 @@ internal fun ListDetailScreen(
         )
     }
     val rename = actions.renameList
-    if (renaming && rename != null) RenameListAlert(content.list.name, onSave = rename, onDismiss = { renaming = false })
+    if (renaming && rename != null) {
+        RenameListAlert(content.list.name, content.list.isTemplate, onSave = rename, onDismiss = { renaming = false })
+    }
     someoneElseFor?.let { itemId ->
         // Giving it out plays the light haptic, as the person button's own choices do (iOS `assign`, :1466-1470).
         SomeoneElseAlert(
@@ -1439,11 +1441,13 @@ private fun GlassButton(
 
 /**
  * More ▸ Rename (iOS `showRename`, F3 §3): "Rename List" with the name in a "List name" field, Save and Cancel, as the
- * long press on Lists has it (ViewsHomeView.swift:546-556). Return saves too.
+ * long press on Lists has it (ViewsHomeView.swift:546-556); on a template, "Rename Template" and "Template name"
+ * (ViewsListDetailView.swift:527-528). Return saves too.
  */
 @Composable
 private fun RenameListAlert(
     current: String,
+    isTemplate: Boolean,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1452,14 +1456,16 @@ private fun RenameListAlert(
         onSave(name)
         onDismiss()
     }
+    val heading = stringResource(if (isTemplate) R.string.rename_template_alert_title else R.string.rename_alert_title)
+    val prompt = stringResource(if (isTemplate) R.string.rename_template_alert_field else R.string.rename_alert_field)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename_alert_title)) },
+        title = { Text(heading) },
         text = {
             OutlinedTextField(
                 name,
                 { name = it },
-                placeholder = { Text(stringResource(R.string.rename_alert_field)) },
+                placeholder = { Text(prompt) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { save() }),

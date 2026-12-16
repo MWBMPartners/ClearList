@@ -543,8 +543,8 @@ struct HomeView: View {
                 Text("Choose a reason (optional) — helps you organise your archive.")
             }
 
-            .alert("Rename List", isPresented: $showRenameAlert) {
-                TextField("List name", text: $renameText)
+            .alert(isRenamingTemplate ? "Rename Template" : "Rename List", isPresented: $showRenameAlert) {
+                TextField(isRenamingTemplate ? "Template name" : "List name", text: $renameText)
                 Button("Save") {
                     if let list = listToRename, isAvailable(list),
                        !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -1075,7 +1075,7 @@ struct HomeView: View {
                     Text(list.name)
                         .appFont(size: 14, weight: .semibold)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
 
                     // Show up to 3 matching item names
                     HStack(spacing: 6) {
@@ -1438,6 +1438,11 @@ struct HomeView: View {
     /// Dialogs act on a list chosen earlier, which sync may have deleted since.
     private func isAvailable(_ list: ClearList) -> Bool {
         ListViewSafety.isAvailable(list, in: modelContext)
+    }
+
+    /// The rename prompt is for a template (from Templates' menu), so it says "Template", as its other actions do.
+    private var isRenamingTemplate: Bool {
+        listToRename.map { isAvailable($0) && $0.isTemplate } ?? false
     }
 
     /// A saved deletion (here, by sync or CloudKit) detaches retained models;

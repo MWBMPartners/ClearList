@@ -183,7 +183,7 @@ struct ListDetailView: View {
     // ── Budget editing ────────────────────────────────────────────────
     @State private var showBudgetEdit = false
     @State private var budgetEditText = ""
-    /// More ▸ Rename (F3 §3): the "Rename List" prompt, as on Lists.
+    /// More ▸ Rename (F3 §3): the "Rename List" prompt ("Rename Template" on a template), as on Lists.
     @State private var showRename = false
     @State private var renameText = ""
 
@@ -524,8 +524,8 @@ struct ListDetailView: View {
         } message: {
             Text("Enter a spending target for this list. Your estimated spend shows against it at the top of the list and in Shopping Mode.")
         }
-        .alert("Rename List", isPresented: $showRename) {
-            TextField("List name", text: $renameText)
+        .alert(list.isTemplate ? "Rename Template" : "Rename List", isPresented: $showRename) {
+            TextField(list.isTemplate ? "Template name" : "List name", text: $renameText)
             Button("Save") {
                 let name = renameText.trimmingCharacters(in: .whitespaces)
                 guard !isReadOnlyShare, !name.isEmpty else { return }
@@ -694,7 +694,7 @@ struct ListDetailView: View {
             #endif
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("To use voice input, allow microphone access in Settings > Privacy > Microphone.")
+            Text("Allow microphone access in Settings to add items by voice.")
         }
         .onChange(of: scenePhase) { _, phase in
             // The app may be killed in the background before the undo window ends.
@@ -923,7 +923,7 @@ struct ListDetailView: View {
                     // A template's ticked items are part of the template, not a finished shop.
                     onClear: isReadOnlyShare || list.isTemplate ? nil : { showClearCollectedConfirm = true }
                 )
-                .modifier(DetailTitleChrome())
+                .modifier(DetailTitleChrome(padded: false))
                 if isCollectedExpanded {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         itemRow(item, roster, position: RowPosition(index: index, count: items.count))
@@ -1609,7 +1609,7 @@ struct ListDetailView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .appFont(size: 15)
-                Text("Added \(voiceAddedCount) item\(voiceAddedCount == 1 ? "" : "s")")
+                Text("Added ^[\(voiceAddedCount) item](inflect: true)")
                     .appFont(size: 14, weight: .medium)
                 Spacer()
             }
@@ -2285,6 +2285,8 @@ private struct CollectedSectionHeader: View {
                         .appFont(size: 11, weight: .semibold)
                         .foregroundStyle(theme.textSecondary)
                 }
+                // The row's own space above and below the title is the toggle's to touch.
+                .padding(detailTitleInsets(theme))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2292,19 +2294,20 @@ private struct CollectedSectionHeader: View {
             .accessibilityValue("\(count) collected")
 
             if let onClear {
-                // Destructive by its role, on no tint (red on the red tint was 3.1:1). A 44 pt tap target that reaches
-                // into the row's padding, so the header stays its height.
+                // Destructive by its role, on no tint (red on the red tint was 3.1:1). The word sits where the title's
+                // padding puts it, and its 44 pt tap target takes in the row's space above and below as the title's
+                // does: reaching past the row instead, the first collected row just below would take those taps. The
+                // insets replace the 4 above and below the word had, so the row keeps its height at every text size.
                 Button(role: .destructive, action: onClear) {
                     Text("Clear")
                         .appFont(size: 12, weight: .semibold)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .padding(detailTitleInsets(theme))
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .padding(.vertical, -10)
-                .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
+                .accessibilityLabel(Text("Clear ^[\(count) collected item](inflect: true)"))
             }
         }
     }
@@ -2324,14 +2327,21 @@ private func detailSideInset(_ theme: Theme) -> CGFloat {
     }
 }
 
-/// A section title row: no background or separator.
+/// A section title's space above and below its words, inside its row.
+private func detailTitleInsets(_ theme: Theme) -> EdgeInsets {
+    EdgeInsets(top: 16, leading: 0, bottom: theme.style == .ledger ? 0 : 4, trailing: 0)
+}
+
+/// A section title row: no background or separator. `padded: false` leaves the space above and below to a title that
+/// pads itself (`detailTitleInsets`), so its buttons take the row's height to touch.
 private struct DetailTitleChrome: ViewModifier {
+    var padded = true
+
     func body(content: Content) -> some View {
         let theme = Theme.current
         let side = theme.style == .soft ? 24 : detailSideInset(theme)
         content
-            .padding(.top, 16)
-            .padding(.bottom, theme.style == .ledger ? 0 : 4)
+            .padding(padded ? detailTitleInsets(theme) : EdgeInsets())
             .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

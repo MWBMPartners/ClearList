@@ -75,7 +75,7 @@ struct ListScheduleSheet: View {
                         }
                     }
                 } else if list.recurrence == .monthly {
-                    Picker("Day of month", selection: $list.recurrenceDay.withDefault(1)) {
+                    Picker("Day of Month", selection: $list.recurrenceDay.withDefault(1)) {
                         ForEach(1...28, id: \.self) { day in Text("\(day)").tag(day) }
                     }
                 }
@@ -104,13 +104,13 @@ struct ListScheduleSheet: View {
     @ViewBuilder
     private var reminderSection: some View {
         Section {
-            Toggle("Remind me to finish", isOn: $list.reminderEnabled)
+            Toggle("Remind Me to Finish", isOn: $list.reminderEnabled)
 
             if list.reminderEnabled {
                 if list.isRecurring {
-                    DatePicker("Remind at", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    DatePicker("Remind At", selection: reminderTime, displayedComponents: .hourAndMinute)
                 } else {
-                    DatePicker("Remind at", selection: reminderDate,
+                    DatePicker("Remind At", selection: reminderDate,
                                displayedComponents: [.date, .hourAndMinute])
                 }
             }

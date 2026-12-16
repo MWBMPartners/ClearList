@@ -206,7 +206,7 @@ struct OCRScanSheet: View {
                         }
                     } header: {
                         HStack {
-                            Text("\(items.count) item\(items.count == 1 ? "" : "s") found")
+                            Text("^[\(items.count) item](inflect: true) found")
                                 .appFont(size: 13, weight: .semibold)
                                 .textCase(nil)
                             Spacer()
@@ -236,9 +236,9 @@ struct OCRScanSheet: View {
                     onAdd(names)
                     dismiss()
                 } label: {
-                    Text(selectedCount == 0
-                         ? "Select Items to Add"
-                         : "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")")
+                    (selectedCount == 0
+                         ? Text("Select Items to Add")
+                         : Text("Add ^[\(selectedCount) Item](inflect: true)"))
                         .appFont(size: 17, weight: .semibold)
                         // Nothing ticked: the instruction in the secondary text on the field grey (white on grey was 1.7:1).
                         .foregroundStyle(selectedCount == 0 ? Theme.current.textSecondary : Theme.current.onAccentFill)

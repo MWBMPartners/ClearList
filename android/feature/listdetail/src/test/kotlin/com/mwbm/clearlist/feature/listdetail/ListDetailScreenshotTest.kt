@@ -576,7 +576,7 @@ class ListDetailScheduleScreenshotTest(
         items: List<ListItem> = Gallery.lomlItems,
     ) = compose.captureListScreen(screen, style, dark, Gallery.state(list, items), panel = Gallery.panel(list, items), schedule = true)
 
-    /** iOS `schedule-<style>-<mode>.png`: nothing set, Repeat Off, Remind me to finish off. */
+    /** iOS `schedule-<style>-<mode>.png`: nothing set, Repeat Off, Remind Me to Finish off. */
     @Test
     fun schedule() = capture("schedule", Gallery.loml)
 

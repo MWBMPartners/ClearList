@@ -160,7 +160,7 @@ struct RecipeImportSheet: View {
                 .appFont(size: 56)
                 .foregroundStyle(accentColor)
 
-            Text("Paste a recipe URL to import ingredients")
+            Text("Paste a link to a recipe to import its ingredients")
                 .appFont(size: 16)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

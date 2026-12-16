@@ -81,7 +81,7 @@ struct ArchivedListsView: View {
                     archivedRow(for: list)
                 }
             } header: {
-                Text("\(archived.count) archived \(archived.count == 1 ? "list" : "lists")")
+                Text("^[\(archived.count) archived list](inflect: true)")
                     .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
@@ -124,7 +124,7 @@ struct ArchivedListsView: View {
 
                         HStack(spacing: 6) {
                             let total = list.countedCount
-                            Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
+                            (total == 0 ? Text("No items") : Text("^[\(total) item](inflect: true)"))
                                 .appFont(size: 13)
                                 .foregroundStyle(.secondary)
 

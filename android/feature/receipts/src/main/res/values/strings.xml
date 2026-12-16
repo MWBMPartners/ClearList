@@ -137,7 +137,7 @@
     <string name="ocr_take_photo">Take a Photo</string>
     <string name="ocr_choose_library">Choose from Library</string>
     <string name="ocr_reading">Reading text…</string>
-    <!-- iOS writes "\(items.count) item\(items.count == 1 ? "" : "s") found" (ViewsOCRScanSheet.swift:209). -->
+    <!-- iOS inflects "^[\(items.count) item](inflect: true) found" (ViewsOCRScanSheet.swift:209). -->
     <plurals name="ocr_found">
         <item quantity="one">%1$d item found</item>
         <item quantity="other">%1$d items found</item>
@@ -146,7 +146,7 @@
     <string name="ocr_deselect_all">Deselect All</string>
     <string name="ocr_select_all">Select All</string>
     <string name="ocr_select_items">Select Items to Add</string>
-    <!-- iOS writes "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")" (ViewsOCRScanSheet.swift:241). -->
+    <!-- iOS inflects "Add ^[\(selectedCount) Item](inflect: true)" (ViewsOCRScanSheet.swift:241). -->
     <plurals name="ocr_add">
         <item quantity="one">Add %1$d Item</item>
         <item quantity="other">Add %1$d Items</item>

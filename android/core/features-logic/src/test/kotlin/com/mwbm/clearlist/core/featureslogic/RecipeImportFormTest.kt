@@ -43,7 +43,7 @@ class RecipeImportFormTest {
         // Swift's .whitespaces keeps line breaks.
         assertEquals("https://example.com\n", RecipeImport.fetchUrl("example.com\n"))
         assertEquals(
-            "Could not fetch the page. Check your connection and try again.",
+            "Couldn't load the page. Check your connection and try again.",
             RecipeImport.fetchFailed("Check your connection and try again."),
         )
     }

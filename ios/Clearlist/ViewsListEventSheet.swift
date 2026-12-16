@@ -438,7 +438,7 @@ struct ListEventSheet: View {
 
     private var whosComing: some View {
         Section {
-            Picker("Your reply", selection: Binding(get: { myReply }, set: { reply($0) })) {
+            Picker("Your Reply", selection: Binding(get: { myReply }, set: { reply($0) })) {
                 Text("No Reply").tag(RSVPStatus?.none)
                 ForEach(RSVPStatus.allCases) { status in
                     Text(status.label).tag(Optional(status))
@@ -457,7 +457,7 @@ struct ListEventSheet: View {
                             Image(systemName: status.symbol).foregroundStyle(status.color)
                         }
                     } else {
-                        Text("No reply").foregroundStyle(.tertiary)
+                        Text("No Reply").foregroundStyle(Theme.current.textSecondary)
                     }
                 }
                 .font(.app(.subheadline))

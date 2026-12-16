@@ -59,7 +59,7 @@
     <string name="home_good_night">Good night</string>
     <string name="home_your_lists">Your Lists</string>
 
-    <!-- Compact's quick add (ViewsHomeView.swift:1706-1777). -->
+    <!-- Compact's quick add (ViewsHomeView.swift:1711-1782). -->
     <string name="home_quick_add">Quick add…</string>
     <string name="home_quick_add_label">Quick add</string>
     <string name="home_quick_add_to">Quick add to %1$s</string>
@@ -98,13 +98,13 @@
     <string name="home_delete_template">Delete Template</string>
     <!-- The list menu's submenu when both template entries apply (ViewsHomeView.swift:1238-1249). -->
     <string name="home_template_menu">Template</string>
-    <!-- The "Start List" prompt (ViewsHomeView.swift:1575-1604), titled with home_start_list. -->
+    <!-- The "Start List" prompt (ViewsHomeView.swift:1580-1609), titled with home_start_list. -->
     <string name="home_start_from_template_message">Creates a new list with every item from %1$s, ready to tick off.</string>
     <string name="home_start">Start</string>
 
     <!--
-        The Archive sheet and an archived list's read-only view (ViewsArchivedListsView.swift:40, :46, :76, :116;
-        ViewsArchivedListDetailView.swift). iOS words the count's noun inline (:76).
+        The Archive sheet and an archived list's read-only view (ViewsArchivedListsView.swift:42, :48, :84, :127;
+        ViewsArchivedListDetailView.swift). iOS inflects the count's noun (:84).
     -->
     <string name="archive_title">Archive</string>
     <string name="archive_done">Done</string>
@@ -159,6 +159,9 @@
     <string name="home_clear_collected_message">Items you still need stay on the list.</string>
     <string name="home_couldnt_delete">Couldn\'t Delete List</string>
     <string name="home_ok">OK</string>
+    <!-- Rename for a template, from Templates' menu: the same prompt in the template's words (ViewsHomeView.swift:546-547). -->
+    <string name="home_rename_template_title">Rename Template</string>
+    <string name="home_template_name">Template name</string>
 
     <!-- The cards (ViewsHomeView.swift:450-615). -->
     <string name="home_buy_again">Buy Again</string>
@@ -183,7 +186,7 @@
     <string name="home_no_results_title">No Results for “%1$s”</string>
     <string name="home_no_results_message">Try a different list name or item.</string>
 
-    <!-- No lists at all (ViewsHomeView.swift:1781-1825); on a wide screen the list side stays blank beside it. -->
+    <!-- No lists at all (ViewsHomeView.swift:1786-1830); on a wide screen the list side stays blank beside it. -->
     <string name="home_empty_title">No Lists Yet</string>
     <string name="home_empty_message">Make a list for your shopping, a trip or anything else.</string>
     <string name="home_create_list">New List</string>

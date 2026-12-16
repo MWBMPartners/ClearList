@@ -135,8 +135,8 @@ struct BarcodeScannerSheet: View {
                     Text("Scanned")
                         .font(.app(.title3, weight: .bold))
                         .foregroundStyle(theme.text)
-                    Text(found.isEmpty ? "Products appear here, ready to add."
-                                       : "\(found.count) product\(found.count == 1 ? "" : "s") ready to add")
+                    (found.isEmpty ? Text("Products appear here, ready to add.")
+                                   : Text("^[\(found.count) product](inflect: true) ready to add"))
                         .font(.app(.subheadline))
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -176,13 +176,6 @@ struct BarcodeScannerSheet: View {
                 .styledRow()
             }
             .styledList()
-            .overlay {
-                if found.isEmpty {
-                    Label("Point the camera at a barcode", systemImage: "barcode.viewfinder")
-                        .font(.app(.body))
-                        .foregroundStyle(theme.textTertiary)
-                }
-            }
 
             addFoundButton
                 .padding(.horizontal, 20)
@@ -209,9 +202,12 @@ struct BarcodeScannerSheet: View {
         Button {
             addFound()
         } label: {
-            Label(found.isEmpty ? "Add Products" : "Add \(found.count) Product\(found.count == 1 ? "" : "s")",
-                  systemImage: "plus.circle.fill")
-                .accentButton(color: Theme.current.cta)
+            Label {
+                found.isEmpty ? Text("Add Products") : Text("Add ^[\(found.count) Product](inflect: true)")
+            } icon: {
+                Image(systemName: "plus.circle.fill")
+            }
+            .accentButton(color: Theme.current.cta)
         }
         .buttonStyle(.tactile)
         .disabled(found.isEmpty)

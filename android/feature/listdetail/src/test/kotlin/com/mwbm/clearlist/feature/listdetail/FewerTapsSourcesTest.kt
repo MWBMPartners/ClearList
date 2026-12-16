@@ -9,8 +9,8 @@ import java.io.File
 
 /**
  * The list screen's F3 shortcuts (docs/plans/designs/F3-fewer-taps-everywhere.md §3) against the Swift they come from, so a
- * change on iOS fails here until Android follows: More ▸ Rename with its "Rename List" prompt, and Return in the add bar
- * reading a typed amount.
+ * change on iOS fails here until Android follows: More ▸ Rename with its "Rename List" prompt ("Rename Template" on a
+ * template), and Return in the add bar reading a typed amount.
  */
 class FewerTapsSourcesTest {
     private val strings: Map<String, String> by lazy { AndroidStrings.read() }
@@ -28,9 +28,24 @@ class FewerTapsSourcesTest {
     private val table =
         listOf(
             listOf("menu_rename_list", "Label(\"Rename…\", systemImage: \"pencil\")", "Rename…"),
-            listOf("rename_alert_title", ".alert(\"Rename List\", isPresented: \$showRename)", "Rename List"),
-            listOf("rename_alert_field", "TextField(\"List name\", text: \$renameText)", "List name"),
+            listOf(
+                "rename_alert_title",
+                ".alert(list.isTemplate ? \"Rename Template\" : \"Rename List\", isPresented: \$showRename)",
+                "Rename List",
+            ),
+            listOf("rename_alert_field", "TextField(list.isTemplate ? \"Template name\" : \"List name\", text: \$renameText)", "List name"),
             listOf("rename_alert_save", "Button(\"Save\")", "Save"),
+            // On a template, the same prompt in the template's words.
+            listOf(
+                "rename_template_alert_title",
+                ".alert(list.isTemplate ? \"Rename Template\" : \"Rename List\", isPresented: \$showRename)",
+                "Rename Template",
+            ),
+            listOf(
+                "rename_template_alert_field",
+                "TextField(list.isTemplate ? \"Template name\" : \"List name\", text: \$renameText)",
+                "Template name",
+            ),
         )
 
     @Test

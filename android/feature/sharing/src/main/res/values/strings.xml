@@ -13,7 +13,7 @@
     <string name="share_title_trip_shared">Shared Trip</string>
     <string name="share_done">Done</string>
     <string name="share_ok">OK</string>
-    <!-- The failure alert's titles, one for each step that can fail (ViewsShareListSheet.swift:268-613), a trip's in its noun. -->
+    <!-- The failure alert's titles, one for each step that can fail (ViewsShareListSheet.swift:268-617), a trip's in its noun. -->
     <string name="share_error_share">Couldn\'t Share List</string>
     <string name="share_error_share_trip">Couldn\'t Share Trip</string>
     <string name="share_error_create_link">Couldn\'t Create Link</string>

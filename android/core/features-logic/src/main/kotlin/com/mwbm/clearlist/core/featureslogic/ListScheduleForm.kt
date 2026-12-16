@@ -15,7 +15,7 @@ import java.time.temporal.ChronoUnit
  * as stored, which the screen writes back (the repository marks it updated, as iOS's `apply` does).
  */
 public object ListScheduleForm {
-    /** "Day of month": 1 to 28, so every month has it. */
+    /** "Day of Month": 1 to 28, so every month has it. */
     public val daysOfMonth: IntRange = 1..28
 
     /** A shared list repeats for everyone, so only its owner sets that (iOS `canRepeat`). */
@@ -24,7 +24,7 @@ public object ListScheduleForm {
     /** The weekday "On" shows: the list's, else Sunday (iOS `withDefault(1)`). */
     public fun weekday(list: ClearList): Int = list.recurrenceWeekday ?: 1
 
-    /** The day "Day of month" shows: the list's, else the 1st. */
+    /** The day "Day of Month" shows: the list's, else the 1st. */
     public fun dayOfMonth(list: ClearList): Int = list.recurrenceDay ?: 1
 
     /**
@@ -38,7 +38,7 @@ public object ListScheduleForm {
     ): ClearList = list.copy(recurrence = frequency, lastResetAt = if (frequency != RecurrenceFrequency.OFF) now else list.lastResetAt)
 
     /**
-     * "Remind me to finish" switched on or off. Switched on with no date on a list that doesn't repeat, the one-time
+     * "Remind Me to Finish" switched on or off. Switched on with no date on a list that doesn't repeat, the one-time
      * reminder stores the time its picker shows (an hour from [now], to the minute, iOS `armReminder`; F3 §7), so a
      * reminder left at that time fires. A date already chosen, and a repeating list (which reminds at a time of day),
      * are left as they are.
@@ -55,7 +55,7 @@ public object ListScheduleForm {
     }
 
     /**
-     * The one-time reminder's picker ("Remind at" with a date): the list's date, else an hour from [now] (iOS's binding
+     * The one-time reminder's picker ("Remind At" with a date): the list's date, else an hour from [now] (iOS's binding
      * reads `list.reminderDate ?? Date().addingTimeInterval(3600)`; switching the reminder on stores it, [reminding]).
      */
     public fun shownReminderDate(

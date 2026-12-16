@@ -372,7 +372,7 @@ private fun titlePadding(): PaddingValues =
     PaddingValues(top = 16.dp, bottom = if (ClearlistTheme.tokens.style == ClearlistStyle.LEDGER) 0.dp else 4.dp)
 
 /**
- * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:2214-2251): tapping the
+ * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:2269-2314): tapping the
  * title opens or closes the group; Clear asks first ([onClear] null for viewers and templates).
  */
 @Composable

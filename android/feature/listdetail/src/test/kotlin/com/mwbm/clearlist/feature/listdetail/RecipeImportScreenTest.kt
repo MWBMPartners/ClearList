@@ -79,7 +79,7 @@ class RecipeImportScreenTest {
     @Test
     fun `the URL view asks for a link, and Import Recipe answers only once something is typed`() {
         show(RecipeImportState(list = Gallery.groceries))
-        compose.onNodeWithText("Paste a recipe URL to import ingredients").assertIsDisplayed()
+        compose.onNodeWithText("Paste a link to a recipe to import its ingredients").assertIsDisplayed()
         compose.onNodeWithText("https://example.com/recipe…").assertIsDisplayed()
         button("Import Recipe").assert(disabled).performClick()
         assertTrue(calls.isEmpty())
@@ -95,9 +95,9 @@ class RecipeImportScreenTest {
         state = state.copy(form = state.form.loading())
         compose.waitForIdle()
         assertTrue(compose.onAllNodes(hasText("Import Recipe") and hasClickAction()).fetchSemanticsNodes().isEmpty())
-        state = state.copy(form = state.form.failed("No recipe data found on this page."))
+        state = state.copy(form = state.form.failed("No recipe found on this page."))
         compose.waitForIdle()
-        compose.onNodeWithText("No recipe data found on this page.").assertIsDisplayed()
+        compose.onNodeWithText("No recipe found on this page.").assertIsDisplayed()
         button("Import Recipe").assertIsDisplayed()
     }
 

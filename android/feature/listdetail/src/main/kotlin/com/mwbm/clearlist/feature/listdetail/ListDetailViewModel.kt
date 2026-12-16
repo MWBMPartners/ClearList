@@ -1116,7 +1116,7 @@ public class ListDetailViewModel
         ): List<WeatherHour>? = weather.hours(request, date)
 
         /**
-         * "Your reply" on a shared list (iOS `reply(_:)`): shown at once, then sent; if it couldn't be saved the user's
+         * "Your Reply" on a shared list (iOS `reply(_:)`): shown at once, then sent; if it couldn't be saved the user's
          * reply goes back to what it was and the sheet says so. Nothing without an account on the list to reply as. The
          * request finishes even if the screen goes.
          */
