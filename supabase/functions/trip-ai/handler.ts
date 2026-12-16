@@ -28,7 +28,8 @@ export interface TripAIDeps {
   /** The `trip-ai` Apple service's reservations and the shared Apple cache (B5b). */
   apple: AppleStore;
   cacheKey: CacheKeyer;
-  /** The model stage; null until B4, and generate answers 503 generation_unavailable without charging. */
+  /** The model stage (anthropic.ts); null without ANTHROPIC_API_KEY, and then generate answers 503
+   *  generation_unavailable without charging. */
   generator: Generator | null;
   planner: Planner;
 }

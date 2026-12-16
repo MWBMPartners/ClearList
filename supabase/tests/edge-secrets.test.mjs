@@ -146,6 +146,13 @@ test("trip-ai: unconfigured answers 503 generation_unavailable after authenticat
   calls.length = 0;
   await set.send(consent);
   assert.deepEqual(calls, [["getUser", "session"], ["rpc", "clearlist_trip_ai_open_run"]]);
+  // The model stage is wired from ANTHROPIC_API_KEY: generate goes on to the database instead of answering 503.
+  calls.length = 0;
+  const generate = await set.send(JSON.stringify({ op: "generate", tripId: "00000000-0000-4000-8000-000000000010", runId: "00000000-0000-4000-8000-000000000011",
+    preferences: { interests: ["food"], transport: ["walk"], pace: "relaxed", budget: "low", startHour: 9, endHour: 18, maxWalkMinutes: 60, avoid: [],
+      needs: { children: false, stepFree: false, meals: false } } }));
+  assert.notEqual(generate.status, 503);
+  assert.deepEqual(calls, [["getUser", "session"], ["rpc", "clearlist_trip_ai_prepare"]]);
 });
 
 test("list-notify: push is unconfigured unless APNs or FCM has every one of its secrets", async () => {
