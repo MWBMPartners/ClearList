@@ -122,7 +122,9 @@ private sealed interface AgendaRow {
         override val key: String = "ideas"
     }
 
-    data class Suggestion(val value: com.mwbm.clearlist.core.network.TripAiSuggestion) : AgendaRow {
+    data class Suggestion(
+        val value: com.mwbm.clearlist.core.network.TripAiSuggestion,
+    ) : AgendaRow {
         override val key: String = "ai-${value.id}"
     }
 
@@ -231,7 +233,9 @@ private fun agendaRows(
             val byId = plans.associateBy { it.id.toString() }
             val drafts = suggestions.filter { it.dayDate == day }.sortedBy { it.startAt }.toMutableList()
             plans.forEach { plan ->
-                while (drafts.firstOrNull()?.startAt?.let { java.time.Instant.parse(it) <= (plan.startAt ?: java.time.Instant.MAX) } == true) {
+                while (drafts.firstOrNull()?.startAt?.let { java.time.Instant.parse(it) <= (plan.startAt ?: java.time.Instant.MAX) } ==
+                    true
+                ) {
                     add(AgendaRow.Suggestion(drafts.removeAt(0)))
                 }
                 add(AgendaRow.Plan(plan, false))
@@ -331,7 +335,22 @@ internal fun StopAgenda(
                     actions,
                     nodeActions,
                     view,
-                    agendaRows(view, ideas, items, days, tripDays, today, offered, ideasTip = state.access.allowsDrag, suggestions = LocalTripAi.current.state.suggestions.filter { it.listId == node.id.toString() && it.status == "suggested" }),
+                    agendaRows(
+                        view,
+                        ideas,
+                        items,
+                        days,
+                        tripDays,
+                        today,
+                        offered,
+                        ideasTip = state.access.allowsDrag,
+                        suggestions =
+                            LocalTripAi.current.state.suggestions.filter {
+                                it.listId ==
+                                    node.id.toString() &&
+                                    it.status == "suggested"
+                            },
+                    ),
                     ideas.size,
                     byVotes,
                     showsVotes,

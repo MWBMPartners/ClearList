@@ -23,19 +23,40 @@ public data class TripAiState(
 )
 
 @Serializable
-public data class TripAiMember(val id: String, val name: String = "", val role: String = "viewer")
+public data class TripAiMember(
+    val id: String,
+    val name: String = "",
+    val role: String = "viewer",
+)
 
 @Serializable
-public data class TripAiRun(val id: String, val status: String, val error: String? = null)
+public data class TripAiRun(
+    val id: String,
+    val status: String,
+    val error: String? = null,
+)
 
 @Serializable
-public data class TripAiQuestion(val id: String, val title: String, val options: List<TripAiOption>)
+public data class TripAiQuestion(
+    val id: String,
+    val title: String,
+    val options: List<TripAiOption>,
+)
 
 @Serializable
-public data class TripAiOption(val id: String, val label: String)
+public data class TripAiOption(
+    val id: String,
+    val label: String,
+)
 
 @Serializable
-public data class TripAiPlace(val name: String, val lat: Double, val lng: Double, val tz: String, val address: String? = null)
+public data class TripAiPlace(
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val tz: String,
+    val address: String? = null,
+)
 
 @Serializable
 public data class TripAiSuggestion(
@@ -60,13 +81,24 @@ public data class TripAiSuggestion(
     val acceptedItemId: String? = null,
 )
 
-public class TripAiClient(private val rpc: SupabaseRpc) {
-    public suspend fun call(tripId: String, op: String, fields: JsonObject = JsonObject(emptyMap())): TripAiState {
-        val reply = rpc.edgeFunction("trip-ai", buildJsonObject {
-            put("op", op)
-            put("tripId", tripId.lowercase())
-            fields.forEach { (key, value) -> if (key != "op" && key != "tripId") put(key, value) }
-        }, 120.seconds)
+public class TripAiClient(
+    private val rpc: SupabaseRpc,
+) {
+    public suspend fun call(
+        tripId: String,
+        op: String,
+        fields: JsonObject = JsonObject(emptyMap()),
+    ): TripAiState {
+        val reply =
+            rpc.edgeFunction(
+                "trip-ai",
+                buildJsonObject {
+                    put("op", op)
+                    put("tripId", tripId.lowercase())
+                    fields.forEach { (key, value) -> if (key != "op" && key != "tripId") put(key, value) }
+                },
+                120.seconds,
+            )
         if (reply.status !in 200..299) throw SupabaseError.http(reply.status, reply.body)
         return json.decodeFromString<TripAiState>(reply.body)
     }

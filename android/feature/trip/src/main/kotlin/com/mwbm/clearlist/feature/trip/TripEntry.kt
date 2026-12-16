@@ -1,23 +1,21 @@
 package com.mwbm.clearlist.feature.trip
 
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import com.mwbm.clearlist.feature.sharing.TripAiViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
@@ -26,8 +24,10 @@ import com.mwbm.clearlist.feature.listdetail.BillListName
 import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
+import com.mwbm.clearlist.feature.sharing.TripAiViewModel
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -121,8 +121,13 @@ public fun TripRoot(
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(aiModel, state.root != null, lifecycle) {
-        if (state.root != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) { aiModel.call(rootId.toString(), "state"); delay(15_000) }
+        if (state.root != null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    aiModel.call(rootId.toString(), "state")
+                    delay(15_000)
+                }
+            }
         }
     }
     DisposableEffect(model, readOnly) {
@@ -134,7 +139,10 @@ public fun TripRoot(
     val alertsMuted by model.alertsMuted.collectAsStateWithLifecycle()
     val muteResult by model.muteResult.collectAsStateWithLifecycle()
     val openTripDay by model.openTripDay.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalTripAi provides TripAiUi(aiState, aiModel, state), LocalLeavePrompt provides { upcoming -> LeavePromptHost(upcoming) }) {
+    CompositionLocalProvider(
+        LocalTripAi provides TripAiUi(aiState, aiModel, state),
+        LocalLeavePrompt provides { upcoming -> LeavePromptHost(upcoming) },
+    ) {
         TripScreen(
             state,
             actions,

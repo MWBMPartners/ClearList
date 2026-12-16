@@ -30,8 +30,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -209,7 +209,14 @@ public fun ShareListSheet(
         }
     }
     var signingIn by rememberSaveable { mutableStateOf(false) }
-    val tripAdminModel = if (state.isTrip && state.isSignedIn) hiltViewModel<TripAiViewModel>(key = "trip-admin/${state.list?.id}") else null
+    val tripAdminModel =
+        if (state.isTrip &&
+            state.isSignedIn
+        ) {
+            hiltViewModel<TripAiViewModel>(key = "trip-admin/${state.list?.id}")
+        } else {
+            null
+        }
     LaunchedEffect(tripAdminModel, state.list?.id) {
         state.list?.id?.let { tripAdminModel?.call(it.toString(), "state") }
     }
