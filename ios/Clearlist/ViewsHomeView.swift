@@ -214,7 +214,7 @@ struct HomeView: View {
         .environment(\.listsBesideList, isSideBySide)
         // On the split view itself: a collapsed split view builds the detail stack's pushed screens from its own
         // environment, not the detail column's.
-        .environment(\.detailPushReport, DetailPushReport { detailPushDepth = max(0, detailPushDepth + $0) })
+        .environment(\.detailPushReport) { detailPushDepth = max(0, detailPushDepth + $0) }
         // Opening a list (a tap, New List, a template, a widget or link) shows it
         // on a narrow screen too; closing one returns to Lists.
         .onChange(of: selectedList?.id) { _, id in

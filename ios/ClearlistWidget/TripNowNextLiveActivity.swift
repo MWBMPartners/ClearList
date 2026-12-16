@@ -152,7 +152,7 @@ private struct NowNextBigLine: View {
         let now = Date.now
         Group {
             if let to = phase.countdownTo, to > now, !isStale {
-                Text("\(phase.words)\(Text(timerInterval: now...to, pauseTime: to, countsDown: true).monospacedDigit())")
+                Text(phase.words) + Text(timerInterval: now...to, pauseTime: to, countsDown: true).monospacedDigit()
             } else {
                 Text(fallback.words)
             }

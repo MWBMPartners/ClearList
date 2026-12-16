@@ -21,7 +21,7 @@ import WidgetKit
 // MARK: - The setting
 
 /// Settings ▸ Lists ▸ "Leave Reminders": per device, on unless turned off.
-nonisolated enum LeaveReminders {
+enum LeaveReminders {
     static let key = "clearlist.trip.leaveReminders"
     static let dismissedKey = "clearlist.trip.leavePromptDismissed"
     static let scheduledKey = "clearlist.trip.leaveScheduled"

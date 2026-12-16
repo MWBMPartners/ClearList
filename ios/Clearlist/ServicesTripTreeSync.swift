@@ -368,7 +368,7 @@ enum TripTreeSync {
     /// (`readoptedID`), for them and their items; children follow their parent's new id. Returns old → new.
     @discardableResult
     static func readopt(_ candidates: [ClearList], tombstoned: Set<UUID>, under root: ClearList) -> [UUID: UUID] {
-        let map = TripTreeEdits.reidentify(candidates.filter { tombstoned.contains($0.id) }, using: { readoptedID($0) })
+        let map = TripTreeEdits.reidentify(candidates.filter { tombstoned.contains($0.id) }, using: readoptedID)
         for list in candidates {
             if let parent = list.parentListID, let new = map[parent], list.parentListID != new { list.parentListID = new }
             TripTreeEdits.inheritSharing(list, from: root)

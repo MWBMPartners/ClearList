@@ -12,7 +12,7 @@ import MapKit
 
 @MainActor
 enum PlanPlaceResolver {
-    nonisolated static let timeout: Duration = .seconds(5)
+    static let timeout: Duration = .seconds(5)
     static let radiusMeters: CLLocationDistance = 50_000
 
     static func resolve(_ query: String, near place: Place?, timeout limit: Duration = PlanPlaceResolver.timeout,

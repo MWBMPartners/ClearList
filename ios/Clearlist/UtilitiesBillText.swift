@@ -48,7 +48,7 @@ nonisolated enum BillText {
 /// Who is who on a bill (M7 §5.5, "Everyone's Totals"): a member's name is the list's `display_name` when
 /// there is one, else the name the server stamped on the place; "You" for the device's user; "Former member"
 /// for a deleted account; a guest by the name typed.
-nonisolated struct BillNames {
+struct BillNames {
     /// The list's members' names, by lowercase user id.
     var members: [String: String] = [:]
     /// The signed-in user's id, lowercase.
@@ -93,7 +93,7 @@ nonisolated struct BillNames {
 }
 
 private extension String {
-    nonisolated var nonEmpty: String? { isEmpty ? nil : self }
+    var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 // MARK: - Sentences
@@ -407,11 +407,11 @@ nonisolated struct BillRowContext {
 // MARK: - "I didn't have any" and Split the Rest (M9.10)
 
 extension BillText {
-    nonisolated static let nobodyHadThis = "Nobody had this"
+    static let nobodyHadThis = "Nobody had this"
 
     /// The menu entry and VoiceOver action: "I Didn't Have Any", "Jo Didn't Have Any" (a manager marking a
     /// guest), or "Undo Didn't Have Any". `name` is nil for the device's user.
-    nonisolated static func noneLabel(isOn: Bool, name: String?) -> String {
+    static func noneLabel(isOn: Bool, name: String?) -> String {
         if isOn { return "Undo Didn't Have Any" }
         guard let name else { return "I Didn't Have Any" }
         return "\(name) Didn't Have Any"
