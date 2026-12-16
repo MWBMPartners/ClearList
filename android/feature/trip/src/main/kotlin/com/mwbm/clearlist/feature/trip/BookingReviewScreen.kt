@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -277,7 +279,8 @@ private fun PlanRow(
     val label = BookingRowText.spokenLabel(resources, draft, target, locale, near?.name)
     val moveLabel = near?.let { stringResource(R.string.booking_move_to_stop, it.name) }
     val value = stringResource(if (draft.included) R.string.booking_included else R.string.booking_not_included)
-    val toggleLabel = stringResource(if (draft.included) R.string.booking_exclude_action else R.string.booking_include_action)
+    val toggleLabel = stringResource(R.string.booking_include_in_trip)
+    val toggleValue = stringResource(if (draft.included) R.string.booking_toggle_on else R.string.booking_toggle_off)
     val editLabel = stringResource(R.string.booking_edit_action)
     val flip = { actions.setIncluded(draft.key, !draft.included) }
     FormRow(position, vertical = 8.dp) {
@@ -285,11 +288,12 @@ private fun PlanRow(
             Modifier
                 .size(48.dp)
                 .testTag("booking-row-toggle-$index")
-                .clickable(role = Role.Checkbox, onClick = flip)
+                .clickable(role = Role.Switch, onClick = flip)
                 .clearAndSetSemantics {
                     contentDescription = toggleLabel
-                    stateDescription = value
-                    role = Role.Checkbox
+                    stateDescription = toggleValue
+                    toggleableState = if (draft.included) ToggleableState.On else ToggleableState.Off
+                    role = Role.Switch
                     onClick {
                         flip()
                         true

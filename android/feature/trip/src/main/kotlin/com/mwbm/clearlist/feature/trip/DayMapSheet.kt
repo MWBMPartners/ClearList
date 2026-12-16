@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -512,6 +513,8 @@ internal fun DayMapBadge(
     done: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // The number and tick read on the list's colour (white on Teal or Amber is 1.4:1); the ring stays white.
+    val ink = Contrast.textOn(accent)
     Box(
         modifier
             .size(if (selected) SELECTED_BADGE else BADGE)
@@ -522,9 +525,9 @@ internal fun DayMapBadge(
     ) {
         // iOS draws the badge in a fixed 13 pt, whatever the text size: the disc is the same size, so the glyph is too.
         if (done) {
-            Symbol("checkmark", 13f, Color.White, scales = false)
+            Symbol("checkmark", 13f, ink, scales = false)
         } else {
-            BasicText(number.toString(), style = appNumber(13f / LocalDensity.current.fontScale, Color.White, FontWeight.Bold))
+            BasicText(number.toString(), style = appNumber(13f / LocalDensity.current.fontScale, ink, FontWeight.Bold))
         }
     }
 }

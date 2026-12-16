@@ -574,6 +574,11 @@ internal fun RecurringEditorPage(
                                 stringResource(R.string.recurring_first),
                                 minOf(low, own)..maxOf(high, own),
                                 actions.edit,
+                                problems =
+                                    FieldProblems(
+                                        name = RecurrenceDraft.Problem.NAME in state.problems,
+                                        amount = RecurrenceDraft.Problem.AMOUNT in state.problems,
+                                    ),
                             ) {
                                 // Repeats sits between the currency and the first bill's date (iOS :171-175).
                                 add { position ->

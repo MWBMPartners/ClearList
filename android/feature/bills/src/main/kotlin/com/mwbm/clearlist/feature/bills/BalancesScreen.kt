@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.bills
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -43,8 +45,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -369,32 +369,24 @@ private fun SettleRow(
     actions: BalancesActions,
 ) {
     val colors = ClearlistTheme.colors
-    val hint = stringResource(R.string.balances_row_hint)
     val settleUp = stringResource(R.string.balances_settle_up_action)
+    val settleUpLabel = stringResource(R.string.balances_settle_up_label, entry.text)
     FormRow(position) {
         Column(
             Modifier
                 .weight(1f)
                 .testTag(entry.transferTag)
-                .then(if (entry.canSettle) Modifier.clickable { actions.onSettle(entry.row) } else Modifier)
-                .clearAndSetSemantics {
-                    contentDescription = entry.label
-                    // A row I can't record has no hint or action at all (an empty-named one would still be offered, §9.9).
+                // A tap anywhere on the row still settles, for sighted people; it adds no action or role to what TalkBack hears.
+                .then(
                     if (entry.canSettle) {
-                        role = Role.Button
-                        onClick(label = hint) {
-                            actions.onSettle(entry.row)
-                            true
-                        }
-                        customActions =
-                            listOf(
-                                CustomAccessibilityAction(settleUp) {
-                                    actions.onSettle(entry.row)
-                                    true
-                                },
-                            )
-                    }
-                },
+                        Modifier.pointerInput(entry.row) { detectTapGestures { actions.onSettle(entry.row) } }
+                    } else {
+                        Modifier
+                    },
+                )
+                // Plain text for TalkBack: the pill beside it is the one control for settling, so one debt is one focus stop plus
+                // one button, and voice access hears each button by its debt (iOS :388-414).
+                .clearAndSetSemantics { contentDescription = entry.label },
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             BasicText(entry.text, style = billText(AppTextStyle.BODY, colors.text, FontWeight.SemiBold))
@@ -404,7 +396,9 @@ private fun SettleRow(
         }
         if (entry.canSettle) {
             Spacer(Modifier.width(12.dp))
-            PillButton(settleUp, Modifier.testTag(entry.settleTag), prominent = false) { actions.onSettle(entry.row) }
+            PillButton(settleUp, Modifier.testTag(entry.settleTag), prominent = false, description = settleUpLabel) {
+                actions.onSettle(entry.row)
+            }
         }
     }
 }
@@ -596,7 +590,7 @@ private fun BalancesFooterText(state: BalancesState) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             BillSymbol("info.circle", 13f, color)
-            BasicText(BalanceText.COMPLIANCE, style = style)
+            BasicText(state.context?.compliance ?: BalanceText.COMPLIANCE, style = style)
         }
         state.footer.rates?.let { BasicText(it, Modifier.testTag(BalanceTags.RATES), style = style) }
         state.footer.noRate?.let { BasicText(it, style = style) }
@@ -731,6 +725,8 @@ internal fun PillButton(
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
     enabled: Boolean = true,
+    /** What a screen reader says instead of [text], when the visible words need their subject. */
+    description: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -742,6 +738,7 @@ internal fun PillButton(
             .defaultMinSize(minHeight = 48.dp)
             .background(fill.let { if (enabled) it else it.copy(alpha = 0.4f) }, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

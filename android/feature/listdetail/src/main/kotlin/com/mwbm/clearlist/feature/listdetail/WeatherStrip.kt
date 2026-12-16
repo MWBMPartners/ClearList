@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -423,8 +424,13 @@ private fun DayHeader(
                 )
             }
             if (day.isTypical) {
+                val samples = day.samples ?: DEFAULT_SAMPLES
                 BasicText(
-                    stringResource(R.string.weather_typical_detail, day.samples ?: DEFAULT_SAMPLES),
+                    if (samples == 1) {
+                        stringResource(R.string.weather_typical_detail_one_year)
+                    } else {
+                        pluralStringResource(R.plurals.weather_typical_detail, samples, samples)
+                    },
                     style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()).copy(textAlign = TextAlign.Center),
                 )
             }

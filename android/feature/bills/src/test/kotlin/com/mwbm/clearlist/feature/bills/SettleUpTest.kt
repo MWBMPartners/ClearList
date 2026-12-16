@@ -225,9 +225,10 @@ class SettleUpTest {
     }
 
     @Test
-    fun `the footer says calculated from the receipts and that clearlist handles no payments`() {
+    fun `the footer says calculated from the bills, for expenses, and that clearlist handles no payments`() {
         show(owing(), iOweSam)
-        compose.onNodeWithText("Calculated from the receipts; check before paying.").assertExists()
+        // The fixture is a quick expense, which has no receipt (a scan's footer says "receipts").
+        compose.onNodeWithText("Calculated from the bills; check before paying.").assertExists()
         compose.onNodeWithTag("settle-disclaimer").assertExists()
     }
 }

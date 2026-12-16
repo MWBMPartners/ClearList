@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -234,8 +235,18 @@ class BookingScreenTest {
         compose.onNodeWithTag("booking-row-toggle-1").performScrollTo().performClick()
         compose.onNodeWithText("Add 3 Plans").assertExists()
         assertEquals("not included", value("booking-row-1"))
-        assertEquals("not included", value("booking-row-toggle-1"))
-        assertEquals("Include", label("booking-row-toggle-1"))
+        // The include circle has one name and its state as the value (iOS "Include in Trip", On or Off), as a switch.
+        assertEquals("Off", value("booking-row-toggle-1"))
+        assertEquals("Include in Trip", label("booking-row-toggle-1"))
+        assertEquals("On", value("booking-row-toggle-0"))
+        assertEquals(
+            ToggleableState.Off,
+            compose
+                .onNodeWithTag("booking-row-toggle-1")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ToggleableState),
+        )
     }
 
     @Test

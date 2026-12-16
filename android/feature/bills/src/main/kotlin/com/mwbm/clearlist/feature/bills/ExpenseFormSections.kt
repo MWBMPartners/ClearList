@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
@@ -83,6 +86,14 @@ internal class ExpenseFormTags(
     val split: String,
     val person: (String) -> String,
     val shares: (String) -> String,
+    val nameHint: String,
+    val amountHint: String,
+)
+
+/** Why Save is off, under the field to change: shown once the field has been visited (iOS `FieldHint`). */
+internal class FieldProblems(
+    val name: Boolean,
+    val amount: Boolean,
 )
 
 internal val ExpenseTags =
@@ -96,6 +107,8 @@ internal val ExpenseTags =
         BalanceTags.EXPENSE_SPLIT,
         BalanceTags::expensePerson,
         BalanceTags::expenseShares,
+        "expense-name-hint",
+        "expense-amount-hint",
     )
 
 internal val RecurringTags =
@@ -109,6 +122,8 @@ internal val RecurringTags =
         BalanceTags.RECURRING_SPLIT,
         BalanceTags::recurringPerson,
         BalanceTags::recurringShares,
+        "recurring-name-hint",
+        "recurring-amount-hint",
     )
 
 /**
@@ -134,6 +149,7 @@ internal fun detailsSection(
     dateRange: ClosedRange<LocalDate>,
     onChange: ((ExpenseForm) -> ExpenseForm) -> Unit,
     nameToAmount: NameToAmount? = null,
+    problems: FieldProblems = FieldProblems(name = false, amount = false),
     beforeDate: FormRows.() -> Unit = {},
 ): FormSection {
     val colors = ClearlistTheme.colors
@@ -142,6 +158,13 @@ internal fun detailsSection(
     val amountFocus = remember { FocusRequester() }
     val amountLabel = stringResource(R.string.settle_amount)
     val amountPlaceholder = stringResource(R.string.settle_amount_placeholder)
+    // A fresh form isn't red: a hint shows once its field has been left (the amount's also once something is typed).
+    var nameVisited by rememberSaveable { mutableStateOf(false) }
+    var amountVisited by rememberSaveable { mutableStateOf(false) }
+    var nameHadFocus by remember { mutableStateOf(false) }
+    var amountHadFocus by remember { mutableStateOf(false) }
+    val warning = WarningText.color()
+    val locale = LocalLocale.current.platformLocale
     rows +=
         { position ->
             FormRow(position) {
@@ -152,7 +175,13 @@ internal fun detailsSection(
                     Modifier
                         .fillMaxWidth()
                         .focusRequester(nameFocus)
-                        .testTag(tags.name)
+                        .onFocusChanged {
+                            if (it.isFocused) {
+                                nameHadFocus = true
+                            } else if (nameHadFocus) {
+                                nameVisited = true
+                            }
+                        }.testTag(tags.name)
                         .semantics { if (nameLabel != null) contentDescription = nameLabel },
                     keyboardOptions = if (nameToAmount != null) KeyboardOptions(imeAction = ImeAction.Next) else KeyboardOptions.Default,
                     keyboardActions = KeyboardActions(onNext = { amountFocus.requestFocus() }),
@@ -165,6 +194,9 @@ internal fun detailsSection(
                 }
             }
         }
+    if (problems.name && nameVisited) {
+        rows += { position -> FormRow(position) { FieldHint(ExpenseForm.NAME_HINT, tags.nameHint, warning) } }
+    }
     rows +=
         { position ->
             FormRow(position) {
@@ -177,13 +209,22 @@ internal fun detailsSection(
                     Modifier
                         .weight(1f)
                         .focusRequester(amountFocus)
-                        .testTag(tags.amount)
+                        .onFocusChanged {
+                            if (it.isFocused) {
+                                amountHadFocus = true
+                            } else if (amountHadFocus) {
+                                amountVisited = true
+                            }
+                        }.testTag(tags.amount)
                         .semantics { contentDescription = amountLabel },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     textAlign = TextAlign.End,
                 )
             }
         }
+    if (problems.amount && (amountVisited || form.amountText.isNotEmpty())) {
+        rows += { position -> FormRow(position) { FieldHint(ExpenseForm.amountHint(form.currency, locale), tags.amountHint, warning) } }
+    }
     rows +=
         { position ->
             var choosing by rememberSaveable { mutableStateOf(false) }
@@ -469,4 +510,14 @@ internal fun <T> SegmentedPicker(
             }
         }
     }
+}
+
+/** A reason Save is off, under the field that needs changing: footnote text in the warning colour. */
+@Composable
+private fun FieldHint(
+    text: String,
+    tag: String,
+    color: Color,
+) {
+    BasicText(text, Modifier.fillMaxWidth().testTag(tag), style = billText(AppTextStyle.FOOTNOTE, color))
 }

@@ -25,9 +25,15 @@ class BillSourcesTest {
             listOf("bill_closed_banner", "ViewsBillClaimView.swift", "Label(\"This bill is closed.\"", "This bill is closed."),
             listOf(
                 "bill_compliance",
-                "ViewsBillClaimView.swift",
-                "Label(\"Calculated from the receipt",
+                "UtilitiesBillText.swift",
+                "case .scan: \"Calculated from the receipt",
                 "Calculated from the receipt; check before paying.",
+            ),
+            listOf(
+                "bill_compliance_manual",
+                "UtilitiesBillText.swift",
+                "case .manual: \"Calculated from the lines you entered; check before paying.\"",
+                "Calculated from the lines you entered; check before paying.",
             ),
             listOf("bill_claiming_for", "ViewsBillClaimView.swift", "Text(\"Claiming For\")", "Claiming For"),
             listOf("bill_mode_one_paid", "ViewsBillEditorView.swift", "Text(\"One Person Paid\")", "One Person Paid"),

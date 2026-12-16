@@ -236,7 +236,7 @@
     <string name="optimise_close">Cancel</string>
     <string name="optimise_loading">Checking travel times…</string>
     <string name="optimise_saving">Saves about %1$s of travel</string>
-    <string name="optimise_new_order">New order</string>
+    <string name="optimise_new_order">New Order</string>
     <string name="optimise_moved">Moved</string>
     <string name="optimise_apply">Use This Order</string>
     <string name="optimise_keep">Keep Current Order</string>
@@ -303,8 +303,10 @@
     <string name="booking_zone_guessed">Check the time: the time zone was guessed</string>
     <string name="booking_included">included</string>
     <string name="booking_not_included">not included</string>
-    <string name="booking_include_action">Include</string>
-    <string name="booking_exclude_action">Exclude</string>
+    <!-- ViewsBookingReviewView.swift:133-134: the include circle's one name, with its state as the value. -->
+    <string name="booking_include_in_trip">Include in Trip</string>
+    <string name="booking_toggle_on">On</string>
+    <string name="booking_toggle_off">Off</string>
     <string name="booking_edit_action">Edit</string>
     <string name="booking_edit_title">Edit Plan</string>
     <string name="booking_name">Name</string>

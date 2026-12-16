@@ -112,7 +112,12 @@
     <string name="weather_rain_percent">%1$d%%</string>
     <!-- "\(day.precipChance)% chance of rain" (ViewsWeatherStrip.swift:255), the percentage as weather_rain_percent. -->
     <string name="weather_rain_chance">%1$s chance of rain</string>
-    <string name="weather_typical_detail" tools:ignore="PluralsCandidate">Typical for this time of year, from the same dates in the last %1$d years.</string>
+    <!-- WeatherSheetText.typicalDetail (ViewsWeatherStrip.swift:324-328): one sample reads "last year"; more inflect "year". -->
+    <string name="weather_typical_detail_one_year">Typical for this time of year, from the same dates last year.</string>
+    <plurals name="weather_typical_detail">
+        <item quantity="one">Typical for this time of year, from the same dates in the last %1$d year.</item>
+        <item quantity="other">Typical for this time of year, from the same dates in the last %1$d years.</item>
+    </plurals>
     <string name="weather_hourly">Hourly</string>
     <string name="weather_hourly_unavailable">Hourly forecast isn\'t available for this day yet.</string>
 
@@ -308,7 +313,7 @@
     <string name="schedule_reminder">Completion Reminder</string>
     <string name="schedule_remind_me">Remind Me to Finish</string>
     <string name="schedule_remind_at">Remind At</string>
-    <string name="schedule_reminder_footer">You\'ll only be alerted if items are still unticked — e.g. a nudge before you leave to check you\'ve packed everything.</string>
+    <string name="schedule_reminder_footer">You\'ll only be alerted if items are still to collect — e.g. a nudge before you leave to check you\'ve packed everything.</string>
     <string name="schedule_note">Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open ClearList after the scheduled time.</string>
     <string name="schedule_note_member">Reminders are delivered on this device. Only the list\'s owner can make a shared list repeat.</string>
     <!--

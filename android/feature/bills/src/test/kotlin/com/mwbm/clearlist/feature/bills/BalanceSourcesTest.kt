@@ -51,7 +51,12 @@ class BalanceSourcesTest {
             listOf("balances_remove_payment", "ViewsBalancesView.swift", "Button(\"Remove Payment\")", "Remove Payment"),
             listOf("balances_offline", "ViewsBalancesView.swift", "Showing what this phone last saw.", "Showing what this phone last saw."),
             listOf("balances_undo", "ViewsBalancesView.swift", "actionTitle: \"Undo\"", "Undo"),
-            listOf("balances_row_hint", "ViewsBalancesView.swift", "Double-tap to settle up.", "settle up"),
+            listOf(
+                "balances_settle_up_label",
+                "ViewsBalancesView.swift",
+                ".accessibilityLabel(\"Settle Up, \\(text)\")",
+                "Settle Up, %1\$s",
+            ),
             listOf("balances_error_title", "ViewsBalancesView.swift", "Couldn't Record This Payment", "Couldn't Record This Payment"),
             listOf("prompt_later", "ViewsBalancesView.swift", "Button(\"Later\"", "Later"),
             listOf(
