@@ -11,6 +11,28 @@ final class BillUITests: XCTestCase {
 
     // MARK: Tests
 
+    /// Cancel on a bill with a line in it asks first (Keep Editing stays); a blank bill closes at once.
+    @MainActor
+    func testCancellingABillWithLinesAsksBeforeDiscarding() {
+        let app = launch()
+        let place = restaurant("Discard")
+        newBillFromReceipts(in: app)
+        fillBill(place, lines: [("Pasta", 1, "12.00")], guest: nil, in: app)
+        element(app, "bill-cancel").tap()
+        let discard = app.buttons["Discard Bill"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5), "Cancel asks before throwing the bill away")
+        XCTAssertTrue(app.staticTexts["Discard This Bill?"].exists)
+        // As a popover over the toolbar button the dialog has no Cancel row: tapping away is Keep Editing.
+        let keep = app.buttons["Keep Editing"]
+        if keep.exists { keep.tap() } else { app.otherElements["PopoverDismissRegion"].firstMatch.tap() }
+        XCTAssertTrue(waitUntil { !discard.exists }, "Keep Editing closes the question")
+        XCTAssertTrue(app.textFields["bill-merchant"].waitForExistence(timeout: 5), "Keep Editing stays in the editor")
+        element(app, "bill-cancel").tap()
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        XCTAssertTrue(waitUntil { !app.textFields["bill-merchant"].exists }, "Discard Bill closes the editor")
+    }
+
     /// Receipts ▸ Split a Bill ▸ Enter Bill Manually: two lines and a guest, claimed by tapping, for You and then for Sam.
     @MainActor
     func testManualBillSplitsBetweenYouAndAGuest() {
@@ -22,7 +44,8 @@ final class BillUITests: XCTestCase {
         save(in: app)
 
         XCTAssertTrue(element(app, "bill-compliance").waitForExistence(timeout: 10), "The claim screen opens on the saved bill")
-        XCTAssertEqual(element(app, "bill-compliance").label, "Calculated from the receipt; check before paying.")
+        XCTAssertEqual(element(app, "bill-compliance").label, "Calculated from the lines you entered; check before paying.",
+                       "A typed bill has no receipt to quote")
         capture("Claim screen, nothing claimed", app: app)
         XCTAssertTrue(element(app, "bill-progress").label.contains("0.00 of"), element(app, "bill-progress").label)
 

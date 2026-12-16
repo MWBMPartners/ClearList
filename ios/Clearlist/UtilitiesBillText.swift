@@ -208,8 +208,19 @@ extension BillText {
             rows.append(row)
         }
         if result.unclaimed.total != 0 { rows.append("Unclaimed \(money(result.unclaimed.total, currency, locale))") }
-        return [head, total, "", rows.joined(separator: "\n"), "", "Calculated from the receipt; check before paying."]
-            .joined(separator: "\n")
+        var lines = [head, total, "", rows.joined(separator: "\n")]
+        if let compliance = compliance(for: bill.source) { lines += ["", compliance] }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The one-line caution under a bill, by where its lines came from; nil for a quick expense or a recurring bill,
+    /// which have no receipt and no lines to check.
+    static func compliance(for source: BillSource) -> String? {
+        switch source {
+        case .scan: "Calculated from the receipt; check before paying."
+        case .manual: "Calculated from the lines you entered; check before paying."
+        case .expense, .recurring: nil
+        }
     }
 }
 

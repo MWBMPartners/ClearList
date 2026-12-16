@@ -351,7 +351,7 @@ extension OptimisePlan {
 nonisolated enum OptimiseText {
     static let title = "Optimise Day"
     static let loading = "Checking travel times…"
-    static let newOrder = "New order"
+    static let newOrder = "New Order"
     static let moved = "Moved"
     static let anyTime = "No time"
     static let apply = "Use This Order"

@@ -65,13 +65,14 @@ nonisolated enum VoteTallies {
 
 nonisolated enum VoteText {
     /// The vote button's accessibility value: "No votes", "Your vote", "1 vote", "3 votes, including yours".
+    private static func votes(_ n: Int) -> String { String(AttributedString(localized: "^[\(n) vote](inflect: true)").characters) }
+
     static func value(_ tally: VoteTally) -> String {
         switch (tally.count, tally.mine) {
         case (...0, false): return "No votes"
         case (...1, true): return "Your vote"
-        case (1, false): return "1 vote"
-        case (_, false): return "\(tally.count) votes"
-        case (_, true): return "\(tally.count) votes, including yours"
+        case (_, false): return votes(tally.count)
+        case (_, true): return "\(votes(tally.count)), including yours"
         }
     }
 }

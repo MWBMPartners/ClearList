@@ -52,6 +52,7 @@ struct TravelGapSlot: View {
     var canEdit: Bool = true
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(TravelDefaults.key) private var defaultRaw = TravelMode.walk.rawValue
     private let store = TravelETAStore.shared
 
@@ -119,23 +120,32 @@ struct TravelGapSlot: View {
         return HStack(spacing: 8) {
             Color.clear.frame(width: leading)
             Menu { menu } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: TravelText.symbol(mode))
-                        .imageScale(.small)
-                    Text(minutes.map(TravelText.time(minutes:)) ?? "Directions")
-                        .monospacedDigit()
+                // At the accessibility sizes the late or leave-by words stack under the time instead of clipping.
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+                layout {
+                    HStack(spacing: 6) {
+                        Image(systemName: TravelText.symbol(mode))
+                            .imageScale(.small)
+                        Text(minutes.map(TravelText.time(minutes:)) ?? "Directions")
+                            .monospacedDigit()
+                    }
                     switch verdict {
                     case .late(let late):
-                        Image(systemName: "exclamationmark.triangle.fill").imageScale(.small).foregroundStyle(Color.warningText)
-                        Text(TravelText.late(minutes: late)).foregroundStyle(Color.warningText)
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill").imageScale(.small).foregroundStyle(Color.warningText)
+                            Text(TravelText.late(minutes: late)).foregroundStyle(Color.warningText)
+                        }
                     case .leaveBy:
                         if let leaveClock { Text("· " + TravelText.leaveBy(leaveClock)) }
                     case .none:
                         EmptyView()
                     }
+                    // Colour alone must not be the cue that a time is old.
+                    if stale { Text("· last known") }
                 }
                 .font(.app(.footnote, weight: .medium))
-                .foregroundStyle(stale ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
+                .foregroundStyle(stale ? AnyShapeStyle(Theme.current.textTertiary) : AnyShapeStyle(.secondary))
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }

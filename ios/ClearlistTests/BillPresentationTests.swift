@@ -28,6 +28,7 @@ import Testing
         bill.billDate = "2026-11-07"
         bill.currency = "GBP"
         bill.mode = mode
+        bill.source = .scan
         bill.payerParticipantID = payer ?? sam
         bill.createdAt = Date(timeIntervalSince1970: 1_800_000_000)
         bill.participants = [

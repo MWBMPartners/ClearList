@@ -152,6 +152,49 @@ final class BalancesUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    /// A new personal list with its Add Expense sheet open.
+    @MainActor
+    private func openAddExpense(in app: XCUIApplication) {
+        let name = "UI Balances \(UUID().uuidString.prefix(6))"
+        let newList = app.buttons["new-list"].firstMatch
+        XCTAssertTrue(newList.waitForExistence(timeout: 30))
+        newList.tap()
+        let field = app.textFields["new-list-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(name)
+        app.buttons["create-list"].tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
+        app.buttons["More options"].firstMatch.tap()
+        let add = element(app, "list-add-expense")
+        scrollMenu(to: add, in: app)
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "A personal list can add an expense")
+        add.tap()
+    }
+
+    /// A dimmed Save says why, once the field has been visited: an amount of 0 names what is allowed. (An amount past the
+    /// bound is cut to it, as the editor cuts, so it isn't a problem.)
+    @MainActor
+    func testQuickExpenseSaysWhySaveIsOff() {
+        let app = launch()
+        openAddExpense(in: app)
+        let what = app.textFields["expense-name"]
+        XCTAssertTrue(what.waitForExistence(timeout: 10))
+        XCTAssertFalse(element(app, "expense-amount-hint").exists, "A fresh form isn't red")
+        what.tap()
+        what.typeText("Taxi")
+        let amount = app.textFields["expense-amount"]
+        amount.tap()
+        amount.typeText("0")
+        let hint = element(app, "expense-amount-hint")
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "An amount of 0 says what is allowed")
+        XCTAssertTrue(hint.label.hasPrefix("Enter an amount above 0 and up to "), hint.label)
+        let save = app.buttons["expense-save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled, "Save is off while the hint is up")
+        capture("Quick expense, amount hint", app: app)
+    }
+
     /// A new personal list with "Taxi" £30.00 shared with guests Sam and Alex (three ways is exact, so the test
     /// doesn't depend on random ids).
     @MainActor

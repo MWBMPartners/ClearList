@@ -41,6 +41,7 @@ struct BillEditorView: View {
     @State private var showAddGuest = false
     @State private var guestName = ""
     @State private var removal: BillEditorForm.Person.Key?
+    @State private var showDiscard = false
     @State private var errorMessage: String?
     /// What a save left out (someone else's change got there first); shown once, then the editor closes.
     @State private var skippedNote: String?
@@ -69,6 +70,8 @@ struct BillEditorView: View {
         case .edit(let ref): ref.listID
         }
     }
+    /// A new bill that holds a scan or typing is kept behind a question; a grocery split's receipt stays on its list.
+    private var needsDiscardCheck: Bool { isNew && grocery == nil && form.hasEntries }
     private var editedBillID: UUID? { if case .edit(let ref) = mode { ref.id } else { nil } }
     private var isShared: Bool {
         switch mode {
@@ -115,8 +118,10 @@ struct BillEditorView: View {
         #endif
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                BarButton("Cancel", systemImage: "xmark") { dismiss() }
-                    .accessibilityIdentifier("bill-cancel")
+                BarButton("Cancel", systemImage: "xmark") {
+                    if needsDiscardCheck { showDiscard = true } else { dismiss() }
+                }
+                .accessibilityIdentifier("bill-cancel")
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save Bill", action: save)
@@ -126,6 +131,11 @@ struct BillEditorView: View {
             }
         }
         .onAppear(perform: loadIfNeeded)
+        .interactiveDismissDisabled(needsDiscardCheck)
+        .confirmationDialog("Discard This Bill?", isPresented: $showDiscard, titleVisibility: .visible) {
+            Button("Discard Bill", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
         .onChange(of: form) { _, new in
             // An amount past the bound shows the bound it is stored as, not what was typed.
             var clamped = new
