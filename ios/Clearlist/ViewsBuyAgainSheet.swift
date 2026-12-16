@@ -182,7 +182,7 @@ struct BuyAgainSheet: View {
                                     .appFont(size: 16, weight: .medium)
                                     .foregroundStyle(.primary)
                                 if item.quantity > 1 {
-                                    Text("Qty: \(item.quantity)")
+                                    Text("Quantity: \(item.quantity)")
                                         .appFont(size: 12)
                                         .foregroundStyle(.secondary)
                                 }
@@ -214,7 +214,7 @@ struct BuyAgainSheet: View {
     private var addButton: some View {
         VStack(spacing: 8) {
             if addedCount > 0 {
-                Text("\(addedCount) item\(addedCount == 1 ? "" : "s") added")
+                Text("^[\(addedCount) item](inflect: true) added")
                     .appFont(size: 13)
                     .foregroundStyle(Theme.current.listColors(targetList.accentColorHex).ink)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -223,7 +223,7 @@ struct BuyAgainSheet: View {
             Button {
                 addSelectedItems()
             } label: {
-                Text("Add \(selectedItems.count) Item\(selectedItems.count == 1 ? "" : "s") to List")
+                Text("Add ^[\(selectedItems.count) Item](inflect: true) to List")
                     .accentButton(color: accentColor)
             }
             .buttonStyle(.tactile)

@@ -32,6 +32,6 @@ struct GetNutritionProfileIntent: AppIntent {
         let f = spokenInt(profile.totalFat)
 
         let receipts = String(AttributedString(localized: "^[\(profile.receiptCount) receipt](inflect: true)").characters)
-        return .result(dialog: "Avg \(cal) cal/shop. Total macros: \(p)g protein, \(c)g carbs, \(f)g fat across \(receipts).")
+        return .result(dialog: "On average, \(cal) calories per shop. In total, \(p)g protein, \(c)g carbs and \(f)g fat across \(receipts).")
     }
 }

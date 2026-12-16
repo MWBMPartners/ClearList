@@ -498,7 +498,7 @@ struct ReceiptDetailView: View {
                     if !novaDist.isEmpty {
                         let total = novaDist.reduce(0) { $0 + $1.count }
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("NOVA Processing Level")
+                            Text("Processing Level (NOVA)")
                                 .appFont(size: 13, weight: .semibold)
                                 .foregroundStyle(.secondary)
 

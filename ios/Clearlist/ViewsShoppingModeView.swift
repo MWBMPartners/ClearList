@@ -1044,7 +1044,7 @@ private struct ShoppingSummaryView: View {
             VStack(spacing: 12) {
                 if isGrocery {
                     Button(action: onScanReceipt) {
-                        Label("Scan Receipt", systemImage: "doc.text.viewfinder")
+                        Label("Scan Receipt…", systemImage: "doc.text.viewfinder")
                             .appFont(size: 16, weight: .semibold)
                             .foregroundStyle(accentColor)
                             .padding(.horizontal, 32)

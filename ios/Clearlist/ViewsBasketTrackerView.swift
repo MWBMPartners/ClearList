@@ -248,7 +248,7 @@ private struct CreateBasketSheet: View {
                                 HStack {
                                     Image(systemName: "sparkles")
                                         .foregroundStyle(accentColor)
-                                    Text("Use \"Weekly Essentials\" template")
+                                    Text("Use “Weekly Essentials” Template")
                                         .appFont(size: 15, weight: .medium)
                                         .foregroundStyle(Color.primary)
                                 }

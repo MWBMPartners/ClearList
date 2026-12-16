@@ -185,7 +185,7 @@ struct ReceiptReviewView: View {
                     Divider()
 
                     HStack {
-                        Text("Card")
+                        Text("Loyalty Card")
                             .appFont(size: 15)
                             .foregroundStyle(Theme.current.textSecondary)
                             .frame(minWidth: 70, alignment: .leading)
@@ -204,7 +204,7 @@ struct ReceiptReviewView: View {
                     Divider()
 
                     HStack {
-                        Text("By")
+                        Text("Shopped By")
                             .appFont(size: 15)
                             .foregroundStyle(Theme.current.textSecondary)
                             .frame(minWidth: 70, alignment: .leading)
@@ -382,7 +382,7 @@ struct ReceiptReviewView: View {
             }
 
             HStack {
-                Text("Qty")
+                Text("Quantity")
                     .appFont(size: 14)
                     .foregroundStyle(Theme.current.textSecondary)
                     .frame(minWidth: 60, alignment: .leading)
@@ -571,7 +571,7 @@ struct ReceiptReviewView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
-                        Text("\(reviewCount) item\(reviewCount == 1 ? "" : "s") need\(reviewCount == 1 ? "s" : "") review")
+                        Text("^[\(reviewCount) item](inflect: true) to review")
                             .appFont(size: 14)
                             .foregroundStyle(Theme.current.textSecondary)
                     }
