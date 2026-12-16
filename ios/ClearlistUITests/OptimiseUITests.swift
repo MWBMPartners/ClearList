@@ -159,7 +159,9 @@ final class OptimiseUITests: XCTestCase {
         XCTAssertFalse(element(app, "trip-undo-message").exists, "The toast goes")
     }
 
-    /// Keep Current Order and Cancel change nothing.
+    /// Keep Current Order, and closing the sheet without a button, change nothing. Cancel shows only while travel times
+    /// load (the stubbed run is back at once): with the new order shown, Keep Current Order is the way out, so there is no
+    /// Cancel beside it.
     @MainActor
     func testKeepCurrentOrderAndCancelChangeNothing() {
         let app = launch()
@@ -180,7 +182,14 @@ final class OptimiseUITests: XCTestCase {
         XCTAssertTrue(again.waitForExistence(timeout: 5))
         again.tap()
         XCTAssertTrue(element(app, "optimise-sheet").waitForExistence(timeout: 10))
-        app.buttons["optimise-close"].tap()
+        XCTAssertTrue(element(app, "optimise-saving").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["optimise-close"].exists, "Keep Current Order is the way out: no Cancel beside it")
+        // Swipe the sheet away: drag its grab handle, just above its navigation bar, to the bottom of the screen.
+        let bar = app.navigationBars["Optimise Day"]
+        XCTAssertTrue(app.waitUntilSettledInView(bar), "The sheet has settled before it is dragged")
+        let handle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: bar.frame.midX, dy: bar.frame.minY - 14))
+        handle.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(element(app, "optimise-sheet").waitForNonExistence(timeout: 5), "The sheet closes")
         XCTAssertTrue(app.buttons["day-more"].waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "trip-undo-message").exists)
         XCTAssertEqual(dayOrder(app), original)

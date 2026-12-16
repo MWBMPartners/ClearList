@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -710,15 +712,20 @@ private fun staySection(
             if (stay.suggested) BasicText(suggestedText, Modifier.padding(top = 4.dp).testTag("stay-stop-suggested"), style = footnote)
             if (stay.confirmed) {
                 // F8 §4: a confirmation can be taken back for 5 s: the suggestion comes back as it was.
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Undo's target is 48 dp (MinTouch) around its footnote-size word.
+                Row(
+                    Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     BasicText(confirmedText, Modifier.testTag("stay-stop-confirmed"), style = footnote)
-                    BasicText(
-                        undoText,
+                    Box(
                         Modifier
+                            .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch)
                             .testTag("stay-stop-undo")
                             .clickable(role = Role.Button, onClickLabel = undoHint, onClick = stay.onUndo),
-                        style = formTextStyle(AppTextStyle.FOOTNOTE, accent, FontWeight.SemiBold),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) { BasicText(undoText, style = formTextStyle(AppTextStyle.FOOTNOTE, accent, FontWeight.SemiBold)) }
                 }
             }
             if (stay.far) BasicText(farText, Modifier.padding(top = 4.dp).testTag("stay-far"), style = footnote)

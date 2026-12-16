@@ -197,7 +197,7 @@ struct ShareOutSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Keep what people already have")
                     .appFont(size: 15, weight: .medium)
-                Text("\(claimedItems.count) item\(claimedItems.count == 1 ? " is" : "s are") already someone's")
+                Text(claimedItems.count == 1 ? "1 item is already someone's" : "\(claimedItems.count) items are already someone's")
                     .font(.app(.caption))
                     .foregroundStyle(.secondary)
             }

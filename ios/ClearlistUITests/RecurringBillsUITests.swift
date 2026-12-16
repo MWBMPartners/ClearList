@@ -38,7 +38,7 @@ final class RecurringBillsUITests: XCTestCase {
         save(in: app)
         let row = element(app, "recurring-row-Rent")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "The template is listed")
-        XCTAssertTrue(row.label.hasPrefix("Rent, £900.00 · Monthly · next "), row.label)
+        XCTAssertTrue(row.label.hasPrefix("Rent, £900.00 · Monthly · Next "), row.label)
         XCTAssertFalse(element(app, "recurring-empty").exists)
         capture("Recurring bills", app: app)
 
@@ -58,7 +58,7 @@ final class RecurringBillsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit Recurring Bill"].waitForExistence(timeout: 10))
         setSwitch("recurring-paused", on: false, in: app)
         save(in: app)
-        XCTAssertTrue(waitUntil { row.label.hasPrefix("Rent, £950.50 · Monthly · next ") }, row.label)
+        XCTAssertTrue(waitUntil { row.label.hasPrefix("Rent, £950.50 · Monthly · Next ") }, row.label)
 
         // Delete: gone, and the screen is empty again.
         row.tap()
@@ -66,7 +66,7 @@ final class RecurringBillsUITests: XCTestCase {
         let delete = element(app, "recurring-delete")
         reveal(delete, in: app)
         delete.tap()
-        let confirm = app.alerts["Delete this recurring bill?"]
+        let confirm = app.alerts["Delete This Recurring Bill?"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertTrue(confirm.staticTexts["Bills it already added stay."].exists)
         confirm.buttons["Delete"].tap()

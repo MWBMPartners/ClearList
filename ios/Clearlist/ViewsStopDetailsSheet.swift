@@ -291,7 +291,7 @@ struct StopDetailsSheet: View {
                     HStack(spacing: 6) {
                         Text("\(stayLeg.name) confirmed.")
                             .accessibilityIdentifier("stay-stop-confirmed")
-                        Button("Undo", action: undoStayConfirmation)
+                        Button(action: undoStayConfirmation) { Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                             .font(.app(.footnote).weight(.semibold))
                             .buttonStyle(.borderless)
                             .accessibilityHint("Makes the stop a suggestion again")

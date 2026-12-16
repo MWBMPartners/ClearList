@@ -1224,7 +1224,8 @@ Previous Day.
 - Container: `NavigationStack`, title "Optimise Day", id `optimise-sheet`, `.presentationDetents([.medium, .large])`.
   Android uses a `ModalBottomSheet` with `SheetBar`.
 - **Loading** (`optimise-loading`): a `ProgressView` with "Checking travel times…".
-  - The toolbar's "Cancel" (`optimise-close`) cancels the fetch task and dismisses.
+  - The toolbar's "Cancel" (`optimise-close`) cancels the fetch task and dismisses. It shows only while loading: once
+    the result is back, "Keep Current Order" or "Done" is the way out and Cancel would do the same (house style §6, §14).
   - The run starts in `.task` on appear. iOS runs `DayOptimiseRunner.run(...)` in `ServicesDayOptimise.swift`;
     Android calls `TripViewModel.optimise(stopId, day)`, which exposes `optimise: StateFlow<OptimiseUiState?>`.
 - **Result, worth applying:**

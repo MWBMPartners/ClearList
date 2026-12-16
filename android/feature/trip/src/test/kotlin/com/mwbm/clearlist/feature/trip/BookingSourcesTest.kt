@@ -128,6 +128,10 @@ class BookingSourcesTest {
         // iOS: `Text("...")` reads markdown and makes links tappable, so the screens use `Text(verbatim:)`.
         val review = swift("ViewsBookingReviewView.swift")
         assertTrue(review.contains("Text(verbatim: draft.name)"))
+        // The toast inflects its count alone ("1 plan", "3 plans"): the trip's name stays out of the Markdown around it.
+        val service = swift("ServicesBookingImportService.swift")
+        assertTrue(service.contains("AttributedString(localized: \"^[\\(count) plan](inflect: true)\")"))
+        assertTrue(service.contains("return \"Added \\(plans) to \\(trip)\""))
         // Android: nothing in the booking screens builds styled, linked or HTML text, or lets the system find links in it.
         val banned =
             listOf(

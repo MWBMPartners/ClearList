@@ -300,7 +300,7 @@ class TripSourcesTest {
                 "Suggested because the hotel is %1\$s from %2\$s, your stay in %3\$s. Tap it to confirm.",
             ),
             listOf("stay_stop_confirmed", stop, "Text(\"\\(stayLeg.name) confirmed.\")", "%1\$s confirmed."),
-            listOf("trip_undo", stop, "Button(\"Undo\", action: undoStayConfirmation)", "Undo"),
+            listOf("trip_undo", stop, "Button(action: undoStayConfirmation) { Text(\"Undo\")", "Undo"),
             listOf("stay_undo_hint", stop, ".accessibilityHint(\"Makes the stop a suggestion again\")", "make the stop a suggestion again"),
             listOf("trip_next_stay_message", root, "TripUndoToast(message: \"Stay added. Next: \\(nextStay)\"", "Stay added. Next: %1\$s"),
             listOf("trip_next_stay", root, "action: \"Add Next Stay\"", "Add Next Stay"),

@@ -159,7 +159,10 @@ class OptimiseSheetTest {
         assertFalse("The toast goes", has("trip-undo-message"))
     }
 
-    /** iOS testKeepCurrentOrderAndCancelChangeNothing: Keep Current Order and Cancel change nothing. */
+    /**
+     * iOS testKeepCurrentOrderAndCancelChangeNothing: Keep Current Order changes nothing, and with the new order shown it is the way out:
+     * Cancel shows only while travel times load (the loading test below closes the sheet with it).
+     */
     @Test
     fun testKeepCurrentOrderAndCancelChangeNothing() {
         val harness = harness()
@@ -174,13 +177,15 @@ class OptimiseSheetTest {
 
         openOptimise()
         compose.onNodeWithTag("optimise-sheet").assertExists()
-        compose.onNodeWithTag("optimise-close").performClick()
+        compose.onNodeWithTag("optimise-saving").assertExists()
+        assertFalse("Keep Current Order is the way out: no Cancel beside it", has("optimise-close"))
+        compose.onNodeWithTag("optimise-cancel").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("day-more").assertExists()
         assertFalse(has("trip-undo-message"))
         assertFalse(has("optimise-sheet"))
         assertEquals(original, dayOrder(harness))
-        assertFalse("Cancelling applies nothing", harness.calls.any { it.startsWith("optimise applied") })
+        assertFalse("Keeping applies nothing", harness.calls.any { it.startsWith("optimise applied") })
     }
 
     /**
@@ -250,7 +255,9 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-close").performClick()
         compose.waitForIdle()
         assertFalse(has("optimise-sheet"))
+        assertFalse(has("trip-undo-message"))
         assertEquals(original, dayOrder(harness))
+        assertFalse("Cancelling applies nothing", harness.calls.any { it.startsWith("optimise applied") })
     }
 
     @Test
@@ -368,7 +375,8 @@ class OptimiseSheetTest {
         assertTrue("Full width", apply.width > bounds("optimise-sheet").width * 0.8f)
         assertTrue("One under the other", apply.bottom <= keep.top)
         compose.onNodeWithTag("optimise-apply").assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithTag("optimise-close").assertIsDisplayed()
+        // Cancel shows only while travel times load: Keep Current Order is the way out here.
+        compose.onNodeWithTag("optimise-close").assertDoesNotExist()
         // The rows grow with the text and still read as one element each.
         assertEquals(4, nodes("optimise-row-").size)
     }
@@ -399,7 +407,7 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-apply").assertIsDisplayed()
     }
 
-    /** Right to left: Cancel is at the right edge, Use This Order first (rightmost), and the arrows at the row's start edge. */
+    /** Right to left: Use This Order first (rightmost), and the arrows at the row's start edge. */
     @Test
     fun `the sheet mirrors right to left`() {
         val harness = harness()
@@ -407,7 +415,6 @@ class OptimiseSheetTest {
         openResult()
         val sheet = bounds("optimise-sheet")
         val centre = (sheet.left + sheet.right) / 2
-        assertTrue("Cancel at the leading (right) edge", bounds("optimise-close").left > centre)
         assertTrue("Use This Order is the first, so the right-most", bounds("optimise-apply").left > bounds("optimise-cancel").left)
         val moved = nodes("optimise-moved-").first()
         assertTrue("The arrows are at the trailing (left) edge", moved.boundsInRoot.right < centre)
@@ -421,7 +428,27 @@ class OptimiseSheetTest {
         openResult()
         val sheet = bounds("optimise-sheet")
         val centre = (sheet.left + sheet.right) / 2
-        assertTrue(bounds("optimise-close").right < centre)
         assertTrue(nodes("optimise-moved-").first().boundsInRoot.left > centre)
+    }
+
+    /** Cancel shows only while travel times load; right to left it is at the leading (right) edge. */
+    @Test
+    fun `Cancel is at the right edge right to left while travel times load`() {
+        show(harness(loads = true), rtl = true)
+        openOptimise()
+        compose.onNodeWithTag("optimise-loading").assertExists()
+        val sheet = bounds("optimise-sheet")
+        val centre = (sheet.left + sheet.right) / 2
+        assertTrue("Cancel at the leading (right) edge", bounds("optimise-close").left > centre)
+    }
+
+    @Test
+    fun `Cancel is at the left edge by default while travel times load`() {
+        show(harness(loads = true))
+        openOptimise()
+        compose.onNodeWithTag("optimise-loading").assertExists()
+        val sheet = bounds("optimise-sheet")
+        val centre = (sheet.left + sheet.right) / 2
+        assertTrue(bounds("optimise-close").right < centre)
     }
 }

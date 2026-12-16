@@ -134,7 +134,7 @@ private fun AssignRow(
                 name,
                 modifier.clearAndSetSemantics {},
                 style = formBody(colors.text),
-                maxLines = if (stacked) Int.MAX_VALUE else 1,
+                maxLines = if (stacked) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

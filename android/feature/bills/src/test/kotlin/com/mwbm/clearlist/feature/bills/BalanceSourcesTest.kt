@@ -50,7 +50,7 @@ class BalanceSourcesTest {
             listOf("balances_history_title", "ViewsBalancesView.swift", "Text(\"Payments\")", "Payments"),
             listOf("balances_remove_payment", "ViewsBalancesView.swift", "Button(\"Remove Payment\")", "Remove Payment"),
             listOf("balances_offline", "ViewsBalancesView.swift", "Showing what this phone last saw.", "Showing what this phone last saw."),
-            listOf("balances_undo", "ViewsBalancesView.swift", "Button(\"Undo\")", "Undo"),
+            listOf("balances_undo", "ViewsBalancesView.swift", "actionTitle: \"Undo\"", "Undo"),
             listOf("balances_row_hint", "ViewsBalancesView.swift", "Double-tap to settle up.", "settle up"),
             listOf("balances_error_title", "ViewsBalancesView.swift", "Couldn't Record This Payment", "Couldn't Record This Payment"),
             listOf("prompt_later", "ViewsBalancesView.swift", "Button(\"Later\"", "Later"),
@@ -154,7 +154,7 @@ class BalanceSourcesTest {
                 "Add rent or a bill you share the same way every time.",
                 "Add rent or a bill you share the same way every time.",
             ),
-            listOf("recurring_row", "ViewsRecurringBillsView.swift", "· next ", "%1\$s · %2\$s · next %3\$s"),
+            listOf("recurring_row", "ViewsRecurringBillsView.swift", "· Next ", "%1\$s · %2\$s · Next %3\$s"),
             listOf("recurring_row_paused", "ViewsRecurringBillsView.swift", "· Paused", "%1\$s · %2\$s · Paused"),
             listOf("recurring_name", "ViewsRecurringBillsView.swift", ".accessibilityLabel(\"Name\")", "Name"),
             listOf("recurring_name_placeholder", "ViewsRecurringBillsView.swift", "TextField(\"Rent\"", "Rent"),
@@ -171,8 +171,8 @@ class BalanceSourcesTest {
             listOf(
                 "recurring_delete_title",
                 "ViewsRecurringBillsView.swift",
-                "\"Delete this recurring bill?\"",
-                "Delete this recurring bill?",
+                "\"Delete This Recurring Bill?\"",
+                "Delete This Recurring Bill?",
             ),
             listOf(
                 "recurring_delete_message",
@@ -413,7 +413,7 @@ class BalanceSourcesTest {
     fun `the symbols the screens name`() {
         val named =
             mapOf(
-                "ViewsBalancesView.swift" to listOf("arrow.left.arrow.right", "info.circle", "plus", "trash"),
+                "ViewsBalancesView.swift" to listOf("arrow.left.arrow.right", "info.circle", "plus", "trash", "checkmark.circle.fill"),
                 "ViewsSettleUpSheet.swift" to listOf("doc.on.doc", "info.circle"),
                 "ViewsQuickExpenseSheet.swift" to listOf("person.badge.plus", "trash"),
                 "ViewsRecurringBillsView.swift" to listOf("repeat", "person.badge.plus", "plus", "chevron.forward"),

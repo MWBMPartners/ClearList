@@ -179,7 +179,9 @@ struct BillEditorView: View {
                     DatePicker("Date", selection: Binding(get: { date }, set: { form.date = $0 }),
                                in: BillDates.earliest..., displayedComponents: .date)
                         .accessibilityIdentifier("bill-date")
-                    Button { form.date = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { form.date = nil } label: {
+                        Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
                         .buttonStyle(.borderless)
                         .foregroundStyle(Theme.current.textSecondary)
                         .accessibilityLabel("Remove Date")
@@ -251,8 +253,9 @@ struct BillEditorView: View {
                         #endif
                         .multilineTextAlignment(.center)
                         .frame(minWidth: 40, maxWidth: 56)
+                        .accessibilityLabel("Quantity")
                         .accessibilityIdentifier("bill-line-quantity-\(index)")
-                    Stepper("Qty", value: Binding(
+                    Stepper("Quantity", value: Binding(
                         get: { line.wrappedValue.quantity }, set: { line.wrappedValue.quantity = $0 }), in: 1...999)
                         .labelsHidden()
                         .accessibilityIdentifier("bill-line-stepper-\(index)")
@@ -331,7 +334,7 @@ struct BillEditorView: View {
             layout {
                 Text(line.name)
                     .foregroundStyle(Theme.current.text)
-                    .lineLimit(stacked ? nil : 1)
+                    .lineLimit(stacked ? nil : 2)
                     .truncationMode(.tail)
                 if !stacked { Spacer(minLength: 8) }
                 Text(text)
