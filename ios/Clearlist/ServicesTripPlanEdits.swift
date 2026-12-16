@@ -262,6 +262,38 @@ enum TripPlanEdits {
         return item
     }
 
+    /// Adds an accepted AI suggestion of a local trip as an ordinary plan (AI trips I1; `TripAILocalApply`): the id the
+    /// server returned is set before the insert, so the same plan is never added twice, and every field goes
+    /// through its `ServerBounds` rule. The draft's name, day, times, place and travel mode are kept; there are no
+    /// notes and no attribution on a local trip. Like `addImported`, the day's order is normalised but nothing is
+    /// re-flowed: the person's other plans keep their days and times. Nil for a blank name or a plan already on
+    /// the stop. `zone` is the zone the draft's day was worked out in.
+    @discardableResult
+    static func addAccepted(_ draft: TripAISuggestion, id: UUID, to stop: ClearList, zone: TimeZone, in context: ModelContext) -> ListItem? {
+        let name = ServerBounds.text(draft.name.trimmingCharacters(in: .whitespacesAndNewlines), limit: ServerBounds.nameLength)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !stop.items.contains(where: { $0.id == id }) else { return nil }
+        let item = ListItem(id: id, name: name, emoji: "", quantity: 1, unit: "each", category: .other, sortOrder: stop.nextSortOrder)
+        let times = ServerBounds.planTimes(start: draft.startAt.flatMap(ServerBounds.epochSeconds),
+                                           end: draft.endAt.flatMap(ServerBounds.epochSeconds), duration: nil)
+        item.startAt = times.start.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        item.endAt = times.end.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        let day = ServerBounds.dayDate(draft.dayDate) ?? item.startAt.flatMap { ServerBounds.dayDate(TripTime.localDate($0, zone: zone)) }
+        item.dayDate = day
+        item.place = ServerBounds.place(draft.place?.value)
+        item.travelModeToNext = ServerBounds.travelMode(draft.travelMode)
+        if let day {
+            let others = plans(of: stop).filter { $0.dayDate == day }
+            item.sortOrder = (others.map(\.sortOrder).max() ?? -1) + 1
+        }
+        context.insert(item)
+        stop.items.append(item)
+        stop.markAsUpdated()
+        if let day { normalize(day: day, in: stop) }
+        SharedListSyncEngine.shared.itemAdded(item, in: stop)
+        return item
+    }
+
     /// The Stop Details / Trip Details save (moved unchanged from `StopDetailsSheet.saveEdit`, M9b §1.10, so the
     /// trip-dates proposal applies exactly the same edit): the name, the place pair (M4 §4.1), the range at local
     /// noon in the node's (new) zone, `rezone` when the zone changed and `shrink` for days the new range lacks.

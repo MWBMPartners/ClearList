@@ -655,7 +655,7 @@ enum SupabaseRows {
 }
 
 /// Robust Postgres timestamptz parsing/formatting (microseconds + offsets).
-enum SupabaseTimestamp {
+nonisolated enum SupabaseTimestamp {
     private static let isoFractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
