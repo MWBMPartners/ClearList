@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,8 +26,10 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
@@ -37,15 +40,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -282,6 +288,23 @@ class SettingsSheetTest {
         compose.onNodeWithContentDescription("Coral").assertIsSelected()
         compose.onNodeWithContentDescription("Auto").performClick()
         assertEquals("accent ", calls.last())
+    }
+
+    /** The row's scroll view reaches past its edges, so the circles at either end keep their whole 48 dp to touch. */
+    @Test
+    fun `Auto and the last colour take a touch just outside their circle`() {
+        show(state.copy(defaultAccentHex = "#FF6B6B"))
+        val auto = compose.onNodeWithContentDescription("Auto").performScrollTo()
+        // Compose's 48 dp reaches 9 past each 30 dp circle.
+        auto.performTouchInput { click(Offset(-8.dp.toPx(), centerY)) }
+        assertEquals("accent ", calls.last())
+
+        val last = AccentColors.presets.last()
+        compose
+            .onNode(hasScrollAction() and hasAnyDescendant(hasContentDescription("Auto")))
+            .performSemanticsAction(SemanticsActions.ScrollBy) { it(10_000f, 0f) }
+        compose.onNodeWithContentDescription(last.label).performTouchInput { click(Offset(width + 8.dp.toPx(), centerY)) }
+        assertEquals("accent ${last.hex}", calls.last())
     }
 
     @Test

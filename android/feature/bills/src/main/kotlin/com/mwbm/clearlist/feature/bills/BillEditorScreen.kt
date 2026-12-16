@@ -516,9 +516,11 @@ internal fun QuantityStepper(
     Row(Modifier.then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).background(colors.field, CircleShape).clip(CircleShape)) {
         listOf("−" to -1, "+" to 1).forEach { (glyph, step) ->
             Box(
+                // 36 tall, which Compose's touch reach takes to 48; 48 wide, as nothing beside a half can reach for it
+                // (iOS's Stepper halves are about 47 pt).
                 Modifier
                     .heightIn(min = 36.dp)
-                    .widthIn(min = 44.dp)
+                    .widthIn(min = MinTouch)
                     .semantics { contentDescription = "$label $glyph" }
                     .clickable(enabled = value + step in 1..999, role = Role.Button) { onChange((value + step).coerceIn(1, 999)) },
                 contentAlignment = Alignment.Center,

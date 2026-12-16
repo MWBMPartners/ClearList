@@ -81,7 +81,7 @@
     </plurals>
     <string name="review_mark_all_verified">Mark All Verified</string>
     <string name="review_save">Save Receipt</string>
-    <!-- Save Receipt's check-off alert (ViewsReceiptReviewView.swift:121, :123, :127, :129). %2$s: the grocery list's name. -->
+    <!-- Save Receipt's check-off alert (ViewsReceiptReviewView.swift:121, :123, :127, :130-131). %2$s: the grocery list's name. -->
     <string name="review_check_off_title">Check Off Grocery Items?</string>
     <plurals name="review_check_off">
         <item quantity="one">Check Off %1$d Item</item>

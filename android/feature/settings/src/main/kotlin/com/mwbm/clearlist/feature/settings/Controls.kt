@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -56,6 +57,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.scrollEdgeReach
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
@@ -142,12 +144,15 @@ internal fun AccentSwatches(
     val colors = tokens.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BasicText(stringResource(R.string.settings_default_accent), style = appText(15f, colors.text))
-        // iOS sets them 14 apart, each with a 44 pt target; 18 gives each 30 dp circle Android's 48 dp to touch (M14a).
+        // iOS sets them 14 apart, each with a 44 pt target; 18 gives each 30 dp circle Android's 48 dp to touch (M14a). The
+        // scroll view reaches past the row's edges by the 9 dp Compose adds round a circle, so Auto and the last colour
+        // keep theirs (iOS's 7, ViewsSettingsView.swift:439-442).
         Row(
             Modifier
                 .fillMaxWidth()
+                .scrollEdgeReach(ACCENT_REACH)
                 .horizontalScroll(rememberScrollState())
-                .padding(vertical = 2.dp)
+                .padding(horizontal = ACCENT_REACH, vertical = 2.dp)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(ACCENT_GAP),
         ) {
@@ -508,6 +513,7 @@ private val SEGMENT_HEIGHT = 32.dp
 private val SEGMENT_INSET = 2.dp
 private val ACCENT_SIZE = 30.dp
 private val ACCENT_GAP = 18.dp
+private val ACCENT_REACH = (MinTouch - ACCENT_SIZE) / 2
 private val PICKER_ROW_PADDING = 13.dp
 private val PICKER_ICON_WIDTH = 28.dp
 private val STACKED_VALUE_INDENT = 12.dp

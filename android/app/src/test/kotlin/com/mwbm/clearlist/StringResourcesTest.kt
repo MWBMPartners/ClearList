@@ -423,6 +423,9 @@ class StringResourcesTest {
                 // The import's toast: iOS inflects the count alone and puts the trip's name around it, outside the Markdown
                 // (ServicesBookingImportService.swift:288-289).
                 "booking_added" to "\"Added \\(plans) to \\(trip)\"",
+                // Save Receipt's check-off message: the count inflected alone, the list's name outside the Markdown
+                // (ViewsReceiptReviewView.swift:130-131).
+                "review_check_off_message" to "\"Found \\(found) in \\(checkOffListName).\"",
                 // Trips (ViewsTripOverviewView.swift, ViewsStopAgendaView.swift): hints worded to follow TalkBack's "Double-tap to".
                 "stop_card_hint" to ".accessibilityHint(\"Opens the stop\")",
                 "day_chip_hint" to ".accessibilityHint(\"Shows the day\")",
