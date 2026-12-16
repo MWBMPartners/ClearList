@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +52,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -331,8 +333,8 @@ private fun whereAndWhen(
                         .testTag(BillTags.DATE_REMOVE)
                         .clickable(role = Role.Button) { actions.edit { it.copy(date = null) } }
                         .semantics { contentDescription = "" }
-                        .heightIn(min = 32.dp)
-                        .padding(4.dp),
+                        .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch),
+                    contentAlignment = Alignment.Center,
                 ) { RemoveDateIcon() }
             }
             if (picking) {
@@ -457,6 +459,8 @@ private fun LineRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     // What is typed is kept as typed (it can be cleared and retyped); a number clamps to 1…999 (iOS :225-228).
                     var typed by remember(line.id, line.quantity) { mutableStateOf(line.quantity.toString()) }
+                    // The placeholder stays short ("Qty"); the field is read aloud as "Quantity" (iOS `.accessibilityLabel`).
+                    val spoken = stringResource(R.string.bill_line_quantity_label)
                     BillTextField(
                         typed,
                         { text ->
@@ -465,7 +469,10 @@ private fun LineRow(
                             if (quantity != null) update(line.copy(quantity = quantity))
                         },
                         stringResource(R.string.bill_line_quantity),
-                        Modifier.widthIn(min = 40.dp, max = 56.dp).testTag(BillTags.lineQuantity(index)),
+                        Modifier
+                            .widthIn(min = 40.dp, max = 56.dp)
+                            .semantics { contentDescription = spoken }
+                            .testTag(BillTags.lineQuantity(index)),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         textAlign = TextAlign.Center,
                     )
@@ -504,8 +511,8 @@ internal fun QuantityStepper(
     tag: String,
 ) {
     val colors = ClearlistTheme.colors
-    // iOS names the stepper "Qty" (`Stepper("Qty", ...)`, :238): each button says what it changes.
-    val label = stringResource(R.string.bill_line_quantity)
+    // iOS names the stepper "Quantity" (`Stepper("Quantity", ...)`, :258): each button says what it changes.
+    val label = stringResource(R.string.bill_line_quantity_label)
     Row(Modifier.then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).background(colors.field, CircleShape).clip(CircleShape)) {
         listOf("−" to -1, "+" to 1).forEach { (glyph, step) ->
             Box(

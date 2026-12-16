@@ -12,9 +12,9 @@
     <string name="bill_compliance">Calculated from the receipt; check before paying.</string>
     <!-- ViewsBillClaimView.swift:276 -->
     <string name="bill_claiming_for">Claiming For</string>
-    <!-- ViewsBillEditorView.swift:467 -->
+    <!-- ViewsBillEditorView.swift:470 -->
     <string name="bill_mode_one_paid">One Person Paid</string>
-    <!-- ViewsBillEditorView.swift:468 -->
+    <!-- ViewsBillEditorView.swift:471 -->
     <string name="bill_mode_pay_at_table">Everyone Pays at the Table</string>
     <!-- UtilitiesBillText.swift:146 -->
     <string name="bill_your_total">Your total %1$s</string>
@@ -152,8 +152,8 @@
     <string name="bill_cancel">Cancel</string>
     <!-- ViewsBillClaimView.swift:102 -->
     <string name="bill_done">Done</string>
-    <!-- ViewsBillClaimView.swift:579 -->
-    <string name="bill_qty">Qty %1$d</string>
+    <!-- ViewsBillClaimView.swift:622 -->
+    <string name="bill_qty">Quantity: %1$d</string>
     <!-- ViewsBillClaimView.swift:576 -->
     <string name="bill_line_name">Item</string>
     <!-- ViewsBillClaimView.swift:582 -->
@@ -186,15 +186,15 @@
     <string name="bill_new">New Bill</string>
     <!-- ViewsBillEditorView.swift:107 -->
     <string name="bill_save">Save Bill</string>
-    <!-- ViewsBillEditorView.swift:199 -->
+    <!-- ViewsBillEditorView.swift:201 -->
     <string name="bill_section_where">Where and When</string>
     <!-- ViewsBillEditorView.swift:175 -->
     <string name="bill_merchant_placeholder">Restaurant or shop</string>
     <!-- ViewsBillEditorView.swift:162 -->
     <string name="bill_date">Date</string>
-    <!-- ViewsBillEditorView.swift:189 -->
+    <!-- ViewsBillEditorView.swift:191 -->
     <string name="bill_add_date">Add Date</string>
-    <!-- ViewsBillEditorView.swift:185 -->
+    <!-- ViewsBillEditorView.swift:187 -->
     <string name="bill_remove_date">Remove Date</string>
     <!-- ViewsBillEditorView.swift:178 -->
     <string name="bill_currency">Currency</string>
@@ -206,35 +206,37 @@
     <string name="bill_currency_search">Search currencies</string>
     <!-- Android only: iOS's `ContentUnavailableView.search(text:)`, whose words are the system's. %1$s: what was typed. -->
     <string name="bill_currency_no_results">No Results for “%1$s”</string>
-    <!-- ViewsBillEditorView.swift:202 -->
+    <!-- ViewsBillEditorView.swift:204 -->
     <string name="bill_currency_guessed">Check the currency: it wasn\'t printed on the bill.</string>
     <!-- ViewsBillEditorView.swift:192 -->
     <string name="bill_section_lines">Lines</string>
-    <!-- ViewsBillEditorView.swift:218 -->
+    <!-- ViewsBillEditorView.swift:220 -->
     <string name="bill_add_line">Add Line</string>
-    <!-- ViewsBillEditorView.swift:229 -->
+    <!-- ViewsBillEditorView.swift:248 -->
     <string name="bill_line_quantity">Qty</string>
+    <!-- The field's and the stepper's spoken name (ViewsBillEditorView.swift:256, :258). -->
+    <string name="bill_line_quantity_label">Quantity</string>
     <!-- ViewsBillEditorView.swift:261 -->
     <string name="bill_section_extras">Extras</string>
-    <!-- ViewsBillEditorView.swift:275 -->
+    <!-- ViewsBillEditorView.swift:278 -->
     <string name="bill_tax_added">Tax Added</string>
     <!-- ViewsBillEditorView.swift:283 -->
     <string name="bill_split">Split</string>
-    <!-- ViewsBillEditorView.swift:366 -->
+    <!-- ViewsBillEditorView.swift:369 -->
     <string name="bill_split_pro_rata">By What They Had</string>
     <!-- ViewsBillEditorView.swift:285 -->
     <string name="bill_split_equal">Equally</string>
-    <!-- ViewsBillEditorView.swift:281 -->
+    <!-- ViewsBillEditorView.swift:284 -->
     <string name="bill_tax_included">VAT of %1$s is already in the prices.</string>
-    <!-- ViewsBillEditorView.swift:379 -->
+    <!-- ViewsBillEditorView.swift:382 -->
     <string name="bill_lines_total">Lines Total</string>
-    <!-- ViewsBillEditorView.swift:386 -->
+    <!-- ViewsBillEditorView.swift:389 -->
     <string name="bill_total">Bill Total</string>
-    <!-- ViewsBillEditorView.swift:396 -->
+    <!-- ViewsBillEditorView.swift:399 -->
     <string name="bill_total_mismatch">The receipt says %1$s. Check the lines and extras.</string>
-    <!-- ViewsBillEditorView.swift:401 -->
+    <!-- ViewsBillEditorView.swift:404 -->
     <string name="bill_discount_too_big">The discount can\'t be more than the lines.</string>
-    <!-- ViewsBillEditorView.swift:419 -->
+    <!-- ViewsBillEditorView.swift:422 -->
     <string name="bill_section_people">Who Was There?</string>
     <!-- ViewsBillEditorView.swift:69 -->
     <string name="bill_you">You</string>
@@ -242,7 +244,7 @@
     <string name="bill_member">Member</string>
     <!-- The name prompt's title (ViewsBillEditorView.swift:136). -->
     <string name="bill_add_guest">Add Guest</string>
-    <!-- The row that opens it (ViewsBillEditorView.swift:423, ViewsQuickExpenseSheet.swift:104). -->
+    <!-- The row that opens it (ViewsBillEditorView.swift:426, ViewsQuickExpenseSheet.swift:104, ViewsRecurringBillsView.swift:181). -->
     <string name="bill_add_guest_action">Add Guest…</string>
     <!-- ViewsBillEditorView.swift:122 -->
     <string name="bill_guest_name">Name</string>
@@ -296,31 +298,31 @@
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
     <!-- ViewsBalancesView.swift:158 -->
     <string name="balances_title">Balances</string>
-    <!-- ViewsBalancesView.swift:356 -->
+    <!-- ViewsBalancesView.swift:362 -->
     <string name="balances_settle_up">Settle Up</string>
-    <!-- A row's button, which opens the Settle Up sheet (ViewsBalancesView.swift:410). -->
+    <!-- A row's button, which opens the Settle Up sheet (ViewsBalancesView.swift:416). -->
     <string name="balances_settle_up_action">Settle Up…</string>
-    <!-- ViewsBalancesView.swift:470 -->
+    <!-- ViewsBalancesView.swift:476 -->
     <string name="balances_pending_title">Waiting to Be Confirmed</string>
     <!-- ViewsBalancesView.swift:437 -->
     <string name="balances_declined_dismiss">Dismiss</string>
     <!-- ViewsBalancesView.swift:235 -->
     <string name="balances_confirm">Confirm</string>
-    <!-- A waiting row's button, which asks first, and the question's button (ViewsBalancesView.swift:451, :260). -->
+    <!-- A waiting row's button, which asks first, and the question's button (ViewsBalancesView.swift:457, :260). -->
     <string name="balances_cancel_payment">Cancel Payment</string>
-    <!-- ViewsBalancesView.swift:492 -->
+    <!-- ViewsBalancesView.swift:498 -->
     <string name="balances_former_title">Former Members</string>
-    <!-- ViewsBalancesView.swift:511 -->
+    <!-- ViewsBalancesView.swift:517 -->
     <string name="balances_show_bills">Show Bills</string>
     <!-- ViewsBalancesView.swift:525 -->
     <string name="balances_history_title">Payments</string>
     <!-- ViewsBalancesView.swift:555 -->
     <string name="balances_remove_payment">Remove Payment</string>
-    <!-- ViewsBalancesView.swift:587 -->
+    <!-- ViewsBalancesView.swift:593 -->
     <string name="balances_offline">Showing what this phone last saw.</string>
-    <!-- ViewsBalancesView.swift:647 -->
+    <!-- ViewsBalancesView.swift:659 -->
     <string name="balances_undo">Undo</string>
-    <!-- ViewsBalancesView.swift:402 -->
+    <!-- ViewsBalancesView.swift:408 -->
     <string name="balances_row_hint">settle up</string>
     <!-- ViewsBalancesView.swift:232 -->
     <string name="balances_error_title">Couldn\'t Record This Payment</string>
@@ -415,7 +417,7 @@
     <!-- ViewsRecurringBillsView.swift:31 -->
     <string name="recurring_empty_message">Add rent or a bill you share the same way every time.</string>
     <!-- ViewsRecurringBillsView.swift:77 -->
-    <string name="recurring_row">%1$s · %2$s · next %3$s</string>
+    <string name="recurring_row">%1$s · %2$s · Next %3$s</string>
     <!-- ViewsRecurringBillsView.swift:76 -->
     <string name="recurring_row_paused">%1$s · %2$s · Paused</string>
     <!-- ViewsRecurringBillsView.swift:141 -->
@@ -433,7 +435,7 @@
     <!-- ViewsRecurringBillsView.swift:192 -->
     <string name="recurring_footer">Each bill is added on its date, the next time someone on the list opens it.</string>
     <!-- ViewsRecurringBillsView.swift:232 -->
-    <string name="recurring_delete_title">Delete this recurring bill?</string>
+    <string name="recurring_delete_title">Delete This Recurring Bill?</string>
     <!-- ViewsRecurringBillsView.swift:236 -->
     <string name="recurring_delete_message">Bills it already added stay.</string>
     <!-- ViewsRecurringBillsView.swift:233 -->

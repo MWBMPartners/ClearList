@@ -81,9 +81,9 @@ class OptimiseSourcesTest {
         assertTrue("\"New order saves about \\(TripText.duration(minutes: seconds / 60))\"" in services)
         assertEquals("New order saves about %1\$s", words["optimise_undo_message"])
         assertTrue("BarButton(\"Cancel\", systemImage: \"xmark\")" in sheet)
-        // Once the day is already in the quickest order, Done is the one way out, on both.
-        assertTrue("if !isAlreadyQuickest {" in sheet)
-        assertTrue("if (!alreadyQuickest) {" in kotlin)
+        // Cancel only while travel times load: then Use This Order, Keep Current Order or Done is the way out, on both.
+        assertTrue("if run == nil {" in sheet)
+        assertTrue("if (loading) {" in kotlin)
         assertEquals("Cancel", words["optimise_close"])
         assertTrue("Button(\"OK\")" in sheet)
         assertEquals("OK", words["optimise_changed_ok"])

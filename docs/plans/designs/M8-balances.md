@@ -1478,7 +1478,7 @@ POST /functions/v1/fx      Authorization: Bearer <supabase_jwt>      body: {}   
     (plan §9);
   - 503 → don't ask again for its `retryAfter` (60 s–6 h), 429 → its `retryAfter` (60 s–1 day), other failures →
     5 minutes, as `WeatherReplies` (`ServicesWeatherService.swift:162-206`).
-- **Shown:** `Rates from the ECB, 12 Nov 2026` (the table's `date`, formatted as `BillText.dateText`,
+- **Shown:** `Rates from the European Central Bank, 12 Nov 2026` (the table's `date`, formatted as `BillText.dateText`,
   `UtilitiesBillText.swift:185-191`) under any converted figure, which always reads `≈ £8.36`. Old rates show their
   old date; there is no other staleness text. Signed out (personal balances), the cached table is used if there is
   one; otherwise amounts show unconverted.
@@ -1761,6 +1761,8 @@ Navigation title `Balances`. A `List` of sections, top to bottom:
 1. **Summary** (`balances-summary`): per currency where my net ≠ 0, `You're owed %@` or `You owe %@` (the amount in
    that currency); none → `You're all settled up`. With ≥ 2 such currencies and rates: one more row
    (`balances-total`): `In total you're owed ≈ %@` / `In total you owe ≈ %@` / `In total you're even`.
+   Left out when it is only `You're all settled up` and Settle Up has no rows: `Everyone's settled up.` says it
+   (house style §14).
 2. **Settle Up** (section header `Settle Up`): the rows of §2.4. Text:
    - from me: `You owe %1$@ %2$@` ("You owe Sam £23.40");
    - to me: `%1$@ owes you %2$@`;
@@ -1785,7 +1787,7 @@ Navigation title `Balances`. A `List` of sections, top to bottom:
    (`ViewsTripRootView.swift:430-445`). Rows are ids `balances-payment-<index>`.
 
 6. **Footer** of the last section: `Calculated from the receipts; check before paying.` (`balances-compliance`,
-   13 pt, `theme.textSecondary`, `info.circle`, as M7's `bill-compliance`); `Rates from the ECB, %@`
+   13 pt, `theme.textSecondary`, `info.circle`, as M7's `bill-compliance`); `Rates from the European Central Bank, %@`
    (`balances-rates`) when a converted figure shows; `No exchange rate for %@.` (codes joined by ", ") when one
    couldn't be converted; `Showing what this phone last saw.` (`balances-offline`) when the scope's bills came from
    the cache and no pull of them has succeeded this session (`SharedBills` records each list's last successful pull).
@@ -1836,7 +1838,7 @@ Title `Settle Up`, `Cancel`. For a row d → c, amount t, currency C:
   prefilled with t; above t or below 1: `Enter an amount up to %@.` and Mark as Paid disabled.
 - When converted is offered (§2.6), a toggle `Settle Everything in %@` (the home code; id `settle-convert`). On, it
   shows one row per currency `%1$@ ≈ %2$@` ("€10.00 ≈ £8.36"; ids `settle-part-<CODE>`; an opposite-direction part
-  shows with a minus sign), `Total %@` (`settle-total`), and `Rates from the ECB, %@`; the amount field is replaced by
+  shows with a minus sign), `Total %@` (`settle-total`), and `Rates from the European Central Bank, %@`; the amount field is replaced by
   the total. If the plan's payer isn't the row's debtor, the header follows the plan.
 - **Pay With** (only when I'm paying and links exist): buttons `Monzo` / `PayPal` / `Revolut` with the domain as a
   second line (`settle-pay-monzo`, `settle-pay-paypal`, `settle-pay-revolut`; labels `Pay with %1$@, opens %2$@`), and
@@ -1905,7 +1907,7 @@ Android modules: **b** `feature/bills`, **ld** `feature/listdetail`, **t** `feat
 | `about %@` (the spoken converted amount) | `balances_converted_spoken` (b) |
 | `Remove Payment`, `Remove this payment?`, `Remove these payments?`, `Balances go back to what they were before.`, `Remove`, `Payment removed.`, `Undo` | `balances_remove_payment`, `balances_remove_title`, `balances_remove_title_many`, `balances_remove_message`, `balances_remove`, `balances_removed`, `balances_undo` (b) |
 | `Calculated from the receipts; check before paying.` | `balances_compliance` (b) |
-| `Rates from the ECB, %@`, `No exchange rate for %@.`, `Showing what this phone last saw.` | `balances_rates`, `balances_no_rate`, `balances_offline` (b) |
+| `Rates from the European Central Bank, %@`, `No exchange rate for %@.`, `Showing what this phone last saw.` | `balances_rates`, `balances_no_rate`, `balances_offline` (b) |
 | `No Balances Yet`, `Add a bill or an expense to see who owes whom.`, `Couldn't Record This Payment` | `balances_empty_title`, `balances_empty_message`, `balances_error_title` (b) |
 | `Double-tap to settle up.` | `balances_row_hint` = `settle up` (what follows TalkBack's "Double-tap to", as M7's `bill_line_hint`) |
 | `You owe %@`, `%@ owes you`, `%1$@ owes %2$@` (sheet header) | `settle_you_owe`, `settle_owes_you`, `settle_owes` (b) |
@@ -1916,11 +1918,11 @@ Android modules: **b** `feature/bills`, **ld** `feature/listdetail`, **t** `feat
 | `Did you pay %1$@ %2$@?`, `Not Yet` | `settle_did_you_pay`, `settle_not_yet` (b) |
 | `What was it for?`, `Split Between`, `By Shares`, `Shares`, `1 share`, `%d shares`, `Everyone in the split owes you their share.`, `Everyone in the split owes %@ their share.`, `Choose who it's split between.` | `expense_name`, `expense_split_between`, `expense_split_shares`, `expense_shares`, `expense_shares_one`, `expense_shares_count`, `expense_footer_you`, `expense_footer`, `expense_need_people` (b). `Amount`, `Currency`, `Date`, `Paid By`, `Split`, `Equally`, `Add Guest` reuse M7's `settle_amount`, `bill_currency`, `bill_date`, `bill_paid_by`, `bill_split`, `bill_split_equal`, `bill_add_guest` |
 | `Recurring Bills`, `Add Recurring Bill`, `New Recurring Bill`, `Edit Recurring Bill` | `recurring_title`, `recurring_add`, `recurring_new`, `recurring_edit` (b) |
-| `%1$@ · %2$@ · next %3$@`, `%1$@ · %2$@ · Paused` | `recurring_row`, `recurring_row_paused` (b) |
+| `%1$@ · %2$@ · Next %3$@`, `%1$@ · %2$@ · Paused` | `recurring_row`, `recurring_row_paused` (b) |
 | `No Recurring Bills`, `Add rent or a bill you share the same way every time.` | `recurring_empty_title`, `recurring_empty_message` (b) |
 | `Name`, `Rent` (placeholder), `Repeats`, `First Bill`, `Pause`, `Delete Recurring Bill` | `recurring_name`, `recurring_name_placeholder`, `recurring_repeats`, `recurring_first`, `recurring_pause`, `recurring_delete_button` (b); `Weekly`, `Every 2 Weeks`, `Monthly` are `RecurringInterval.displayName` (`ModelsEnums.swift:193-200`; Android `RecurringInterval.displayName`) |
 | `Each bill is added on its date, the next time someone on the list opens it.` | `recurring_footer` (b) |
-| `Delete this recurring bill?`, `Bills it already added stay.`, `Delete` | `recurring_delete_title`, `recurring_delete_message`, `recurring_delete` (b) |
+| `Delete This Recurring Bill?`, `Bills it already added stay.`, `Delete` | `recurring_delete_title`, `recurring_delete_message`, `recurring_delete` (b) |
 | `Payments` (Settings), `username` (placeholder) | `settings_payments`, `settings_payments_username` (s); `Monzo`/`PayPal`/`Revolut` as `settings_payments_monzo` … (s) |
 | `Use 2 to 40 letters, numbers or hyphens.`, `Use up to 20 letters or numbers.`, `Use 3 to 32 letters or numbers.` | `settings_payments_monzo_rule`, `settings_payments_paypal_rule`, `settings_payments_revolut_rule` (s) |
 | `Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can see them. ClearList never handles the money.` | `settings_payments_footer` (s) |
@@ -1962,7 +1964,7 @@ Android modules: **b** `feature/bills`, **ld** `feature/listdetail`, **t** `feat
 ### 9.7 Recurring Bills screen
 
 `RecurringBillsView(list:)`: title `Recurring Bills`; rows (`recurring-row-<name>`) `name` over
-`%1$@ · %2$@ · next %3$@` (amount, `RecurringInterval.displayName`, `BillText.dateText(nextDue)`), or
+`%1$@ · %2$@ · Next %3$@` (amount, `RecurringInterval.displayName`, `BillText.dateText(nextDue)`), or
 `%1$@ · %2$@ · Paused`; toolbar `Add Recurring Bill` (`recurring-add`, owners and editors); empty state `No Recurring
 Bills` / `Add rent or a bill you share the same way every time.`. Tapping a row opens `RecurringBillEditor` (managers
 edit; others see it read-only). Editor: `Name` (placeholder `Rent`), `Amount`, `Currency`, `Repeats` (menu picker),
@@ -2350,7 +2352,7 @@ above (`PrivacyInfo.xcprivacy`'s `NSPrivacyCollectedDataTypeOtherFinancialInfo`,
    strict.
 4. **Review:** the privacy, Data Safety and App Privacy drafts; Google Play's financial features declaration
    (ClearList only calculates and opens the payee's own link: "no financial features" should still hold; plan §9);
-   Frankfurter's and the ECB's terms for showing the rates with "Rates from the ECB, <date>".
+   Frankfurter's and the ECB's terms for showing the rates with "Rates from the European Central Bank, <date>".
 5. **Decided (13 November):** the owner set the duplicate window to 5 minutes (was 10), to revisit once it's in use;
    since the two-sided flow it's only a backstop (§3.5.3).
 6. **Decided (13 November):** both sides agree (§3.5). To check on staging with two accounts: a payer's Mark as Sent

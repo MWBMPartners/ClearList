@@ -80,7 +80,7 @@ public object BalanceText {
             else -> null
         }
 
-    /** My position in every currency where it isn't 0, by currency code; "You're all settled up" when none. */
+    /** My position in every currency where it isn't 0, by currency code; [ALL_SETTLED] when none. */
     public fun summary(
         ledger: BalanceLedger,
         names: BalanceNames,
@@ -92,8 +92,10 @@ public object BalanceText {
                 .entries
                 .sortedWith(compareBy(PartyKey.ORDER) { it.key })
                 .mapNotNull { position(it.value, it.key, locale) }
-        return lines.ifEmpty { listOf("You're all settled up") }
+        return lines.ifEmpty { listOf(ALL_SETTLED) }
     }
+
+    public const val ALL_SETTLED: String = "You're all settled up"
 
     /**
      * The converted total of my position: "In total you're owed ≈ £x" / "In total you owe ≈ £x" / "In total you're even".
@@ -264,11 +266,11 @@ public object BalanceText {
 
     public const val COMPLIANCE: String = "Calculated from the receipts; check before paying."
 
-    /** "Rates from the ECB, 12 Nov 2026". */
+    /** "Rates from the European Central Bank, 12 Nov 2026". */
     public fun rates(
         table: FxTable,
         locale: Locale = Locale.getDefault(),
-    ): String = "Rates from the ECB, ${BillDates.text(table.date, locale) ?: table.date}"
+    ): String = "Rates from the European Central Bank, ${BillDates.text(table.date, locale) ?: table.date}"
 
     /** "No exchange rate for AED, KWD." (null for none). */
     public fun noRate(codes: List<String>): String? =

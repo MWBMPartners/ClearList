@@ -483,7 +483,7 @@ class BalancesViewModelTest {
                     sharedBills.value = listOf(taxiPaidBySam().copy(currency = "EUR"))
                     rates.value = FxTable.parse("""{"base":"EUR","date":"2026-11-12","rates":{"EUR":"1","GBP":"0.83595"}}""")
                 }
-            assertEquals("Rates from the ECB, 12 Nov 2026", s.state.footer.rates)
+            assertEquals("Rates from the European Central Bank, 12 Nov 2026", s.state.footer.rates)
             assertTrue("A pull hasn't succeeded this session", s.state.footer.offline)
             s.env.pulled.value = setOf(list)
             s.settle()
