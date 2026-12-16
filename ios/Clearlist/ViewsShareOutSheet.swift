@@ -89,7 +89,7 @@ struct ShareOutSheet: View {
                     onShareOut(plan)
                     dismiss()
                 } label: {
-                    Label(plan.isEmpty ? "Share Out" : "Share Out \(plan.count) Item\(plan.count == 1 ? "" : "s")",
+                    Label(plan.isEmpty ? "Share Out" : String(AttributedString(localized: "Share Out ^[\(plan.count) Item](inflect: true)").characters),
                           systemImage: "person.2.fill")
                         .accentButton(color: AppTheme.brand)
                 }
@@ -194,7 +194,7 @@ struct ShareOutSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Keep what people already have")
                     .appFont(size: 15, weight: .medium)
-                Text("\(claimedItems.count) item\(claimedItems.count == 1 ? " is" : "s are") already someone's")
+                Text(claimedItems.count == 1 ? "1 item is already someone's" : "\(claimedItems.count) items are already someone's")
                     .font(.app(.caption))
                     .foregroundStyle(.secondary)
             }
@@ -230,7 +230,7 @@ struct ShareOutSheet: View {
                         }
                     }
                     Spacer()
-                    Text(kept > 0 ? "+\(items.count) (has \(kept))" : "\(items.count) item\(items.count == 1 ? "" : "s")")
+                    (kept > 0 ? Text("+\(items.count) (has \(kept))") : Text("^[\(items.count) item](inflect: true)"))
                         .appFont(size: 13, weight: .medium)
                         .foregroundStyle(.secondary)
                 }

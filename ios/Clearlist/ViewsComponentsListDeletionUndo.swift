@@ -135,6 +135,8 @@ struct ToastBar: View {
     let message: String
     var systemImage = "trash"
     var actionTitle: LocalizedStringKey = "Undo"
+    /// The message's identifier, for a screen whose tests find the toast's words (Balances' `balances-toast`).
+    var messageIdentifier: String? = nil
     var actionIdentifier: String? = nil
     var action: (() -> Void)? = nil
 
@@ -143,9 +145,7 @@ struct ToastBar: View {
             Image(systemName: systemImage)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(message)
-                .font(.app(.subheadline, weight: .medium))
-                .lineLimit(2)
+            messageText
             Spacer(minLength: 8)
             if let action {
                 actionButton(action)
@@ -157,6 +157,18 @@ struct ToastBar: View {
         .padding(.vertical, 4)
         .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+    }
+
+    @ViewBuilder
+    private var messageText: some View {
+        let text = Text(message)
+            .font(.app(.subheadline, weight: .medium))
+            .lineLimit(2)
+        if let messageIdentifier {
+            text.accessibilityIdentifier(messageIdentifier)
+        } else {
+            text
+        }
     }
 
     @ViewBuilder

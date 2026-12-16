@@ -74,7 +74,7 @@ struct RecurringBillsView: View {
         let amount = MinorUnits.text(template.amountMinor, code: template.currency)
         let second = template.paused
             ? "\(amount) · \(interval) · Paused"
-            : "\(amount) · \(interval) · next \(BillText.dateText(template.nextDue) ?? template.nextDue)"
+            : "\(amount) · \(interval) · Next \(BillText.dateText(template.nextDue) ?? template.nextDue)"
         return Button { editing = EditorRequest(template: template) } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -178,7 +178,7 @@ struct RecurringBillEditor: View {
             .styledRow()
             Section {
                 ForEach($form.people) { $person in personRow($person) }
-                Button { showAddGuest = true } label: { Label("Add Guest", systemImage: "person.badge.plus") }
+                Button { showAddGuest = true } label: { Label("Add Guest…", systemImage: "person.badge.plus") }
                     .accessibilityIdentifier("recurring-add-guest")
                 Picker("Split", selection: $form.byShares) {
                     Text("Equally").tag(false)
@@ -229,7 +229,7 @@ struct RecurringBillEditor: View {
             }
             Button("Cancel", role: .cancel) { guestName = "" }
         }
-        .alert("Delete this recurring bill?", isPresented: $showDelete) {
+        .alert("Delete This Recurring Bill?", isPresented: $showDelete) {
             Button("Delete", role: .destructive) { delete() }
             Button("Cancel", role: .cancel) {}
         } message: {

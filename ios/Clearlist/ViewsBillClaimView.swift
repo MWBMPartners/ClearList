@@ -619,7 +619,7 @@ struct BillEditLineSheet: View {
                 TextField("Item", text: $name)
                     .accessibilityIdentifier("bill-edit-line-name")
                 Stepper(value: $quantity, in: 1...Int(BillMath.maxQuantity)) {
-                    Text("Qty \(quantity)").monospacedDigit()
+                    Text("Quantity: \(quantity)").monospacedDigit()
                 }
                 .accessibilityIdentifier("bill-edit-line-quantity")
                 TextField("Price", text: $price)

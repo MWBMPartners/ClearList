@@ -1004,7 +1004,7 @@ private let gbp = "GBP"
         #expect(BalanceText.settledTogether(together, locale: gb) == "Settled together as £27.99")
         let toMe = settlement("f2", from: member("e2"), to: member("e1"), 500)
         #expect(BalanceText.payment(toMe, names: names, ledger: ledger, locale: gb) == "Sam paid you £5.00")
-        #expect(BalanceText.rates(file.table, locale: gb) == "Rates from the ECB, 12 Nov 2026")
+        #expect(BalanceText.rates(file.table, locale: gb) == "Rates from the European Central Bank, 12 Nov 2026")
         #expect(BalanceText.noRate(["KWD", "AED"]) == "No exchange rate for AED, KWD.")
         // The Settle Up sheet.
         #expect(BalanceText.settleTitle(from: names.myKey, to: file.key("m:e2"), names: names, ledger: ledger) == "You owe Sam")

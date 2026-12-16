@@ -291,7 +291,8 @@ struct BalancesView: View {
         let theme = Theme.current
         return ScrollViewReader { proxy in
             List {
-                summarySection(context)
+                // Once nobody owes anybody, Settle Up's "Everyone's settled up." says it: the summary would repeat it.
+                if !isAllSettled(context) { summarySection(context) }
                 settleSection(context)
                 if !pending.isEmpty { pendingSection(pending, context: context) }
                 formerSection(context)
@@ -315,6 +316,11 @@ struct BalancesView: View {
     }
 
     // MARK: Sections
+
+    /// Nobody owes anybody and my position is 0 (the total is nil then too).
+    private func isAllSettled(_ context: BalanceContext) -> Bool {
+        context.rows.isEmpty && BalanceText.summary(context.ledger, names: context.names) == [BalanceText.allSettled]
+    }
 
     private func summarySection(_ context: BalanceContext) -> some View {
         let lines = BalanceText.summary(context.ledger, names: context.names)
@@ -626,6 +632,7 @@ struct BalancesView: View {
     private func toast(_ value: PaymentToast) {
         toastTask?.cancel()
         toast = value
+        AccessibilityNotification.Announcement(value.undo == nil ? value.message : "\(value.message). Undo available.").post()
         toastTask = Task {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -639,28 +646,20 @@ struct BalancesView: View {
         }
     }
 
+    /// The app's one toast (§12): a tick, the message and, while the payment can be undone, Undo.
     private func toastView(_ value: PaymentToast, actions: BalanceActions) -> some View {
-        HStack {
-            Text(value.message)
-                .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("balances-toast")
-            Spacer()
-            if let undo = value.undo {
-                Button("Undo") {
-                    run { try actions.restore(undo) }
-                    toastTask?.cancel()
-                    toast = nil
-                }
-                .font(.app(.subheadline, weight: .semibold))
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("balances-undo")
+        var undo: (() -> Void)?
+        if let restore = value.undo {
+            undo = {
+                run { try actions.restore(restore) }
+                toastTask?.cancel()
+                toast = nil
             }
         }
-        .padding(.horizontal, 14)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        return ToastBar(message: value.message, systemImage: "checkmark.circle.fill", actionTitle: "Undo",
+                        messageIdentifier: "balances-toast", actionIdentifier: "balances-undo", action: undo)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
     }
 }
 

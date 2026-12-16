@@ -284,7 +284,7 @@ enum BookingImportService {
 extension BookingText {
     /// "Added 3 plans to Spring tour" / "Added 1 plan to Spring tour".
     static func addedMessage(count: Int, trip: String) -> String {
-        "Added \(count) \(count == 1 ? "plan" : "plans") to \(trip)"
+        String(AttributedString(localized: "Added ^[\(count) plan](inflect: true) to \(trip)").characters)
     }
 }
 
