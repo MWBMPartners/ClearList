@@ -466,7 +466,6 @@ class StringResourcesTest {
                 "home_to_do_count" to "case .todo: return \"to do\"",
                 "home_left_count" to "case .general: return \"left\"",
                 "home_ledger_shared" to "(isShared ? \"Shared · \" : \"\") + list.updatedAt.relativeFormatted",
-                "archive_count" to "\"\\(archived.count) archived \\(archived.count == 1 ? \"list\" : \"lists\")\"",
                 "review_need_review" to
                     "\"\\(reviewCount) item\\(reviewCount == 1 ? \"\" : \"s\") need\\(reviewCount == 1 ? \"s\" : \"\") review\"",
                 "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"Member\")?\"",

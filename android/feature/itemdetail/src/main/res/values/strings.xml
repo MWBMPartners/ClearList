@@ -85,6 +85,11 @@
     <string name="item_total_spend">Total Spend</string>
     <string name="item_cheapest_at">Cheapest At</string>
     <string name="item_buy_every">Buy Every</string>
+    <!-- Buy Every's days, inflected (ViewsItemDetailSheet.swift:757); Analytics shows them too. -->
+    <plurals name="buy_every_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
 
     <!-- Notes and Info (:537-570). -->
     <string name="item_notes">Notes</string>

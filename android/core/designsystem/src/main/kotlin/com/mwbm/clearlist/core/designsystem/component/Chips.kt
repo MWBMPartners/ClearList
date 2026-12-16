@@ -111,7 +111,7 @@ public fun PillChip(
 }
 
 /**
- * A Quick Add chip (iOS `QuickAddChipsRow.chipButton`, ViewsComponentsQuickAddChips.swift:72-124): a plus (an
+ * A Quick Add chip (iOS `QuickAddChipsRow.chipButton`, ViewsComponentsQuickAddChips.swift:82-138): a plus (an
  * orange dot on seasonal ones) and the name; once tapped, a tick in the list's [accentColor], the name in its [ink]
  * (`ListColors.ink`: the base shade of a light list colour is 2.4–4.4:1 on white) and a little growth. Tint washes
  * every chip in the list's colour; Soft sits them on the surface. A seasonal chip reads "Asparagus, Seasonal", the
@@ -188,7 +188,7 @@ public fun QuickAddChipButton(
     }
 }
 
-/** The "More" chip at the end of the strip (ViewsComponentsQuickAddChips.swift:126-142). */
+/** The "More" chip at the end of the strip (ViewsComponentsQuickAddChips.swift:140-159). */
 @Composable
 public fun QuickAddMoreChip(
     onClick: () -> Unit,
@@ -214,7 +214,7 @@ public fun QuickAddMoreChip(
 }
 
 /**
- * The Quick Add strip above the add bar (iOS `QuickAddChipsRow`, ViewsComponentsQuickAddChips.swift:14-70): the
+ * The Quick Add strip above the add bar (iOS `QuickAddChipsRow`, ViewsComponentsQuickAddChips.swift:14-80): the
  * chips and More, scrolling sideways; chips slide into place on the iOS spring as the set changes. Ledger writes
  * them as words instead: "Suggested: Vacuum, Mop floors, More…", underlined until tapped, then struck through.
  *
@@ -326,7 +326,7 @@ private fun LedgerLinks(
             }
             BasicText(", ", style = secondary)
         }
-        // As tall as a link, to touch (iOS's is its line).
+        // As tall as a link, to touch, as iOS's is.
         Box(
             Modifier
                 .heightIn(min = 36.dp)

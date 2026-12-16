@@ -321,6 +321,7 @@ internal fun HomeScreen(
             is HomeDialog.Rename ->
                 RenameDialog(
                     shown.list.name,
+                    shown.list.isTemplate,
                     onSave = { name ->
                         dialog = null
                         actions.onRename(shown.list, name)

@@ -266,8 +266,8 @@ and the other phone's row loses its date.
 
 1. On "Cross 11", iPhone: More ▸ **Add Event Details** → **Date & Time** on → "Starts": the day after tomorrow, 19:00;
    "Place or address": "Southbank Centre, London" → **Done**.
-2. Android: the card at the top of Cross 11 → the Event sheet → **Your reply**: Going.
-3. iPhone: the card → **Your reply**: Maybe. Then Android: More ▸ **Event Details** → change "Starts" to 20:30 →
+2. Android: the card at the top of Cross 11 → the Event sheet → **Your Reply**: Going.
+3. iPhone: the card → **Your Reply**: Maybe. Then Android: More ▸ **Event Details** → change "Starts" to 20:30 →
    **Done**.
 4. Android: **Open in Maps**. Then Android: More ▸ Event Details → **Remove Event Details**.
 

@@ -598,6 +598,24 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `a template's Rename speaks of the template, as iOS's does`() {
+        val (lists, template) = HomeSamples.withTemplate()
+        state = HomeSamples.state(seed = lists, templates = listOf(template))
+        showWith(templateActions())
+        compose.onNodeWithContentDescription("Start a list from Weekly basics").performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNode(hasText("Rename…") and hasAnyAncestorTag(ROW_MENU_TAG)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rename Template").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Rename List").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag(RENAME_FIELD_TAG).assertTextEquals("Weekly basics")
+        compose.onNodeWithTag(RENAME_FIELD_TAG).performTextReplacement("Basics")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals("rename:Weekly basics:Basics", asked.last())
+    }
+
+    @Test
     fun `a list's menu offers its template entries, under Template only when both apply`() {
         val lists = seed
         val shared =

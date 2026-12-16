@@ -142,7 +142,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Template swipe Delete (:1205-1212) | `HomeList.kt:503` | ✅ |  |
 | Template menu: Start List, Edit Template, Rename, Move to Lists, Delete Template (:1213-1243) | `HomeMenus.kt:101-125` | ✅ |  |
 | Archive reasons with the light haptic (:391-412, :1317-1326) | `HomeDialogs.kt:110-126`, `HomeScreen.kt:322-331` | ✅ |  |
-| Rename List (:414-424) | `HomeDialogs.kt:130-154` | ✅ |  |
+| Rename List, Rename Template for a template (:414-424) | `HomeDialogs.kt:128-158` | ✅ |  |
 | Start from Template: Start (success haptic, opens it), Cancel (:425, :1433-1461) | `HomeDialogs.kt:162-187`, `HomeScreen.kt:352-365` | ✅ |  |
 | Clear Collected confirmation (:426-441, :1262-1273) | `HomeDialogs.kt:191-205` | ✅ |  |
 | Undo bar, Couldn't Delete List, committed on background (:186) | `HomeScreen.kt:312`, `:369`, `:435-446`; shell `:285` | ✅ |  |
@@ -423,15 +423,15 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 |---|---|---|---|
 | Card with countdown, when, where, replies; its tap (:94-167) | `ListDetailBanners.kt:193-249` | ✅ | M9f |
 | Done saves; Date & Time, Starts; Place; Open in Maps (:195-244) | `EventSheet.kt:158-421`, `:552-563` | ✅ |  |
-| Who's Coming: Your reply, members, failure (:255-316) | `EventSheet.kt:244-523` | ✅ |  |
+| Who's Coming: Your Reply, members, failure (:255-316) | `EventSheet.kt:244-523` | ✅ |  |
 | Remove Event Details; replies read on opening (:218-227, :250, :318-321) | `EventSheet.kt:132`, `:179-185`, `:258-259` | ✅ |  |
 
 **ViewsListScheduleSheet.swift**
 
 | iOS (file:line) | Android (file:line, how it's reached) | Status | Note |
 |---|---|---|---|
-| Done; Repeat (owner on a shared list), On / Day of month / Time (:52-82) | `ScheduleSheet.kt:94-180` | ✅ | M12n |
-| Remind me to finish, Remind at; footers; notifications asked (:87-187) | `ScheduleSheet.kt:87-343` | ✅ |  |
+| Done; Repeat (owner on a shared list), On / Day of Month / Time (:52-82) | `ScheduleSheet.kt:94-180` | ✅ | M12n |
+| Remind Me to Finish, Remind At; footers; notifications asked (:87-187) | `ScheduleSheet.kt:87-343` | ✅ |  |
 
 **ViewsShareOutSheet.swift**
 

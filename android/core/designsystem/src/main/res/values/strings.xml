@@ -40,11 +40,11 @@
     <string name="item_due_beside_person">· %1$s</string>
     <string name="item_note">💬 %1$s</string>
     <string name="item_note_beside_due">· 💬 %1$s</string>
-    <!-- QuickAddChipsRow (ViewsComponentsQuickAddChips.swift:51, 65, 138). -->
+    <!-- QuickAddChipsRow (ViewsComponentsQuickAddChips.swift:51, 69, 146). -->
     <string name="chips_suggested">"Suggested: "</string>
     <string name="chips_more_ellipsis">More…</string>
     <string name="chips_more">More</string>
-    <!-- A seasonal chip's label, its orange dot in words (ViewsComponentsQuickAddChips.swift:125). -->
+    <!-- A seasonal chip's label, its orange dot in words (ViewsComponentsQuickAddChips.swift:133). -->
     <string name="chips_seasonal">%1$s, Seasonal</string>
     <!-- StyleTabBar (ViewsComponentsStyleKit.swift:20, 56). -->
     <string name="tab_lists">Lists</string>

@@ -123,15 +123,15 @@ public object ItemDetail {
     ): String? = original?.takeIf { current.trim().isEmpty() }
 
     /**
-     * "N days" for the average gap between purchases (iOS `purchaseIntervalText`, :637-643); null unless it rounds to
-     * a usable number of days (a stored NaN or huge value must never reach an integer conversion).
+     * The average gap between purchases in whole days, Buy Every's "N days" (iOS `purchaseIntervalText`,
+     * ViewsItemDetailSheet.swift:752-758; the screens word it with their `buy_every_days` plural); null unless it rounds
+     * to a usable number of days (a stored NaN or huge value must never reach an integer conversion).
      */
-    public fun purchaseIntervalText(days: Double?): String? {
+    public fun purchaseIntervalDays(days: Double?): Int? {
         if (days == null || !days.isFinite() || days <= 0) return null
         val rounded = awayFromZero(days)
         if (rounded < 1 || rounded > 36_500) return null
-        val whole = rounded.toInt()
-        return "$whole day${if (whole == 1) "" else "s"}"
+        return rounded.toInt()
     }
 
     /**

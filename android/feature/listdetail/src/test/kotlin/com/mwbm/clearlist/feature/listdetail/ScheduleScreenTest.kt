@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 /**
  * Schedule & Reminders under touch and TalkBack (iOS `ListScheduleSheet`, ViewsListScheduleSheet.swift; More,
  * ViewsListDetailView.swift:1004-1011): More's entry with ✓ once set; the sheet's sections in iOS's words; Repeat's
- * menu (Off, Daily, Weekly, Monthly) and On / Day of month as they apply; the switch read as a switch; each change
+ * menu (Off, Daily, Weekly, Monthly) and On / Day of Month as they apply; the switch read as a switch; each change
  * handed to the list as it's made; a member of a shared list sees no Recurring Reset.
  */
 @RunWith(AndroidJUnit4::class)
@@ -117,13 +117,13 @@ class ScheduleScreenTest {
             .onNode(
                 hasText("Repeat") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList),
             ).assert(hasText("Off"))
-        compose.onNode(hasText("Remind me to finish")).assertIsOff()
+        compose.onNode(hasText("Remind Me to Finish")).assertIsOff()
         compose
             .onNodeWithText(
                 "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open " +
                     "ClearList after the scheduled time.",
             ).assertIsDisplayed()
-        assertTrue(!shows("Time") && !shows("Remind at"))
+        assertTrue(!shows("Time") && !shows("Remind At"))
     }
 
     @Test
@@ -144,21 +144,21 @@ class ScheduleScreenTest {
         pick("Repeat", "Monthly")
         compose
             .onNode(
-                hasText("Day of month") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList),
+                hasText("Day of Month") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList),
             ).assert(hasText("1"))
         assertTrue(!shows("On"))
-        pick("Day of month", "28")
+        pick("Day of Month", "28")
         assertEquals(28, list.recurrenceDay)
     }
 
     @Test
     fun `the completion reminder takes a time on a recurring list, a date and time otherwise, and says when it alerts`() {
         show()
-        compose.onNode(hasText("Remind me to finish")).performScrollTo().performClick()
+        compose.onNode(hasText("Remind Me to Finish")).performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(list.reminderEnabled)
-        compose.onNode(hasText("Remind me to finish")).assertIsOn()
-        compose.onNodeWithText("Remind at").assertIsDisplayed()
+        compose.onNode(hasText("Remind Me to Finish")).assertIsOn()
+        compose.onNodeWithText("Remind At").assertIsDisplayed()
         // An hour from the gallery's 09:41: 10:41 on 28 Oct 2026, in London (GMT).
         compose.onNodeWithText("28 Oct 2026").assertIsDisplayed()
         compose.onNodeWithText("10:41").assertIsDisplayed()
@@ -190,7 +190,7 @@ class ScheduleScreenTest {
         show()
         compose.onNodeWithText("Done").performClick()
         compose.waitForIdle()
-        assertTrue(!shows("Remind me to finish"))
+        assertTrue(!shows("Remind Me to Finish"))
         assertEquals(Gallery.loml, list)
     }
 }

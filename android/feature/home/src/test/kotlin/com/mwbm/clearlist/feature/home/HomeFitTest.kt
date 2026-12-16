@@ -112,7 +112,7 @@ class HomeFitTest {
 
     @Test
     fun `the rename dialog fits at the largest text`() {
-        show(LayoutDirection.Ltr) { RenameDialog("Weekend away", {}, {}) }
+        show(LayoutDirection.Ltr) { RenameDialog("Weekend away", false, {}, {}) }
         assertFits()
         assertButtonsMirror(LayoutDirection.Ltr)
     }
@@ -120,7 +120,7 @@ class HomeFitTest {
     @Test
     @Config(qualifiers = "ar-rXB-w402dp-h874dp-hdpi")
     fun `the rename dialog fits at the largest text and right to left`() {
-        show(LayoutDirection.Rtl) { RenameDialog("Weekend away", {}, {}) }
+        show(LayoutDirection.Rtl) { RenameDialog("Weekend away", false, {}, {}) }
         assertFits()
         assertButtonsMirror(LayoutDirection.Rtl)
     }

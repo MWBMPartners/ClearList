@@ -103,8 +103,8 @@
     <string name="home_start">Start</string>
 
     <!--
-        The Archive sheet and an archived list's read-only view (ViewsArchivedListsView.swift:40, :46, :76, :116;
-        ViewsArchivedListDetailView.swift). iOS words the count's noun inline (:76).
+        The Archive sheet and an archived list's read-only view (ViewsArchivedListsView.swift:42, :48, :84, :127;
+        ViewsArchivedListDetailView.swift). iOS inflects the count's noun (:84).
     -->
     <string name="archive_title">Archive</string>
     <string name="archive_done">Done</string>
@@ -159,6 +159,9 @@
     <string name="home_clear_collected_message">Items you still need stay on the list.</string>
     <string name="home_couldnt_delete">Couldn\'t Delete List</string>
     <string name="home_ok">OK</string>
+    <!-- Rename for a template, from Templates' menu: the same prompt in the template's words (ViewsHomeView.swift:546-547). -->
+    <string name="home_rename_template_title">Rename Template</string>
+    <string name="home_template_name">Template name</string>
 
     <!-- The cards (ViewsHomeView.swift:450-615). -->
     <string name="home_buy_again">Buy Again</string>

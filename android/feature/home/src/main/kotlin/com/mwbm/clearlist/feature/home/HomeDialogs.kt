@@ -125,16 +125,20 @@ internal fun ArchiveReasonDialog(
     }
 }
 
-/** "Rename List" with the name in a "List name" field, Save and Cancel (ViewsHomeView.swift:546-556). */
+/**
+ * "Rename List" with the name in a "List name" field, Save and Cancel (ViewsHomeView.swift:546-556); for a template,
+ * from Templates' menu, "Rename Template" and "Template name".
+ */
 @Composable
 internal fun RenameDialog(
     current: String,
+    isTemplate: Boolean,
     onSave: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
     var text by remember { mutableStateOf(current) }
     Prompt(
-        stringResource(R.string.home_rename_title),
+        stringResource(if (isTemplate) R.string.home_rename_template_title else R.string.home_rename_title),
         onCancel,
         buttons = {
             PromptButton(stringResource(R.string.home_cancel), onCancel)
@@ -145,7 +149,7 @@ internal fun RenameDialog(
             value = text,
             onValueChange = { text = it },
             singleLine = true,
-            placeholder = { Text(stringResource(R.string.home_list_name)) },
+            placeholder = { Text(stringResource(if (isTemplate) R.string.home_template_name else R.string.home_list_name)) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave(text) }),
             modifier = Modifier.fillMaxWidth().testTag(RENAME_FIELD_TAG),

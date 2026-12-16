@@ -104,7 +104,7 @@ class VoiceScreenTest {
 
         answer(granted = false)
         compose.onNodeWithText("Microphone Access Required").assertIsDisplayed()
-        compose.onNodeWithText("To use voice input, allow microphone access in Settings > Privacy > Microphone.").assertIsDisplayed()
+        compose.onNodeWithText("Allow microphone access in Settings to add items by voice.").assertIsDisplayed()
         assertEquals(0, dictations)
 
         compose.onNodeWithText("Open Settings").performClick()

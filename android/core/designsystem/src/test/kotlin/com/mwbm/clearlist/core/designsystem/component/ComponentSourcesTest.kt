@@ -30,7 +30,7 @@ class ComponentSourcesTest {
             listOf("item_yours", "ViewsComponentsItemRow.swift", "\"Yours\"", "Yours"),
             listOf("item_collected_by", "ViewsComponentsItemRow.swift", "\"Collected by \\(checkedBy)\"", "Collected by %1\$s"),
             listOf("chips_suggested", "ViewsComponentsQuickAddChips.swift", "Text(\"Suggested: \")", "Suggested: "),
-            listOf("chips_more_ellipsis", "ViewsComponentsQuickAddChips.swift", "Button(\"More…\"", "More…"),
+            listOf("chips_more_ellipsis", "ViewsComponentsQuickAddChips.swift", "Text(\"More…\")", "More…"),
             listOf("chips_more", "ViewsComponentsQuickAddChips.swift", "Text(\"More\")", "More"),
             listOf("tab_lists", "ViewsComponentsStyleKit.swift", "(\"Lists\", \"list.bullet\")", "Lists"),
             listOf("tab_analytics", "ViewsComponentsStyleKit.swift", "(\"Analytics\", \"chart.bar\")", "Analytics"),

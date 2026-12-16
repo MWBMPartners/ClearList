@@ -677,7 +677,9 @@ private fun ItemStatsView(
                     stringResource(R.string.stat_range, money.of(stats.minPrice), money.of(stats.maxPrice)),
             )
             add(stringResource(R.string.stat_total_spent) to money.of(stats.totalSpend))
-            ItemDetail.purchaseIntervalText(stats.averageDaysBetween)?.let { add(stringResource(R.string.stat_buy_every) to it) }
+            ItemDetail.purchaseIntervalDays(stats.averageDaysBetween)?.let {
+                add(stringResource(R.string.stat_buy_every) to pluralStringResource(R.plurals.buy_every_days, it, it))
+            }
             add(stringResource(R.string.stat_avg_qty) to AnalyticsText.fixed(stats.averageQuantity, 1))
             stats.cheapestStore?.let { add(stringResource(R.string.stat_cheapest_at) to it) }
         }
@@ -708,7 +710,9 @@ private fun CheckOffStatsView(
     val cells =
         buildList {
             add(stringResource(R.string.stat_times_bought) to item.checkOffCount.toString())
-            ItemDetail.purchaseIntervalText(item.averageDaysBetween)?.let { add(stringResource(R.string.stat_buy_every) to it) }
+            ItemDetail.purchaseIntervalDays(item.averageDaysBetween)?.let {
+                add(stringResource(R.string.stat_buy_every) to pluralStringResource(R.plurals.buy_every_days, it, it))
+            }
             item.averagePrice?.let { add(stringResource(R.string.stat_avg_price) to money.of(it)) }
             item.averageQuantity?.let { add(stringResource(R.string.stat_avg_qty) to AnalyticsText.fixed(it, 1)) }
             item.cheapestStore?.let { add(stringResource(R.string.stat_cheapest_at) to it) }

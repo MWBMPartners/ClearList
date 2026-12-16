@@ -587,10 +587,11 @@ private fun ItemMatchRow(
         ) {
             ListMarker(list.accentColorHex, list.emoji, list.listType, size = 34.dp)
             Column(Modifier.weight(1f).padding(end = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Two lines for a name of several words, as the list's own row (HomeListRow's Name).
                 BasicText(
                     list.name,
                     style = appText(14f, tokens.colors.textSecondary, FontWeight.SemiBold),
-                    maxLines = 1,
+                    maxLines = if (list.name.trim().any { it.isWhitespace() }) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

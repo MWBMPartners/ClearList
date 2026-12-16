@@ -109,9 +109,9 @@ internal fun LargeSheet(
 }
 
 /**
- * Quick Add's More (iOS `QuickAddMoreSheet`, ViewsComponentsQuickAddChips.swift:141-263): "All Grocery / Shopping
+ * Quick Add's More (iOS `QuickAddMoreSheet`, ViewsComponentsQuickAddChips.swift:164-284): "All Grocery / Shopping
  * Items" with Done, the learned "Your Items", this month's "Seasonal" and the bank by aisle as inset-grouped
- * sections, and "Search items…" at the foot. A row adds the item (or one more of it, if it's on the list) once,
+ * sections, and "Search items" at the foot. A row adds the item (or one more of it, if it's on the list) once,
  * ticking with the success haptic.
  */
 @Composable
@@ -326,7 +326,7 @@ private fun GroupedRow(
 
 /**
  * iOS 26's search field at the foot of a sheet (`.searchable`): a glass capsule 28 in from the sides over a fade of
- * the list behind it, with the magnifying glass and "Search items…".
+ * the list behind it, with the magnifying glass and "Search items".
  */
 @Composable
 private fun SearchField(

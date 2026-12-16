@@ -1248,13 +1248,13 @@ class ListRepositoryTest {
                 ),
                 found,
             )
-            assertEquals(RecipeFetch.Failed("No recipe data found on this page."), imports.fetch("example.com/blog"))
-            assertEquals(RecipeFetch.Failed("Could not parse the recipe data."), imports.fetch("https://example.com/huge"))
+            assertEquals(RecipeFetch.Failed("No recipe found on this page."), imports.fetch("example.com/blog"))
+            assertEquals(RecipeFetch.Failed("Couldn't read the recipe on this page."), imports.fetch("https://example.com/huge"))
             assertEquals(
-                RecipeFetch.Failed("Could not fetch the page. Check your connection and try again."),
+                RecipeFetch.Failed("Couldn't load the page. Check your connection and try again."),
                 imports.fetch("example.com/offline"),
             )
-            assertEquals(RecipeFetch.Failed("The URL is not valid."), imports.fetch("http://example.com/pesto"))
+            assertEquals(RecipeFetch.Failed("That link isn't valid."), imports.fetch("http://example.com/pesto"))
             assertEquals(listOf("http://example.com/pesto"), asked)
         }
 

@@ -102,6 +102,11 @@
     <string name="stat_cheapest_at">Cheapest At</string>
     <string name="stat_last_bought">Last Bought</string>
     <string name="price_history">Price History</string>
+    <!-- Buy Every's days, inflected (ViewsItemDetailSheet.swift:757), as Item Details shows them. -->
+    <plurals name="buy_every_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
 
     <!-- Nutrition (ViewsAnalyticsView.swift:450-828). -->
     <string name="nutrition_profile">Your Grocery Nutrition Profile</string>
