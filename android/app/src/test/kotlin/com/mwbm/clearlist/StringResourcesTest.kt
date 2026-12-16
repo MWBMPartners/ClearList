@@ -518,6 +518,9 @@ class StringResourcesTest {
                 "back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
                 "currency_close_search" to "iOS 26's search field ends a search with its own button",
                 "share_cancel" to "iOS's confirmationDialog adds its own Cancel",
+                "trip_ai_dialog_cancel" to "iOS's confirmationDialog adds its own Cancel",
+                "trip_admin_confirm" to
+                    "iOS's confirmation dialog names each action (Transfer to a member, ViewsTripAI.swift:340); Android's one dialog covers all three",
                 "stores_delete" to "iOS's onDelete swipe labels itself \"Delete\"",
                 "reorder_item" to "UIKit's reorder control reads \"Reorder\" and the row itself",
                 "mic_tip_symbol" to "VoiceOver reads the tip's mic from the SF Symbol itself",

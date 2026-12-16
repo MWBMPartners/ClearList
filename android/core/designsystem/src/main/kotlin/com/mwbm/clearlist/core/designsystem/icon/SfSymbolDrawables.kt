@@ -125,6 +125,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "envelope" to R.drawable.ic_sym_mail,
         "eurosign.circle" to R.drawable.ic_sym_euro_symbol_ring,
         "eurosign.circle.fill" to R.drawable.ic_sym_euro_symbol_disc,
+        "exclamationmark.circle" to R.drawable.ic_sym_error,
         "exclamationmark.circle.fill" to R.drawable.ic_sym_error_fill,
         "exclamationmark.triangle" to R.drawable.ic_sym_warning,
         "exclamationmark.triangle.fill" to R.drawable.ic_sym_warning_fill,

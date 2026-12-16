@@ -361,4 +361,62 @@
     <string name="trip_add_expense">Add Expense…</string>
     <!-- ViewsTripRootView.swift:483 -->
     <string name="trip_balances">Balances</string>
+
+    <!-- AI trip itineraries (ViewsTripAI.swift). -->
+    <!-- ViewsTripAI.swift:161 -->
+    <string name="trip_ai_title">Suggest itinerary</string>
+    <!-- ViewsTripAI.swift:143 -->
+    <string name="trip_ai_preparing">Preparing itinerary…</string>
+    <!-- ViewsTripAI.swift:96 -->
+    <string name="trip_ai_consent_question">Allow Clearlist to share this trip’s planning details with Anthropic to suggest an itinerary?</string>
+    <!-- ViewsTripAI.swift:84 -->
+    <string name="trip_ai_data_shared">Destinations, dates, accommodation locations and planned activity names, times and places are shared with Anthropic. Locations are sent to Apple Maps to check travel. Booking references, private notes, documents, bills and member details are excluded.</string>
+    <!-- ViewsTripAI.swift:83 -->
+    <string name="trip_ai_view_data">View data being shared</string>
+    <!-- ViewsTripAI.swift:153 -->
+    <string name="trip_ai_revoke">Revoke AI sharing permission</string>
+    <!-- ViewsTripAI.swift:73 -->
+    <string name="trip_ai_selected_days">Selected days</string>
+    <!-- ViewsTripAI.swift:105 -->
+    <string name="trip_ai_interests">Interests</string>
+    <!-- ViewsTripAI.swift:115 -->
+    <string name="trip_ai_getting_around">Getting around</string>
+    <!-- ViewsTripAI.swift:123 -->
+    <string name="trip_ai_pace">Pace</string>
+    <!-- ViewsTripAI.swift:124 -->
+    <string name="trip_ai_budget">Budget</string>
+    <!-- ViewsTripAI.swift:128 -->
+    <string name="trip_ai_avoid">Avoid</string>
+    <!-- ViewsTripAI.swift:136 -->
+    <string name="trip_ai_generate">Generate itinerary</string>
+    <!-- ViewsTripAI.swift:145 -->
+    <string name="trip_ai_cancel">Cancel generation</string>
+    <!-- ViewsTripAI.swift:204 -->
+    <string name="trip_ai_suggestion">AI suggestion</string>
+    <!-- ViewsTripAI.swift:213; iOS doesn't pluralise the minutes -->
+    <string name="trip_ai_travel" tools:ignore="PluralsCandidate">Estimated travel: %1$d min</string>
+    <!-- ViewsTripAI.swift:214 -->
+    <string name="trip_ai_needs_checking">Needs checking</string>
+    <!-- ViewsTripAI.swift:217 -->
+    <string name="trip_ai_interested">Interested (%1$d)</string>
+    <!-- ViewsTripAI.swift:218 -->
+    <string name="trip_ai_not_for_me">Not for me (%1$d)</string>
+    <!-- ViewsTripAI.swift:223 -->
+    <string name="trip_ai_accept">Accept</string>
+    <!-- ViewsTripAI.swift:224 -->
+    <string name="trip_ai_edit">Edit</string>
+    <!-- ViewsTripAI.swift:225 -->
+    <string name="trip_ai_discard">Discard</string>
+    <!-- ViewsTripAI.swift:239 -->
+    <string name="trip_ai_accept_title">Accept suggestion?</string>
+    <!-- ViewsTripAI.swift:241 -->
+    <string name="trip_ai_accept_message">Opening hours and availability need checking. This is an estimate, not a booking.</string>
+    <!-- Android-only: iOS's confirmationDialog adds its own Cancel. -->
+    <string name="trip_ai_dialog_cancel">Cancel</string>
+    <!-- ViewsTripAI.swift:272 -->
+    <string name="trip_ai_edit_title">Edit suggestion</string>
+    <!-- ViewsTripAI.swift:276 -->
+    <string name="trip_ai_save">Save</string>
+    <!-- ViewsTripAI.swift:274 -->
+    <string name="trip_ai_edit_cancel">Cancel</string>
 </resources>

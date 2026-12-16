@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.network.TripAiOption
@@ -101,28 +102,23 @@ private fun TripAiSheet(dismiss: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Suggest itinerary", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.trip_ai_title), style = MaterialTheme.typography.titleLarge)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (busy || active) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Finding activities and checking travel…")
+                Text(stringResource(R.string.trip_ai_preparing))
             }
             if (!preferences) {
-                Text(
-                    "Allow Clearlist to share this trip’s destinations, dates, accommodation locations and planned activities with Anthropic to suggest an itinerary?",
-                )
-                Text(
-                    "Locations are also shared with Apple Maps to check places and travel. Notes, booking references, bills and member details are excluded.",
-                )
-                TextButton(onClick = { preview = !preview }) { Text("View data being shared") }
+                Text(stringResource(R.string.trip_ai_consent_question))
+                Text(stringResource(R.string.trip_ai_data_shared))
+                TextButton(onClick = { preview = !preview }) { Text(stringResource(R.string.trip_ai_view_data)) }
                 if (preview) {
                     ai.trip?.lists?.forEach { node ->
                         Text("${node.name} · ${ai.trip.days(node).joinToString()}")
                         node.place?.let { Text(it.name) }
                         ai.trip.items(node.id).forEach { item ->
-                            Text(
-                                "${item.name} · ${item.startAt ?: item.dayDate.orEmpty()} · ${item.endAt ?: ""} · ${item.place?.name.orEmpty()}",
-                            )
+                            val line = listOf(item.name, item.dayDate, item.place?.name).filterNotNull().joinToString(" · ")
+                            Text(line)
                         }
                     }
                 }
@@ -151,12 +147,12 @@ private fun TripAiSheet(dismiss: () -> Unit) {
                 if (ai.state.alwaysAllow) {
                     TextButton(onClick = {
                         model.call(ai.state.tripId, "consent", buildJsonObject { put("mode", "revoke") })
-                    }) { Text("Revoke AI permission") }
+                    }) { Text(stringResource(R.string.trip_ai_revoke)) }
                 }
             } else {
-                Text("Plan selected days (none selected means whole trip)")
+                Text(stringResource(R.string.trip_ai_selected_days))
                 days.forEach { day -> Choice(day, day in selectedDays) { selectedDays = selectedDays.toggle(day) } }
-                Text("Interests")
+                Text(stringResource(R.string.trip_ai_interests))
                 val choices =
                     ai.state.questions
                         .firstOrNull { it.id == "interests" }
@@ -165,15 +161,15 @@ private fun TripAiSheet(dismiss: () -> Unit) {
                             TripAiOption(it, it.replaceFirstChar(Char::uppercase))
                         }
                 choices.forEach { Choice(it.label, it.id in interests) { interests = interests.toggle(it.id) } }
-                Text("Getting around")
+                Text(stringResource(R.string.trip_ai_getting_around))
                 listOf("walk" to "Walking", "car" to "Own/rental car", "taxi" to "Taxis", "transit" to "Public transport").forEach {
                     Choice(it.second, it.first in transport) { transport = transport.toggle(it.first) }
                 }
-                Text("Pace")
+                Text(stringResource(R.string.trip_ai_pace))
                 listOf("relaxed", "balanced", "busy").forEach { Choice(it, pace == it) { pace = it } }
-                Text("Budget")
+                Text(stringResource(R.string.trip_ai_budget))
                 listOf("low", "medium", "high").forEach { Choice(it, budget == it) { budget = it } }
-                Text("Avoid")
+                Text(stringResource(R.string.trip_ai_avoid))
                 listOf("crowds", "nightlife", "strenuous", "expensive", "long_walks").forEach {
                     Choice(it.replace('_', ' '), it in avoid) {
                         avoid =
@@ -229,12 +225,12 @@ private fun TripAiSheet(dismiss: () -> Unit) {
                             ) { dismiss() }
                         }
                     },
-                ) { Text("Generate itinerary") }
+                ) { Text(stringResource(R.string.trip_ai_generate)) }
             }
             TextButton(onClick = {
                 ai.state.run?.let { model.call(ai.state.tripId, "cancel", buildJsonObject { put("runId", it.id) }) }
                 dismiss()
-            }) { Text("Cancel") }
+            }) { Text(stringResource(R.string.trip_ai_cancel)) }
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -301,7 +297,7 @@ internal fun TripAiCard(suggestion: TripAiSuggestion) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text("AI suggestion", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.trip_ai_suggestion), style = MaterialTheme.typography.labelMedium)
             Text(suggestion.name, style = MaterialTheme.typography.titleMedium)
             Text(
                 suggestion.startAt?.let { raw ->
@@ -313,9 +309,12 @@ internal fun TripAiCard(suggestion: TripAiSuggestion) {
             )
             suggestion.place?.let { Text(it.name) }
             Text(suggestion.reason)
-            suggestion.travelMinutes?.let { Text("Estimated travel: $it min · ${suggestion.travelMode}") }
-            if (suggestion.needsChecking) Text("Needs checking · Opening hours and availability")
-            Text("${suggestion.interested} interested · ${suggestion.notInterested} not interested")
+            suggestion.travelMinutes?.let { Text(stringResource(R.string.trip_ai_travel, it)) }
+            if (suggestion.needsChecking) Text(stringResource(R.string.trip_ai_needs_checking))
+            Text(
+                stringResource(R.string.trip_ai_interested, suggestion.interested) + " · " +
+                    stringResource(R.string.trip_ai_not_for_me, suggestion.notInterested),
+            )
             if (suggestion.pollOpen) {
                 Row {
                     TextButton(enabled = !busy, onClick = {
@@ -366,12 +365,14 @@ internal fun TripAiCard(suggestion: TripAiSuggestion) {
             }
             if (ai.state.canManage) {
                 Row {
-                    TextButton(enabled = !busy, onClick = { if (suggestion.needsChecking) confirm = true else accept() }) { Text("Accept") }
-                    TextButton(enabled = !busy, onClick = { edit = true }) { Text("Edit") }
+                    TextButton(enabled = !busy, onClick = {
+                        if (suggestion.needsChecking) confirm = true else accept()
+                    }) { Text(stringResource(R.string.trip_ai_accept)) }
+                    TextButton(enabled = !busy, onClick = { edit = true }) { Text(stringResource(R.string.trip_ai_edit)) }
                     TextButton(
                         enabled = !busy,
                         onClick = { perform("decide", buildJsonObject { put("action", "discard") }) },
-                    ) { Text("Discard") }
+                    ) { Text(stringResource(R.string.trip_ai_discard)) }
                 }
                 TextButton(enabled = !busy, onClick = {
                     perform(
@@ -388,18 +389,18 @@ internal fun TripAiCard(suggestion: TripAiSuggestion) {
         AlertDialog(onDismissRequest = {
             confirm = false
         }, title = {
-            Text("Opening hours and availability need checking")
-        }, text = { Text("Confirm this suggestion after checking that it works for your trip.") }, confirmButton = {
+            Text(stringResource(R.string.trip_ai_accept_title))
+        }, text = { Text(stringResource(R.string.trip_ai_accept_message)) }, confirmButton = {
             TextButton({
                 confirm =
                     false
                 ; accept()
-            }) { Text("Accept") }
-        }, dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.trip_ai_accept)) }
+        }, dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.trip_ai_dialog_cancel)) } })
     }
     if (edit) {
         var minutes by remember { mutableIntStateOf(0) }
-        AlertDialog(onDismissRequest = { edit = false }, title = { Text("Edit suggestion time") }, text = {
+        AlertDialog(onDismissRequest = { edit = false }, title = { Text(stringResource(R.string.trip_ai_edit_title)) }, text = {
             Stepper(
                 "Shift by minutes",
                 minutes,
@@ -421,8 +422,8 @@ internal fun TripAiCard(suggestion: TripAiSuggestion) {
                     },
                 )
                 edit = false
-            }) { Text("Save") }
-        }, dismissButton = { TextButton({ edit = false }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.trip_ai_save)) }
+        }, dismissButton = { TextButton({ edit = false }) { Text(stringResource(R.string.trip_ai_edit_cancel)) } })
     }
 }
 

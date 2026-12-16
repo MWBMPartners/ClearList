@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.network.TripAiMember
@@ -29,7 +30,7 @@ internal fun TripAdminSection(owner: Boolean) {
     var pending by remember { mutableStateOf<Pair<TripAiMember, Boolean>?>(null) }
     if (!state.canManage) return
     Column(Modifier.padding(16.dp)) {
-        Text("People & permissions")
+        Text(stringResource(R.string.trip_admin_title))
         error?.let { Text(it) }
         state.members.forEach { member ->
             val isOwner = member.id == state.ownerId
@@ -47,13 +48,18 @@ internal fun TripAdminSection(owner: Boolean) {
                 TextButton(enabled = !busy, onClick = { pending = member to false }) {
                     Text(if (admin) "Remove admin" else "Make trip admin")
                 }
-                if (owner) TextButton(enabled = !busy, onClick = { pending = member to true }) { Text("Transfer ownership") }
+                if (owner) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { pending = member to true },
+                    ) { Text(stringResource(R.string.trip_admin_transfer)) }
+                }
             }
         }
         if (state.alwaysAllow) {
             TextButton(enabled = !busy, onClick = {
                 model.call(state.tripId, "consent", buildJsonObject { put("mode", "revoke") })
-            }) { Text("Revoke AI permission") }
+            }) { Text(stringResource(R.string.trip_admin_revoke)) }
         }
     }
     pending?.let { (member, transfer) ->
@@ -89,7 +95,7 @@ internal fun TripAdminSection(owner: Boolean) {
                     },
                 )
                 pending = null
-            }) { Text("Confirm") }
-        }, dismissButton = { TextButton({ pending = null }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.trip_admin_confirm)) }
+        }, dismissButton = { TextButton({ pending = null }) { Text(stringResource(R.string.share_cancel)) } })
     }
 }

@@ -119,4 +119,13 @@
     <string name="activity_title">Activity</string>
     <string name="activity_empty_title">No Activity Yet</string>
     <string name="activity_empty_message">Collaborator activity will appear here.</string>
+    <!-- The trip admins section (ViewsTripAI.swift:312-342). -->
+    <!-- ViewsTripAI.swift:312 -->
+    <string name="trip_admin_title">Trip admins &amp; AI privacy</string>
+    <!-- ViewsTripAI.swift:325 -->
+    <string name="trip_admin_transfer">Transfer ownership</string>
+    <!-- ViewsTripAI.swift:333 -->
+    <string name="trip_admin_revoke">Revoke AI sharing permission</string>
+    <!-- Android-only: iOS's confirmation dialog names each action (Transfer to a member, :340); Android's one dialog covers them all. -->
+    <string name="trip_admin_confirm">Confirm</string>
 </resources>
