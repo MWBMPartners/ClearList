@@ -745,7 +745,7 @@ private fun StatGrid(cells: List<Pair<String, String>>) {
     }
 }
 
-/** iOS `statCell` (:1540-1554). */
+/** iOS `statCell` (:1546-1560). */
 @Composable
 private fun StatCell(
     title: String,

@@ -30,7 +30,7 @@
 #                   and close the sheet): each row's "Pesto pasta" second line
 #
 # Shopping mode's other states: CLEARLIST_IOS_PATCH=tools/ios_gallery_shopping.patch adds them the same way:
-#   shopping-summary  the summary over shopping mode, as Done Shopping opens it ("3 of 4", Scan Receipt, Finish)
+#   shopping-summary  the summary over shopping mode, as Done Shopping opens it ("3 of 4", Scan Receipt…, Finish)
 #   shopping-basket   shopping mode with prices, a budget, notes, amounts, Milk's chosen 🥛, a confident learned route
 #                     and Show Collected open (the basket total, "Sorted by your usual path"); run it last, as it
 #                     leaves the prices in the simulator's store
@@ -74,7 +74,7 @@
 # as if just read (Tesco, 28 Oct 2026, Contactless; five lines coming to £10.75 against a read total of £11.50; the
 # bananas to check; milk 21% dearer and eggs 12% cheaper than their six-month medians), in British English:
 #   review             "Review Receipt" as it opens: Store Details and the items with their price alerts
-#   review-edit        the same with the first line's editor open (Name, Qty, Unit Price, Category, Verified, Remove Item)
+#   review-edit        the same with the first line's editor open (Name, Quantity, Unit Price, Category, Verified, Remove Item)
 #   review-bottom      scrolled to the foot: the totals, "Items total … doesn't match" with Add Difference
 #   review-fallback    the review after the AI read failed: the fallback banner over Store Details
 #   review-checkoff    "Check off grocery items?" as Save Receipt asks it (its count and list set by the patch)
