@@ -42,6 +42,12 @@
 | 38 | Colour choice for Custom loyalty cards (Household's swatches) | Custom cards told apart at a glance | Small | Fresh look 1, settings |
 | 39 | Full brightness while a loyalty card's barcode shows, restored on close (as Wallet does) | The barcode scans first time at the till | Small | Fresh look 1, settings |
 | 40 | One "Open Shortcuts App" for the AI Shortcuts Pack page instead of one per card (iOS) | No two buttons for the same action on one screen (§14) | Small | Fresh look 1, settings |
+| 41 | Rename a saved store in Store Locations | A typo in a store's name no longer means delete and add again | Small | Fresh look 1, settings |
+| 42 | Select All / None over the share extension's Items to Add | A long recipe's ingredients chosen in one tap | Small | Fresh look 1, settings |
+| 43 | An "All settled" message on Balances when nothing is owed, with a link to the settle-up history | The screen says the good news instead of showing an almost empty list | Small | Fresh look 1, trips |
+| 44 | Optimise Day keeps working out travel times after its sheet is swiped away, and offers the result on the Day screen | A slow fetch isn't lost by closing the sheet | Small to medium | Fresh look 1, trips |
+| 45 | Separate words for a refused microphone and refused Speech Recognition in the voice alert (iOS asks for both; Android only for the microphone) | People are sent to the switch that is actually off | Tiny (wording, owner's call) | Fresh look 1, lists |
+| 46 | New List's kinds grid grows with Dynamic Type and font scale, so long kind names take two lines at large sizes (DT-2) | Kind names stay whole at the largest sizes instead of the fixed 78 pt/dp cell | Small | Fresh look 1, lists |
 
 ## Under the hood (no visible change, makes consistency easier to keep)
 
@@ -51,5 +57,7 @@
 - `StyleSectionTitle` returning sizes rather than a `Font`, so section titles can scale with Dynamic Type too.
 - A tool that re-cites the Swift lines quoted in `strings.xml` comments and Kotlin KDocs (about 200 citations, mostly ranges, still point at old lines; the single-line ones whose text appears once were fixed on 16 December 2026).
 - A parity test pinning the Settings section order on both platforms (TC4 moved it on both by hand).
-- An iOS UI test asserting the add field has keyboard focus on a new list (TC14), as Android's `ListDetailFreshListScreenTest` does.
 - Apply `ink` / `onBase` (text on a list colour) at the remaining sites the contrast round left out of scope.
+- Inflect "calorie" in the Siri nutrition reply (it can say "1 calories"), once a test pins how `AttributedString(localized:)` formats a four-digit count.
+- One minimum width for Receipt Review's Store Details labels, so the pickers line up now that "Loyalty Card" is wider than 70 pt.
+- `ScheduleSheet.kt`'s KDoc near line 280 is over 140 characters (ktlint leaves KDoc alone); wrap it when the file is next touched.
