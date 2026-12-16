@@ -11,7 +11,7 @@ extension XCUIApplication {
         let height = windows.firstMatch.frame.height
         let band = 170...(height * 0.8)
         let middle = (band.lowerBound + band.upperBound) / 2
-        // The keyboard can cover the lower third, so every drag stays in the upper-middle of the screen.
+        // The keyboard can cover the lower third, so every drag stays in the upper-middle of the screen (see `drag`).
         let step = height * 0.3
         var looked = 0
         var lastY: CGFloat?
@@ -58,8 +58,21 @@ extension XCUIApplication {
     /// finger does. The drag runs down the left margin (clear of the back-swipe edge), beside the rows rather than on their controls.
     @MainActor
     private func drag(by distance: CGFloat) {
-        let from = coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: distance < 0 ? 0.55 : 0.25))
+        let height = windows.firstMatch.frame.height
+        let visibleBottom = visibleBottomAboveKeyboard()
+        // An upward drag starts low and a downward one high, but never on the keyboard: a drag that starts there types.
+        let startY = distance < 0 ? min(height * 0.55, visibleBottom - 20) : height * 0.25
+        let from = coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0)).withOffset(CGVector(dx: 0, dy: startY))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)),
                    withVelocity: .default, thenHoldForDuration: 0.3)
+    }
+
+    /// The lowest y that isn't covered by the keyboard and the suggestion bar over it (the window's height without one).
+    @MainActor
+    private func visibleBottomAboveKeyboard() -> CGFloat {
+        let height = windows.firstMatch.frame.height
+        let keyboard = keyboards.firstMatch
+        guard keyboard.exists else { return height }
+        return min(height, keyboard.frame.minY - 50)
     }
 }

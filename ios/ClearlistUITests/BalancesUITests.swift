@@ -225,8 +225,8 @@ final class BalancesUITests: XCTestCase {
 
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !(target.exists && target.isHittable) { app.swipeUp() }
-        XCTAssertTrue(target.exists, "\(target) can be reached")
+        // Held drags that start clear of the keyboard (see `XCUIApplication.reveal`); a flinging swipe overshoots a row.
+        app.reveal(target)
     }
 
     @MainActor
