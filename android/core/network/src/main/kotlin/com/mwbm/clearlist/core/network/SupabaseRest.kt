@@ -81,11 +81,12 @@ public class SupabaseRest(
         method: String,
         body: JsonElement? = null,
         prefer: String? = null,
+        timeout: Duration = HttpTransport.DEFAULT_TIMEOUT,
     ): HttpResponse {
-        val reply = send(path, method, body, prefer)
+        val reply = send(path, method, body, prefer, timeout)
         if (reply.status != 401) return reply
         auth.refreshSession()
-        return send(path, method, body, prefer)
+        return send(path, method, body, prefer, timeout)
     }
 
     /**
@@ -324,13 +325,14 @@ public class SupabaseRest(
         method: String,
         body: JsonElement?,
         prefer: String?,
+        timeout: Duration = HttpTransport.DEFAULT_TIMEOUT,
     ): HttpResponse {
         val lease = auth.accountLease
         auth.validate(lease)
         body?.let(::requireFinite)
         val token = auth.validToken()
         auth.validate(lease)
-        return auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer))
+        return auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer), timeout)
     }
 
     // Lists and items

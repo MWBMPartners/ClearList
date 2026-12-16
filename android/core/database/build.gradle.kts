@@ -30,3 +30,13 @@ dependencies {
     testImplementation(testFixtures(project(":core:database")))
     testImplementation(project(":core:datastore"))
 }
+
+// TripAiSnapshotOverRoomTest reads ios/ClearlistTests/TripAISnapshotVectors.json itself.
+dependencies {
+    testImplementation(project(":testing:ios-sources"))
+}
+
+val iosTripAiVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/TripAISnapshotVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(iosTripAiVectors).withPropertyName("tripAiSnapshotVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

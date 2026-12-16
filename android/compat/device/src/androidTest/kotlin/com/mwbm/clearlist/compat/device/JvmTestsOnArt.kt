@@ -28,7 +28,7 @@ object JvmTests {
     private const val PACKAGE = "com.mwbm.clearlist.core."
 
     /**
-     * Tests of the build rather than of the code, which can't run on a device: five read the iOS sources from the
+     * Tests of the build rather than of the code, which can't run on a device: seven read the iOS sources from the
      * repository, the other walks the module's class files on disk. They run on the JDK with `check`.
      */
     val buildOnly: Set<String> =
@@ -39,6 +39,8 @@ object JvmTests {
             "com.mwbm.clearlist.core.data.IosBillSourcesTest",
             "com.mwbm.clearlist.core.data.IosLinkPriceSourcesTest",
             "com.mwbm.clearlist.core.network.TestMethodsReturnUnitTest",
+            "com.mwbm.clearlist.core.network.TripAiSourcesTest",
+            "com.mwbm.clearlist.core.featureslogic.TripAiSnapshotVectorsTest",
         )
 
     /**

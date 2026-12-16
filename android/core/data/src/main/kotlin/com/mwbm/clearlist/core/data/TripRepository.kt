@@ -1,12 +1,17 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.featureslogic.ListDetail
+import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.TripAiSuggestion
 import com.mwbm.clearlist.core.sync.fitServerBounds
 import java.time.Instant
 import java.time.ZoneId
@@ -180,6 +185,75 @@ public class TripRepository(
             engine.itemWillBeDeleted(original, source)
             store.deleteItem(original.id, source.sharedAccountScope ?: scope)
             copy
+        }
+
+    /**
+     * Adds an accepted AI suggestion of a local trip as an ordinary plan (AI trips A1; iOS `TripPlanEdits.addAccepted`,
+     * ServicesTripPlanEdits.swift; [TripAiLocalApply]): the id the server returned is set before the insert, so the same plan is
+     * never added twice, and every field goes through its `ServerBounds` rule. The draft's name, day, times, place and travel mode
+     * are kept; there are no notes and no attribution on a local trip. Like an imported booking, the day's order is normalised but
+     * nothing is re-flowed: the person's other plans keep their days and times. Null for a blank name, a plan already on the stop,
+     * or a stop that's gone or view-only. [zone] is the zone the draft's day was worked out in.
+     */
+    public suspend fun addAccepted(
+        draft: TripAiSuggestion,
+        id: UUID,
+        stop: ClearList,
+        zone: ZoneId,
+    ): ListItem? =
+        engine.localEdit {
+            val target = store.list(stop.id, scope)?.takeIf { !it.isSharedViewer } ?: return@localEdit null
+            val existing = store.items(target.id, scope)
+            val name = SwiftText.trimmed(ServerBounds.text(SwiftText.trimmed(draft.name), ServerBounds.NAME_LENGTH))
+            if (name.isEmpty() || existing.any { it.id == id }) return@localEdit null
+            val times =
+                ServerBounds.planTimes(
+                    draft.startAt?.let(ServerBounds::epochSeconds),
+                    draft.endAt?.let(ServerBounds::epochSeconds),
+                    null,
+                )
+            val start = times.first?.let(Instant::ofEpochSecond)
+            val day = ServerBounds.dayDate(draft.dayDate) ?: start?.let { ServerBounds.dayDate(TripTime.localDate(it, zone)) }
+            val order =
+                if (day != null) {
+                    (TripPlanEdits.plans(existing).filter { it.dayDate == day }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                } else {
+                    ListDetail.nextSortOrder(existing)
+                }
+            val made =
+                ListItem(
+                    id = id,
+                    name = name,
+                    emoji = "",
+                    sortOrder = order,
+                    dayDate = day,
+                    startAt = start,
+                    endAt = times.second?.let(Instant::ofEpochSecond),
+                    place = ServerBounds.place(draft.place?.value),
+                    travelModeToNext = ServerBounds.travelMode(draft.travelMode),
+                    createdAt = clock(),
+                )
+            // The day's order is normalised, never re-flowed: only sort orders can change, so no time moves.
+            val all = existing + made
+            val normalized = if (day != null) TripPlanEdits.normalize(all, day) else all
+            val item = normalized.first { it.id == id }.let { if (target.isSharedRemotely) it.fitServerBounds() else it }
+            store.saveItem(target.id, item, target.sharedAccountScope ?: scope)
+            store.updateList(target.id, scope) { it.copy(updatedAt = clock()) }
+            val before = existing.associateBy { it.id }
+            for (plan in normalized) {
+                val old = before[plan.id] ?: continue
+                if (old.sortOrder != plan.sortOrder) {
+                    store
+                        .updateItem(
+                            target.id,
+                            plan.id,
+                            scope,
+                        ) { it.copy(sortOrder = plan.sortOrder) }
+                        ?.let { engine.itemEdited(it, target) }
+                }
+            }
+            engine.itemAdded(item, target)
+            item
         }
 
     /** One list's edit: stored (cut to the server bounds when it's sent), then reported to the engine. */
