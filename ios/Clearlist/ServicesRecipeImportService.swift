@@ -32,7 +32,8 @@ enum RecipeImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL:         return "The URL is not valid."
-        case .fetchFailed(let e): return "Could not fetch the page: \(e.localizedDescription)"
+        // The request's own text goes to the log, never to the sheet (house style; audit M10).
+        case .fetchFailed(let e): return "Could not fetch the page. \(ErrorText.message(for: e))"
         case .noRecipeFound:      return "No recipe data found on this page."
         case .parsingFailed:      return "Could not parse the recipe data."
         }

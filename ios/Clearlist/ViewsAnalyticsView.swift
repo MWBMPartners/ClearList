@@ -470,7 +470,7 @@ struct AnalyticsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(monthTrips)")
                         .appFont(size: 20, weight: .bold)
-                    Text("trips")
+                    Text("shops")
                         .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
@@ -479,7 +479,7 @@ struct AnalyticsView: View {
                     Text("\((avgPerTrip).asCurrency)")
                         .appFont(size: 20, weight: .bold)
                         .monospacedDigit()
-                    Text("average per trip")
+                    Text("average per shop")
                         .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
@@ -1023,7 +1023,7 @@ struct AnalyticsView: View {
                                     Text(member.memberName)
                                         .appFont(size: 15, weight: .medium)
                                     HStack(spacing: 8) {
-                                        Text("^[\(member.tripCount) trip](inflect: true)")
+                                        Text("^[\(member.tripCount) shop](inflect: true)")
                                         if let store = member.favouriteStore {
                                             Text("· \(store)")
                                         }
@@ -1270,7 +1270,7 @@ struct AnalyticsView: View {
                                     Text("\((store.totalSpend).asCurrency)")
                                         .appFont(size: 15, weight: .semibold)
                                         .monospacedDigit()
-                                    Text("avg \((store.averageSpend).asCurrency)/trip")
+                                    Text("\((store.averageSpend).asCurrency) average per shop")
                                         .appFont(size: 12)
                                         .foregroundStyle(.tertiary)
                                 }

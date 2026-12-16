@@ -94,7 +94,7 @@ struct BillEditorView: View {
         Form {
             #if canImport(UIKit)
             if let aiFallbackMessage {
-                Section { ReceiptAIFallbackBanner(message: aiFallbackMessage) }
+                Section { ReceiptAIFallbackBanner(message: aiFallbackMessage, isBill: true) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
             }

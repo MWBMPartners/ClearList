@@ -556,7 +556,7 @@ struct NewListSheet: View {
 
     private var budgetSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sheetSectionLabel("Budget (optional)")
+            sheetSectionLabel("Budget (Optional)")
 
             HStack(spacing: 10) {
                 // £ prefix badge

@@ -188,7 +188,7 @@ struct SettingsView: View {
                         // This phone stops getting the account's shared-list alerts.
                         await ListAlerts.shared.forgetDevice()
                         do { try supabase.signOut() }
-                        catch { displayNameError = ErrorText.message(for: error) }
+                        catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                     }
                 }
                 Button("Cancel", role: .cancel) {}

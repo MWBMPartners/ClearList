@@ -208,7 +208,7 @@ struct ReceiptsHistoryView: View {
                         .appFont(size: 14, weight: .medium)
                         .foregroundStyle(.secondary)
                     if monthReceipts.count > 0 {
-                        Text("avg \((monthTotal / Double(monthReceipts.count)).asCurrency)/shop")
+                        Text("\((monthTotal / Double(monthReceipts.count)).asCurrency) average per shop")
                             .appFont(size: 13)
                             .foregroundStyle(.tertiary)
                     }

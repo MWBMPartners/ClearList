@@ -257,7 +257,7 @@ struct ReceiptScannerView: View {
 
             // Non-blocking error banner while the on-device fallback runs
             if let claudeError {
-                ReceiptAIFallbackBanner(message: claudeError)
+                ReceiptAIFallbackBanner(message: claudeError, isBill: purpose == .bill)
                     .padding(.horizontal, 20)
             }
 
@@ -287,7 +287,7 @@ struct ReceiptScannerView: View {
             }
 
             if let claudeError {
-                ReceiptAIFallbackBanner(message: claudeError)
+                ReceiptAIFallbackBanner(message: claudeError, isBill: purpose == .bill)
             }
 
             VStack(spacing: 12) {
@@ -401,16 +401,19 @@ struct ReceiptScannerView: View {
 
 // MARK: - AI Fallback Banner
 
-/// Tells the user the AI parse failed and on-device OCR was used instead.
+/// Tells the user the AI didn't read the receipt or bill and the phone did instead; `message` says
+/// why (a dropped connection, or the AI's own refusal), so the lead doesn't guess (audit M11).
 struct ReceiptAIFallbackBanner: View {
     let message: String
+    var isBill = false
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
                 .appFont(size: 12)
                 .foregroundStyle(.orange)
-            Text("Couldn't reach the AI, so your phone read the receipt. Check the items. \(message)")
+            Text(isBill ? "The AI didn't read this bill, so your phone did. Check the lines. \(message)"
+                        : "The AI didn't read this receipt, so your phone did. Check the items. \(message)")
                 .appFont(size: 12)
                 .foregroundStyle(Theme.current.textSecondary)
         }

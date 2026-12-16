@@ -2813,7 +2813,8 @@ private struct AddItemPanel<Toasts: View>: View {
         .task(id: focusRequest) {
             guard focusRequest else { return }
             // After the push settles: focus asked for during a navigation transition is dropped (as `PlanAddBar` waits).
-            try? await Task.sleep(for: .milliseconds(450))
+            // A cancelled wait (the screen left, or the request ended) focuses nothing.
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
             focused = true
         }
         .onChange(of: focused) { isFocused = focused }
