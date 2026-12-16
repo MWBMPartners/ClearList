@@ -527,8 +527,8 @@ anywhere and is **rewritten in place** by each AI trips backend batch until the
 feature ships; this paragraph follows it. Batch B1a adds delegated trip admins
 and the server's AI planning switch; batch B1b the drafts, polls, consents and
 runs and the member RPCs; batch B2a the planning snapshot, consent sessions,
-quotas, the run lifecycle, the Apple `trip-ai` service and retention (all
-described below). `trip_admins` (one row per
+quotas, the run lifecycle, the Apple `trip-ai` service and retention; batch
+B2b accepting and editing drafts under the trip lock (all described below). `trip_admins` (one row per
 delegated admin of a trip root, with `granted_by` and `granted_at`),
 `clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
 **inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
@@ -608,6 +608,26 @@ days. Check it after the push with
 Edge function's model will be `claude-sonnet-5-5` (decided 16 December 2026,
 about half the cost of Opus; flagged for the owner), recorded per attempt in
 the usage row.
+B2b adds service-only functions for the Edge function's `accept` and `edit`
+(API_CONTRACT §2.16): `clearlist_trip_ai_accept`, `clearlist_trip_ai_edit`, the
+trip lock `clearlist_trip_ai_lock_trip` and three internal helpers. They take
+no lock on any ordinary write path and add no trigger: only an accept or a
+material edit locks one trip's lists and live plans (`FOR UPDATE`, in id
+order) for the length of its own transaction, so a plan edit or insert on that
+trip waits a moment behind it. Accepting a draft on a shared trip is **the
+only write this file makes to an existing table**: one new ordinary
+`list_items` row per draft (no column, policy or trigger change), written as
+the admin who accepted it (`user_id`, `last_modified_by`, `added_by` from
+their profile) with `quantity` 1, `unit` `each`, `category` `other`, `source`
+`manual`, the draft's name, day, times, place and travel mode. Older apps sync
+it as any plan, through realtime and delta pulls, and can edit or delete it;
+no existing plan is moved or changed. A local trip's accept writes no plan:
+the app inserts the returned ids itself. Nothing calls these until the
+`trip-ai` Edge function is deployed.
+B3 (the `trip-ai` Edge function, "AI trip planning (`trip-ai`)" below) adds
+one run error code, `too_many`, to `clearlist_trip_ai_fail`'s list (a
+generation whose drafts would take the trip past 120 suggested drafts ends
+with it).
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -1114,6 +1134,41 @@ function's logs for the status and error code only, never for content:
 Owner steps that aren't server checks: Anthropic's retention for booking inputs
 is the same open question as for receipts (design §8). The Play and privacy
 drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
+
+## AI trip planning (`trip-ai`)
+
+The `trip-ai` Edge function (API_CONTRACT §3.30) runs the AI trip planning
+sessions on top of `20261216150000_trip_ai` (step A): consent, the
+questionnaire, generation in the background, cancel, and (batch B5b) accepting
+and editing drafts. It needs that file: without it every op fails closed with
+500 before any provider call. Its secrets, in a protected local environment
+file outside the checkout: `ANTHROPIC_API_KEY` (the same key as
+`parse-receipt`), `APPLE_TEAM_ID`, `MAPS_KEY_ID`, `MAPS_PRIVATE_KEY` (the Maps
+`.p8` key `places` uses), and optionally `CACHE_KEY_SECRET` (otherwise derived
+from `SUPABASE_SERVICE_ROLE_KEY`, as `places`). Until the four are set,
+`consent`, `questions` and `generate` answer `503 generation_unavailable` after
+authentication, with nothing read; `cancel` still works.
+
+```sh
+# Only once the AI trips batches have shipped (B4 adds the model stage; until
+# then generate answers 503 and charges nothing). The Apple and Anthropic
+# secrets are usually set already for places and parse-receipt.
+supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_TRIP_AI_ENV_FILE"
+supabase functions deploy trip-ai --project-ref awflqeelefizohkgcopn
+```
+
+`supabase/config.toml` has `[functions.trip-ai]` with `verify_jwt = true`. The
+server switch decides who may start a session or a generation (reading drafts,
+voting, decisions and cancel keep working while it is off): start the beta with
+`UPDATE public.clearlist_trip_ai_settings SET generation = 'beta', updated_at = now();`
+and `INSERT INTO public.clearlist_trip_ai_beta_users (user_id) VALUES ('<account uuid>');`,
+open it with `generation = 'on'`, and stop new sessions and generations at once
+with `generation = 'off'` (a generation already running isn't stopped: it
+publishes, or ends at a checkpoint if its consent or the requester's rights are
+gone). A generation runs after the 202 through `EdgeRuntime.waitUntil` with a
+140-second deadline; the project's background wall-clock limit must allow it
+(measure it on staging before the beta). The function logs nothing about
+trips, models or places: only error class names.
 
 ## Smoke and lifecycle checks
 

@@ -46,6 +46,12 @@ verify_jwt = true
 [functions.places]
 verify_jwt = true
 
+# AI trip planning (consent, questions, background generation, decisions):
+# gateway JWT check plus internal getUser; every op is rechecked in SQL for the
+# account it authenticated, before any model or Apple call.
+[functions.trip-ai]
+verify_jwt = true
+
 # Weather on lists (WeatherKit): gateway JWT check plus internal getUser,
 # before the per-account rate limit and any Apple call.
 [functions.weather]
