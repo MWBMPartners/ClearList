@@ -501,6 +501,16 @@ struct WidgetListSnapshot: Codable, Equatable {
         return ratio.isFinite ? ratio : nil
     }
 
+    /// What a screen reader says for the widget's header: "Groceries, 3 of 8 collected", or, on a list with a
+    /// budget, "Groceries, 45 percent of budget used".
+    var spokenSummary: String {
+        if let ratio = budgetUsageRatio {
+            let percent = Int((min(max(ratio, 0), 9.99) * 100).rounded())
+            return "\(name), \(percent) percent of budget used"
+        }
+        return "\(name), \(checkedCount) of \(totalCount) collected"
+    }
+
     /// The list Siri, the widget and the Watch treat as "my list": the app's grocery list,
     /// else the first pinned list, else the first list. `writable` skips lists the user
     /// can't change, so a write never targets a view-only list.

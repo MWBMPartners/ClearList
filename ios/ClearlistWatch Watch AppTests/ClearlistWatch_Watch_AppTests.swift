@@ -175,3 +175,14 @@ struct WatchContextApplyTests {
         #expect(manager.isReadyForChanges == false)
     }
 }
+
+// MARK: - Why a list is dimmed
+
+struct WatchListUnavailableNoteTests {
+    @Test func aDimmedListSaysWhy() {
+        #expect(WatchListDetailView.unavailableNote(ready: true, allowsChanges: true) == nil)
+        #expect(WatchListDetailView.unavailableNote(ready: false, allowsChanges: true) == "Waiting for your iPhone.")
+        #expect(WatchListDetailView.unavailableNote(ready: true, allowsChanges: false) == "View only.")
+        #expect(WatchListDetailView.unavailableNote(ready: false, allowsChanges: false) == "View only.")
+    }
+}

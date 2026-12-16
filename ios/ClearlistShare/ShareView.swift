@@ -59,7 +59,7 @@ struct ShareView: View {
         // Once per share: re-running on each form appearance would re-detect travel
         // and undo "Switch to Item Import".
         .task { setupInitialState() }
-        .alert("Couldn’t Save Changes", isPresented: .init(get: { queueError != nil }, set: { if !$0 { queueError = nil } })) {
+        .alert("Couldn't Save Changes", isPresented: .init(get: { queueError != nil }, set: { if !$0 { queueError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(queueError ?? "") }
     }
@@ -167,7 +167,7 @@ struct ShareView: View {
                         // and the circle stays where it was.
                         .padding(.vertical, -11)
                         .padding(.leading, -11)
-                        .accessibilityLabel(item.isSelected ? "Don’t add \(item.name)" : "Add \(item.name)")
+                        .accessibilityLabel(item.isSelected ? "Don't add \(item.name)" : "Add \(item.name)")
 
                         TextField("Item name", text: $item.name)
                             .focused($focusedItemID, equals: item.id)

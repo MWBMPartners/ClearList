@@ -166,9 +166,9 @@ struct PendingMemberDeletion: Equatable {
 // MARK: - Add Household Member Sheet
 
 private struct AddHouseholdMemberSheet: View {
-
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.self) private var environment
 
     @State private var name = ""
     @State private var emoji = "🧑"
@@ -229,7 +229,7 @@ private struct AddHouseholdMemberSheet: View {
                                             if selectedColorHex == item.hex {
                                                 Image(systemName: "checkmark")
                                                     .font(.app(size: 14, weight: .bold))
-                                                    .foregroundStyle(.white)
+                                                    .foregroundStyle(Color(hex: item.hex).textOnFill(in: environment))
                                             }
                                         }
                                         .frame(minWidth: 44, minHeight: 44)

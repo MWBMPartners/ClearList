@@ -199,7 +199,7 @@ private func calendarTrigger(_ request: UNNotificationRequest?) -> UNCalendarNot
         l.reminderDate = due
         service.scheduleReminder(l)
         let request = try #require(center.request(reminderID(l)))
-        #expect(request.content.body == "3 items still unticked — check you have everything.")
+        #expect(request.content.body == "3 items still to collect. Check you have everything.")
         let trigger = try #require(calendarTrigger(request))
         #expect(!trigger.repeats)
         #expect(trigger.dateComponents == Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due))
@@ -207,7 +207,7 @@ private func calendarTrigger(_ request: UNNotificationRequest?) -> UNCalendarNot
         l.items[0].isChecked = true
         l.items[1].setCrossedOut(true, by: nil, at: Date())
         service.scheduleReminder(l)
-        #expect(center.request(reminderID(l))?.content.body == "1 item still unticked — check you have everything.")
+        #expect(center.request(reminderID(l))?.content.body == "1 item still to collect. Check you have everything.")
         #expect(center.ids == [reminderID(l)])
     }
 
@@ -240,7 +240,7 @@ private func calendarTrigger(_ request: UNNotificationRequest?) -> UNCalendarNot
         #expect(center.ids == [reminderID(l)])
         l.items[0].isChecked = true
         service.cancelReminderIfComplete(l)
-        #expect(center.request(reminderID(l))?.content.body == "1 item still unticked — check you have everything.")
+        #expect(center.request(reminderID(l))?.content.body == "1 item still to collect. Check you have everything.")
         l.items[1].isChecked = true
         service.cancelReminderIfComplete(l)
         #expect(center.ids.isEmpty)

@@ -15,6 +15,7 @@ import CloudKit
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss)      private var dismiss
+    @Environment(\.self)         private var environment
 
     // ── Appearance ────────────────────────────────────────────────────────
     @AppStorage("clearlist.colorScheme")      private var colorSchemeRaw   = "system"
@@ -35,6 +36,10 @@ struct SettingsView: View {
     @AppStorage(LeaveReminders.key) private var leaveReminders = true
     /// Notifications are refused for Clearlist (the footnote under "Leave Reminders").
     @State private var notificationsRefused = false
+    /// Calendar scanning is on but the system hasn't let ClearList read calendars (the footnote under "Calendar Scanning").
+    @State private var calendarRefused = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
@@ -148,6 +153,10 @@ struct SettingsView: View {
             .task { await loadiCloudStatus() }
             .task { await scanAllowance.refresh() }
             .task { notificationsRefused = await SystemLeaveNotificationCenter().authorization() == .denied }
+            .task { refreshCalendarRefusal() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshCalendarRefusal() }
+            }
             .task {
                 guard supabase.isAuthenticated else { return }
                 await supabase.loadMyDisplayName()
@@ -180,7 +189,8 @@ struct SettingsView: View {
                 Button("Delete Account", role: .destructive) { showDeleteAccountSheet = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device and iCloud data will remain. You will confirm with Apple before deletion.")
+                // What goes and what stays is on the next screen, once; this only says what happens next.
+                Text("You'll confirm with Apple next. Nothing is deleted until you do.")
             }
             .confirmationDialog("Sign Out of Your ClearList Account?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
                 Button("Sign Out", role: .destructive) {
@@ -280,6 +290,7 @@ struct SettingsView: View {
                     Spacer()
                     Image(systemName: "checkmark.icloud.fill")
                         .foregroundStyle(.green)
+                        .accessibilityHidden(true)
                 }
                 .appFont(size: 15)
 
@@ -304,6 +315,8 @@ struct SettingsView: View {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                             .transition(.scale.combined(with: .opacity))
+                            .accessibilityLabel("Saved")
+                            .accessibilityIdentifier("settings-name-saved")
                     } else {
                         Button("Save") { saveDisplayName() }
                             .appFont(size: 14, weight: .semibold)
@@ -392,6 +405,7 @@ struct SettingsView: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
                     displayNameSaved = true
                 }
+                AccessibilityNotification.Announcement("Saved").post()
             } catch {
                 displayNameError = ErrorText.message(for: error)
             }
@@ -451,6 +465,10 @@ struct SettingsView: View {
         }
     }
 
+    private func refreshCalendarRefusal() {
+        calendarRefused = travelDetectionEnabled && !travelService.hasCalendarAccess()
+    }
+
     @ViewBuilder
     private func accentSwatch(hex: String, label: String) -> some View {
         let isSelected = defaultAccentHex == hex
@@ -469,7 +487,7 @@ struct SettingsView: View {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.app(size: 12, weight: .bold))
-                        .foregroundStyle(hex.isEmpty ? Color.primary : .white)
+                        .foregroundStyle(hex.isEmpty ? Color.primary : Color(hex: hex).textOnFill(in: environment))
                 }
             }
             .overlay(
@@ -769,7 +787,22 @@ struct SettingsView: View {
                 if travelDetectionEnabled && !travelService.hasCalendarAccess() {
                     Task {
                         _ = await travelService.requestCalendarAccess()
+                        refreshCalendarRefusal()
                     }
+                }
+                refreshCalendarRefusal()
+            }
+            if calendarRefused {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Turn on Calendars for ClearList in Settings to scan.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(Color.warningText)
+                        .accessibilityIdentifier("settings-calendar-off")
+                    Button("Open Settings") {
+                        if let settings = URL(string: "app-settings:") { openURL(settings) }
+                    }
+                    .font(.app(.footnote, weight: .semibold))
+                    .accessibilityIdentifier("settings-calendar-open-settings")
                 }
             }
 
