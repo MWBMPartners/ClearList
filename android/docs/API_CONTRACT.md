@@ -281,6 +281,7 @@ Triggers:
   - A write that names none of the nine columns (for example a PATCH of `name`, or a merge-duplicates upsert without them) leaves them as they were.
 - `grocery_lists_tree_guard` (BEFORE INSERT/UPDATE OF `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent`; SECURITY DEFINER; `20261107150000:190-255`). It sorts after `grocery_lists_guard_owner_columns` and before `trg_grocery_lists_stamp`. For a non-owner's UPDATE it restores all four old values (the rest of the write goes through), so an editor's or an older app's stale row never reshapes a tree. For the owner (or the service role) it enforces the tree rules above, sets `root_list_id` from the parent, forces `layout = 'itinerary'` on a child, clears `root_list_id`/`sort_order_in_parent` on a top-level list, keeps `'itinerary'` on a root with live children, and gives a child inserted under a deleted parent that parent's `deleted_at`. The parent row is locked `FOR SHARE`, so a concurrent move of the parent waits. A merge-duplicates upsert without the four keys fires it only for the proposed row (which it treats as top level, harmlessly) and never for the update, so an older app's full row keeps the shape.
 - `grocery_lists_tree_delete` (AFTER UPDATE OF `deleted_at`, when it goes from null to set; invoker rights; `:262-276`): soft-deletes the list's live children with the same `deleted_at` (recursively, at most 3 levels), and when the list is a stop also tombstones its live items (`deleted_at` set, `updated_at` bumped, `last_modified_by` the owner) so every member's delta pull and realtime see them. A top-level list's own items are left to the client, as before (§5.10). A hard delete cascades through both tree FKs.
+- `grocery_lists_release_trip_admins` (AFTER UPDATE OF `parent_list_id`, `user_id`, `layout`; SECURITY DEFINER; `20261216150000`): when a trip root stops being one (moved under a trip, or its stored layout is no longer `itinerary`) or its owner changes, deletes its delegated admin grants (§2.14). `WHEN` compares the stored rows, so a non-owner's shape write (which the guard above keeps), a re-sent unchanged row and every other list's write run nothing. A soft delete keeps the grants.
 
 RLS (`public-schema.sql:1689-1701`; SELECT and UPDATE rewritten by `20261107150000:146-153`). Membership is read on the list's **root** (`COALESCE(root_list_id, id)`), so a member of a trip reaches every stop with their role on the trip; for a list outside a tree this is the list itself, and the answers are exactly the old ones (`trips-rls.test.mjs` "existing lists").
 
@@ -410,7 +411,7 @@ RLS (`public-schema.sql:1784-1796`):
 | UPDATE | the caller holds the `owner` role |
 | DELETE | the row is the caller's own (leave), or the caller is owner (remove) |
 
-AFTER DELETE triggers: `list_shares_release_assignments` (for a trip, in every list of the tree) and `list_shares_release_extras` (deletes the leaver's `list_rsvps`).
+AFTER DELETE triggers: `list_shares_release_assignments` (for a trip, in every list of the tree) and `list_shares_release_extras` (deletes the leaver's `list_rsvps`), and on a trip `list_shares_release_votes` (§2.13) and `list_shares_release_trip_admin` (the leaver's delegated admin grant, §2.14). AFTER UPDATE trigger `list_shares_demote_trip_admin` (OF `role`, `user_id`, `list_id`, when the new role isn't `editor` or the row moved): an owner's downgrade to viewer takes the member's admin grant, and making them an editor again doesn't bring it back.
 
 ### 2.4 `share_invites`
 
@@ -457,6 +458,7 @@ RLS (`public-schema.sql:1936-1948`): INSERT requires `invited_by = auth.uid()` a
 
 - Trigger `list_activity_author_name` (BEFORE INSERT) replaces `user_name` for end users with `left(trim(profile.display_name), 60)`, or `'Someone'` (`20260927100200:24-38`).
 - RLS: INSERT requires `user_id = auth.uid()` and the caller to be owner or member (viewers included). SELECT requires owner or member (`public-schema.sql:1754-1758`). Both ask `clearlist_tree_role(list_id) IS NOT NULL` since `20261107150000:165-168`, so a trip's members read and post the feed of every stop with their role on the trip (the same answers as before for lists outside a tree).
+- Trip admin actions (AI trips, `20261216150000`): `admin_added` and `admin_removed` on a trip's root, written only by `clearlist_set_trip_admin` (§3.28): `user_id` is who made the change (named from their profile), `target_name` the member (their membership's `display_name`, else their profile's, else `Someone`), `item_name` null. Trigger `list_activity_admin_actions` (BEFORE INSERT, only when the action is one of the two) refuses an insert of either by a client role with `42501` "Only the server records admin changes", so no member can post a fake one. Older apps drop actions they don't know (iOS `ServicesSharedListSyncEngine.swift:2171`, Android `Collaboration.kt:93`).
 
 ### 2.6 `list_rsvps`
 
@@ -788,6 +790,38 @@ RLS: SELECT any member of the list; INSERT owners and editors (`created_by` chec
 
 `UNIQUE (item_id, user_id)` (`plan_votes_one_per_member`); indexes on `list_id` and `user_id`. **Clients never delete a vote.** The server deletes them only in its clean-ups: a member leaving or removed (`list_shares_release_votes`: their votes in every list of the tree; Stop Sharing deletes every membership, so every vote); a list leaving its trip (`grocery_lists_release_votes`: moved to the top level or into another trip; a move within the trip keeps them); a plan or list deleted for good, and an account deletion (cascades). A tombstoned plan, a plan moved to another stop (a copy plus a delete, §10 invariant 21) and a scheduled plan keep their votes, hidden; only Idea cards show them. Published for realtime with every column (§4.7).
 
+### 2.14 Trip admins and the AI planning switch (server only; AI trips)
+
+`20261216150000_trip_ai.sql` (part 1, AI trips plan batch B1a). Apps can't read or write these tables: RLS is on with only the restrictive active-account policy, and anon and authenticated hold no privilege (the service role has SELECT, INSERT, UPDATE, DELETE). Apps learn admin rights from §3.28's reply and, once it exists, the trip AI state (`adminIds`, `canManage`).
+
+**Who is a trip admin.** The trip's owner (`grocery_lists.user_id` of the root) always, with no row; and every member holding a `trip_admins` row on the root while their `list_shares.role` there is `editor`. In both cases the account must be active (not being deleted) and the trip a live trip root (`layout = 'itinerary'`, no parent, not deleted). Admins get the AI planning powers only (design §2): generate, decide on drafts, open and close polls, appoint and remove delegated admins. Nothing else changes: every policy on lists, plans, memberships and invites still reads owner / editor / viewer, so an admin edits plans as an editor and can't shape the tree, share, remove members or delete the trip. Older apps see an admin as an editor.
+
+`trip_admins` (one row per delegated admin of a trip root):
+
+| Column | Type | Constraint |
+|---|---|---|
+| `trip_id` | uuid | NOT NULL FK `grocery_lists` CASCADE; the trip's root |
+| `user_id` | uuid | NOT NULL FK `auth.users` CASCADE |
+| `granted_by` | uuid | FK `auth.users` SET NULL: who appointed them |
+| `granted_at` | timestamptz | NOT NULL default now() |
+
+Primary key (`trip_id`, `user_id`); indexes on `user_id` and on `granted_by` (where set). Written only by §3.28. **No stale authority:** the grant is deleted when its holder leaves or is removed, on Stop Sharing (`list_shares_release_trip_admin`, §2.3), when the owner downgrades them to viewer (`list_shares_demote_trip_admin`, §2.3), when their account is deleted (cascade), and when the root stops being a trip root or changes owner (`grocery_lists_release_trip_admins`, §2.1). Rejoining through an invite or being made an editor again never restores it. Deleting an account that appointed admins sets their grants' `granted_by` to null; the grants stay. A soft-deleted trip keeps its grants with its memberships; they count for nothing until it is restored.
+
+`clearlist_trip_ai_settings` (the server's switch for AI generation; one row, which the operator changes with SQL, `supabase/ROLLOUT.md`):
+
+| Column | Type | Constraint |
+|---|---|---|
+| `id` | boolean PK | default true; CHECK `id` (one row) |
+| `generation` | text | NOT NULL default `'off'`; `off`, `beta` (only the accounts in `clearlist_trip_ai_beta_users`) or `on` |
+| `policy_version` | integer | NOT NULL default 1; ≥ 1: the data-policy version consent is recorded under |
+| `updated_at` | timestamptz | NOT NULL default now() |
+
+`clearlist_trip_ai_beta_users(user_id uuid PK FK auth.users CASCADE, added_at timestamptz)`: who may generate while the switch is `beta`. The switch gates new generations only; reading drafts, voting and decisions keep working while it is `off`.
+
+Internal helpers (SECURITY DEFINER, `search_path = ''`, `EXECUTE` for `service_role` only; apps never call them):
+- `clearlist_trip_ai_generation_allowed(p_user uuid) → bool`: `generation = 'on'`, or `'beta'` and `p_user` is listed; false for a null user or a missing row.
+- `clearlist_trip_ai_manager(p_trip uuid, p_user uuid) → bool`: the admin rule above.
+
 ---
 
 ## 3. RPCs and Edge functions
@@ -798,7 +832,7 @@ PostgREST error mapping:
 - `RAISE EXCEPTION` with no ERRCODE: 400, message is the exception text.
 - ERRCODE `42501`: 403 for an authenticated caller.
 - ERRCODE `22023`: 400.
-- ERRCODE `23514` (check violation): 400 with `code`, `message` and `hint`. A tree refusal has a message starting `clearlist_tree: ` and one of the hints in §2.1; any other 23514 is a CHECK naming its constraint.
+- ERRCODE `23514` (check violation): 400 with `code`, `message` and `hint`. A tree refusal has a message starting `clearlist_tree: ` and one of the hints in §2.1; an AI trip refusal starts `clearlist_trip_ai: ` and carries the hint its RPC lists (§3.28); any other 23514 is a CHECK naming its constraint.
 
 iOS recognises the account-deletion state by HTTP 403 with message `"Account unavailable"` (`ServicesSupabaseManager.swift:477-478,485`).
 
@@ -1469,6 +1503,25 @@ Checks, in this order (PostgREST mapping as above):
 
 The apps drop a refused op and pull the list again, with no message (design §A4.5).
 
+### 3.28 `clearlist_set_trip_admin(p_trip uuid, p_member uuid, p_enabled bool) → json` (AI trips)
+
+`20261216150000` (part 1). Request `{"p_trip":"<trip root>","p_member":"<member>","p_enabled":true}` (lowercase UUIDs; no caller id, so none can be forged). SECURITY DEFINER, `search_path = ''`; `EXECUTE` for `authenticated` only (not anon, not the service role). The owner or an admin of a shared trip makes a member a delegated trip admin (`true`) or removes them (`false`); an admin may remove themselves (step down). Making a viewer an admin makes them an editor in the same transaction; removing admin keeps their role. Repeating a change succeeds and changes nothing. Returns:
+```json
+{"tripId":"<p_trip>","adminIds":["<uuid>"],"memberRole":"editor"}
+```
+`adminIds`: the trip's delegated admins after the call (a grant, role `editor`, an active account), sorted; never the owner. `memberRole`: `p_member`'s role after the call.
+
+Checks, in this order (PostgREST: `42501` → 403, `22023` and `23514` → 400; the apps read `code` and `hint`):
+1. No caller, or an account being deleted: **`42501` "Not a member of this trip"**.
+2. A null argument: **`22023` "Invalid trip AI request"**.
+3. The caller isn't a member of `p_trip` (any role, through the trip's root; also a list that doesn't exist, or one that, or whose stop or trip, is deleted): **`42501` "Not a member of this trip"**.
+4. `p_trip` isn't a live trip root (a stop, a sub-stop, or a list that isn't a trip): **`22023` "Invalid trip AI request"**. Someone off the trip got (3) instead, so ids can't be probed.
+5. The caller is a member but neither the owner nor an admin: **`42501` "Only trip admins can do this"**. Nothing has been locked yet.
+6. `p_member` is the owner: **`23514` "clearlist_trip_ai: the owner is always a trip admin"**, hint `owner`.
+7. `p_member` isn't a current member of the trip, or their account is being deleted: **`23514` "clearlist_trip_ai: not a member of this trip"**, hint `not_member`.
+
+When the grant changed, and only then, one feed row (§2.5): `admin_added` or `admin_removed` on the trip's root, by the caller, naming the member. Calls for one trip queue on a lock, and the caller's rights are read again under it after the caller's and the member's memberships are locked, so a concurrent leave, removal or downgrade of either one waits for the call or has already won. After a refusal the apps refresh the members and the trip's AI state rather than retrying.
+
 ---
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
@@ -2121,7 +2174,7 @@ iOS always sends `manual`.
 
 ### 7.6 `list_activity.action`
 
-CHECK constraint values (`20261017120000:68-70`): `added`, `checked`, `unchecked`, `deleted`, `joined`, `left`, `claimed`, `assigned`, `unassigned`.
+CHECK constraint values (`20261017120000:68-70`; `20261216150000` adds the last two): `added`, `checked`, `unchecked`, `deleted`, `joined`, `left`, `claimed`, `assigned`, `unassigned`, `admin_added`, `admin_removed` (written only by the server, §2.5).
 
 ### 7.7 Other server enumerations
 
