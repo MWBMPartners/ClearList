@@ -365,7 +365,6 @@ struct StopAgendaView: View {
                 .padding(.horizontal, 16)
         }
         ForEach(ideas, id: \.id) { card($0, idea: true, showsVotes: showsVotes) }
-        TripAIDrafts(node: node, lists: lists, day: nil, before: nil, plans: [])
     }
 
     /// One day's header, plans and travel gaps; in All the first day's header also tells when the Ideas leave the top.
@@ -378,7 +377,7 @@ struct StopAgendaView: View {
             // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row.
             if day == today && plans.contains(where: { $0.startAt != nil && !$0.isCrossedOut }) {
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
-                              pins: DayMap.pins(plans.map { DayMapPlan($0) }, defaultMode: TravelDefaults.mode))
+                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
                     .padding(.horizontal, 16)
             }
             if plans.isEmpty {
@@ -400,15 +399,12 @@ struct StopAgendaView: View {
             let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
             let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
             ForEach(plans, id: \.id) { plan in
-                TripAIDrafts(node: node, lists: lists, day: day, before: plan, plans: plans)
                 card(plan, idea: false)
                 // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
                 if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
                     TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit)
                 }
             }
-            TripAIDrafts(node: node, lists: lists, day: day, before: nil, plans: plans)
-            TripAIDayActions(node: node, lists: lists, day: day)
         } header: {
             let header = DayHeader(number: TripTime.dayNumber(day, in: tripDays) ?? 1, day: day, weather: weather.byDay[day],
                                    canDrop: access.allowsDrag,

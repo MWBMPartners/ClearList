@@ -19,7 +19,7 @@ import SwiftUI
 
 /// The per-device default travel mode (Settings ▸ Lists). M5's schema has a mode per plan but none per trip, so
 /// the default is a device setting, like "Shift Later Plans".
-nonisolated enum TravelDefaults {
+enum TravelDefaults {
     static let key = "clearlist.trip.defaultTravelMode"
     static var mode: TravelMode { TravelMode.effective(UserDefaults.standard.string(forKey: key), fallback: .walk) }
 }

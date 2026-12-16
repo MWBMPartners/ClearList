@@ -203,7 +203,7 @@ struct TripPlanOps {
 
     func shift(_ item: ListItem, by delta: Int) {
         guard ListViewSafety.isAvailable(item, in: context) else { return }
-        withAnimation { _ = TripPlanEdits.shift(item, by: delta, in: stop, zone: zone) }
+        withAnimation { TripPlanEdits.shift(item, by: delta, in: stop, zone: zone) }
         try? context.save()
     }
 
@@ -564,7 +564,6 @@ private struct TripNodeContent: View {
             Button("Done") { withAnimation { reordering = false } }
                 .accessibilityIdentifier("trip-reorder-done")
         } else if !readOnly {
-            TripAIButton(root: root, lists: lists, selectedNode: node.id)
             // The list's Share button: its symbol, and its words with the trip's noun.
             Button { showShare = true } label: {
                 BarIcon(root.isSharedRemotely ? "Sharing" : "Share", systemImage: root.isSharedRemotely ? "person.2" : "square.and.arrow.up")

@@ -83,8 +83,8 @@ final class ShoppingActivityService {
     static let shared = ShoppingActivityService(centre: SystemShoppingActivityCentre())
 
     private let centre: ShoppingActivityCentre
-    private let accountScope: @MainActor () -> String?
-    init(centre: ShoppingActivityCentre, accountScope: @escaping @MainActor () -> String? = { try? AppGroupService.activeAccountScope() }) {
+    private let accountScope: () -> String?
+    init(centre: ShoppingActivityCentre, accountScope: @escaping () -> String? = { try? AppGroupService.activeAccountScope() }) {
         self.centre = centre
         self.accountScope = accountScope
     }

@@ -352,7 +352,7 @@ struct StopDetailsSheet: View {
             stayPick = stayPick.confirmed()
             stayConfirmations += 1
         }
-        .accessibilityLabel(Text("\(Text("Stop")), \(stayLegLabel(leg))"))
+        .accessibilityLabel(Text("Stop") + Text(verbatim: ", \(stayLegLabel(leg))"))
         // Not by grey alone: VoiceOver says it is a suggestion.
         .accessibilityValue(Text("Suggested"))
         .accessibilityHint("Confirms the suggested stop")

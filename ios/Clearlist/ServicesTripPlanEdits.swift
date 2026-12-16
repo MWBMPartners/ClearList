@@ -12,7 +12,7 @@ import Foundation
 import SwiftData
 
 /// The setting behind "Shift Later Plans" (Settings ▸ Lists, and the trip's More menu).
-nonisolated enum ShiftLaterPlans {
+enum ShiftLaterPlans {
     static let key = "clearlist.trip.shiftLaterPlans"
     static var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 }
