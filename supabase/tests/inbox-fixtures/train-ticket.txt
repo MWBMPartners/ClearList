@@ -1,0 +1,7 @@
+Northline Rail e-ticket
+Ticket reference: TRN-48213
+Train 1S42 London Kings Cross to Edinburgh Waverley
+Departs 09:30 on 22/01/2027 from Platform 4
+Arrives 13:52 Edinburgh Waverley
+Coach C, Seat 41
+Price: £64.10
