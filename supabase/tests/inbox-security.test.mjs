@@ -1,11 +1,17 @@
 // Regression tests for the Smart Inbox slice security review (docs/universal-inbox/SECURITY_REVIEW_S1.md, batch S1-14):
 //   S1-H1   reading a hostile web page's structured data is linear, and returns what the old regexes returned;
+//   S1-L14  no Edge function's entry point reaches the trusted-service entry (submitTrusted), directly or not;
+//   risk 1  every inbox function that takes an advisory lock or writes is VOLATILE (a fresh snapshot per statement);
+//   risk 3  the SQL payload check never accepts what contract.ts refuses (thousands of mutated payloads).
 // No network, no model, no secret.
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readdir, readFile, stat } from "node:fs/promises";
 import test from "node:test";
+import { validateActionPayload } from "../functions/_shared/inbox/contract.ts";
 import { extractJsonLdBlocks, extractStructured } from "../functions/_shared/safe-fetch/structured.ts";
 import { decodeEntities } from "../functions/link-preview/parse.ts";
+import { inboxDeviceFixture } from "./inbox-fixture.mjs";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 
@@ -116,4 +122,136 @@ test("S1-H1: the linear scans return exactly what the old regexes returned, on r
     assert.deepEqual(extractJsonLdBlocks(html), reference.blocks(html), html.slice(0, 300));
     assert.deepEqual(extractStructured(html), reference.structured(html), html.slice(0, 300));
   }
+});
+
+// ---------------------------------------------------------------- S1-L14: no route to the trusted entry
+
+const FUNCTIONS = new URL("../functions/", import.meta.url);
+
+/** Every local module [entry] imports, transitively (static, dynamic and re-exports; type-only imports too). */
+async function importGraph(entry) {
+  const seen = new Set();
+  const stack = [entry];
+  while (stack.length > 0) {
+    const url = stack.pop();
+    if (seen.has(url.href)) continue;
+    seen.add(url.href);
+    const source = (await readFile(url, "utf8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    for (const m of source.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\bimport\s+["']([^"']+)["']/g)) {
+      const spec = m[1] ?? m[2] ?? m[3];
+      if (spec.startsWith(".")) stack.push(new URL(spec, url));
+    }
+  }
+  return seen;
+}
+
+test("S1-L14: no Edge function's entry point reaches _shared/inbox/trusted.ts, directly or through another module", async () => {
+  const trusted = new URL("_shared/inbox/trusted.ts", FUNCTIONS).href;
+  const submit = new URL("_shared/inbox/submit.ts", FUNCTIONS).href;
+  const entries = [];
+  for (const dir of await readdir(FUNCTIONS)) {
+    if (dir.startsWith("_")) continue;
+    const index = new URL(`${dir}/index.ts`, FUNCTIONS);
+    try { await stat(index); } catch { continue; }
+    entries.push([dir, index]);
+  }
+  assert.ok(entries.some(([d]) => d === "inbox-worker") && entries.some(([d]) => d === "inbox-ingest") && entries.length >= 10, entries.map(([d]) => d).join());
+  for (const [dir, index] of entries) {
+    const graph = await importGraph(index);
+    assert.ok(!graph.has(trusted), `${dir} reaches trusted.ts`);
+    if (dir === "inbox-ingest") assert.ok(graph.has(submit), "the walk follows imports (ingest reaches submit.ts)");
+  }
+  // The walk would see it: trusted.ts itself reaches submit.ts.
+  assert.ok((await importGraph(new URL(trusted))).has(submit));
+});
+
+// ---------------------------------------------------------------- risk 1: snapshots
+
+test("risk 1: every inbox function that takes an advisory lock or writes is VOLATILE, so each statement after the lock sees the last holder's commit", async () => {
+  const f = await inboxDeviceFixture();
+  try {
+    const rows = (await f.db.query(`SELECT p.oid::regprocedure::text AS fn, p.provolatile, p.prosrc FROM pg_proc p
+      WHERE p.pronamespace = 'public'::regnamespace
+        AND (p.proname LIKE 'inbox\\_%' OR p.proname LIKE 'clearlist\\_ai\\_%' OR p.proname LIKE 'clearlist\\_inbox\\_%' OR p.proname LIKE 'clearlist\\_plan\\_%')`)).rows;
+    assert.ok(rows.length >= 40, `${rows.length} functions`);
+    const writers = rows.filter(r => /pg_advisory_xact_lock|INSERT INTO|UPDATE public\.|DELETE FROM|PERFORM public\.(inbox_record_event|clearlist_ai_re)/.test(r.prosrc));
+    assert.ok(writers.length >= 20, `${writers.length} writers`);
+    for (const r of writers) assert.equal(r.provolatile, "v", r.fn);
+  } finally { await f.db.close(); }
+});
+
+// ---------------------------------------------------------------- risk 3: the SQL twin is never looser than contract.ts
+
+const vectors = JSON.parse(await readFile(new URL("./inbox-contract-vectors.json", import.meta.url), "utf8"));
+
+/** Values that sit on, or just past, an edge of some rule. */
+const ODD = [
+  "", " ", "a", "a".repeat(100), "a".repeat(101), "a".repeat(200), "a".repeat(201), "a".repeat(300), "a".repeat(301), "a".repeat(500),
+  "a".repeat(501), "a".repeat(2000), "a".repeat(2001), "😀".repeat(200), "😀".repeat(201), "é".repeat(150),
+  0, -0, 1, -1, 1.5, 1000, 1001, 2 ** 53 - 1, 2 ** 53, 1e308, 0.1, true, false, null, [], {}, ["x"], { a: 1 },
+  "2027-01-12", "2027-02-29", "2028-02-29", "1900-02-29", "2000-02-29", "0000-02-29", "2027-13-01", "2027-00-10", "2027-1-1", " 2027-01-12",
+  "2027-01-12T07:45:00Z", "2027-01-12T07:45:00+01:00", "2027-01-12T24:00:00Z", "2027-01-12T24:00:01Z", "2027-01-12T23:59:60Z",
+  "2027-02-31T10:00:00Z", "2027-01-12T07:45:00.1234Z", "2027-01-12T07:45:00+24:00", "2027-01-12 07:45:00Z", "+002027-01-12T07:45:00Z",
+  "https://example.test/a?b=1#c", "http://example.test", "HTTPS://EXAMPLE.TEST/", "https://user:pw@example.test", "https://[::1]/",
+  "https://例え.jp/", "https://xn--r8jz45g.jp/", "https://1.2.3.4/", "https://1.2.3.4.5/", "https://0x7f.0.0.1/", "https://a b/",
+  "https://example.test/a b", "javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "https:example.test", "https://example.test:65536/",
+  "GBP", "gbp", "GBPX", "G8P", "€€€",
+  "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-00000000000A", "00000000-0000-4000-8000-0000000000", "not-a-uuid",
+  "flight", "hotel", "train", "event", "other", "bus", "on_list", "not_on_list", "in_pantry",
+];
+const OWNERISH = ["owner", "Owner_Id", "user-id", "UID", "sub", "tenantId", "created_by", "account", "ownerRef"];
+
+function mutate(value, next) {
+  const clone = structuredClone(value);
+  // Every container in the payload, with a path to it.
+  const spots = [];
+  const walk = (v, depth) => {
+    if (v !== null && typeof v === "object") {
+      spots.push(v);
+      if (depth < 6) for (const k of Object.keys(v)) walk(v[k], depth + 1);
+    }
+  };
+  walk(clone, 0);
+  for (let n = 0, times = 1 + next(2); n < times; n++) {
+    const spot = spots[next(spots.length)];
+    const keys = Object.keys(spot);
+    const op = next(10);
+    if (Array.isArray(spot)) {
+      if (op < 4 && keys.length > 0) spot[next(keys.length)] = ODD[next(ODD.length)];
+      else if (op < 6 && keys.length > 0) spot.push(structuredClone(spot[next(keys.length)]));
+      else if (op < 8 && keys.length > 0) spot.splice(next(keys.length), 1);
+      else spot.push(ODD[next(ODD.length)]);
+    } else {
+      if (op < 5 && keys.length > 0) spot[keys[next(keys.length)]] = ODD[next(ODD.length)];
+      else if (op < 7 && keys.length > 0) delete spot[keys[next(keys.length)]];
+      else if (op < 8) spot[OWNERISH[next(OWNERISH.length)]] = ODD[next(ODD.length)];
+      else if (op < 9) spot[["extra", "notes", "kind", "title", "place", "reference", "quantity", "servings", "source_url", "list_hint"][next(10)]] = ODD[next(ODD.length)];
+      else if (keys.length > 0) { const k = keys[next(keys.length)]; spot[k] = structuredClone(spot[keys[next(keys.length)]]); }
+    }
+  }
+  return clone;
+}
+
+test("risk 3: across thousands of mutated payloads, whatever the SQL check accepts, contract.ts accepts too", async () => {
+  const f = await inboxDeviceFixture();
+  try {
+    let seed = 1218;
+    const next = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const seeds = vectors.actions.valid;
+    let sqlAccepted = 0, tsAccepted = 0, checked = 0;
+    for (let k = 0; k < 3000; k++) {
+      const v = seeds[next(seeds.length)];
+      const payload = mutate(v.payload, next);
+      const ts = validateActionPayload(v.kind, structuredClone(payload));
+      const sql = await f.payloadError(v.kind, payload);
+      checked++;
+      if (ts.ok) tsAccepted++;
+      if (sql === null) {
+        sqlAccepted++;
+        assert.equal(ts.ok, true, `SQL accepts what contract.ts refuses (${ts.ok ? "" : ts.body.message}): ${v.kind} ${JSON.stringify(payload).slice(0, 600)}`);
+      }
+    }
+    // Not vacuous: both answers are common.
+    assert.ok(sqlAccepted >= 200 && checked - tsAccepted >= 500, `${checked} checked, ${sqlAccepted} accepted by SQL, ${tsAccepted} by contract.ts`);
+  } finally { await f.db.close(); }
 });
