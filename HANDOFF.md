@@ -21,7 +21,7 @@ Until you do that, `xcrun simctl` waits on the same installer. `<scratchpad>/loo
 ## Done
 
 - **Android:** `./gradlew check` is fully green with Temurin 21, with zero failures, including the right-to-left screenshots, which are now re-recorded on the Mac. `test_port_map.py --check` has 0 gaps across 1,952 iOS tests.
-- **Backend:** 760/760 tests, `deno check` clean, and the website's tests and build pass.
+- **Backend:** 784/784 tests, `deno check` clean, and the website's tests and build pass.
 - **iOS:** the test build, Release build and Watch build succeed at the final head. In the last full gate, before the final test-only fixes, all 1,952 unit tests passed on iOS 26.5 and on iOS 27.2.
 - **Fresh-look pass 2:** 53 UI findings fixed on both apps, covering wording, contrast, tap targets, screen readers and flow. New ideas are in `docs/IDEAS.md` (#47–50).
 - **App bugs fixed on iOS** (each with a test, and logged in `docs/IOS_RECOMMENDED_CHANGES.md`):
@@ -36,6 +36,14 @@ Until you do that, `xcrun simctl` waits on the same installer. `<scratchpad>/loo
   - Drafts never reach calendars, Now/Next, reminders, widgets, Live Activities or the Watch.
   - An independent security review found 0 critical, 0 high, 2 medium and 8 low issues. All are fixed except one by-design point (see decisions).
   - Design: `docs/plans/designs/2026-12-16-ai-trip-itineraries.md` §12. Contract: `android/docs/API_CONTRACT.md` §2.14–§2.16, §3.22–§3.30. Runbook: `supabase/ROLLOUT.md`, "AI trip planning".
+- **Membership rules (your rules of 17 December):** done on server, iOS and Android, with the Android check green.
+  - Any admin changes non-admins between editor and viewer, and removes them.
+  - Only the owner (the longest-serving admin, usually the creator) changes, appoints or removes admins, and transfers ownership.
+  - Making a viewer an admin makes them an editor for good.
+  - Anyone can leave, the owner too. If the owner leaves without handing over, the longest-serving admin becomes owner, or else the longest-standing member.
+  - The last person can't just leave. Leave becomes "Delete list?" or "Delete trip?".
+  - The settled details: the old owner's seniority restarts at a transfer, a handover revokes invite links, admins may step down, and the owner can't leave when only accounts being deleted remain.
+  - Contract: `android/docs/API_CONTRACT.md` §2.3, §3.28, §3.31–§3.35. Runbook: `supabase/ROLLOUT.md`, "Membership authority, leaving and succession".
 - **UI tests are sturdier:**
   - a warm-up launch, so the first test isn't sent to the sign-in screen;
   - one search-based helper that opens seeded lists, so leftovers from earlier tests can't hide them;
@@ -44,6 +52,10 @@ Until you do that, `xcrun simctl` waits on the same installer. `<scratchpad>/loo
   - the AI test classes are in `check.sh`.
 
 ## Still to verify (needs the simulator unblocked)
+
+The membership work on iOS. It compiles, but none of it has run:
+- unit tests `MembershipRulesTests`, `MembershipWireTests`, `SharedListSyncEngineMembershipTests` and `MembershipActivityEntryTests`;
+- `MembershipUITests` (4 tests, now in `check.sh`).
 
 Test fixes made after the last gate. These compiled but have not been run:
 - `ClearlistUITests/testDeletingFromItemDetailsOffersTheListsUndo`.
@@ -67,11 +79,15 @@ Still failing or undiagnosed when the simulators were lost:
   - The quota and retention constants (ROLLOUT, "Owner decisions still open for AI trips").
   - Delegated admins can raise a viewer to editor, by design.
   - A local upload still reaches the server after consent is revoked; nothing is stored or sent on.
-  - Ownership transfer is deferred.
   - Opening hours aren't checked.
   - Who's in the beta.
   - Confirm the live sign-up and anonymous-auth settings.
   - Run the concurrency checks on staging.
+- **Not deployed: the membership migration** `20261217120000_membership_succession`. As agreed, it ships together with app builds that carry the new wording.
+  - It changes account deletion: an owner's shared lists now pass to a successor instead of being deleted for everyone. The new apps' deletion screens say so.
+  - Older apps keep working against it (ROLLOUT, "Compatibility").
+  - No Edge function needs redeploying.
+  - To deploy, follow ROLLOUT's "Membership authority, leaving and succession", which includes a staging race check first.
 - **Deployed on 17 December:** the `20261216150000_trip_ai` migration is in production and the AI switch is **on** (your request), and every Edge function is current (ROLLOUT's opening note). Still needed from you: the Apple Maps and WeatherKit keys. Without them, place search, weather and the AI's travel times answer "not configured".
 - **Arabic digits:** prices and plural counts come out Arabic-Indic, but plain counts stay Latin, on both apps. Localise all digits?
 - **iPhone Duo:** the first tap right after typing is sometimes ignored in the simulator, while the sheet is still settling. It may be the simulator, not the app; check on a device.
