@@ -139,7 +139,9 @@ class MembershipSourcesTest {
     @Test
     fun `the refusals read as iOS's do`() {
         val body = membership.substringAfter("static func message(for refusal:").substringBefore("\n    }\n")
-        fun swift(case: String) = Regex("""case \.$case(?![A-Za-z])[^:\n]*: return (.*)""").find(body)?.groupValues?.get(1) ?: error("no case $case")
+
+        fun swift(case: String) =
+            Regex("""case \.$case(?![A-Za-z])[^:\n]*: return (.*)""").find(body)?.groupValues?.get(1) ?: error("no case $case")
 
         fun refusal(
             reason: MembershipError.Reason,
@@ -155,16 +157,20 @@ class MembershipSourcesTest {
         for (trip in listOf(true, false)) {
             val noun = noun(trip)
             assertEquals(
-                "\"\\(name ?? \"They\") isn't on this \\(noun) any more.\"",
+                "name.map { \"\\($0) isn't on this \\(noun) any more.\" } ?? \"They aren't on this \\(noun) any more.\"",
                 swift("notMember"),
             )
             assertEquals("Ada isn't on this $noun any more.", refusal(MembershipError.Reason.NOT_MEMBER, "Ada", trip))
-            assertEquals("They isn't on this $noun any more.", refusal(MembershipError.Reason.NOT_MEMBER, null, trip))
+            assertEquals("They aren't on this $noun any more.", refusal(MembershipError.Reason.NOT_MEMBER, null, trip))
             assertEquals(fill(swift("soleMember").trim('"'), "noun" to noun), refusal(MembershipError.Reason.SOLE_MEMBER, null, trip))
         }
         // No words for these on either platform.
         assertTrue(swift("forbidden").endsWith("nil"))
-        for (reason in listOf(MembershipError.Reason.FORBIDDEN, MembershipError.Reason.DELETED, MembershipError.Reason.ACCOUNT_UNAVAILABLE)) {
+        for (reason in listOf(
+            MembershipError.Reason.FORBIDDEN,
+            MembershipError.Reason.DELETED,
+            MembershipError.Reason.ACCOUNT_UNAVAILABLE,
+        )) {
             assertEquals(null, refusal(reason))
         }
         assertTrue("let noun = isTrip ? \"trip\" : \"list\"" in body)
@@ -180,7 +186,11 @@ class MembershipSourcesTest {
         assertTrue("case .ownerChanged(let target):           return TripAIText.madeOwnerPhrase(target)" in feed)
         assertTrue("case .becameOwner:                        return TripAIText.becameOwnerPhrase" in feed)
         // The target's default is the same, and the entries read through the feed's own code.
-        assertTrue("""case "owner_changed": kind = .ownerChanged(target: row.targetName ?? "someone")""" in IosSources.swift("ServicesSharedListSyncEngine.swift"))
+        assertTrue(
+            """case "owner_changed": kind = .ownerChanged(target: row.targetName ?? "someone")""" in
+                IosSources.swift("ServicesSharedListSyncEngine.swift"),
+        )
+
         fun row(
             action: String,
             target: String?,

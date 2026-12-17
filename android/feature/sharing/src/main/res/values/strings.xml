@@ -21,8 +21,6 @@
     <string name="share_error_role">Couldn\'t Change Role</string>
     <string name="share_error_remove">Couldn\'t Remove Member</string>
     <string name="share_error_stop">Couldn\'t Stop Sharing</string>
-    <string name="share_error_leave">Couldn\'t Leave List</string>
-    <string name="share_error_leave_trip">Couldn\'t Leave Trip</string>
     <!-- Android only: its dialogs' Cancel, which iOS's confirmationDialog adds itself. -->
     <string name="share_cancel">Cancel</string>
     <!-- Signed out (:142-167). -->
@@ -110,11 +108,15 @@
     <string name="share_stop_sharing_title">Stop Sharing “%1$s”?</string>
     <string name="share_stop_sharing_message">All members lose access. You keep this list; members keep a read-only copy in their Archive.</string>
     <string name="share_stop_sharing_message_trip">All members lose access. You keep this trip; members keep a read-only copy in their Archive.</string>
+    <!-- Leave, its title and a member's message, a trip's in its noun (ServicesMembership.swift:257, :258, :262-265). %1$s: the list's name. -->
     <string name="share_leave">Leave List</string>
     <string name="share_leave_trip">Leave Trip</string>
     <string name="share_leave_title">Leave “%1$s”?</string>
     <string name="share_leave_message">The list will be removed from your device. The owner and other members keep it.</string>
     <string name="share_leave_message_trip">The trip will be removed from your device. The owner and other members keep it.</string>
+    <!-- Leaving moved to MembershipText (ServicesMembership.swift:259). -->
+    <string name="share_error_leave">Couldn\'t Leave List</string>
+    <string name="share_error_leave_trip">Couldn\'t Leave Trip</string>
     <!-- The activity feed (ActivityFeedSheet, ViewsComponentsCollaborationUI.swift:51-131). -->
     <string name="activity_title">Activity</string>
     <string name="activity_empty_title">No Activity Yet</string>
