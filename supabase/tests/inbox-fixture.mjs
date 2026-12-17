@@ -373,6 +373,20 @@ export async function queueFixture({ skip = [] } = {}) {
   /** After call [spend]: what it cost (null: unknown, the maximum stays). */
   const end = (spend, cost = null, { tokensIn = 1000, tokensOut = 200 } = {}) =>
     svc("clearlist_ai_call_end", { p_spend: spend, p_tokens_in: tokensIn, p_tokens_out: tokensOut, p_cost_micro_usd: cost });
+  /**
+   * Works claimed job [job] as the worker would: each of [calls] ({max, cost, mode}: cost null is a timeout) through
+   * begin and end, stopping at the first refusal, then complete with [status] and [charge]. {begins, done}.
+   */
+  const work = async (job, { calls = [], status = "ready", charge = true, error = null } = {}) => {
+    const begins = [];
+    for (const { max, cost = max, mode = job.lane === "overnight" ? "batch" : "standard" } of calls) {
+      const b = await begin(job.task_id, max, { mode });
+      begins.push(b.data ?? b);
+      if (!b.ok || !b.data.allowed) break;
+      await end(b.data.spend_id, cost);
+    }
+    return { begins, done: await complete(job.job_id, job.lease_token, status, charge, error) };
+  };
   /** What [uid]'s model calls cost, in micro-USD (every call; a running one at its maximum). */
   const spent = async uid => Number((await f.db.query(`SELECT COALESCE(sum(CASE WHEN state = 'pending' THEN max_cost_micro_usd ELSE cost_micro_usd END), 0) AS n
     FROM clearlist_ai_spend WHERE user_id = $1`, [uid])).rows[0].n);
@@ -382,5 +396,5 @@ export async function queueFixture({ skip = [] } = {}) {
   const due = id => f.db.query("UPDATE inbox_jobs SET run_after = now() - interval '1 second' WHERE id = $1", [id]);
   const expire = id => f.db.query("UPDATE inbox_jobs SET leased_until = now() - interval '1 second' WHERE id = $1", [id]);
   return { ...f, client, svc, must, open, submit, submitTexts, grant, tasks, importRow, jobsOf, claim, complete, fail, defer, sweep, begin, end,
-    spent, balance, due, expire };
+    work, spent, balance, due, expire };
 }
