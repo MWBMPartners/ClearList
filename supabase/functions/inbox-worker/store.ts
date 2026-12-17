@@ -97,6 +97,10 @@ export class WorkerStore {
       p_job: job.job_id, p_token: job.lease_token, p_extraction: extraction, p_actions: actions, p_domain: domain, p_duplicate_of: duplicateOf,
     });
   }
+  /** The typed drafts of the extraction this job wrote, in their slots (S2-09 `inbox_worker_write_drafts`, wired by S2-10). */
+  writeDrafts(job: Pick<Job, "job_id" | "lease_token">, drafts: { ordinal: number; kind: string; draft: unknown }[]): Promise<unknown> {
+    return this.call("inbox_worker_write_drafts", { p_job: job.job_id, p_token: job.lease_token, p_drafts: drafts });
+  }
   complete(job: Pick<Job, "job_id" | "lease_token">, status: string, charge: boolean, error: string | null): Promise<{ task_state: string | null }> {
     return this.call("inbox_complete_job", { p_job: job.job_id, p_token: job.lease_token, p_status: status, p_charge: charge, p_error: error });
   }

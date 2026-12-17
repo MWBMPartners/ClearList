@@ -2046,6 +2046,29 @@
             }
           ]
         }
+      },
+      {
+        "name": "receipt.create with the largest quantity, 999",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": [
+              "00000000-0000-4000-8000-000000000505"
+            ]
+          },
+          "merchant": "Tesco",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": [
+            {
+              "name": "Milk",
+              "quantity": 999,
+              "total_minor": 450
+            }
+          ]
+        }
       }
     ],
     "invalid": [
@@ -3261,6 +3284,98 @@
           ],
           "list_hint": "Shopping",
           "user_id": "00000000-0000-4000-8000-000000000709"
+        }
+      },
+      {
+        "name": "receipt line with half a unit",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": [
+              "00000000-0000-4000-8000-000000000505"
+            ]
+          },
+          "merchant": "Tesco",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": [
+            {
+              "name": "Milk",
+              "quantity": 1.5,
+              "total_minor": 450
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt line with a quantity of 0",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": [
+              "00000000-0000-4000-8000-000000000505"
+            ]
+          },
+          "merchant": "Tesco",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": [
+            {
+              "name": "Milk",
+              "quantity": 0,
+              "total_minor": 450
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt line with a negative quantity",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": [
+              "00000000-0000-4000-8000-000000000505"
+            ]
+          },
+          "merchant": "Tesco",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": [
+            {
+              "name": "Milk",
+              "quantity": -1,
+              "total_minor": 450
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt line with a quantity of 1000",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": [
+              "00000000-0000-4000-8000-000000000505"
+            ]
+          },
+          "merchant": "Tesco",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": [
+            {
+              "name": "Milk",
+              "quantity": 1000,
+              "total_minor": 450
+            }
+          ]
         }
       }
     ]

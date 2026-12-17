@@ -93,7 +93,7 @@ test("a schema.org FlightReservation is read without a model and becomes one tri
   assert.equal(r.extraction.validation.level, "verified");
   const b = r.extraction.draft.bookings[0];
   assert.deepEqual([b.kind, b.reference, b.number, b.title], ["flight", "QX7RTZ", "SK 214", "Skylark Air SK 214"]);
-  assert.deepEqual(b.start, { date: "2027-01-12", time: "07:45", place: "London Gatwick", time_zone: null });
+  assert.deepEqual(b.start, { date: "2027-01-12", time: "07:45", place: "London Gatwick", time_zone: null, utc_offset: "+00:00" }); // S2-10: the printed offset is kept
   assert.deepEqual(b.price, { amount_minor: 14820, currency: "GBP" });
 
   const action = proposeFor("booking", r.extraction.draft, page([flightLd]));
@@ -290,7 +290,8 @@ test("a place page is list.add_link plus a typed place draft behind domain:place
   const r = await routeImport(inp, deps);
   const draft = r.extraction.draft;
   assert.equal(draft.kind, "place");
-  assert.deepEqual(draft.place, { name: "Casa Lumen", address: "Rua do Almada 88", city: "Porto", country: "Portugal" });
+  // S2-10 (PARSERS §2.2): a place read from JSON-LD also carries its category, a label from schema.org's type.
+  assert.deepEqual(draft.place, { name: "Casa Lumen", address: "Rua do Almada 88", city: "Porto", country: "Portugal", category: "restaurant" });
   assert.equal(proposeFor("link", draft, inp).kind, "list.add_link");
   assert.deepEqual(placeDraft(draft), {
     kind: "place.save", flag: "domain:places", missingModule: "saved places", url: "https://casalumen.example/", name: "Casa Lumen",
