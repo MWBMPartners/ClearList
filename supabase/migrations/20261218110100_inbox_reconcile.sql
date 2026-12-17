@@ -548,7 +548,8 @@ GRANT EXECUTE ON FUNCTION public.inbox_action_payload_error(text, jsonb) TO serv
 -- p_owner's entities known by any of p_refs ([{kind, hash}], at most 50),
 -- for import p_import, newest first, at most 20: {id, kind, state, version,
 -- latest_version, origin_import, origin_action, origin_state, matches:
--- [{kind, import}], snapshot, linked}. References p_import recorded itself
+-- [{kind, hash, import}] (which of p_refs matched, and the import that
+-- recorded it), snapshot, linked}. References p_import recorded itself
 -- never match, an entity p_import created is left out, and an entity
 -- p_import already moved to a new version is answered as it stood before
 -- (version and snapshot), with linked {relation, version, action}: so a
@@ -581,7 +582,7 @@ BEGIN
     FROM (
       SELECT e.id, e.kind, e.state, e.version, e.origin_import, e.origin_action, e.updated_at, m.matches,
              CASE WHEN v_self.entity_id = e.id AND v_self.version IS NOT NULL THEN v_self.version - 1 ELSE e.version END AS base
-      FROM (SELECT r.entity_id, jsonb_agg(DISTINCT jsonb_build_object('kind', r.ref_kind, 'import', r.import_id)) AS matches
+      FROM (SELECT r.entity_id, jsonb_agg(DISTINCT jsonb_build_object('kind', r.ref_kind, 'hash', r.ref_hash, 'import', r.import_id)) AS matches
             FROM public.inbox_entity_refs r
             WHERE r.owner_id = p_owner AND r.import_id <> p_import
               AND (r.ref_kind, r.ref_hash) IN (SELECT y ->> 'kind', y ->> 'hash' FROM jsonb_array_elements(p_refs) y)

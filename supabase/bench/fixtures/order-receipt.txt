@@ -1,0 +1,10 @@
+NORTHGATE OUTDOOR
+Online order receipt
+Order number: NG-55120
+Date: 09/12/2026
+
+HEAD TORCH                12.00
+TRAIL SOCKS 2 PACK         9.50
+WATER BOTTLE 750ML        20.00
+TOTAL                    £41.50
+Paid by card             £41.50
