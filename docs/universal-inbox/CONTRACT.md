@@ -137,7 +137,7 @@ Types are exported from `contract.ts`; `validateActionPayload(kind, payload)` is
 A channel that is not an app (email, a webhook, a scheduled import) does not call the HTTP route. A server-side adapter authenticates its own source, resolves the owner itself, builds the same envelope, and calls:
 
 - **TypeScript:** `submitTrusted()` in `_shared/inbox/trusted.ts` (S1-07), after `validateEnvelope(envelope, "trusted")`.
-- **SQL:** `inbox_submit_core(owner, channel, envelope, attachments)`, `SECURITY DEFINER`, executable only by `service_role` (S1-02).
+- **SQL:** `inbox_submit_core(owner, channel, envelope, attachments)`, `SECURITY DEFINER`, executable only by `service_role` (S1-02). It answers section 7's body (`v`, `capture_id`, `imports`) plus `replay` (true: answer 200), `kick` (an import waits on the instant lane) and `uploads` (`{item_id, import_id, attachment_id, object_path}` for each original to store next), and refuses with the section 7 codes as `HINT`.
 
 There is no HTTP route to either. The trusted route accepts `test_synthetic` and `email`; the database constraint keeps `email` out of Part 1. Everything else is unchanged for a new channel: the same limits, file sniffing, idempotency on (owner, `capture_id`, `item_id`), ledger and policy. A new channel needs no contract change, only a new value in `TRUSTED_ONLY_CHANNELS` and the constraint.
 

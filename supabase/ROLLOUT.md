@@ -29,6 +29,11 @@
 > `inbox-private`. Push it only with the owner's approval of the inbox migrations and the bucket
 > (`docs/universal-inbox/BLOCKERS.md` B6, items 1 and 2); see "Smart Inbox core" below.
 >
+> **`20261218100100_inbox_queue_ledger` is NOT applied to any database.** Smart Inbox batch S1-02 (branch
+> `claude/smart-inbox`, 18 December 2026): the job queue, the AI task ledger, plan tiers and tester grants, the money
+> caps, the submit core and the `inbox-sweep` cron job. Push it only after `20261218100000_inbox_core` and with the
+> owner's approval of the inbox migrations (B6 item 1); see "Smart Inbox queue and ledger" below.
+>
 > **`20261218100200_inbox_device_rpcs` is NOT applied to any database.** Smart Inbox batch S1-06 (branch
 > `claude/smart-inbox`, 18 December 2026): the device RPCs (state poll, decisions, the apply lease, acknowledgement and
 > undo) and the SQL check of action payloads. It needs `20261218100000_inbox_core` first; push it with the other
@@ -98,12 +103,13 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-three files and no table
+Pending migrations go out in two pushes. Step A has thirty-four files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
-"Membership authority, leaving and succession"), nor is the thirty-second,
-`20261218100000_inbox_core` (see "Smart Inbox core"), nor the thirty-third,
+"Membership authority, leaving and succession"), nor are the thirty-second,
+`20261218100000_inbox_core` (see "Smart Inbox core"), the thirty-third,
+`20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger") and the thirty-fourth,
 `20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"). Step B, the one destructive
 file, waits for the legacy-table export. Twenty-four step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
@@ -111,7 +117,7 @@ file, waits for the legacy-table export. Twenty-four step A files sort after the
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
-`20261216150000`, `20261217120000`, `20261218100000`, `20261218100200`), so production applies
+`20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -140,10 +146,10 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last three are live (trip_ai since
+# Expected: these files in this order. All but the last four are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
-# 20261217120000_membership_succession, 20261218100000_inbox_core and
-# 20261218100200_inbox_device_rpcs:
+# 20261217120000_membership_succession, 20261218100000_inbox_core,
+# 20261218100100_inbox_queue_ledger and 20261218100200_inbox_device_rpcs:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -176,6 +182,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261216150000_trip_ai
 #   20261217120000_membership_succession
 #   20261218100000_inbox_core
+#   20261218100100_inbox_queue_ledger
 #   20261218100200_inbox_device_rpcs
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
@@ -1455,6 +1462,38 @@ Rollback, before any inbox data exists: drop the policy `inbox-private: no clien
 through the Storage API, restore `clearlist_deletion_storage` from `20260926182918`, then drop the ten tables and the
 `inbox_*` functions. Evidence: `supabase/tests/inbox-rls.test.mjs`, `inbox-storage.test.mjs` and
 `inbox-deletion.test.mjs`.
+
+## Smart Inbox queue and ledger (`20261218100100_inbox_queue_ledger`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-02
+(`docs/universal-inbox/PLAN.md` §2, §3 and §5). It needs `20261218100000_inbox_core`. Push it only when the owner
+approves the inbox migrations (`docs/universal-inbox/BLOCKERS.md` B6, item 1). No deployed Edge function calls it;
+`inbox-ingest` and `inbox-worker` (S1-07, S1-08) will.
+
+What applying it does:
+
+- creates the queue tables `inbox_jobs` and `inbox_batches` (service role only), the plan tables
+  `clearlist_plan_tiers` (Free: 4 tasks a month; Pro: 40, of which 10 instant and 30 overnight; a 2.5p ceiling per
+  instant task, 1.25p per overnight task; monthly spend caps 12p and 70p) and `clearlist_plan_grants` (service-only
+  writes; the owner reads their own), and the ledger tables `clearlist_ai_tasks` (the owner reads their own) and
+  `clearlist_ai_spend` (service role only). Nobody is Pro until the owner adds a grant (B6 item 6);
+  `clearlist_profiles.tier` is never read;
+- adds service-only functions: `inbox_submit_core`, `inbox_claim_jobs`, `inbox_complete_job`, `inbox_fail_job`,
+  `inbox_defer_job`, `inbox_sweep`, `clearlist_plan_tier`, `clearlist_ai_reserve`, `clearlist_ai_settle`,
+  `clearlist_ai_release`, `clearlist_ai_call_begin` and `clearlist_ai_call_end`; and `clearlist_ai_balance()` for
+  signed-in clients, which reads the receipt-scan and trip-ai meters without changing them;
+- schedules the cron job `inbox-sweep` (every minute, `SELECT public.inbox_sweep()`) where pg_cron is installed (it is,
+  since `20261128180000`). Where pg_net is installed too it also schedules `inbox-worker-instant` (every minute),
+  `inbox-worker-batch-submit` (01:00 UTC) and `inbox-worker-batch-poll` (every 15 minutes). Those kicks do nothing until
+  the Vault holds `inbox_worker_url` and `inbox_worker_secret` (B6 item 4), and only post when a job is waiting.
+  After enabling pg_net later, run `SELECT public.clearlist_inbox_schedule();` once (idempotent) to add them.
+
+With every inbox flag `off` and the global spend caps at `0` (from `20261218100000`), nothing can be submitted and no
+model call can start. It changes no existing row, policy, grant or function, and the receipt-scan and trip-ai charges
+are untouched.
+
+Rollback, before any inbox data exists: unschedule the `inbox-*` cron jobs, then drop the six tables, the functions
+and the two `inbox_imports` indexes (`inbox_imports_owner_created`, `inbox_imports_held`) this file adds. Evidence: `supabase/tests/inbox-queue.test.mjs`, `inbox-ledger.test.mjs` and `inbox-caps.test.mjs`.
 
 ## Smart Inbox device RPCs (`20261218100200_inbox_device_rpcs`)
 
