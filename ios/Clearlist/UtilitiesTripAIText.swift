@@ -176,6 +176,40 @@ nonisolated enum TripAIText {
         }
     }
 
+    // Edit sheet
+    static let editTitle = "Edit Suggestion"
+    static let save = "Save"
+    static let fieldName = "Name"
+    static let fieldStop = "Stop"
+    static let fieldDay = "Day"
+    static let noDay = "No Day (Idea)"
+    static let fieldTimed = "Set a Time"
+    static let fieldStarts = "Starts"
+    static let fieldEnds = "Ends"
+    static let fieldTravel = "Getting There"
+    static let editNote = "Changing the day, time, stop or travel mode starts a new round of votes."
+    static let problemName = "Give it a name."
+    static let problemEnds = "It must end after it starts."
+    static let problemLong = "It can last at most 8 hours."
+    static let problemDay = "Choose a day this stop has."
+    static func travelMode(_ id: String) -> String {
+        switch id {
+        case "walk": return "Walk"
+        case "drive": return "Drive"
+        case "transit": return "Public Transport"
+        default: return id.capitalized
+        }
+    }
+
+    // Cards and sections
+    static let discardedLabel = "Discarded"
+    static let aiSuggestions = "AI Suggestions"
+    static let vote = "Vote"
+    static let yourVote = "Your vote"
+    static let couldntDecide = "Couldn't Update Suggestion"
+    static let ok = "OK"
+    static func discardedName(_ name: String) -> String { "Discarded: \(name)" }
+
     // MARK: Admins and privacy
 
     static let ownerAdmin = "Owner · Admin"

@@ -114,6 +114,7 @@ struct ContentView: View {
             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
             // Cooperative lists: register the didSave observer, reconcile shared
             // lists, and replay any offline mutation queues.
+            installTripAIApplier()
             SharedListSyncEngine.shared.configure(context: modelContext)
             seedOrSettleStarterList()
             CompanionInboxApplier.deleteOrphanedItem(in: modelContext)
@@ -542,6 +543,15 @@ struct ContentView: View {
         case "list":     handleOpenListLink(comps)
         case "recipe":   handleRecipeLink(comps)
         default: break
+        }
+    }
+
+    /// A local trip's accepted AI suggestions become plans on this device, once each (AI trips I2).
+    private func installTripAIApplier() {
+        let context = modelContext
+        TripAIStore.shared.onLocalState = { state in
+            let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            _ = try? TripAILocalApply.applyAndRecord(state, scope: TripAIStore.shared.ledgerScope, lists: lists, context: context)
         }
     }
 

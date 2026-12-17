@@ -94,6 +94,7 @@ private struct TripDayContent: View {
             .tripCalendarExport($exportScope, root: root, lists: lists)
             .onAppear { if day.isEmpty { day = initialDay } }
             .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
+            .tripAIVisible(trip: stop.treeRootID)
             .background(Theme.current.canvas.ignoresSafeArea())
     }
 
@@ -214,6 +215,7 @@ private struct DayPage: View {
     private var accent: Color { Theme.current.listBaseColor(stop.accentColorHex) }
     private var ops: TripPlanOps { TripPlanOps(context: modelContext, stop: stop, lists: lists) }
     private var tripDays: [String] { TripTree.tripDays(rootID: stop.treeRootID, in: lists) }
+    private var treeRoot: ClearList { TripTree.root(of: stop, in: lists) ?? stop }
 
     var body: some View {
         let plans = TripPlanEdits.plans(of: stop, on: day)
@@ -266,7 +268,24 @@ private struct DayPage: View {
                     .listRowBackground(Color.clear)
                 }
             }
-            ForEach(Array(plans.enumerated()), id: \.element.id) { offset, item in
+            let suggestions = TripAIScreen.drafts(trip: stop.treeRootID, stop: stop.id)
+            let timedSuggestions = suggestions.filter { $0.dayDate == day && $0.startAt != nil }
+            if !timedSuggestions.isEmpty {
+                TripAIDayActions(root: treeRoot, lists: lists, stop: stop.id, day: day, accent: accent)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
+            let aiRows = TripAIPlacement.rows(plans: plans.map(TripPlanEdits.timedPlan), drafts: suggestions, day: day)
+            let offsets = Dictionary(plans.enumerated().map { ($1.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+            ForEach(aiRows) { aiRow in
+              if case .draft(let draft) = aiRow {
+                TripAIDraftRow(draft: draft, root: treeRoot, lists: lists, zone: zone, accent: accent)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+              } else if case .plan(let planID) = aiRow, let offset = offsets[planID] {
+                let item = plans[offset]
                 let next = gapTo[item.id.uuidString].flatMap { byID[$0] } // skips crossed-out plans, like the rules
                 VStack(spacing: 0) {
                     PlanRailRow(item: item, zone: zone, accent: accent, access: access, railWidth: railWidth,
@@ -301,6 +320,7 @@ private struct DayPage: View {
                         .tint(item.isChecked ? .blue : .green)
                     }
                 }
+              }
             }
         }
         .styledList()

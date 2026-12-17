@@ -572,6 +572,10 @@ nonisolated struct TripAIChanges: Equatable, Sendable {
     var travelMode: String?
     var time: Time?
 
+    init(name: String? = nil, listId: UUID? = nil, travelMode: String? = nil, time: Time? = nil) {
+        self.name = name; self.listId = listId; self.travelMode = travelMode; self.time = time
+    }
+
     var isEmpty: Bool { name == nil && listId == nil && travelMode == nil && time == nil }
 
     var body: [String: Any] {
