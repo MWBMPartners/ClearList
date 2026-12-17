@@ -1,6 +1,6 @@
 # Smart Inbox ingestion contract, v1
 
-Status: written by S1-03; section 11 (the device RPCs) by S1-06. Code: `supabase/functions/_shared/inbox/contract.ts`. Shared vectors: `supabase/tests/inbox-contract-vectors.json` (an identical copy is `ios/ClearlistTests/InboxContractVectors.json`). Tests: `supabase/tests/inbox-contract.test.mjs`. The Android summary is in `android/docs/API_CONTRACT.md` ("Smart Inbox").
+Status: written by S1-03; section 11 (the device RPCs) by S1-06; the reconciling kinds of section 8 and section 13 by S2-03. Code: `supabase/functions/_shared/inbox/contract.ts`. Shared vectors: `supabase/tests/inbox-contract-vectors.json` (an identical copy is `ios/ClearlistTests/InboxContractVectors.json`). Tests: `supabase/tests/inbox-contract.test.mjs`. The Android summary is in `android/docs/API_CONTRACT.md` ("Smart Inbox").
 
 The contract is provider-neutral: it names no model and no channel-specific field. Every channel, now or later, produces the same envelope and reaches the same pipeline.
 
@@ -129,8 +129,20 @@ An action is a proposal the device applies once. Each payload carries `new_ids` 
 | `receipt.create` | `new_ids {receipt, items[]}`, `merchant`, `purchased_on` (YYYY-MM-DD), `currency` (ISO 4217, upper case), `total_minor` (integer minor units), `items[0..200] {name, quantity?, total_minor}`. One UUID per line. |
 | `recipe.create` | `new_ids {recipe}`, `title`, optional `source_url`, `servings`, `ingredients[]`, `steps[]`, `suggested_items[] {name, status: on_list\|not_on_list}`. There is no "in the pantry" status. |
 | `list.add_link` | `new_ids {item}`, `url` (http or https), optional `title`, `list_hint`. |
+| `trip.update_plans` | An amendment (S2-03). `new_ids {}` (nothing is created), `target {action}` (the `trip.add_plans` action whose apply made the plans), `plans[1..20] {id, changes[1..6] {field, from, to}}`. `id` is the plan's id: that action's `new_ids.plans[i]`. `field` is `title`, `starts_at`, `ends_at`, `start_date`, `end_date` or `place`; `from` is the value the device should still hold and `to` the new one, each null (unset) or what `trip.add_plans` takes for that field. A field changes once per plan, `from` and `to` differ, a title is never cleared, and no plan is set to a time and a date for the same end. |
+| `trip.cancel_plans` | A cancellation (S2-03). `new_ids {}`, `target {action}`, `plans[1..20] {id, title?}` (the plans to mark cancelled; `title` only to show), optional `refund {amount_minor, currency}` (what the notice says was paid back, shown with it; `amount_minor` at least 1). Always reviewed. |
+| `receipt.refund` | A refund (S2-03). `new_ids {line}` (the refund line the device adds to the receipt), `target {action, receipt}` (the `receipt.create` action and its `new_ids.receipt`), `currency`, `amount_minor` (at least 1), optional `refunded_on` (YYYY-MM-DD), optional `changes[0..1] {field: "total_minor", from, to}` (the receipt's total before and after). Always reviewed. |
 
 Types are exported from `contract.ts`; `validateActionPayload(kind, payload)` is used by the server before storing an action and by the device before applying one.
+
+**The reconciling kinds** (`trip.update_plans`, `trip.cancel_plans`, `receipt.refund`) change records an earlier action created. The device applies them under these rules (S2-04 on iOS, A-05 on Android); `applyGuarded` and `compensateGuarded` in `_shared/inbox/reconcile.ts` are the executable statement of the guard rule, and the tests in `supabase/tests/inbox-reconcile.test.mjs` pin it:
+
+- **The target.** The records are the ones the target action's apply made, by the server ids: the plan ids are its `new_ids.plans`, the receipt is its `new_ids.receipt`. While the target action isn't applied on this device, leave the reconciling action unclaimed. A target record that no longer exists (undone, deleted) is skipped and reported; acknowledge with `{}`.
+- **The guards.** Each change lands only where the record still holds `from`. Where it already holds `to`, it is done (a replay changes nothing). Anywhere else the person has edited it since: keep their value, never overwrite it, and say so ("You've changed this since; it was kept"). A plan's start (`starts_at`, `start_date`) and end (`ends_at`, `end_date`) each move together: both guards hold or neither field changes. A field the change set doesn't name is never touched.
+- **A cancellation** marks each plan cancelled (crossed out). Nothing is deleted. A plan already cancelled is done.
+- **A refund** inserts one line under `new_ids.line` (the refunded amount as a negative line) and applies `changes` under the guards. Acknowledge `{"<line id>": fingerprint}` as for any inserted record.
+- **Undo** is `inbox_undo`, as for any action. The compensation puts each field (or start or end pair) back to `from` only while it still holds `to`, so a later edit is never clobbered. A cancelled plan is restored only while it is still cancelled. The refund line is removed only while its fingerprint matches.
+- **Never automatic:** a `trip.cancel_plans` or `receipt.refund` is always `policy: review` (a CHECK on `inbox_actions` refuses `auto`), so only the person approves it. A `trip.update_plans` is auto only when it moves times or places within the same days, on a plan the device has applied, with every auto-filing gate open (PLAN §8).
 
 ## 9. Trusted-service entry (future channels, Part 2 email)
 
@@ -143,7 +155,7 @@ There is no HTTP route to either. The trusted route accepts `test_synthetic` and
 
 ## 10. Exports of `contract.ts`
 
-`INBOX_CONTRACT_VERSION`, `INBOX_LIMITS`, `INBOX_ERROR_CODES`, `INBOX_ERROR_STATUS`, `inboxFailure`, `PUBLIC_CHANNELS`, `TRUSTED_ONLY_CHANNELS`, `ALLOWED_MIMES`, `parseEnvelopeJson`, `checkRequestSize`, `validateEnvelope(raw, route)`, `sniffMime(head)`, `checkFileBytes(declaredMime, head)`, `normalizeMime`, `ACTION_KINDS`, `validateActionPayload(kind, payload)`, and the types `InboxEnvelope`, `InboxItem`, `InboxChannel`, `InboxRoute`, `InboxResult<T>`, `InboxErrorBody`, `InboxActionKind`, `InboxActionPayload` and the four payload types. Results are `{ok: true, value}` or `{ok: false, status, body}`, where `body` is the wire error body.
+`INBOX_CONTRACT_VERSION`, `INBOX_LIMITS`, `INBOX_ERROR_CODES`, `INBOX_ERROR_STATUS`, `inboxFailure`, `PUBLIC_CHANNELS`, `TRUSTED_ONLY_CHANNELS`, `ALLOWED_MIMES`, `parseEnvelopeJson`, `checkRequestSize`, `validateEnvelope(raw, route)`, `sniffMime(head)`, `checkFileBytes(declaredMime, head)`, `normalizeMime`, `ACTION_KINDS`, `RECONCILE_ACTION_KINDS`, `REVIEW_ONLY_ACTION_KINDS`, `PLAN_FIELDS`, `validateActionPayload(kind, payload)`, and the types `InboxEnvelope`, `InboxItem`, `InboxChannel`, `InboxRoute`, `InboxResult<T>`, `InboxErrorBody`, `InboxActionKind`, `InboxActionPayload`, `FieldChange`, `PlanField` and the seven payload types. Results are `{ok: true, value}` or `{ok: false, status, body}`, where `body` is the wire error body.
 
 ## 11. Device RPCs
 
@@ -224,7 +236,7 @@ The four writers answer `{action, import, unresolved}`: the action and its impor
 
 ### 11.7 The payload check in SQL
 
-`inbox_action_payload_error(kind, payload)` (service role only) is the SQL twin of `validateActionPayload`, with the same messages. A trigger runs it whenever an action becomes `approved`, `applying` or `applied`, or its payload or kind changes after that. So neither an auto-approved insert nor a confirmation can approve a payload that fails, and the user corrects such a proposal instead. A kind outside Actions v1 (`expense.create` and the other later kinds) can be proposed but not approved until its schema is added. The tests check that both give the same answer on every shared vector and on the edge cases, date-only plans included.
+`inbox_action_payload_error(kind, payload)` (service role only) is the SQL twin of `validateActionPayload`, with the same messages (S2-03's `20261218110100_inbox_reconcile` replaces it with the same body plus the three reconciling kinds). A trigger runs it whenever an action becomes `approved`, `applying` or `applied`, or its payload or kind changes after that. So neither an auto-approved insert nor a confirmation can approve a payload that fails, and the user corrects such a proposal instead. A kind outside Actions v1 (`expense.create` and the other later kinds) can be proposed but not approved until its schema is added. The tests check that both give the same answer on every shared vector and on the edge cases, date-only plans included.
 
 Where they differ, SQL is stricter, never looser, so a device never refuses a payload the server approved:
 
@@ -255,4 +267,42 @@ Both use the section 7 error body (404 adds the code `not_found`). The signed UR
 **The trusted entry (section 9).** `submitTrusted(channel, owner, envelope, files, deps)` takes the files as `{ "file-0": Uint8Array }`, verifies each one's bytes the same way, and resolves to the success body with `status` (200 or 202) or the refusal with `status` and `body`. No function imports it.
 
 **The kick hook S1-08 fills in:** `kickInstantWorker()` in `_shared/inbox/kick.ts` (no arguments, never throws). Ingest and `inbox-api` call it through `EdgeRuntime.waitUntil` when `inbox_submit_core` answers `kick: true`, and on a manual kick.
+
+## 13. Reconciliation (S2-03)
+
+Code: `supabase/functions/_shared/inbox/reconcile.ts` (`reconcile`, `recordFor`, `applyGuarded`, `compensateGuarded`), `routeChange` in `router.ts`, the change schema in `schemas.ts` and `prompts.ts`. SQL: `supabase/migrations/20261218110100_inbox_reconcile.sql`. Tests: `supabase/tests/inbox-reconcile.test.mjs`, on the journeys in `supabase/bench/fixtures/reconcile.json`.
+
+`reconcile(input, deps)` decides whether an import is **new**, a **duplicate** of something the person already has, an **update** of it, a **cancellation**, a **refund**, or **uncertain**. The key is an exact printed reference (a booking reference or an order number). The provider, a flight or train number, the place and the day corroborate it. The model's own confidence never enters. A conflict (another kind of booking under the same reference, another provider, a flight number that is none of the booking's legs) abstains: the item goes to review with nothing changed. Doubt (a reference read from an image, nothing corroborating, a day that is none of the booking's) still proposes the change, flagged `uncertain`, for review only, and does not move the entity's version.
+
+**Where the worker calls it** (S1-08 wires this; nothing calls it yet). `deps` is `{lookup: refs => rpc("inbox_reconcile_lookup", {p_owner, p_import, p_refs: refs}), newUuid}`.
+
+1. **Before the paid step**, after claiming the job and loading the item, before `routeImport` or `routeOvernight`: `pre = await reconcile({owner, importId, input, gates}, deps)`. `pre.next` says what to do next:
+   - `settle`: no model call. A repeat delivery (the same text again) is caught here, and so is a cancellation or a refund of something known that the rules can read. Store `pre.action`, if any, as `proposed`. Call `inbox_reconcile_record(p_owner, p_import, recordFor(pre, {action}))` when `pre.record` is set. Then `inbox_complete_job` with `pre.status` and `charge: false`.
+   - `read_change`: a notice of something known that the rules couldn't read. `change = await routeChange(input, routerDeps, lane)` (one small call with the typed change schema), then `post = await reconcile({..., extractionVersion, change: change.change}, deps)`.
+   - `extract`: run the router as now, then `post = await reconcile({..., extractionVersion, route, proposed}, deps)`, where `proposed` is `proposeFor(route.domain, draft, input)`.
+2. **After the paid step**, by `post.outcome`:
+   - `new`: the normal policy (`decide`) and `allocateIds`. Store the action, then record with `recordFor(post, {action: id, payload})`, so the entity learns the server ids the device will use.
+   - `duplicate`: store no action. Record, then complete as `duplicate` with `charge: false`.
+   - `update`, `cancellation`, `refund`: store `post.action` under `post.policy` (`auto` → `approved`, else `proposed`), record, and complete with `post.status`. Charge as the router or `routeChange` says.
+   - `uncertain`: store `post.action`, or the adapter's proposal when `post.keepProposed`, always as `proposed`. Record when `post.record` is set, and complete as `needs_review`.
+   - Put `{outcome, entity, reasons, changed}` in the action's `match`, so the review sheet can say why.
+   - `inbox_reconcile_record` answers `stale_entity` when another import moved the entity first. Fail the attempt as retryable: the rerun reconciles again from the new version.
+
+**Charging.** A repeat of the same text is settled before any paid call. A repeat found after the extraction completes as `duplicate`, so its task is released (its calls' cost still counts against the month's money). A rerun of the same import gets its first decision back (`existing: true`), and the ledger's unit is the import. So the same successful processing is never charged twice. A rule-read cancellation or refund costs nothing.
+
+**What the server keeps** (service role only; RLS on with the restrictive active-account policy; no client grant):
+
+| Table | Holds |
+| --- | --- |
+| `inbox_entities` | One booking or receipt: `kind`, `state` (`active`, `cancelled`, `refunded`), `version`, `origin_import`, `origin_action` (the action whose apply made the records). |
+| `inbox_entity_versions` | The history and the links. One row per reconciled import: `origin` (version 1), `amends`, `cancels`, `refunds` (the next version, with the entity's facts as of then in `snapshot`, and `changed`), or `duplicates` and `uncertain` (a link with no version). |
+| `inbox_entity_refs` | Keyed hashes only: SHA-256 of a label, the owner, the kind and the normalised value. `ref` is a reference, `content` the normalised text of a delivery, and `receipt` a receipt's merchant, day, currency and total (corroboration only). No raw reference is stored, and the same reference of two accounts hashes apart. |
+
+Every row belongs to an import of the same owner, so account deletion removes them by cascade.
+
+**SQL** (refusals raise with `HINT` the code: `invalid_request` 22023, `account_unavailable` 42501, `not_found` P0002, `stale_entity` P0001):
+
+- `inbox_reconcile_lookup(p_owner uuid, p_import uuid, p_refs jsonb)`, service role. It takes `[{kind, hash}]` (at most 50) and answers the owner's matching entities, newest first, at most 20: `{id, kind, state, version, latest_version, origin_import, origin_action, origin_state, matches [{kind, hash, import}], snapshot, linked}`. References `p_import` recorded never match. An entity it already moved is answered as it stood before (so a rerun decides the same).
+- `inbox_reconcile_record(p_owner uuid, p_import uuid, p_record jsonb)`, service role. `p_record` is `recordFor`'s `{relation, entity, entity_kind, base_version, state, extraction_version, action, duplicate_of, refs, snapshot, changed, reasons}`. It answers `{entity, version, relation, existing}`. It makes or versions the entity, adds the references, sets the import's `duplicate_of` for a repeat, and writes the event `reconcile.<relation>`. A numbered relation must name the version it was decided from (`base_version`), else `stale_entity` with DETAIL `{"version"}`. An `origin` whose reference another import already holds is also `stale_entity`. One link per import: a repeat changes nothing (except filling in an action id left empty).
+- `inbox_entity_history(p_import uuid)`, authenticated, the caller's own only. It answers `{entity {id, kind, state, version, origin_import, origin_action, created_at, updated_at}, versions [{import_id, relation, version, action_id, changed, reasons, created_at}]}`, oldest first, and never a reference, hash or snapshot. An import with no link, and anyone else's, is `not_found`.
 
