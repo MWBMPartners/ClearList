@@ -229,7 +229,7 @@ test("every new definer function has search_path '' and only its documented EXEC
   } finally { await f.db.close(); }
 });
 
-test("admin matrix: owner and admins appoint and remove delegated admins; editors, viewers, strangers, anon, removed members and accounts being deleted cannot", async () => {
+test("admin matrix: the owner appoints and removes delegated admins, an admin only steps down; editors, viewers, strangers, anon, removed members and accounts being deleted cannot", async () => {
   const f = await tripAiFixture();
   try {
     const initial = await snapshot(f);
@@ -262,6 +262,12 @@ test("admin matrix: owner and admins appoint and remove delegated admins; editor
           if (targetName === "owner") { refused(r, "23514", "clearlist_trip_ai: the owner is always a trip admin", "owner"); continue; }
           if (["stranger", "removed", "deleting"].includes(targetName)) {
             refused(r, "23514", "clearlist_trip_ai: not a member of this trip", "not_member");
+            assert.deepEqual(await snapshot(f), initial, label);
+            continue;
+          }
+          // Since 20261217120000 only the owner appoints or removes anyone else; an admin acts only on their own grant.
+          if (name === "admin" && target !== uid) {
+            refused(r, "42501", "Only the owner can do this", "owner_only");
             assert.deepEqual(await snapshot(f), initial, label);
             continue;
           }
@@ -315,15 +321,16 @@ test("making a viewer an admin makes them an editor in the same call; removing a
     assert.deepEqual(on.data, { tripId: R, adminIds: [tripAdmin, viewer].sort(), memberRole: "editor" });
     assert.equal((await f.roles())[viewer], "editor");
     assert.equal(await f.manager(R, viewer), true);
-    // Now an admin herself, Vera appoints Eddie.
-    assert.equal((await setAdmin(f, viewer, editor, true)).ok, true);
-    assert.deepEqual(await f.grants(), [g(tripAdmin), g(pending), g(viewer), g(editor, viewer)].sort());
+    // Now an admin herself, Vera still can't appoint Eddie (only the owner appoints, since 20261217120000); Olive does.
+    refused(await setAdmin(f, viewer, editor, true), "42501", "Only the owner can do this", "owner_only");
+    assert.equal((await setAdmin(f, owner, editor, true)).ok, true);
+    assert.deepEqual(await f.grants(), [g(tripAdmin), g(pending), g(viewer), g(editor)].sort());
 
     const off = await setAdmin(f, owner, viewer, false);
     assert.deepEqual(off.data, { tripId: R, adminIds: [tripAdmin, editor].sort(), memberRole: "editor" });
     assert.equal((await f.roles())[viewer], "editor");
     assert.equal(await f.manager(R, viewer), false);
-    // Eddie's grant came from Vera and outlives her admin rights.
+    // Eddie's grant doesn't depend on Vera's.
     assert.equal(await f.manager(R, editor), true);
   } finally { await f.db.close(); }
 });
@@ -471,8 +478,9 @@ test("a trip root that stops being a trip root or changes owner drops its grants
 test("deleting an account removes its grants and keeps others' grants (grantor set null)", async () => {
   const f = await tripAiFixture();
   try {
-    assert.equal((await setAdmin(f, tripAdmin, editor, true)).ok, true);
-    assert.equal((await setAdmin(f, tripAdmin, viewer, true)).ok, true);
+    // Grants Ada wrote while admins could still appoint (before 20261217120000), as clearlist_set_trip_admin left them.
+    await f.db.exec(`UPDATE list_shares SET role='editor' WHERE list_id='${R}' AND user_id='${viewer}';
+      INSERT INTO trip_admins(trip_id,user_id,granted_by) VALUES ('${R}','${editor}','${tripAdmin}'),('${R}','${viewer}','${tripAdmin}');`);
     assert.deepEqual(await f.grants(), [g(tripAdmin), g(pending), g(editor, tripAdmin), g(viewer, tripAdmin)].sort());
     // Ada's account goes (the Auth delete at the end of delete-account): her membership and grant cascade.
     await f.db.query("DELETE FROM auth.users WHERE id=$1", [tripAdmin]);
@@ -578,12 +586,13 @@ test("the activity rows name the member and their author comes from the profile"
     await f.db.query("UPDATE list_shares SET display_name=NULL WHERE list_id=$1 AND user_id=$2", [R, editor]);
     await setAdmin(f, owner, viewer, true);
     await setAdmin(f, owner, editor, true);
-    await setAdmin(f, editor, viewer, false);
+    // Eddie steps down (since 20261217120000 an admin removes no one else).
+    await setAdmin(f, editor, editor, false);
     assert.deepEqual(await f.adminActivity(), [
       // The membership's name first; the profile's when the membership has none.
       { list_id: R, user_id: owner, user_name: "Olive B.", action: "admin_added", item_name: null, target_name: "Vera V" },
       { list_id: R, user_id: owner, user_name: "Olive B.", action: "admin_added", item_name: null, target_name: "Eddie" },
-      { list_id: R, user_id: editor, user_name: "Eddie", action: "admin_removed", item_name: null, target_name: "Vera V" },
+      { list_id: R, user_id: editor, user_name: "Eddie", action: "admin_removed", item_name: null, target_name: "Eddie" },
     ]);
     // Every member reads them in the trip's feed, viewers included; nobody else does.
     const feed = async uid => (await f.as(uid, "SELECT action FROM list_activity WHERE action LIKE 'admin_%'")).length;
