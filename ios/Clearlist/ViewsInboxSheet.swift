@@ -6,6 +6,9 @@
 //  banner, no alert; the icon carries a count of what needs the person and nothing else. Questions about where
 //  something goes are grouped in one section.
 //
+//  S2-05 adds a "Heads Up" group (`ViewsInboxHeadsUp.swift`): suggestions from the proactive checks on this device's
+//  own data, recomputed when the sheet opens, when the rows change (an apply) and when the app comes to the foreground.
+//
 //  Identifiers: `inbox-button` (Home toolbar; its VoiceOver value reads the count), `inbox-badge`, `inbox-sheet`,
 //  `inbox-done`, `inbox-empty`, `inbox-refresh-error`, and the row identifiers in `ViewsInboxRow.swift`.
 //
@@ -38,12 +41,15 @@ struct InboxSheet: View {
     let openList: (UUID) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @State private var receipt: Receipt?
+    @State private var headsUp: [InboxFinding] = []
 
     var body: some View {
         NavigationStack {
             Group {
-                if InboxSheetModel.grouped(store.rows).isEmpty {
+                if InboxSheetModel.grouped(store.rows).isEmpty && headsUp.isEmpty {
                     emptyState
                 } else {
                     content
@@ -64,7 +70,12 @@ struct InboxSheet: View {
         .accessibilityIdentifier("inbox-sheet")
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .task { await store.refresh() }
+        .task {
+            recomputeHeadsUp()
+            await store.refresh()
+        }
+        .onChange(of: store.rows) { recomputeHeadsUp() }
+        .onChange(of: scenePhase) { if scenePhase == .active { recomputeHeadsUp() } }
     }
 
     private var content: some View {
@@ -75,6 +86,7 @@ struct InboxSheet: View {
                     .foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("inbox-refresh-error")
             }
+            headsUpSection
             ForEach(InboxSheetModel.grouped(store.rows), id: \.group) { section in
                 Section {
                     ForEach(section.rows) { row in
@@ -93,6 +105,49 @@ struct InboxSheet: View {
             }
         }
         .refreshable { await store.refresh() }
+    }
+
+    @ViewBuilder
+    private var headsUpSection: some View {
+        if !headsUp.isEmpty {
+            Section {
+                ForEach(headsUp) { finding in
+                    InboxHeadsUpRow(finding: finding, canOpen: canOpen(finding), open: { open(finding) }, dismiss: {
+                        InboxHeadsUpDismissals.dismiss(finding.id)
+                        recomputeHeadsUp()
+                    })
+                }
+            } header: {
+                Text("Heads Up")
+            } footer: {
+                Text("Suggestions only. ClearList never books, pays or sends anything for you.")
+            }
+        }
+    }
+
+    private func canOpen(_ finding: InboxFinding) -> Bool {
+        guard finding.link.kind == "recipe" else { return true }
+        guard let id = UUID(uuidString: finding.link.id) else { return false }
+        return (try? modelContext.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })))?.first?.list != nil
+    }
+
+    private func recomputeHeadsUp() { headsUp = InboxHeadsUp.findings(in: modelContext) }
+
+    /// Opens what a heads-up is about: a trip or a recipe's list on Home (the sheet closes first), or a receipt here.
+    private func open(_ finding: InboxFinding) {
+        guard let id = UUID(uuidString: finding.link.id) else { return }
+        switch finding.link.kind {
+        case "receipt":
+            receipt = (try? modelContext.fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })))?.first
+        case "recipe":
+            if let list = (try? modelContext.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })))?.first?.list {
+                dismiss()
+                openList(list.id)
+            }
+        default:
+            dismiss()
+            openList(id)
+        }
     }
 
     private var emptyState: some View {
