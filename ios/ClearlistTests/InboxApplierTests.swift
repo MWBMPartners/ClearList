@@ -209,7 +209,8 @@ final class InboxPhone {
 
     init() throws {
         container = try ModelContainer(for: ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self,
-                                       AppliedInboxOperation.self,
+                                       AppliedInboxOperation.self, Bill.self, BillLine.self, BillParticipant.self, BillClaim.self,
+                                       BillSettlement.self,
                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         context = ModelContext(container)
         defaults = UserDefaults(suiteName: "inbox-tests-\(UUID().uuidString)")!
@@ -547,7 +548,7 @@ private let hotelPlan: InboxJSON = ["kind": "hotel", "title": "Hotel Avenida", "
 
     @Test func typedDraftsAreNeverApplied() async throws {
         let phone = try InboxPhone()
-        for kind in ["budget.expense", "place.save", "expense.create"] {
+        for kind in ["budget.expense", "place.save", "reminder.suggest"] {
             let id = phone.server.addAction(kind: kind, payload: ["anything": true])
             let result = await phone.applier.apply(try phone.row(id))
             #expect(result.outcome == .ignored(.notApplicable))
@@ -725,10 +726,12 @@ private final class RecipeVectorsBundleToken {}
         let phone = try InboxPhone()
         let payload: InboxJSON = ["new_ids": ["receipt": uuidString(), "items": [uuidString()]], "merchant": "Shop", "purchased_on": "2026-12-17",
                                    "currency": "GBP", "total_minor": 300, "items": [["name": "Gum", "quantity": 1e300, "total_minor": 300]]]
+        // The server now bounds a quantity to a whole number from 1 to 999 (S2-10, S2-11), so such a payload is refused
+        // before any claim; the clamp above stays as the last defence for any number that reaches the writer.
         let id = phone.server.addAction(kind: "receipt.create", payload: payload)
         let result = await phone.applier.apply(try phone.row(id))
-        guard case .applied = result.outcome else { Issue.record("\(result.outcome)"); return }
-        #expect(phone.all(ReceiptItem.self).first?.quantity == 99_999)
+        guard case .invalidPayload = result.outcome else { Issue.record("\(result.outcome)"); return }
+        #expect(phone.all(ReceiptItem.self).isEmpty && phone.server.calls.isEmpty)
     }
 
     // S1-L5

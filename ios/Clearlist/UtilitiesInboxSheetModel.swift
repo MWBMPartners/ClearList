@@ -217,6 +217,9 @@ nonisolated enum InboxSheetModel {
         case "list.add_link": return "List"
         case "trip.update_plans", "trip.cancel_plans": return "Trip"
         case "receipt.refund": return "Receipt"
+        case "expense.create": return "Expense"
+        case "bill.draft_split": return "Bill"
+        case "list.add_items": return "List"
         default: return "Other"
         }
     }
@@ -242,6 +245,13 @@ nonisolated enum InboxSheetModel {
             let count = payload["plans"]?.array?.count ?? 0
             return count == 1 ? "Marks 1 plan on your trip as cancelled" : "Marks \(count) plans on your trip as cancelled"
         case "receipt.refund": return "Adds a refund to a receipt"
+        case "expense.create": return "An expense just for you, in Bills"
+        case "bill.draft_split": return "A draft split in Bills, private until you share it"
+        case "list.add_items":
+            let count = payload["items"]?.array?.count ?? 0
+            let items = count == 1 ? "1 item" : "\(count) items"
+            if let hint = payload["list_hint"]?.string, !hint.isEmpty { return "\(items) for the list \u{201C}\(hint)\u{201D}" }
+            return "\(items) for a list you pick"
         default: return "Held for review"
         }
     }
@@ -328,6 +338,40 @@ nonisolated enum InboxSheetModel {
             add("list_hint", "List", payload["list_hint"]?.string)
         case "trip.update_plans", "trip.cancel_plans", "receipt.refund":
             return reconcileFields(action, names: names)
+        case "expense.create":
+            add("title", "Expense", payload["title"]?.string, editable: true)
+            add("spent_on", "Date", payload["spent_on"]?.string, editable: true)
+            if let minor = payload["amount_minor"]?.int, let currency = payload["currency"]?.string, currency.count == 3 {
+                add("amount", "Amount", money(minor: minor, currency: currency))
+            }
+        case "bill.draft_split":
+            add("merchant", "Restaurant", payload["merchant"]?.string, editable: true)
+            add("billed_on", "Date", payload["billed_on"]?.string, editable: true)
+            let currency = payload["currency"]?.string ?? ""
+            func amount(_ id: String, _ label: String, _ key: String) {
+                if let minor = payload[key]?.int, minor > 0, currency.count == 3 { add(id, label, money(minor: minor, currency: currency)) }
+            }
+            for (index, line) in (payload["lines"]?.array ?? []).enumerated() {
+                guard let name = line["name"]?.string else { continue }
+                var text = name
+                if let quantity = line["quantity"]?.int, quantity > 1 { text += " \u{00D7} \(quantity)" }
+                if let minor = line["total_minor"]?.int, currency.count == 3 { text += ", " + money(minor: minor, currency: currency) }
+                add("lines.\(index)", "Item \(index + 1)", text)
+            }
+            amount("service", "Service", "service_minor")
+            amount("tip", "Tip", "tip_minor")
+            amount("tax", "Tax", "tax_minor")
+            amount("discount", "Discount", "discount_minor")
+            if let minor = payload["total_minor"]?.int, currency.count == 3 { add("total", "Printed total", money(minor: minor, currency: currency)) }
+        case "list.add_items":
+            for (index, item) in (payload["items"]?.array ?? []).enumerated() {
+                guard let name = item["name"]?.string else { continue }
+                var detail = ""
+                if let quantity = item["quantity"]?.double { detail += quantity.formatted() }
+                if let unit = item["unit"]?.string { detail += (detail.isEmpty ? "" : " ") + unit }
+                add("items.\(index).name", "Item \(index + 1)", detail.isEmpty ? name : "\(name), \(detail)", editable: false)
+            }
+            add("list_hint", "List", payload["list_hint"]?.string)
         default:
             break
         }
@@ -346,7 +390,7 @@ nonisolated enum InboxSheetModel {
             let label = leaf == "title" ? "The title" : leaf == "place" ? "The place" : leaf == "merchant" ? "The shop" : "This"
             let value: InboxJSON?
             switch leaf {
-            case "purchased_on":
+            case "purchased_on", "spent_on", "billed_on":
                 guard InboxPayloads.isValidDay(text) else { throw InboxEditError.badDate }
                 value = .string(text)
             case "servings":
@@ -383,5 +427,71 @@ nonisolated enum InboxSheetModel {
         default:
             return json
         }
+    }
+}
+
+// MARK: - The remaining domains (S2-11)
+
+nonisolated extension InboxSheetModel {
+    // MARK: Alternatives
+
+    /// An expense and a draft split of one receipt, both still waiting: shown as one choice ("Just me" or "Split it").
+    struct AlternativePair: Equatable, Sendable {
+        var expense: InboxActionRow
+        var split: InboxActionRow
+        /// The bill id both carry in `new_ids.bill`.
+        var bill: UUID
+    }
+
+    static func alternatives(in actions: [InboxActionRow]) -> [AlternativePair] {
+        let waiting = actions.filter { $0.state == "proposed" }
+        var pairs: [AlternativePair] = []
+        for expense in waiting where expense.kind == "expense.create" {
+            guard let bill = InboxApplier.billID(of: expense),
+                  let split = waiting.first(where: { $0.kind == "bill.draft_split" && InboxApplier.billID(of: $0) == bill }) else { continue }
+            pairs.append(AlternativePair(expense: expense, split: split, bill: bill))
+        }
+        return pairs
+    }
+
+    /// A dismissed way to record a payment whose alternative was chosen has nothing left to show.
+    static func isHiddenAlternative(_ action: InboxActionRow) -> Bool {
+        InboxActionKind(rawValue: action.kind)?.isBillAlternative == true && action.state == "dismissed"
+    }
+
+    static let alternativePrompt = "How do you want to record this bill?"
+    static let justMeLabel = "Just Me"
+    static let splitItLabel = "Split It"
+
+    // MARK: Which list
+
+    static let listQuestionPrompt = "Which list should these go on?"
+    static let noListNote = "You don't have a list to add these to yet. Make a list first."
+
+    // MARK: Typed drafts
+
+    /// A typed draft the server holds for a module the app doesn't have yet: never applied, never asked about.
+    static func isSavedForLater(_ action: InboxActionRow) -> Bool { InboxActionKind.isTypedDraft(action.kind) }
+
+    static let savedForLaterNote = "Saved for later"
+
+    // MARK: Flags that keep an item in review
+
+    private static let reviewFlagNotes: [(flag: String, note: String)] = [
+        ("zone_assumed", "No time zone was printed, so the times use the zone you saved this in. Check them."),
+        ("recurrence_ignored", "Only the first date was added."),
+        ("not_booked", "This lists an event but doesn't show a booking."),
+        ("truncated", "This was long, so only the first part was read."),
+    ]
+
+    /// One line for each of `zone_assumed`, `recurrence_ignored`, `not_booked` and `truncated` the server recorded for a
+    /// proposal (in `match.policy_reasons` or `match.flags`). They keep it waiting for the person.
+    static func reviewFlagNotes(_ action: InboxActionRow) -> [String] {
+        guard action.state == "proposed", let match = action.match else { return [] }
+        var present: Set<String> = []
+        for key in ["policy_reasons", "flags"] {
+            for value in match[key]?.array ?? [] { if let text = value.string { present.insert(text) } }
+        }
+        return reviewFlagNotes.filter { present.contains($0.flag) }.map(\.note)
     }
 }
