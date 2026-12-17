@@ -197,7 +197,7 @@ public object TripAiDraftText {
     }
 
     /** "Musée d'Orsay, 1 Rue de la Légion d'Honneur"; null without a place. */
-    public fun place(draft: TripAiSuggestion): String? {
+    public fun placeLine(draft: TripAiSuggestion): String? {
         val place = draft.place ?: return null
         return listOfNotNull(place.name, place.address).filter { it.isNotEmpty() }.joinToString(", ")
     }
@@ -230,7 +230,7 @@ public object TripAiDraftText {
         use24Hour: Boolean? = null,
     ): String {
         val parts = ArrayList<String>()
-        place(draft)?.let(parts::add)
+        placeLine(draft)?.let(parts::add)
         travel(draft, zone, locale, use24Hour)?.let(parts::add)
         if (draft.reason.isNotEmpty()) parts += draft.reason
         if (draft.validationValue != TripAiValidation.CURRENT) parts += TripAiText.NEEDS_CHECKING

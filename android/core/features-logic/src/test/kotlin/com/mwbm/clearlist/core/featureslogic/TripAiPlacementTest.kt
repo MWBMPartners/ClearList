@@ -207,7 +207,10 @@ class TripAiPlacementTest {
         assertTrue("**Louvre** [tickets](https://example.com) <b>x</b>" in TripAiDraftText.accessibilityLabel(loud, london))
         // The card shows names, places and reasons as plain strings in a Text, never an AnnotatedString parsed from markup:
         // TripAiCardTest pins that on the drawn card, and TripAiCardSourcesTest on the source.
-        assertEquals("Tate, Bankside", TripAiDraftText.place(loud.copy(place = TripAiPlace("Tate", "Bankside", 51.5, -0.1, null, null))))
+        assertEquals(
+            "Tate, Bankside",
+            TripAiDraftText.placeLine(loud.copy(place = TripAiPlace("Tate", "Bankside", 51.5, -0.1, null, null))),
+        )
     }
 
     @Test
@@ -262,7 +265,7 @@ class TripAiPlacementTest {
         val travel = TripAiDraftText.travel(routed, london, en).orEmpty()
         assertTrue(travel.startsWith("About 12 min by transit, estimated at ") && travel.endsWith(":00"), travel)
         assertEquals("About 12 min by transit, estimated at 00:00", travel)
-        assertEquals("Tate, Bankside", TripAiDraftText.place(routed))
+        assertEquals("Tate, Bankside", TripAiDraftText.placeLine(routed))
     }
 
     // Who decides

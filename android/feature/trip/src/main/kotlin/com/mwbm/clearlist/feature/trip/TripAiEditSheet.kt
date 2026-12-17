@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,7 +67,6 @@ import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
 import kotlinx.coroutines.launch
 import java.time.ZoneId
-import java.util.Locale
 
 /** Which of the form's two times a time prompt is setting. */
 private enum class TimeField { STARTS, ENDS }
@@ -101,7 +101,7 @@ internal fun TripAiEditSheet(
         }
     }
     val title = stringResource(R.string.trip_ai_edit_title)
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val use24Hour = rememberUse24Hour()
     val zone = form.stop?.zone ?: ZoneId.systemDefault()
 

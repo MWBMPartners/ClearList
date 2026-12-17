@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,7 +51,6 @@ import com.mwbm.clearlist.core.network.TripAiText
 import com.mwbm.clearlist.core.network.TripAiValidation
 import com.mwbm.clearlist.core.network.TripAiVote
 import java.time.ZoneId
-import java.util.Locale
 
 // AI suggestions on the trip screens (AI trips A2; iOS ViewsTripAIDraftCard.swift `TripAIDraftCard`): the draft card, its decisions
 // (Accept, Edit, Discard, Ask Group to Vote), the poll's Interested and Not for Me, and the Ideas section's label. Placement and
@@ -135,7 +135,7 @@ private fun Details(
     uuid: String,
 ) {
     val colors = ClearlistTheme.colors
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val use24Hour = rememberUse24Hour()
     val label = TripAiDraftText.accessibilityLabel(draft, zone, locale, use24Hour)
     val spoken = TripAiDraftText.spoken(draft, zone, locale, use24Hour)
@@ -169,7 +169,7 @@ private fun Details(
         }
         BasicText(draft.name, style = appText(17f, colors.text, FontWeight.SemiBold))
         Line(TripAiDraftText.timeRange(draft, zone, locale, use24Hour) ?: stringResource(R.string.trip_ai_idea), "clock")
-        TripAiDraftText.place(draft)?.let { Line(it, "mappin.and.ellipse") }
+        TripAiDraftText.placeLine(draft)?.let { Line(it, "mappin.and.ellipse") }
         TripAiDraftText.travel(draft, zone, locale, use24Hour)?.let { Line(it, travelSymbol(draft.travelMode)) }
         if (draft.reason.isNotEmpty()) BasicText(draft.reason, style = appText(14f, colors.textSecondary))
         Line(stringResource(R.string.trip_ai_opening_hours), "info.circle", size = 13f)

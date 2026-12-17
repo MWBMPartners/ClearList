@@ -365,45 +365,86 @@
     <string name="trip_balances">Balances</string>
 
     <!-- AI trip suggestions on the stop and day screens (AI trips A2): the words are iOS's `TripAIText` (UtilitiesTripAIText.swift), pinned by TripAiCardSourcesTest. -->
+    <!-- UtilitiesTripAIText.swift:18 -->
     <string name="trip_ai_suggestion">AI suggestion</string>
+    <!-- UtilitiesTripAIText.swift:19 -->
     <string name="trip_ai_not_confirmed">not confirmed</string>
+    <!-- UtilitiesTripAIText.swift:20 -->
     <string name="trip_ai_opening_hours">Opening hours not checked</string>
+    <!-- UtilitiesTripAIText.swift:21 -->
     <string name="trip_ai_needs_checking">Needs checking</string>
+    <!-- UtilitiesTripAIText.swift:143 -->
     <string name="trip_ai_idea">Idea</string>
+    <!-- UtilitiesTripAIText.swift:129 -->
     <string name="trip_ai_accept">Accept</string>
+    <!-- UtilitiesTripAIText.swift:130 -->
     <string name="trip_ai_edit">Edit</string>
+    <!-- UtilitiesTripAIText.swift:131 -->
     <string name="trip_ai_discard">Discard</string>
+    <!-- UtilitiesTripAIText.swift:132 -->
     <string name="trip_ai_ask_vote">Ask Group to Vote</string>
+    <!-- UtilitiesTripAIText.swift:133 -->
     <string name="trip_ai_close_voting">Close Voting</string>
+    <!-- UtilitiesTripAIText.swift:134 -->
     <string name="trip_ai_interested">Interested</string>
+    <!-- UtilitiesTripAIText.swift:135 -->
     <string name="trip_ai_not_for_me">Not for me</string>
+    <!-- UtilitiesTripAIText.swift:136 -->
     <string name="trip_ai_accept_day">Accept Day</string>
+    <!-- UtilitiesTripAIText.swift:137 -->
     <string name="trip_ai_discard_remaining">Discard Remaining</string>
+    <!-- UtilitiesTripAIText.swift:138 -->
     <string name="trip_ai_undo_discard">Undo Discard</string>
+    <!-- UtilitiesTripAIText.swift:139 -->
     <string name="trip_ai_accept_anyway">Accept Anyway</string>
+    <!-- UtilitiesTripAIText.swift:140 -->
     <string name="trip_ai_checks_title">Some details aren\'t checked</string>
+    <!-- UtilitiesTripAIText.swift:141 -->
     <string name="trip_ai_checks_body">A place or a travel time couldn\'t be confirmed. You can still accept it and check it yourself.</string>
+    <!-- UtilitiesTripAIText.swift:206 -->
     <string name="trip_ai_suggestions">AI Suggestions</string>
+    <!-- UtilitiesTripAIText.swift:208 -->
     <string name="trip_ai_your_vote">Your vote</string>
+    <!-- UtilitiesTripAIText.swift:209 -->
     <string name="trip_ai_couldnt_decide">Couldn\'t Update Suggestion</string>
+    <!-- UtilitiesTripAIText.swift:210 -->
     <string name="trip_ai_ok">OK</string>
+    <!-- UtilitiesTripAIText.swift:22 -->
     <string name="trip_ai_cancel">Cancel</string>
+    <!-- UtilitiesTripAIText.swift:180 -->
     <string name="trip_ai_edit_title">Edit Suggestion</string>
+    <!-- UtilitiesTripAIText.swift:181 -->
     <string name="trip_ai_save">Save</string>
+    <!-- UtilitiesTripAIText.swift:182 -->
     <string name="trip_ai_field_name">Name</string>
+    <!-- UtilitiesTripAIText.swift:183 -->
     <string name="trip_ai_field_stop">Stop</string>
+    <!-- UtilitiesTripAIText.swift:184 -->
     <string name="trip_ai_field_day">Day</string>
+    <!-- UtilitiesTripAIText.swift:185 -->
     <string name="trip_ai_no_day">No Day (Idea)</string>
+    <!-- UtilitiesTripAIText.swift:186 -->
     <string name="trip_ai_field_timed">Set a Time</string>
+    <!-- UtilitiesTripAIText.swift:187 -->
     <string name="trip_ai_field_starts">Starts</string>
+    <!-- UtilitiesTripAIText.swift:188 -->
     <string name="trip_ai_field_ends">Ends</string>
+    <!-- UtilitiesTripAIText.swift:189 -->
     <string name="trip_ai_field_travel">Getting There</string>
+    <!-- UtilitiesTripAIText.swift:190 -->
     <string name="trip_ai_edit_note">Changing the day, time, stop or travel mode starts a new round of votes.</string>
+    <!-- UtilitiesTripAIText.swift:191 -->
     <string name="trip_ai_problem_name">Give it a name.</string>
+    <!-- UtilitiesTripAIText.swift:192 -->
     <string name="trip_ai_problem_ends">It must end after it starts.</string>
+    <!-- UtilitiesTripAIText.swift:193 -->
     <string name="trip_ai_problem_long">It can last at most 8 hours.</string>
+    <!-- UtilitiesTripAIText.swift:194 -->
     <string name="trip_ai_problem_day">Choose a day this stop has.</string>
+    <!-- UtilitiesTripAIText.swift:197 -->
     <string name="trip_ai_travel_walk">Walk</string>
+    <!-- UtilitiesTripAIText.swift:198 -->
     <string name="trip_ai_travel_drive">Drive</string>
+    <!-- UtilitiesTripAIText.swift:199 -->
     <string name="trip_ai_travel_transit">Public Transport</string>
 </resources>
