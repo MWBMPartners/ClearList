@@ -543,3 +543,25 @@ The benchmark's finding 3: an import the rules couldn't classify cost two calls,
 - **`onePass: false`** in `RouterDeps` turns it off (the benchmark uses it to compare).
 - **The effect** (`BENCHMARK.md`, recorded, simulated): on the three fixtures it applies to, one call instead of two, 19% less on the instant lane and 41% less overnight; the mean simulated cost per charged task falls from 0.376p to 0.358p instant and from 0.214p to 0.188p overnight. Every call stays within its ceiling.
 - **Model sets.** With Haiku first (the alternative in D5), the one-pass read is the `extract` model's, so Haiku also classifies those items.
+
+## 18. Proactive checks (S2-05)
+
+Pure, deterministic checks that turn what a person already has into a few plain "Heads Up" suggestions. Code: `supabase/functions/_shared/inbox/checks.ts` (TypeScript) and `ios/Clearlist/UtilitiesInboxChecks.swift` (Swift). Shared vectors: `supabase/tests/proactive-check-vectors.json`, identical copy `ios/ClearlistTests/ProactiveCheckVectors.json`. Tests: `supabase/tests/inbox-checks.test.mjs`, `ios/ClearlistTests/InboxChecksTests.swift`. No wire change: nothing here is sent to or from the device.
+
+- **Input.** `{today, trips[{id, title, start_date?, end_date?, plans[{id, kind?, title, starts_at?, ends_at?, start_date?, end_date?, place?}]}], receipts[...], recipes[...], list_items[...]}`. Times are timestamps with an offset; the wall clock printed in the string is the local time, and no time-zone database is used. A device plan has no kind, so it is read from its title (`planKind`).
+- **Output.** A list of findings `{id, check, severity, message, link {kind: trip|receipt|recipe, id}, refs[]}`, urgent first, then by check, then by id. The id is stable, so a dismissal holds. A finding is a suggestion only: nothing here books, pays, messages or invites.
+- **Checks and thresholds** (`CHECK_LIMITS`):
+
+| Check | Fires when | Urgent when |
+| --- | --- | --- |
+| `overlap` | two timed plans (a stay never counts) overlap by 15 minutes or more; one finding per trip | the earliest clash is today, tomorrow or the day after |
+| `arrival_gap` | a flight or train lands at 22:00 or later on the day a stay begins; or a night of the trip has no stay, when the trip has stays and every stay has an end day (an overnight journey covers its night) | as above |
+| `missing_segment` | the last flight or train is 2 or more days before the trip ends (and the trip starts within 120 days), or a stay's city (the last comma part of its place) has no flight or train to it, when every journey names a place | the journey or stay is in the next 3 days |
+| `duplicate_receipt` | same shop (letters and digits), day, currency and a total of 3.00 or more, within the last 45 days | never |
+| `receipt_total` | items, subtotal, tax and total disagree by more than the larger of 0.50 and 2% of the total, or the items exceed the total, or fall under two thirds of it | never |
+| `recipe_suggestion` | a recipe saved in the last 7 days with 3 or more ingredients, not all on a list | never |
+
+- **Suppressed.** A trip whose last day is before today; a receipt older than 45 days or in the future; an amount under 3.00 for duplicates; a stay with no end day for the nights check; a trip with no stays for the nights check; a recipe with every ingredient already on a list.
+- **Recipes.** An ingredient counts as "on a shopping list" when its food words (no numbers, units or filler) match an item that is not yet collected. A collected item proves nothing. The message always says that ClearList doesn't know what's in your cupboard; there is no pantry stock anywhere in the product.
+- **Server.** Only over the owner's own import actions and the shared trips they can open: `proactiveForOwner({owner_id, today, actions, shared_trips?})` answers `{owner_id, urgent[], digest[]}`. S2-13 calls it per owner with `today` in the owner's local day, sends nothing from it, and claims each send with `inbox_notify_record` (section 16.6; `ref` is `{action_id, reason}` for an alert, or the digest's `{local_day}`). `inputFromActions` reads live actions (`proposed`, `approved`, `applying`, `applied`) and joins imports to one trip by `match.reuse_trip_id`, else `new_ids.trip`. Personal trips, receipts and recipes that never reached the server are checked on the device only.
+- **Device.** The inbox sheet shows the findings as "Heads Up", recomputed when the sheet opens, after an apply changes the rows, and when the app comes to the foreground. They don't count toward the toolbar badge. A person can dismiss one; the dismissal is kept on the device by finding id.
