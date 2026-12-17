@@ -46,7 +46,8 @@ test("recorded mode runs a subset through the real router with no network call, 
   assert.ok(by("flight", "overnight").costMicroUsd < by("flight").costMicroUsd, "batch bills half");
   assert.deepEqual([by("flight").precision, by("flight").coverage], [1, 1]);
   assert.equal(by("flight").decision, "auto");
-  assert.equal(by("shopping-list").abstained, true);
+  // S2-10: the note is read deterministically now (a heading and short lines), so nothing is abstained and no model is called.
+  assert.deepEqual([by("shopping-list").path, by("shopping-list").abstained, by("shopping-list").costMicroUsd], ["deterministic", false, 0]);
   assert.equal(by("shopping-list").decision, "review");
   assert.equal(by("cancelled").decision, "review");
   assert.ok(MODEL_SETS.sonnet.escalate === null);
