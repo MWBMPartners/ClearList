@@ -1,0 +1,113 @@
+// The Smart Inbox classifier: which slice domain an item belongs to, and whether it is sensitive
+// (docs/universal-inbox/PLAN.md §7 "Unknown or sensitive", §8; ACCEPTANCE §3.38). Rules run first and locally on the
+// whole text; the model is asked only when they can't decide, and then sees a minimal excerpt (prompts.ts
+// `minimalText`). A sensitive item (health, identity, bank, legal) always goes to review and no model reads it after
+// the classifier; unknown content goes to review. Lines that read as injected instructions never steer the domain
+// rules, but the sensitive scan reads everything, so no text can talk its way out of it. Pure TypeScript: no logs.
+
+import {
+  BOOKING_KINDS, type BookingKind, type ExtractionInput, type InboxDomain, SENSITIVE_CLASSES, type SensitiveClass,
+  SLICE_DOMAINS,
+} from "./adapter.ts";
+import { norm, type PreparedSource, suspectLine } from "./prompts.ts";
+import { parseReply } from "./schemas.ts";
+
+export type Classification = {
+  domain: InboxDomain;
+  bookingKind: BookingKind | null;
+  sensitive: SensitiveClass | null;
+  by: "rules" | "model";
+  /** What decided it: matched rule words, or the model's quote (checked against its excerpt). */
+  evidence: string[];
+};
+
+// ---------------------------------------------------------------- sensitive classes
+
+type Rule = { re: RegExp; weight: number };
+// Strong patterns (2) are identifiers or document titles; weak ones (1) need company. A class needs a score of 2.
+const SENSITIVE_RULES: Record<SensitiveClass, Rule[]> = {
+  health: [
+    { re: /\bnhs (?:number|no\.?)\b/u, weight: 2 }, { re: /\b(?:medical|health) records?\b/u, weight: 2 },
+    { re: /\b(?:diagnos(?:is|ed)|prescription|prescribed|test results?|blood tests?|discharge summary)\b/u, weight: 2 },
+    { re: /\b(?:patient|clinic|consultant|dosage|medication|symptoms|gp surgery|hospital number)\b/u, weight: 1 },
+  ],
+  identity: [
+    { re: /(?:^|\s)p<[a-z]{3}[a-z<]{5,}/u, weight: 2 }, // a passport's machine-readable zone
+    { re: /\bpassport (?:number|no\.?)\s*:?\s*(?=[a-z]*\d)[a-z0-9]{6,9}\b/u, weight: 2 },
+    { re: /\b(?:national insurance number|social security number|driving licen[cs]e number|tax (?:reference|identification) number|biometric residence)\b/u, weight: 2 },
+    { re: /\b[a-ceghj-pr-tw-z]{2} ?\d{2} ?\d{2} ?\d{2} ?[a-d]\b/u, weight: 1 }, // a UK National Insurance number's shape
+    { re: /\b(?:date of birth|place of birth|nationality)\b/u, weight: 1 },
+  ],
+  bank: [
+    { re: /\b(?:bank statement|statement period|opening balance|closing balance)\b/u, weight: 2 },
+    { re: /\b(?:iban|bic|swift)\s*:?\s*[a-z]{2}\d{2}[a-z0-9 ]{10,30}/u, weight: 2 },
+    { re: /\bsort code\s*:?\s*\d{2}-\d{2}-\d{2}\b/u, weight: 2 },
+    { re: /\b(?:account number|overdraft|direct debits?|standing orders?)\b/u, weight: 1 },
+  ],
+  legal: [
+    { re: /\b(?:without prejudice|power of attorney|county court|high court|claim form|witness statement|statutory declaration)\b/u, weight: 2 },
+    { re: /\b(?:claimant|defendant|solicitors?|tribunal|summons|case number|hereby|tenancy agreement)\b/u, weight: 1 },
+  ],
+};
+
+/** The sensitive class the whole text shows, or null. Reads every line, suspect ones too. */
+export function scanSensitive(text: string): SensitiveClass | null {
+  const t = norm(text);
+  if (!t) return null;
+  let best: SensitiveClass | null = null, bestScore = 1;
+  for (const cls of SENSITIVE_CLASSES) {
+    const score = SENSITIVE_RULES[cls].reduce((s, r) => s + (r.re.test(t) ? r.weight : 0), 0);
+    if (score > bestScore) { best = cls; bestScore = score; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- domains
+
+const WORDS: Record<BookingKind | "receipt" | "recipe", RegExp[]> = {
+  flight: [/\bflights?\b/, /\bboarding\b/, /\bdeparture\b/, /\barrival\b/, /\bgate\b/, /\bterminal\b/, /\bpnr\b/, /\bairlines?\b/, /\bbaggage\b/, /\be-?ticket\b/],
+  hotel: [/\bhotel\b/, /\bcheck-?in\b/, /\bcheck-?out\b/, /\brooms?\b/, /\bnights?\b/, /\bguests?\b/, /\bstay\b/, /\breservation\b/],
+  train: [/\btrains?\b/, /\bcoach\b/, /\bplatform\b/, /\brail(?:way|card)?\b/, /\bcarriage\b/, /\bstation\b/, /\bdeparts\b/],
+  event: [/\btickets?\b/, /\bdoors open\b/, /\bvenue\b/, /\badmit\b/, /\bconcert\b/, /\bperformance\b/, /\bevent\b/, /\bshow\b/],
+  receipt: [/\btotal\b/, /\bsubtotal\b/, /\bvat\b/, /\bchange due\b/, /\bcontactless\b/, /\breceipt\b/, /\bbalance due\b/, /\bcashier\b/, /\btill\b/, /\bcard payment\b/, /\bqty\b/],
+  recipe: [/\bingredients\b/, /\bmethod\b/, /\bserves\b/, /\bpreheat\b/, /\btbsp\b/, /\btsp\b/, /\btablespoons?\b/, /\bteaspoons?\b/, /\bstir\b/, /\bwhisk\b/, /\brecipe\b/, /\boven\b/],
+};
+
+/** How the rules read the domain: decided when one domain has at least 3 distinct words and twice the runner-up. */
+export function classifyByRules(input: ExtractionInput, source: PreparedSource): Classification | null {
+  const sensitive = scanSensitive(source.text);
+  // A shared link with no page text is a link: PLAN §7 reads it without a model.
+  if (input.kind === "url" && !source.hasText) return { domain: "link", bookingKind: null, sensitive, by: "rules", evidence: ["url"] };
+  const text = norm(source.text.split("\n").filter((l) => !suspectLine(l)).join("\n"));
+  if (!text) return null;
+  const hits = (res: RegExp[]) => res.filter((re) => re.test(text)).map((re) => re.source);
+  const kinds = BOOKING_KINDS.map((k) => ({ k, words: hits(WORDS[k]) })).sort((a, b) => b.words.length - a.words.length);
+  const scores: { domain: InboxDomain; words: string[] }[] = [
+    { domain: "booking" as const, words: [...new Set(kinds.flatMap((k) => k.words))] },
+    { domain: "receipt" as const, words: hits(WORDS.receipt) },
+    { domain: "recipe" as const, words: hits(WORDS.recipe) },
+  ].sort((a, b) => b.words.length - a.words.length);
+  const [top, next] = scores;
+  if (top.words.length < 3 || top.words.length < 2 * next.words.length) return null;
+  const bookingKind = top.domain === "booking" && kinds[0].words.length > (kinds[1]?.words.length ?? 0) ? kinds[0].k : null;
+  return { domain: top.domain, bookingKind, sensitive, by: "rules", evidence: top.words };
+}
+
+/**
+ * The model's classification, validated. A reply that doesn't conform, or a domain whose quote isn't in the excerpt
+ * the model saw, is unknown (review). Any sensitive class the model names is kept: it only ever sends an item to
+ * review. `excerpt` is null when the model saw an image or a PDF instead of text.
+ */
+export function readClassification(text: unknown, excerpt: string | null): Classification {
+  const unknown: Classification = { domain: "unknown", bookingKind: null, sensitive: null, by: "model", evidence: [] };
+  const parsed = parseReply("classify", text);
+  if (!parsed.ok) return unknown;
+  const r = parsed.raw as { domain: string; booking_kind: string; sensitive: string; evidence: string };
+  const sensitive = (SENSITIVE_CLASSES as readonly string[]).includes(r.sensitive) ? r.sensitive as SensitiveClass : null;
+  const domain = (SLICE_DOMAINS as readonly string[]).includes(r.domain) ? r.domain as InboxDomain : "unknown";
+  const quote = norm(r.evidence);
+  const evidenced = excerpt === null || (quote.length >= 3 && quote.split(" ").length <= 12 && norm(excerpt).includes(quote));
+  if (domain === "unknown" || !evidenced) return { ...unknown, sensitive };
+  const bookingKind = domain === "booking" && (BOOKING_KINDS as readonly string[]).includes(r.booking_kind) ? r.booking_kind as BookingKind : null;
+  return { domain, bookingKind, sensitive, by: "model", evidence: excerpt === null ? [] : [quote] };
+}

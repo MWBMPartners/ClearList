@@ -1,0 +1,19 @@
+Skylark Air - Booking confirmation
+Your booking reference: QX7RTZ
+
+Passenger: A. Traveller
+
+Outbound flight SK 214
+Depart: Tue 12 Jan 2027 07:45 London Gatwick (LGW) North Terminal
+Arrive: Tue 12 Jan 2027 11:05 Lisbon Humberto Delgado (LIS) Terminal 1
+
+Return flight SK 215
+Depart: Mon 18 Jan 2027 12:10 Lisbon Humberto Delgado (LIS) Terminal 1
+Arrive: Mon 18 Jan 2027 14:40 London Gatwick (LGW) North Terminal
+
+Fare breakdown
+Base fare: £96.00
+Taxes and charges: £52.20
+Total paid: £148.20
+
+Check-in closes 40 minutes before departure. Baggage allowance: 1 cabin bag.
