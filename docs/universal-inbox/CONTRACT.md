@@ -256,3 +256,46 @@ Both use the section 7 error body (404 adds the code `not_found`). The signed UR
 
 **The kick hook S1-08 fills in:** `kickInstantWorker()` in `_shared/inbox/kick.ts` (no arguments, never throws). Ingest and `inbox-api` call it through `EdgeRuntime.waitUntil` when `inbox_submit_core` answers `kick: true`, and on a manual kick.
 
+## 13. Learned rules (S2-01)
+
+Written by S2-01: `supabase/migrations/20261218110000_inbox_rules.sql` and its engine `supabase/functions/_shared/inbox/rules.ts`, tested by `supabase/tests/inbox-rules.test.mjs`. Called like the section 11 RPCs (`POST /rest/v1/rpc/<name>`, the user's JWT, named arguments); only `authenticated` may call them. S2-02 wires the rules into the policy step and builds the Learned Rules screen.
+
+### 13.1 What the server learns from
+
+- **Evidence is only the user's own decision.** `inbox_decide` (`confirm`, `correct`, `dismiss`) and `inbox_undo` record it, in the same transaction, when the action's owner makes them. Nothing the worker, the policy (an auto-filed action) or a device's claim and acknowledgement does is evidence. `needs_review` withdraws the action's evidence, and a later decision on the same action replaces it, so one decision counts once.
+- **Scope.** A decision teaches about what can match it again. That is a receipt's merchant (`signal: "merchant"`, key: NFKC, lower case, letters and digits only). It is also the host of the item's URL (`signal: "host"`, key: the ASCII host in lower case, without `www.`). The URL is a link's `url`, a recipe's `source_url` (else the import's URL), or otherwise the import's own URL or the page it was shared from. An item with neither teaches nothing.
+- **Target.** Confirming or correcting a proposal files it: `outcome: "file"`, with the learnable fields of the payload as approved. Only a link's `list_hint` is learnable. Dismissing it is `"dismiss"`. Undoing a filed one only ever counts against a rule.
+- **Unconfirmed inferences are never preferences.** A confirmation or correction supports its target, because the user approved the values. A dismissal supports only when the item was read without a model. A dismissal of a model's reading, and every undo, only count against.
+- **Window.** Evidence counts for 180 days; the daily sweep deletes it after that.
+
+### 13.2 Rules and their states
+
+One rule per scope. `origin` is `learned` (from evidence) or `explicit` (the user stated it with `inbox_rule_edit` or `inbox_rule_from_action`).
+
+- **Learned rules.** A scope with no rule gets one once its latest 3 choices are consistent: they all support the same target. It is then `suggested`. It acts by itself (`active`) only with `min_evidence` supporting choices (5 by default) **and** automation on. Automation means the user's `auto_file` setting and the operator's `auto_file` flag are both on; without it, the rule stays `suggested`.
+- **Conflict.** Any counted choice with another target pauses a rule (`conflict`). A learned rule re-learns from a new run of 3 consistent choices: that target, counted from the run. An explicit rule never changes by itself; the user edits or resets it.
+- **Expiry.** A learned rule is `expired` once fewer than 3 supporting choices are left in the window, which is 180 days after its third most recent one. An explicit rule expires 180 days after it was stated or last chosen again.
+- **States**, in order: `disabled` (turned off: not used, not suggested, and its scope isn't learned again while it is kept); `expired`; `conflict`; `active` (an explicit rule, or a learned one as above); `suggested`.
+- **Precedence**, which the policy step applies (`decideRules` in `rules.ts`): an active explicit rule, then an active learned rule, then the policy's own inference. Within a level the more specific signal (`merchant`) wins. Rules at one level that disagree are not applied: the item goes to review. A rule that isn't active is shown as a suggestion only. Only a filing rule ever files without review, and only while automation is on. A dismissal is never done for the user.
+- **Retention.** The sweep deletes learned rules nothing supports any more. It deletes rules turned off a year ago, and explicit rules a year after they expired. Rules and evidence go with the account.
+
+### 13.3 The RPCs
+
+| RPC | Answers |
+| --- | --- |
+| `inbox_rules()` | `{automation, thresholds: {suggest: 3, activate: 5, window_days: 180}, rules: [rule]}`, newest first |
+| `inbox_rule_edit(p_rule uuid, p_version int, p_changes jsonb = {})` | `{rule}`. `p_changes` holds any of `outcome` (`"file"` or `"dismiss"`) and `fields` (`{"list_hint"}` for a link; `{}` clears; a dismissal has none). `{}` keeps the target: use it to accept a suggestion or confirm a paused or expired rule. The rule becomes `explicit`, counts from now (earlier choices against it no longer pause it) and expires 180 days on. A turned-off rule stays off. |
+| `inbox_rule_disable(p_rule uuid, p_version int, p_disabled bool = true)` | `{rule}`. Off, or back on with `false`; asking for the state it is in changes nothing. |
+| `inbox_rule_reset(p_rule uuid, p_version int)` | `{rule_id, evidence}`: the rule and all evidence in its scope are deleted, so learning there starts over. A repeat is `not_found`: treat it as done. |
+| `inbox_rules_reset()` | `{rules, evidence}`: every rule and piece of evidence of the caller is deleted. |
+| `inbox_rule_from_action(p_action uuid, p_outcome text, p_fields jsonb = {})` | `{rule}`: an explicit rule for the action's most specific scope ("always do this"), created, or replacing that scope's rule and turning it back on. The server derives the scope; `no_scope` when there is none. |
+
+**A rule** is `{id, origin, domain, signal, value_key, label, outcome, fields, min_evidence, support, against, conflict_since, last_evidence_at, expires_at, disabled_at, last_used_at, created_at, updated_at, version, state, needed, explanation}`.
+
+- `domain` is `booking`, `receipt`, `recipe` or `link`; `label` is how to name the scope ("Tesco", "youtube.com").
+- `support` and `against` are the counted choices for and against it; `needed` is how many more supporting choices a learned rule needs before it may act.
+- `explanation` is one or two sentences in the app's words, the same as `explainRule` in `rules.ts`, for example: "Learned from 3 matching choices for links from youtube.com: file them in “Watch later”. Only a suggestion until you make this choice twice more. It expires on 18 June 2027 unless you make this choice again."
+
+**Refusals** follow section 11.6: `account_unavailable` (42501); `invalid_request` (22023: a malformed argument, or fields the rule's domain can't learn); `not_found` (P0002: no rule or action of the caller's; another account's gets the same); `stale_version` (P0001, `details` `{"version", "state"}`); `no_scope` (P0001).
+
+**Service functions** (the worker, S2-02): `inbox_rules_for(p_owner)` answers `{automation, rules: [rule]}` for `decideRules`; `inbox_rule_used(p_owner, p_rule)` stamps `last_used_at`; `inbox_record_rule_evidence(p_action, p_kind)` is what the trigger calls; `inbox_rules_sweep()` is the daily retention.
