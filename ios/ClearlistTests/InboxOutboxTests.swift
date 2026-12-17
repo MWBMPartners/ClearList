@@ -84,9 +84,12 @@ struct InboxOutboxTests {
     }
 
     @Test func statusModelRules() {
-        #expect(InboxStatus.allCases.count == 8)
+        #expect(InboxStatus.allCases.count == 9)
         #expect(InboxStatus(serverStatus: "needs_review") == .needsReview)
         #expect(InboxStatus(serverStatus: "ready") == nil)
+        #expect(InboxStatus(serverStatus: "consent_held") == .consentHeld)
+        #expect(InboxStatus.consentHeld.isUnresolved && InboxStatus.consentHeld.isConfirmedByServer)
+        #expect(InboxStatus(rawValue: "quota_held") == .quotaHeld)
         #expect(InboxStatus.localPending.label == "Saved on Device")
         #expect(InboxStatus.received.label == "Received")
         #expect(InboxStatus.filed.label == "Organised")
