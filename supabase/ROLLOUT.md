@@ -595,6 +595,10 @@ or removed member's draft votes and consent on that trip. Drafts never touch
 nothing until an admin accepts a draft (a later batch). A trip with no
 memberships, or an id the server doesn't hold as a list, is "local": its
 drafts are private to the account that asked, keyed by account and trip id.
+So is any id the account isn't on (F1 review L1): another account's trip,
+shared or not, answers exactly as an id that doesn't exist, so ids can't be
+probed, and consent is kept per account, trip and mode, so nothing given for a
+local trip counts once that id is a shared trip the account joins.
 None of this needs the switch: with it `off`, nothing creates drafts yet.
 B2a adds only functions (all service-only: the `trip-ai` Edge function, a
 later batch, calls them) and one cron job. `clearlist_trip_ai_snapshot` and

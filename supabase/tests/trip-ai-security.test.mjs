@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { resetMapsToken } from "../functions/places/maps.ts";
 import { readCandidates, TRIP_AI_SYSTEM } from "../functions/trip-ai/anthropic.ts";
@@ -7,7 +8,7 @@ import { applePlanner, modesFor } from "../functions/trip-ai/planner.ts";
 import { localDay, routePairs, schedule } from "../functions/trip-ai/schedule.ts";
 import { makeStore, testKey, testKeys } from "./apple-fixtures.mjs";
 import { activity, anthropicStub, applePlace, appleStub, claudeMessage, edgeFixture, fakeGenerator, stubbedGenerator } from "./trip-ai-harness.mjs";
-import { other, owner, R, S1, tripAdmin, viewer } from "./trip-ai-fixture.mjs";
+import { editor, L, other, owner, P, PS, R, S1, stranger, tripAdmin, viewer, XR, XS } from "./trip-ai-fixture.mjs";
 
 // Regressions for the F1 security review of the AI trips backend (run notes f1-security-review.md; the reviewer's
 // probes, ported): each test failed before its fix. Against the real handler, store and SQL (the AI trip fixture's
@@ -246,3 +247,56 @@ test("L8: SQL refuses a draft name with bidi or zero-width characters, from an e
     await assert.rejects(h.seedDrafts({ name }), e => e.code === "23514", JSON.stringify(name));
   }
 });
+
+// ---------- L1: local trips are each account's own, whatever the id ----------
+
+/** [uid]'s state of [trip] without the id and the clock: what tells one trip from another. */
+const stateOf = async (h, uid, trip) => {
+  const r = await h.state(uid, trip);
+  assert.equal(r.ok, true, `${trip}: ${JSON.stringify(r)}`);
+  const { tripId, serverTime, ...rest } = r.data;
+  assert.equal(tripId, trip);
+  return rest;
+};
+
+test("L1: any id Sam isn't on answers exactly as an id that doesn't exist: his own empty local trip, so ids can't be probed", async () => {
+  const h = await edgeFixture();
+  const U = randomUUID(), D = randomUUID();
+  await h.db.query("INSERT INTO grocery_lists(id,user_id,name) VALUES ($1,$2,'Xavi private list')", [U, other]);
+  await h.db.query("INSERT INTO grocery_lists(id,user_id,name,layout,deleted_at) VALUES ($1,$2,'Old trip','itinerary',now())", [D, owner]);
+  const nowhere = await stateOf(h, stranger, randomUUID());
+  assert.deepEqual(nowhere, { mode: "local", available: true, policyVersion: 1, isOwner: true, canManage: true, ownerId: stranger, adminIds: [],
+    memberCount: 1, consent: { always: false, grantedAt: null }, run: null, suggestions: [] });
+  // Olive's unshared trip and its stop, her shared trip and its stop, her shared grocery list, Xavi's plain list and his
+  // trip, a deleted trip: all the same.
+  for (const id of [P, PS, R, S1, L, U, XR, XS, D]) assert.deepEqual(await stateOf(h, stranger, id), nowhere, id);
+  // So is consenting: a session of his own, as on an id that doesn't exist.
+  for (const id of [P, R, randomUUID()]) {
+    const st = ok(await h.send(stranger, { op: "consent", tripId: id, mode: "once" }));
+    assert.deepEqual([st.mode, st.ownerId, st.run.mine, st.run.status, st.suggestions], ["local", stranger, true, "questions", []], id);
+  }
+  // A member still sees the trip as it is, and is told a stop isn't a trip.
+  assert.equal((await stateOf(h, editor, R)).mode, "shared");
+  assert.deepEqual([(await h.state(editor, S1)).code, (await h.state(editor, S1)).hint], ["22023", "invalid_request"]);
+});
+
+test("L1: what Sam does under another account's trip id stays his: it never reaches that trip, even once he joins it", async () => {
+  const g = fakeGenerator();
+  const h = await edgeFixture({ generator: g });
+  // Sam allows AI planning "always" on Olive's unshared trip P, as if it were his own device trip.
+  ok(await h.send(stranger, { op: "consent", tripId: P, mode: "always" }));
+  // Olive's own view of P knows nothing of it.
+  const olive = await stateOf(h, owner, P);
+  assert.deepEqual([olive.ownerId, olive.consent.always, olive.run], [owner, false, null]);
+  // Olive shares P with Sam and makes him an admin: his consent was for his own local P, not for her shared trip.
+  await h.db.query("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'owner','Olive'),($1,$3,'editor','Sam')", [P, owner, stranger]);
+  assert.equal((await h.call(owner, "clearlist_set_trip_admin", { p_trip: P, p_member: stranger, p_enabled: true })).ok, true);
+  const sams = await stateOf(h, stranger, P);
+  assert.deepEqual([sams.mode, sams.ownerId, sams.consent.always, sams.run], ["shared", owner, false, null]);
+  // A shared session of his needs its own consent: an "always" session's consent row must be the shared trip's.
+  const rows = (await h.db.query("SELECT mode, revoked_at IS NULL AS live FROM trip_ai_consents WHERE trip_id=$1 AND user_id=$2", [P, stranger])).rows;
+  assert.deepEqual(rows, [{ mode: "local", live: true }]);
+  const [run] = await h.seedRuns({ trip_id: P, user_id: stranger, consent: "always", status: "generating", attempts: 1, mode: "shared" });
+  assert.deepEqual(await h.serviceCall("clearlist_trip_ai_checkpoint", { p_run: run, p_stage: "model" }), { ok: false, code: "consent_revoked" });
+});
+

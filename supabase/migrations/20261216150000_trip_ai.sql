@@ -346,24 +346,32 @@ GRANT EXECUTE ON FUNCTION public.clearlist_set_trip_admin(uuid, uuid, boolean) T
 -- every draft and its poll tallies; only the owner and admins decide. A trip
 -- with no memberships (or not on the server at all) is "local": its drafts
 -- are private to the account that asked for them, keyed by that account and
--- the trip id, so nobody can claim another account's trip id. None of the
+-- the trip id, so nobody can claim another account's trip id. So is any id
+-- the caller isn't on (F1 review L1): another account's trip, shared or not,
+-- answers exactly as an id that doesn't exist, the caller's own local trip,
+-- and nothing done under it ever reaches that trip. None of the
 -- four tables is readable by clients: the apps go through the RPCs below,
 -- which return one state shape (API_CONTRACT §3.22). Nothing here is
 -- published for realtime; the apps poll.
 
 -- ── Consent ("Always allow" for one trip) ───────────────────────────────────
 
--- One row per account and trip, for "Always allow for this trip"; "Allow
--- once" lives on the run. Revoking keeps the row with revoked_at, so a later
--- grant is a new decision. No foreign key on trip_id: local trips aren't on
--- the server. A member leaving a shared trip loses it (trigger below).
+-- One row per account, trip and mode, for "Always allow for this trip";
+-- "Allow once" lives on the run. Revoking keeps the row with revoked_at, so a
+-- later grant is a new decision. No foreign key on trip_id: local trips
+-- aren't on the server. The mode keeps an account's local trip of an id and
+-- the shared trip of that id apart (F1 review L1): consent given for one never
+-- counts for the other, so a trip that becomes shared, or that its holder
+-- joins, asks again. A member leaving a shared trip, or no longer managing
+-- it, loses it (triggers below).
 CREATE TABLE public.trip_ai_consents (
   trip_id uuid NOT NULL,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  mode text NOT NULL CONSTRAINT trip_ai_consents_mode_values CHECK (mode IN ('shared', 'local')),
   policy_version integer NOT NULL CONSTRAINT trip_ai_consents_policy_version_range CHECK (policy_version >= 1),
   granted_at timestamptz NOT NULL DEFAULT now(),
   revoked_at timestamptz,
-  PRIMARY KEY (trip_id, user_id)
+  PRIMARY KEY (trip_id, user_id, mode)
 );
 CREATE INDEX trip_ai_consents_user ON public.trip_ai_consents (user_id);
 
@@ -538,7 +546,8 @@ REVOKE ALL ON FUNCTION public.clearlist_utc_z(timestamptz) FROM PUBLIC, anon, au
 -- How AI planning treats p_trip: 'shared' for a live trip root with at least
 -- one membership; 'local' for a live trip root with none, or an id that
 -- isn't a list on the server (a trip kept on the device); 'invalid' for any
--- other list (a stop, a list that isn't a trip, a deleted list).
+-- other list (a stop, a list that isn't a trip, a deleted list). What it means
+-- for a given account is clearlist_trip_ai_access's answer.
 CREATE FUNCTION public.clearlist_trip_ai_mode(p_trip uuid) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT CASE
@@ -552,9 +561,12 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_mode(uuid) FROM PUBLIC, anon, au
 GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_mode(uuid) TO service_role;
 
 -- p_user's access to p_trip: 'shared' or 'local', or the contract's refusal
--- (API_CONTRACT §3.22). The hint is the Edge function's error code. Someone
--- off a shared trip, or off a stop or list they name, gets "Not a member"
--- whatever the id is, so ids can't be probed; a member naming a stop or a
+-- (API_CONTRACT §3.22). The hint is the Edge function's error code. An id
+-- the caller isn't on (owner or member of its live tree) is the caller's own
+-- local trip of that id, whatever it is on the server: another account's
+-- trip, shared or not, its stop, a list, a deleted list, or nothing at all.
+-- One answer for all, so ids can't be probed, and everything a local trip
+-- holds is keyed by the caller (F1 review L1). A member naming a stop or a
 -- list that isn't a trip gets "Invalid". On a local trip the caller manages
 -- their own drafts. p_manage asks for the owner or an admin.
 CREATE FUNCTION public.clearlist_trip_ai_access(p_user uuid, p_trip uuid, p_manage boolean)
@@ -569,12 +581,12 @@ BEGIN
   IF p_trip IS NULL THEN
     RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
   END IF;
+  IF public.clearlist_bill_list_role(p_trip, p_user) IS NULL THEN
+    RETURN 'local';
+  END IF;
   v_mode := public.clearlist_trip_ai_mode(p_trip);
   IF v_mode = 'local' THEN
     RETURN 'local';
-  END IF;
-  IF public.clearlist_bill_list_role(p_trip, p_user) IS NULL THEN
-    RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
   END IF;
   IF v_mode = 'invalid' THEN
     RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
@@ -691,7 +703,7 @@ BEGIN
     ORDER BY r.created_at DESC, r.id DESC LIMIT 1;
   END IF;
   SELECT c.granted_at INTO v_granted FROM public.trip_ai_consents c
-  WHERE c.trip_id = p_trip AND c.user_id = p_user AND c.revoked_at IS NULL AND c.policy_version = v_policy;
+  WHERE c.trip_id = p_trip AND c.user_id = p_user AND c.mode = v_mode AND c.revoked_at IS NULL AND c.policy_version = v_policy;
 
   RETURN json_build_object(
     'tripId', p_trip,
@@ -744,8 +756,9 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_state(uuid) TO authenticated;
 
 -- The caller's draft p_suggestion, checked as the contract says: an unknown
 -- id or someone else's local draft is "Not a member" (one answer); a shared
--- draft needs the caller on its trip (and an admin with p_manage). Returns
--- the draft's trip and mode. Nothing is locked: callers lock afterwards.
+-- draft needs the caller on its still-shared trip (and an admin with
+-- p_manage): access answering 'local' means they aren't. Returns the draft's
+-- trip and mode. Nothing is locked: callers lock afterwards.
 CREATE FUNCTION public.clearlist_trip_ai_draft_access(p_user uuid, p_suggestion uuid, p_manage boolean)
 RETURNS TABLE (trip_id uuid, mode text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -760,8 +773,8 @@ BEGIN
      OR (v_s.mode = 'shared' AND public.clearlist_trip_ai_mode(v_s.trip_id) <> 'shared') THEN
     RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
   END IF;
-  IF v_s.mode = 'shared' THEN
-    PERFORM public.clearlist_trip_ai_access(p_user, v_s.trip_id, p_manage);
+  IF v_s.mode = 'shared' AND public.clearlist_trip_ai_access(p_user, v_s.trip_id, p_manage) <> 'shared' THEN
+    RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
   END IF;
   RETURN QUERY SELECT v_s.trip_id, v_s.mode;
 END;
@@ -958,7 +971,7 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_restore(uuid, integer) TO aut
 -- ── Revoking consent ────────────────────────────────────────────────────────
 
 -- §3.27: any signed-in account withdraws its own consent for p_trip: its
--- "Always allow" is revoked, and its sessions on the trip end (consent
+-- "Always allow" is revoked (in either mode), and its sessions on the trip end (consent
 -- expired; a questionnaire or a generation still running is cancelled with
 -- error consent_revoked and stops at its next checkpoint). It touches only
 -- the caller's rows, so it needs no membership: someone who left can still
@@ -1161,7 +1174,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
     SELECT r.consent_expires_at > now()
        AND r.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1)
        AND (r.consent = 'once' OR EXISTS (SELECT 1 FROM public.trip_ai_consents c
-             WHERE c.trip_id = r.trip_id AND c.user_id = r.user_id AND c.revoked_at IS NULL AND c.policy_version = r.policy_version))
+             WHERE c.trip_id = r.trip_id AND c.user_id = r.user_id AND c.mode = r.mode AND c.revoked_at IS NULL
+               AND c.policy_version = r.policy_version))
     FROM public.trip_ai_runs r WHERE r.id = p_run), false);
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_consent_ok(uuid) FROM PUBLIC, anon, authenticated;
@@ -1263,7 +1277,9 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_own_run(uuid, uuid, text, uuid) 
 -- on the trip expire. While a generation is live on the trip (anyone's on a
 -- shared trip) it is run_active: the state shows that run instead. At most
 -- 20 sessions per account an hour (rate_limited, DETAIL {"retryAfter":
--- seconds}). Returns the state, whose run is the new questionnaire.
+-- seconds}). Returns the state, whose run is the new questionnaire. The
+-- consent row is the trip's in this mode (an account's local trip of an id
+-- and the shared trip of that id never share one).
 CREATE FUNCTION public.clearlist_trip_ai_open_run(p_actor uuid, p_trip uuid, p_consent text) RETURNS json
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -1295,9 +1311,9 @@ BEGIN
   INSERT INTO public.trip_ai_runs (trip_id, user_id, mode, consent, policy_version, consent_expires_at)
   VALUES (p_trip, p_actor, v_mode, p_consent, v_policy, now() + interval '30 minutes');
   IF p_consent = 'always' THEN
-    INSERT INTO public.trip_ai_consents AS c (trip_id, user_id, policy_version, granted_at, revoked_at)
-    VALUES (p_trip, p_actor, v_policy, now(), NULL)
-    ON CONFLICT (trip_id, user_id) DO UPDATE SET policy_version = EXCLUDED.policy_version, granted_at = now(), revoked_at = NULL;
+    INSERT INTO public.trip_ai_consents AS c (trip_id, user_id, mode, policy_version, granted_at, revoked_at)
+    VALUES (p_trip, p_actor, v_mode, v_policy, now(), NULL)
+    ON CONFLICT (trip_id, user_id, mode) DO UPDATE SET policy_version = EXCLUDED.policy_version, granted_at = now(), revoked_at = NULL;
   END IF;
   RETURN public.clearlist_trip_ai_state_for(p_actor, p_trip);
 END;

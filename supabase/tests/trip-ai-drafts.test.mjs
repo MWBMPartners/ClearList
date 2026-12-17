@@ -22,11 +22,20 @@ const refused = (r, code, message, hint) => {
   if (hint !== undefined) assert.equal(r.hint, hint, JSON.stringify(r));
 };
 const noExecute = fn => new RegExp(`permission denied for function ${fn}`);
-/** The refusal every caller who isn't a member gets, by actor name. */
+/** The refusal every caller who isn't a member gets for a draft, by actor name (for a trip, see alone()). */
 const OUTSIDE = {
   stranger: ["42501", NOT_MEMBER, "forbidden"], other: ["42501", NOT_MEMBER, "forbidden"], removed: ["42501", NOT_MEMBER, "forbidden"],
   deleting: ["42501", NOT_MEMBER, "account_unavailable"],
 };
+
+/** [r] is [uid]'s own empty local trip of [trip], exactly what an id that doesn't exist answers: an id someone isn't on
+ *  tells them nothing (F1 review L1). */
+function alone(r, uid, trip) {
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const { serverTime: _t, ...rest } = r.data;
+  assert.deepEqual(rest, { tripId: trip, mode: "local", available: false, policyVersion: 1, isOwner: true, canManage: true, ownerId: uid,
+    adminIds: [], memberCount: 1, consent: { always: false, grantedAt: null }, run: null, suggestions: [] }, `${uid} on ${trip}`);
+}
 
 async function draftsFixture() {
   const f = await tripAiFixture();
@@ -41,7 +50,7 @@ async function draftsFixture() {
   return { ...f, vote, poll, discard, restore, revoke, draft, votes, one };
 }
 
-test("state matrix: every member reads drafts, tallies and their own vote; strangers, anon and accounts being deleted get the same 42501, also for a trip that doesn't exist on the server as someone else's shared list", async () => {
+test("state matrix: every member reads drafts, tallies and their own vote; anyone else gets their own empty local trip, as for an id that doesn't exist; anon and accounts being deleted get 42501", async () => {
   const f = await draftsFixture();
   try {
     const [open, idea, undoable, oldDiscard, accepted, oldAccepted, superseded] = await f.seedDrafts(
@@ -58,7 +67,8 @@ test("state matrix: every member reads drafts, tallies and their own vote; stran
     for (const [name, uid] of ACTORS) {
       const r = await f.state(uid);
       if (name === "anon") { refused(r, "42501", noExecute("clearlist_trip_ai_state")); continue; }
-      if (OUTSIDE[name]) { refused(r, ...OUTSIDE[name]); continue; }
+      if (name === "deleting") { refused(r, ...OUTSIDE[name]); continue; }
+      if (OUTSIDE[name]) { alone(r, uid, R); continue; }
       const [isOwner, canManage, myVote] = expected[name];
       assert.equal(r.ok, true, name);
       // Discarded in the last day (undo), accepted in the last 90 days; never superseded; by day, time, creation.
@@ -71,12 +81,14 @@ test("state matrix: every member reads drafts, tallies and their own vote; stran
     }
     const olives = (await f.state(owner)).data;
     for (const hidden of [oldDiscard, oldAccepted, superseded]) assert.equal(f.one(olives, hidden), undefined);
-    // Someone else's shared trip, and its stop: the same refusal as for R, for anyone not on it.
-    for (const uid of [owner, editor, stranger]) refused(await f.state(uid, XR), "42501", NOT_MEMBER, "forbidden");
-    refused(await f.state(stranger, XS), "42501", NOT_MEMBER, "forbidden");
-    // A member naming a stop, a sub-stop or a list that isn't a trip: invalid. Someone not on L: not a member.
+    // Someone else's shared trip, and its stop: the same as for R and for an id that doesn't exist, for anyone not on it.
+    for (const uid of [owner, editor, stranger]) alone(await f.state(uid, XR), uid, XR);
+    alone(await f.state(stranger, XS), stranger, XS);
+    const nowhere = randomUUID();
+    alone(await f.state(stranger, nowhere), stranger, nowhere);
+    // A member naming a stop, a sub-stop or a list that isn't a trip: invalid. Someone not on L: their own, as above.
     for (const list of [S1, T1, L]) refused(await f.state(viewer, list), "22023", INVALID, "invalid_request");
-    refused(await f.state(tripAdmin, L), "42501", NOT_MEMBER);
+    alone(await f.state(tripAdmin, L), tripAdmin, L);
     refused(await f.state(owner, null), "22023", INVALID);
     // The service-role form answers the same for the same person, and clients can't call it.
     assert.deepEqual((await f.serviceCall("clearlist_trip_ai_state_for", { p_user: viewer, p_trip: R })).suggestions.map(s => s.id),
@@ -387,7 +399,7 @@ test("undo discard keeps the revision and votes within 24 hours; later, supersed
 test("revoking consent works for anyone for themselves and cancels only their own live runs", async () => {
   const f = await draftsFixture();
   try {
-    await f.db.query("INSERT INTO trip_ai_consents(trip_id,user_id,policy_version) VALUES ($1,$2,1),($1,$3,1),($4,$2,1)", [R, owner, tripAdmin, P]);
+    await f.db.query("INSERT INTO trip_ai_consents(trip_id,user_id,mode,policy_version) VALUES ($1,$2,'shared',1),($1,$3,'shared',1),($4,$2,'local',1)", [R, owner, tripAdmin, P]);
     const [gen, q, done, adas, onP] = await f.seedRuns({ status: "generating", stage: "model", attempts: 1 }, { created_at: ago(0.1) },
       { status: "ready", created_at: ago(0.5) }, { user_id: tripAdmin }, { trip_id: P, mode: "local" });
     assert.equal((await f.state(owner)).data.consent.always, true);
@@ -423,7 +435,7 @@ test("leaving or being removed deletes your votes and consent on that trip", asy
     const [x] = await f.seedDrafts({ trip_id: XR, list_id: XS, zone: "Europe/Madrid", poll_open: true });
     for (const uid of [owner, editor, viewer]) await f.vote(uid, d, 1, "yes");
     await f.vote(editor, x, 1, "yes");
-    await f.db.query("INSERT INTO trip_ai_consents(trip_id,user_id,policy_version) VALUES ($1,$2,1),($1,$3,1),($1,$4,1),($5,$3,1)", [R, owner, editor, viewer, XR]);
+    await f.db.query("INSERT INTO trip_ai_consents(trip_id,user_id,mode,policy_version) VALUES ($1,$2,'shared',1),($1,$3,'shared',1),($1,$4,'shared',1),($5,$3,'shared',1)", [R, owner, editor, viewer, XR]);
     const consents = async () => (await f.db.query("SELECT trip_id || '|' || user_id AS k FROM trip_ai_consents ORDER BY 1")).rows.map(r => r.k);
     // Eddie leaves R: his votes and consent on R go; on Xavi's trip they stay.
     await f.as(editor, "DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [R, editor]);
@@ -454,7 +466,7 @@ test("drafts never touch list_items, grocery_lists or anything an older app read
     };
     const before = await fingerprint();
     const [a, b] = await f.seedDrafts({ ...TIMED, poll_open: true }, { ...TIMED, list_id: T1 });
-    await f.db.query("INSERT INTO trip_ai_consents(trip_id,user_id,policy_version) VALUES ($1,$2,1)", [R, owner]);
+    await f.db.query("INSERT INTO trip_ai_consents(trip_id,user_id,mode,policy_version) VALUES ($1,$2,'shared',1)", [R, owner]);
     await f.seedRuns({});
     for (const uid of [owner, editor, viewer, tripAdmin]) await f.state(uid);
     await f.vote(viewer, a, 1, "yes");

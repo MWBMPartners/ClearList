@@ -34,7 +34,9 @@ const conflicts = (r, expected) => {
   refused(r, "P0001", "conflict");
   assert.deepEqual(r.detail, { conflicts: expected.map(([suggestionId, reason]) => ({ suggestionId, reason })) });
 };
-/** Each refusal of a caller who may not decide, by actor name. */
+/** Each refusal of a caller who may not decide, by actor name. Anyone not on R names their own local trip of that id
+ *  (F1 review L1), with their own upload: R's drafts aren't theirs, the same answer as for a draft that doesn't exist. */
+const OUTSIDERS = new Set(["stranger", "other", "removed"]);
 const NOT_ALLOWED = {
   editor: ["42501", "forbidden", ADMINS_ONLY], viewer: ["42501", "forbidden", ADMINS_ONLY],
   stranger: ["42501", "forbidden", NOT_MEMBER], other: ["42501", "forbidden", NOT_MEMBER], removed: ["42501", "forbidden", NOT_MEMBER],
@@ -223,10 +225,14 @@ test("accept and edit matrix: editors, viewers, strangers, removed or demoted ad
     const plans = await f.plans();
     const rows = async () => (await f.db.query("SELECT * FROM trip_ai_suggestions ORDER BY id")).rows;
     const drafts = await rows();
+    const theirs = { nodes: [{ id: R, parentId: null, name: "Italy", startDate: null, endDate: null, zone: null, place: null }], plans: [] };
     for (const [name, uid] of ACTORS.filter(([n]) => NOT_ALLOWED[n])) {
-      refused(await f.accept(uid, [item(d)]), ...NOT_ALLOWED[name]);
-      refused(await f.edit(uid, forEdit, 1, { name: "Mine now" }), ...NOT_ALLOWED[name]);
-      refused(await f.edit(uid, forEdit, 1, times("2027-03-02", "09:00", "10:00")), ...NOT_ALLOWED[name]);
+      const opts = OUTSIDERS.has(name) ? { local: theirs } : {};
+      refused(await f.accept(uid, [item(d)], opts), ...NOT_ALLOWED[name]);
+      refused(await f.edit(uid, forEdit, 1, { name: "Mine now" }, opts), ...NOT_ALLOWED[name]);
+      refused(await f.edit(uid, forEdit, 1, times("2027-03-02", "09:00", "10:00"), opts), ...NOT_ALLOWED[name]);
+      // Without an upload, their own local trip can't be checked at all.
+      if (OUTSIDERS.has(name)) refused(await f.accept(uid, [item(d)]), "22023", "snapshot_required");
     }
     assert.deepEqual(await f.plans(), plans);
     assert.deepEqual(await rows(), drafts);

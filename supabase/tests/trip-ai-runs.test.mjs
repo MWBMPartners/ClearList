@@ -201,11 +201,12 @@ test("the hash changes with any plan time, place or stop date change and not wit
   } finally { await f.db.close(); }
 });
 
-test("prepare matrix: managers get the snapshot; members get forbidden; local mode for an unshared or unknown trip; a stop id is invalid", async () => {
+test("prepare matrix: managers get the snapshot; members get forbidden; anyone not on the trip, as for an unshared or unknown trip, their own local trip; a stop id is invalid", async () => {
   const f = await runsFixture();
   try {
+    // Not on R: their own local trip of that id, which needs their upload and never reads R (F1 review L1).
     const expected = { editor: ["42501", "forbidden", ADMINS_ONLY], viewer: ["42501", "forbidden", ADMINS_ONLY],
-      stranger: ["42501", "forbidden", NOT_MEMBER], other: ["42501", "forbidden", NOT_MEMBER], removed: ["42501", "forbidden", NOT_MEMBER],
+      stranger: ["22023", "snapshot_required"], other: ["22023", "snapshot_required"], removed: ["22023", "snapshot_required"],
       deleting: ["42501", "account_unavailable", NOT_MEMBER] };
     for (const [name, uid] of ACTORS.filter(([n]) => n !== "anon")) {
       const r = await f.prepare(uid);
@@ -217,7 +218,7 @@ test("prepare matrix: managers get the snapshot; members get forbidden; local mo
     // A shared trip never takes an upload; a local one needs it.
     const local = { nodes: [{ id: P, parentId: null, name: "Lisbon", startDate: "2027-06-10", endDate: "2027-06-12", zone: "Europe/Lisbon", place: null }], plans: [] };
     refused(await f.prepare(owner, R, local), "22023", "snapshot_not_allowed");
-    for (const [uid, trip] of [[owner, P], [stranger, P], [editor, randomUUID()]]) {
+    for (const [uid, trip] of [[owner, P], [stranger, P], [editor, randomUUID()], [stranger, R], [removed, R], [other, PS]]) {
       refused(await f.prepare(uid, trip), "22023", "snapshot_required");
       const r = (await f.prepare(uid, trip, local)).data;
       assert.deepEqual([r.mode, r.snapshot, r.incomplete], ["local", local, []]);
@@ -572,8 +573,9 @@ test("regeneration supersedes only the requested suggested drafts of this trip, 
 test("cancel by any owner or admin; members and strangers can't", async () => {
   const f = await runsFixture();
   try {
+    // Anyone not on R names their own local trip of that id, which has no such run (F1 review L1).
     const expected = { editor: ["42501", "forbidden", ADMINS_ONLY], viewer: ["42501", "forbidden", ADMINS_ONLY],
-      stranger: ["42501", "forbidden", NOT_MEMBER], other: ["42501", "forbidden", NOT_MEMBER], removed: ["42501", "forbidden", NOT_MEMBER],
+      stranger: ["22023", "run_not_found"], other: ["22023", "run_not_found"], removed: ["22023", "run_not_found"],
       deleting: ["42501", "account_unavailable", NOT_MEMBER] };
     const rid = await f.generating(tripAdmin);
     for (const [name, uid] of ACTORS.filter(([n]) => expected[n])) refused(await f.cancel(uid, rid), ...expected[name]);
@@ -705,7 +707,7 @@ test("retention removes old runs and drafts and keeps recent ones", async () => 
       { status: "accepted", accepted_item_id: randomUUID(), decided_at: days(91) }, { status: "accepted", accepted_item_id: randomUUID(), decided_at: days(89) },
       { created_at: days(200) }, { trip_id: randomUUID() }, { run_id: oldRun });
     await f.db.query("INSERT INTO trip_ai_votes(suggestion_id, user_id, revision, value) VALUES ($1, $2, 1, 'yes')", [oldDiscard, viewer]);
-    await f.db.query("INSERT INTO trip_ai_consents(trip_id, user_id, policy_version, revoked_at) VALUES ($1, $2, 1, $3), ($1, $4, 1, $5), ($1, $6, 1, NULL)",
+    await f.db.query("INSERT INTO trip_ai_consents(trip_id, user_id, mode, policy_version, revoked_at) VALUES ($1, $2, 'shared', 1, $3), ($1, $4, 'shared', 1, $5), ($1, $6, 'shared', 1, NULL)",
       [R, owner, days(31), tripAdmin, days(29), editor]);
     const result = await f.serviceCall("clearlist_trip_ai_cleanup", {});
     assert.deepEqual(result, { expired: 1, interrupted: 1, runs: 2, drafts: 5, consents: 1 });
