@@ -351,9 +351,9 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
                    || ' for ' || x.subject || ': ' || x.action || '.' END
     || ' ' || CASE x.state
       WHEN 'disabled' THEN 'Turned off: it isn''t used or suggested.'
-      WHEN 'expired' THEN CASE WHEN p_rule.origin = 'explicit'
-        THEN 'Expired on ' || to_char(p_rule.expires_at AT TIME ZONE 'UTC', 'FMDD FMMonth YYYY') || ': confirm it to use it again.'
-        ELSE 'Expired: fewer than 3 matching choices in the last 180 days.' END
+      WHEN 'expired' THEN CASE WHEN p_rule.origin = 'learned' THEN 'Expired: fewer than 3 matching choices in the last 180 days.'
+        WHEN p_rule.expires_at IS NULL THEN 'Expired: confirm it to use it again.'
+        ELSE 'Expired on ' || to_char(p_rule.expires_at AT TIME ZONE 'UTC', 'FMDD FMMonth YYYY') || ': confirm it to use it again.' END
       WHEN 'conflict' THEN 'Paused: ' || p_rule.against || CASE WHEN p_rule.against = 1 THEN ' choice' ELSE ' choices' END
         || ' went against it. Edit or reset it to use it again.'
       WHEN 'active' THEN CASE
