@@ -119,4 +119,22 @@
     <string name="activity_title">Activity</string>
     <string name="activity_empty_title">No Activity Yet</string>
     <string name="activity_empty_message">Collaborator activity will appear here.</string>
+    <!-- AI trips A3: trip admins and AI planning privacy (iOS TripAIText); pinned by TripAiSheetSourcesTest -->
+    <string name="ai_admin_owner_badge">Owner · Admin</string>
+    <string name="ai_admin_badge">Admin</string>
+    <string name="ai_admin_make">Make Trip Admin</string>
+    <string name="ai_admin_remove">Remove Admin</string>
+    <string name="ai_admin_step_down">Step Down as Admin</string>
+    <string name="ai_admin_powers">Trip admins can suggest itineraries with AI and accept, edit or discard suggestions.</string>
+    <string name="ai_admin_viewer_note">They\'ll also be able to edit plans.</string>
+    <string name="ai_admin_privacy">AI Planning Privacy</string>
+    <string name="ai_admin_privacy_detail">You always allow sharing this trip to suggest itineraries.</string>
+    <string name="ai_admin_revoke_title">Revoke AI Planning Permission?</string>
+    <string name="ai_admin_revoke">Revoke</string>
+    <string name="ai_admin_revoke_note">This stops future sharing for this trip. It can\'t recall data already sent.</string>
+    <string name="ai_admin_error_change">Couldn\'t Change Admin</string>
+    <string name="ai_admin_error_revoke">Couldn\'t Revoke Permission</string>
+    <string name="ai_admin_remove_note">They won\'t be able to suggest itineraries or decide on suggestions any more. They can still edit plans.</string>
+    <string name="ai_admin_step_down_title">Step Down as Admin?</string>
+    <string name="ai_admin_step_down_note">You won\'t be able to suggest itineraries or decide on suggestions any more. You can still edit plans.</string>
 </resources>

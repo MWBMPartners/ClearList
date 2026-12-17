@@ -7,6 +7,8 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TripAiCache
+import com.mwbm.clearlist.core.data.TripAiStore
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -28,7 +30,13 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.network.TripAiClient
+import com.mwbm.clearlist.core.network.TripAiConsent
+import com.mwbm.clearlist.core.network.TripAiMode
+import com.mwbm.clearlist.core.network.TripAiState
+import com.mwbm.clearlist.core.network.TripAiWire
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +56,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.time.Instant
+import kotlin.io.path.createTempDirectory
 
 /**
  * Share List's view model over the real Room store and sync engine (J1d's flows), against the engine's scripted server,
@@ -92,12 +102,16 @@ class ShareListViewModelTest {
         val vm: ShareListViewModel,
         val store: RoomListStore,
         val engine: SharedListSyncEngine,
+        val ai: TripAiStore,
     ) {
         val state: ShareListState get() = vm.state.value
     }
 
+    private val cacheDirs = mutableListOf<File>()
+
     @After
     fun tearDown() {
+        cacheDirs.forEach { it.deleteRecursively() }
         Dispatchers.resetMain()
         opened.forEach { it.close() }
     }
@@ -106,6 +120,7 @@ class ShareListViewModelTest {
         list: ClearList = party,
         items: List<ListItem> = listOf(milk, cake),
         signedIn: Boolean = true,
+        transport: HttpTransport = HttpTransport { _, _ -> HttpResponse(500, "") },
     ): Sheet {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
@@ -116,7 +131,7 @@ class ShareListViewModelTest {
         val auth =
             AuthClient(
                 SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> HttpResponse(500, "") },
+                transport,
                 InMemorySessionStore(if (signedIn) SupabaseSession("jwt", "r", 4_102_444_800, account.uppercase()) else null),
                 backgroundScope,
             )
@@ -124,10 +139,29 @@ class ShareListViewModelTest {
         engine.configure()
         runCurrent()
         backend.calls.clear()
+        // The trip's AI planning (AI trips A3): over the same scripted transport, its cache in a folder of its own.
+        val directory = File(createTempDirectory("trip-ai").toFile(), "trip-ai").also { cacheDirs += it.parentFile }
+        val config = SupabaseConfig("https://example.invalid", "anon")
+        val ai =
+            TripAiStore(
+                auth,
+                TripAiClient(SupabaseRest(config, auth, tokens)),
+                backgroundScope,
+                TripAiCache(directory),
+                InMemoryPreferenceStore(),
+            )
         val vm =
-            ShareListViewModel(list.id, store, engine, auth, InMemoryPreferenceStore(), InviteSharing(tokens, outgoing, backgroundScope))
+            ShareListViewModel(
+                list.id,
+                store,
+                engine,
+                auth,
+                InMemoryPreferenceStore(),
+                InviteSharing(tokens, outgoing, backgroundScope),
+                ai,
+            )
         runCurrent()
-        return Sheet(vm, store, engine)
+        return Sheet(vm, store, engine, ai)
     }
 
     @Test
@@ -406,6 +440,108 @@ class ShareListViewModelTest {
             runCurrent()
             assertTrue(sheet.state.isGone)
             assertNull(sheet.state.close)
+        }
+
+    // Trip admins and AI planning privacy (AI trips A3; iOS ShareListSheet.applyAdminChange and privacySection)
+
+    private val sam = "00000000-0000-4000-8000-0000000000cc"
+    private val trip = owned.copy(layout = com.mwbm.clearlist.core.model.TripLayout.ITINERARY)
+
+    /** The server of a trip's AI planning: the state it holds and what each call answers; every call is logged. */
+    private inner class AiServer(
+        var state: TripAiState,
+    ) : HttpTransport {
+        val paths = mutableListOf<String>()
+        var admin: Pair<Int, String> =
+            200 to """{"tripId":"${trip.id}","adminIds":["$sam"],"memberRole":"editor"}"""
+        var revoke: Pair<Int, String> = 200 to """{"revoked":true}"""
+
+        override suspend fun send(
+            request: okhttp3.Request,
+            timeout: kotlin.time.Duration,
+        ): HttpResponse {
+            val path = request.url.encodedPath
+            val body = request.body?.let { b -> okio.Buffer().also { b.writeTo(it) }.readUtf8() }.orEmpty()
+            paths += path
+            val answer =
+                when {
+                    path == TripAiWire.STATE_PATH && TripAiWire.ZERO_ID in body -> 200 to state.toJson().toString()
+                    path == TripAiWire.STATE_PATH -> 200 to state.toJson().toString()
+                    path == TripAiWire.ADMIN_PATH -> admin
+                    path == TripAiWire.REVOKE_PATH -> revoke
+                    else -> 500 to ""
+                }
+            return HttpResponse(answer.first, answer.second)
+        }
+    }
+
+    private fun aiState(
+        admins: List<java.util.UUID> = emptyList(),
+        always: Boolean = false,
+        available: Boolean = true,
+    ) = TripAiState(
+        tripId = trip.id,
+        mode = TripAiMode.SHARED,
+        available = available,
+        ownerId = java.util.UUID.fromString(account),
+        adminIds = admins,
+        memberCount = 3,
+        consent = TripAiConsent(always, if (always) t0 else null),
+        serverTime = t0,
+    )
+
+    @Test
+    fun `making a member a trip admin sends it and reads the members again`() =
+        runTest {
+            val server = AiServer(aiState())
+            backend.members = listOf(me, alex.copy(userId = sam))
+            val sheet = sheet(trip, transport = server)
+            runCurrent()
+            assertTrue(sheet.state.ai.showsAdmins)
+            val member = sheet.state.members.last()
+            backend.calls.clear()
+            sheet.vm.setAdmin(member, true)
+            runCurrent()
+            assertEquals(1, server.paths.count { it == TripAiWire.ADMIN_PATH })
+            assertEquals(listOf("members"), backend.requests().filter { it == "members" })
+            assertNull(sheet.state.alert)
+        }
+
+    @Test
+    fun `a refused admin change says why`() =
+        runTest {
+            val server = AiServer(aiState())
+            server.admin = 403 to """{"code":"42501","message":"Only trip admins can do this","hint":"forbidden"}"""
+            backend.members = listOf(me, alex.copy(userId = sam))
+            val sheet = sheet(trip, transport = server)
+            runCurrent()
+            sheet.vm.setAdmin(sheet.state.members.last(), true)
+            runCurrent()
+            assertEquals(SharingAlert("Only trip admins can do this.", step = SharingStep.CHANGE_ADMIN), sheet.state.alert)
+        }
+
+    @Test
+    fun `revoking AI planning permission asks the server and shows the privacy row only while it is always`() =
+        runTest {
+            val server = AiServer(aiState(always = true))
+            backend.members = listOf(me)
+            val sheet = sheet(trip, transport = server)
+            runCurrent()
+            assertTrue(sheet.state.ai.showsPrivacy)
+            server.state = aiState(always = false).copy(serverTime = t0.plusSeconds(5))
+            sheet.vm.revokeAiPlanning()
+            runCurrent()
+            assertEquals(1, server.paths.count { it == TripAiWire.REVOKE_PATH })
+            assertFalse(sheet.state.ai.showsPrivacy)
+        }
+
+    @Test
+    fun `a plain list shows no admin rows`() =
+        runTest {
+            backend.members = listOf(me)
+            val sheet = sheet(owned)
+            runCurrent()
+            assertFalse(sheet.state.ai.showsAdmins)
         }
 
     private fun row(

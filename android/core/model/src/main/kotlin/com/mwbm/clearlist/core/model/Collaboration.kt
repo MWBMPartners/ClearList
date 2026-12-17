@@ -86,6 +86,10 @@ public enum class ActivityAction(
     CLAIMED("claimed"),
     ASSIGNED("assigned"),
     UNASSIGNED("unassigned"),
+
+    /** A trip admin was added or removed (AI trips; written by the server, `target_name` is the member). */
+    ADMIN_ADDED("admin_added"),
+    ADMIN_REMOVED("admin_removed"),
     ;
 
     public companion object {

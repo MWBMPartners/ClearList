@@ -4,9 +4,13 @@ import com.mwbm.clearlist.core.common.TripAiStamp
 import com.mwbm.clearlist.core.data.TripAiAction
 import com.mwbm.clearlist.core.data.TripAiOutcome
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.network.TripAiConsent
+import com.mwbm.clearlist.core.network.TripAiConsentMode
 import com.mwbm.clearlist.core.network.TripAiError
 import com.mwbm.clearlist.core.network.TripAiMode
 import com.mwbm.clearlist.core.network.TripAiPlace
+import com.mwbm.clearlist.core.network.TripAiQuestions
+import com.mwbm.clearlist.core.network.TripAiRun
 import com.mwbm.clearlist.core.network.TripAiState
 import com.mwbm.clearlist.core.network.TripAiSuggestion
 import kotlinx.coroutines.flow.Flow
@@ -134,6 +138,43 @@ internal object TripAiGallery {
         )
 
     /**
+     * A seeded run moves one stage a read: model, places, schedule, publish, then ready with two new drafts and the ones it replaces
+     * gone (iOS `seededAdvance`).
+     */
+    fun advance(
+        state: TripAiState,
+        replaced: List<UUID>,
+    ): TripAiState {
+        var run = state.run ?: return state
+        if (run.status != "generating") return state
+        val at = state.serverTime.plusSeconds(1)
+        var suggestions = state.suggestions
+        val order = listOf("model", "places", "schedule", "publish")
+        val index = order.indexOf(run.stage)
+        if (index >= 0 && index + 1 < order.size) {
+            run = run.copy(stage = order[index + 1])
+        } else {
+            run = run.copy(status = "ready", stage = null)
+            suggestions = suggestions.map { if (it.id in replaced) it.copy(status = "superseded") else it }
+            val stop = run.scope?.listIds?.firstOrNull() ?: suggestions.firstOrNull()?.listId ?: state.tripId
+            val day = run.scope?.days?.firstOrNull()
+            val made = at.plusSeconds(60)
+            suggestions +=
+                listOf(
+                    draft(
+                        91,
+                        "Tate Modern",
+                        stop,
+                        dayOffset = null,
+                        reason = "Free galleries on the river",
+                    ).copy(dayDate = day, createdAt = made),
+                    draft(92, "Borough Market", stop, dayOffset = null, reason = "Lunch from the stalls").copy(createdAt = made),
+                )
+        }
+        return state.copy(run = run.copy(updatedAt = at), suggestions = suggestions, serverTime = at)
+    }
+
+    /**
      * The server's answers to a decision on [state], as iOS's `seededPerform` gives them (a vote, a poll, a discard, an undo, an edit, an
      * accept), so a test drives the screens end to end without one. The accepted ids are returned.
      */
@@ -143,6 +184,9 @@ internal object TripAiGallery {
     ): Pair<TripAiState, TripAiOutcome> {
         val at = state.serverTime.plusSeconds(1)
         var suggestions = state.suggestions
+        var run = state.run
+        var consent = state.consent
+        var admins = state.adminIds
 
         fun change(
             id: UUID,
@@ -188,9 +232,39 @@ internal object TripAiGallery {
                     }
                     next
                 }
-            else -> Unit
+            // The sheet's steps (iOS `seededPerform` of I3): a questionnaire of the caller's with its consent in force for 30 minutes,
+            // the server's questions, a run in its first stage, a cancel, a revoke and an admin made or removed.
+            is TripAiAction.Consent -> {
+                run =
+                    TripAiRun(
+                        id = id(90),
+                        status = "questions",
+                        mine = true,
+                        requestedBy = state.ownerId,
+                        consentExpiresAt = at.plusSeconds(1800),
+                        createdAt = at.plusSeconds(10),
+                        updatedAt = at,
+                    )
+                if (action.mode == TripAiConsentMode.ALWAYS) consent = TripAiConsent(true, at)
+            }
+            is TripAiAction.Questions -> {
+                run = run?.copy(scope = action.scope)
+                outcome =
+                    outcome.copy(
+                        questions = TripAiQuestions(listOf("culture", "food", "history", "nature"), listOf("crowds", "long_walks")),
+                    )
+            }
+            is TripAiAction.Generate -> run = run?.copy(status = "generating", stage = "model")
+            is TripAiAction.Cancel -> run = run?.copy(status = "cancelled")
+            TripAiAction.RevokeConsent -> {
+                consent = TripAiConsent(false, null)
+                outcome = outcome.copy(revoked = true)
+            }
+            is TripAiAction.SetAdmin ->
+                admins =
+                    admins.filter { it != action.member } + listOfNotNull(action.member.takeIf { action.enabled })
         }
-        return state.copy(suggestions = suggestions, serverTime = at) to outcome
+        return state.copy(suggestions = suggestions, run = run, consent = consent, adminIds = admins, serverTime = at) to outcome
     }
 }
 
@@ -215,12 +289,41 @@ internal class FakeTripAi(
     var error: TripAiError? = null
     var failWith: TripAiError? = null
 
+    /** Which actions [failWith] refuses (all of them by default). */
+    var failAt: (TripAiAction) -> Boolean = { true }
+
     /** What a local trip's snapshot closure is asked for: true makes [perform] call it, as the store does for a local trip. */
     var local = false
 
     override val isAvailable: Flow<Boolean?> get() = availability
 
     override fun state(trip: UUID): Flow<TripAiState?> = held.map { it[trip] }.distinctUntilChanged()
+
+    override fun held(trip: UUID): TripAiState? = held.value[trip]
+
+    /** The seeded account stands in for a signed-in one. */
+    var signedIn = true
+
+    override val isSignedIn: Boolean get() = signedIn
+
+    /** The ids a seeded run's generate asked to replace, superseded when it ends. */
+    private var replaced: List<UUID> = emptyList()
+
+    /** Reads the state again: a seeded run moves a stage (iOS `seededAdvance`). */
+    var advancesRuns = true
+
+    /** Told of each state this source holds after an action or a read (the harness shows it on the trip's screens). */
+    var mirror: ((TripAiState) -> Unit)? = null
+    val refreshes = mutableListOf<UUID>()
+
+    override suspend fun refresh(trip: UUID) {
+        refreshes += trip
+        if (!advancesRuns) return
+        val current = held.value[trip] ?: return
+        val next = TripAiGallery.advance(current, replaced)
+        held.value = held.value + (trip to next)
+        mirror?.invoke(next)
+    }
 
     override fun isBusy(trip: UUID): Flow<Boolean> = busy.map { trip in it }.distinctUntilChanged()
 
@@ -243,14 +346,16 @@ internal class FakeTripAi(
     ): TripAiOutcome? {
         performed += action
         if (local && action.takesSnapshot) snapshots += localSnapshot()
-        failWith?.let {
+        failWith?.takeIf { failAt(action) }?.let {
             error = it
             return null
         }
         error = null
         val current = held.value[trip] ?: return null
+        if (action is TripAiAction.Generate) replaced = action.replaceIds
         val (next, outcome) = TripAiGallery.after(current, action)
         held.value = held.value + (trip to next)
+        mirror?.invoke(next)
         return outcome
     }
 

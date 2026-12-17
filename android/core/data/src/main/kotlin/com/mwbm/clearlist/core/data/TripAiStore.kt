@@ -306,6 +306,9 @@ public class TripAiStore(
     private val accountScope: String get() = auth.accountScope
     private val canRun: Boolean get() = auth.isAuthenticated && !auth.hasPendingAccountDeletion
 
+    /** Whether the AI controls count the person as signed in (iOS `isSignedIn`). */
+    public val isSignedIn: Boolean get() = canRun
+
     // Reading
 
     /** The trip's held state (null before the first answer or a cached copy). */

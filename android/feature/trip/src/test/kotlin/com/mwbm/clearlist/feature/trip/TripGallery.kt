@@ -29,6 +29,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.featureslogic.TripAiSnapshot
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
@@ -63,6 +64,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The seeded "Spring tour" (iOS `UITestTripSeed`) as the screens read it, at the time of iOS's captures: Thursday 12 November 2026,
@@ -222,6 +224,17 @@ internal class TripHarness(
 ) {
     var aiState by mutableStateOf(initialAi)
     var aiBusy by mutableStateOf(false)
+
+    /** What the probe answered, and whether the person is signed in (the sparkle needs both; AI trips A3). */
+    var aiAvailable by mutableStateOf<Boolean?>(if (initialAi != null) true else null)
+    var aiSignedIn by mutableStateOf(true)
+
+    /** The Suggest Itinerary sheet's source: answers as the server does and mirrors what it holds onto [aiState]. */
+    val aiSource = FakeTripAi(initialAi).also { source -> source.mirror = { aiState = it } }
+
+    /** Whether the trip still has unsent plans (the sheet waits), and the members' names for another admin's run. */
+    var aiUnsent = false
+    val aiNames = mutableMapOf<UUID, String>()
     var aiBegins = 0
     var aiEnds = 0
 
@@ -286,7 +299,7 @@ internal class TripHarness(
                 travelRevision = travelRevision,
                 readOnly = readOnly,
                 votes = votes,
-                ai = TripAiUi(aiState, aiBusy),
+                ai = TripAiUi(aiState, aiBusy, aiAvailable, aiSignedIn),
                 undo = undo,
                 optimise = optimise,
                 optimiseUndo = optimiseUndo,
@@ -337,6 +350,17 @@ internal class TripHarness(
                 TripAiActions(
                     begin = { aiBegins++ },
                     end = { aiEnds++ },
+                    sheet =
+                        TripAiSheetPorts(
+                            source = aiSource,
+                            snapshot = { TripAiSnapshot.snapshot(root, lists, items) },
+                            hasUnsent = { aiUnsent },
+                            memberName = { aiNames[it] },
+                            // The server steps run to their end at once, as a view model's scope would: nothing here waits.
+                            launch = { block -> runBlocking { block() } },
+                            now = { TripAiGallery.SERVER_TIME },
+                            pollInterval = 1.seconds,
+                        ),
                     perform = { action ->
                         aiActions += action
                         aiScript(action) ?: run {

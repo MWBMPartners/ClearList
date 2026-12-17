@@ -34,6 +34,15 @@ public interface TripAiSource {
     /** [trip]'s held state (from the server this session, or its cache). */
     public fun state(trip: UUID): Flow<TripAiState?>
 
+    /** [trip]'s held state right now (what the Suggest Itinerary sheet's steps read after each request). */
+    public fun held(trip: UUID): TripAiState?
+
+    /** Whether the AI controls count the person as signed in. */
+    public val isSignedIn: Boolean
+
+    /** Reads [trip]'s state again (the sheet's progress step does, every few seconds). */
+    public suspend fun refresh(trip: UUID)
+
     /** Whether an action on [trip] is under way. */
     public fun isBusy(trip: UUID): Flow<Boolean>
 
@@ -64,6 +73,12 @@ public class AppTripAiSource
         override val isAvailable: Flow<Boolean?> get() = store.isAvailable
 
         override fun state(trip: UUID): Flow<TripAiState?> = store.observeState(trip)
+
+        override fun held(trip: UUID): TripAiState? = store.state(trip)
+
+        override val isSignedIn: Boolean get() = store.isSignedIn
+
+        override suspend fun refresh(trip: UUID): Unit = store.refresh(trip)
 
         override fun isBusy(trip: UUID): Flow<Boolean> = store.busy.map { trip in it }.distinctUntilChanged()
 
@@ -98,6 +113,9 @@ public interface TripAiModule {
 public data class TripAiUi(
     val state: TripAiState? = null,
     val busy: Boolean = false,
+    /** The probe's answer (null until it comes) and whether the person is signed in: the sparkle shows only for both. */
+    val isAvailable: Boolean? = null,
+    val signedIn: Boolean = false,
 ) {
     /** The stop's visible drafts (empty when nothing shows). */
     public fun drafts(stop: UUID): List<TripAiSuggestion> = TripAiPlacement.visible(state, stop)
@@ -145,6 +163,8 @@ internal class TripAiActions(
     val end: () -> Unit = {},
     /** Does an action on the trip (the snapshot of a local trip goes with an accept or edit). */
     val perform: suspend (TripAiAction) -> TripAiResult = { TripAiResult.Skipped },
+    /** What the Suggest Itinerary sheet needs (AI trips A3); null where there is no sheet to open (previews and most tests). */
+    val sheet: TripAiSheetPorts? = null,
 )
 
 /** The stops a draft can be edited onto: the live stops of the trip with their days and zones (iOS `TripAIScreen.editStops`). */

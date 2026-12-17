@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.common.TripAiStamp
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BookingWriter
@@ -187,7 +188,7 @@ public class TripViewModel
          */
         private val aiUi: Flow<TripAiUi> =
             combine(aiSource.isAvailable, aiSource.state(rootId), aiSource.isBusy(rootId)) { available, held, busy ->
-                TripAiUi(held?.takeIf { TripAiPlacement.shows(available, it) }, busy)
+                TripAiUi(held?.takeIf { TripAiPlacement.shows(available, it) }, busy, available, aiSource.isSignedIn)
             }.distinctUntilChanged()
 
         private val extras: Flow<Pair<TripVotes, TripAiUi>> = combine(votes, aiUi, ::Pair)
@@ -885,6 +886,35 @@ public class TripViewModel
                     val outcome = aiSource.perform(action, rootId) { aiSnapshot() }
                     TripAiResult.of(action, outcome, if (outcome == null) aiSource.error(rootId) else null)
                 }.await()
+
+        /**
+         * What the Suggest Itinerary sheet reads (iOS `TripAISheet.init`): the trip as a snapshot, whether a shared trip still has unsent
+         * plans, a member's name; its server steps run on [work], so closing the sheet doesn't cancel them.
+         */
+        internal fun aiSheetPorts(): TripAiSheetPorts =
+            TripAiSheetPorts(
+                source = aiSource,
+                snapshot = {
+                    val current = state.value
+                    val root = current.root ?: error("a trip with no root")
+                    TripAiSnapshot.snapshot(root, current.lists, current.items)
+                },
+                hasUnsent = {
+                    val current = state.value
+                    val root = current.root
+                    root != null &&
+                        root.isSharedRemotely &&
+                        TripTree.tree(root.id, current.lists).any { engine.hasUnsentItems(it.id) }
+                },
+                memberName = { id ->
+                    val wanted = TripAiStamp.lower(id)
+                    engine.members.value[rootId]
+                        .orEmpty()
+                        .firstOrNull { it.userId.lowercase() == wanted }
+                        ?.displayName
+                },
+                launch = { block -> work.launch { block() } },
+            )
 
         private fun aiSnapshot(): JsonObject? {
             val current = state.value

@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.network
 import com.mwbm.clearlist.core.network.TripAiFixtures.draftId
 import com.mwbm.clearlist.testing.iossources.IosSources
 import java.lang.reflect.Modifier
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -110,7 +111,29 @@ class TripAiSourcesTest {
         assertEquals("About 12 min by transit, estimated at 09:00", TripAiText.travelEstimate(12, "transit", "09:00"))
         assertEquals("About 5 min drive", TripAiText.travelEstimate(5, "drive", null))
         assertEquals("About 5 min ferry", TripAiText.travelEstimate(5, "ferry", null))
-        assertTrue("\"\\(actor) made \\(member) a trip admin\"" in text && "\"\\(actor) removed \\(member) as a trip admin\"" in text)
+        assertTrue("\"\\(actor) \\(madeAdminPhrase(member))\"" in text && "\"\\(actor) \\(removedAdminPhrase(member))\"" in text)
+        assertTrue("\"made \\(member) a trip admin\"" in text && "\"removed \\(member) as a trip admin\"" in text)
+        assertEquals("made Sam a trip admin", TripAiText.madeAdminPhrase("Sam"))
+        assertEquals("removed Sam as a trip admin", TripAiText.removedAdminPhrase("Sam"))
+        assertTrue("\"Make \\(name) a Trip Admin?\"" in text && "\"Remove \\(name) as Trip Admin?\"" in text)
+        assertEquals("Make Jo a Trip Admin?", TripAiText.makeAdminTitle("Jo"))
+        assertEquals("Remove Jo as Trip Admin?", TripAiText.removeAdminTitle("Jo"))
+        assertTrue("\"This trip has \\(days) days. Choose up to 7, or pick days.\"" in text)
+        assertEquals("This trip has 9 days. Choose up to 7, or pick days.", TripAiText.scopeWholeTripTooLong(9))
+        assertTrue("\"\\(minutes) min\"" in text)
+        assertEquals("45 min", TripAiText.walkMinutes(45))
+        assertTrue("count == 1 ? \"1 suggestion is ready\" : \"\\(count) suggestions are ready\"" in text)
+        assertEquals("1 suggestion is ready", TripAiText.suggestionsReady(1))
+        assertEquals("0 suggestions are ready", TripAiText.suggestionsReady(0))
+        assertEquals("5 suggestions are ready", TripAiText.suggestionsReady(5))
+        // `hour(_:locale:)` is the hour and minute skeleton in UTC: the reader's short time of that whole hour.
+        assertTrue(".hour().minute()" in body(text, "hour"))
+
+        fun plain(text: String) = text.replace('\u202f', ' ').replace('\u00a0', ' ')
+        assertEquals("9:00 AM", plain(TripAiText.hour(9, Locale.US)))
+        assertEquals("8:00 PM", plain(TripAiText.hour(20, Locale.US)))
+        assertEquals("09:00", TripAiText.hour(9, Locale.UK))
+        assertEquals("23:00", TripAiText.hour(23, Locale.UK))
         assertEquals("Jo made Sam a trip admin", TripAiText.madeAdmin("Jo", "Sam"))
         assertEquals("Jo removed Sam as a trip admin", TripAiText.removedAdmin("Jo", "Sam"))
     }
