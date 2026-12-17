@@ -40,6 +40,9 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-17 | S2-02 | Sonnet | `9ad88703` (merge `a5dfbf28`) | BE, DENO, IOS | BE 1260/1260 merged (11 new); iOS bft and Release OK | Rules in `policy.ts` and the worker (a rule never lifts a hard gate); `ViewsInboxRulesView`; "Always Do This". The pipeline accepts `source.source_url` as well as the contract's `source.url` (S1-15b to drop it) |
 | 2026-12-17 | S2-04 | Sonnet | `0e1c5ec6` (merge `1a9141fe`) | IOS, BE | BE 1289/1289 and iOS bft on the merged tree (ViewsInboxRow conflict with S2-02 resolved) | A cancel uses `crossedOutAt` and never deletes; guarded updates; refund line; shared guard cases `inbox-reconcile-guard-cases.json` (TS and Swift) |
 | 2026-12-17 | S1-15b | Sonnet | `2c906eae` | IOS | bft and Release OK | Fixed S1-M3, S1-M4, S1-L4–L9 (iOS). Markers live under `inbox:<scope>`; `forget` clears the outbox, cache and key on sign-out and deletion; originals open in-app. LEFT: server-side receipt `quantity` bound in `contract.ts` and SQL (S1-L4, server half) goes to S2-10 |
+| 2026-12-17 | S2-12 | Opus | `d8cbc409` (merge `f9972dda`) | BE | BE 1325/1325 merged (22 new) | Migration `110200_inbox_ops`. Dashboard and operator functions (service only); `pause:<domain>` flags plus an auto-file gate trigger; hourly retention purge that queues objects in `inbox_storage_purge`; `inbox_export` and inbox-api `op:export`; notification preferences and candidates. CONTRACT §16, Android §11.4. FOLLOW-UPS (to S1-15a): `decide()` honours `pause:<domain>`; wire `drainStoragePurge` into the worker; text and URL bodies follow retention |
+| 2026-12-17 | S2-09 | Opus | `87423724`…`834968f5` (merge `67ee7425`) | BE, DENO | BE 1359/1359 merged (34 new); vectors identical | Migration `110300_inbox_domains`. Kinds `expense.create`, `bill.draft_split` and `list.add_items` (always review); `inbox_typed_drafts` plus `inbox_worker_write_drafts`. `PARSERS.md` (ICS and JSON-LD). One-pass classification costs 19% less instant and 41% less overnight on the affected fixtures; service charges now add up. CONTRACT §17 (renumbered at merge), Android §11.5. FOR S2-10: call the drafts writer, fix the `booking.ts` UTC-offset bug, bound the receipt quantity on the server, add drafts to the export. FOR S2-11: the iOS validator must learn the 3 new kinds, or the S1-15b vector test fails |
+| 2026-12-17 | S2-06 | Sonnet | `5ad237f6` (merge `ef6cacb3`) | IOS | bft and Release OK | `SaveToClearListIntent` (files, texts and links; no app launch; "Saved on device."), `CaptureWithClearListIntent` (a STUB key `clearlist.inbox.captureRequest` for S2-07), 10th App Shortcut, channel `ios_shortcut`. No ControlWidget (would need pbxproj); no on-screen support claimed |
 
 ## iOS tests awaiting the simulator (B1)
 
@@ -52,6 +55,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | S2-02 | `InboxRulesTests` (14), `InboxUITests.testAlwaysDoThisOnAConfirmedItemMakesARule` | `9ad88703` | not run (B1) |
 | S2-04 | `InboxReconcileApplyTests` (12) | `0e1c5ec6` | not run (B1) |
 | S1-15b | `InboxReviewFixTests`, the forget test in `InboxStoreTests`, the 55-vector test in `InboxContractVectorTests`, `InboxOriginalTests` | `2c906eae` | not run (B1) |
+| S2-06 | `SaveToClearListIntentTests` | `5ad237f6` | not run (B1) |
 
 ## Device checks awaiting the owner (B2)
 
