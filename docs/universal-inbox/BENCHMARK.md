@@ -5,7 +5,7 @@
 ## Method
 
 - **Fixtures:** 16 synthetic, de-identified documents in `supabase/bench/fixtures/` (a flight as text and as a PDF-text sidecar, hotel, train, event, amended and cancelled bookings, a noisy grocery receipt, a restaurant receipt, a multi-page receipt, a handwritten-style receipt with messy OCR, a recipe with and without JSON-LD, a plain link, a shopping list and an unknown document). Each has expected fields (`manifest.json`). No real person, confirmation number or address appears.
-- **Pipeline:** the real `routeImport` (instant lane) and `routeOvernight` / `resumeOvernight` (overnight lane, a Message Batches round trip), the real adapters (`SLICE_ADAPTERS`), validation (`schemas.ts`) and policy (`decide`). The policy is run with every gate open (opted in, `auto_file` on, threshold met) to show what it WOULD do once auto-filing is enabled (D6); today it never auto-files.
+- **Pipeline:** the real `routeImport` (instant lane) and `routeOvernight` / `resumeOvernight` (overnight lane, a Message Batches round trip), the real adapters (`ALL_ADAPTERS`), validation (`schemas.ts`) and policy (`decide`). The policy is run with every gate open (opted in, `auto_file` on, threshold met) to show what it WOULD do once auto-filing is enabled (D6); today it never auto-files.
 - **Replies:** simulated: `replies.json`, hand-written. Input tokens are the client's typical estimate, output tokens are estimated from the reply length.
 - **Prices:** `cost.ts` `MODEL_CATALOG`, read 2026-12-17 (claude-api skill, 'Current Models' table (cached 2026-10-06) and shared/models.md; Message Batches bill 50% of every token (shared/cost-optimization.md §2.5); Sonnet 5.5's server-side fallback re-runs cyber and frontier_llm refusals on Claude Sonnet 5 (shared/model-migration.md, Migrating to Claude Sonnet 5.5)). Batch calls bill half. Pence use an illustrative $1.25 per £1 (D4 sets the real rate).
 - **Precision** is the share of the fields the pipeline printed that equal the expected value; **coverage** is the share of the expected fields it printed correctly. An abstained field lowers coverage, never precision. n/a means nothing was printed.
@@ -31,7 +31,7 @@
 | recipe-jsonld (recipe page (JSON-LD)) | deterministic | 0 | 0 | 0 | 0 | 0 | no | no | 0.000p | 100% | 100% | no | auto-file | auto |
 | recipe-text (recipe page (no JSON-LD)) | model | 1 | 693 | 129 | 0 | 0 | no | no | 0.214p | 100% | 100% | no | review (recipe_not_structured) | review |
 | plain-link (plain link) | deterministic | 0 | 0 | 0 | 0 | 0 | no | no | 0.000p | 100% | 100% | no | review (link_needs_list) | review |
-| shopping-list (shopping list) | model | 1 | 782 | 45 | 0 | 0 | no | no | 0.161p | n/a | n/a | yes | review (no_action) | review |
+| shopping-list (shopping list) | deterministic | 0 | 0 | 0 | 0 | 0 | no | no | 0.000p | 0% | n/a | no | review (list_needs_target) | review |
 | unknown (unknown document) | model | 1 | 810 | 45 | 0 | 0 | no | no | 0.166p | n/a | n/a | yes | review (no_action) | review |
 
 ## Results by type, overnight lane (batch), Sonnet 5.5 only (SIMULATED, not measured: needs the live run (B4))
@@ -52,17 +52,18 @@
 | recipe-jsonld (recipe page (JSON-LD)) | deterministic | 0 | 0 | 0 | 0 | 0 | no | no | 0.000p | 100% | 100% | no | auto-file | auto |
 | recipe-text (recipe page (no JSON-LD)) | model | 1 | 693 | 129 | 0 | 0 | no | yes | 0.107p | 100% | 100% | no | review (recipe_not_structured) | review |
 | plain-link (plain link) | deterministic | 0 | 0 | 0 | 0 | 0 | no | no | 0.000p | 100% | 100% | no | review (link_needs_list) | review |
-| shopping-list (shopping list) | model | 1 | 782 | 45 | 0 | 0 | no | no | 0.161p | n/a | n/a | yes | review (no_action) | review |
+| shopping-list (shopping list) | deterministic | 0 | 0 | 0 | 0 | 0 | no | no | 0.000p | 0% | n/a | no | review (list_needs_target) | review |
 | unknown (unknown document) | model | 1 | 810 | 45 | 0 | 0 | no | no | 0.166p | n/a | n/a | yes | review (no_action) | review |
 
 ## What the pipeline did, per type (pipeline behaviour, not reply quality)
 
 - **amended** (amended booking): status extracted/extracted; policy auto; ideal review; later work: S2-03 (matching an amendment to the earlier booking); auto-filed an item that should go to review.
+- **shopping-list** (shopping list): status extracted/deterministic; policy review (list_needs_target); ideal review; domain shopping_list, expected unknown; wrong or unexpected fields: title="Shopping" (not expected); items[0].name="milk" (not expected); items[1].name="eggs" (not expected); items[2].name="bread" (not expected); items[3].name="bananas" (not expected); items[4].name="washing up liquid" (not expected).
 
-Ended where they should (15): flight, flight-pdf, hotel, train, event, cancelled (abstained), grocery, restaurant, multipage, handwritten (abstained), recipe-jsonld, recipe-text, plain-link, shopping-list (abstained), unknown (abstained).
+Ended where they should (14): flight, flight-pdf, hotel, train, event, cancelled (abstained), grocery, restaurant, multipage, handwritten (abstained), recipe-jsonld, recipe-text, plain-link, unknown (abstained).
 
 Notes (pipeline behaviour, which is real even in a simulated run):
-- One-pass classification (S2-09): 3 of 16 fixtures the rules could not settle were read and classified in one call, with the prompt of the domain the rules guessed (cancelled, restaurant, multipage). 4 still needed a classifying call first (flight-pdf, handwritten, shopping-list, unknown): the rules saw no domain word in them, or two domains equally, so only a minimal excerpt went to the classifier.
+- One-pass classification (S2-09): 3 of 16 fixtures the rules could not settle were read and classified in one call, with the prompt of the domain the rules guessed (cancelled, restaurant, multipage). 3 still needed a classifying call first (flight-pdf, handwritten, unknown): the rules saw no domain word in them, or two domains equally, so only a minimal excerpt went to the classifier.
 - An amended booking is auto-filed as a NEW plan today, because nothing can tell it replaces the earlier booking until S2-03. Keep amended and cancelled bookings out of auto-filing until then.
 - A restaurant bill with a service charge now adds up (S2-09: service, tip, tax, fee, discount and rounding lines count when each is printed), so it is no longer sent to review for summing wrong. It goes to review as a split, as every restaurant bill does: a personal expense plus a draft split, once S2-10 wires them.
 

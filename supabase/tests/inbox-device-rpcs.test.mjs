@@ -149,6 +149,11 @@ const AGREE = [
   ["a bad receipt id", "receipt.create", receipt({ new_ids: { receipt: "r1", items: [U(2)] } })],
   ["201 lines", "receipt.create", receipt({ new_ids: { receipt: U(1), items: Array.from({ length: 201 }, (_, i) => U(200 + i)) },
     items: Array.from({ length: 201 }, () => ({ name: "x", total_minor: 1 })) })],
+  // S2-10 (S1-L4): the receipt quantity bound. The subnormal case moved here from SQL_STRICTER: both sides now refuse it.
+  ["a quantity that JavaScript rounds up to the smallest subnormal", "receipt.create", rawWith(line({ quantity: "@" }), "quantity", "3e-324")],
+  ["a quantity of 999", "receipt.create", line({ quantity: 999 })],
+  ["a quantity of 1000", "receipt.create", line({ quantity: 1000 })],
+  ["a quantity of 1.5", "receipt.create", line({ quantity: 1.5 })],
   // recipe.create
   ["a recipe", "recipe.create", recipe({ source_url: "https://example.test/ragu", servings: 4, suggested_items: [{ name: "Beef", status: "not_on_list" }] })],
   ["servings 0", "recipe.create", recipe({ servings: 0 })],
@@ -187,7 +192,8 @@ const AGREE = [
 const SQL_STRICTER = [
   ...["https://user:pw@example.test/", "https://[::1]/", "https://例え.jp/", "https://example.test/a b", "https://example.test\\path", "https://1.2.3/",
     "https:example.test", "https:///example.test", "https://1.2.3.4./", "https://ex%41mple.test/", "https://example.test/a\tb"].map(url => [`url ${url}`, "list.add_link", link({ url })]),
-  ["a quantity that JavaScript rounds up to the smallest subnormal", "receipt.create", rawWith(line({ quantity: "@" }), "quantity", "3e-324")],
+  // S2-10: a receipt quantity is now a whole number from 1 to 999, so what JavaScript rounds to one is the stricter case.
+  ["a quantity JavaScript rounds to a whole number", "receipt.create", rawWith(line({ quantity: "@" }), "quantity", "2.0000000000000001")],
   ["a total JavaScript rounds to an integer", "receipt.create", rawWith(receipt({ total_minor: "@" }), "total_minor", "1.0000000000000001")],
   ["servings JavaScript rounds to an integer", "recipe.create", rawWith(recipe({ servings: "@" }), "servings", "4.0000000000000001")],
 ];

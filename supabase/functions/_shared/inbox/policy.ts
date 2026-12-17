@@ -20,7 +20,9 @@ export type ReviewReason =
   | "conflict" | "user_edited" | "validation_failed" | "low_evidence" | "no_action" | "extraction_failed" | "payment"
   | "invoice" | "split" | "link_needs_list" | "possible_duplicate" | "recipe_not_structured" | "totals_unchecked"
   | "not_opted_in" | "auto_file_off" | "threshold_not_met" | "unanchored" | "rule_conflict" | "rule_dismiss" | "rule_not_automated"
-  | "domain_paused";
+  | "domain_paused"
+  /** S2-10: a shopping list names no list (the person picks one); a page that lists an event proves no booking. */
+  | "list_needs_target" | "not_booked";
 
 export type PolicyInput = {
   domain: PolicyDomain;
@@ -155,7 +157,9 @@ export function preserveEdits<T extends Record<string, unknown>>(previous: Recor
 
 /** The proposed action with the server's ids: a fresh UUID for every record the device will create (or `reuseTripId`
  *  for the trip, so a related booking joins the same private trip), checked against the v1 contract. */
-export function allocateIds(action: ProposedAction, newUuid: () => string, reuseTripId: string | null = null): InboxResult<{ kind: ProposedAction["kind"]; payload: InboxActionPayload }> {
+export function allocateIds(
+  action: ProposedAction, newUuid: () => string, reuseTripId: string | null = null, shared: { bill?: string } = {},
+): InboxResult<{ kind: ProposedAction["kind"]; payload: InboxActionPayload }> {
   const ids = (n: number) => Array.from({ length: n }, () => newUuid());
   let payload: unknown;
   if (action.kind === "trip.add_plans") {
@@ -164,6 +168,14 @@ export function allocateIds(action: ProposedAction, newUuid: () => string, reuse
     if (!trip) delete (payload as Record<string, unknown>).new_trip;
   } else if (action.kind === "receipt.create") payload = { ...action.payload, new_ids: { receipt: newUuid(), items: ids(action.newIds.items) } };
   else if (action.kind === "recipe.create") payload = { ...action.payload, new_ids: { recipe: newUuid() } };
+  else if (action.kind === "expense.create") payload = { ...action.payload, new_ids: { bill: (shared.bill ??= newUuid()), line: newUuid() } };
+  else if (action.kind === "bill.draft_split") {
+    // An `expense.create` and a `bill.draft_split` of one import are alternatives: they share one `new_ids.bill`. The id is
+    // always drawn, so a rerun's queue of earlier ids stays in step.
+    const bill = newUuid();
+    shared.bill ??= bill;
+    payload = { ...action.payload, new_ids: { bill: shared.bill, lines: ids(action.newIds.lines) } };
+  } else if (action.kind === "list.add_items") payload = { ...action.payload, new_ids: { items: ids(action.newIds.items) } };
   else payload = { ...action.payload, new_ids: { item: newUuid() } };
   const checked = validateActionPayload(action.kind, payload);
   return checked.ok ? { ok: true, value: { kind: action.kind, payload: checked.value } } : checked;
@@ -219,6 +231,8 @@ export function decide(input: PolicyInput): Decision {
   if (input.domain === "payment") return review(d, "payment");
   if (input.domain === "invoice") return review(d, "invoice");
   if (input.domain === "restaurant_split") return review(d, "split");
+  // A shopping list: the server can't see the user's lists, so the person picks one (S2-10).
+  if (input.domain === "shopping_list" && input.action && input.status === "extracted") return review(d, "list_needs_target");
   if (!input.action || !SLICE.includes(input.domain) || input.status !== "extracted") {
     // Nothing to propose, but a failed total, currency or date is still shown to the person.
     const flagged = validationFlags(input.validation);
@@ -260,6 +274,7 @@ export function decide(input: PolicyInput): Decision {
   const v = input.validation;
   const flagged = validationFlags(v);
   if (flagged.length > 0) d = { ...d, fieldFlags: [...new Set([...d.fieldFlags, ...flagged])], reasons: [...d.reasons, "validation_failed"] };
+  if (input.flags.includes("not_booked")) d = { ...d, reasons: [...d.reasons, "not_booked"] };
   if (!v || v.level !== "verified" || input.flags.length > 0 || input.mustReview) d = { ...d, reasons: [...d.reasons, "low_evidence"] };
 
   // A receipt that looks like one already filed is for a person to confirm.

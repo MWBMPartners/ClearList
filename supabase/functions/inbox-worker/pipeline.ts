@@ -29,6 +29,7 @@ import { callCostMicroUsd, estimateInputTokens, type Lane, worstCaseMicroUsd } f
 import { type Candidate, factsOf, matchDraft, type MatchResult, matchRecord, tripFacts } from "../_shared/inbox/match.ts";
 import { type BatchPoll, type MessagesBody, MODEL_TIMEOUT_MS, type ModelClient, type ModelResult } from "../_shared/inbox/model.ts";
 import { decideRules, scopesOf } from "../_shared/inbox/rules.ts";
+import { policyDomainOf } from "../_shared/inbox/adapter.ts";
 import { allocateIds, decide, type Decision, fromRoute, type PolicyInput } from "../_shared/inbox/policy.ts";
 import { PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
 import {
@@ -36,7 +37,8 @@ import {
 } from "../_shared/inbox/reconcile.ts";
 import { type ChangeDraft, SCHEMA_VERSION, SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { type ChangeRoute, type Extraction, type RouteResult, routeChange, routeImport } from "../_shared/inbox/router.ts";
-import { SLICE_ADAPTERS, budgetDraft, placeDraft, proposeBareLink } from "../_shared/inbox/adapters/index.ts";
+import { ALL_ADAPTERS, proposeBareLink } from "../_shared/inbox/adapters/index.ts";
+import { allocateSiblings, hasAdapter, proposeActions, siblingRows, typedProposals, writeTypedDrafts } from "./domains.ts";
 import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.ts";
 import type { PurgeResult } from "../_shared/inbox/purge.ts";
 import { normalizeLink } from "../_shared/safe-fetch/address.ts";
@@ -336,7 +338,7 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
     reserve: () => store.reserveForJob(job), pausedDomains: pausedDomainsOf(loaded),
   });
   const routerDeps = {
-    adapters: deps.adapters ?? SLICE_ADAPTERS, client: meter,
+    adapters: deps.adapters ?? ALL_ADAPTERS, client: meter,
     models: { classify: loaded.ops.model_classify, extract: loaded.ops.model_extract, escalate: loaded.ops.model_escalate },
     policy: { taskCeilingPence: Number(loaded.task?.ceiling_pence ?? loaded.ceiling_pence ?? 2.5), usdPerGbp: Number(loaded.ops.usd_per_gbp) },
     spentMicroUsd: Number(loaded.task?.cost_micro_usd ?? 0),
@@ -374,19 +376,13 @@ export function routeFromStored(l: Loaded): RouteResult {
   };
 }
 
-/** The proposed action for a validated draft, by the registry's adapter. */
-function propose(adapters: AdapterRegistry, domain: SliceDomain, draft: DomainDraft, input: ExtractionInput): ProposedAction | null {
-  const adapter = adapters[domain] as { propose(d: DomainDraft, i: ExtractionInput): ProposedAction | null } | undefined;
-  try { return adapter ? adapter.propose(draft, input) : null; } catch { return null; }
-}
-
 /** The ids an earlier write of this job allocated, in the order allocateIds draws them, so a rerun keeps them. */
 function earlierIds(l: Loaded, kind: string): string[] {
   const prior = l.actions.find((a) => a.ordinal === 0 && a.kind === kind);
   const ids = isObject(prior?.payload) && isObject(prior.payload.new_ids) ? prior.payload.new_ids : null;
   if (!ids) return [];
   const out: string[] = [];
-  for (const key of ["trip", "plans", "receipt", "items", "recipe", "item", "line"]) {
+  for (const key of ["trip", "plans", "receipt", "items", "recipe", "item", "bill", "line", "lines"]) {
     const v = ids[key];
     if (typeof v === "string") out.push(v); else if (Array.isArray(v)) out.push(...v.filter((x): x is string => typeof x === "string"));
   }
@@ -637,16 +633,18 @@ export async function beforePaidStep(ctx: Context, deps: WorkerDeps, lane: Lane)
 export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerDeps, reused: boolean): Promise<JobOutcome> {
   const { job, loaded, input, meter } = ctx;
   const { store } = deps;
-  const adapters = deps.adapters ?? SLICE_ADAPTERS;
+  const adapters = deps.adapters ?? ALL_ADAPTERS;
 
   if (routeIn.status === "failed") return failed(job, deps, meter, routeIn.reason, routeIn.retryable, routeIn.retryAfterS);
 
   trace(deps, "validate");
   let route = routeIn;
   let action: ProposedAction | null = null;
+  // The actions after the first (a restaurant bill: its expense, then its draft split), S2-10.
+  let siblings: ProposedAction[] = [];
   const bare = reused ? null : bareLink(route, input);
   if (bare) { route = bare.route; action = bare.action; }
-  else if (route.status === "extracted" && route.extraction?.draft && isSlice(route.domain)) action = propose(adapters, route.domain, route.extraction.draft, input);
+  else if (route.status === "extracted" && route.extraction?.draft && hasAdapter(adapters, route.domain)) [action = null, ...siblings] = proposeActions(adapters, route.domain, route.extraction.draft, input);
   const draft = route.extraction?.draft ?? null;
 
   // Reconciliation after the paid step (CONTRACT §15, step 2): new, a repeat, an update of something the person already
@@ -662,16 +660,16 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
 
   trace(deps, "policy");
   const flagsOn = Object.entries(loaded.flags).filter(([, on]) => on).map(([key]) => key);
-  const typed: PolicyInput["typedDrafts"] = [];
-  if (draft && route.domain === "receipt") { const t = budgetDraft(draft as never); if (t) typed.push({ kind: t.kind, flag: t.flag }); }
-  if (draft && route.domain === "link") { const t = placeDraft(draft as never); if (t) typed.push({ kind: t.kind, flag: t.flag }); }
+  // Typed drafts (S2-10): what an extracted import would make in a module that doesn't exist yet, stored behind its flag.
+  const typedDrafts = route.status === "extracted" && !route.sensitive ? typedProposals(adapters, route.domain, draft, input) : [];
+  const typed: PolicyInput["typedDrafts"] = typedDrafts.map((t) => ({ kind: t.kind, flag: t.flag }));
   const autoFile = loaded.settings.smart_filing && loaded.settings.auto_file;
 
   if (post && (post.outcome === "duplicate" || post.action)) {
     // Reconciliation decided: a repeat, or a change to what the person already has. The normal policy still judges the
     // item, so an automatic filing needs its gates too.
     const base = decide({
-      ...fromRoute(route), action, rule: null, duplicate: false, consent: loaded.consent, quota: "ok", autoFile, flagsOn,
+      ...fromRoute(route), domain: policyDomainOf(route.domain, draft), action, rule: null, duplicate: false, consent: loaded.consent, quota: "ok", autoFile, flagsOn,
       thresholdMet: deps.thresholdMet === true, match, typedDrafts: typed,
     });
     return commitReconciled(ctx, deps, post, {
@@ -691,7 +689,7 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     rule = decideRules(scopes, owned.rules, { automation: autoFile && loaded.flags.auto_file === true, now: deps.now() });
   }
   let decision = decide({
-    ...fromRoute(route), action, rule, duplicate: false, consent: loaded.consent, quota: "ok",
+    ...fromRoute(route), domain: policyDomainOf(route.domain, draft), action, rule, duplicate: false, consent: loaded.consent, quota: "ok",
     autoFile, flagsOn, thresholdMet: deps.thresholdMet === true,
     match, typedDrafts: typed,
   });
@@ -707,17 +705,23 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
 
   // The device applies an action under ids the server allocated: reused from an earlier write of this job when it has them.
   let allocated: { kind: ProposedAction["kind"]; payload: unknown } | null = null;
+  let allocatedMore: { kind: string; payload: unknown }[] = [];
   if (decision.action && (decision.status === "ready" || decision.status === "needs_review")) {
     const queue = earlierIds(loaded, decision.action.kind);
-    const made = allocateIds(decision.action, () => queue.shift() ?? deps.newUuid(), decision.reuseTripId);
-    if (made.ok) allocated = made.value;
+    const shared: { bill?: string } = {};
+    const made = allocateIds(decision.action, () => queue.shift() ?? deps.newUuid(), decision.reuseTripId, shared);
+    if (made.ok) {
+      allocated = made.value;
+      const more = allocateSiblings(siblings, loaded, deps.newUuid, shared);
+      if (more.ok) allocatedMore = more.actions; else reasons.push("invalid_payload");
+    }
     else { reasons.push("invalid_payload"); decision = { ...decision, status: "needs_review", policy: "review" }; }
   }
 
   trace(deps, "write");
   const isHeld = held(decision.status);
   const extractionRow = extractionRowOf(route, reused);
-  const actions: ActionRow[] = !allocated || isHeld ? [] : [{
+  const first: ActionRow[] = !allocated || isHeld ? [] : [{
     ordinal: 0, kind: allocated.kind, payload: allocated.payload,
     match: {
       ...matchRecord(match ?? EMPTY_MATCH), policy_reasons: reasons, field_flags: decision.fieldFlags, show_both: decision.showBoth,
@@ -727,7 +731,10 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     },
     question: decision.question, policy: decision.policy, state: decision.policy === "auto" && decision.status === "ready" ? "approved" : "proposed",
   }];
+  const actions: ActionRow[] = [...first, ...(first.length ? siblingRows(first[0], allocatedMore) : [])];
   const written = await store.write(job, extractionRow as ExtractionRow | null, actions, route.domain, null);
+  // Typed drafts go in under the same lease and extraction, after the write (S2-10); never for a held import.
+  const drafted = isHeld ? 0 : await writeTypedDrafts(store, job, decision.typedDrafts.length === typedDrafts.length ? typedDrafts : [], written.version);
 
   // A new booking or receipt becomes an entity, with the server ids its action's apply will use (or the link a doubt keeps).
   if (post && !isHeld) {
@@ -750,7 +757,7 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   trace(deps, "audit");
   await store.event(job.owner_id, job.import_id, "worker.processed", {
     lane: job.lane, outcome: status, domain: route.domain, route: route.reason, model_calls: route.calls.length, actions: written.actions.length,
-    reused, possible_amendment: amendment, charged: charge, reasons: reasons.slice(0, 12), ...(post ? { reconcile: post.outcome } : {}),
+    reused, possible_amendment: amendment, charged: charge, reasons: reasons.slice(0, 12), typed_drafts: drafted, ...(post ? { reconcile: post.outcome } : {}),
   });
 
   trace(deps, "complete");

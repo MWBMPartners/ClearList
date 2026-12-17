@@ -420,7 +420,26 @@ function endpoint(c: Collector, raw: Record<string, unknown>, window: Window): E
     else if (place === null) zone = abstain(c, "time_zone", "no_evidence");
     else keep(c, "time_zone", place);
   }
-  return date === null && time === null && place === null && zone === null ? null : { date, time, place, time_zone: zone };
+  // S2-10: a deterministic parser may print a time's UTC offset; it is kept only on a quote that prints it (a model's reply
+  // can't carry one: its schema has no such key).
+  let utc_offset: string | undefined;
+  if (time !== null && typeof raw.offset === "string" && raw.offset !== "") {
+    const q = quoteOf(c, raw.quote);
+    if (UTC_OFFSET.test(raw.offset) && q !== null && norm(q).includes(norm(raw.offset))) { utc_offset = raw.offset; keep(c, "utc_offset", q); }
+    else abstain(c, "utc_offset", q === null ? "no_evidence" : "invalid");
+  }
+  if (date === null && time === null && place === null && zone === null) return null;
+  return utc_offset ? { date, time, place, time_zone: zone, utc_offset } : { date, time, place, time_zone: zone };
+}
+
+const UTC_OFFSET = /^[+-](?:[01]\d|2[0-3]):[0-5]\d$/;
+/** The offset in "+01:00" form as minutes east of UTC. */
+const offsetMinutes = (o: string) => (o.startsWith("-") ? -1 : 1) * (Number(o.slice(1, 3)) * 60 + Number(o.slice(4, 6)));
+/** A raw booking draft without the parsers' `offset` keys, which the model's schema doesn't have. */
+function withoutOffsets(raw: unknown): unknown {
+  if (!isObject(raw) || !Array.isArray(raw.bookings)) return raw;
+  const strip = (e: unknown) => { if (!isObject(e) || !("offset" in e)) return e; const { offset: _offset, ...rest } = e; return rest; };
+  return { ...raw, bookings: raw.bookings.map((b) => (isObject(b) ? { ...b, start: strip(b.start), end: strip(b.end) } : b)) };
 }
 
 function bookingItem(c: Collector, raw: Record<string, unknown>, window: Window): BookingItem | null {
@@ -445,7 +464,10 @@ function bookingItem(c: Collector, raw: Record<string, unknown>, window: Window)
   if (start?.date && end?.date) {
     let before = end.date < start.date;
     if (!before && start.time && end.time) {
-      if (start.time_zone && end.time_zone) before = instant(end.date, end.time, end.time_zone) < instant(start.date, start.time, start.time_zone);
+      if (start.utc_offset && end.utc_offset) {
+        before = Date.parse(`${end.date}T${end.time}:00Z`) - offsetMinutes(end.utc_offset) * 60_000
+          < Date.parse(`${start.date}T${start.time}:00Z`) - offsetMinutes(start.utc_offset) * 60_000;
+      } else if (start.time_zone && end.time_zone) before = instant(end.date, end.time, end.time_zone) < instant(start.date, start.time, start.time_zone);
       else if (kind !== "flight" && end.date === start.date) before = end.time < start.time;
     }
     if (before) {
@@ -724,7 +746,7 @@ const VALIDATORS: { [K in ExtractDomain]: (raw: Record<string, unknown>, ctx: Va
 
 /** Validates a raw draft (a model's reply, already parsed, or a deterministic parser's output) for `domain`. */
 export function validateDraft(domain: ExtractDomain, raw: unknown, ctx: ValidationContext): Validated<DomainDraft> {
-  const bad = conforms(raw, SCHEMAS[domain]);
+  const bad = conforms(domain === "booking" ? withoutOffsets(raw) : raw, SCHEMAS[domain]);
   if (bad) return rejected(ctx, bad);
   return VALIDATORS[domain](raw as Record<string, unknown>, ctx);
 }

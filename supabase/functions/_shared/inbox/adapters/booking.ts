@@ -1,56 +1,50 @@
 // The booking adapter: a flight, hotel, train or event becomes a `trip.add_plans` action (docs/universal-inbox/PLAN.md
 // §7, §8; CONTRACT §8). Deterministic first: schema.org reservations in JSON-LD (FlightReservation, LodgingReservation,
-// TrainReservation, EventReservation), and a single-leg text with a labelled booking reference and a labelled start
-// date and no printed price. Anything else (a round trip, free text, a screenshot) is the model's, under the same validator. Pure: no
-// network, no model, no database, no logs.
+// TrainReservation, EventReservation), schema.org Event pages (never a booking: flag `not_booked`, S2-10), calendar files
+// (ICS, `_shared/ics.ts`, S2-10), and a single-leg text with a labelled booking reference and a labelled start date and
+// no printed price. Anything else (a round trip, free text, a screenshot) is the model's, under the same validator. A
+// printed UTC offset is kept (S2-10), so a flight that leaves Amsterdam at 10:50+01:00 is that instant whatever zone the
+// capture was made in. Pure: no network, no model, no database, no logs.
 
 import {
-  type BookingDraft, type BookingItem, type BookingKind, type DomainAdapter, type ExtractionInput,
+  type BookingDraft, type BookingItem, type BookingKind, type DomainAdapter, type ExtractionInput, type Flag,
   type ProposedAction,
 } from "../adapter.ts";
+import { looksLikeIcs, readIcs } from "../../ics.ts";
 import { classifyByRules } from "../classify.ts";
+import { clean, type Dict, isDict, jsonLdNodes, typesOf } from "./jsonld.ts";
 import { prepareSource } from "../prompts.ts";
 import type { PlanKind, TripPlanDraft } from "../contract.ts";
 
-type Dict = Record<string, unknown>;
-const isDict = (v: unknown): v is Dict => v !== null && typeof v === "object" && !Array.isArray(v);
+export { jsonLdNodes };
 const text = (v: unknown, max = 300): string => {
   if (typeof v === "number" && Number.isFinite(v)) return String(v);
   return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
 };
-const typesOf = (node: Dict): string[] => [node["@type"]].flat().filter((t): t is string => typeof t === "string").map((t) => t.replace(/^.*[/#]/, ""));
 
-/** Every object in the JSON-LD blocks, flattened through arrays and `@graph` (bounded). */
-export function jsonLdNodes(blocks: unknown[] | undefined, limit = 200): Dict[] {
-  const out: Dict[] = [];
-  const walk = (v: unknown, depth: number) => {
-    if (out.length >= limit || depth > 4) return;
-    if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
-    if (!isDict(v)) return;
-    out.push(v);
-    walk(v["@graph"], depth + 1);
-  };
-  for (const b of blocks ?? []) walk(b, 0);
-  return out;
-}
-
-const EMPTY = { date: "", time: "", quote: "", place: "", time_zone: "" };
+const EMPTY = { date: "", time: "", quote: "", place: "", time_zone: "", offset: "" };
 type RawEndpoint = typeof EMPTY;
 type RawBooking = {
   kind: BookingKind; title: string; reference: string; number: string; start: RawEndpoint; end: RawEndpoint;
   price: { amount: number | null; currency: string; quote: string };
 };
 
-/** "2027-01-12T07:45:00+00:00" is a printed local date and time; a bare date has no time. */
-function when(value: unknown): { date: string; time: string; printed: string } | null {
+/** "2027-01-12T07:45:00+01:00" is a printed local date and time and its UTC offset; a bare date has no time; a time with no
+ *  offset is floating (`offset` empty). The offset is written "+01:00" (`Z` is "+00:00"). */
+function when(value: unknown): { date: string; time: string; offset: string; printed: string } | null {
   const s = text(value, 40);
-  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(s);
-  return m ? { date: m[1], time: m[2] ?? "", printed: [m[1], m[2]].filter(Boolean).join(" ") } : null;
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(s);
+  if (!m) return null;
+  const time = m[2] ?? "";
+  const raw = m[3] ?? "";
+  const offset = !time || !raw ? "" : raw === "Z" ? "+00:00" : raw.includes(":") ? raw : `${raw.slice(0, 3)}:${raw.slice(3)}`;
+  return { date: m[1], time, offset, printed: [m[1], m[2], offset].filter(Boolean).join(" ") };
 }
 
 function placeOf(v: unknown): string {
   if (typeof v === "string") return text(v);
-  if (!isDict(v)) return "";
+  if (Array.isArray(v)) return v.map(placeOf).find(Boolean) ?? "";
+  if (!isDict(v) || typesOf(v).includes("VirtualLocation")) return "";
   const address = v.address;
   const addr = typeof address === "string" ? text(address)
     : isDict(address) ? [address.streetAddress, address.addressLocality, address.postalCode, address.addressCountry].map((x) => text(isDict(x) ? x.name : x, 100)).filter(Boolean).join(", ") : "";
@@ -72,7 +66,7 @@ function fromReservation(node: Dict): { raw: RawBooking; lines: string[] } | nul
   const endpoint = (label: string, at: unknown, place: string): RawEndpoint => {
     const w = when(at);
     const e = { ...EMPTY };
-    if (w) { e.date = w.date; e.time = w.time; e.quote = w.printed; }
+    if (w) { e.date = w.date; e.time = w.time; e.quote = w.printed; e.offset = w.offset; }
     if (place) e.place = place;
     if (w || place) lines.push(`${label}: ${[w?.printed, place].filter(Boolean).join(" ")}`);
     return e;
@@ -114,6 +108,38 @@ function fromReservation(node: Dict): { raw: RawBooking; lines: string[] } | nul
   }
   if (!reference && !number && !(title && start.date)) return null;
   return { raw: { kind, title, reference, number, start, end, price }, lines };
+}
+
+// ---------------------------------------------------------------- schema.org events and calendar files (S2-10)
+
+/** `Event` and its subtypes (PARSERS §2.3). An `EventReservation` is a booking, read above. */
+const EVENT_TYPES: ReadonlySet<string> = new Set([
+  "Event", "MusicEvent", "TheaterEvent", "SportsEvent", "Festival", "ComedyEvent", "ExhibitionEvent", "ScreeningEvent", "FoodEvent",
+  "BusinessEvent", "SocialEvent", "ChildrensEvent", "DanceEvent", "LiteraryEvent", "EducationEvent",
+]);
+
+/** One event page's listing as a raw booking: `kind: "event"` with no reference, a day's `endDate` inclusive (unlike ICS),
+ *  and no offers (a listing isn't a purchase). A cancelled or postponed event makes no plan. A time with no offset is
+ *  floating: it is read in the capture's zone and flagged `zone_assumed` by the caller. */
+function fromEvent(node: Dict): { raw: RawBooking; lines: string[]; floating: boolean } | null {
+  if (!typesOf(node).some((t) => EVENT_TYPES.has(t))) return null;
+  const status = text(node.eventStatus, 80).replace(/^.*[/#]/, "");
+  if (status === "EventCancelled" || status === "EventPostponed") return null;
+  const title = clean(node.name, 200);
+  const from = when(node.startDate);
+  if (!title || !from) return null;
+  const lines = [`Event: ${title}`];
+  const place = placeOf(node.location);
+  const endpoint = (label: string, w: NonNullable<ReturnType<typeof when>>, where: string): RawEndpoint => {
+    const e = { ...EMPTY, date: w.date, time: w.time, quote: w.printed, offset: w.offset, place: where };
+    lines.push(`${label}: ${[w.printed, where].filter(Boolean).join(" ")}`);
+    return e;
+  };
+  const start = endpoint("Starts", from, place);
+  const to = when(node.endDate);
+  const end = to ? endpoint("Ends", to, "") : { ...EMPTY };
+  const floating = [from, to].some((w) => w !== null && w.time !== "" && w.offset === "");
+  return { raw: { kind: "event", title, reference: "", number: "", start, end, price: { amount: null, currency: "", quote: "" } }, lines, floating };
 }
 
 // ---------------------------------------------------------------- a single-leg text
@@ -184,10 +210,11 @@ function offsetAt(date: string, time: string, zone: string): string {
 
 /** A printed endpoint as a plan's time or day: a timestamp (its own zone, else the capture's) only when a time is
  *  printed; a date alone stays a date, never an invented midnight. */
-function when_(e: { date: string | null; time: string | null; time_zone: string | null } | null, fallbackZone: string): { at?: string; day?: string } {
+function when_(e: { date: string | null; time: string | null; time_zone: string | null; utc_offset?: string } | null, fallbackZone: string): { at?: string; day?: string } {
   if (!e?.date) return {};
   if (!e.time) return { day: e.date };
-  return { at: `${e.date}T${e.time}:00${offsetAt(e.date, e.time, e.time_zone ?? fallbackZone)}` };
+  // A printed offset is the instant itself (S2-10); else the endpoint's zone, else the capture's.
+  return { at: `${e.date}T${e.time}:00${e.utc_offset ?? offsetAt(e.date, e.time, e.time_zone ?? fallbackZone)}` };
 }
 
 function planOf(item: BookingItem, zone: string): TripPlanDraft {
@@ -225,6 +252,17 @@ export const bookingAdapter: DomainAdapter<"booking"> = {
     const nodes = jsonLdNodes(input.structured?.jsonLd);
     const found = nodes.flatMap((n) => { const r = fromReservation(n); return r ? [r] : []; }).slice(0, 20);
     if (found.length > 0) return { raw: { bookings: found.map((f) => f.raw) }, evidence: found.map((f) => f.lines.join("\n")).join("\n") };
+    const listed = nodes.flatMap((n) => { const r = fromEvent(n); return r ? [r] : []; }).slice(0, 20);
+    if (listed.length > 0) {
+      // A page that lists an event proves no booking: it never auto-files.
+      const flags: Flag[] = listed.some((l) => l.floating) ? ["not_booked", "zone_assumed"] : ["not_booked"];
+      return { raw: { bookings: listed.map((l) => l.raw) }, evidence: listed.map((l) => l.lines.join("\n")).join("\n"), flags };
+    }
+    const calendar = input.structured?.ics ?? (looksLikeIcs(input.text) ? input.text : null);
+    const ics = readIcs(calendar, { timeZone: input.timeZone });
+    if (ics?.kind === "events") return { raw: { bookings: ics.bookings }, evidence: ics.evidence, flags: ics.flags };
+    // A calendar that only cancels is a notice for reconciliation, not a plan: it is nobody's to propose here.
+    if (calendar !== null) return null;
     const single = fromText(input);
     return single ? { raw: { bookings: [single.raw] }, evidence: single.evidence } : null;
   },
