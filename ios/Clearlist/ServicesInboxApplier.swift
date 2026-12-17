@@ -17,8 +17,9 @@
 //
 //  Kinds (CONTRACT section 8): `trip.add_plans`, `receipt.create`, `recipe.create`, `list.add_link`, and the
 //  reconciling `trip.update_plans`, `trip.cancel_plans`, `receipt.refund` (`ServicesInboxReconcile.swift`: guarded
-//  field changes, cancelled = crossed out, a refund line). Typed drafts (`budget.expense`, `place.save`, ...) are
-//  never applied here.
+//  field changes, cancelled = crossed out, a refund line), and the remaining domains `expense.create`,
+//  `bill.draft_split` and `list.add_items` (`ServicesInboxApplierMore.swift`: the bills module and the lists). Typed
+//  drafts (`budget.expense`, `place.save`, `reminder.suggest`) are never applied here.
 //
 //  Personal targets (PLAN decision 5, deterministic, nothing guessed):
 //    • An exact booking reference that is already on a personal trip's plan is a duplicate: no new record.
@@ -46,9 +47,20 @@ nonisolated enum InboxActionKind: String, Sendable {
     case tripUpdatePlans = "trip.update_plans"
     case tripCancelPlans = "trip.cancel_plans"
     case receiptRefund = "receipt.refund"
+    // The remaining domains (S2-09, S2-11; `ServicesInboxApplierMore.swift`).
+    case expenseCreate = "expense.create"
+    case billDraftSplit = "bill.draft_split"
+    case listAddItems = "list.add_items"
 
     /// The kinds that change what an earlier action made (CONTRACT section 8; `ServicesInboxReconcile.swift`).
     var isReconciling: Bool { self == .tripUpdatePlans || self == .tripCancelPlans || self == .receiptRefund }
+
+    /// An expense and a draft split of one receipt: two ways to record one payment (CONTRACT section 8).
+    var isBillAlternative: Bool { self == .expenseCreate || self == .billDraftSplit }
+
+    /// What the server stores for later and never writes as an action (CONTRACT section 17.3).
+    static let typedDraftKinds: Set<String> = ["budget.expense", "place.save", "reminder.suggest"]
+    static func isTypedDraft(_ raw: String) -> Bool { typedDraftKinds.contains(raw) }
 }
 
 nonisolated struct InboxPayloadError: Error, Equatable, Sendable { let reason: String }
@@ -65,6 +77,9 @@ nonisolated struct InboxTripPlan: Equatable, Sendable {
     var endDate: String?
     var place: String?
     var reference: String?
+    /// The UTC offset the booking prints for its start, in seconds (`starts_at`'s `+hh:mm` or `Z`), so the plan keeps
+    /// the printed local day when the trip's own zone differs (S2-11).
+    var startOffset: Int? = nil
 }
 
 nonisolated struct InboxTripPayload: Equatable, Sendable {
@@ -157,7 +172,7 @@ nonisolated enum InboxPayloads {
         }
     }
 
-    private static func only(_ json: InboxJSON?, _ allowed: [String]) -> Bool {
+    static func only(_ json: InboxJSON?, _ allowed: [String]) -> Bool {
         guard let object = json?.object else { return false }
         return object.keys.allSatisfy(allowed.contains)
     }
@@ -195,6 +210,19 @@ nonisolated enum InboxPayloads {
             guard only(payload, ["new_ids", "url", "title", "list_hint"]), only(ids, ["item"]) else { throw unknown }
         case .tripUpdatePlans, .tripCancelPlans, .receiptRefund:
             break // `InboxReconcilePayloads.parse` checks its own shape.
+        case .expenseCreate:
+            guard only(payload, ["new_ids", "title", "spent_on", "currency", "amount_minor"]), only(ids, ["bill", "line"]) else { throw unknown }
+        case .billDraftSplit:
+            guard only(payload, ["new_ids", "merchant", "billed_on", "currency", "lines"] + billExtraKeys), only(ids, ["bill", "lines"])
+            else { throw unknown }
+            for row in payload["lines"]?.array ?? [] {
+                guard only(row, ["name", "quantity", "total_minor"]) else { throw InboxPayloadError(reason: "a bill line is not valid") }
+            }
+        case .listAddItems:
+            guard only(payload, ["new_ids", "items", "list_hint"]), only(ids, ["items"]) else { throw unknown }
+            for row in payload["items"]?.array ?? [] {
+                guard only(row, ["name", "quantity", "unit"]) else { throw InboxPayloadError(reason: "an item is not valid") }
+            }
         }
     }
 
@@ -209,6 +237,9 @@ nonisolated enum InboxPayloads {
             case .recipeCreate: _ = try recipe(payload)
             case .listAddLink: _ = try link(payload)
             case .tripUpdatePlans, .tripCancelPlans, .receiptRefund: _ = try InboxReconcilePayloads.parse(kind, payload)
+            case .expenseCreate: _ = try expense(payload)
+            case .billDraftSplit: _ = try draftSplit(payload)
+            case .listAddItems: _ = try items(payload)
             }
             return nil
         } catch let error as InboxPayloadError { return error }
@@ -222,37 +253,47 @@ nonisolated enum InboxPayloads {
         return Int(min(max(value.rounded(), 1), 99_999))
     }
 
-    private static func uuid(_ json: InboxJSON?) -> UUID? { json?.string.flatMap { UUID(uuidString: $0) } }
+    static func uuid(_ json: InboxJSON?) -> UUID? { json?.string.flatMap { UUID(uuidString: $0) } }
 
-    private static func uuids(_ json: InboxJSON?) -> [UUID]? {
+    static func uuids(_ json: InboxJSON?) -> [UUID]? {
         guard let items = json?.array else { return nil }
         let ids = items.compactMap(uuid)
         return ids.count == items.count && Set(ids).count == ids.count ? ids : nil
     }
 
-    private static func text(_ json: InboxJSON?, max: Int, min: Int = 1) -> String? {
+    static func text(_ json: InboxJSON?, max: Int, min: Int = 1) -> String? {
         guard let value = json?.string else { return nil }
         let length = value.unicodeScalars.count
         guard length >= min, length <= max else { return nil }
         return value
     }
 
-    private static func optionalText(_ json: InboxJSON?, max: Int) throws -> String? {
+    static func optionalText(_ json: InboxJSON?, max: Int) throws -> String? {
         guard let json else { return nil }
         guard let value = text(json, max: max) else { throw InboxPayloadError(reason: "text is not valid") }
         return value
     }
 
-    private static func optionalDay(_ json: InboxJSON?) throws -> String? {
+    static func optionalDay(_ json: InboxJSON?) throws -> String? {
         guard let json else { return nil }
         guard let value = json.string, isValidDay(value) else { throw InboxPayloadError(reason: "a date must be YYYY-MM-DD") }
         return value
     }
 
-    private static func optionalStamp(_ json: InboxJSON?) throws -> (Date, String)? {
+    private static func optionalStamp(_ json: InboxJSON?) throws -> (Date, String, Int)? {
         guard let json else { return nil }
         guard let value = json.string, let date = payloadTimestamp(value) else { throw InboxPayloadError(reason: "a time needs an offset") }
-        return (date, String(value.prefix(10)))
+        return (date, String(value.prefix(10)), printedOffset(value))
+    }
+
+    /// The offset a payload timestamp prints, in seconds: `Z` is 0, `+09:00` is 32,400, `-03:30` is -12,600.
+    static func printedOffset(_ value: String) -> Int {
+        guard !value.hasSuffix("Z"), value.count >= 6 else { return 0 }
+        let tail = value.suffix(6)
+        let sign = tail.first == "-" ? -1 : 1
+        let parts = tail.dropFirst().split(separator: ":")
+        guard parts.count == 2, let hours = Int(parts[0]), let minutes = Int(parts[1]) else { return 0 }
+        return sign * (hours * 3600 + minutes * 60)
     }
 
     static func trip(_ payload: InboxJSON) throws -> InboxTripPayload {
@@ -280,7 +321,8 @@ nonisolated enum InboxPayloads {
             plans.append(InboxTripPlan(kind: kind, title: title, startsAt: starts?.0, endsAt: ends?.0, startsOn: starts?.1,
                                        endsOn: ends?.1, startDate: startDate, endDate: endDate,
                                        place: try optionalText(item["place"], max: 300),
-                                       reference: try optionalText(item["reference"], max: 100)))
+                                       reference: try optionalText(item["reference"], max: 100),
+                                       startOffset: starts?.2))
         }
         return InboxTripPayload(tripID: tripID, planIDs: planIDs, newTrip: newTrip, plans: plans)
     }
@@ -299,8 +341,10 @@ nonisolated enum InboxPayloads {
             else { throw InboxPayloadError(reason: "a receipt line is not valid") }
             var quantity: Double?
             if let q = row["quantity"] {
-                guard let value = q.double, value > 0, value.isFinite else { throw InboxPayloadError(reason: "quantity must be positive") }
-                quantity = value
+                guard let whole = q.int, (1...999).contains(whole) else {
+                    throw InboxPayloadError(reason: "quantity must be a whole number from 1 to 999")
+                }
+                quantity = Double(whole)
             }
             lines.append(.init(name: name, quantity: quantity, totalMinor: minor))
         }
@@ -421,6 +465,9 @@ nonisolated enum InboxApplyOutcome: Equatable, Sendable {
     case alreadyApplied
     /// Several local trips fit: `needs_review` was sent and nothing was written.
     case sentToReview
+    /// The other way to record the same payment was applied here first (an expense or a draft split of one
+    /// receipt): this action was dismissed, nothing was written and it was never acknowledged as applied.
+    case dismissedAlternative
     case ignored(InboxIgnoreReason)
     case failed(InboxAPIError)
     case invalidPayload(String)
@@ -651,11 +698,11 @@ enum InboxTripMatcher {
 
 @MainActor
 final class InboxApplier {
-    private let api: InboxAPI
+    let api: InboxAPI
     private let scope: () -> String
     private let deviceID: () -> UUID
-    private let contextProvider: @MainActor () -> ModelContext
-    private let defaults: UserDefaults
+    let contextProvider: @MainActor () -> ModelContext
+    let defaults: UserDefaults
     /// What each compensation removed and kept, by action id (this process).
     private(set) var undoReports: [UUID: InboxUndoReport] = [:]
 
@@ -684,7 +731,7 @@ final class InboxApplier {
         return ((try? context.fetchCount(descriptor)) ?? 0) > 0
     }
 
-    private func addMarker(_ id: UUID, scope: String, in context: ModelContext) {
+    func addMarker(_ id: UUID, scope: String, in context: ModelContext) {
         context.insert(AppliedInboxOperation(operationID: id, accountScope: Self.markerScope(scope)))
     }
 
@@ -695,6 +742,7 @@ final class InboxApplier {
     func process(_ actions: [InboxActionRow]) async -> [InboxApplyResult] {
         let current = scope()
         var results: [InboxApplyResult] = []
+        var dismissedHere: Set<UUID> = []
         let ordered = actions.sorted { ($0.ordinal ?? 0, $0.createdAt ?? "") < ($1.ordinal ?? 0, $1.createdAt ?? "") }
         for row in ordered {
             guard row.accountScope == current, current != "guest" else {
@@ -705,7 +753,15 @@ final class InboxApplier {
             }
             switch row.state {
             case "approved", "applying":
-                results.append(await apply(row))
+                if dismissedHere.contains(row.id) { break }
+                let result = await apply(row)
+                results.append(result)
+                if case .applied = result.outcome, let kind = InboxActionKind(rawValue: row.kind), kind.isBillAlternative {
+                    for other in await dismissAlternatives(of: row, among: ordered) {
+                        dismissedHere.insert(other.actionID)
+                        results.append(other)
+                    }
+                }
             case "undone":
                 if row.undoID != nil { _ = compensate(row) }
             case "applied":
@@ -764,6 +820,21 @@ final class InboxApplier {
             } else if kind == .listAddLink, row.state == "approved" {
                 let payload = try InboxPayloads.link(row.payload)
                 if case .ambiguous = chooseList(for: payload, in: context) { return await sendToReview(row, done: done) }
+            } else if kind == .listAddItems {
+                let payload = try InboxPayloads.items(row.payload)
+                // No list is named and none was picked: the person is asked (the row's question), nothing is written.
+                if row.state == "approved",
+                   case .needsAnswer = InboxListMatcher.resolve(payload, lists: (try? context.fetch(FetchDescriptor<ClearList>())) ?? [],
+                                                                scope: account,
+                                                                choice: InboxListChoices(defaults: defaults).choice(for: row.id)) {
+                    return await sendToReview(row, done: done)
+                }
+            } else if kind.isBillAlternative {
+                try validate(kind, row.payload)
+                // The other way to record this payment made the bill first: this one is dismissed, never applied.
+                if Self.alternativeExists(for: kind, payload: row.payload, in: context) {
+                    return await dismissAlternative(row.id, version: row.version, done: done)
+                }
             } else if kind.isReconciling {
                 let payload = try InboxReconcilePayloads.parse(kind, row.payload)
                 if row.state == "approved" {
@@ -803,6 +874,7 @@ final class InboxApplier {
             switch failure {
             case .ambiguous: return done(.failed(.refused(.invalidState, details: nil)), claimed)
             case .save: return done(.failed(.offline), claimed)
+            case .alternative: return await dismissAlternative(row.id, version: claimed.action.version, done: done)
             }
         } catch { context.rollback(); return done(.failed(.offline), claimed) }
 
@@ -823,7 +895,7 @@ final class InboxApplier {
         }
     }
 
-    private func sendToReview(_ row: InboxActionRow, done: (InboxApplyOutcome, InboxActionReply?) -> InboxApplyResult) async -> InboxApplyResult {
+    func sendToReview(_ row: InboxActionRow, done: (InboxApplyOutcome, InboxActionReply?) -> InboxApplyResult) async -> InboxApplyResult {
         do {
             let reply = try await api.decide(action: row.id, .needsReview, version: row.version)
             return done(.sentToReview, reply)
@@ -837,12 +909,15 @@ final class InboxApplier {
         case .recipeCreate: _ = try InboxPayloads.recipe(payload)
         case .listAddLink: _ = try InboxPayloads.link(payload)
         case .tripUpdatePlans, .tripCancelPlans, .receiptRefund: _ = try InboxReconcilePayloads.parse(kind, payload)
+        case .expenseCreate: _ = try InboxPayloads.expense(payload)
+        case .billDraftSplit: _ = try InboxPayloads.draftSplit(payload)
+        case .listAddItems: _ = try InboxPayloads.items(payload)
         }
     }
 
     // MARK: Writing
 
-    private struct Written {
+    struct Written {
         var fingerprints: [String: String] = [:]
         var created = 0
         var duplicates = 0
@@ -850,7 +925,7 @@ final class InboxApplier {
         var report: InboxReconcileReport?
     }
 
-    private enum WriteFailure: Error { case ambiguous, save }
+    enum WriteFailure: Error { case ambiguous, save, alternative }
 
     /// All the records and the marker, in one save.
     private func write(_ kind: InboxActionKind, payload: InboxJSON, actionID: UUID, scope: String, in context: ModelContext) throws -> Written {
@@ -860,6 +935,9 @@ final class InboxApplier {
         case .receiptCreate: written = try writeReceipt(try InboxPayloads.receipt(payload), in: context)
         case .recipeCreate: written = try writeRecipe(try InboxPayloads.recipe(payload), in: context)
         case .listAddLink: written = try writeLink(try InboxPayloads.link(payload), in: context)
+        case .expenseCreate: written = try writeExpense(try InboxPayloads.expense(payload), in: context)
+        case .billDraftSplit: written = try writeDraftSplit(try InboxPayloads.draftSplit(payload), in: context)
+        case .listAddItems: written = try writeItems(try InboxPayloads.items(payload), actionID: actionID, scope: scope, in: context)
         case .tripUpdatePlans, .tripCancelPlans, .receiptRefund:
             let outcome = InboxReconcileWriter.write(try InboxReconcilePayloads.parse(kind, payload), in: context)
             written.fingerprints = outcome.fingerprints
@@ -880,7 +958,7 @@ final class InboxApplier {
         return written
     }
 
-    private func existingItemIDs(_ ids: [UUID], in context: ModelContext) -> Set<UUID> {
+    func existingItemIDs(_ ids: [UUID], in context: ModelContext) -> Set<UUID> {
         var found: Set<UUID> = []
         for id in ids {
             let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })
@@ -967,6 +1045,12 @@ final class InboxApplier {
             item.endAt = times.end.map { Date(timeIntervalSince1970: TimeInterval($0)) }
             item.dayDate = item.startAt.flatMap { ServerBounds.dayDate(TripTime.localDate($0, zone: zone)) }
                 ?? ServerBounds.dayDate(plan.startsOn)
+            // A booking in another zone than the trip's: the plan keeps the day it prints (its `starts_at` carries the
+            // offset), not the day the same instant falls on in the trip's zone (S2-11).
+            if let printed = plan.startOffset, let epoch = item.startAt.map(TripTime.epoch),
+               printed != TripTime.offset(zone, at: epoch), let day = ServerBounds.dayDate(plan.startsOn) {
+                item.dayDate = day
+            }
         } else {
             item.dayDate = ServerBounds.dayDate(plan.startDate ?? plan.endDate)
             if let end = plan.endDate, let start = plan.startDate, end > start {
@@ -1127,6 +1211,9 @@ final class InboxApplier {
         case .receiptCreate: return (try? InboxPayloads.receipt(payload)).map { Set([$0.receiptID] + $0.lineIDs) }
         case .recipeCreate: return (try? InboxPayloads.recipe(payload)).map { [$0.recipeID] }
         case .listAddLink: return (try? InboxPayloads.link(payload)).map { [$0.itemID] }
+        case .expenseCreate: return (try? InboxPayloads.expense(payload)).map { [$0.billID, $0.lineID] }
+        case .billDraftSplit: return (try? InboxPayloads.draftSplit(payload)).map { Set([$0.billID] + $0.lineIDs) }
+        case .listAddItems: return (try? InboxPayloads.items(payload)).map { Set($0.itemIDs) }
         case .tripUpdatePlans, .tripCancelPlans: return []
         case .receiptRefund:
             guard let parsed = try? InboxReconcilePayloads.parse(kind, payload), case .refund(let refund) = parsed.detail else { return nil }
@@ -1172,18 +1259,23 @@ final class InboxApplier {
         }
         // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it. Each kind
         // removes only the model types it creates.
-        let mayItem = kind == .tripAddPlans || kind == .listAddLink
+        let mayItem = kind == .tripAddPlans || kind == .listAddLink || kind == .listAddItems
         let mayTrip = kind == .tripAddPlans
         var trips: [(UUID, String, ClearList)] = []
         for (id, fingerprint) in recorded {
             if mayItem, let item = fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })) {
-                let current = (item.link != nil && item.list?.isTripNode != true) ? InboxFingerprint.link(item) : InboxFingerprint.plan(item)
+                let current: String
+                if kind == .listAddItems { current = InboxFingerprint.shoppingItem(item) }
+                else { current = (item.link != nil && item.list?.isTripNode != true) ? InboxFingerprint.link(item) : InboxFingerprint.plan(item) }
                 if current == fingerprint { context.delete(item); report.removed.append(id) } else { report.kept.append(id) }
             } else if kind == .receiptCreate, let receipt = fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })) {
                 if InboxFingerprint.receipt(receipt) == fingerprint { context.delete(receipt); report.removed.append(id) }
                 else { report.kept.append(id) }
             } else if kind == .recipeCreate, let recipe = fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })) {
                 if InboxFingerprint.recipe(recipe) == fingerprint { context.delete(recipe); report.removed.append(id) }
+                else { report.kept.append(id) }
+            } else if kind?.isBillAlternative == true, let bill = fetch(FetchDescriptor<Bill>(predicate: #Predicate { $0.id == id })) {
+                if InboxFingerprint.bill(bill) == fingerprint, !Self.hasSettlements(billID: id, in: context) { context.delete(bill); report.removed.append(id) }
                 else { report.kept.append(id) }
             } else if mayTrip, let list = fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })) {
                 trips.append((id, fingerprint, list))

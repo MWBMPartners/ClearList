@@ -109,7 +109,7 @@ import Testing
         withNewTrip = .object(withNewTrip.object!.merging(["new_trip": ["title": "Lisbon"]]) { $1 })
         #expect(InboxSheetModel.destination(action("trip.add_plans", withNewTrip)) == "New private trip \u{201C}Lisbon\u{201D}, 1 plan")
         #expect(InboxSheetModel.destination(action("list.add_link", ["url": "https://a.example", "list_hint": "Gifts"])) == "The list \u{201C}Gifts\u{201D}")
-        #expect(InboxSheetModel.destination(action("expense.create", [:])) == "Held for review")
+        #expect(InboxSheetModel.destination(action("budget.expense", [:])) == "Held for review")
     }
 
     @Test func fieldsShowWhatWillBeFiledAndMarkTheEditableOnes() {

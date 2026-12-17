@@ -71,7 +71,8 @@ nonisolated struct InboxRow: Identifiable, Equatable, Sendable {
     /// Counts toward the toolbar number.
     var isUnresolved: Bool { status?.isUnresolved ?? false }
     /// Something here waits for the person (a proposal to confirm, correct or dismiss).
-    var hasProposal: Bool { actions.contains { $0.state == "proposed" } }
+    /// (A typed draft held for later is never a proposal: nothing to confirm.)
+    var hasProposal: Bool { actions.contains { $0.state == "proposed" && !InboxActionKind.isTypedDraft($0.kind) } }
 }
 
 @MainActor @Observable

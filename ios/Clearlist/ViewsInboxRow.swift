@@ -11,6 +11,8 @@
 //  `inbox-undo-<id>`, `inbox-kept-<id>`, `inbox-question-<id>`, `inbox-option-<trip id>`, `inbox-new-trip-<id>`,
 //  `inbox-open-<id>`, `inbox-original-<id>`, `inbox-note-<id>`, `inbox-field-<id>-<field>`; S2-02 rules:
 //  `inbox-rules-note-<id>` ("Filed by your rule: …"), `inbox-rules-always-<id>` and `inbox-rules-saved-<id>`.
+//  S2-11: `inbox-alternatives-<bill id>` with `inbox-alternative-just-me-`, `-split-` and `-dismiss-<bill id>`,
+//  `inbox-list-question-<id>`, `inbox-list-option-<list id>`, `inbox-flag-<id>` and `inbox-saved-later-<id>`.
 //
 
 import SwiftData
@@ -84,6 +86,8 @@ struct InboxRowView: View {
     @State private var note: String?
     /// The device's trips an ambiguous booking could belong to, by action.
     @State private var candidates: [UUID: [(id: UUID, name: String)]] = [:]
+    /// The lists a shopping action could go on, by action, while the person hasn't picked one (S2-11).
+    @State private var listOptions: [UUID: [(id: UUID, name: String)]] = [:]
     /// What a rule made from an action says, by action ("Always do this").
     @State private var ruleSaved: [UUID: String] = [:]
 
@@ -98,7 +102,12 @@ struct InboxRowView: View {
                     .foregroundStyle(Color.warningText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(row.actions) { action in
+            let pairs = InboxSheetModel.alternatives(in: row.actions)
+            let paired = Set(pairs.flatMap { [$0.expense.id, $0.split.id] })
+            ForEach(pairs, id: \.bill) { pair in
+                alternativeCard(pair)
+            }
+            ForEach(row.actions.filter { !paired.contains($0.id) && !InboxSheetModel.isHiddenAlternative($0) }) { action in
                 actionCard(action)
             }
             if row.original != nil, let importID = row.importID {
@@ -154,6 +163,71 @@ struct InboxRowView: View {
 
     @ViewBuilder
     private func actionCard(_ action: InboxActionRow) -> some View {
+        if InboxSheetModel.isSavedForLater(action) {
+            // A typed draft the server keeps for a module the app doesn't have yet: a quiet note, nothing to confirm.
+            Text(InboxSheetModel.savedForLaterNote)
+                .appFont(size: 13)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("inbox-saved-later-\(action.id.uuidString.lowercased())")
+        } else {
+            proposalCard(action)
+        }
+    }
+
+    /// An expense and a draft split of one receipt, shown as one choice: "Just Me" or "Split It" (CONTRACT section 8).
+    @ViewBuilder
+    private func alternativeCard(_ pair: InboxSheetModel.AlternativePair) -> some View {
+        let bill = pair.bill.uuidString.lowercased()
+        VStack(alignment: .leading, spacing: 8) {
+            Text(InboxSheetModel.alternativePrompt)
+                .appFont(size: 15, weight: .semibold)
+                .accessibilityIdentifier("inbox-alternatives-\(bill)")
+            ForEach([pair.expense, pair.split]) { action in
+                Label(InboxSheetModel.destination(action), systemImage: icon(for: action.kind))
+                    .appFont(size: 15)
+                    .fixedSize(horizontal: false, vertical: true)
+                fieldList(action, id: action.id.uuidString.lowercased())
+                flagNotes(action, id: action.id.uuidString.lowercased())
+            }
+            HStack {
+                Button(InboxSheetModel.justMeLabel) { Task { await decide(pair.expense, .confirm) } }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("inbox-alternative-just-me-\(bill)")
+                Button(InboxSheetModel.splitItLabel) { Task { await decide(pair.split, .confirm) } }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("inbox-alternative-split-\(bill)")
+                Button("Dismiss") {
+                    Task {
+                        await decide(pair.expense, .dismiss)
+                        await decide(pair.split, .dismiss)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("inbox-alternative-dismiss-\(bill)")
+            }
+            .frame(minHeight: 44)
+            .disabled(working)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// One line each for the flags that keep a proposal in review (`zone_assumed`, `recurrence_ignored`, `not_booked`,
+    /// `truncated`).
+    @ViewBuilder
+    private func flagNotes(_ action: InboxActionRow, id: String) -> some View {
+        ForEach(InboxSheetModel.reviewFlagNotes(action), id: \.self) { note in
+            Text(note)
+                .appFont(size: 13)
+                .foregroundStyle(Color.warningText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("inbox-flag-\(id)")
+        }
+    }
+
+    @ViewBuilder
+    private func proposalCard(_ action: InboxActionRow) -> some View {
         let id = action.id.uuidString.lowercased()
         VStack(alignment: .leading, spacing: 8) {
             Label(InboxSheetModel.destination(action), systemImage: icon(for: action.kind))
@@ -161,6 +235,7 @@ struct InboxRowView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if InboxActionKind(rawValue: action.kind)?.isReconciling == true { InboxReconcileDetail(action: action, id: id) }
             else { fieldList(action, id: id) }
+            flagNotes(action, id: id)
             if let ruleNote = InboxRulesText.ruleNote(action) {
                 Text(ruleNote)
                     .appFont(size: 13)
@@ -190,6 +265,9 @@ struct InboxRowView: View {
         case "trip.update_plans": return "arrow.triangle.2.circlepath"
         case "trip.cancel_plans": return "xmark.circle"
         case "receipt.refund": return "arrow.uturn.backward.circle"
+        case "expense.create": return "creditcard"
+        case "bill.draft_split": return "person.2"
+        case "list.add_items": return "cart"
         default: return "tray"
         }
     }
@@ -236,8 +314,10 @@ struct InboxRowView: View {
             if question != nil || !trips.isEmpty {
                 questionControls(action, id: id, question: question, trips: trips)
             }
+            let lists = listOptions[action.id]
+            if let lists { listQuestionControls(action, id: id, lists: lists) }
             HStack {
-                if trips.isEmpty && !InboxReconcileReports.holdsForReview(action) {
+                if trips.isEmpty && lists == nil && !InboxReconcileReports.holdsForReview(action) {
                     Button("Confirm") { Task { await decide(action, .confirm) } }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("inbox-confirm-\(id)")
@@ -275,6 +355,26 @@ struct InboxRowView: View {
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("inbox-new-trip-\(id)")
+            }
+        }
+        .disabled(working)
+    }
+
+    /// Shopping items with no list to go to: pick one of the person's lists. Nothing is added until they answer.
+    @ViewBuilder
+    private func listQuestionControls(_ action: InboxActionRow, id: String, lists: [(id: UUID, name: String)]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(lists.isEmpty ? InboxSheetModel.noListNote : InboxSheetModel.listQuestionPrompt)
+                .appFont(size: 15, weight: .semibold)
+                .accessibilityIdentifier("inbox-list-question-\(id)")
+            ForEach(lists, id: \.id) { list in
+                Button(list.name) {
+                    InboxListChoices(defaults: .standard).set(list.id, for: action.id)
+                    Task { await decide(action, .confirm, announce: "Answered") }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inbox-list-option-\(list.id.uuidString.lowercased())")
             }
         }
         .disabled(working)
@@ -402,5 +502,19 @@ struct InboxRowView: View {
             }
         }
         candidates = found
+        // Shopping items: the lists to offer while no list is named or picked.
+        var options: [UUID: [(id: UUID, name: String)]] = [:]
+        let shopping = row.actions.filter { $0.kind == "list.add_items" && $0.state == "proposed" }
+        if !shopping.isEmpty {
+            let lists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+            for action in shopping {
+                guard let payload = try? InboxPayloads.items(action.payload),
+                      case .needsAnswer = InboxListMatcher.resolve(payload, lists: lists, scope: action.accountScope,
+                                                                   choice: InboxListChoices(defaults: .standard).choice(for: action.id))
+                else { continue }
+                options[action.id] = InboxListMatcher.options(for: payload, lists: lists, scope: action.accountScope).map { (id: $0.id, name: $0.name) }
+            }
+        }
+        listOptions = options
     }
 }
