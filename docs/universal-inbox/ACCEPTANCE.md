@@ -18,14 +18,14 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.4 | Current functionality and visual design preserved | G1, G2 | Full BE, Android check, iOS builds, then IOS-T | blocked: B1 (IOS-T) |
 | §1.5 | Capture now, organise automatically, review only exceptions | G1 | e2e test: share, then `ready` or `needs_review` with no app step | todo |
 | §1.6 | Submitting needs no app opening, and nothing waits on AI | S1-10, S1-08 | Extension completes after persisting; worker runs without the app; DEV | blocked: B2 (DEV); code built and compiling, unit tests written (S1-10) |
-| §1.7 | Example journey: flight PDF, hotel screenshot and restaurant page make one private trip | S1-09, S1-11, G1 | e2e fixture test plus `InboxApplierTests` | todo |
-| §1.8 | Related imports are connected, and a conflicting time is flagged | S1-09, S2-05 | `inbox-match`, `inbox-checks` tests | todo |
+| §1.7 | Example journey: flight PDF, hotel screenshot and restaurant page make one private trip | S1-09, S1-11, G1 | e2e fixture test plus `InboxApplierTests` | partial: server side done (S1-05/S1-09); device and e2e pending |
+| §1.8 | Related imports are connected, and a conflicting time is flagged | S1-09, S2-05 | `inbox-match`, `inbox-checks` tests | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §1.9 | An amended booking updates without duplicating | S2-03, S2-04 | `inbox-reconcile` plus `InboxReconcileApplyTests` | todo |
-| §1.10 | A receipt is filed to a personal budget where one exists | S1-09, S1-11 | Receipt filed; no budget module, so it sits behind flag `domain:budget` with the dependency reported | todo |
-| §1.11 | A recipe is saved with suggested shopping items | S1-09, S1-11 | `recipe.create` applied; suggestions marked on or not on a list | todo |
+| §1.10 | A receipt is filed to a personal budget where one exists | S1-09, S1-11 | Receipt filed; no budget module, so it sits behind flag `domain:budget` with the dependency reported | partial: server side done (S1-05/S1-09); device and e2e pending |
+| §1.11 | A recipe is saved with suggested shopping items | S1-09, S1-11 | `recipe.create` applied; suggestions marked on or not on a list | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §1.12 | No silent monitoring of mail, messages, screens or browsing | S1-10, S2-06, S2-08 | Code review: only explicit share, intent or tap paths | built, compiles; tests and device checks pending (S1-10) |
 | §1.13 | Processing runs server-side after capture | S1-07, S1-08 | `inbox-pipeline` test | todo |
-| §1.14 | No automatic external bookings, payments, payment requests, messages, invites or collaborative changes | S1-09, S2-18 | Policy test rows; red-team test | todo |
+| §1.14 | No automatic external bookings, payments, payment requests, messages, invites or collaborative changes | S1-09, S2-18 | Policy test rows; red-team test | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §1.15 | Two taps (Share, then ClearList) | S1-10 | DEV share-sheet check | blocked: B2; code built and compiling, unit tests written (S1-10) |
 | §1.16 | Optional one-gesture capture where supported | S2-06 | Intents build; DEV | blocked: B2 |
 | §1.17 | No per-import category, destination or mode prompt | S1-10 | Extension source and UI test: no picker on the inbox path | built, compiles; tests and device checks pending (S1-10) |
@@ -45,7 +45,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.31 | Setting: learned rules (inspect, edit, reset) | S2-02 | `InboxRulesTests`; RPC tests | todo |
 | §1.32 | Setting: capture shortcuts | S2-14 | Settings entry builds | todo |
 | §1.33 | Setting: data retention and deletion | S2-14 | Retention purge test; export test | todo |
-| §1.34 | Default: private drafts and review; auto-filing is opt-in and low-risk only | S1-09 | Policy matrix test; `auto_file` flag off | todo |
+| §1.34 | Default: private drafts and review; auto-filing is opt-in and low-risk only | S1-09 | Policy matrix test; `auto_file` flag off | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §1.35 | No interruptions for routine success; non-urgent questions grouped | S1-12, S2-13 | Suppression test; grouped sheet | todo |
 | §2.1 | Share extension takes text, URLs, images, screenshots, PDFs and multiple attachments | S1-10 | Activation rule; `ShareCapture` tests; DEV | blocked: B2 (DEV); code built and compiling, unit tests written (S1-10) |
 | §2.2 | App Group and a durable local outbox | S1-04 | `InboxOutboxTests` | written, awaiting the simulator (S1-04 `InboxOutboxTests`) |
@@ -58,7 +58,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §2.9 | Shortcuts validated on devices; no claim of universal one-gesture | S2-06, S2-17 | DEV log; copy review | blocked: B2 |
 | §2.10 | Safari extension: Save with least privilege | S2-08 | Target builds; `activeTab` only; DEV | blocked: B5, B2 |
 | §2.11 | In-app file, photo and scanner entry on the same pipeline | S2-07 | `InboxOCRTests`; same outbox | todo |
-| §2.12 | Webpages: user content or a safe public fetch; no paywall or login bypass; URL kept with a screenshot fallback | S1-09 | safe-fetch tests; link adapter test | todo |
+| §2.12 | Webpages: user content or a safe public fetch; no paywall or login bypass; URL kept with a screenshot fallback | S1-09 | safe-fetch tests; link adapter test | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §2.13 | Provisioning inspected: signing, App Groups, APNs, Supabase, secrets | S2-16 | Checklist in `RUNBOOKS.md` | todo |
 | §2.14 | Infrastructure as code and staging deploy scripts | S2-16 | Scripts pass `bash -n` and a dry run (staging = PGlite + deno) | todo |
 | §2.15 | Owner asked only for unavoidable items; no plaintext secrets | All | `BLOCKERS.md`; secret scan of the diff | todo |
@@ -86,25 +86,25 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.22 | Vision OCR and deterministic text and PDF parsing come first | S1-05, S2-07 | Router test; sidecar use | partial: extraction layer done (S1-05) |
 | §3.23 | Only the needed content goes to an approved model; cheap model if validated; selective escalation | S1-05, S2-15 | Router test; benchmark | blocked: B4 (validation) |
 | §3.24 | Overnight tasks batched; no exact completion time promised | S1-08 | `inbox-batch` test; copy | todo |
-| §3.25 | Bounded typed schemas; fields, totals, currency, date, time zone and evidence validated | S1-05, S1-09 | Extract and adapter tests | partial: extraction layer done (S1-05) |
+| §3.25 | Bounded typed schemas; fields, totals, currency, date, time zone and evidence validated | S1-05, S1-09 | Extract and adapter tests | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §3.26 | Model output is untrusted; no tool calls or database writes | S1-05 | Injection test; no tools in the request | partial: extraction layer done (S1-05) |
-| §3.27 | Matching reads only authorised, relevant records and scores ids, dates, place, merchant, total, rules | S1-09 | `inbox-match` test | todo |
-| §3.28 | Exact ids preferred; model confidence not relied on; reasons kept; abstain on conflict | S1-09 | Policy and match tests | todo |
+| §3.27 | Matching reads only authorised, relevant records and scores ids, dates, place, merchant, total, rules | S1-09 | `inbox-match` test | partial: server side done (S1-05/S1-09); device and e2e pending |
+| §3.28 | Exact ids preferred; model confidence not relied on; reasons kept; abstain on conflict | S1-09 | Policy and match tests | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §3.29 | Thresholds calibrated on test data | S2-15 | `BENCHMARK.md` | blocked: B4 |
 | §3.30 | A user's history is never sent to the model | S1-05 | Prompt builder test | partial: extraction layer done (S1-05) |
-| §3.31 | Flights, hotels, trains and events go to the itinerary | S1-09, S2-10 | Adapter tests | todo |
+| §3.31 | Flights, hotels, trains and events go to the itinerary | S1-09, S2-10 | Adapter tests | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §3.32 | Restaurants and attractions go to private saved places | S2-10 | Typed draft behind flag `domain:places` (no module) | todo |
-| §3.33 | Grocery receipts go to purchases and budget | S1-09 | Receipt adapter test; budget flagged | todo |
+| §3.33 | Grocery receipts go to purchases and budget | S1-09 | Receipt adapter test; budget flagged | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §3.34 | Restaurant receipts go to a personal expense and a draft split | S2-10, S2-11 | Adapter and applier tests | todo |
 | §3.35 | Shopping lists become proposed deduped items | S2-10, S2-11 | Dedupe test | todo |
-| §3.36 | Recipes become a recipe plus suggested items | S1-09 | Adapter test | todo |
+| §3.36 | Recipes become a recipe plus suggested items | S1-09 | Adapter test | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §3.37 | Invoices become a private bill or reminder suggestion | S2-10 | Typed draft behind flag `domain:invoices` | todo |
 | §3.38 | Unknown content goes to review | S1-05 | Classifier test | partial: extraction layer done (S1-05) |
 | §3.39 | A domain with no module keeps a typed draft behind a flag; no invented modules | S2-09 | Flags plus dependency notes in `PROGRESS.md` | todo |
-| §4.1 | Auto-file only opted-in, private, low-risk, reversible, high-evidence actions | S1-09 | Policy matrix test | todo |
-| §4.2 | One trip matches: file it; none: private draft; several: one question | S1-09, S1-11 | Policy and applier tests | todo |
+| §4.1 | Auto-file only opted-in, private, low-risk, reversible, high-evidence actions | S1-09 | Policy matrix test | partial: server side done (S1-05/S1-09); device and e2e pending |
+| §4.2 | One trip matches: file it; none: private draft; several: one question | S1-09, S1-11 | Policy and applier tests | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §4.3 | User-edited fields never overwritten silently | S1-11, S2-04 | Fingerprint guard tests | todo |
-| §4.4 | Sensitive, low-confidence, conflicting, shared, payment, external or ambiguous financial changes need approval | S1-09 | Policy rows | todo |
+| §4.4 | Sensitive, low-confidence, conflicting, shared, payment, external or ambiguous financial changes need approval | S1-09 | Policy rows | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §4.5 | Original user records never deleted automatically | S1-11, S2-04 | Undo tests | todo |
 | §4.6 | Duplicates found before any paid extraction | S1-02 | Dedupe test: no model call, no charge | todo |
 | §4.7 | Amendments, cancellations and refunds matched by stable references and evidence | S2-03 | Reconcile fixtures | todo |
@@ -117,7 +117,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §4.14 | No global training on personal content; unconfirmed inferences are not preferences | S2-01 | Design note; only confirmed evidence counts | todo |
 | §4.15 | Checks: overlap, arrival or check-in gaps, duplicate receipts, totals, missing segments | S2-05 | Check vectors on both sides | todo |
 | §4.16 | Next actions suggested without external commitments | S2-05 | Check output is text only | todo |
-| §4.17 | Recipe suggestions separate list items from pantry stock | S1-09 | Adapter test | todo |
+| §4.17 | Recipe suggestions separate list items from pantry stock | S1-09 | Adapter test | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §4.18 | Low-value alerts suppressed; exceptions grouped; optional digest; deep links | S2-05, S2-13 | Notify tests | todo |
 | §4.19 | Existing entitlements audited; commercial rules unchanged without approval | S1-02 | Scan and trip-ai charges unchanged (test); D1 | todo |
 | §4.20 | Plan tiers: Free 4; Pro 40 (10 instant, 30 overnight) | S1-02 | Ledger tests; grants test | todo |
@@ -134,13 +134,13 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.3 | Server-side entitlement checks; secret management | S1-02, S2-16 | Ledger tests; secrets checklist | todo |
 | §5.4 | Secure webhook authentication | n/a | — | n/a: Part 1 has no inbound webhook (Batches results are polled) |
 | §5.5 | MIME, file-signature and size validation; sandboxed parsing | S1-03, S1-07 | Sniff vectors; no server parser | partial: sniff vectors done (S1-03); route checks in S1-07 |
-| §5.6 | SSRF protection (redirects, private IPs, DNS rebinding) | S1-09 | Reuses the link-preview vectors | todo |
+| §5.6 | SSRF protection (redirects, private IPs, DNS rebinding) | S1-09 | Reuses the link-preview vectors | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §5.7 | Prompt-injection defence, schema allowlists, redacted logs, audit history | S1-05, S1-07 | Injection and log tests; events | partial: extraction layer done (S1-05) |
 | §5.8 | Consent enforced before external AI processing | S1-08 | `consent_held` test | todo |
 | §5.9 | Retention, deletion and export; data removed on account deletion | S2-12, S2-14, S1-01 | Retention, export and deletion tests | partial: S1-01 part done |
 | §5.10 | Apple privacy and UK GDPR checked; owner review materials prepared | S2-17 | `PRIVACY_REVIEW.md` | blocked: B7 (approval) |
 | §5.11 | Fixtures for each capture type, OCR and extraction (multi-page, handwritten, amended, cancelled) | S1-05, S2-03, S2-15 | Fixture set | partial: extraction layer done (S1-05) |
-| §5.12 | Tests: correct fields, no hallucination, ambiguity, abstention, rule precedence, undo | S1-05, S1-09, S2-01 | Named tests | partial: extraction layer done (S1-05) |
+| §5.12 | Tests: correct fields, no hallucination, ambiguity, abstention, rule precedence, undo | S1-05, S1-09, S2-01 | Named tests | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §5.13 | Tests: duplicate delivery and concurrency, cross-account, malicious input, oversize files, quotas, billing idempotency | S1-02, S1-07, S2-18 | Named tests | todo |
 | §5.14 | Tests: offline and expired auth, worker crash and retry, API or Supabase outages, notification suppression, sync conflicts | S1-08, S1-10, S1-11, S2-13 | Named tests; DEV for offline | blocked: B2 (DEV part); code built and compiling, unit tests written (S1-10) |
 | §5.15 | Full regression suite plus new Swift unit and UI, backend integration and security tests | G1, G2 | BE, AND, IOS-B, IOS-T | blocked: B1 (IOS-T) |
