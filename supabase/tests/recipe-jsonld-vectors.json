@@ -1,0 +1,80 @@
+{
+  "note": "Shared vectors for the schema.org Recipe JSON-LD reader. The TypeScript port (supabase/functions/_shared/inbox/recipe-jsonld.ts) reads them in inbox-adapters.test.mjs; they mirror ServicesRecipeImportService.swift (parseRecipeFromJSONLD, parseInstructions, formatISODuration), so iOS and the server agree. Every recipe is invented.",
+  "source_url": "https://recipes.example/pancakes",
+  "durations": [
+    { "in": "PT30M", "out": "30m" },
+    { "in": "PT1H15M", "out": "1h 15m" },
+    { "in": "PT2H", "out": "2h" },
+    { "in": "PT0M", "out": null },
+    { "in": "PT45S", "out": null },
+    { "in": "PT", "out": null },
+    { "in": "P1DT2H", "out": "P1DT2H" },
+    { "in": "30 minutes", "out": "30 minutes" },
+    { "in": null, "out": null }
+  ],
+  "cases": [
+    {
+      "name": "a plain Recipe object",
+      "block": { "@context": "https://schema.org", "@type": "Recipe", "name": "Pancakes", "image": "https://recipes.example/p.jpg", "recipeYield": "4 servings", "prepTime": "PT10M", "cookTime": "PT1H15M", "recipeIngredient": ["200g flour", "2 eggs", "300ml milk"], "recipeInstructions": ["Whisk.", "Fry."] },
+      "expect": { "name": "Pancakes", "imageURL": "https://recipes.example/p.jpg", "servings": "4 servings", "prepTime": "10m", "cookTime": "1h 15m", "ingredients": ["200g flour", "2 eggs", "300ml milk"], "instructions": ["Whisk.", "Fry."] }
+    },
+    {
+      "name": "the Recipe nested in @graph",
+      "block": { "@context": "https://schema.org", "@graph": [{ "@type": "WebSite", "name": "Recipes" }, { "@type": "Recipe", "name": "Soup", "recipeIngredient": ["1 onion"], "recipeInstructions": "Simmer." }] },
+      "expect": { "name": "Soup", "imageURL": null, "servings": null, "prepTime": null, "cookTime": null, "ingredients": ["1 onion"], "instructions": ["Simmer."] }
+    },
+    {
+      "name": "an array of objects, Recipe second",
+      "block": [{ "@type": "BreadcrumbList" }, { "@type": "Recipe", "name": "Toast", "recipeIngredient": ["bread"] }],
+      "expect": { "name": "Toast", "imageURL": null, "servings": null, "prepTime": null, "cookTime": null, "ingredients": ["bread"], "instructions": [] }
+    },
+    {
+      "name": "@type as an array",
+      "block": { "@type": ["Recipe", "Thing"], "name": "Salad", "recipeIngredient": ["lettuce"] },
+      "expect": { "name": "Salad", "imageURL": null, "servings": null, "prepTime": null, "cookTime": null, "ingredients": ["lettuce"], "instructions": [] }
+    },
+    {
+      "name": "HowToStep objects: text first, then name; a step with neither is skipped",
+      "block": { "@type": "Recipe", "name": "Stew", "recipeIngredient": ["beef"], "recipeInstructions": [{ "@type": "HowToStep", "text": "Brown the beef." }, { "@type": "HowToStep", "name": "Simmer" }, { "@type": "HowToStep" }] },
+      "expect": { "name": "Stew", "imageURL": null, "servings": null, "prepTime": null, "cookTime": null, "ingredients": ["beef"], "instructions": ["Brown the beef.", "Simmer"] }
+    },
+    {
+      "name": "mixed instruction array (strings and objects) reads as none, as Swift's casts do",
+      "block": { "@type": "Recipe", "name": "Mixed", "recipeIngredient": ["x"], "recipeInstructions": ["One", { "text": "Two" }] },
+      "expect": { "name": "Mixed", "imageURL": null, "servings": null, "prepTime": null, "cookTime": null, "ingredients": ["x"], "instructions": [] }
+    },
+    {
+      "name": "image as an object, as an array of strings, as an array of objects",
+      "block": [
+        { "@type": "Recipe", "name": "A", "image": { "url": "https://i.example/a.jpg" }, "recipeIngredient": ["x"] }
+      ],
+      "expect": { "name": "A", "imageURL": "https://i.example/a.jpg", "servings": null, "prepTime": null, "cookTime": null, "ingredients": ["x"], "instructions": [] }
+    },
+    {
+      "name": "image array of objects uses the first",
+      "block": { "@type": "Recipe", "name": "B", "image": [{ "url": "https://i.example/b1.jpg" }, { "url": "https://i.example/b2.jpg" }], "recipeIngredient": ["x"] },
+      "expect": { "name": "B", "imageURL": "https://i.example/b1.jpg", "servings": null, "prepTime": null, "cookTime": null, "ingredients": ["x"], "instructions": [] }
+    },
+    {
+      "name": "recipeYield as an integer and as an array of strings",
+      "block": [
+        { "@type": "Recipe", "name": "C", "recipeYield": 6, "recipeIngredient": ["x"] }
+      ],
+      "expect": { "name": "C", "imageURL": null, "servings": "6", "prepTime": null, "cookTime": null, "ingredients": ["x"], "instructions": [] }
+    },
+    {
+      "name": "recipeYield array of strings uses the first",
+      "block": { "@type": "Recipe", "name": "D", "recipeYield": ["8", "8 portions"], "recipeIngredient": ["x"] },
+      "expect": { "name": "D", "imageURL": null, "servings": "8", "prepTime": null, "cookTime": null, "ingredients": ["x"], "instructions": [] }
+    },
+    { "name": "no ingredients is not a recipe", "block": { "@type": "Recipe", "name": "Empty", "recipeIngredient": [] }, "expect": null },
+    { "name": "a non-string ingredient makes the whole list unreadable", "block": { "@type": "Recipe", "name": "Odd", "recipeIngredient": ["flour", 2] }, "expect": null },
+    { "name": "no name is not a recipe", "block": { "@type": "Recipe", "recipeIngredient": ["x"] }, "expect": null },
+    { "name": "another type is not a recipe", "block": { "@type": "Article", "name": "Not food", "recipeIngredient": ["x"] }, "expect": null },
+    { "name": "a scalar block is nothing", "block": "Recipe", "expect": null }
+  ],
+  "texts": [
+    { "name": "not JSON", "json": "{ not json", "expect": null },
+    { "name": "empty", "json": "", "expect": null }
+  ]
+}
