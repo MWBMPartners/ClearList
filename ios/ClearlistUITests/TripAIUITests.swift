@@ -35,6 +35,61 @@ final class TripAIUITests: XCTestCase {
         XCTAssertTrue(waitUntil { self.named(app, "Walk in Hyde Park").exists }, "An ordinary plan took its place")
     }
 
+    /// The whole path on the seeded trip, with no server: the sparkle, the consent, the questions, a generate that answers
+    /// 202 and then moves a stage a read until it is ready, the new card in the stop's Ideas, Accept, and the plan row.
+    @MainActor
+    func testSuggestItineraryEndToEndFromSparkleToAPlan() {
+        let app = launch(ai: true, votes: nil)
+        openTrip(in: app)
+        openStop(in: app, showing: .ideas)
+        let sparkle = element(app, "trip-ai-generate")
+        XCTAssertTrue(sparkle.waitForExistence(timeout: 20), "The sparkle is on the stop too")
+        sparkle.tap()
+        let next = element(app, "trip-ai-next")
+        XCTAssertTrue(next.waitForExistence(timeout: 20))
+        let thisStop = element(app, "trip-ai-scope-thisStop")
+        XCTAssertTrue(thisStop.exists, "Opened from a stop it offers This Stop")
+        thisStop.tap()
+        next.tap()
+        let once = element(app, "trip-ai-allow-once")
+        XCTAssertTrue(once.waitForExistence(timeout: 20), "Consent comes before the questions")
+        once.tap()
+        let culture = element(app, "trip-ai-interest-culture")
+        XCTAssertTrue(culture.waitForExistence(timeout: 20))
+        culture.tap()
+        let start = app.buttons["trip-ai-start"]
+        XCTAssertTrue(waitUntil { start.isEnabled })
+        start.tap()
+        XCTAssertTrue(element(app, "trip-ai-cancel-generation").waitForExistence(timeout: 20), "The run is going")
+        let result = element(app, "trip-ai-result")
+        XCTAssertTrue(result.waitForExistence(timeout: 40), "The run finishes")
+        XCTAssertEqual(result.label, "2 suggestions are ready")
+        element(app, "trip-ai-done").tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "trip-ai-result").exists }, "The sheet closes")
+
+        XCTAssertTrue(element(app, "trip-ai-ideas").waitForExistence(timeout: 20))
+        let market = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                                        "trip-ai-suggestion-", "AI suggestion, Tate Modern")).firstMatch
+        let height = app.windows.firstMatch.frame.height
+        func inView() -> Bool { market.exists && market.frame.minY > 120 && market.frame.maxY < height - 120 }
+        for _ in 0..<3 where !inView() {
+            for _ in 0..<10 where !inView() { nudge(app) }
+            for _ in 0..<6 where !inView() { app.swipeDown() }
+        }
+        XCTAssertTrue(market.exists, "The new card is in Ideas: \(app.debugDescription.prefix(0))")
+        XCTAssertTrue(market.label.hasSuffix(", not confirmed"), market.label)
+        let id = market.identifier.replacingOccurrences(of: "trip-ai-suggestion-", with: "")
+        XCTAssertFalse(planCard(app, "Tate Modern").exists, "A draft is not a plan: \(planCard(app, "Tate Modern").identifier) \(planCard(app, "Tate Modern").label)")
+        element(app, "trip-ai-accept-\(id)").tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "trip-ai-suggestion-\(id)").exists }, "The card is gone")
+        // The run gave it the first day of the scope, so the accepted plan sits on that day (an Idea has no day).
+        app.showStopDay(day(0))
+        let plan = planCard(app, "Tate Modern")
+        for _ in 0..<12 where !plan.exists { nudge(app) }
+        XCTAssertTrue(plan.exists, "An ordinary plan row took its place on the day")
+        capture("Accepted suggestion as a plan", app: app)
+    }
+
     /// An unscheduled suggestion sits under "AI Suggestions" in Ideas; one that needs checking asks before it's accepted.
     @MainActor
     func testAnIdeaAsksBeforeAcceptingWhatNeedsChecking() {
@@ -87,6 +142,7 @@ final class TripAIUITests: XCTestCase {
         XCTAssertFalse(element(app, "trip-ai-accept-\(poll)").exists, "A viewer can't accept")
         XCTAssertFalse(element(app, "trip-ai-discard-\(poll)").exists)
         XCTAssertFalse(element(app, "trip-ai-accept-day").exists)
+        XCTAssertFalse(element(app, "trip-ai-generate").exists, "A viewer can't ask for suggestions either")
         let yes = element(app, "trip-ai-vote-yes-\(poll)")
         XCTAssertTrue(yes.exists)
         yes.tap()
@@ -157,6 +213,7 @@ final class TripAIUITests: XCTestCase {
         XCTAssertTrue(accept.exists, "Accept is reachable by scrolling")
         XCTAssertGreaterThanOrEqual(accept.frame.height, 44, "and stays a 44 pt target")
         capture("AI suggestion at the largest size", app: app)
+
     }
 
     // MARK: Helpers
@@ -228,12 +285,16 @@ final class TripAIUITests: XCTestCase {
     }
 
     @MainActor
-    private func openLondon(in app: XCUIApplication, showing: Showing) {
+    private func openTrip(in app: XCUIApplication) {
         let row = app.buttons["list-Spring tour"]
         XCTAssertTrue(row.waitForExistence(timeout: 60), "The seeded trip is on the Lists tab")
         app.revealOnLists(row)
         row.tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 30))
+    }
+
+    @MainActor
+    private func openStop(in app: XCUIApplication, showing: Showing) {
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         card.tap()
@@ -243,6 +304,12 @@ final class TripAIUITests: XCTestCase {
         case .ideas: app.showStopIdeas()
         case .day(let offset): app.showStopDay(day(offset))
         }
+    }
+
+    @MainActor
+    private func openLondon(in app: XCUIApplication, showing: Showing) {
+        openTrip(in: app)
+        openStop(in: app, showing: showing)
     }
 
     @MainActor
