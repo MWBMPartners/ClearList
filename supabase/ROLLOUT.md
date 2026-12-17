@@ -56,6 +56,13 @@
 > `20261218100200_inbox_device_rpcs` first; push it with the other inbox migrations, only with the owner's approval
 > (B6 item 1); see "Smart Inbox reconciliation" below.
 >
+> **`20261218110300_inbox_domains` is NOT applied to any database.** Smart Inbox batch S2-09 (branch
+> `claude/smart-inbox`, 18 December 2026): the action kinds `expense.create`, `bill.draft_split` and `list.add_items` in
+> the SQL payload check, a wider review-only CHECK, and `inbox_typed_drafts` (typed drafts held behind a domain flag,
+> never applied) with its check and the worker's writer. It needs `20261218100000` to `20261218100300` and
+> `20261218110100_inbox_reconcile` first; push it with the other inbox migrations, only with the owner's approval (B6
+> item 1); see "Smart Inbox remaining domains" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -120,7 +127,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-seven files and no table
+Pending migrations go out in two pushes. Step A has thirty-eight files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
@@ -129,16 +136,17 @@ The thirty-first, `20261217120000_membership_succession`, is not applied yet (se
 `20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger"), the thirty-fourth,
 `20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"), the thirty-fifth,
 `20261218100300_inbox_worker` (see "Smart Inbox worker"), the thirty-sixth,
-`20261218110000_inbox_rules` (see "Smart Inbox learned rules") and the thirty-seventh,
-`20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation"). Step B, the one destructive
-file, waits for the legacy-table export. Twenty-eight step A files sort after the drop
+`20261218110000_inbox_rules` (see "Smart Inbox learned rules"), the thirty-seventh,
+`20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation") and the thirty-eighth,
+`20261218110300_inbox_domains` (see "Smart Inbox remaining domains"). Step B, the one destructive
+file, waits for the legacy-table export. Twenty-nine step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
-`20261218100300`, `20261218110000`, `20261218110100`), so production applies
+`20261218100300`, `20261218110000`, `20261218110100`, `20261218110300`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -167,12 +175,12 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last seven are live (trip_ai since
+# Expected: these files in this order. All but the last eight are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
 # 20261217120000_membership_succession, 20261218100000_inbox_core,
 # 20261218100100_inbox_queue_ledger, 20261218100200_inbox_device_rpcs,
-# 20261218100300_inbox_worker, 20261218110000_inbox_rules and
-# 20261218110100_inbox_reconcile:
+# 20261218100300_inbox_worker, 20261218110000_inbox_rules,
+# 20261218110100_inbox_reconcile and 20261218110300_inbox_domains:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -210,6 +218,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218100300_inbox_worker
 #   20261218110000_inbox_rules
 #   20261218110100_inbox_reconcile
+#   20261218110300_inbox_domains
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1625,6 +1634,35 @@ CHECK have nothing to refuse.
 Rollback, before any inbox data exists: drop the three functions and the three tables, restore
 `inbox_action_payload_error` from `20261218100200`, drop the CHECK `inbox_actions_review_only`, and put back
 `inbox_actions_kind_values` without the three kinds. Evidence: `supabase/tests/inbox-reconcile.test.mjs`.
+
+## Smart Inbox remaining domains (`20261218110300_inbox_domains`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-09
+(`docs/universal-inbox/BRIEF.md` §3 "Domain adapters", PLAN.md §7 and §8; the wire contract is
+`docs/universal-inbox/CONTRACT.md` §8 and §16). It needs `20261218100000_inbox_core`, `20261218100100_inbox_queue_ledger`,
+`20261218100200_inbox_device_rpcs`, `20261218100300_inbox_worker` and `20261218110100_inbox_reconcile`. Push it with the
+inbox migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1). No deployed Edge function calls it;
+`inbox-worker` will once S2-10 wires the remaining adapters, and the apps apply the new kinds from S2-11 (iOS) and A-05
+(Android).
+
+What applying it does:
+
+- replaces `inbox_action_payload_error` (from `20261218110100`) with the same body plus the rules of `expense.create`,
+  `bill.draft_split` and `list.add_items`. Every payload it accepted or refused before gets the same answer, word for
+  word (`inbox-device-rpcs.test.mjs` checks it on the shared vectors). `inbox_actions_kind_values` already lists the three
+  kinds (from `20261218100000`), so no CHECK on kinds changes;
+- widens the CHECK `inbox_actions_review_only`: an `expense.create` or a `bill.draft_split` is never `policy = 'auto'`;
+- creates `inbox_typed_drafts` (service role only; RLS on with the restrictive active-account policy; every row hangs off
+  an extraction of an inbox import of the same owner, so account deletion removes them by cascade), the check
+  `inbox_typed_draft_error` (its CHECK) and the worker's writer `inbox_worker_write_drafts` (service role, under the job's
+  lease). Typed drafts are held behind `domain:budget`, `domain:places` or `domain:invoices` and nothing ever applies them.
+
+It changes no existing row, policy or grant. The inbox tables are empty until the inbox ships, so the wider CHECK has
+nothing to refuse.
+
+Rollback, before any inbox data exists: drop `inbox_worker_write_drafts`, the table `inbox_typed_drafts` and
+`inbox_typed_draft_error`, put back `inbox_actions_review_only` with only `trip.cancel_plans` and `receipt.refund`, and
+restore `inbox_action_payload_error` from `20261218110100`. Evidence: `supabase/tests/inbox-extract-more.test.mjs`.
 
 ## Smoke and lifecycle checks
 
