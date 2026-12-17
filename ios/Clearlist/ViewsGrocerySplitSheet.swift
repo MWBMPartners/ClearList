@@ -271,6 +271,7 @@ struct GrocerySplitSheet: View {
                 .navigationDestination(item: $saved) { ref in
                     BillClaimView(ref: ref, embedded: true)
                         .navigationBarBackButtonHiddenIfAvailable()
+                        .barsStayPut()
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Done") { dismiss() }

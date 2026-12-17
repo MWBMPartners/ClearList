@@ -25,6 +25,7 @@ struct ArchivedListDetailView: View {
             if list.isItinerary {
                 // A trip reads as its screens, with nothing to change (M5 design 6.3).
                 TripRootView(rootID: list.id, readOnly: true)
+                    .barsStayPut()
                     .toolbar {
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
@@ -72,6 +73,7 @@ struct ArchivedListDetailView: View {
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .barsStayPut()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button(role: .destructive, action: onDelete) {

@@ -686,6 +686,7 @@ private struct NoBuyAgainListView: View {
                 systemImage: "cart.badge.questionmark",
                 description: Text("Create a shopping list first, then use Buy Again to add this receipt's items to it.")
             )
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

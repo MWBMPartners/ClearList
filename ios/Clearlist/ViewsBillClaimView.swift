@@ -98,6 +98,7 @@ struct BillClaimView: View {
             } else {
                 NavigationStack {
                     screen
+                        .barsStayPut()
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 BarButton("Done", systemImage: "checkmark") { dismiss() }
@@ -634,6 +635,7 @@ struct BillEditLineSheet: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
