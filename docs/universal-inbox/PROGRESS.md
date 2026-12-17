@@ -51,6 +51,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-17 | S2-16 | Sonnet | `a5b6f461` (merge `aa0987d9`) | BE | BE 1463/1463 on its branch (16 new) | `supabase/scripts/inbox-{preflight,deploy}.sh`, `inbox-{flags,cron}.sql`, `inbox-rollout.md`. Dry run by default; `--apply` needs the ref, a clean tree, the branch, a linked match and the ref typed at a tty; the drop file is never staged. Six rollout stages, auto-file last |
 | 2026-12-17 | A-01 | Sonnet | `0ee1c98f` (merge `c71244b0`) | AND | `./gradlew check` green; port map --check OK (real gaps 165 to 126) | Android `InboxOutbox`, `InboxCaptureKeyStore` (Keystore), `InboxUploader` and WorkManager scheduler, `InboxSmartFiling` (off); channel `android_share`; shared vectors read from `supabase/tests`. Parity lists updated for new iOS keys and intents (not loosened). NOT YET: capture-key registration and the device RPCs (A-03) |
 | 2026-12-18 | A-02 | Sonnet | `6a54160d` | AND | `./gradlew check` green; port map OK (gaps 134 to 127) | `ShareActivity` takes images and multiple items, smart filing saves with no prompt; `InboxApi` (state, decide, claim, ack, undo, register, revoke); `InboxAccountLifecycle`. Icons `folder` and `doc.viewfinder` drawn (count 280, golden re-recorded and checked). iOS test `theActivationRuleLeavesPhotosAndFileLinksAlone` is now stale (IOS_RECOMMENDED_CHANGES 1.51), so the loose-ends batch must update it |
+| 2026-12-18 | S2-08 | Sonnet | `c3deaef6` | IOS | bft and Release OK, both building `ClearlistSafari.appex` | Target `ClearlistSafari` (`com.mwbm.Clearlist.SafariExtension`), MV3 with `activeTab`, `scripting` (selection) and `nativeMessaging`, no host permissions; reads only the URL, title and selection; channel `ios_safari`. OWNER (B5): register the App ID plus App Group, sign it, enable it in Safari settings |
 
 ## iOS tests awaiting the simulator (B1)
 
@@ -66,6 +67,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | S2-06 | `SaveToClearListIntentTests` | `5ad237f6` | not run (B1) |
 | S2-05 | `InboxChecksTests` | `b8814fcc` | not run (B1) |
 | S2-07 | `InboxOCRTests` (8) | `5ff56376` | not run (B1) |
+| S2-08 | `SafariHandlerTests` | `c3deaef6` | not run (B1) |
 
 ## Device checks awaiting the owner (B2)
 
