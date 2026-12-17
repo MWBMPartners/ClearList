@@ -17,13 +17,13 @@
 
 | fixture | path | calls | in tok | out tok | img tok | retry | esc | batch | cost | precision | coverage | abstained | policy | ideal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| flight (flight) | model | 1 | 1121 | 180 | 0 | 0 | no | no | 0.323p | 100% | 100% | no | auto-file | auto |
-| flight-pdf (flight (PDF text sidecar)) | model | 2 | 1859 | 225 | 0 | 0 | no | no | 0.477p | 100% | 100% | no | auto-file | auto |
-| hotel (hotel) | model | 1 | 1115 | 185 | 0 | 0 | no | no | 0.326p | 100% | 100% | no | auto-file | auto |
-| train (train) | model | 1 | 1091 | 165 | 0 | 0 | no | no | 0.307p | 100% | 100% | no | auto-file | auto |
-| event (event ticket) | model | 1 | 1106 | 160 | 0 | 0 | no | no | 0.305p | 100% | 100% | no | auto-file | auto |
-| amended (amended booking) | model | 1 | 1122 | 180 | 0 | 0 | no | no | 0.324p | 100% | 100% | no | auto-file | review |
-| cancelled (cancelled booking) | model | 2 | 1893 | 76 | 0 | 0 | no | no | 0.364p | n/a | n/a | yes | review (no_action) | review |
+| flight (flight) | model | 1 | 1174 | 180 | 0 | 0 | no | no | 0.332p | 100% | 100% | no | auto-file | auto |
+| flight-pdf (flight (PDF text sidecar)) | model | 2 | 1911 | 225 | 0 | 0 | no | no | 0.486p | 100% | 100% | no | auto-file | auto |
+| hotel (hotel) | model | 1 | 1167 | 185 | 0 | 0 | no | no | 0.335p | 100% | 100% | no | auto-file | auto |
+| train (train) | model | 1 | 1143 | 165 | 0 | 0 | no | no | 0.315p | 100% | 100% | no | auto-file | auto |
+| event (event ticket) | model | 1 | 1159 | 160 | 0 | 0 | no | no | 0.313p | 100% | 100% | no | auto-file | auto |
+| amended (amended booking) | model | 1 | 1174 | 180 | 0 | 0 | no | no | 0.332p | 100% | 100% | no | auto-file | review |
+| cancelled (cancelled booking) | model | 2 | 1945 | 76 | 0 | 0 | no | no | 0.372p | n/a | n/a | yes | review (no_action) | review |
 | grocery (grocery receipt (noisy OCR)) | model | 1 | 940 | 205 | 0 | 0 | no | no | 0.314p | 100% | 100% | no | auto-file | auto |
 | restaurant (restaurant receipt) | model | 2 | 1718 | 252 | 0 | 0 | no | no | 0.476p | 100% | 100% | no | review (validation_failed, low_evidence) | review |
 | multipage (multi-page receipt) | model | 2 | 1672 | 214 | 0 | 0 | no | no | 0.439p | 100% | 100% | no | auto-file | auto |
@@ -38,13 +38,13 @@
 
 | fixture | path | calls | in tok | out tok | img tok | retry | esc | batch | cost | precision | coverage | abstained | policy | ideal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| flight (flight) | model | 1 | 1121 | 180 | 0 | 0 | no | yes | 0.162p | 100% | 100% | no | auto-file | auto |
-| flight-pdf (flight (PDF text sidecar)) | model | 2 | 1859 | 225 | 0 | 0 | no | yes | 0.321p | 100% | 100% | no | auto-file | auto |
-| hotel (hotel) | model | 1 | 1115 | 185 | 0 | 0 | no | yes | 0.163p | 100% | 100% | no | auto-file | auto |
-| train (train) | model | 1 | 1091 | 165 | 0 | 0 | no | yes | 0.153p | 100% | 100% | no | auto-file | auto |
-| event (event ticket) | model | 1 | 1106 | 160 | 0 | 0 | no | yes | 0.152p | 100% | 100% | no | auto-file | auto |
-| amended (amended booking) | model | 1 | 1122 | 180 | 0 | 0 | no | yes | 0.162p | 100% | 100% | no | auto-file | review |
-| cancelled (cancelled booking) | model | 2 | 1893 | 76 | 0 | 0 | no | yes | 0.264p | n/a | n/a | yes | review (no_action) | review |
+| flight (flight) | model | 1 | 1174 | 180 | 0 | 0 | no | yes | 0.166p | 100% | 100% | no | auto-file | auto |
+| flight-pdf (flight (PDF text sidecar)) | model | 2 | 1911 | 225 | 0 | 0 | no | yes | 0.325p | 100% | 100% | no | auto-file | auto |
+| hotel (hotel) | model | 1 | 1167 | 185 | 0 | 0 | no | yes | 0.167p | 100% | 100% | no | auto-file | auto |
+| train (train) | model | 1 | 1143 | 165 | 0 | 0 | no | yes | 0.157p | 100% | 100% | no | auto-file | auto |
+| event (event ticket) | model | 1 | 1159 | 160 | 0 | 0 | no | yes | 0.157p | 100% | 100% | no | auto-file | auto |
+| amended (amended booking) | model | 1 | 1174 | 180 | 0 | 0 | no | yes | 0.166p | 100% | 100% | no | auto-file | review |
+| cancelled (cancelled booking) | model | 2 | 1945 | 76 | 0 | 0 | no | yes | 0.269p | n/a | n/a | yes | review (no_action) | review |
 | grocery (grocery receipt (noisy OCR)) | model | 1 | 940 | 205 | 0 | 0 | no | yes | 0.157p | 100% | 100% | no | auto-file | auto |
 | restaurant (restaurant receipt) | model | 2 | 1718 | 252 | 0 | 0 | no | yes | 0.319p | 100% | 100% | no | review (validation_failed, low_evidence) | review |
 | multipage (multi-page receipt) | model | 2 | 1672 | 214 | 0 | 0 | no | yes | 0.298p | 100% | 100% | no | auto-file | auto |
@@ -74,7 +74,7 @@ Pro is planned at £0.99 a month, which leaves about 70p after VAT and Apple's c
 
 | scenario | per instant task | per overnight task | typical month (20) | worst month (40) | vs 70p |
 | --- | --- | --- | --- | --- | --- |
-| fixture size (simulated tokens) | 0.351p | 0.200p | 4.75p | 9.49p | worst-case 60.51p under |
+| fixture size (simulated tokens) | 0.356p | 0.202p | 4.81p | 9.62p | worst-case 60.38p under |
 | plan-sized task (8k in, 1.5k out) | 2.48p | 1.24p | 31.00p | 62.00p | worst-case 8.00p under |
 | every task at its ceiling | 2.50p | 1.25p | 31.25p | 62.50p | worst-case 7.50p under |
 
@@ -84,7 +84,7 @@ claude-sonnet-5-5: standard $2 in / $10 out per MTok; batch half. At the ceiling
 
 | scenario | per instant task | per overnight task | typical month (20) | worst month (40) | vs 70p |
 | --- | --- | --- | --- | --- | --- |
-| fixture size (simulated tokens) | 0.095p | 0.072p | 1.55p | 3.11p | worst-case 66.89p under |
+| fixture size (simulated tokens) | 0.095p | 0.072p | 1.56p | 3.11p | worst-case 66.89p under |
 | plan-sized task (8k in, 1.5k out) | 0.124p | 0.062p | 1.55p | 3.10p | worst-case 66.90p under |
 | every task at its ceiling | 2.50p | 1.25p | 31.25p | 62.50p | worst-case 7.50p under |
 

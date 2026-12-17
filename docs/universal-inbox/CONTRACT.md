@@ -288,7 +288,7 @@ Code: `supabase/functions/_shared/inbox/reconcile.ts` (`reconcile`, `recordFor`,
    - Put `{outcome, entity, reasons, changed}` in the action's `match`, so the review sheet can say why.
    - `inbox_reconcile_record` answers `stale_entity` when another import moved the entity first. Fail the attempt as retryable: the rerun reconciles again from the new version.
 
-**Charging.** A repeat of the same text is settled before any paid call. A repeat found after the extraction completes as `duplicate`, so its task is released (its calls' cost still counts against the month's money). A rerun of the same import gets its first decision back (`existing: true`), and the ledger's unit is the import. So the same successful processing is never charged twice. A rule-read cancellation or refund costs nothing.
+**Charging.** A repeat of the same text is settled before any paid call. A repeat found after the extraction completes as `duplicate`, so its task is released (its calls' cost still counts against the month's money). A rerun of the same import gets its first decision back (`existing: true`), and the ledger's unit is the import. So the same successful processing is never charged twice. A rule-read cancellation or refund costs nothing. One exception to "a repeat is dropped": when the person dismissed (or undid) what the text first proposed, sharing it again shows the proposal again, flagged `origin_dismissed`, still with `charge: false`.
 
 **What the server keeps** (service role only; RLS on with the restrictive active-account policy; no client grant):
 

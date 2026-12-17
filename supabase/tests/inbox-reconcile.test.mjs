@@ -310,6 +310,17 @@ test("update versus new: another booking is new, the same one again is a duplica
   assert.deepEqual([stray.post.outcome, stray.post.reasons, stray.action.kind, stray.action.state], ["uncertain", ["amendment_unlinked"], "trip.add_plans", "proposed"]);
 }));
 
+test("the same text shared again after the person dismissed its proposal is shown again, still without a second charge", () => withFixture(async (f) => {
+  const flight = await processImport(f, owner, "flight");
+  const dismissed = await f.call(owner, "inbox_decide", { p_action: flight.action.id, p_decision: "dismiss", p_payload: null, p_version: 1 });
+  assert.equal(dismissed.ok, true, dismissed.message);
+  const again = await processImport(f, owner, "flight");
+  assert.deepEqual([again.pre.next, again.pre.reasons], ["extract", ["origin_dismissed"]]);
+  assert.deepEqual([again.post.outcome, again.post.keepProposed, again.post.charge, again.post.reasons], ["uncertain", true, false, ["origin_dismissed"]]);
+  assert.deepEqual([again.action.kind, again.action.state], ["trip.add_plans", "proposed"]);
+  assert.equal(again.recorded.relation, "uncertain");
+}));
+
 /** processImport's steps for an ad-hoc text and extraction reply (a booking). */
 async function processImportWith(f, uid, text, extract) {
   const fx = { id: "adhoc", text, input: { ...(await fixture("flight")).input, text }, replies: { extract, classify: null, change: null } };

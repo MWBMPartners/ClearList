@@ -354,8 +354,15 @@ async function keysFor(owner: string, text: string | null, references: string[])
 }
 
 const byRef = (found: EntityView[]) => found.filter((e) => e.matches.some((m) => m.kind === "ref"));
+/** The person dismissed or undid what the entity's first import proposed (or a rerun replaced it). */
+const originGone = (e: EntityView) => !!e.origin_state && ["dismissed", "undone", "superseded"].includes(e.origin_state);
+/** The same text again. A repeat of an import whose proposal the person dismissed is shown again instead (`dismissed`),
+ *  still without a second charge. */
 const repeatOf = (found: EntityView[]) => {
-  for (const e of found) { const m = e.matches.find((x) => x.kind === "content"); if (m) return { e, import: m.import }; }
+  for (const e of found) {
+    const m = e.matches.find((x) => x.kind === "content");
+    if (m) return { e, import: m.import, dismissed: originGone(e) && m.import === e.origin_import };
+  }
   return null;
 };
 
@@ -382,6 +389,7 @@ async function preflight(input: ReconcileInput, deps: ReconcileDeps): Promise<Re
   const k = await keysFor(input.owner, text, printedReferences(text));
   const found = await deps.lookup(k.keys);
   const repeat = repeatOf(found);
+  if (repeat?.dismissed) return extract(["origin_dismissed"], repeat.e);
   if (repeat) return duplicate("preflight", input, repeat.e, "content_repeat", k.keys, repeat.import);
   const known = byRef(found);
   if (cues.includes("cancellation") || cues.includes("refund")) {
@@ -421,7 +429,7 @@ function changeDecision(stage: ReconcileDecision["stage"], input: ReconcileInput
   if (known.length > 1) return settleWith("uncertain", { reasons: ["several_entities"] });
   const e = known[0];
   const text = input.input.text ?? "";
-  if (e.origin_state && ["dismissed", "undone", "superseded"].includes(e.origin_state)) {
+  if (originGone(e)) {
     return settleWith("uncertain", { entity: entityRef(e), reasons: ["origin_dismissed"], record: uncertainLink(input, e, k.keys, ["origin_dismissed"]) });
   }
   if (change.kind === "cancellation") {
@@ -614,7 +622,6 @@ function applyToLeg(leg: BookingLeg, changes: FieldChange<PlanField, string>[]):
 }
 
 const gatesOpen = (g: ReconcileGates | undefined) => !!g && g.autoFile && g.autoFileFlag && g.thresholdMet;
-const ORIGIN_GONE = ["dismissed", "undone", "superseded"];
 
 async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult, draft: BookingDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
   const evidence = route.extraction?.evidence ?? {};
@@ -640,9 +647,13 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
     refs: k.keys, snapshot: null, changed: [], reasons,
   });
   const repeat = repeatOf(found);
+  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
+  if (repeat?.dismissed) {
+    return review("uncertain", { entity: entityRef(repeat.e), keepProposed: true, charge: false, reasons: ["origin_dismissed"],
+      record: uncertainLink(input, repeat.e, k.keys, ["origin_dismissed"]) });
+  }
   if (repeat) return duplicate("extracted", input, repeat.e, "content_repeat", k.keys, repeat.import);
   const known = byRef(found);
-  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
 
   if (known.length === 0) {
     // Nothing known by these references: a new booking. A notice that says it changes or cancels one is flagged.
@@ -656,7 +667,7 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   const flag = (why: ReconcileReason[]) => review("uncertain", { entity: entityRef(e), keepProposed: true, reasons: why, record: uncertainLink(input, e, k.keys, why) });
   if (e.kind !== "booking" || e.snapshot?.kind !== "booking") return flag(["kind_conflict"]);
   if (e.state === "cancelled") return flag(["entity_cancelled"]);
-  if (e.origin_state && ORIGIN_GONE.includes(e.origin_state)) return flag(["origin_dismissed"]);
+  if (originGone(e)) return flag(["origin_dismissed"]);
   if (cues.includes("cancellation")) return flag(["mixed_notice"]);
   const snap = e.snapshot;
   const matchedHashes = new Set(e.matches.filter((m) => m.kind === "ref").map((m) => m.hash));
@@ -736,8 +747,12 @@ async function receipt(input: ReconcileInput, deps: ReconcileDeps, _route: Route
     refs: k.keys, snapshot: null, changed: [], reasons,
   } : null;
   const repeat = repeatOf(found);
-  if (repeat) return duplicate("extracted", input, repeat.e, "content_repeat", k.keys, repeat.import);
   const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
+  if (repeat?.dismissed) {
+    return review("uncertain", { entity: entityRef(repeat.e), keepProposed: true, charge: false, reasons: ["origin_dismissed"],
+      record: uncertainLink(input, repeat.e, k.keys, ["origin_dismissed"]) });
+  }
+  if (repeat) return duplicate("extracted", input, repeat.e, "content_repeat", k.keys, repeat.import);
   const known = byRef(found);
   if (known.length > 1) return review("uncertain", { keepProposed: true, reasons: ["several_entities"] });
   if (known.length === 1) {
