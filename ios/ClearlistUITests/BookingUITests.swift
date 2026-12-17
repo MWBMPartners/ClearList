@@ -160,7 +160,7 @@ final class BookingUITests: XCTestCase {
 
         app.terminate()
         app = launch(fixture: "spring-tour", inbox: nil)
-        XCTAssertTrue(app.buttons["list-Spring tour"].waitForExistence(timeout: 15))
+        _ = app.listRow("Spring tour")
         XCTAssertFalse(element(app, "booking-import").waitForExistence(timeout: 3), "An added booking is not offered again")
     }
 
@@ -184,7 +184,7 @@ final class BookingUITests: XCTestCase {
         app.buttons["Discard"].tap()
         app.terminate()
         app = launch(fixture: "spring-tour", inbox: nil)
-        XCTAssertTrue(app.buttons["list-Spring tour"].waitForExistence(timeout: 15))
+        _ = app.listRow("Spring tour")
         XCTAssertFalse(element(app, "booking-import").waitForExistence(timeout: 3), "A discarded booking is gone")
     }
 
@@ -237,9 +237,7 @@ final class BookingUITests: XCTestCase {
     @MainActor
     private func openImport(in app: XCUIApplication) {
         if !element(app, "trip-overview").exists {
-            let row = app.buttons["list-Spring tour"]
-            app.revealOnLists(row, named: "Spring tour", timeout: 45)
-            row.tap()
+            app.listRow("Spring tour", timeout: 45).tap()
             XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         }
         element(app, "trip-more").tap()

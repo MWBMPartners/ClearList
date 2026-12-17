@@ -350,10 +350,7 @@ final class TripAIUITests: XCTestCase {
 
     @MainActor
     private func openTrip(in app: XCUIApplication) {
-        let row = app.buttons["list-Spring tour"]
-        XCTAssertTrue(row.waitForExistence(timeout: 60), "The seeded trip is on the Lists tab")
-        app.revealOnLists(row)
-        row.tap()
+        app.listRow("Spring tour").tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 30))
     }
 

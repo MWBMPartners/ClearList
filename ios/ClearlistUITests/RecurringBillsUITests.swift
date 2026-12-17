@@ -94,10 +94,7 @@ final class RecurringBillsUITests: XCTestCase {
         app.barButton("Cancel", in: review).tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !review.exists }, "Cancel closes the review")
 
-        let list = app.buttons["list-Split shop"].firstMatch
-        XCTAssertTrue(list.waitForExistence(timeout: 10))
-        for _ in 0..<6 where !list.isHittable { app.swipeUp() }
-        list.tap()
+        app.listRow("Split shop").tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 10), "Split shop opens")
 
         app.buttons["More options"].firstMatch.tap()

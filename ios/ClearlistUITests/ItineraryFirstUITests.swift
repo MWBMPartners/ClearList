@@ -32,10 +32,7 @@ final class ItineraryFirstUITests: XCTestCase {
 
     @MainActor
     private func openTrip(in app: XCUIApplication) {
-        let row = app.buttons["list-Spring tour"]
-        XCTAssertTrue(row.waitForExistence(timeout: 15))
-        app.revealOnLists(row)
-        row.tap()
+        app.listRow("Spring tour").tap()
     }
 
     @MainActor
