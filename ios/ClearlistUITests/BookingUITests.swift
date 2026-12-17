@@ -81,6 +81,7 @@ final class BookingUITests: XCTestCase {
             XCTAssertTrue(element(app, "booking-duplicate-\(index)").exists, "Row \(index) is already in the trip")
             XCTAssertEqual(element(app, "booking-row-\(index)").value as? String, "not included")
         }
+        app.reveal(element(app, "booking-add"))
         XCTAssertEqual(element(app, "booking-add").label, "Add Plans")
         XCTAssertFalse(app.buttons["booking-add"].isEnabled, "Nothing to add")
         capture("Review Booking, duplicates", app: app)
@@ -143,7 +144,8 @@ final class BookingUITests: XCTestCase {
         XCTAssertTrue(element(app, "booking-import").waitForExistence(timeout: 20), "The queued booking opens the import sheet")
         XCTAssertEqual((element(app, "booking-text").value as? String)?.hasPrefix("Booking confirmation"), true)
 
-        XCTAssertTrue(element(app, "booking-read").waitForExistence(timeout: 5))
+        // Read sits below the fold of a short screen (the closed Duo), where a lazy form hasn't built it yet.
+        scrollTo("booking-read", in: app)
         element(app, "booking-read").tap()
         XCTAssertTrue(element(app, "booking-review").waitForExistence(timeout: 15))
         XCTAssertTrue(element(app, "booking-target").exists, "A shared booking asks which trip")
@@ -151,6 +153,7 @@ final class BookingUITests: XCTestCase {
         XCTAssertTrue("\(target.label) \(target.value as? String ?? "")".contains("Spring tour")
                       || app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Spring tour")).count > 0,
                       "The default trip is Spring tour: \(target.debugDescription)")
+        app.reveal(element(app, "booking-add"))
         element(app, "booking-add").tap()
         XCTAssertTrue(element(app, "booking-added").waitForExistence(timeout: 10))
         XCTAssertEqual(element(app, "booking-added").label, "Added 4 plans to Spring tour")
@@ -202,6 +205,7 @@ final class BookingUITests: XCTestCase {
         openImport(in: app)
         read(Self.pastedText, in: app)
         XCTAssertTrue(element(app, "booking-row-0").exists)
+        app.reveal(element(app, "booking-add"))
         XCTAssertTrue(element(app, "booking-add").exists)
         capture("Review Booking, right to left", app: app)
     }
@@ -240,15 +244,23 @@ final class BookingUITests: XCTestCase {
             XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         }
         element(app, "trip-more").tap()
-        let item = element(app, "trip-import-booking")
+        // A menu item inside a Section can lose its identifier when the menu is a popover (the wide Duo), so it is found by title too.
+        let item = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'trip-import-booking' OR (elementType == %d AND label == 'Import Booking…')",
+            XCUIElement.ElementType.button.rawValue)).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "The More menu offers Import Booking")
         item.tap()
-        XCTAssertTrue(element(app, "booking-text").waitForExistence(timeout: 10), "The import sheet opens")
+        // A popover menu on the narrow Duo can swallow the first tap while it settles, and stays open: tap its row once more.
+        let sheet = element(app, "booking-import")
+        if !sheet.waitForExistence(timeout: 4), item.exists { item.tap() }
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The import sheet opens")
     }
 
     @MainActor
     private func type(_ text: String, in app: XCUIApplication) {
         let field = element(app, "booking-text")
+        // At the largest text size the field starts below the fold of a short screen, where a lazy form hasn't built it.
+        app.reveal(field)
         field.tap()
         field.typeText(text)
     }
@@ -265,15 +277,12 @@ final class BookingUITests: XCTestCase {
     }
 
     /// Scrolls the form until the element is on screen and clear of the keyboard (at the largest text size Read is
-    /// below the fold). The form puts the keyboard away only on a drag down into it, so after typing the keyboard
-    /// stays up while these swipes scroll; and XCUITest calls an element under the keyboard hittable, so a tap
+    /// below the fold). The drags are held ones that start above the keyboard (see `XCUIApplication.reveal`: a swipe from the
+    /// middle of the closed Duo lands on the keys); and XCUITest calls an element under the keyboard hittable, so a tap
     /// there lands on a key (the gate of 15 November failed that way).
     @MainActor
     private func scrollTo(_ id: String, in app: XCUIApplication) {
-        app.swipeUp()
-        for _ in 0..<8 where !isClear(element(app, id), in: app) {
-            app.swipeUp()
-        }
+        app.reveal(element(app, id))
         XCTAssertTrue(isClear(element(app, id), in: app), "\(id) is on screen and above the keyboard")
     }
 
