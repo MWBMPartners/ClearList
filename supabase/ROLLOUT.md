@@ -24,6 +24,11 @@
 > use it, or before them; see "Membership authority, leaving and succession" below. No Edge function needs
 > redeploying for it, but it changes what the deployed delete-account does to an owner's shared lists.
 >
+> **`20261218100000_inbox_core` is NOT applied to any database.** Smart Inbox batch S1-01 (branch `claude/smart-inbox`,
+> 18 December 2026): the inbox tables, capture keys, settings and consent, flags, and the private bucket
+> `inbox-private`. Push it only with the owner's approval of the inbox migrations and the bucket
+> (`docs/universal-inbox/BLOCKERS.md` B6, items 1 and 2); see "Smart Inbox core" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -88,18 +93,19 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-one files and no table
+Pending migrations go out in two pushes. Step A has thirty-two files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
-"Membership authority, leaving and succession"). Step B, the one destructive
-file, waits for the legacy-table export. Twenty-two step A files sort after the drop
+"Membership authority, leaving and succession"), nor is the thirty-second,
+`20261218100000_inbox_core` (see "Smart Inbox core"). Step B, the one destructive
+file, waits for the legacy-table export. Twenty-three step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
-`20261216150000`, `20261217120000`), so production applies
+`20261216150000`, `20261217120000`, `20261218100000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -128,9 +134,9 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last are live (trip_ai since
+# Expected: these files in this order. All but the last two are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
-# 20261217120000_membership_succession:
+# 20261217120000_membership_succession and 20261218100000_inbox_core:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -162,6 +168,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261128180000_clearlist_api_usage_retention
 #   20261216150000_trip_ai
 #   20261217120000_membership_succession
+#   20261218100000_inbox_core
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1413,6 +1420,33 @@ coordinate echo and transit ETAs), which these routes rely on too.
     is off: at most 12 calls a request and 240 a day per account, and now only with the deciding admin's consent.
   - I5: every `begin` queues on one global lock and counts today's usage rows across all endpoints; fine for the beta,
     but add an index on `clearlist_api_usage (endpoint, called_at)` (a new migration) before switching to `on`.
+
+## Smart Inbox core (`20261218100000_inbox_core`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-01
+(`docs/universal-inbox/PLAN.md` §2 and §4). Push it only when the owner approves the inbox migrations and the bucket
+(`docs/universal-inbox/BLOCKERS.md` B6, items 1 and 2). No Edge function needs it yet; the inbox functions come in
+later batches.
+
+What applying it does:
+
+- creates the per-user inbox tables (`inbox_imports`, `inbox_attachments`, `inbox_extractions`, `inbox_actions`,
+  `inbox_events`, `inbox_settings`, `inbox_capture_keys`) and the operator tables (`clearlist_inbox_flags`,
+  `clearlist_inbox_beta_users`, `clearlist_inbox_ops`). Clients may only read their own rows (capture keys without
+  the hash); every write goes through an RPC or the service role;
+- seeds every flag `off` and one ops row whose global spend caps are `0`, so no AI money can be spent until the
+  owner sets them (B6 item 5);
+- inserts the bucket `inbox-private` into `storage.buckets` (private, 10,000,000 bytes, PDF, JPEG, PNG, HEIC, HEIF
+  and plain text), and adds the restrictive policy `inbox-private: no client access` on `storage.objects`;
+- replaces `clearlist_deletion_storage` in place, so the deployed `delete-account` also removes everything under the
+  account's prefix in `inbox-private`. No redeploy is needed for that.
+
+It changes no existing row, policy or grant, and nothing in the current apps reads the new tables.
+
+Rollback, before any inbox data exists: drop the policy `inbox-private: no client access`, delete the (empty) bucket
+through the Storage API, restore `clearlist_deletion_storage` from `20260926182918`, then drop the ten tables and the
+`inbox_*` functions. Evidence: `supabase/tests/inbox-rls.test.mjs`, `inbox-storage.test.mjs` and
+`inbox-deletion.test.mjs`.
 
 ## Smoke and lifecycle checks
 
