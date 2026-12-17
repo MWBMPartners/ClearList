@@ -1,0 +1,1979 @@
+{
+  "comment": "Smart Inbox contract v1 vectors (docs/universal-inbox/CONTRACT.md). Shared by supabase/tests/inbox-contract.test.mjs and ios/ClearlistTests; the two copies must stay identical. Envelopes are validated on the route named in each entry. Limits that need big payloads (text over 100,000 characters, URL over 2,048, sidecar over 50,000, envelope over 64 KiB) are generated in the tests, not stored here.",
+  "version": 1,
+  "envelopes": {
+    "valid": [
+      {
+        "name": "text item",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "full example from the plan",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3,
+              "text": "PDF text"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000012",
+              "kind": "url",
+              "url": "https://example.com/x",
+              "title": "T"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000013",
+              "kind": "text",
+              "text": "note"
+            }
+          ]
+        }
+      },
+      {
+        "name": "no source",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "every public channel android_app",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "android_app",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "offset timestamp and fractional seconds",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00.123+01:00",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "declared mime with charset",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "a.txt",
+              "declared_mime": "text/plain; charset=utf-8",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "heic file",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "a.heic",
+              "declared_mime": "image/heic",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ]
+        }
+      },
+      {
+        "name": "file at the 10 MB limit",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 10000000,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "http url",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000012",
+              "kind": "url",
+              "url": "http://example.com/"
+            }
+          ]
+        }
+      },
+      {
+        "name": "ten items",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000020",
+              "kind": "text",
+              "text": "t0"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000021",
+              "kind": "text",
+              "text": "t1"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000022",
+              "kind": "text",
+              "text": "t2"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000023",
+              "kind": "text",
+              "text": "t3"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000024",
+              "kind": "text",
+              "text": "t4"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000025",
+              "kind": "text",
+              "text": "t5"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000026",
+              "kind": "text",
+              "text": "t6"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000027",
+              "kind": "text",
+              "text": "t7"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000028",
+              "kind": "text",
+              "text": "t8"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000029",
+              "kind": "text",
+              "text": "t9"
+            }
+          ]
+        }
+      },
+      {
+        "name": "two letter locale and tag",
+        "route": "public",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "fr",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "owner_id at the top",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ],
+          "owner_id": "00000000-0000-4000-8000-000000000099"
+        }
+      },
+      {
+        "name": "user_id on an item",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello",
+              "user_id": "00000000-0000-4000-8000-000000000099"
+            }
+          ]
+        }
+      },
+      {
+        "name": "owner nested in source",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b",
+            "owner": "x"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "camelCase ownerId",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ],
+          "ownerId": "x"
+        }
+      },
+      {
+        "name": "version 2",
+        "route": "public",
+        "status": 400,
+        "error": "unsupported_version",
+        "envelope": {
+          "v": 2,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "version 0",
+        "route": "public",
+        "status": 400,
+        "error": "unsupported_version",
+        "envelope": {
+          "v": 0,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "version as string",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": "1",
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "version missing",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "unknown top-level field",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ],
+          "extra": 1
+        }
+      },
+      {
+        "name": "capture_id not a uuid",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "nope",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "device_id missing",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "unknown channel",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "fax",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "email on the public route",
+        "route": "public",
+        "status": 403,
+        "error": "channel_disabled",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "email",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "test_synthetic on the public route",
+        "route": "public",
+        "status": 403,
+        "error": "channel_disabled",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "test_synthetic",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "captured_at without a zone",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "captured_at not a date",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-13-45T99:99:99Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "unknown time zone",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Mars/Olympus",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "locale with spaces",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "source url is ftp",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "ftp://example.com/x"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "items missing",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          }
+        }
+      },
+      {
+        "name": "items empty",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": []
+        }
+      },
+      {
+        "name": "eleven items",
+        "route": "public",
+        "status": 413,
+        "error": "too_large",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000020",
+              "kind": "text",
+              "text": "t0"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000021",
+              "kind": "text",
+              "text": "t1"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000022",
+              "kind": "text",
+              "text": "t2"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000023",
+              "kind": "text",
+              "text": "t3"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000024",
+              "kind": "text",
+              "text": "t4"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000025",
+              "kind": "text",
+              "text": "t5"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000026",
+              "kind": "text",
+              "text": "t6"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000027",
+              "kind": "text",
+              "text": "t7"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000028",
+              "kind": "text",
+              "text": "t8"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000029",
+              "kind": "text",
+              "text": "t9"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000030",
+              "kind": "text",
+              "text": "t10"
+            }
+          ]
+        }
+      },
+      {
+        "name": "duplicate item_id",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      },
+      {
+        "name": "unknown item kind",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "video",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "name": "empty text",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000010",
+              "kind": "text",
+              "text": "   "
+            }
+          ]
+        }
+      },
+      {
+        "name": "url item javascript scheme",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000012",
+              "kind": "url",
+              "url": "javascript:alert(1)"
+            }
+          ]
+        }
+      },
+      {
+        "name": "url item not a url",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000012",
+              "kind": "url",
+              "url": "not a url"
+            }
+          ]
+        }
+      },
+      {
+        "name": "file over 10 MB",
+        "route": "public",
+        "status": 413,
+        "error": "too_large",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 10000001,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "files total over 30 MB",
+        "route": "public",
+        "status": 413,
+        "error": "too_large",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000030",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 8000000,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000031",
+              "kind": "file",
+              "part": "file-1",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 8000000,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000032",
+              "kind": "file",
+              "part": "file-2",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 8000000,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000033",
+              "kind": "file",
+              "part": "file-3",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 8000000,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "zip declared",
+        "route": "public",
+        "status": 415,
+        "error": "unsupported_type",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "a.zip",
+              "declared_mime": "application/zip",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "html declared",
+        "route": "public",
+        "status": 415,
+        "error": "unsupported_type",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "a.html",
+              "declared_mime": "text/html",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "zero byte file",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 0,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "fractional byte_size",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 10.5,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "sha256 upper case",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "sha256 too short",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "abc",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "part not file-n",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "attachment",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "duplicate part",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            },
+            {
+              "item_id": "00000000-0000-4000-8000-000000000012",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "unknown file field",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 3,
+              "path": "/etc/passwd"
+            }
+          ]
+        }
+      },
+      {
+        "name": "pages zero",
+        "route": "public",
+        "status": 400,
+        "error": "invalid_envelope",
+        "envelope": {
+          "v": 1,
+          "capture_id": "00000000-0000-4000-8000-000000000001",
+          "channel": "ios_share",
+          "device_id": "00000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-18T09:30:00Z",
+          "time_zone": "Europe/London",
+          "locale": "en_GB",
+          "source": {
+            "title": "Booking",
+            "url": "https://example.com/b"
+          },
+          "items": [
+            {
+              "item_id": "00000000-0000-4000-8000-000000000011",
+              "kind": "file",
+              "part": "file-0",
+              "name": "Booking.pdf",
+              "declared_mime": "application/pdf",
+              "byte_size": 182311,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pages": 0
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "sniff": [
+    {
+      "name": "pdf",
+      "hex": "255044462d312e370a25",
+      "sniffed": "application/pdf"
+    },
+    {
+      "name": "jpeg",
+      "hex": "ffd8ffe000104a464946",
+      "sniffed": "image/jpeg"
+    },
+    {
+      "name": "png",
+      "hex": "89504e470d0a1a0a0000000d",
+      "sniffed": "image/png"
+    },
+    {
+      "name": "heic brand heic",
+      "hex": "000000186674797068656963000000006d69663168656963",
+      "sniffed": "image/heic"
+    },
+    {
+      "name": "heic brand heix",
+      "hex": "000000186674797068656978000000006d69663168656963",
+      "sniffed": "image/heic"
+    },
+    {
+      "name": "heif brand mif1",
+      "hex": "00000018667479706d696631000000006d69663168656963",
+      "sniffed": "image/heif"
+    },
+    {
+      "name": "plain ascii text",
+      "hex": "48656c6c6f2c20776f726c640a6c696e652074776f097461626265640d0a",
+      "sniffed": "text/plain"
+    },
+    {
+      "name": "plain utf-8 text",
+      "hex": "436166c3a920e2809320e69db1e4baac20e29c88efb88f0a",
+      "sniffed": "text/plain"
+    },
+    {
+      "name": "gif is unknown",
+      "hex": "4749463839610100",
+      "sniffed": null
+    },
+    {
+      "name": "zip is unknown",
+      "hex": "504b03041400",
+      "sniffed": null
+    },
+    {
+      "name": "mp4 brand is unknown",
+      "hex": "000000186674797069736f6d000000006d69663168656963",
+      "sniffed": null
+    },
+    {
+      "name": "html text is still text",
+      "hex": "3c68746d6c3e3c626f64793e783c2f626f64793e3c2f68746d6c3e",
+      "sniffed": "text/plain"
+    },
+    {
+      "name": "NUL byte is binary",
+      "hex": "68690021",
+      "sniffed": null
+    },
+    {
+      "name": "invalid utf-8 is unknown",
+      "hex": "c3282020",
+      "sniffed": null
+    },
+    {
+      "name": "empty",
+      "hex": "",
+      "sniffed": null
+    },
+    {
+      "name": "truncated pdf magic is just text",
+      "hex": "25504446",
+      "sniffed": "text/plain"
+    }
+  ],
+  "check": [
+    {
+      "name": "pdf as pdf",
+      "declared": "application/pdf",
+      "hex": "255044462d312e370a25",
+      "error": null
+    },
+    {
+      "name": "pdf with charset-free uppercase mime",
+      "declared": "Application/PDF",
+      "hex": "255044462d312e370a25",
+      "error": null
+    },
+    {
+      "name": "jpeg declared png",
+      "declared": "image/png",
+      "hex": "ffd8ffe000104a464946",
+      "error": "unsupported_type"
+    },
+    {
+      "name": "png declared pdf",
+      "declared": "application/pdf",
+      "hex": "89504e470d0a1a0a0000000d",
+      "error": "unsupported_type"
+    },
+    {
+      "name": "heic declared heif",
+      "declared": "image/heif",
+      "hex": "000000186674797068656963000000006d69663168656963",
+      "error": null
+    },
+    {
+      "name": "heif declared heic",
+      "declared": "image/heic",
+      "hex": "00000018667479706d696631000000006d69663168656963",
+      "error": null
+    },
+    {
+      "name": "text declared pdf",
+      "declared": "application/pdf",
+      "hex": "48656c6c6f2c20776f726c640a6c696e652074776f097461626265640d0a",
+      "error": "unsupported_type"
+    },
+    {
+      "name": "pdf declared text",
+      "declared": "text/plain",
+      "hex": "255044462d312e370a25",
+      "error": "unsupported_type"
+    },
+    {
+      "name": "zip declared pdf",
+      "declared": "application/pdf",
+      "hex": "504b03041400",
+      "error": "unsupported_type"
+    },
+    {
+      "name": "unsupported declared type",
+      "declared": "application/zip",
+      "hex": "504b03041400",
+      "error": "unsupported_type"
+    }
+  ],
+  "actions": {
+    "valid": [
+      {
+        "name": "trip.add_plans with a new trip",
+        "kind": "trip.add_plans",
+        "payload": {
+          "new_ids": {
+            "trip": "00000000-0000-4000-8000-000000000501",
+            "plans": [
+              "00000000-0000-4000-8000-000000000502",
+              "00000000-0000-4000-8000-000000000503"
+            ]
+          },
+          "new_trip": {
+            "title": "Lisbon",
+            "destination": "Lisbon",
+            "start_date": "2027-03-01",
+            "end_date": "2027-03-05"
+          },
+          "plans": [
+            {
+              "kind": "flight",
+              "title": "BA 123",
+              "starts_at": "2027-03-01T08:00:00Z",
+              "reference": "ABC123"
+            },
+            {
+              "kind": "hotel",
+              "title": "Hotel",
+              "place": "Lisbon"
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.add_plans into an existing trip",
+        "kind": "trip.add_plans",
+        "payload": {
+          "new_ids": {
+            "plans": [
+              "00000000-0000-4000-8000-000000000502"
+            ]
+          },
+          "plans": [
+            {
+              "kind": "train",
+              "title": "Eurostar"
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt.create",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": [
+              "00000000-0000-4000-8000-000000000505"
+            ]
+          },
+          "merchant": "Tesco",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": [
+            {
+              "name": "Milk",
+              "quantity": 2,
+              "total_minor": 450
+            }
+          ]
+        }
+      },
+      {
+        "name": "recipe.create",
+        "kind": "recipe.create",
+        "payload": {
+          "new_ids": {
+            "recipe": "00000000-0000-4000-8000-000000000506"
+          },
+          "title": "Dal",
+          "source_url": "https://example.com/dal",
+          "servings": 4,
+          "ingredients": [
+            "1 cup lentils"
+          ],
+          "steps": [
+            "Boil."
+          ],
+          "suggested_items": [
+            {
+              "name": "lentils",
+              "status": "not_on_list"
+            }
+          ]
+        }
+      },
+      {
+        "name": "list.add_link",
+        "kind": "list.add_link",
+        "payload": {
+          "new_ids": {
+            "item": "00000000-0000-4000-8000-000000000507"
+          },
+          "url": "https://example.com/p",
+          "title": "Idea"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "unknown kind",
+        "kind": "trip.delete",
+        "payload": {
+          "new_ids": {}
+        }
+      },
+      {
+        "name": "missing new_ids",
+        "kind": "list.add_link",
+        "payload": {
+          "url": "https://example.com/"
+        }
+      },
+      {
+        "name": "owner id in payload",
+        "kind": "list.add_link",
+        "payload": {
+          "new_ids": {
+            "item": "00000000-0000-4000-8000-000000000507"
+          },
+          "url": "https://example.com/",
+          "owner_id": "00000000-0000-4000-8000-000000000509"
+        }
+      },
+      {
+        "name": "trip plans without ids",
+        "kind": "trip.add_plans",
+        "payload": {
+          "new_ids": {
+            "plans": []
+          },
+          "plans": [
+            {
+              "kind": "flight",
+              "title": "x"
+            }
+          ]
+        }
+      },
+      {
+        "name": "new_trip without new_ids.trip",
+        "kind": "trip.add_plans",
+        "payload": {
+          "new_ids": {
+            "plans": [
+              "00000000-0000-4000-8000-000000000502"
+            ]
+          },
+          "new_trip": {
+            "title": "x"
+          },
+          "plans": [
+            {
+              "kind": "flight",
+              "title": "x"
+            }
+          ]
+        }
+      },
+      {
+        "name": "duplicate plan ids",
+        "kind": "trip.add_plans",
+        "payload": {
+          "new_ids": {
+            "plans": [
+              "00000000-0000-4000-8000-000000000502",
+              "00000000-0000-4000-8000-000000000502"
+            ]
+          },
+          "plans": [
+            {
+              "kind": "flight",
+              "title": "x"
+            },
+            {
+              "kind": "hotel",
+              "title": "y"
+            }
+          ]
+        }
+      },
+      {
+        "name": "bad plan kind",
+        "kind": "trip.add_plans",
+        "payload": {
+          "new_ids": {
+            "plans": [
+              "00000000-0000-4000-8000-000000000502"
+            ]
+          },
+          "plans": [
+            {
+              "kind": "spaceship",
+              "title": "x"
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt float total",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": []
+          },
+          "merchant": "T",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 4.5,
+          "items": []
+        }
+      },
+      {
+        "name": "receipt lowercase currency",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": []
+          },
+          "merchant": "T",
+          "purchased_on": "2026-12-17",
+          "currency": "gbp",
+          "total_minor": 450,
+          "items": []
+        }
+      },
+      {
+        "name": "receipt impossible date",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": []
+          },
+          "merchant": "T",
+          "purchased_on": "2026-02-30",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": []
+        }
+      },
+      {
+        "name": "receipt item ids mismatch",
+        "kind": "receipt.create",
+        "payload": {
+          "new_ids": {
+            "receipt": "00000000-0000-4000-8000-000000000504",
+            "items": []
+          },
+          "merchant": "T",
+          "purchased_on": "2026-12-17",
+          "currency": "GBP",
+          "total_minor": 450,
+          "items": [
+            {
+              "name": "x",
+              "total_minor": 450
+            }
+          ]
+        }
+      },
+      {
+        "name": "recipe suggested status pantry",
+        "kind": "recipe.create",
+        "payload": {
+          "new_ids": {
+            "recipe": "00000000-0000-4000-8000-000000000506"
+          },
+          "title": "Dal",
+          "ingredients": [],
+          "steps": [],
+          "suggested_items": [
+            {
+              "name": "x",
+              "status": "in_pantry"
+            }
+          ]
+        }
+      },
+      {
+        "name": "recipe source_url is file scheme",
+        "kind": "recipe.create",
+        "payload": {
+          "new_ids": {
+            "recipe": "00000000-0000-4000-8000-000000000506"
+          },
+          "title": "Dal",
+          "source_url": "file:///etc/passwd",
+          "ingredients": [],
+          "steps": []
+        }
+      },
+      {
+        "name": "link url javascript",
+        "kind": "list.add_link",
+        "payload": {
+          "new_ids": {
+            "item": "00000000-0000-4000-8000-000000000507"
+          },
+          "url": "javascript:alert(1)"
+        }
+      },
+      {
+        "name": "link with an extra field",
+        "kind": "list.add_link",
+        "payload": {
+          "new_ids": {
+            "item": "00000000-0000-4000-8000-000000000507"
+          },
+          "url": "https://example.com/",
+          "list_id": "00000000-0000-4000-8000-000000000501"
+        }
+      }
+    ]
+  }
+}
