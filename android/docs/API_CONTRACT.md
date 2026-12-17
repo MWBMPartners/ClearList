@@ -2592,3 +2592,31 @@ The full contract is `docs/universal-inbox/CONTRACT.md`; the server types and va
 - **Idempotency:** (`capture_id`, `item_id`) per account. Reuse the same ids on every retry. Same content replays as 200; different content is 409 `idempotency_conflict`.
 - **Errors:** `{error, message, retryable}`: 400 `invalid_envelope` / `unsupported_version`, 401 `unauthenticated`, 403 `channel_disabled` / `not_enabled`, 409 `idempotency_conflict`, 413 `too_large`, 415 `unsupported_type`, 429 `rate_limited` (`Retry-After`), 503 `unavailable`. Retry only the retryable ones; keep the item on any error.
 - **Actions v1** (what the app later applies once, under server-allocated `new_ids`): `trip.add_plans`, `receipt.create`, `recipe.create`, `list.add_link`. Payload shapes are in CONTRACT.md section 8. A `trip.add_plans` plan carries `starts_at`/`ends_at` (timestamp with offset) or, for a printed day with no time, `start_date`/`end_date` (YYYY-MM-DD), never both for the same end; apply a date-only plan as an untimed plan.
+
+### 11.1 Device RPCs (S1-06)
+
+How results reach the app (`docs/universal-inbox/CONTRACT.md` §11 has the full rules; `20261218100200_inbox_device_rpcs.sql`; tests `supabase/tests/inbox-device-rpcs.test.mjs`). The server never writes personal data. It keeps proposed actions, and the app applies each one exactly once, under the payload's server-allocated `new_ids`. Nothing on Android calls these yet (A-03). All five are `POST /rest/v1/rpc/<name>` with the JWT and named arguments, and only `authenticated` may call them.
+
+- **`inbox_state(p_since text = null, p_limit int = 100)`** answers `{cursor, more, unresolved, counts, imports[], actions[], server_time}`. It is a delta of your imports and actions, oldest first, at most `p_limit` (1 to 200) of both together. Keep `cursor` and pass it back. While `more` is true, call again straight away. Once caught up, the cursor steps back two minutes, so rows repeat: upsert by `id`. Poll on foreground and every 30 s while the inbox sheet is open.
+  - `unresolved` is the toolbar badge: imports in `needs_review`, `failed`, `quota_held` or `consent_held`. It never counts `ready`, `filed`, in-flight, `duplicate`, `dismissed` or `undone`.
+  - An import is `{id, capture_id, item_id, channel, kind, status, lane, domain, duplicate_of, source, url, text_preview, device_id, captured_at, last_error, retain_until, resolved_at, created_at, updated_at, original: {attachment_id, mime, byte_size, page_count} | null}`.
+  - An action is `{id, import_id, extraction_version, ordinal, kind, payload, match, question, policy, state, version, claim_device, claim_until, applied_ids, undo_id, undone_at, created_at, updated_at}`.
+- **Action states:** `proposed` → (`confirm` or `correct`) → `approved` → (claim) → `applying` → (ack) → `applied` → (undo) → `undone`. `proposed` or `approved` can be dismissed, and `approved` → `needs_review` → `proposed`. `superseded` is the worker's. Every move adds 1 to `version`, except a lease renewal. The import's status follows its live actions: `needs_review`, then `ready`, then `filed`, then `undone` or `dismissed`.
+- **`inbox_decide(p_action uuid, p_decision text, p_payload jsonb = null, p_version int)`**, where `p_decision` is `confirm`, `correct` (with the whole corrected payload), `dismiss` or `needs_review`.
+  - `p_version` must be the version shown, else `stale_version` with `details` `{"version","state"}`; a retry of a decision that landed gets this too.
+  - A correction must pass Actions v1 (`invalid_payload`, `details` the reason). Ids the server allocated are kept and any other id is replaced, so apply the payload in the answer.
+  - An `applying` action is `claimed`.
+- **Applying (exactly once):**
+  1. `inbox_claim_apply(p_action uuid, p_device uuid)` takes a 24-hour lease for this device (`p_device` is the app's device id). Another device's live lease is `claimed` (`details` `{"claim_device","claim_until"}`). Claiming again renews it (no new version). After it expires, any of your devices may claim (new version). An `applied` action is `already_applied`.
+  2. Check the `AppliedInboxOperationEntity` marker and whether the `new_ids` exist, because an earlier holder may have applied it without acknowledging.
+  3. Insert the records and the marker in one transaction.
+  4. `inbox_ack_applied(p_action uuid, p_device uuid, p_applied jsonb = null)`, where `p_applied` is `{"<new id>": "<fingerprint>" | null}` for each record inserted (keys from `new_ids` only; fingerprint 1 to 128 of `[A-Za-z0-9+/=_.:-]`), or `{}` when the records were already there.
+  - Only the lease holder may acknowledge, even after its lease ran out, unless another device reclaimed it (then `claimed`: don't apply again).
+  - Once applied (or undone since), any acknowledgement from any device changes nothing and answers the action as it stands, so a replay is harmless.
+- **`inbox_undo(p_action uuid, p_version int)`:** an `applied` action at `p_version` becomes `undone`, with a fresh `undo_id` and `undone_at`. The server touches no record.
+  - Each device deletes the `applied_ids` records whose fingerprint is unchanged, keeps edited ones ("You've changed this since; it was kept"), and marks the compensation done under `undo_id`.
+  - A retry answers the same. Another version is `stale_version`; anything not applied is `invalid_state`.
+- **Answers and errors:**
+  - The four writers answer `{action, import, unresolved}`.
+  - Branch on `hint`. `account_unavailable` (42501, 403); `invalid_request` and `invalid_payload` (22023, 400); `not_found` (P0002, 404: no action of yours, which is also what another account's action gets); `stale_version`, `claimed`, `already_applied` and `invalid_state` (P0001, 400).
+- **Payload check:** the server checks every approved payload against Actions v1 with the same messages as `contract.ts`. Its URL and number rules are strict subsets, so an approved payload always passes the app's own check: it refuses userinfo, IPv6 and non-punycode hosts, unencoded spaces and tabs, and numbers that only round into range.

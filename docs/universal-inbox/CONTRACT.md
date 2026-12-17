@@ -1,6 +1,6 @@
 # Smart Inbox ingestion contract, v1
 
-Status: written by S1-03. Code: `supabase/functions/_shared/inbox/contract.ts`. Shared vectors: `supabase/tests/inbox-contract-vectors.json` (an identical copy is `ios/ClearlistTests/InboxContractVectors.json`). Tests: `supabase/tests/inbox-contract.test.mjs`. The Android summary is in `android/docs/API_CONTRACT.md` ("Smart Inbox").
+Status: written by S1-03; section 11 (the device RPCs) by S1-06. Code: `supabase/functions/_shared/inbox/contract.ts`. Shared vectors: `supabase/tests/inbox-contract-vectors.json` (an identical copy is `ios/ClearlistTests/InboxContractVectors.json`). Tests: `supabase/tests/inbox-contract.test.mjs`. The Android summary is in `android/docs/API_CONTRACT.md` ("Smart Inbox").
 
 The contract is provider-neutral: it names no model and no channel-specific field. Every channel, now or later, produces the same envelope and reaches the same pipeline.
 
@@ -144,3 +144,89 @@ There is no HTTP route to either. The trusted route accepts `test_synthetic` and
 ## 10. Exports of `contract.ts`
 
 `INBOX_CONTRACT_VERSION`, `INBOX_LIMITS`, `INBOX_ERROR_CODES`, `INBOX_ERROR_STATUS`, `inboxFailure`, `PUBLIC_CHANNELS`, `TRUSTED_ONLY_CHANNELS`, `ALLOWED_MIMES`, `parseEnvelopeJson`, `checkRequestSize`, `validateEnvelope(raw, route)`, `sniffMime(head)`, `checkFileBytes(declaredMime, head)`, `normalizeMime`, `ACTION_KINDS`, `validateActionPayload(kind, payload)`, and the types `InboxEnvelope`, `InboxItem`, `InboxChannel`, `InboxRoute`, `InboxResult<T>`, `InboxErrorBody`, `InboxActionKind`, `InboxActionPayload` and the four payload types. Results are `{ok: true, value}` or `{ok: false, status, body}`, where `body` is the wire error body.
+
+## 11. Device RPCs
+
+Written by S1-06: `supabase/migrations/20261218100200_inbox_device_rpcs.sql`, tested by `supabase/tests/inbox-device-rpcs.test.mjs`. The apps read results and apply them through five RPCs, called as PostgREST calls any function: `POST /rest/v1/rpc/<name>` with the user's JWT and a JSON body of named arguments. Only `authenticated` may call them. The server never writes personal data (PLAN §0 decision 4). It keeps proposed actions; a device applies each one exactly once, under the ids in its payload's `new_ids`, and says so.
+
+### 11.1 The state poll
+
+`inbox_state(p_since text DEFAULT NULL, p_limit integer DEFAULT 100)` answers:
+
+```json
+{"cursor":"2026-12-18T09:28:00.123456Z|00000000-0000-0000-0000-000000000000","more":false,"unresolved":2,
+ "counts":{"needs_review":2,"ready":1},"imports":[{"id":"uuid","status":"needs_review","...":"..."}],
+ "actions":[{"id":"uuid","state":"proposed","version":1,"...":"..."}],"server_time":"2026-12-18T09:30:00.123456+00:00"}
+```
+
+- **Delta:** the caller's imports and actions changed after the cursor, oldest first, at most `p_limit` (1 to 200) of both together. Start with `p_since` null and keep the `cursor`. While `more` is true, call again straight away with it. The cursor is opaque.
+- **Repeats:** once a call is caught up, the cursor steps back two minutes, so a row whose transaction committed late is not lost. Rows can therefore come more than once: upsert them by `id`.
+- **`unresolved`** is the toolbar count: imports in `needs_review`, `failed`, `quota_held` or `consent_held`. It never counts `ready` (organised, waiting for a device to apply it), `filed`, the in-flight statuses (`received`, `queued`, `processing`), `duplicate`, `dismissed` or `undone`.
+- **`counts`** is the number of the caller's imports in each status they have (a status with none is left out).
+- **An import** is `{id, capture_id, item_id, channel, kind, status, lane, domain, duplicate_of, source, url, text_preview, device_id, captured_at, last_error, retain_until, resolved_at, created_at, updated_at, original}`. `text_preview` is the first 200 characters of a text import. `original` is `{attachment_id, mime, byte_size, page_count}` while the file is kept, else null. The text body, the content hash, the capture key and the owner are never sent.
+- **An action** is `{id, import_id, extraction_version, ordinal, kind, payload, match, question, policy, state, version, claim_device, claim_until, applied_ids, undo_id, undone_at, created_at, updated_at}`.
+
+### 11.2 Action states and versions
+
+```
+proposed --confirm or correct--> approved --claim--> applying --ack--> applied --undo--> undone
+proposed or approved --dismiss--> dismissed        approved --needs_review--> proposed
+```
+
+- The worker writes `proposed` (review) or `approved` (the auto policy), and marks the actions a rerun replaces `superseded`. Nothing else moves a state.
+- Every move adds 1 to `version`, except a device renewing its own lease.
+- **The import's status follows its live (not superseded) actions:** any `proposed` makes it `needs_review`; otherwise any `approved` or `applying` makes it `ready`; otherwise any `applied` makes it `filed`; otherwise `undone`, otherwise `dismissed`. Reaching `filed`, `dismissed` or `undone` sets `resolved_at`. An import the worker hasn't finished (`received`, `queued`, `processing`) keeps its status.
+
+### 11.3 Decisions
+
+`inbox_decide(p_action uuid, p_decision text, p_payload jsonb DEFAULT NULL, p_version integer)`:
+
+| `p_decision` | From | To | `p_payload` |
+| --- | --- | --- | --- |
+| `confirm` | `proposed` | `approved`, as proposed | none |
+| `correct` | `proposed` or `approved` | `approved`, with the corrected payload | required: the whole payload |
+| `dismiss` | `proposed` or `approved` | `dismissed` | none |
+| `needs_review` | `approved` | `proposed` | none |
+
+- **Optimistic version:** `p_version` is the version the user saw. Any other is `stale_version`, with DETAIL `{"version", "state"}` as they are now. A retry of a decision that already landed is answered that way too, so read DETAIL and refresh.
+- **Corrections** must pass section 8 (`invalid_payload`, DETAIL the reason, worded as `validateActionPayload` words it). The ids stay the server's: an id in `new_ids` that the stored payload had under the same key is kept (any case, stored in lower case), and any other is replaced by a fresh one. Apply the payload in the answer, never the one sent.
+- An action a device is applying (`applying`) is `claimed` until it is applied; undo it then. Any other state is `invalid_state`.
+
+### 11.4 Applying exactly once
+
+1. **Claim.** `inbox_claim_apply(p_action uuid, p_device uuid)`, where `p_device` is the app's device id (the envelope's `device_id`). It takes a 24-hour lease on an `approved` action for that device: `applying`, `claim_device`, `claim_until`. While the lease is live, any other device is refused (`claimed`, DETAIL `{"claim_device", "claim_until"}`). The holder claiming again renews it, with no new version. Once it has expired, any of the user's devices may claim it again, under a new version. An `applied` action is `already_applied`; any other state is `invalid_state`.
+2. **Check.** Look for the `AppliedInboxOperation` marker (the action id) and for records with the payload's `new_ids`: a device whose lease ran out may have applied it without acknowledging. Apply the payload in the claim's answer.
+3. **Apply and acknowledge.** Save the records and the marker in one save, then call `inbox_ack_applied(p_action uuid, p_device uuid, p_applied jsonb DEFAULT NULL)`. `p_applied` maps the id of each record inserted (one of `new_ids`) to its fingerprint at insert time: 1 to 128 characters of `[A-Za-z0-9+/=_.:-]`, or null. Send `{}` when the records were already there. The action becomes `applied`, the lease is cleared, and `p_applied` is kept as `applied_ids` for whichever device undoes it later.
+4. **Who may acknowledge.** Only the lease holder, even after its lease ran out, unless another device has reclaimed it: then the late holder is `claimed` and must not apply again. A device that finds the marker without holding the lease claims the action (once it is free), then acknowledges with `{}`. Once an action is applied (or undone since), any acknowledgement, from any device and with any `p_applied`, changes nothing and answers with the action as it stands: a replay is harmless.
+
+### 11.5 Undo
+
+`inbox_undo(p_action uuid, p_version integer)`:
+
+- An `applied` action read at `p_version` becomes `undone`, with a fresh `undo_id` (a UUID the server allocates) and `undone_at`. This records the compensating action. The server touches no record and keeps `payload` and `applied_ids`.
+- **Each device then compensates:** it deletes each record in `applied_ids` whose fingerprint still matches, keeps any record that was edited since ("You've changed this since; it was kept"), and marks the compensation done under `undo_id` (its `AppliedInboxOperation` marker). The field-level check is the device's; the server records intent and version.
+- **Retries:** repeating an undo that landed (the action is `undone` at `p_version + 1`) answers the same, with the same `undo_id`. Any other version is `stale_version`. An action that isn't `applied` is `invalid_state`: dismiss a proposal instead.
+
+### 11.6 Answers and refusals
+
+The four writers answer `{action, import, unresolved}`: the action and its import shaped as in `inbox_state`, and the caller's unresolved count. Refusals are PostgREST errors `{code, message, details, hint}`. Branch on `hint`; `details` carries JSON where noted.
+
+| `hint` | SQLSTATE | HTTP | Meaning |
+| --- | --- | --- | --- |
+| `account_unavailable` | 42501 | 403 | No session, or the account's deletion has started. (Without a JWT the call is refused before it runs: 401 or 403, "permission denied".) |
+| `invalid_request` | 22023 | 400 | A missing or malformed argument (a bad cursor, a limit outside 1 to 200, a payload with a decision other than `correct`, a bad `p_applied`). |
+| `invalid_payload` | 22023 | 400 | The payload fails section 8; `details` is the reason. |
+| `not_found` | P0002 | 404 | No such action of the caller's. Another account's action gets the same answer. |
+| `stale_version` | P0001 | 400 | `details` `{"version", "state"}` as they are now. |
+| `claimed` | P0001 | 400 | Another device holds the lease; `details` `{"claim_device", "claim_until"}`. |
+| `already_applied` | P0001 | 400 | A claim of an applied action. |
+| `invalid_state` | P0001 | 400 | The state doesn't allow it; `details` `{"state"}`. |
+
+### 11.7 The payload check in SQL
+
+`inbox_action_payload_error(kind, payload)` (service role only) is the SQL twin of `validateActionPayload`, with the same messages. A trigger runs it whenever an action becomes `approved`, `applying` or `applied`, or its payload or kind changes after that. So neither an auto-approved insert nor a confirmation can approve a payload that fails, and the user corrects such a proposal instead. A kind outside Actions v1 (`expense.create` and the other later kinds) can be proposed but not approved until its schema is added. The tests check that both give the same answer on every shared vector and on the edge cases, date-only plans included.
+
+Where they differ, SQL is stricter, never looser, so a device never refuses a payload the server approved:
+
+- **URLs:** SQL refuses userinfo, IPv6 literals, Unicode hosts (send punycode, as `new URL().href` writes it), a backslash or missing `//` after the scheme, unencoded spaces and tabs, a percent sign in the host, and a host that ends in a number but isn't a plain dotted quad.
+- **Numbers:** SQL compares them exactly, so it refuses a value that `JSON.parse` would round into range (for example `1.0000000000000001` as `total_minor`).
