@@ -150,6 +150,17 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
             // ViewsStopDetailsSheet.swift (F8 §4): widens the stop confirmation's Undo window; Android's test drives the clock.
             "clearlist.uiTestUndoWindow" to "iOS UI-test launch flag",
+            // Smart Inbox (docs/universal-inbox; ServicesInboxOutbox, ServicesInboxApplier, ViewsInboxSettingsSection): the device
+            // id, the capture key's state, retry timing, unsent acknowledgements, trip answers and the smart-filing switch are the
+            // iOS client's. Android has no Smart Inbox yet; its port decides each key then.
+            "clearlist.inbox.deviceID" to "Smart Inbox, not on Android yet",
+            "clearlist.inbox.keyNeedsRegistration" to "Smart Inbox, not on Android yet",
+            "clearlist.inbox.notBefore" to "Smart Inbox, not on Android yet",
+            "clearlist.inbox.pendingAcks." to "Smart Inbox, not on Android yet",
+            "clearlist.inbox.smartFiling" to "Smart Inbox, not on Android yet",
+            "clearlist.inbox.tripChoices" to "Smart Inbox, not on Android yet",
+            "clearlist.inboxCaptureKeyRejected" to "Smart Inbox, not on Android yet",
+            "clearlist.uiTestSeedInbox" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",
