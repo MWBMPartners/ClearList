@@ -5,7 +5,8 @@
         <!--
             The share target (iOS ClearlistShare, a share extension activated by text or one web URL): text or a link
             shared from another app opens "Add to Clearlist" as a sheet over that app. It runs in the app's process
-            and adds through the app's repository, so nothing waits in a queue (PLAN §6.3).
+            and adds through the app's repository, so nothing waits in a queue (PLAN §6.3). With smart filing on, anything it is
+            offered is saved to the Smart Inbox outbox instead, with no prompt.
         -->
         <activity
             android:name=".ShareActivity"
@@ -21,6 +22,19 @@
                 <data android:mimeType="text/uri-list" />
                 <!-- One PDF: a booking confirmation, imported into a trip (M9b design §1.12). Photos aren't offered. -->
                 <data android:mimeType="application/pdf" />
+                <!--
+                    Photos and screenshots (the Smart Inbox, A-02): iOS's activation rule takes public.image too. With smart filing
+                    off the sheet says so ("Smart Filing Is Off") and saves nothing.
+                -->
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <!-- Several photos, screenshots, PDFs or texts at once: one capture of up to ten items (the Smart Inbox, A-02). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
     </application>

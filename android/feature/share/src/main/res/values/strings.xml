@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- iOS ShareView.swift: the item import form (ShareView.swift:105-186). -->
     <string name="share_target_title">Add to ClearList</string>
     <string name="share_cancel">Cancel</string>
@@ -54,4 +54,30 @@
     <string name="share_booking_too_large">This PDF is too large to import (over 10 MB).</string>
     <!-- Android only: iOS shows the system's own description of why the inbox couldn\'t be written. -->
     <string name="share_booking_not_saved">Couldn\'t keep the booking. Check your storage and try again.</string>
+    <!-- iOS ShareView.swift `SmartInboxSaveView`, the share with smart filing on (or off, for an image): "Saved on Device", never "Received" (ShareView.swift:402-443). -->
+    <string name="share_inbox_saving">Saving…</string>
+    <!-- ShareView.swift:443 -->
+    <string name="share_inbox_saved">Saved on Device</string>
+    <!-- ShareView.swift:414 -->
+    <string name="share_inbox_saved_detail">ClearList sends it when it can.</string>
+    <!-- ShareView.swift:421 -->
+    <string name="share_inbox_off_title">Smart Filing Is Off</string>
+    <!-- ShareView.swift:422 -->
+    <string name="share_inbox_off_detail">Turn it on in ClearList Settings to save images and screenshots.</string>
+    <!-- ShareView.swift:417 -->
+    <string name="share_inbox_done">Done</string>
+    <!-- ShareView.swift:428 -->
+    <string name="share_inbox_failed_title">Couldn\'t Save</string>
+    <!-- ShareView.swift:387 -->
+    <string name="share_inbox_failed_too_large">That file is too large. The limit is 10 MB.</string>
+    <!-- ShareView.swift:388 -->
+    <string name="share_inbox_failed_unsupported">ClearList can\'t read this type of file yet.</string>
+    <!-- ShareView.swift:389 -->
+    <string name="share_inbox_failed_generic">ClearList couldn\'t save this. Try again.</string>
+    <!-- What was left out of a share that saved some (ShareView.swift:392-394); iOS doesn't pluralise them. -->
+    <string name="share_inbox_left_too_large" tools:ignore="PluralsCandidate">%1$d too large</string>
+    <!-- ShareView.swift:393 -->
+    <string name="share_inbox_left_unsupported" tools:ignore="PluralsCandidate">%1$d not supported</string>
+    <!-- ShareView.swift:394 -->
+    <string name="share_inbox_left_not_saved" tools:ignore="PluralsCandidate">%1$d not saved</string>
 </resources>

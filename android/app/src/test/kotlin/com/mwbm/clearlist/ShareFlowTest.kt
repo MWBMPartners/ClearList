@@ -175,8 +175,11 @@ class ShareFlowTest {
     fun `a pdf is offered to the app's share target`() {
         val targets = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("application/pdf"), 0)
         assertEquals(listOf(ShareActivity::class.java.name), targets.map { it.activityInfo.name })
-        // A photo isn't: only text, a link and one PDF.
-        assertTrue(context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/jpeg"), 0).isEmpty())
+        // A photo is too, now (the Smart Inbox, A-02): it is saved with smart filing on, and says so when it is off.
+        val photo = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/jpeg"), 0)
+        assertEquals(listOf(ShareActivity::class.java.name), photo.map { it.activityInfo.name })
+        // Other files are not.
+        assertTrue(context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("video/mp4"), 0).isEmpty())
     }
 
     @Test

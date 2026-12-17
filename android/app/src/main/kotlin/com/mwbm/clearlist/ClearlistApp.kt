@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.ErrorText
@@ -50,6 +51,8 @@ class ClearlistApp : Application() {
     // Built when the first upload runs, not at launch.
     @Inject lateinit var inboxUploader: Lazy<InboxUploader>
 
+    @Inject lateinit var inboxAccounts: InboxAccountLifecycle
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -63,6 +66,8 @@ class ClearlistApp : Application() {
         ErrorText.log = { Log.w("ClearlistErrors", it) }
         // The Smart Inbox's background upload (WorkManager makes its worker by class name) finds the uploader here.
         InboxUploadRuntime.install { inboxUploader.get() }
+        // Signed in: this device's capture key is registered (and again after a 401); an account that leaves takes its outbox and key.
+        inboxAccounts.follow()
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
         // The kinds of notification, each with its own switch in Android's settings.
