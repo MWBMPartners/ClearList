@@ -18,6 +18,11 @@
 > secrets (`MAPS_KEY_ID`, `MAPS_PRIVATE_KEY`, `WEATHERKIT_*`) aren't set yet, so places, weather and trip-ai's
 > generation answer 503 "unconfigured" until the owner adds them. `ANTHROPIC_API_KEY` is set.
 >
+> **`20261217120000_membership_succession` is NOT applied to any database.** Written on 17 December 2026 after the
+> push above (branch `local/loop-members`), it is the only pending step A file. Push it only with the app builds that
+> use it, or before them; see "Membership authority, leaving and succession" below. No Edge function needs
+> redeploying for it, but it changes what the deployed delete-account does to an owner's shared lists.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -82,17 +87,18 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty files and no table
-drops. Twenty-nine are live: fifteen since 18 October 2026, `20261027120000`,
-twelve since 16 November and `20261128180000`. The thirtieth,
-`20261216150000_trip_ai`, waits for the owner's AI trips beta. Step B, the one destructive
-file, waits for the legacy-table export. Twenty-one step A files sort after the drop
+Pending migrations go out in two pushes. Step A has thirty-one files and no table
+drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
+twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
+The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
+"Membership authority, leaving and succession"). Step B, the one destructive
+file, waits for the legacy-table export. Twenty-two step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
-`20261216150000`), so production applies
+`20261216150000`, `20261217120000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -121,8 +127,9 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last are live (checked on
-# 16 December 2026), so the dry run now lists only 20261216150000_trip_ai:
+# Expected: these files in this order. All but the last are live (trip_ai since
+# 17 December 2026), so the dry run now lists only
+# 20261217120000_membership_succession:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -669,6 +676,94 @@ with it). B5b adds one more service-only read, `clearlist_trip_ai_drafts`
 (the drafts an accept or edit names, for the Edge function's travel checks;
 the caller's rights and ownership of every draft checked as accept checks
 them); it locks and writes nothing.
+
+#### Membership authority, leaving and succession (`20261217120000`)
+
+`20261217120000_membership_succession` (the owner's rules of 17 December 2026;
+API_CONTRACT §2.3, §3.28, §3.31–§3.35; tests `members-authority.test.mjs`,
+`members-succession.test.mjs`) is **NOT applied to any database**. Everything
+up to and including `20261216150000` is live and untouched: this file only
+adds and replaces by name, and can be re-run.
+
+What it does:
+- **Authority.** The owner (the trip's or list's "senior admin") and, on a trip,
+  its delegated admins change a member's role between editor and viewer and
+  remove members, through `clearlist_set_member_role` and
+  `clearlist_remove_member`. Only the owner changes or removes an admin, appoints
+  or removes admins (`clearlist_set_trip_admin` now answers `42501 owner_only`
+  to an admin acting on anyone but themselves; stepping down still works) and
+  transfers ownership (`clearlist_transfer_ownership`; the previous owner stays,
+  as an editor and, on a trip, a delegated admin). RLS is unchanged: older owner
+  apps keep their direct PATCH and DELETE (§5.12).
+- **Leaving.** Anyone leaves through `clearlist_leave_list`, the owner too while
+  someone else with an active account is on the list: the delegated admin with
+  the earliest grant takes over, else the member who joined first (ties: the
+  lower user id). `clearlist_list_members` returns the members and who would
+  take over, for the confirmation.
+- **One handover** (`clearlist_hand_over`, internal) for a transfer, an owner's
+  leave and an owner's account deletion: in one transaction, under the list's
+  advisory lock and then its invites, memberships, admin grants and lists (`FOR
+  UPDATE`, in that order, the order every other path that takes more than one of
+  them uses), `grocery_lists.user_id` of the root, its stops and sub-stops
+  (deleted ones too) becomes the new owner's, their membership becomes `owner`,
+  the previous owner's `editor` (or goes, when they left), their own grant goes,
+  every usable invite is revoked, and one feed row says so (`owner_changed` for
+  a transfer, `became_owner` for a succession). Bills, settlements, recurring
+  bills, tree shaping, RSVPs, push audiences and the AI trip state follow the
+  stored owner by themselves; items keep their author; the leaver's consent,
+  votes, assignments and RSVP go as any leaver's.
+- **Account deletion.** `clearlist_handover_shared_items` (called by the
+  deployed delete-account v9 before the Auth delete) now first hands every live
+  shared list or trip the account owns to its successor, then hands the
+  account's items to the lists' owners as before. Only a list with nobody else
+  active on it still goes with the account. Before this file an owner's deletion
+  deleted every list they shared, for everyone.
+- **Two guards on clients' own writes of `list_shares`**, for what no app sends:
+  a PATCH that makes or unmakes an `owner` row or moves a membership to another
+  person or list (`42501`, hints `owner_role`, `membership_fixed`), and a DELETE
+  of the owner's own row while others remain on the list (`42501` at commit,
+  hint `owner_leave`). Stop Sharing (one DELETE of every row) passes. The service
+  role, definer code and the cascades of a deletion are not checked.
+- Five bodies replaced in place, same signatures, security and grants:
+  `clearlist_stamp_modified` (lets only the handover write `user_id`),
+  `grocery_lists_release_trip_admins` and `list_shares_demote_trip_admin` (keep
+  the other admins and the new owner's "Always allow" through a handover),
+  `clearlist_set_trip_admin` and `clearlist_handover_shared_items`.
+  `list_activity_action_check` is dropped and re-added by name with
+  `owner_changed` and `became_owner` (it re-checks `list_activity` under its
+  lock, as `20261216150000` did) and `list_activity_admin_actions` refuses them
+  from client roles. No table, column, policy, grant or publication changes, and
+  no existing row is written.
+
+Compatibility. Older apps keep working: an owner app's role PATCHes, removals,
+invites and Stop Sharing are unchanged; older apps read their role from
+`list_shares` when they refresh members or come to the foreground (iOS
+`refreshMembers`, `importRemoteSharedLists`; Android the same), so a new owner's
+older app becomes the owner's and a previous owner's an editor's. A previous
+owner's older app that still thinks it owns the list is held to an editor's
+rights (pin, archive, delete and the tree shape are kept as the owner left them;
+`user_id` stays the new owner's), and its Stop Sharing takes only its own
+membership off (it leaves). An owner who left can't write anything back: items,
+list rows, stops, the personal backup's sole-writer upserts of that list, the
+owner bootstrap, invites and the feed are refused (`42501`, or `23514
+other_owner` for a stop) or reach no row; their own old link answers "This
+invite has been revoked". Older apps drop the two new feed actions. An older
+app with an owner whose role has changed keeps its cached "owner" until its next
+members refresh; nothing it sends in between is accepted beyond its new role.
+
+Deploy order. Push the file before (or with) the first app build that calls
+the new RPCs; such a build must probe for them (`404 PGRST202` means hide Leave
+for owners, Transfer Ownership and the admin-only member controls, API_CONTRACT
+§3.31). No Edge function needs redeploying: `delete-account` already calls
+`clearlist_handover_shared_items`, and from the push its owner deletions hand
+lists on. Before the push, in staging (two sessions, the race PGlite can't
+stage): an owner leaving while a member leaves; two transfers at once; a
+transfer racing an accept of an AI draft; an owner's account deletion while a
+member removes someone; each must end with exactly one owner row per shared list,
+that owner equal to `grocery_lists.user_id` on every list of the tree, and no
+deadlock left unresolved (`SELECT l.id FROM grocery_lists l JOIN list_shares s
+ON s.list_id = l.id AND s.role = 'owner' WHERE l.parent_list_id IS NULL GROUP BY
+l.id HAVING count(*) > 1 OR bool_and(s.user_id <> l.user_id);` returns nothing).
 
 ### Step B: legacy-table drop (export-gated)
 
