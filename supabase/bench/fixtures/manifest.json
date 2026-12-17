@@ -188,7 +188,10 @@
         "items[3].quantity": 2,
         "items[3].total_minor": 500,
         "items[0].quantity": 1,
-        "items[2].quantity": 1
+        "items[2].quantity": 1,
+        "kind": "restaurant",
+        "adjustments[0].kind": "service",
+        "adjustments[0].amount_minor": 480
       }
     },
     {

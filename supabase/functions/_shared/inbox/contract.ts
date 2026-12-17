@@ -286,13 +286,21 @@ export function checkFileBytes(declaredMime: string, head: Uint8Array): InboxRes
 
 export const ACTION_KINDS = [
   "trip.add_plans", "receipt.create", "recipe.create", "list.add_link", "trip.update_plans", "trip.cancel_plans", "receipt.refund",
+  "expense.create", "bill.draft_split", "list.add_items",
 ] as const;
 export type InboxActionKind = (typeof ACTION_KINDS)[number];
 /** Reconciliation (S2-03): kinds that change records an earlier action created, named by that action's server ids. */
 export const RECONCILE_ACTION_KINDS = ["trip.update_plans", "trip.cancel_plans", "receipt.refund"] as const;
-/** Kinds the worker never writes as auto: a cancellation or a refund always waits for the person (a CHECK on
- *  inbox_actions refuses policy auto for them). */
-export const REVIEW_ONLY_ACTION_KINDS = ["trip.cancel_plans", "receipt.refund"] as const;
+/** Kinds the worker never writes as auto: a cancellation, a refund, an expense or a draft split always waits for the
+ *  person (a CHECK on inbox_actions refuses policy auto for them; S2-03, S2-09). */
+export const REVIEW_ONLY_ACTION_KINDS = ["trip.cancel_plans", "receipt.refund", "expense.create", "bill.draft_split"] as const;
+/** The remaining domains' kinds (S2-09): a personal expense and a draft split (the bills module), and shopping-list
+ *  items. An `expense.create` and a `bill.draft_split` of one import are two ways to record one payment, so they carry
+ *  the same `new_ids.bill` and only one of them can ever be applied (CONTRACT §8). */
+export const DOMAIN_ACTION_KINDS = ["expense.create", "bill.draft_split", "list.add_items"] as const;
+/** An expense's amount, a bill line and each bill extra: at most this many minor units (the bills module's bound, as
+ *  parse-receipt's bill mode). */
+export const MAX_BILL_MINOR = 1_000_000_000;
 /** The plan fields an amendment may change. */
 export const PLAN_FIELDS = ["title", "starts_at", "ends_at", "start_date", "end_date", "place"] as const;
 export type PlanField = (typeof PLAN_FIELDS)[number];
@@ -345,9 +353,33 @@ export type ReceiptRefundPayload = {
   currency: string; amount_minor: number; refunded_on?: string;
   changes?: FieldChange<"total_minor", number>[];
 };
+/** A personal expense (S2-09): a closed bill with one line and only "You", as the app's Add Expense makes one. From a
+ *  restaurant receipt or a paid invoice. Always reviewed. */
+export type ExpenseCreatePayload = {
+  /** `bill` is the same UUID as a `bill.draft_split` of the same import's: the two are alternatives. */
+  new_ids: { bill: string; line: string };
+  title: string; spent_on: string; currency: string; amount_minor: number;
+};
+/** A draft split of a restaurant bill (S2-09): an open personal bill the person shares out, as Receipts ▸ Split a Bill
+ *  makes one from a scan. Always reviewed. */
+export type BillDraftSplitPayload = {
+  new_ids: { bill: string; lines: string[] };
+  merchant: string; billed_on?: string; currency: string;
+  lines: { name: string; quantity?: number; total_minor: number }[];
+  /** Printed extras (a service charge, a tip, tax added on top, a discount on the whole bill) and the printed total. Tax
+   *  already inside the prices is not carried. */
+  service_minor?: number; tip_minor?: number; tax_minor?: number; discount_minor?: number; total_minor?: number;
+};
+/** Shopping-list items (S2-09) for a list the person picks; the device skips any already on that list. Reviewed. */
+export type ListAddItemsPayload = {
+  new_ids: { items: string[] };
+  items: { name: string; quantity?: number; unit?: string }[];
+  list_hint?: string;
+};
 export type InboxActionPayload =
   | TripAddPlansPayload | ReceiptCreatePayload | RecipeCreatePayload | ListAddLinkPayload
-  | TripUpdatePlansPayload | TripCancelPlansPayload | ReceiptRefundPayload;
+  | TripUpdatePlansPayload | TripCancelPlansPayload | ReceiptRefundPayload
+  | ExpenseCreatePayload | BillDraftSplitPayload | ListAddItemsPayload;
 
 const str = (v: unknown, max: number, min = 1): v is string => typeof v === "string" && chars(v) >= min && chars(v) <= max;
 const optStr = (v: unknown, max: number) => v === undefined || str(v, max);
@@ -357,10 +389,14 @@ const optTimestamp = (v: unknown) => v === undefined || (typeof v === "string" &
 const minor = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const positiveMinor = (v: unknown): v is number => minor(v) && v >= 1;
 const currencyCode = (v: unknown) => typeof v === "string" && /^[A-Z]{3}$/.test(v);
+const billMinor = (v: unknown): v is number => minor(v) && v <= MAX_BILL_MINOR;
+const optDay = (v: unknown) => v === undefined || (typeof v === "string" && validCalendarDay(v));
 /** `target` holds exactly `keys`, each a UUID (the server ids of the action being reconciled). */
 const targetOf = (v: unknown, keys: readonly string[]) => isObject(v) && !unknownKey(v, keys) && keys.every((k) => isUuid(v[k]));
 
 const PLAN_KINDS = ["flight", "hotel", "train", "event", "other"];
+/** The extras a draft split may carry, in minor units (S2-09). */
+const BILL_EXTRAS = ["service_minor", "tip_minor", "tax_minor", "discount_minor", "total_minor"] as const;
 
 /** A plan field's value in a change: null (unset), or what `trip.add_plans` accepts for that field. */
 function planValue(field: string, v: unknown): boolean {
@@ -478,7 +514,7 @@ export function validateActionPayload(kind: string, payload: unknown): InboxResu
       const r = payload.refund;
       if (!isObject(r) || unknownKey(r, ["amount_minor", "currency"]) || !positiveMinor(r.amount_minor) || !currencyCode(r.currency)) return bad("refund is not valid.");
     }
-  } else {
+  } else if (kind === "receipt.refund") {
     if (unknownKey(payload, ["new_ids", "target", "currency", "amount_minor", "refunded_on", "changes"]) || unknownKey(ids, ["line"])) return bad("Unknown field in receipt.refund.");
     if (!isUuid(ids.line)) return bad("new_ids.line must be a UUID.");
     if (!targetOf(payload.target, ["action", "receipt"])) return bad("target.action and target.receipt must be UUIDs.");
@@ -489,6 +525,100 @@ export function validateActionPayload(kind: string, payload: unknown): InboxResu
       const c = payload.changes;
       if (!Array.isArray(c) || c.length > 1 || !c.every((x) => isObject(x) && !unknownKey(x, ["field", "from", "to"]) && x.field === "total_minor" && minor(x.from) && minor(x.to) && x.from !== x.to)) return bad("changes is not valid.");
     }
+  } else if (kind === "expense.create") {
+    // S2-09: a personal expense, as the app's Add Expense saves one (one line, only "You").
+    if (unknownKey(payload, ["new_ids", "title", "spent_on", "currency", "amount_minor"]) || unknownKey(ids, ["bill", "line"])) return bad("Unknown field in expense.create.");
+    if (!isUuid(ids.bill) || !isUuid(ids.line) || String(ids.bill).toLowerCase() === String(ids.line).toLowerCase()) return bad("new_ids.bill and new_ids.line must be two different UUIDs.");
+    if (!str(payload.title, 200)) return bad("title is required.");
+    if (typeof payload.spent_on !== "string" || !validCalendarDay(payload.spent_on)) return bad("spent_on must be YYYY-MM-DD.");
+    if (!currencyCode(payload.currency)) return bad("currency must be an ISO 4217 code.");
+    if (!positiveMinor(payload.amount_minor) || payload.amount_minor > MAX_BILL_MINOR) return bad("amount_minor must be 1 to 1,000,000,000 minor units.");
+  } else if (kind === "bill.draft_split") {
+    // S2-09: a draft split of a restaurant bill, as a scanned bill (lines, printed extras and total).
+    if (unknownKey(payload, ["new_ids", "merchant", "billed_on", "currency", "lines", ...BILL_EXTRAS]) || unknownKey(ids, ["bill", "lines"])) return bad("Unknown field in bill.draft_split.");
+    if (!isUuid(ids.bill)) return bad("new_ids.bill must be a UUID.");
+    if (!Array.isArray(payload.lines) || payload.lines.length < 1 || payload.lines.length > 200) return bad("lines must hold 1 to 200 lines.");
+    if (!uuidList(ids.lines, 200) || ids.lines.length !== payload.lines.length || ids.lines.some((x) => x.toLowerCase() === String(ids.bill).toLowerCase())) return bad("new_ids.lines must be one distinct UUID per line.");
+    if (!str(payload.merchant, 200)) return bad("merchant is required.");
+    if (!optDay(payload.billed_on)) return bad("billed_on must be YYYY-MM-DD.");
+    if (!currencyCode(payload.currency)) return bad("currency must be an ISO 4217 code.");
+    for (const l of payload.lines) {
+      if (!isObject(l) || unknownKey(l, ["name", "quantity", "total_minor"]) || !str(l.name, 200) || !billMinor(l.total_minor)) return bad("A bill line is not valid.");
+      if (l.quantity !== undefined && (typeof l.quantity !== "number" || !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 999)) return bad("quantity must be a whole number from 1 to 999.");
+    }
+    for (const f of BILL_EXTRAS) if (payload[f] !== undefined && !billMinor(payload[f])) return bad(`${f} must be 0 to 1,000,000,000 minor units.`);
+  } else {
+    // S2-09: shopping-list items for a list the person picks.
+    if (unknownKey(payload, ["new_ids", "items", "list_hint"]) || unknownKey(ids, ["items"])) return bad("Unknown field in list.add_items.");
+    if (!Array.isArray(payload.items) || payload.items.length < 1 || payload.items.length > 100) return bad("items must hold 1 to 100 items.");
+    if (!uuidList(ids.items, 100) || ids.items.length !== payload.items.length) return bad("new_ids.items must be one distinct UUID per item.");
+    for (const i of payload.items) {
+      if (!isObject(i) || unknownKey(i, ["name", "quantity", "unit"]) || !str(i.name, 200) || !optStr(i.unit, 20)) return bad("An item is not valid.");
+      if (i.quantity !== undefined && (typeof i.quantity !== "number" || !Number.isFinite(i.quantity) || !(i.quantity > 0) || i.quantity > 9999)) return bad("quantity must be more than 0 and at most 9999.");
+    }
+    if (!optStr(payload.list_hint, 200)) return bad("list_hint is not valid.");
   }
   return { ok: true, value: payload as unknown as InboxActionPayload };
+}
+
+
+// ---------------------------------------------------------------- typed drafts (S2-09)
+
+/**
+ * Typed drafts: what an import would make in a module ClearList doesn't have yet (BRIEF §3 "Domain adapters"). The worker
+ * stores them in `inbox_typed_drafts` (20261218110300_inbox_domains), behind the domain's flag, and nothing ever applies
+ * them: they are not actions, so no device claims one, and the SQL payload check refuses any action of these kinds.
+ * When the module exists, a later batch turns a held draft into an action of its own.
+ */
+export const TYPED_DRAFT_KINDS = ["budget.expense", "place.save", "reminder.suggest"] as const;
+export type TypedDraftKind = (typeof TYPED_DRAFT_KINDS)[number];
+/** The flag each kind waits behind, and the module it would need (reported in PROGRESS "Domain dependencies"). */
+export const TYPED_DRAFT_FLAGS: Readonly<Record<TypedDraftKind, string>> = {
+  "budget.expense": "domain:budget", "place.save": "domain:places", "reminder.suggest": "domain:invoices",
+};
+export const TYPED_DRAFT_MODULES: Readonly<Record<TypedDraftKind, string>> = {
+  "budget.expense": "personal budget", "place.save": "saved places", "reminder.suggest": "bill reminders",
+};
+/** What kind of place a saved place is: from schema.org's type or the page, never guessed. */
+export const PLACE_CATEGORIES = ["restaurant", "cafe", "bar", "bakery", "attraction", "museum", "park", "shop", "venue", "other"] as const;
+export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
+/** A grocery receipt's entry in a personal budget. */
+export type BudgetExpenseTypedDraft = { merchant: string; purchased_on: string; currency: string; total_minor: number };
+/** A restaurant or attraction to keep as a private saved place. */
+export type PlaceSaveTypedDraft = { name: string; url?: string; address?: string; city?: string; country?: string; category?: PlaceCategory };
+/** A reminder to pay an invoice that is still due. */
+export type ReminderSuggestTypedDraft = {
+  supplier: string; reference?: string; issued_on?: string; due_on?: string; currency?: string; amount_minor?: number;
+};
+export type TypedDraft = BudgetExpenseTypedDraft | PlaceSaveTypedDraft | ReminderSuggestTypedDraft;
+
+/** Validate a typed draft as `inbox_typed_drafts.draft` stores it (SQL twin: `inbox_typed_draft_error`). Closed objects,
+ *  no owner field, the same bounds as the actions they will become. */
+export function validateTypedDraft(kind: string, draft: unknown): InboxResult<TypedDraft> {
+  if (!(TYPED_DRAFT_KINDS as readonly string[]).includes(kind)) return bad(`Unknown typed draft kind: ${kind}.`);
+  if (!isObject(draft)) return bad("A typed draft must be an object.");
+  if (findOwnerField(draft)) return bad("A typed draft must not name an owner.");
+  if (kind === "budget.expense") {
+    if (unknownKey(draft, ["merchant", "purchased_on", "currency", "total_minor"])) return bad("Unknown field in budget.expense.");
+    if (!str(draft.merchant, 200)) return bad("merchant is required.");
+    if (typeof draft.purchased_on !== "string" || !validCalendarDay(draft.purchased_on)) return bad("purchased_on must be YYYY-MM-DD.");
+    if (!currencyCode(draft.currency)) return bad("currency must be an ISO 4217 code.");
+    if (!minor(draft.total_minor)) return bad("total_minor must be a non-negative integer of minor units.");
+  } else if (kind === "place.save") {
+    if (unknownKey(draft, ["name", "url", "address", "city", "country", "category"])) return bad("Unknown field in place.save.");
+    if (!str(draft.name, 200)) return bad("name is required.");
+    if (draft.url !== undefined && (typeof draft.url !== "string" || !validUrl(draft.url))) return bad("url must be an http or https URL.");
+    if (!optStr(draft.address, 500) || !optStr(draft.city, 100) || !optStr(draft.country, 100)) return bad("address, city or country is not valid.");
+    if (draft.category !== undefined && !(PLACE_CATEGORIES as readonly unknown[]).includes(draft.category)) return bad("category is not a place category.");
+  } else {
+    if (unknownKey(draft, ["supplier", "reference", "issued_on", "due_on", "currency", "amount_minor"])) return bad("Unknown field in reminder.suggest.");
+    if (!str(draft.supplier, 200)) return bad("supplier is required.");
+    if (!optStr(draft.reference, 40)) return bad("reference is not valid.");
+    if (!optDay(draft.issued_on) || !optDay(draft.due_on)) return bad("issued_on and due_on must be YYYY-MM-DD.");
+    if ((draft.currency === undefined) !== (draft.amount_minor === undefined)) return bad("currency and amount_minor go together.");
+    if (draft.currency !== undefined && !currencyCode(draft.currency)) return bad("currency must be an ISO 4217 code.");
+    if (draft.amount_minor !== undefined && (!positiveMinor(draft.amount_minor) || draft.amount_minor > MAX_BILL_MINOR)) return bad("amount_minor must be 1 to 1,000,000,000 minor units.");
+    if (draft.due_on === undefined && draft.amount_minor === undefined) return bad("A reminder needs a due date or an amount.");
+  }
+  return { ok: true, value: draft as unknown as TypedDraft };
 }

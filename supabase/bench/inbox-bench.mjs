@@ -24,7 +24,8 @@ import {
   callCostMicroUsd, DEFAULT_MODEL_CONFIG, laneCeilingMicroUsd, MODEL_CATALOG, PRICE_READ_ON, PRICE_SOURCE, TOKEN_ESTIMATE,
   worstCaseMicroUsd,
 } from "../functions/_shared/inbox/cost.ts";
-import { cannedMessage, createModelClient, emptyReply } from "../functions/_shared/inbox/model.ts";
+import { policyDomainOf } from "../functions/_shared/inbox/adapter.ts";
+import { cannedMessage, combinedReply, createModelClient, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { decide, fromRoute } from "../functions/_shared/inbox/policy.ts";
 import { SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
 import { resumeOvernight, routeImport, routeOvernight } from "../functions/_shared/inbox/router.ts";
@@ -57,7 +58,7 @@ export async function loadFixtures(only = null) {
     const input = item.kind === "file"
       ? { ...base, kind: "file", file: { mime: item.mime, pages: item.pages ?? null, base64: null } }
       : { ...base, kind: item.kind, file: null };
-    items.push({ ...item, input, reply: replies.extract[item.id], classifyReply: replies.classify[item.id] });
+    items.push({ ...item, input, reply: replies.extract[item.id], classifyReply: replies.classify[item.id], combinedReply: replies.combined?.[item.id] });
   }
   return { items, manifest };
 }
@@ -65,11 +66,13 @@ export async function loadFixtures(only = null) {
 // ---------------------------------------------------------------- clients
 
 /** A simulated client for one fixture: classification and extraction replies come from replies.json; a task without a
- *  reply gets the schema's empty reply, so the pipeline abstains. */
+ *  reply gets the schema's empty reply, so the pipeline abstains. A one-pass read (S2-09) answers with replies.json's
+ *  `combined` reply when it has one, else with what the classification and extraction replies say together. */
 function simulatedClient(item) {
   const simulator = (body) => {
     const task = Object.keys(SYSTEM_PROMPTS).find((k) => SYSTEM_PROMPTS[k] === body.system);
-    const payload = task === "classify" ? item.classifyReply : item.reply;
+    const payload = task === "classify" ? item.classifyReply
+      : task.startsWith("combined") ? item.combinedReply ?? combinedReply(item.classifyReply, item.reply, task) : item.reply;
     return cannedMessage(body, payload ?? emptyReply(body.output_config.format.schema));
   };
   return createModelClient({ mode: "simulated", simulator });
@@ -172,7 +175,7 @@ export function score(draft, expected) {
   const want = Object.keys(expected);
   // Place, zone, link and description text are printed but not scored when the fixture doesn't list them: only the
   // fields in `expected`, and any other printed field, count against precision.
-  const extra = (k) => !(k in expected) && /(?:\.place|\.time_zone|^url|^description)$/.test(k);
+  const extra = (k) => !(k in expected) && /(?:\.place|\.time_zone|^url|^description|^kind)$/.test(k);
   const scored = keys.filter((k) => !extra(k));
   const wrong = scored.filter((k) => !(k in expected) || String(got[k]) !== String(expected[k]));
   const right = want.filter((k) => k in got && String(got[k]) === String(expected[k]));
@@ -221,14 +224,16 @@ async function drive(item, lane, deps, client, polls) {
   return { route: step.result, calls, batches };
 }
 
-/** One fixture, one lane, one model set. `clientFor(item)` supplies the (simulated or live) client. */
-export async function runFixture(item, { lane, models, clientFor, polls = async () => {} }) {
+/** One fixture, one lane, one model set. `clientFor(item)` supplies the (simulated or live) client. `onePass: false` runs
+ *  the router as before S2-09 (a classifying call first, then the domain's prompt), to show the one-pass effect. */
+export async function runFixture(item, { lane, models, clientFor, polls = async () => {}, onePass = true }) {
   const client = instrument(clientFor(item));
-  const deps = { adapters: SLICE_ADAPTERS, client, models, policy: POLICY };
+  const deps = { adapters: SLICE_ADAPTERS, client, models, policy: POLICY, onePass };
   const { route, calls, batches } = await drive(item, lane, deps, client, polls);
   const draft = route.extraction?.draft ?? null;
   const action = route.status === "extracted" && draft && route.domain !== "unknown" ? proposeFor(route.domain, draft, item.input) : null;
-  const decision = decide({ ...fromRoute(route), action, ...OPEN_GATES });
+  // A restaurant bill is the policy's restaurant_split (S2-09): always reviewed, as the worker will decide it.
+  const decision = decide({ ...fromRoute(route), domain: policyDomainOf(route.domain, draft), action, ...OPEN_GATES });
   const sc = score(draft, item.expected);
   const mode = lane === "instant" ? "standard" : "batch";
   const cost = calls.reduce((s, c) => s + (c.costMicroUsd ?? 0), 0);
@@ -244,7 +249,8 @@ export async function runFixture(item, { lane, models, clientFor, polls = async 
   if (autoFiled && item.ideal !== "auto") mistakes.push("auto-filed an item that should go to review");
   if (autoFiled && sc.wrong.length) mistakes.push("auto-filed with a wrong field");
   return {
-    id: item.id, type: item.type, lane, mode, models: models.extract === SONNET ? "sonnet" : "haiku-first",
+    id: item.id, type: item.type, lane, mode, models: models.extract === SONNET ? "sonnet" : "haiku-first", onePass,
+    tasks: calls.map((c) => c.task), totals: route.extraction?.validation?.checks?.totals ?? null,
     path: route.extraction?.kind === "det" ? "deterministic" : modelCalls > 0 ? "model" : "none",
     status: route.status, reason: route.reason, domain: route.domain, expectedDomain: item.domain,
     modelCalls, inputTokens: calls.reduce((s, c) => s + c.inputTokens, 0), outputTokens: calls.reduce((s, c) => s + c.outputTokens, 0),
@@ -258,14 +264,14 @@ export async function runFixture(item, { lane, models, clientFor, polls = async 
 
 /** Runs the fixtures through both lanes (instant and overnight) for each model set. Stops early when the budget guard
  *  stops (`shouldStop`). */
-export async function runBench({ items, modelSets = ["sonnet"], lanes = ["instant", "overnight"], clientFor = simulatedClient, polls, shouldStop = () => false }) {
+export async function runBench({ items, modelSets = ["sonnet"], lanes = ["instant", "overnight"], clientFor = simulatedClient, polls, shouldStop = () => false, onePass = true }) {
   const rows = [];
   let stopped = false;
   for (const setName of modelSets) {
     for (const lane of lanes) {
       for (const item of items) {
         if (shouldStop()) { stopped = true; break; }
-        rows.push(await runFixture(item, { lane, models: MODEL_SETS[setName], clientFor, polls }));
+        rows.push(await runFixture(item, { lane, models: MODEL_SETS[setName], clientFor, polls, onePass }));
       }
     }
   }
@@ -383,14 +389,43 @@ export function renderReport(run, meta) {
   L(`Ended where they should (${quiet.length}): ${quiet.map((r) => `${r.id}${r.abstained ? " (abstained)" : ""}`).join(", ") || "none"}.`);
   L();
 
-  const two = instant.filter((r) => r.modelCalls >= 2 && r.path === "model");
+  const one = instant.filter((r) => r.tasks.length === 1 && r.tasks[0].startsWith("combined"));
+  const two = instant.filter((r) => r.tasks.includes("classify"));
   L("Notes (pipeline behaviour, which is real even in a simulated run):");
-  L(`- ${two.length} of ${instant.length} fixtures needed a second, classifying call because the rules could not decide the domain (${two.map((r) => r.id).join(", ") || "none"}); each one costs its own tokens inside the same task ceiling.`);
+  L(`- One-pass classification (S2-09): ${one.length} of ${instant.length} fixtures the rules could not settle were read and classified in one call, with the prompt of the domain the rules guessed (${one.map((r) => r.id).join(", ") || "none"}). ${two.length} still needed a classifying call first (${two.map((r) => r.id).join(", ") || "none"}): the rules saw no domain word in them, or two domains equally, so only a minimal excerpt went to the classifier.`);
   for (const r of instant) {
     if (r.id === "amended" && r.decision === "auto") L("- An amended booking is auto-filed as a NEW plan today, because nothing can tell it replaces the earlier booking until S2-03. Keep amended and cancelled bookings out of auto-filing until then.");
     if (r.id === "restaurant" && r.decision === "review" && r.reasons.includes("validation_failed")) L("- A restaurant receipt with a service charge fails the totals check (items do not add up to the printed total) and goes to review. That is the safe outcome, but it means restaurant receipts will rarely auto-file.");
+    if (r.id === "restaurant" && r.totals === "ok" && r.decision === "review" && r.reasons.includes("split")) L("- A restaurant bill with a service charge now adds up (S2-09: service, tip, tax, fee, discount and rounding lines count when each is printed), so it is no longer sent to review for summing wrong. It goes to review as a split, as every restaurant bill does: a personal expense plus a draft split, once S2-10 wires them.");
   }
   L();
+
+  // The one-pass effect: the same fixtures with the router as before S2-09.
+  if (meta.twoPass?.length) {
+    const key = (r) => `${r.id}|${r.lane}`;
+    const before = new Map(meta.twoPass.filter((r) => r.models === "sonnet").map((r) => [key(r), r]));
+    const changed = primary.filter((r) => before.has(key(r)) && before.get(key(r)).modelCalls !== r.modelCalls);
+    L(`## One-pass classification (S2-09): one call instead of two (${tag})`);
+    L();
+    L("When the rules can't settle the domain but one domain has more of its words than any other, the router now classifies and extracts in one call, with that domain's prompt only, if the whole text fits the task ceiling (2.5p instant, 1.25p overnight). The model confirms the domain or names another, which a second call reads. Otherwise (no guess, a tie, or no fit) it classifies a minimal excerpt first and then uses the domain's own prompt, as before. Same fixtures, same replies, the router as before (two passes) and now:");
+    L();
+    L(table(["fixture", "lane", "calls before", "cost before", "calls now", "cost now", "change"], changed.map((r) => {
+      const b = before.get(key(r));
+      return [`${r.id} (${r.type})`, r.lane, b.modelCalls, fmtP(pence(b.costMicroUsd)), r.modelCalls, fmtP(pence(r.costMicroUsd)), `${fmtP(pence(r.costMicroUsd - b.costMicroUsd))}`];
+    })));
+    L();
+    const sum = (rows, lane) => rows.filter((r) => r.lane === lane).reduce((s, r) => s + r.costMicroUsd, 0);
+    const beforeRows = changed.map((r) => before.get(key(r)));
+    for (const lane of ["instant", "overnight"]) {
+      const b = sum(beforeRows, lane), a = sum(changed, lane);
+      if (b > 0) L(`- ${lane}: these ${changed.filter((r) => r.lane === lane).length} fixtures cost ${fmtP(pence(b))} before and ${fmtP(pence(a))} now (${((a - b) / b * 100).toFixed(0)}%).`);
+    }
+    const fixtureMean = (rows) => summarise(rows.filter((r) => r.models === "sonnet"));
+    const was = fixtureMean(meta.twoPass), now = fixtureMean(rows);
+    L(`- Mean simulated cost per charged task across all fixtures: instant ${fmtP(pence(was.instant))} before, ${fmtP(pence(now.instant))} now; overnight ${fmtP(pence(was.overnight))} before, ${fmtP(pence(now.overnight))} now. Every call stays under its ceiling: the cost guard refuses one before it could pass it.`);
+    L("- A guess the model doesn't confirm costs a second call, and an item that turns out to be unknown costs a full extraction prompt instead of an excerpt classification; texts with no domain word, or a tie, stay on the excerpt path, which keeps that rare.");
+    L();
+  }
 
   // Cost model.
   L(`## Monthly cost model against ${OWNER.budgetPence}p (${tag})`);
@@ -491,7 +526,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, io =
   try {
     const sets = argv.includes("--models") ? [setName] : ["sonnet", "haiku-first"];
     const run = await runBench({ items, modelSets: sets });
-    const text = renderReport(run, { mode: "recorded", fixtureCount: items.length });
+    // The router as before S2-09 (a classifying call, then the domain's prompt), for the one-pass comparison.
+    const twoPass = sets.includes("sonnet") ? (await runBench({ items, modelSets: ["sonnet"], onePass: false })).rows : [];
+    const text = renderReport(run, { mode: "recorded", fixtureCount: items.length, twoPass });
     if (!argv.includes("--no-write")) await writeFile(arg(argv, "--out") ?? DEFAULT_REPORT, text);
     io.log(`recorded run done: ${run.rows.length} rows (${SIMULATED_LABEL})${argv.includes("--no-write") ? "" : `; report ${arg(argv, "--out") ?? DEFAULT_REPORT}`}`);
     return 0;

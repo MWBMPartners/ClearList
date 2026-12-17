@@ -15,21 +15,34 @@ import { nullable } from "../../parse-receipt/anthropic.ts";
 import { scrubbed } from "../../parse-receipt/booking-validation.ts";
 import { incoming } from "../../trip-ai/sanitize.ts";
 import {
-  type AbstainReason, BOOKING_KINDS, type BookingDraft, type BookingItem, type DomainDraft, type Endpoint, type EvidenceMap,
-  type Flag, type IssueCode, type LinkDraft, type Money, type ReceiptDraft, type RecipeDraft, SENSITIVE_CLASSES, SLICE_DOMAINS,
-  type SliceDomain, type Validated, type Validation,
+  type AbstainReason, type Adjustment, ADJUSTMENT_KINDS, type AdjustmentKind, BOOKING_KINDS, type BookingDraft, type BookingItem,
+  type DomainDraft, type Endpoint, type EvidenceMap, EXTRACT_DOMAINS, type ExtractDomain, type Flag, type InvoiceDraft, type IssueCode,
+  type LinkDraft, type Money, type ReceiptDraft, type RecipeDraft, SENSITIVE_CLASSES, type ShoppingListDraft, type Validated,
+  type Validation,
 } from "./adapter.ts";
-import { norm, type PromptTask, suspectLine } from "./prompts.ts";
+import { PLACE_CATEGORIES, type PlaceCategory } from "./contract.ts";
+import { type GuidedTask, norm, type PromptTask, suspectLine } from "./prompts.ts";
 
-export const SCHEMA_VERSION = "inbox-schemas-v2";
+/** v3 (S2-09): receipts read adjustments and a kind, places a category, and the shopping-list and invoice schemas. */
+export const SCHEMA_VERSION = "inbox-schemas-v3";
 /** A reply longer than this is refused unread. */
 export const MAX_REPLY_CHARS = 64_000;
-export const LIMITS = { bookings: 20, receiptItems: 200, recipeLines: 200, quoteChars: 300 } as const;
+export const LIMITS = { bookings: 20, receiptItems: 200, recipeLines: 200, quoteChars: 300, adjustments: 10, listItems: 100 } as const;
 
 // ---------------------------------------------------------------- schemas
 
 type Schema = Record<string, unknown>;
 const obj = (properties: Record<string, Schema>): Schema => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
+/** Keys added in a later version of a schema (S2-09). The model is asked for every key (they are all `required`), but a
+ *  reply recorded against the earlier version, which doesn't have them, still conforms; the validators read a missing
+ *  one as "none read". */
+const LATER_KEYS = new WeakMap<Schema, ReadonlySet<string>>();
+const objWith = (properties: Record<string, Schema>, later: Record<string, Schema>): Schema => {
+  const schema = obj({ ...properties, ...later });
+  LATER_KEYS.set(schema, new Set(Object.keys(later)));
+  return schema;
+};
+const orNull = (schema: Schema): Schema => ({ anyOf: [schema, { type: "null" }] });
 const STR: Schema = { type: "string" };
 const NUM = nullable({ type: "number" });
 const INT = nullable({ type: "integer" });
@@ -37,7 +50,7 @@ const enumOf = (values: readonly string[]): Schema => ({ type: "string", enum: [
 const ENDPOINT = obj({ date: STR, time: STR, quote: STR, place: STR, time_zone: STR });
 
 const CLASS_FIELDS = {
-  domain: enumOf([...SLICE_DOMAINS, "unknown"]), booking_kind: enumOf([...BOOKING_KINDS, "none"]), sensitive: enumOf(["none", ...SENSITIVE_CLASSES]),
+  domain: enumOf([...EXTRACT_DOMAINS, "unknown"]), booking_kind: enumOf([...BOOKING_KINDS, "none"]), sensitive: enumOf(["none", ...SENSITIVE_CLASSES]),
 };
 export const CLASSIFY_SCHEMA = obj({ ...CLASS_FIELDS, evidence: STR });
 export const BOOKING_SCHEMA = obj({
@@ -46,19 +59,40 @@ export const BOOKING_SCHEMA = obj({
     price: obj({ amount: NUM, currency: STR, quote: STR }),
   }) },
 });
-export const RECEIPT_SCHEMA = obj({
+export const RECEIPT_SCHEMA = objWith({
   merchant: STR, date: obj({ value: STR, quote: STR }), currency: STR, total: obj({ amount: NUM, quote: STR }),
   savings: obj({ amount: NUM, quote: STR }),
   items: { type: "array", items: obj({ name: STR, quantity: INT, amount: NUM, quote: STR }) },
+}, {
+  // S2-09: a restaurant bill or a shop's receipt, and the lines that change the total without being a purchase.
+  kind: enumOf(["shop", "restaurant"]),
+  adjustments: { type: "array", items: obj({ kind: enumOf(ADJUSTMENT_KINDS), amount: NUM, quote: STR }) },
 });
 export const RECIPE_SCHEMA = obj({
   title: STR, servings: obj({ value: INT, quote: STR }), ingredients: { type: "array", items: STR }, steps: { type: "array", items: STR },
 });
 export const LINK_SCHEMA = obj({
-  kind: enumOf(["link", "place"]), title: STR, description: STR, place: obj({ name: STR, address: STR, city: STR, country: STR }),
+  kind: enumOf(["link", "place"]), title: STR, description: STR,
+  place: objWith({ name: STR, address: STR, city: STR, country: STR }, { category: enumOf([...PLACE_CATEGORIES]) }),
 });
-/** For a file with no text: what it is and its draft, in one pass. Only the object `domain` names is read. */
-export const COMBINED_SCHEMA = obj({ ...CLASS_FIELDS, booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA });
+/** A shopping list (S2-09): its heading and items as printed. Validated by `validateShoppingList`. */
+export const SHOPPING_LIST_SCHEMA = obj({
+  title: STR, items: { type: "array", items: obj({ name: STR, quantity: NUM, unit: STR, quote: STR }) },
+});
+/** An invoice (S2-09): who issued it, its number and dates, what it totals and what is still to pay, and whether it says
+ *  it is paid. Validated by `validateInvoice`. */
+export const INVOICE_SCHEMA = obj({
+  supplier: STR, reference: STR, issued: obj({ value: STR, quote: STR }), due: obj({ value: STR, quote: STR }), currency: STR,
+  total: obj({ amount: NUM, quote: STR }), amount_due: obj({ amount: NUM, quote: STR }), status: enumOf(["due", "paid", "unknown"]),
+  status_quote: STR,
+});
+/** What it is and its draft, in one pass: for a file with no text, and (S2-09) for text the rules couldn't settle. Only
+ *  the object `domain` names is read; the others are null (or, as the slice wrote them, empty). A shopping list or an
+ *  invoice is only classified here: its draft is read by a second call with its own schema, so this one stays small
+ *  enough for an image under the ceiling. */
+export const COMBINED_SCHEMA = obj({
+  ...CLASS_FIELDS, booking: orNull(BOOKING_SCHEMA), receipt: orNull(RECEIPT_SCHEMA), recipe: orNull(RECIPE_SCHEMA), link: orNull(LINK_SCHEMA),
+});
 /** A notice about something the person already has (S2-03): an amendment, a cancellation (with any refund it states)
  *  or a refund, the references it prints and the sentence that says so. Validated by `validateChange`. */
 export const CHANGE_SCHEMA = obj({
@@ -68,9 +102,15 @@ export const CHANGE_SCHEMA = obj({
   cancellation: obj({ scope: enumOf(["all", "part", "unknown"]), numbers: { type: "array", items: STR } }),
   refund: obj({ amount: NUM, currency: STR, quote: STR, date: obj({ value: STR, quote: STR }) }),
 });
+const DOMAIN_SCHEMAS: Readonly<Record<ExtractDomain, Schema>> = {
+  booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA, shopping_list: SHOPPING_LIST_SCHEMA,
+  invoice: INVOICE_SCHEMA,
+};
+/** A guided one-pass read (S2-09): the classification, and the guessed domain's draft or null. */
+const guidedSchema = (d: ExtractDomain): Schema => obj({ ...CLASS_FIELDS, [d]: orNull(DOMAIN_SCHEMAS[d]) });
 export const SCHEMAS: Readonly<Record<PromptTask, Schema>> = {
-  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, change: CHANGE_SCHEMA, booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA,
-  recipe: RECIPE_SCHEMA, link: LINK_SCHEMA,
+  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, change: CHANGE_SCHEMA, ...DOMAIN_SCHEMAS,
+  ...Object.fromEntries(EXTRACT_DOMAINS.map((d) => [`combined_${d}`, guidedSchema(d)])) as Record<GuidedTask, Schema>,
 };
 
 /** Where `value` leaves `schema` (the subset these schemas use), or null when it conforms. */
@@ -81,8 +121,10 @@ export function conforms(value: unknown, schema: Schema, path = "$"): { code: Is
       if (!isObject(value)) return { code: "shape", path };
       const props = schema.properties as Record<string, Schema>;
       for (const key of Object.keys(value)) if (!Object.hasOwn(props, key)) return { code: "unexpected_field", path: `${path}.${key}` };
-      for (const key of schema.required as string[]) if (!Object.hasOwn(value, key)) return { code: "shape", path: `${path}.${key}` };
-      for (const key of Object.keys(props)) { const r = conforms(value[key], props[key], `${path}.${key}`); if (r) return r; }
+      const later = LATER_KEYS.get(schema);
+      for (const key of schema.required as string[]) if (!Object.hasOwn(value, key) && !later?.has(key)) return { code: "shape", path: `${path}.${key}` };
+      // A later key an earlier reply doesn't have has nothing to check.
+      for (const key of Object.keys(props)) { if (!Object.hasOwn(value, key)) continue; const r = conforms(value[key], props[key], `${path}.${key}`); if (r) return r; }
       return null;
     }
     case "array": {
@@ -465,14 +507,80 @@ function validateReceipt(raw: Record<string, unknown>, ctx: ValidationContext): 
     items.push({ name: named, quantity, total_minor: amount });
   }
 
+  const adjustments = readAdjustments(c, raw.adjustments, e);
   if (total_minor !== null && items.length > 0) {
-    const sum = items.reduce((s, i) => s + i.total_minor, 0) - (savings_minor ?? 0);
-    c.totals = sum === total_minor ? "ok" : "mismatch";
+    c.totals = totalsAddUp(total_minor, items, savings_minor, adjustments) ? "ok" : "mismatch";
     if (c.totals === "mismatch") c.issues.push({ code: "totals_mismatch", path: "total_minor" });
   } else c.totals = "unchecked";
 
+  // A restaurant bill or a shop's receipt: the model's reading, made a restaurant bill by an evidenced service charge or tip.
+  let kind: ReceiptDraft["kind"] = raw.kind === "shop" || raw.kind === "restaurant" ? raw.kind : undefined;
+  if (adjustments.some((a) => a.kind === "service" || a.kind === "tip")) kind = "restaurant";
+
   const anchored = [merchant !== null, purchased_on !== null, total_minor !== null, items.length > 0].filter(Boolean).length >= 2;
-  return finish(c, anchored ? { merchant, purchased_on, currency, total_minor, savings_minor, items } : null);
+  const draft: ReceiptDraft = { merchant, purchased_on, currency, total_minor, savings_minor, items };
+  if (kind) draft.kind = kind;
+  if (adjustments.length) draft.adjustments = adjustments;
+  return finish(c, anchored ? draft : null);
+}
+
+// ---------------------------------------------------------------- receipt adjustments (S2-09)
+
+/** The words a printed adjustment line must hold for its kind, on normalised text: a total line can't pass as a service
+ *  charge, nor a purchase as a discount. */
+export const ADJUSTMENT_CUES: Readonly<Record<AdjustmentKind, RegExp>> = {
+  service: /\b(?:service|serv\.? ch(?:a?r?ge?)?|servizio|servicio|bedienung)\b/u,
+  tip: /\b(?:tip|tips|gratuity|gratuities|pourboire|trinkgeld|propina|mancia)\b/u,
+  tax_added: /\b(?:tax|taxes|vat|tva|iva|mwst|gst|hst|pst|sales tax)\b/u,
+  tax_included: /\b(?:tax|taxes|vat|tva|iva|mwst|gst|hst|pst)\b/u,
+  fee: /\b(?:fee|fees|charge|surcharge|cover|covers|deposit|bag|bags|delivery|packaging|container|corkage)\b/u,
+  discount: /\b(?:discount|discounts|promo|promotion|offer|voucher|coupon|saving|savings|reduction|off|deal)\b/u,
+  rounding: /\b(?:round|rounding|rounded|rnd)\b/u,
+};
+/** The largest rounding a receipt prints: under one major unit (99p; 99 for a currency without minor units). */
+const maxRounding = (e: number) => 10 ** Math.max(e, 2) - 1;
+
+/** The printed adjustment lines, each with an exact quote that names its kind and prints its amount. Only a rounding may
+ *  be negative, and only when the quote prints the minus. A line without evidence is dropped and listed as abstained. */
+function readAdjustments(c: Collector, raw: unknown, e: number | null): Adjustment[] {
+  if (!Array.isArray(raw)) return [];
+  let list = raw as Record<string, unknown>[];
+  if (list.length > LIMITS.adjustments) { c.issues.push({ code: "too_many", path: "adjustments" }); list = list.slice(0, LIMITS.adjustments); }
+  const out: Adjustment[] = [];
+  for (const a of list) {
+    const ac = collector(c.ctx);
+    const kind = a.kind as AdjustmentKind;
+    const q = quoteOf(ac, a.quote);
+    if (q === null) { c.abstained.push({ path: "adjustments", reason: "no_evidence" }); continue; }
+    if (!ADJUSTMENT_CUES[kind].test(norm(q))) { c.abstained.push({ path: "adjustments", reason: "inconsistent" }); continue; }
+    const negative = typeof a.amount === "number" && a.amount < 0;
+    const minus = /-\s*\p{Sc}?\s*\d/u.test(norm(q));
+    if (negative && (kind !== "rounding" || !minus)) { c.abstained.push({ path: "adjustments", reason: "invalid" }); continue; }
+    // A rounding printed with a minus takes money off: read as a positive amount, it would add it.
+    if (kind === "rounding" && !negative && minus) { c.abstained.push({ path: "adjustments", reason: "inconsistent" }); continue; }
+    const amount = amountField(ac, "amount_minor", negative ? -(a.amount as number) : a.amount, q, e);
+    if (amount === null) { c.abstained.push({ path: "adjustments", reason: ac.abstained[0]?.reason ?? "no_evidence" }); continue; }
+    if (kind === "rounding" && amount > maxRounding(e ?? 2)) { c.abstained.push({ path: "adjustments", reason: "out_of_range" }); continue; }
+    merge(c, ac, `adjustments[${out.length}]`);
+    out.push({ kind, amount_minor: negative ? -amount : amount });
+  }
+  return out;
+}
+
+/**
+ * Whether a receipt's lines add up to its printed total: the items, less the savings, plus a service charge, a tip, tax
+ * added on top and any fee, less a discount on the whole receipt, plus or minus a rounding. Tax already inside the prices
+ * changes nothing. A discount printed both as savings and as a discount line is counted once.
+ */
+export function totalsAddUp(total: number, items: { total_minor: number }[], savings: number | null, adjustments: Adjustment[]): boolean {
+  const lines = items.reduce((s, i) => s + i.total_minor, 0) - (savings ?? 0);
+  let added = 0, discounts = 0;
+  for (const a of adjustments) {
+    if (a.kind === "discount") discounts += a.amount_minor;
+    else if (a.kind !== "tax_included") added += a.amount_minor;
+  }
+  if (lines + added - discounts === total) return true;
+  return savings !== null && discounts > 0 && savings === discounts && lines + added === total;
 }
 
 function validateRecipe(raw: Record<string, unknown>, ctx: ValidationContext): Validated<RecipeDraft> {
@@ -515,7 +623,9 @@ function validateLink(raw: Record<string, unknown>, ctx: ValidationContext): Val
   if (kind === "place") {
     const name = verbatim(c, "place.name", p.name, 200);
     const address = verbatim(c, "place.address", p.address, 500), city = verbatim(c, "place.city", p.city, 100), country = verbatim(c, "place.country", p.country, 100);
-    if (name !== null) place = { name, address, city, country };
+    // S2-09: the kind of place, a label (not a printed value), kept only with the place.
+    const category = typeof p.category === "string" && (PLACE_CATEGORIES as readonly string[]).includes(p.category) ? p.category as PlaceCategory : null;
+    if (name !== null) place = category ? { name, address, city, country, category } : { name, address, city, country };
     else {
       for (const k of Object.keys(c.evidence)) if (k.startsWith("place.")) delete c.evidence[k];
       if (address !== null || city !== null || country !== null) abstain(c, "place", "low_evidence");
@@ -525,12 +635,95 @@ function validateLink(raw: Record<string, unknown>, ctx: ValidationContext): Val
   return finish(c, title !== null || place !== null ? { kind, url: ctx.url, title, description, place } : null);
 }
 
-const VALIDATORS: { [K in SliceDomain]: (raw: Record<string, unknown>, ctx: ValidationContext) => Validated<DomainDraft> } = {
+// ---------------------------------------------------------------- the remaining domains (S2-09)
+
+/** Whether `quote` prints the number `n` ("12", "1.5", "1,5"). */
+function numberInQuote(n: number, quote: string): boolean {
+  for (const t of norm(quote).matchAll(/(?<![\d.,])\d+(?:[.,]\d+)?(?![\d.,]*\d)/g)) if (Number(t[0].replace(",", ".")) === n) return true;
+  return false;
+}
+
+/**
+ * A shopping list: each item's name as printed. A quantity or a unit is kept only when the item's own printed line (its
+ * quote, which holds the name) prints it. The same name twice (case and accents aside) is kept once, so the device's
+ * dedupe against the target list starts from a clean list.
+ */
+function validateShoppingList(raw: Record<string, unknown>, ctx: ValidationContext): Validated<ShoppingListDraft> {
+  const c = collector(ctx);
+  const title = verbatim(c, "title", raw.title, 200);
+  let list = raw.items as Record<string, unknown>[];
+  if (list.length > LIMITS.listItems) { c.issues.push({ code: "too_many", path: "items" }); list = list.slice(0, LIMITS.listItems); }
+  const items: ShoppingListDraft["items"] = [];
+  const seen = new Set<string>();
+  for (const it of list) {
+    const ic = collector(ctx);
+    const name = verbatim(ic, "name", it.name, 200);
+    if (name === null) { if (!blank(it.name)) c.abstained.push({ path: "items", reason: ic.abstained[0]?.reason ?? "no_evidence" }); continue; }
+    if (seen.has(norm(name))) continue;
+    seen.add(norm(name));
+    const q = quoteOf(ic, it.quote);
+    const line = q !== null && norm(q).includes(norm(name)) ? q : null;
+    let quantity: number | null = null;
+    if (it.quantity !== null) {
+      const n = it.quantity as number;
+      if (line !== null && n > 0 && n <= 9999 && numberInQuote(n, line)) { quantity = n; keep(ic, "quantity", line); }
+      else abstain(ic, "quantity", line === null ? "no_evidence" : "inconsistent");
+    }
+    let unit: string | null = null;
+    if (!blank(it.unit)) {
+      const u = cleanText(String(it.unit)).trim();
+      if (line !== null && u.length <= 20 && /^[\p{L}.]+$/u.test(u) && new RegExp(`(?:^|[^\\p{L}])${escapeRe(norm(u))}(?:[^\\p{L}]|$)`, "u").test(norm(line))) {
+        unit = u; keep(ic, "unit", line);
+      } else abstain(ic, "unit", line === null ? "no_evidence" : "inconsistent");
+    }
+    merge(c, ic, `items[${items.length}]`);
+    items.push({ name, quantity, unit });
+  }
+  return finish(c, items.length ? { title, items } : null);
+}
+
+const INVOICE_PAST_DAYS = 730, INVOICE_FUTURE_DAYS = 1, DUE_PAST_DAYS = 400, DUE_FUTURE_DAYS = 400;
+/** A printed line that says an invoice is settled. "To be paid", "unpaid" and "please pay" are not. */
+const PAID = /\b(?:paid in full|fully paid|payment received|received with thanks|thank you for your payment|status:? paid|invoice paid|paid on|paid by|paid with|settled)\b|^paid\b/u;
+const NOT_PAID = /\b(?:unpaid|not paid|not yet paid|to be paid|please pay|payable|overdue|outstanding)\b/u;
+
+/**
+ * An invoice: its supplier as printed, its number, dates and amounts each on an exact quote. `paid` needs a printed line
+ * that says so (and nothing left to pay); `due` needs an amount to pay or a due date; anything else is `unknown`, which
+ * the policy reviews like any invoice.
+ */
+function validateInvoice(raw: Record<string, unknown>, ctx: ValidationContext): Validated<InvoiceDraft> {
+  const c = collector(ctx);
+  const supplier = verbatim(c, "supplier", raw.supplier, 200);
+  const reference = code(c, "reference", raw.reference, 40);
+  const issued = raw.issued as Record<string, unknown>, due = raw.due as Record<string, unknown>;
+  const issued_on = dateField(c, "issued_on", issued.value, issued.quote, windowAround(ctx.capturedDay, INVOICE_PAST_DAYS, INVOICE_FUTURE_DAYS));
+  const due_on = dateField(c, "due_on", due.value, due.quote, windowAround(ctx.capturedDay, DUE_PAST_DAYS, DUE_FUTURE_DAYS));
+  const currency = currencyField(c, "currency", raw.currency);
+  const e = currency ? exponent(currency) : null;
+  const total = raw.total as Record<string, unknown>, owed = raw.amount_due as Record<string, unknown>;
+  const total_minor = amountField(c, "total_minor", total.amount, total.quote, e);
+  const amount_due_minor = amountField(c, "amount_due_minor", owed.amount, owed.quote, e);
+  let status: InvoiceDraft["status"] = "unknown";
+  if (raw.status === "paid") {
+    const q = quoteOf(c, raw.status_quote);
+    if (q !== null && PAID.test(norm(q)) && !NOT_PAID.test(norm(q)) && !(amount_due_minor !== null && amount_due_minor > 0)) { status = "paid"; keep(c, "status", q); }
+    else abstain(c, "status", q === null ? "no_evidence" : "inconsistent");
+  } else if (raw.status === "due") {
+    if ((amount_due_minor !== null && amount_due_minor > 0) || due_on !== null) status = "due";
+    else abstain(c, "status", "no_evidence");
+  }
+  const anchored = supplier !== null && (total_minor !== null || amount_due_minor !== null);
+  return finish(c, anchored ? { supplier, reference, issued_on, due_on, currency, total_minor, amount_due_minor, status } : null);
+}
+
+const VALIDATORS: { [K in ExtractDomain]: (raw: Record<string, unknown>, ctx: ValidationContext) => Validated<DomainDraft> } = {
   booking: validateBooking, receipt: validateReceipt, recipe: validateRecipe, link: validateLink,
+  shopping_list: validateShoppingList, invoice: validateInvoice,
 };
 
 /** Validates a raw draft (a model's reply, already parsed, or a deterministic parser's output) for `domain`. */
-export function validateDraft(domain: SliceDomain, raw: unknown, ctx: ValidationContext): Validated<DomainDraft> {
+export function validateDraft(domain: ExtractDomain, raw: unknown, ctx: ValidationContext): Validated<DomainDraft> {
   const bad = conforms(raw, SCHEMAS[domain]);
   if (bad) return rejected(ctx, bad);
   return VALIDATORS[domain](raw as Record<string, unknown>, ctx);
