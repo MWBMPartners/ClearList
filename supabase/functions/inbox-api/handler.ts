@@ -19,7 +19,8 @@ export interface InboxApiDeps {
 }
 
 export const MAX_BODY_BYTES = 1024;
-/** A user may kick the worker once in this many milliseconds (per isolate; the worker itself is idempotent). */
+/** A user may kick the worker once in this many milliseconds: the default of clearlist_inbox_guards.kick_interval_s, which
+ *  the database applies (inbox_kick_allowed), whichever isolate answers (SECURITY_REVIEW_S1.md S1-L2). */
 export const KICK_INTERVAL_MS = 10_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,7 +32,7 @@ function respond(f: SubmitFailure): Response {
 const notFound = (): SubmitFailure => ({ ok: false, status: 404, body: { error: "not_found" as InboxErrorCode, message: "There is no such original.", retryable: false } });
 const log = (status: number, code?: string) => console.log(JSON.stringify({ fn: "inbox-api", status, ...(code ? { code } : {}) }));
 
-async function handle(req: Request, deps: InboxApiDeps, lastKick: Map<string, number>): Promise<SubmitFailure | Response> {
+async function handle(req: Request, deps: InboxApiDeps): Promise<SubmitFailure | Response> {
   const header = req.headers.get("Authorization");
   if (!header?.startsWith("Bearer ")) return refusal("unauthenticated", "Missing credentials.");
   const user = await jwtUser(deps.client, header.slice(7));
@@ -48,11 +49,14 @@ async function handle(req: Request, deps: InboxApiDeps, lastKick: Map<string, nu
 
   if (request.op === "kick") {
     if (Object.keys(request).length !== 1) return refusal("invalid_envelope", "Unknown field.");
-    const now = deps.now();
-    const last = lastKick.get(user.id);
-    if (last !== undefined && now - last < KICK_INTERVAL_MS) return refusal("rate_limited", "Kicked a moment ago.", Math.ceil((KICK_INTERVAL_MS - (now - last)) / 1000));
-    if (lastKick.size > 1000) lastKick.clear();
-    lastKick.set(user.id, now);
+    // The throttle is the database's, per user, so another isolate (or a thousand other users) can't reset it.
+    const { data, error } = await deps.client.rpc("inbox_kick_allowed", { p_owner: user.id });
+    if (error) return refusal("unavailable");
+    const throttle = data as { allowed?: unknown; retry_after?: unknown } | null;
+    if (throttle?.allowed !== true) {
+      const wait = Number(throttle?.retry_after);
+      return refusal("rate_limited", "Kicked a moment ago.", Number.isFinite(wait) && wait >= 1 ? Math.ceil(wait) : Math.ceil(KICK_INTERVAL_MS / 1000));
+    }
     deps.background(async () => { try { await deps.kick(); } catch { console.error("inbox kick failed"); } });
     return json({ v: 1, kicked: true }, 202);
   }
@@ -61,9 +65,10 @@ async function handle(req: Request, deps: InboxApiDeps, lastKick: Map<string, nu
     if (Object.keys(request).some(k => k !== "op" && k !== "import_id")) return refusal("invalid_envelope", "Unknown field.");
     const id = request.import_id;
     if (typeof id !== "string" || !UUID.test(id)) return refusal("invalid_envelope", "import_id must be a UUID.");
-    const { data, error } = await deps.client.rpc("inbox_import_json", { p_import: id.toLowerCase() });
+    // Scoped to the caller in the database (S1-L12): another account's import is no import, refused before Storage is asked.
+    const { data, error } = await deps.client.rpc("inbox_import_original", { p_owner: user.id, p_import: id.toLowerCase() });
     if (error) return refusal("unavailable");
-    const original = (data as { original?: { attachment_id?: string; mime?: string; byte_size?: number } | null } | null)?.original;
+    const original = data as { attachment_id?: string; mime?: string; byte_size?: number } | null;
     if (!original?.attachment_id || !UUID.test(original.attachment_id)) return notFound();
     // The object's name starts with its owner's id (PLAN §4: <owner>/<import>/<attachment>), so the caller's own
     // id in front means an object of another account can't be named, whatever import_id says.
@@ -78,7 +83,6 @@ async function handle(req: Request, deps: InboxApiDeps, lastKick: Map<string, nu
 }
 
 export function createInboxApiHandler(deps: InboxApiDeps): (req: Request) => Promise<Response> {
-  const lastKick = new Map<string, number>();
   return async req => {
     if (req.method === "OPTIONS") return preflight();
     if (req.method !== "POST") {
@@ -87,7 +91,7 @@ export function createInboxApiHandler(deps: InboxApiDeps): (req: Request) => Pro
       return res;
     }
     try {
-      const out = await handle(req, deps, lastKick);
+      const out = await handle(req, deps);
       if (out instanceof Response) { log(out.status); return out; }
       log(out.status, out.body.error);
       return respond(out);

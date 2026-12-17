@@ -45,8 +45,8 @@ test("a JWT user's capture of a text, a URL and a PDF answers 202 with the CONTR
   assert.deepEqual(Buffer.from(f.client.storage.bytes.get(`${BUCKET}/${att.object_path}`)), pdf);
   assert.equal(att.sha256, sha256(pdf));
   assert.equal(f.kicks.count, 1);
-  // Three imports, three tasks, three jobs, one request.
-  assert.equal(await f.count("clearlist_ai_tasks"), 3);
+  // Three imports, three jobs, one request; no task yet: the worker reserves one only for an item that needs the model (S1-15).
+  assert.equal(await f.count("clearlist_ai_tasks"), 0);
   assert.equal(await f.count("inbox_jobs"), 3);
 }));
 
@@ -98,7 +98,7 @@ test("a replay uploads only the originals not already stored (a half-stored capt
   assert.equal(await f.count("storage.objects"), 1, "the second original was stored");
   const [first] = await f.service("SELECT a.object_path FROM inbox_attachments a JOIN inbox_imports i ON i.id = a.import_id WHERE i.item_id = $1", [env.items[0].item_id]);
   assert.equal(await f.count("storage.objects", "name = $1", [first.object_path]), 0);
-  assert.equal(await f.count("clearlist_ai_tasks"), 2, "reserved once, at the submit");
+  assert.equal(await f.count("clearlist_ai_tasks"), 0, "nothing reserved at the submit (S1-15)");
 
   // The retry is a replay (200): it uploads the missing original only.
   f.client.storage.calls.length = 0;
@@ -107,7 +107,7 @@ test("a replay uploads only the originals not already stored (a half-stored capt
   assert.deepEqual(f.uploads().map(c => c[2]), [first.object_path]);
   assert.equal(await f.count("storage.objects"), 2);
   assert.deepEqual(Buffer.from(f.client.storage.bytes.get(`${BUCKET}/${first.object_path}`)), a);
-  assert.equal(await f.count("clearlist_ai_tasks"), 2, "still two tasks: no second charge");
+  assert.equal(await f.count("clearlist_ai_tasks"), 0, "still none: a replay reserves nothing");
   assert.equal(await f.count("inbox_jobs"), 2);
   assert.equal(f.kicks.count, 1, "kicked once the retry completed");
   // A third try finds everything stored and uploads nothing.
@@ -116,7 +116,7 @@ test("a replay uploads only the originals not already stored (a half-stored capt
   assert.deepEqual(f.uploads(), []);
 }));
 
-test("a storage outage after the submit leaves queued, reserved imports, an upload_failed event and an unchanged ledger on retry", () => withWorld(async f => {
+test("a storage outage after the submit leaves queued imports, an upload_failed event and an unchanged ledger on retry", () => withWorld(async f => {
   const pdf = PDF();
   const env = envelope([fileOf(pdf)]);
   f.client.storage.fail("exists", 1);
@@ -124,12 +124,14 @@ test("a storage outage after the submit leaves queued, reserved imports, an uplo
   isError(down, "unavailable");
   const [imp] = await f.service("SELECT id, status FROM inbox_imports");
   assert.equal(imp.status, "queued");
-  assert.equal((await f.tasks(owner)).length, 1);
-  assert.equal((await f.tasks(owner))[0].state, "reserved");
+  // No task yet (S1-15): the worker reserves one before its first model request.
+  assert.equal((await f.tasks(owner)).length, 0);
   assert.deepEqual((await f.service("SELECT event, detail FROM inbox_events WHERE import_id = $1 AND event = 'import.upload_failed'", [imp.id])), [{ event: "import.upload_failed", detail: {} }]);
   // The job is claimable: the worker or sweep can recover it without the client.
   const claimed = await f.claim();
   assert.equal(claimed.length, 1);
+  await f.reserveJob(claimed[0]);
+  assert.deepEqual((await f.tasks(owner)).map(t => t.state), ["reserved"]);
   // The client's retry still completes it, on the same single task.
   const retry = await f.post(owner, env, { "file-0": pdf });
   assert.equal(retry.res.status, 200);
@@ -419,7 +421,8 @@ test("test_synthetic and email are refused publicly and accepted through submitT
   const [real] = await f.service("SELECT * FROM inbox_imports WHERE id = $1", [app.json.imports[0].import_id]);
   for (const col of ["status", "lane", "kind", "contract_version", "owner_id"]) assert.equal(synth[col], real[col], col);
   assert.equal(await f.count("inbox_jobs", "import_id = $1", [synth.id]), 1);
-  assert.equal(await f.count("clearlist_ai_tasks"), 3);
+  // One ledger, and neither channel reserves a task at submit (S1-15).
+  assert.equal(await f.count("clearlist_ai_tasks"), 0);
   assert.equal(await f.count("storage.objects"), 1);
   // A replay through the trusted entry is a 200 with no new upload.
   const uploadsBefore = f.uploads().length;

@@ -210,6 +210,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218100300_inbox_worker
 #   20261218110000_inbox_rules
 #   20261218110100_inbox_reconcile
+#   20261218120000_inbox_s1_fixes
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```

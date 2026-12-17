@@ -54,9 +54,11 @@ export function refusal(code: InboxErrorCode, message = MESSAGES[code], retryAft
   return failure;
 }
 
-/** The contract's refusal for an RPC error: the HINT is the code; anything else is `unavailable`. */
+/** The contract's refusal for an RPC error: the HINT is the code; anything else is `unavailable`. A string the database
+ *  can't hold (22P05: U+0000 in jsonb) is the request's fault, never a retry (SECURITY_REVIEW_S1.md S1-L13). */
 export function rpcRefusal(error: unknown): SubmitFailure {
-  const e = (error ?? {}) as { hint?: unknown; details?: unknown };
+  const e = (error ?? {}) as { hint?: unknown; details?: unknown; code?: unknown };
+  if (e.code === "22P05") return refusal("invalid_envelope", "A string holds a character the server can't store.");
   const code = (INBOX_ERROR_CODES as readonly string[]).includes(e.hint as string) ? e.hint as InboxErrorCode : "unavailable";
   let retry: number | undefined;
   if (code === "rate_limited" && typeof e.details === "string") {
@@ -173,7 +175,17 @@ export type SubmitOutcome = SubmitSuccess | SubmitFailure;
 
 interface CoreReply {
   v: 1; capture_id: string; imports: SubmitSuccess["body"]["imports"]; replay: boolean; kick: boolean;
-  uploads: { item_id: string; import_id: string; attachment_id: string; object_path: string }[];
+  /** kick: storing this original lets an import waiting on the instant lane run (20261218120000). */
+  uploads: { item_id: string; import_id: string; attachment_id: string; object_path: string; kick?: boolean }[];
+}
+
+/** Whether [value] holds U+0000 in any string, key or value, at any depth. Postgres can't store it in jsonb (22P05), so
+ *  such a capture is refused as invalid (400), never retried as unavailable (SECURITY_REVIEW_S1.md S1-L13). */
+export function holdsNul(value: unknown, depth = 0): boolean {
+  if (typeof value === "string") return value.includes("\u0000");
+  if (depth > 16 || value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some((v) => holdsNul(v, depth + 1));
+  return Object.entries(value as Record<string, unknown>).some(([k, v]) => k.includes("\u0000") || holdsNul(v, depth + 1));
 }
 
 function coreReply(data: unknown): CoreReply | null {
@@ -193,6 +205,7 @@ export interface SubmitArgs {
 
 /** Hands a verified capture to inbox_submit_core and stores the originals it lists. */
 export async function submitCapture(deps: SubmitDeps, args: SubmitArgs): Promise<SubmitOutcome> {
+  if (holdsNul(args.envelope)) return refusal("invalid_envelope", "A string holds U+0000.");
   const attachments = args.files.map(f => ({ item_id: f.item_id, sniffed_mime: f.sniffed_mime, byte_size: f.byte_size, sha256: f.sha256 }));
   let reply: CoreReply | null;
   try {
@@ -212,6 +225,7 @@ export async function submitCapture(deps: SubmitDeps, args: SubmitArgs): Promise
   const byItem = new Map(args.files.map(f => [f.item_id.toLowerCase(), f]));
   let stored = 0;
   let alreadyStored = 0;
+  let unblocked = false;
   const failedImports: string[] = [];
   for (const u of reply.uploads) {
     const file = byItem.get(String(u.item_id).toLowerCase());
@@ -220,6 +234,7 @@ export async function submitCapture(deps: SubmitDeps, args: SubmitArgs): Promise
       if (await deps.storage.exists(u.object_path)) { alreadyStored++; continue; }
       await deps.storage.upload(u.object_path, file.take(), file.sniffed_mime);
       stored++;
+      if (u.kick === true) unblocked = true;
     } catch (e) {
       console.error("inbox original not stored", e instanceof Error ? e.name : "unknown");
       failedImports.push(u.import_id);
@@ -233,7 +248,9 @@ export async function submitCapture(deps: SubmitDeps, args: SubmitArgs): Promise
     return refusal("unavailable", "An original could not be stored. Retry with the same ids.");
   }
 
-  const kicked = reply.kick === true && !!deps.kick;
+  // A pass is asked for only when this request queued a new instant-lane import, or stored an original an instant-lane
+  // import was waiting for: never for a plain replay (SECURITY_REVIEW_S1.md S1-L2).
+  const kicked = (reply.kick === true || unblocked) && !!deps.kick;
   if (kicked) {
     const run = async () => { try { await deps.kick!(); } catch { console.error("inbox kick failed"); } };
     if (deps.background) deps.background(run); else void run();

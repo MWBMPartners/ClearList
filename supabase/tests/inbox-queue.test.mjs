@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { baseDb, patch } from "./schema-fixture.mjs";
-import { ACTORS, attachmentsOf, catalog, envelope, fileItem, LEDGER_CLIENT_RPCS, LEDGER_INTERNAL, LEDGER_RPCS, LEDGER_TABLES, objectPath, other,
+import { ACTORS, attachmentsOf, catalog, envelope, fileItem, LEDGER_CLIENT_RPCS, S1_FIXES_VERSION, LEDGER_INTERNAL, LEDGER_RPCS, LEDGER_TABLES, objectPath, other,
   owner, pending, QUEUE_LEDGER, WORKER_RPCS_VERSION, QUEUE_RPCS, QUEUE_TABLES, queueFixture, sha256, textItem, tripAiFixture, urlItem } from "./inbox-fixture.mjs";
 
 async function withFixture(fn) {
@@ -85,7 +85,7 @@ test("no client can call a queue or ledger service function, nor write a queue o
 }));
 
 test("non-destructive: the file only adds (every existing object, definition, policy and grant is unchanged)", async () => {
-  const before = await tripAiFixture({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION] });
+  const before = await tripAiFixture({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION, S1_FIXES_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];
@@ -95,7 +95,7 @@ test("non-destructive: the file only adds (every existing object, definition, po
   } finally { await before.db.close(); await after.db.close(); }
 });
 
-test("submit: one transaction queues each item with one task and one job, in envelope order, and answers CONTRACT §7's body", () => withFixture(async f => {
+test("submit: one transaction queues each item with one job and no task yet, in envelope order, and answers CONTRACT §7's body", () => withFixture(async f => {
   await f.open();
   const file = fileItem("%PDF-1.7 booking");
   const env = envelope([textItem("Dinner at Da Enzo, 8pm"), urlItem("https://example.test/recipe"), file], { source: { title: "Mail", url: "https://mail.test/" } });
@@ -121,22 +121,30 @@ test("submit: one transaction queues each item with one task and one job, in env
   // The file's attachment, and where ingest stores its original next.
   const [att] = (await f.db.query("SELECT * FROM inbox_attachments WHERE import_id = $1", [imports[2].id])).rows;
   assert.deepEqual([att.sniffed_mime, att.declared_mime, att.byte_size, att.sha256, att.sidecar_text], ["application/pdf", "application/pdf", 16, sha256("%PDF-1.7 booking"), null]);
-  assert.deepEqual(data.uploads, [{ item_id: file.item_id, import_id: imports[2].id, attachment_id: att.id, object_path: objectPath(owner, imports[2].id, att.id) }]);
+  // kick: storing this original lets an instant-lane import run (S1-15).
+  assert.deepEqual(data.uploads, [{ item_id: file.item_id, import_id: imports[2].id, attachment_id: att.id, object_path: objectPath(owner, imports[2].id, att.id),
+    kick: true }]);
 
-  // One reserved task per import (unit_ref = its id), one pending job per import holding it.
-  const tasks = await f.tasks(owner);
-  assert.deepEqual(tasks.map(t => [t.unit_ref, t.feature, t.state, t.lane, t.tier]).sort(),
-    imports.map(i => [i.id, "inbox", "reserved", "instant", "free"]).sort());
+  // One pending job per import and no task yet: the worker reserves one (unit_ref = the import's id) only when the item
+  // needs the model (S1-15's lazy reservation).
+  assert.deepEqual(await f.tasks(owner), []);
   for (const i of imports) {
     const jobs = await f.jobsOf(i.id);
-    assert.deepEqual(jobs.map(j => [j.state, j.lane, j.attempts, j.max_attempts, j.task_id]), [["pending", "instant", 0, 5, tasks.find(t => t.unit_ref === i.id).id]]);
+    assert.deepEqual(jobs.map(j => [j.state, j.lane, j.attempts, j.max_attempts, j.task_id]), [["pending", "instant", 0, 5, null]]);
   }
   assert.deepEqual((await f.db.query("SELECT event, detail->>'lane' AS lane FROM inbox_events WHERE owner_id = $1 ORDER BY id", [owner])).rows,
     imports.map(() => ({ event: "import.queued", lane: "instant" })));
   // Nothing in an event names the content.
   assert.equal(await count(f, "inbox_events", "detail::text ~ 'Enzo|example|Booking'"), 0);
   // The worker takes a capture's items in envelope order.
-  assert.deepEqual((await f.claim("instant", 5)).map(j => j.import_id), data.imports.map(i => i.import_id));
+  const claimed = await f.claim("instant", 5);
+  assert.deepEqual(claimed.map(j => j.import_id), data.imports.map(i => i.import_id));
+  // Reserved just before a model call: one task per import, in the job's lane, on the job.
+  for (const job of claimed) assert.equal((await f.reserveJob(job)).reserved, true);
+  const tasks = await f.tasks(owner);
+  assert.deepEqual(tasks.map(t => [t.unit_ref, t.feature, t.state, t.lane, t.tier]).sort(),
+    imports.map(i => [i.id, "inbox", "reserved", "instant", "free"]).sort());
+  for (const i of imports) assert.equal((await f.jobsOf(i.id))[0].task_id, tasks.find(t => t.unit_ref === i.id).id);
 }));
 
 test("replay: the same ids and content again write nothing and charge nothing (200, same imports); other content is refused whole", () => withFixture(async f => {
@@ -160,7 +168,9 @@ test("replay: the same ids and content again write nothing and charge nothing (2
   const late = await f.submit(owner, env);
   assert.equal(late.ok, true, late.message);
   assert.deepEqual(late.data.imports.map(i => i.status).sort(), ["queued", "ready"]);
-  assert.equal(late.data.kick, true);
+  // A replay never asks for a kick (S1-L2): only storing a missing original of an instant-lane import does, as uploads says.
+  assert.equal(late.data.kick, false);
+  assert.deepEqual(late.data.uploads.map(u => u.kick), [true]);
   await f.setFlag("ingest", "on");
 
   // Some items new, some replayed: 202, the replays unchanged, the new ones queued.
@@ -196,14 +206,20 @@ test("dedupe: content the account already has is a duplicate before any reservat
     assert.equal(await count(f, "inbox_attachments", "import_id = $1", [d.id]), 0);
   }
   assert.deepEqual(r.uploads, []);
-  assert.equal(await count(f, "clearlist_ai_tasks"), tasksBefore + 1);
+  // No task at submit, for the new item either: the worker reserves one only when an item needs the model (S1-15).
+  assert.equal(await count(f, "clearlist_ai_tasks"), tasksBefore);
   assert.equal(await count(f, "inbox_events", "event = 'import.duplicate'"), 2);
 
   // Within one capture; and with Free's 4 tasks used up a duplicate is still a duplicate, not held.
   const twins = (await f.submit(owner, [textItem("Twin"), textItem("Twin")])).data.imports;
   assert.deepEqual(twins.map(i => i.status), ["queued", "duplicate"]);
+  assert.equal((await f.claimReserved("instant", 10)).length, 4, "Free's 4 tasks, reserved as the worker would");
   assert.equal((await f.submit(owner, [textItem("Booking ref ABC123")])).data.imports[0].status, "duplicate");
-  assert.equal((await f.submit(owner, [textItem("Brand new")])).data.imports[0].status, "quota_held");
+  // A new item is queued all the same; it is held only once the worker needs a task for it and none is left.
+  const brandNew = (await f.submit(owner, [textItem("Brand new")])).data.imports[0];
+  assert.equal(brandNew.status, "queued");
+  const [late] = await f.claim();
+  assert.deepEqual([(await f.reserveJob(late)).reason, (await f.importRow(brandNew.import_id)).status], ["quota_exhausted", "quota_held"]);
 
   // Another account's copy isn't this account's; a failed original no longer dedupes.
   assert.equal((await f.submit(other, [textItem("Booking ref ABC123")])).data.imports[0].status, "queued");
@@ -355,6 +371,9 @@ test("fencing: once a lease is reclaimed the old token can't complete, fail or d
   const [second] = await f.claim();
   assert.equal(second.attempts, 2);
   assert.notEqual(second.lease_token, first.lease_token);
+  // The holder reserves the job's task before a model call, as the worker does (S1-15); the old token can't.
+  assert.equal(refused(await f.svc("inbox_reserve_for_job", { p_job: first.job_id, p_token: first.lease_token }), "P0001", "stale_lease"), true);
+  await f.reserveJob(second);
 
   for (const r of [await f.complete(first.job_id, first.lease_token, "ready"), await f.fail(first.job_id, first.lease_token),
     await f.defer(first.job_id, first.lease_token), await f.complete(first.job_id, randomUUID(), "ready")]) {
@@ -408,7 +427,8 @@ test("dead letters: the last attempt, a non-retryable failure or an expired last
   await f.open();
   const [imp] = (await f.submit(owner, [textItem("Train to Florence")])).data.imports;
   for (let attempt = 1; attempt <= 5; attempt++) {
-    const [job] = await f.claim();
+    // Each attempt reserved its task (the same one) before the model call that failed.
+    const [job] = await f.claimReserved();
     const r = await f.fail(job.job_id, job.lease_token, "provider_5xx");
     assert.equal(r.data.state, attempt < 5 ? "pending" : "dead", `attempt ${attempt}`);
     await f.due(job.job_id);
@@ -443,7 +463,7 @@ test("dead letters: the last attempt, a non-retryable failure or an expired last
 test("defer: a job put back for a pause outside it (the breaker, a cap, an outage) keeps its task and uses no attempt", () => withFixture(async f => {
   await f.open();
   const [imp] = (await f.submit(owner, [textItem("Paused")])).data.imports;
-  const [job] = await f.claim();
+  const [job] = await f.claimReserved();
   const r = await f.defer(job.job_id, job.lease_token, "breaker_open", 600);
   assert.deepEqual([r.data.state, r.data.attempts], ["pending", 0]);
   const wait = await waitOf(f, job.job_id);
@@ -457,15 +477,19 @@ test("sweep: reservations orphaned for 30 minutes are released; holds past their
   await f.open();
   // A reservation whose import went away (its job with it), and one whose job still waits.
   const [gone, kept] = (await f.submit(owner, [textItem("gone"), textItem("kept")])).data.imports;
+  assert.equal((await f.claimReserved("instant", 2)).length, 2);
   await f.db.query("DELETE FROM inbox_imports WHERE id = $1", [gone.import_id]);
   await f.db.query("UPDATE clearlist_ai_tasks SET reserved_at = now() - interval '31 minutes'");
   assert.deepEqual(await f.sweep(), { requeued: 0, dead: 0, released: 1, expired: 0, resumed: 0 });
   const states = Object.fromEntries((await f.tasks(owner)).map(t => [t.unit_ref, [t.state, t.release_reason]]));
   assert.deepEqual(states, { [gone.import_id]: ["released", "orphaned"], [kept.import_id]: ["reserved", null] });
 
-  // Free's fifth task is held for quota_hold_days (45), then fails.
+  // Free's fifth task is held for quota_hold_days (45), then fails. (It is held when the worker reserves, S1-15.)
   await f.submitTexts(owner, 3, "fill");
+  assert.equal((await f.claimReserved("instant", 3)).length, 3);
   const [held] = (await f.submit(owner, [textItem("one too many")])).data.imports;
+  const [heldJob] = await f.claim();
+  assert.equal((await f.reserveJob(heldJob)).reserved, false);
   const row = await f.importRow(held.import_id);
   assert.deepEqual([row.status, row.last_error], ["quota_held", "quota_exhausted"]);
   const days = (await f.db.query("SELECT extract(epoch FROM retain_until - now()) / 86400 AS d FROM inbox_imports WHERE id = $1", [held.import_id])).rows[0].d;
@@ -516,7 +540,7 @@ test("schedules: the sweep runs from pg_cron every minute; the worker kicks are 
 }));
 
 test("guards: the file applies cleanly where neither pg_cron nor pg_net exists, and schedules nothing there", async () => {
-  const { db } = await baseDb({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION] });
+  const { db } = await baseDb({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION, S1_FIXES_VERSION] });
   try {
     await db.exec("DROP SCHEMA cron CASCADE");
     await db.exec(patch(QUEUE_LEDGER));

@@ -5,6 +5,10 @@
 export const INBOX_BUCKET = "inbox-private";
 /** How long a signed URL for an original lives (PLAN §4). */
 export const SIGNED_URL_SECONDS = 60;
+/** The Cache-Control an original is stored with, and so served with through its signed URL: "max-age=0" (storage-js
+ *  sends `max-age=<cacheControl>`). Without it storage-js stores max-age=3600, and a personal document could sit in an HTTP
+ *  cache for an hour, past the URL's 60 seconds and past its deletion (SECURITY_REVIEW_S1.md S1-L3). */
+export const ORIGINAL_CACHE_CONTROL = "0";
 
 /** A Storage call that failed for any reason but "already there" (upload) or "not found" (signed URL). */
 export class StorageUnavailable extends Error {
@@ -29,7 +33,7 @@ const statusOf = (e: StorageError) => Number(e?.statusCode ?? e?.status ?? 0);
 
 /** The slice of supabase-js's `client.storage.from(bucket)` this adapter uses. */
 export interface BucketApi {
-  upload(path: string, body: Uint8Array, options: { contentType: string; upsert: boolean }): PromiseLike<{ data: unknown; error: StorageError }>;
+  upload(path: string, body: Uint8Array, options: { contentType: string; upsert: boolean; cacheControl?: string }): PromiseLike<{ data: unknown; error: StorageError }>;
   exists(path: string): PromiseLike<{ data: boolean | null; error: StorageError }>;
   createSignedUrl(path: string, expiresIn: number): PromiseLike<{ data: { signedUrl: string } | null; error: StorageError }>;
   download(path: string): PromiseLike<{ data: Blob | null; error: StorageError }>;
@@ -45,7 +49,7 @@ export function supabaseInboxStorage(storage: StorageApi, bucket = INBOX_BUCKET)
       return r.data === true;
     },
     async upload(path, bytes, contentType) {
-      const r = await api().upload(path, bytes, { contentType, upsert: false });
+      const r = await api().upload(path, bytes, { contentType, upsert: false, cacheControl: ORIGINAL_CACHE_CONTROL });
       if (r.error && statusOf(r.error) !== 409) throw new StorageUnavailable("upload");
     },
     async signedUrl(path, expiresIn) {

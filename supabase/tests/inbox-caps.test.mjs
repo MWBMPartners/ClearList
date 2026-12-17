@@ -22,28 +22,36 @@ const monthSpend = async (f, uid) => Number((await f.db.query(`SELECT COALESCE(s
 /** Claims every ready job of [lane]. */
 const claimAll = async (f, lane) => f.claim(lane, 100, lane === "overnight" ? 93600 : 180);
 
-test("Free stops after 4: the fifth import of the month is held (quota_held, quota_exhausted) for 45 days, with no task or job", () => withFixture(async f => {
+test("Free stops after 4: the fifth import of the month that needs the model is held (quota_held, quota_exhausted) for 45 days, with no task", () => withFixture(async f => {
   await f.open();
   const imports = await f.submitTexts(owner, 4);
   // The holds in captures of their own, so which is older is certain.
   for (const text of ["fifth", "sixth"]) imports.push(...(await f.submit(owner, [textItem(text)])).data.imports);
-  assert.deepEqual(imports.map(i => i.status), ["queued", "queued", "queued", "queued", "quota_held", "quota_held"]);
+  // Every capture is queued (S1-15): a task is reserved only when the worker needs the model, and the fifth is held then.
+  assert.deepEqual(imports.map(i => i.status), Array(6).fill("queued"));
+  const jobs = await f.claim("instant", 10);
+  const answers = [];
+  for (const job of jobs) answers.push(await f.reserveJob(job));
+  assert.deepEqual(answers.map(a => [a.reserved, a.reason]), [...Array(4).fill([true, null]), [false, "quota_exhausted"], [false, "quota_exhausted"]]);
+  assert.deepEqual(jobs.slice(4).map(j => j.import_id), imports.slice(4).map(i => i.import_id));
   for (const held of imports.slice(4)) {
     const row = await f.importRow(held.import_id);
-    assert.deepEqual([row.last_error, row.lane], ["quota_exhausted", "instant"]);
-    assert.deepEqual(await f.jobsOf(held.import_id), []);
+    assert.deepEqual([row.status, row.last_error, row.lane], ["quota_held", "quota_exhausted", "instant"]);
+    const days = (Date.parse(row.retain_until) - Date.now()) / 86400000;
+    assert.ok(days > 44.99 && days <= 45, String(days));
+    // Its job ended with the hold, holding no task.
+    assert.deepEqual((await f.jobsOf(held.import_id)).map(j => [j.state, j.task_id]), [["done", null]]);
   }
   assert.equal((await f.tasks(owner)).length, 4);
   assert.deepEqual((await f.db.query("SELECT detail->>'reason' AS r FROM inbox_events WHERE event = 'import.held' ORDER BY id")).rows.map(r => r.r),
     ["quota_exhausted", "quota_exhausted"]);
   const { inbox } = (await f.balance(owner)).data;
   assert.deepEqual([inbox.tasksUsed, inbox.tasksRemaining, inbox.held, inbox.spendCapReached], [4, 0, 2, false]);
-  // Deterministic results give their task back (D2), so the month has room again and the sweep resumes the oldest hold.
-  const [job] = await f.claim("instant", 1);
-  await f.work(job, { status: "ready", charge: false });
+  // A task given back (D2) makes room again, and the sweep resumes the oldest hold.
+  await f.work(jobs[0], { status: "ready", charge: false });
   assert.equal((await f.sweep()).resumed, 1);
   assert.deepEqual([(await f.importRow(imports[4].import_id)).status, (await f.importRow(imports[5].import_id)).status], ["queued", "quota_held"]);
-  assert.deepEqual((await f.jobsOf(imports[4].import_id)).map(j => [j.state, j.lane]), [["pending", "instant"]]);
+  assert.deepEqual((await f.jobsOf(imports[4].import_id)).map(j => [j.state, j.lane]), [["done", "instant"], ["pending", "instant"]]);
   const resumed = await f.importRow(imports[4].import_id);
   assert.deepEqual([resumed.last_error, resumed.retain_until], [null, null]);
 }));
@@ -52,8 +60,12 @@ test("Pro gives 10 instant and 30 overnight ('Waiting for Tonight'), then holds 
   await f.open();
   await f.grant(owner);
   const imports = await f.submitTexts(owner, 42);
-  const rows = await Promise.all(imports.map(i => f.importRow(i.import_id)));
-  assert.deepEqual(rows.map(r => `${r.status}:${r.lane}`), [...Array(10).fill("queued:instant"), ...Array(30).fill("queued:overnight"),
+  // Queued in the default lane (S1-15); each reservation, oldest first, takes the instant lane, then falls back.
+  const claimed = await claimAll(f, "instant");
+  assert.equal(claimed.length, 42);
+  for (const job of claimed) await f.reserveJob(job);
+  const rows = await Promise.all(claimed.map(j => f.importRow(j.import_id)));
+  assert.deepEqual(rows.map(r => `${r.status}:${r.lane}`), [...Array(10).fill("processing:instant"), ...Array(30).fill("queued:overnight"),
     "quota_held:instant", "quota_held:instant"]);
   assert.deepEqual(rows.slice(40).map(r => r.last_error), ["quota_exhausted", "quota_exhausted"]);
   const lanes = (await f.tasks(owner)).map(t => t.lane);
@@ -61,17 +73,21 @@ test("Pro gives 10 instant and 30 overnight ('Waiting for Tonight'), then holds 
   const { inbox } = (await f.balance(owner)).data;
   assert.deepEqual([inbox.tier, inbox.tasksUsed, inbox.tasksRemaining, inbox.instant, inbox.overnight, inbox.held],
     ["pro", 40, 0, { limit: 10, used: 10, remaining: 0 }, { limit: 30, used: 30, remaining: 0 }, 2]);
-  // The instant worker never sees the overnight jobs.
-  assert.equal((await claimAll(f, "instant")).length, 10);
-  assert.equal((await claimAll(f, "overnight")).length, 30);
+  // The instant worker never sees the overnight jobs: the 30 that fell back moved there, with their tasks.
+  assert.equal((await claimAll(f, "instant")).length, 0);
+  const night = await claimAll(f, "overnight");
+  assert.equal(night.length, 30);
+  assert.ok(night.every(j => j.task_id));
 
   // The month resets: the holds resume, oldest first.
   await newMonth(f, owner);
   assert.equal((await f.sweep()).resumed, 2);
-  assert.deepEqual((await Promise.all(imports.slice(40).map(i => f.importRow(i.import_id)))).map(r => `${r.status}:${r.lane}`),
+  assert.deepEqual((await Promise.all(claimed.slice(40).map(j => f.importRow(j.import_id)))).map(r => `${r.status}:${r.lane}`),
     ["queued:instant", "queued:instant"]);
   // A grant that starts later lifts a Free account's holds the same way.
   await f.submitTexts(other, 5);
+  for (const job of await claimAll(f, "instant")) if (job.owner_id === other) await f.reserveJob(job);
+  assert.equal((await f.balance(other)).data.inbox.held, 1);
   await f.grant(other);
   assert.equal((await f.sweep()).resumed, 1);
 }));
@@ -81,10 +97,14 @@ test("the money cap holds: Pro's worst month costs 62.5p of tasks, failures can'
   await f.consent(owner);
   await f.grant(owner);
   await f.setOps({ items_per_hour: 1000, items_per_day: 1000, failed_tasks_per_day: 1000 });
-  // Every one of the 40 tasks at its ceiling.
+  // Every one of the 40 tasks at its ceiling: the worker reserves 10 instant tasks, then 30 that fall back to (and move to)
+  // the overnight lane (S1-15).
   await f.submitTexts(owner, 40);
+  const instant = [];
+  for (const job of await claimAll(f, "instant")) { const r = await f.reserveJob(job); if (!r.moved) instant.push(job); }
+  assert.equal(instant.length, 10);
   for (const lane of ["instant", "overnight"]) {
-    for (const job of await claimAll(f, lane)) {
+    for (const job of lane === "instant" ? instant : await claimAll(f, lane)) {
       const { begins, done } = await f.work(job, { calls: [{ max: lane === "instant" ? INSTANT : OVERNIGHT }] });
       assert.equal(begins[0].allowed, true);
       assert.equal(done.data.task_state, "settled");
@@ -93,7 +113,9 @@ test("the money cap holds: Pro's worst month costs 62.5p of tasks, failures can'
   assert.equal(await f.spent(owner), 10 * INSTANT + 30 * OVERNIGHT);
   assert.equal(10 * INSTANT + 30 * OVERNIGHT, 62.5 * PENNY);
   const [extra] = (await f.submit(owner, [textItem("41st")])).data.imports;
-  assert.equal(extra.status, "quota_held");
+  const [extraJob] = await claimAll(f, "instant");
+  assert.equal((await f.reserveJob(extraJob)).reason, "quota_exhausted");
+  assert.equal((await f.importRow(extra.import_id)).status, "quota_held");
   await f.db.query("UPDATE inbox_imports SET status = 'dismissed' WHERE id = $1", [extra.import_id]);
 
   // A new month in which every task times out at its ceiling and fails: failures give the task back but not the money,
@@ -102,8 +124,10 @@ test("the money cap holds: Pro's worst month costs 62.5p of tasks, failures can'
   let failures = 0, held;
   for (let i = 0; i < 100 && !held; i++) {
     const [imp] = (await f.submit(owner, [textItem(`attempt ${i}`)])).data.imports;
-    if (imp.status === "quota_held") { held = imp; break; }
     const [job] = await claimAll(f, (await f.importRow(imp.import_id)).lane);
+    const r = await f.reserveJob(job);
+    if (!r.reserved) { held = imp; break; }
+    assert.equal(r.moved, false);
     await f.work(job, { calls: [{ max: job.lane === "instant" ? INSTANT : OVERNIGHT, cost: null }], status: "failed", charge: false });
     failures++;
     assert.ok(await monthSpend(f, owner) <= PRO_CAP, `after ${failures}`);
@@ -184,7 +208,7 @@ test("the global breaker holds AI: no model call starts while it is open, import
   await f.setOps({ breaker_open: true, breaker_reason: "provider_incident", breaker_changed_at: new Date().toISOString() });
   const imports = await f.submitTexts(owner, 2);
   assert.deepEqual(imports.map(i => i.status), ["queued", "queued"]);
-  const [a, b] = await f.claim("instant", 2);
+  const [a, b] = await f.claimReserved("instant", 2);
   assert.deepEqual((await f.begin(a.task_id, PENNY)).data, { allowed: false, spend_id: null, reason: "breaker_open", remaining_micro_usd: INSTANT });
   assert.equal((await f.db.query("SELECT count(*)::int AS n FROM clearlist_ai_spend")).rows[0].n, 0);
   // The worker puts the job back without using an attempt; the task stays reserved.
@@ -202,7 +226,7 @@ test("global caps hold every account's calls: 0 allows nothing, a running call h
   for (const uid of [owner, other]) await f.consent(uid);
   await f.submitTexts(owner, 2);
   await f.submitTexts(other, 1);
-  const jobs = await f.claim("instant", 3);
+  const jobs = await f.claimReserved("instant", 3);
   const of = uid => jobs.filter(j => j.owner_id === uid);
   // The ops row starts with both caps at 0 (B6 item 5): nothing may be spent.
   assert.equal((await f.begin(of(owner)[0].task_id, 1)).data.reason, "global_daily_cap");
@@ -225,7 +249,7 @@ test("global caps hold every account's calls: 0 allows nothing, a running call h
 test("no model call without the 'ai' flag or the user's consent; a deleting account's task can't start one", () => withFixture(async f => {
   await f.open();
   await f.submitTexts(owner, 1);
-  const [job] = await f.claim();
+  const [job] = await f.claimReserved();
   assert.equal((await f.begin(job.task_id, PENNY)).data.reason, "consent_required");
   await f.consent(owner);
   await f.setFlag("ai", "off");
@@ -252,6 +276,8 @@ test("failed AI tasks: past the day's limit of failed paid tasks the account is 
   await f.work(jobs[0], { status: "failed", charge: false });
   await f.work(jobs[1], { calls: [{ max: PENNY }], status: "failed", charge: false });
   assert.equal((await f.submit(owner, [textItem("still fine")])).ok, true);
+  // A paid task that failed for good: its call was made, so it was reserved first (S1-15).
+  await f.reserveJob(jobs[2]);
   await f.fail(jobs[2].job_id, jobs[2].lease_token, "unreadable", false);
   await f.db.query("UPDATE clearlist_ai_tasks SET cost_micro_usd = 1 WHERE id = $1", [jobs[2].task_id]);
   const r = await f.submit(owner, [textItem("one more")]);

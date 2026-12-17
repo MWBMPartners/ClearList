@@ -103,6 +103,8 @@ const isJson = v => v !== null && typeof v === "object" && !(v instanceof Date) 
 export function storageClient(f) {
   const calls = [];
   const bytes = new Map();
+  /** Each upload's options as storage-js would send them, by "<bucket>/<name>" (S1-15: the Cache-Control an original is stored with). */
+  const uploadOptions = new Map();
   const outages = new Map();
   const failure = (status, message) => ({ data: null, error: Object.assign(new Error(message), { status, statusCode: String(status) }) });
   const outage = op => {
@@ -116,11 +118,13 @@ export function storageClient(f) {
   return {
     calls,
     bytes,
+    uploadOptions,
     fail(op, times = 1) { outages.set(op, times); },
     from(bucket) {
       return {
-        async upload(name, body, { contentType, upsert = false } = {}) {
+        async upload(name, body, { contentType, upsert = false, cacheControl } = {}) {
           calls.push(["upload", bucket, name, contentType]);
+          uploadOptions.set(`${bucket}/${name}`, { contentType, upsert, cacheControl });
           const down = outage("upload");
           if (down) return down;
           const b = await bucketOf(bucket);
@@ -476,10 +480,31 @@ export async function queueFixture({ skip = [] } = {}) {
   const end = (spend, cost = null, { tokensIn = 1000, tokensOut = 200 } = {}) =>
     svc("clearlist_ai_call_end", { p_spend: spend, p_tokens_in: tokensIn, p_tokens_out: tokensOut, p_cost_micro_usd: cost });
   /**
+   * Reserves claimed job [job]'s task as the worker does just before its first model request (inbox_reserve_for_job,
+   * S1-15's lazy reservation): sets job.task_id when a task is reserved, and answers the reservation.
+   */
+  const reserveJob = async job => {
+    const r = await must("inbox_reserve_for_job", { p_job: job.job_id, p_token: job.lease_token });
+    if (r.reserved && !r.moved) job.task_id = r.task_id;
+    return r;
+  };
+  /** Claims as [claim] does, then reserves each job's task in claim order (the jobs as the worker holds them once a model
+   *  call is due); a job whose reservation is refused, or moves it to the other lane, is left out. */
+  const claimReserved = async (lane = "instant", limit = 5, lease = 180) => {
+    const out = [];
+    for (const job of await claim(lane, limit, lease)) {
+      const r = await reserveJob(job);
+      if (r.reserved && !r.moved) out.push(job);
+    }
+    return out;
+  };
+  /**
    * Works claimed job [job] as the worker would: each of [calls] ({max, cost, mode}: cost null is a timeout) through
-   * begin and end, stopping at the first refusal, then complete with [status] and [charge]. {begins, done}.
+   * begin and end, stopping at the first refusal, then complete with [status] and [charge]. A job with no task yet has one
+   * reserved before its first call, as the worker's Meter does. {begins, done}.
    */
   const work = async (job, { calls = [], status = "ready", charge = true, error = null } = {}) => {
+    if (calls.length > 0 && !job.task_id) await reserveJob(job);
     const begins = [];
     for (const { max, cost = max, mode = job.lane === "overnight" ? "batch" : "standard" } of calls) {
       const b = await begin(job.task_id, max, { mode });
@@ -498,7 +523,7 @@ export async function queueFixture({ skip = [] } = {}) {
   const due = id => f.db.query("UPDATE inbox_jobs SET run_after = now() - interval '1 second' WHERE id = $1", [id]);
   const expire = id => f.db.query("UPDATE inbox_jobs SET leased_until = now() - interval '1 second' WHERE id = $1", [id]);
   return { ...f, client, svc, must, open, submit, submitTexts, grant, tasks, importRow, jobsOf, claim, complete, fail, defer, sweep, begin, end,
-    work, spent, balance, due, expire };
+    work, spent, balance, due, expire, reserveJob, claimReserved };
 }
 
 // ── S2-01: learned rules (20261218110000) ────────────────────────────────────────────────────────────────────
@@ -596,3 +621,21 @@ export async function rulesFixture({ skip = [] } = {}) {
   return { ...f, propose, link, receipt, choose, rules, rulesOf, edit, disable, reset, resetAll, fromAction, rulesFor, evidenceOf, ruleRow,
     automation, travel };
 }
+
+// ── S1-15: the slice review's follow-ups (20261218120000_inbox_s1_fixes) ───────────────────────────────────────────
+
+export const S1_FIXES_VERSION = "20261218120000";
+/** The guards' limits and the worker's pass leases: service-only, RLS on, the restrictive policy. */
+export const S1_FIX_TABLES = ["clearlist_inbox_guards", "inbox_worker_passes"];
+/** The client RPCs it adds (EXECUTE to authenticated only). */
+export const S1_FIX_CLIENT_RPCS = ["inbox_dismiss_import(uuid)", "inbox_resume_consent_held()"];
+/** The service role's (EXECUTE to service_role only). */
+export const S1_FIX_SERVICE_RPCS = ["inbox_worker_pass_begin(text)", "inbox_worker_pass_end(text,uuid)", "inbox_reserve_for_job(uuid,uuid)",
+  "inbox_import_original(uuid,uuid)", "inbox_kick_allowed(uuid)"];
+/** The retention trigger on inbox_imports (EXECUTE to nobody). */
+export const S1_FIX_TRIGGER_FUNCTIONS = ["inbox_import_retention()"];
+/** Internal helpers (EXECUTE to nobody). */
+export const S1_FIX_INTERNAL = ["clearlist_inbox_key_capped(uuid)"];
+CLIENT_RPCS.push(...S1_FIX_CLIENT_RPCS);
+SERVICE_RPCS.push(...S1_FIX_SERVICE_RPCS);
+TRIGGER_FUNCTIONS.push(...S1_FIX_TRIGGER_FUNCTIONS);

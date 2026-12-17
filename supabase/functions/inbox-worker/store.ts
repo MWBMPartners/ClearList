@@ -4,6 +4,7 @@
 
 import type { StructuredData } from "../_shared/inbox/adapter.ts";
 import type { MessagesBody } from "../_shared/inbox/model.ts";
+import type { EntityView, ReconcileRecord, RefKey } from "../_shared/inbox/reconcile.ts";
 import type { Rule } from "../_shared/inbox/rules.ts";
 
 export interface RpcClient {
@@ -23,6 +24,8 @@ export class StoreError extends Error {
   }
   /** The job isn't leased under that token any more: someone else owns it now. */
   get stale(): boolean { return this.hint === "stale_lease"; }
+  /** inbox_reconcile_record: another import moved the entity first (reconcile again from its new version). */
+  get staleEntity(): boolean { return this.hint === "stale_entity"; }
 }
 
 export type Job = {
@@ -47,6 +50,8 @@ export type Loaded = {
   settings: { smart_filing: boolean; auto_file: boolean };
   flags: Record<string, boolean>;
   ops: { breaker_open: boolean; model_classify: string; model_extract: string; model_escalate: string | null; usd_per_gbp: number | string };
+  /** The owner's tier's task ceiling (20261218120000), for planning before a task is reserved. */
+  ceiling_pence?: number | string | null;
   task: { id: string; state: string; lane: "instant" | "overnight"; ceiling_micro_usd: number; cost_micro_usd: number; ceiling_pence: number | string | null } | null;
   extraction: {
     version: number; kind: "det" | "model"; model: string | null; prompt_version: string | null; schema_version: string; domain: string;
@@ -73,6 +78,15 @@ export type ExtractionRow = {
 
 export type BatchRow = { batch_id: string; provider_batch_id: string | null; job_ids: string[]; created_at: string };
 
+/** What inbox_reserve_for_job answers (20261218120000): a task to call the model under, or why the job ended its lease. */
+export type Reservation = {
+  reserved: boolean; deferred: boolean; existing: boolean; task_id: string | null; lane: "instant" | "overnight" | null; moved: boolean;
+  reason: string | null;
+};
+
+/** What inbox_worker_pass_begin answers. */
+export type PassStart = { started: boolean; token: string | null; reason: "busy" | "rate" | null; retry_after_ms: number | null };
+
 export type { MessagesBody, StructuredData };
 
 export class WorkerStore {
@@ -97,7 +111,8 @@ export class WorkerStore {
       p_job: job.job_id, p_token: job.lease_token, p_extraction: extraction, p_actions: actions, p_domain: domain, p_duplicate_of: duplicateOf,
     });
   }
-  complete(job: Pick<Job, "job_id" | "lease_token">, status: string, charge: boolean, error: string | null): Promise<{ task_state: string | null }> {
+  /** Ends the job; `status` is where the import ended (its live actions decide once there are any: S1-L11). */
+  complete(job: Pick<Job, "job_id" | "lease_token">, status: string, charge: boolean, error: string | null): Promise<{ task_state: string | null; status?: string }> {
     return this.call("inbox_complete_job", { p_job: job.job_id, p_token: job.lease_token, p_status: status, p_charge: charge, p_error: error });
   }
   fail(job: Pick<Job, "job_id" | "lease_token">, error: string, retryable: boolean, retryAfterS: number | null): Promise<{ state: string }> {
@@ -114,6 +129,23 @@ export class WorkerStore {
   }
   /** Notes that [rule] filed something (S2-01 `inbox_rule_used`). */
   ruleUsed(owner: string, rule: string): Promise<boolean> { return this.call("inbox_rule_used", { p_owner: owner, p_rule: rule }); }
+  /** Reserves the job's AI task just before its first model request (lazy reservation, 20261218120000). */
+  reserveForJob(job: Pick<Job, "job_id" | "lease_token">): Promise<Reservation> {
+    return this.call("inbox_reserve_for_job", { p_job: job.job_id, p_token: job.lease_token });
+  }
+  /** The owner's entities known by any of [refs] (CONTRACT §15). */
+  async reconcileLookup(owner: string, importId: string, refs: RefKey[]): Promise<EntityView[]> {
+    return (await this.call<EntityView[] | null>("inbox_reconcile_lookup", { p_owner: owner, p_import: importId, p_refs: refs })) ?? [];
+  }
+  /** Records a reconciliation decision; `stale_entity` when another import moved the entity first. */
+  reconcileRecord(owner: string, importId: string, record: ReconcileRecord): Promise<{ entity: string; version: number | null; relation: string; existing: boolean }> {
+    return this.call("inbox_reconcile_record", { p_owner: owner, p_import: importId, p_record: record });
+  }
+  /** A pass lease for [mode] (S1-M2): at most so many at once, at most so often. */
+  passBegin(mode: "instant" | "batch-submit" | "batch-poll"): Promise<PassStart> { return this.call("inbox_worker_pass_begin", { p_mode: mode }); }
+  passEnd(mode: "instant" | "batch-submit" | "batch-poll", token: string): Promise<boolean> {
+    return this.call("inbox_worker_pass_end", { p_mode: mode, p_token: token });
+  }
   event(owner: string, importId: string, event: string, detail: Json): Promise<unknown> {
     return this.call("inbox_record_event", { p_owner: owner, p_import: importId, p_actor: "system", p_event: event, p_detail: detail });
   }

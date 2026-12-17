@@ -498,8 +498,9 @@ test("a duplicate delivery is caught before any paid call: no model call, no tas
   assert.deepEqual([two.pre.outcome, two.pre.next, two.log.sends, two.log.counts], ["duplicate", "settle", 0, 0]);
   assert.deepEqual([two.pre.charge, two.pre.status, two.pre.duplicateOf], [false, "duplicate", job1.import_id]);
   const done2 = await f.complete(job2.job_id, job2.lease_token, "duplicate", false);
-  assert.equal(done2.data.task_state, "released");
-  assert.deepEqual((await f.tasks(owner)).map((t) => t.state), ["settled", "released"]);
+  // Settled before any model request, so the worker never reserved a task for it (S1-15): nothing to release.
+  assert.equal(done2.data.task_state, null);
+  assert.deepEqual((await f.tasks(owner)).map((t) => t.state), ["settled"]);
   assert.deepEqual(await f.importRow(job2.import_id).then((i) => [i.status, i.duplicate_of]), ["duplicate", job1.import_id]);
   assert.equal(await count(f, "inbox_actions", "import_id = $1", [job2.import_id]), 0);
 }));

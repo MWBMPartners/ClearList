@@ -40,10 +40,10 @@ test("a booking with JSON-LD: no model call, no charge; the user confirms, the d
     assert.equal((await w.importRow(e.import_id)).channel, "test_synthetic");
     assert.equal((await w.call(owner, "inbox_state")).data.unresolved, 0, "a queued capture is not an exception");
     await pass();
-    // Deterministic: no model, no ledger row, the task released uncharged.
+    // Deterministic: no model, no ledger row, and no task reserved at all (S1-15).
     assert.equal(w.model.sends.length + w.model.counts, 0);
     assert.deepEqual(await w.spends(owner), []);
-    assert.deepEqual([(await w.taskOf(e.import_id)).state, (await w.taskOf(e.import_id)).release_reason], ["released", "not_charged"]);
+    assert.equal(await w.taskOf(e.import_id), undefined);
     assert.equal((await w.balance(owner)).data.inbox.tasksUsed, 0);
     assert.equal(await status(w, e), "needs_review", "auto-filing is opt-in: a private draft waits");
     const device = deviceOf(w, owner);
@@ -142,28 +142,46 @@ test("an ambiguous trip becomes one which_trip question; nothing is filed until 
   } finally { await w.db.close(); }
 });
 
-test("Free: 4 tasks, the 5th capture is held as quota_held with its status shown, and no model reads it (ACCEPTANCE §4.20, §4.24)", async () => {
-  const { w, text, capture, pass } = await world({ pro: false });
+test("Free after 4 AI tasks: a JSON-LD recipe and a plain link are still filed, and only the receipt that needs the model is quota_held (ACCEPTANCE §4.20, §4.24; S1-15)", async () => {
+  const { w, text, capture, page, pass } = await world({ pro: false });
   try {
     const entries = [];
-    for (const id of ["flight", "hotel", "receipt", "recipe"]) entries.push(await text(id));
-    const fifth = await text("train");
-    assert.deepEqual([...entries, fifth].map((e) => e.status), ["queued", "queued", "queued", "queued", "quota_held"]);
+    for (const id of ["flight", "hotel", "recipe", "train"]) entries.push(await text(id));
     await pass();
     assert.equal(w.model.sends.length, 4);
     for (const e of entries) assert.equal(await status(w, e), "needs_review");
-    const held = await w.importRow(fifth.import_id);
-    assert.deepEqual([held.status, held.last_error], ["quota_held", "quota_exhausted"]);
-    assert.deepEqual(await w.actions(fifth.import_id), []);
-    const balance = (await w.balance(owner)).data.inbox;
-    assert.deepEqual([balance.tier, balance.tasksUsed, balance.tasksRemaining], ["free", 4, 0]);
-    const state = await deviceOf(w, owner).state();
-    assert.equal(state.unresolved, 5, "four to review and one on hold");
-    assert.ok(state.imports.some((i) => i.id === fifth.import_id && i.status === "quota_held"));
-    // Every capture reserves a task at submit, before it is known to be deterministic, so past 4 even a plain link is held
-    // (a limit of the reservation design, recorded in PROGRESS.md for the security review and S1-15).
+    let balance = (await w.balance(owner)).data.inbox;
+    assert.deepEqual([balance.tier, balance.tasksUsed, balance.tasksRemaining, balance.held], ["free", 4, 0, 0]);
+
+    // The month's 4 are used. Every capture is still queued: a task is reserved only when the worker needs the model.
+    const recipe = await page("https://recipes.example/pancakes", [{ "@context": "https://schema.org", "@type": "Recipe", name: "Pancakes",
+      recipeYield: "4 servings", recipeIngredient: ["200g flour", "2 eggs", "300ml milk"], recipeInstructions: ["Whisk.", "Fry."] }]);
     const link = await capture(urlItem("https://blog.example/free-link"));
-    assert.equal(link.status, "quota_held");
+    const receipt = await text("receipt");
+    assert.deepEqual([recipe.status, link.status, receipt.status], ["queued", "queued", "queued"]);
+    await pass();
+    assert.equal(w.model.sends.length, 4, "no fifth model call");
+    assert.deepEqual(await w.spends(owner).then((s) => s.length), 4);
+    // The deterministic two need no task: organised, then filed on confirm.
+    const device = deviceOf(w, owner);
+    for (const [e, kind] of [[recipe, "recipe.create"], [link, "list.add_link"]]) {
+      assert.equal(await status(w, e), "needs_review");
+      assert.equal(await w.taskOf(e.import_id), undefined, `${kind}: no task`);
+      const action = await device.actionOf(e.import_id);
+      assert.equal(action.kind, kind);
+      assert.equal((await confirmAndApply(device, action)).import.status, "filed");
+    }
+    // The receipt needs the model: held, with no task and no call, and its status shown.
+    const held = await w.importRow(receipt.import_id);
+    assert.deepEqual([held.status, held.last_error], ["quota_held", "quota_exhausted"]);
+    assert.ok(held.retain_until, "a hold has a deadline");
+    assert.equal(await w.taskOf(receipt.import_id), undefined);
+    assert.deepEqual(await w.actions(receipt.import_id), []);
+    balance = (await w.balance(owner)).data.inbox;
+    assert.deepEqual([balance.tasksUsed, balance.tasksRemaining, balance.held], [4, 0, 1], "clearlist_ai_balance: 4 used, one held");
+    const state = await device.state();
+    assert.equal(state.unresolved, 5, "four to review and one on hold");
+    assert.ok(state.imports.some((i) => i.id === receipt.import_id && i.status === "quota_held"));
   } finally { await w.db.close(); }
 });
 
@@ -179,7 +197,8 @@ test("no consent: the capture is held as consent_held, nothing is read or charge
     const device = deviceOf(w, owner);
     assert.equal((await device.state()).unresolved, 1, "consent_held is an exception the user sees");
     assert.deepEqual(await w.actions(e.import_id), []);
-    // The user consents. A NEW capture is then organised; the held one has no resume path yet (recorded in PROGRESS.md for S1-15).
+    // The user consents. A NEW capture is then organised; the held one waits for the user's explicit choice
+    // (inbox_resume_consent_held, S1-15; the next test).
     assert.equal((await w.consent(owner)).ok, true);
     const next = await text("recipe");
     await pass();
@@ -200,14 +219,15 @@ test("a duplicate resubmit is charged once: a retried capture replays, a second 
     assert.equal(replay.status, 200, "the same capture again is a replay");
     assert.deepEqual(replay.body, first.body);
     assert.equal(await w.count("inbox_imports"), 1);
-    assert.equal(await w.count("clearlist_ai_tasks"), 1, "one reservation");
+    assert.equal(await w.count("clearlist_ai_tasks"), 0, "nothing reserved at capture (S1-15)");
     // The same content captured again, as a new capture: found before any paid extraction (CONTRACT §6).
     const again = await adapter.submit([textItem(textOf("receipt"))]);
     assert.equal(again.status, 202);
     const [one, two] = [first.body.imports[0], again.body.imports[0]];
     assert.equal(two.status, "duplicate");
-    assert.equal(await w.count("clearlist_ai_tasks"), 1, "no second reservation");
+    assert.equal(await w.count("clearlist_ai_tasks"), 0, "nor for the duplicate");
     await pass();
+    assert.equal(await w.count("clearlist_ai_tasks"), 1, "one reservation, by the worker, for the one model read");
     assert.deepEqual([(await w.importRow(one.import_id)).status, (await w.importRow(two.import_id)).status], ["needs_review", "duplicate"]);
     assert.equal((await w.importRow(two.import_id)).duplicate_of, one.import_id);
     assert.equal(w.model.sends.length, 1, "read once");
@@ -246,7 +266,9 @@ test("the ledger and the queue after a mixed session add up: every import accoun
     const entries = [await text("flight"), await text("receipt"), await text("recipe"), await page("https://airline.example/x", [flightLd])];
     await pass();
     const tasks = await w.tasks(owner);
-    assert.deepEqual(tasks.map((t) => t.state).sort(), ["released", "settled", "settled", "settled"]);
+    // Three model tasks settled; the JSON-LD page never reserved one (S1-15).
+    assert.deepEqual(tasks.map((t) => t.state).sort(), ["settled", "settled", "settled"]);
+    assert.equal(await w.taskOf(entries[3].import_id), undefined);
     const spends = await w.spends(owner);
     assert.equal(spends.length, 3);
     const total = spends.reduce((n, s) => n + Number(s.cost_micro_usd), 0);
