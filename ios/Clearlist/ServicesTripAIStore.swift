@@ -438,7 +438,7 @@ final class TripAIStore {
         case .consent(let mode):
             // A questionnaire of the caller's, its consent in force for 30 minutes; "always" is kept for the trip.
             state.run = TripAIRun(id: UUID(), status: "questions", mine: true, requestedBy: state.ownerId,
-                                  consentExpiresAt: at.addingTimeInterval(1800), createdAt: at, updatedAt: at)
+                                  consentExpiresAt: at.addingTimeInterval(1800), createdAt: at.addingTimeInterval(10), updatedAt: at)
             if mode == .always { state.consent = TripAIConsent(always: true, grantedAt: at) }
         case .questions(_, let scope):
             state.run?.scope = scope
@@ -479,9 +479,9 @@ final class TripAIStore {
             let day = run.scope?.days.first
             state.suggestions += [
                 TripAISuggestion(id: UUID(), listId: stop, name: "Tate Modern", dayDate: day, zone: state.suggestions.first?.zone ?? "UTC",
-                                 reason: "Free galleries on the river", createdAt: at),
+                                 reason: "Free galleries on the river", createdAt: at.addingTimeInterval(60)),
                 TripAISuggestion(id: UUID(), listId: stop, name: "Borough Market", zone: state.suggestions.first?.zone ?? "UTC",
-                                 reason: "Lunch from the stalls", createdAt: at),
+                                 reason: "Lunch from the stalls", createdAt: at.addingTimeInterval(60)),
             ]
             seededReplace = []
         }

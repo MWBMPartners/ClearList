@@ -44,7 +44,7 @@ final class TripAISheetUITests: XCTestCase {
         // Questions: pick an interest, then Generate.
         let culture = element(app, "trip-ai-interest-culture")
         XCTAssertTrue(culture.waitForExistence(timeout: 20))
-        let start = element(app, "trip-ai-start")
+        let start = app.buttons["trip-ai-start"]
         XCTAssertFalse(start.isEnabled, "At least one interest is needed")
         culture.tap()
         XCTAssertTrue(waitUntil { start.isEnabled })
