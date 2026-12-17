@@ -39,7 +39,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.25 | Existing typography, colours, components, accessibility and localisation | S1-12 | `ios/CLAUDE.md` rules; identifiers; Dynamic Type UI test | blocked: B1 (UI run) |
 | §1.26 | Setting: one-time AI and privacy consent | S1-01, S1-12 | Consent RPC test; worker refuses without consent | partial: S1-01 part done |
 | §1.27 | Setting: enable smart filing | S1-12 | Toggle gates the inbox share path | todo |
-| §1.28 | Setting: default instant or overnight | S1-12, S1-02 | Lane honoured in the ledger test | todo |
+| §1.28 | Setting: default instant or overnight | S1-12, S1-02 | Lane honoured in the ledger test | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §1.29 | Setting: optional daily digest | S2-13 | `inbox-notify` test | todo |
 | §1.30 | Setting: urgent exception alerts | S2-13 | `inbox-notify` test | todo |
 | §1.31 | Setting: learned rules (inspect, edit, reset) | S2-02 | `InboxRulesTests`; RPC tests | todo |
@@ -65,7 +65,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.1 | Versioned, provider-neutral contract | S1-03 | `CONTRACT.md`; contract tests | done (S1-03) |
 | §3.2 | Owner taken from auth; a client owner id is never trusted | S1-03, S1-07 | Owner field gets 400; RLS tests | partial: contract half done (S1-03); RLS half in S1-07 |
 | §3.3 | Returns a durable import id and status | S1-07 | Ingest test | todo |
-| §3.4 | Internal trusted-service entry; no privileged endpoint exposed | S1-02, S1-07 | Service-only EXECUTE test; no route | todo |
+| §3.4 | Internal trusted-service entry; no privileged endpoint exposed | S1-02, S1-07 | Service-only EXECUTE test; no route | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §3.5 | Classification, quota, dedupe, storage, notify, policy and filing all sit downstream of the contract | S1-08 | Pipeline test | todo |
 | §3.6 | Contract tests with a synthetic second adapter | S1-13 | `inbox-channel-contract.test.mjs` | todo |
 | §3.7 | Version, auth boundary, limits, errors and idempotency documented | S1-03 | `CONTRACT.md`, `API_CONTRACT.md` | done (S1-03) |
@@ -75,14 +75,14 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.11 | Mail apps can still share PDFs through the share sheet | S1-10 | Activation rule takes PDF; DEV | blocked: B2; code built and compiling, unit tests written (S1-10) |
 | §3.12 | Core release criteria are independent of email | G2 | This table | todo |
 | §3.13 | Pipeline stages run in the brief's order | S1-08 | Pipeline test asserts the order | todo |
-| §3.14 | Durable queue; workers run without the foreground app | S1-02, S1-08 | Queue tests; cron and pg_net schedule | todo |
+| §3.14 | Durable queue; workers run without the foreground app | S1-02, S1-08 | Queue tests; cron and pg_net schedule | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §3.15 | Local upload state reconciled with backend status | S1-11 | `InboxStoreTests` | todo |
 | §3.16 | Existing sync boundaries used; no competing source of truth | S1-11 | Device applies; server keeps only drafts | todo |
-| §3.17 | Entities: imports, attachments, extraction versions, actions, rules, audit, ledger, jobs | S1-01, S1-02, S2-01 | Schema test | partial: S1-01 part done |
+| §3.17 | Entities: imports, attachments, extraction versions, actions, rules, audit, ledger, jobs | S1-01, S1-02, S2-01 | Schema test | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §3.18 | Metadata, owner, hash, timestamps, status, versions, evidence and destination ids stored | S1-01 | Schema test | done (S1-01) |
-| §3.19 | Idempotency, atomic reservation, transactional writes, backoff, leases, dead letters | S1-02 | `inbox-queue`, `inbox-ledger` | todo |
+| §3.19 | Idempotency, atomic reservation, transactional writes, backoff, leases, dead letters | S1-02 | `inbox-queue`, `inbox-ledger` | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §3.20 | Statuses cover local pending, received, queued, processing, needs review, filed, failed, quota held | S1-01, S1-04 | Check constraint plus status model | partial: status model (S1-04) |
-| §3.21 | Replays never duplicate writes or charge twice | S1-02, S1-07 | Replay tests | todo |
+| §3.21 | Replays never duplicate writes or charge twice | S1-02, S1-07 | Replay tests | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §3.22 | Vision OCR and deterministic text and PDF parsing come first | S1-05, S2-07 | Router test; sidecar use | partial: extraction layer done (S1-05) |
 | §3.23 | Only the needed content goes to an approved model; cheap model if validated; selective escalation | S1-05, S2-15 | Router test; benchmark | blocked: B4 (validation) |
 | §3.24 | Overnight tasks batched; no exact completion time promised | S1-08 | `inbox-batch` test; copy | todo |
@@ -106,11 +106,11 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §4.3 | User-edited fields never overwritten silently | S1-11, S2-04 | Fingerprint guard tests | todo |
 | §4.4 | Sensitive, low-confidence, conflicting, shared, payment, external or ambiguous financial changes need approval | S1-09 | Policy rows | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §4.5 | Original user records never deleted automatically | S1-11, S2-04 | Undo tests | todo |
-| §4.6 | Duplicates found before any paid extraction | S1-02 | Dedupe test: no model call, no charge | todo |
+| §4.6 | Duplicates found before any paid extraction | S1-02 | Dedupe test: no model call, no charge | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §4.7 | Amendments, cancellations and refunds matched by stable references and evidence | S2-03 | Reconcile fixtures | todo |
 | §4.8 | Version history kept; only safe validated changes; update told apart from new; uncertainty flagged | S2-03, S2-04 | Reconcile tests | todo |
 | §4.9 | Undo uses compensating transactions without clobbering later edits | S1-11, S2-04 | Applier tests | todo |
-| §4.10 | Never charged twice for one successful task | S1-02 | Ledger replay test | todo |
+| §4.10 | Never charged twice for one successful task | S1-02 | Ledger replay test | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §4.11 | Corrections and decisions stored as tenant-scoped evidence | S2-01, S2-02 | Rules tests; RLS | todo |
 | §4.12 | Rules suggested or activated after repeated choices, only within opt-in | S2-01 | Rules test (at least 3 confirmations) | todo |
 | §4.13 | Rule precedence, minimum evidence, conflicts, expiry, reset and explanations | S2-01, S2-02 | Rules tests | todo |
@@ -119,19 +119,19 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §4.16 | Next actions suggested without external commitments | S2-05 | Check output is text only | todo |
 | §4.17 | Recipe suggestions separate list items from pantry stock | S1-09 | Adapter test | partial: server side done (S1-05/S1-09); device and e2e pending |
 | §4.18 | Low-value alerts suppressed; exceptions grouped; optional digest; deep links | S2-05, S2-13 | Notify tests | todo |
-| §4.19 | Existing entitlements audited; commercial rules unchanged without approval | S1-02 | Scan and trip-ai charges unchanged (test); D1 | todo |
-| §4.20 | Plan tiers: Free 4; Pro 40 (10 instant, 30 overnight) | S1-02 | Ledger tests; grants test | todo |
-| §4.21 | Every channel shares one ledger | S1-02, S1-13 | Synthetic channel charges the same ledger | todo |
-| §4.22 | Atomic reservation before AI; release or settle on the outcome | S1-02, S1-08 | Ledger and pipeline tests | todo |
-| §4.23 | Server limits for tokens, pages, attachments, retries, rate and spend | S1-02, S1-05, S1-07 | Caps tests | partial: extraction layer done (S1-05) |
-| §4.24 | Excess imports held within retention, with their status shown | S1-02, S1-12 | `quota_held` test; "On Hold" row | todo |
-| §4.25 | Deterministic work makes no AI call; accounting semantics preserved | S1-05, S1-02 | Router and ledger tests | partial: extraction layer done (S1-05) |
+| §4.19 | Existing entitlements audited; commercial rules unchanged without approval | S1-02 | Scan and trip-ai charges unchanged (test); D1 | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
+| §4.20 | Plan tiers: Free 4; Pro 40 (10 instant, 30 overnight) | S1-02 | Ledger tests; grants test | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
+| §4.21 | Every channel shares one ledger | S1-02, S1-13 | Synthetic channel charges the same ledger | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
+| §4.22 | Atomic reservation before AI; release or settle on the outcome | S1-02, S1-08 | Ledger and pipeline tests | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
+| §4.23 | Server limits for tokens, pages, attachments, retries, rate and spend | S1-02, S1-05, S1-07 | Caps tests | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
+| §4.24 | Excess imports held within retention, with their status shown | S1-02, S1-12 | `quota_held` test; "On Hold" row | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
+| §4.25 | Deterministic work makes no AI call; accounting semantics preserved | S1-05, S1-02 | Router and ledger tests | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §4.26 | Benchmark per type and model: tokens, retries, escalation, batch, storage and egress, cost per success; typical 20-task and worst 40-task months | S2-15 | `BENCHMARK.md` from real calls | blocked: B4 |
-| §4.27 | Configurable hard money limits and a global circuit breaker; values proposed to the owner | S1-02, S2-15 | Caps tests; proposal in `BENCHMARK.md` | partial: harness and simulated report done (S2-15); measured numbers blocked on B4 |
+| §4.27 | Configurable hard money limits and a global circuit breaker; values proposed to the owner | S1-02, S2-15 | Caps tests; proposal in `BENCHMARK.md` | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §4.28 | No unverified model name, price or escalation rate assumed | S1-05, S2-15 | Model ids from config; prices re-checked live | partial: extraction layer done (S1-05) |
 | §5.1 | Private storage and short-lived signed URLs | S1-01, S1-07 | Storage and signed-URL tests | partial: S1-01 part done |
 | §5.2 | Tenant isolation through RLS; least-privilege service access | S1-01, S1-14 | RLS matrix; review | partial: RLS and the cross-tenant matrix done (S1-01); S1-14 review pending |
-| §5.3 | Server-side entitlement checks; secret management | S1-02, S2-16 | Ledger tests; secrets checklist | todo |
+| §5.3 | Server-side entitlement checks; secret management | S1-02, S2-16 | Ledger tests; secrets checklist | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §5.4 | Secure webhook authentication | n/a | — | n/a: Part 1 has no inbound webhook (Batches results are polled) |
 | §5.5 | MIME, file-signature and size validation; sandboxed parsing | S1-03, S1-07 | Sniff vectors; no server parser | partial: sniff vectors done (S1-03); route checks in S1-07 |
 | §5.6 | SSRF protection (redirects, private IPs, DNS rebinding) | S1-09 | Reuses the link-preview vectors | partial: server side done (S1-05/S1-09); device and e2e pending |
@@ -141,7 +141,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.10 | Apple privacy and UK GDPR checked; owner review materials prepared | S2-17 | `PRIVACY_REVIEW.md` | blocked: B7 (approval) |
 | §5.11 | Fixtures for each capture type, OCR and extraction (multi-page, handwritten, amended, cancelled) | S1-05, S2-03, S2-15 | Fixture set | partial: extraction layer done (S1-05) |
 | §5.12 | Tests: correct fields, no hallucination, ambiguity, abstention, rule precedence, undo | S1-05, S1-09, S2-01 | Named tests | partial: server side done (S1-05/S1-09); device and e2e pending |
-| §5.13 | Tests: duplicate delivery and concurrency, cross-account, malicious input, oversize files, quotas, billing idempotency | S1-02, S1-07, S2-18 | Named tests | todo |
+| §5.13 | Tests: duplicate delivery and concurrency, cross-account, malicious input, oversize files, quotas, billing idempotency | S1-02, S1-07, S2-18 | Named tests | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §5.14 | Tests: offline and expired auth, worker crash and retry, API or Supabase outages, notification suppression, sync conflicts | S1-08, S1-10, S1-11, S2-13 | Named tests; DEV for offline | blocked: B2 (DEV part); code built and compiling, unit tests written (S1-10) |
 | §5.15 | Full regression suite plus new Swift unit and UI, backend integration and security tests | G1, G2 | BE, AND, IOS-B, IOS-T | blocked: B1 (IOS-T) |
 | §5.16 | Billing simulated and documents synthetic by default | S1-05, S2-15 | Recorded mode is the default | partial: extraction layer done (S1-05) |
@@ -149,7 +149,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.18 | Gate: no new high or critical security findings | S1-14, S2-18 | Review reports | todo |
 | §5.19 | Gate: no cross-tenant access, duplicated financial records or unauthorised actions | S2-18 | Red-team tests | todo |
 | §5.20 | Gate: extraction and auto-filing precision and coverage reported per type; thresholds validated before auto-filing | S2-15 | `BENCHMARK.md` | blocked: B4 |
-| §5.21 | Gate: cost ceilings and retry behaviour verified | S1-02, S1-08, S2-15 | Caps and retry tests | partial: harness and simulated report done (S2-15); measured numbers blocked on B4 |
+| §5.21 | Gate: cost ceilings and retry behaviour verified | S1-02, S1-08, S2-15 | Caps and retry tests | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §5.22 | Gate: physical iPhone checks before production, never taken from simulator evidence | O | Owner device log | blocked: B2 |
 | §5.23 | Ops: flags per channel and domain; staged rollout; rollback; kill switch | S1-01, S2-16, S2-17 | Flag tests; runbooks | partial: S1-01 part done |
 | §5.24 | Ops: queue health and dead-letter alerts; access-controlled cost dashboard | S2-12 | Views are service-only (test) | todo |
