@@ -205,6 +205,8 @@ public data class TripState(
     val activity: List<ActivityEntry> = emptyList(),
     /** The ideas board's votes (M9c): which stops show them and each stop's tallies. */
     val votes: TripVotes = TripVotes(),
+    /** AI suggestions (AI trips A2): the trip's state when they show at all, else nothing. */
+    val ai: TripAiUi = TripAiUi(),
     /** The trip was deleted, left or moved out: the screen closes. */
     val isGone: Boolean = false,
     /** The device's clock and zone, as the screens read "today", "now" and "your time". */

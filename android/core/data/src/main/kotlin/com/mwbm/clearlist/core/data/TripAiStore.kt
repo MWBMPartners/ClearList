@@ -79,6 +79,18 @@ public sealed interface TripAiAction {
     /** The ops that take the trip's snapshot when the trip is local (§3.30). `consent` and `cancel` never do. */
     public val takesSnapshot: Boolean get() = this is Questions || this is Generate || this is Accept || this is Edit
 
+    /**
+     * The same request with the person's yes to unchecked places and travel times (`checks_required`, §3.30; iOS
+     * `acknowledgingChecks`): only `accept` and `edit` carry it.
+     */
+    public val acknowledgingChecks: TripAiAction
+        get() =
+            when (this) {
+                is Accept -> copy(acknowledgeChecks = true)
+                is Edit -> copy(acknowledgeChecks = true)
+                else -> this
+            }
+
     public data class Vote(
         val suggestion: UUID,
         val revision: Int,

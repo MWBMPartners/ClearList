@@ -41,6 +41,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Clock
 import javax.inject.Provider
@@ -162,8 +163,20 @@ object SyncModule {
         @ApplicationContext context: Context,
         prefs: PreferenceStore,
         clock: Clock,
+        localApply: Provider<TripAiLocalApply>,
     ): TripAiStore =
-        TripAiStore(auth, client, scope, TripAiCache(File(context.cacheDir, TripAiCache.DIRECTORY_NAME)), prefs, clock::instant)
+        TripAiStore(
+            auth,
+            client,
+            scope,
+            TripAiCache(File(context.cacheDir, TripAiCache.DIRECTORY_NAME)),
+            prefs,
+            clock::instant,
+        ).also { store ->
+            // A local trip's accepted AI suggestions become plans on this device, once each (AI trips A2; iOS `installTripAIApplier`).
+            // Provider: the apply needs the trip repository, which needs the engine, which needs this store.
+            store.onLocalState = { state -> scope.launch { localApply.get().applyAndRecord(state) } }
+        }
 
     /** A local trip's accepted AI suggestions becoming plans (AI trips A1; iOS `TripAILocalApply`). */
     @Provides

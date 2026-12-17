@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,6 +71,8 @@ import com.mwbm.clearlist.core.featureslogic.DayMapPin
 import com.mwbm.clearlist.core.featureslogic.IdeaSuggestions
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
 import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripAiPlacement
+import com.mwbm.clearlist.core.featureslogic.TripAiRow
 import com.mwbm.clearlist.core.featureslogic.TripDayRows
 import com.mwbm.clearlist.core.featureslogic.TripNowNext
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
@@ -98,6 +100,8 @@ internal fun TripDayPages(
     /** The zone-less note's "Add a Place": opens the stop's details. */
     editPlace: () -> Unit = {},
 ) {
+    // AI suggestions (AI trips A2; iOS `.tripAIVisible`): the trip's state is read and polled while the Day screen shows.
+    TripAiVisibility(actions.ai)
     HorizontalPager(pager, modifier.fillMaxSize().testTag("trip-day"), key = { days[it] }) { page ->
         // Only the page on screen asks for travel times: a neighbouring page doesn't fetch ahead (iOS `isCurrent`).
         DayPage(stop, days[page], state, actions, onOpenDetail, active = pager.currentPage == page, editPlace = editPlace)
@@ -126,6 +130,10 @@ private fun DayPage(
     // The next live plan of each plan with a gap: a crossed-out plan between is skipped, as the rules do (iOS `gapTo`).
     val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
     val byId = plans.associateBy { it.id.toString() }
+    // AI drafts of this stop (AI trips A2): worked out once per change of the state, never per scroll or pager move.
+    val drafts = remember(state.ai.state, stop.id) { state.ai.drafts(stop.id) }
+    val timedDrafts = drafts.any { it.dayDate == day && it.startAt != null }
+    val aiRows = remember(plans, drafts, day) { TripAiPlacement.rows(plans.map(TripPlanEdits::timedPlan), drafts, day) }
     val railWidth = with(LocalDensity.current) { RAIL_SP.sp.toDp() }
     val now = LocalTripNow.current()
     val leavePrompt = LocalLeavePrompt.current
@@ -174,7 +182,22 @@ private fun DayPage(
                 }
             }
         }
-        itemsIndexed(plans, key = { _, item -> item.id }) { index, item ->
+        // The stop's AI drafts: Accept Day and the rest above the day's timed ones, each among the plans by time (AI trips A2).
+        if (timedDrafts) {
+            item(key = "ai-day-actions") { TripAiDayActions(state, stop.id, day, accent, inset = 0.dp) }
+        }
+        items(aiRows, key = { row ->
+            when (row) {
+                is TripAiRow.Draft -> "ai-draft-${row.draft.id}"
+                is TripAiRow.Plan -> "plan-${row.id}"
+            }
+        }) { row ->
+            if (row is TripAiRow.Draft) {
+                TripAiDraftRow(row.draft, state, zone, accent, inset = 0.dp)
+                return@items
+            }
+            val item = byId[(row as TripAiRow.Plan).id] ?: return@items
+            val index = plans.indexOf(item)
             val planActions = planActions(stop, item, state, actions) { onOpenDetail(stop.id, item.id) }
             val done = stringResource(if (item.isChecked) R.string.swipe_not_done else R.string.swipe_done)
             val delete = stringResource(R.string.plan_delete)

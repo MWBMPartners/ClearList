@@ -71,6 +71,8 @@ iosSourceInputs(
     // The ideas board's votes (M9c §A6): the order's call and the vote button's words.
     "ServicesTripPlanEdits.swift",
     "UtilitiesPlanVotes.swift",
+    // AI trip suggestions on the trip screens (AI trips A2): the card's words and identifiers, the placement's rules, the edit form.
+    "UtilitiesTripAI*.swift",
 )
 
 tasks.withType<Test>().configureEach {

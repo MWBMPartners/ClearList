@@ -363,4 +363,47 @@
     <string name="trip_add_expense">Add Expense…</string>
     <!-- ViewsTripRootView.swift:483 -->
     <string name="trip_balances">Balances</string>
+
+    <!-- AI trip suggestions on the stop and day screens (AI trips A2): the words are iOS's `TripAIText` (UtilitiesTripAIText.swift), pinned by TripAiCardSourcesTest. -->
+    <string name="trip_ai_suggestion">AI suggestion</string>
+    <string name="trip_ai_not_confirmed">not confirmed</string>
+    <string name="trip_ai_opening_hours">Opening hours not checked</string>
+    <string name="trip_ai_needs_checking">Needs checking</string>
+    <string name="trip_ai_idea">Idea</string>
+    <string name="trip_ai_accept">Accept</string>
+    <string name="trip_ai_edit">Edit</string>
+    <string name="trip_ai_discard">Discard</string>
+    <string name="trip_ai_ask_vote">Ask Group to Vote</string>
+    <string name="trip_ai_close_voting">Close Voting</string>
+    <string name="trip_ai_interested">Interested</string>
+    <string name="trip_ai_not_for_me">Not for me</string>
+    <string name="trip_ai_accept_day">Accept Day</string>
+    <string name="trip_ai_discard_remaining">Discard Remaining</string>
+    <string name="trip_ai_undo_discard">Undo Discard</string>
+    <string name="trip_ai_accept_anyway">Accept Anyway</string>
+    <string name="trip_ai_checks_title">Some details aren\'t checked</string>
+    <string name="trip_ai_checks_body">A place or a travel time couldn\'t be confirmed. You can still accept it and check it yourself.</string>
+    <string name="trip_ai_suggestions">AI Suggestions</string>
+    <string name="trip_ai_your_vote">Your vote</string>
+    <string name="trip_ai_couldnt_decide">Couldn\'t Update Suggestion</string>
+    <string name="trip_ai_ok">OK</string>
+    <string name="trip_ai_cancel">Cancel</string>
+    <string name="trip_ai_edit_title">Edit Suggestion</string>
+    <string name="trip_ai_save">Save</string>
+    <string name="trip_ai_field_name">Name</string>
+    <string name="trip_ai_field_stop">Stop</string>
+    <string name="trip_ai_field_day">Day</string>
+    <string name="trip_ai_no_day">No Day (Idea)</string>
+    <string name="trip_ai_field_timed">Set a Time</string>
+    <string name="trip_ai_field_starts">Starts</string>
+    <string name="trip_ai_field_ends">Ends</string>
+    <string name="trip_ai_field_travel">Getting There</string>
+    <string name="trip_ai_edit_note">Changing the day, time, stop or travel mode starts a new round of votes.</string>
+    <string name="trip_ai_problem_name">Give it a name.</string>
+    <string name="trip_ai_problem_ends">It must end after it starts.</string>
+    <string name="trip_ai_problem_long">It can last at most 8 hours.</string>
+    <string name="trip_ai_problem_day">Choose a day this stop has.</string>
+    <string name="trip_ai_travel_walk">Walk</string>
+    <string name="trip_ai_travel_drive">Drive</string>
+    <string name="trip_ai_travel_transit">Public Transport</string>
 </resources>

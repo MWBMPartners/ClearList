@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -142,6 +144,8 @@ internal class TripActions(
     val setAlertsMuted: (Boolean) -> Unit = {},
     /** The mute toast went. */
     val dismissMuteResult: () -> Unit = {},
+    /** AI suggestions (AI trips A2): polling while a trip screen shows, and the decisions on a draft. */
+    val ai: TripAiActions = TripAiActions(),
 )
 
 /** What the trip's screens read of its bills and alerts beyond [TripState] (seams review S1, S2). */
@@ -260,36 +264,47 @@ internal fun TripScreen(
     LaunchedEffect(state.isGone, state.loaded) { if (state.loaded && state.isGone) leave() }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val colors = ClearlistTheme.colors
-    Box(modifier.fillMaxSize().background(colors.canvas)) {
-        when (route) {
-            is TripRoute.Node ->
-                TripNodeScreen(
-                    route.id,
-                    state,
-                    actions,
-                    onBack = { if (routes.size > 1) pop() else leave() },
-                    onOpenStop = { push(TripRoute.Node(it)) },
-                    onOpenDay = { stop, day -> push(TripRoute.Day(stop, day)) },
-                    onOpenDetail = { stop, item -> detail = "$stop|$item" },
-                    onLeaveTrip = { leave() },
-                    shareSheet = shareSheet,
-                    activitySheet = activitySheet,
-                    bookingImport = bookingImport,
-                    initialSheet = initialSheet,
-                    billsUi = billsUi,
-                    billSlots = billSlots,
-                    requested = requested,
-                    onRequestTaken = { requested = null },
-                    initialMenuOpen = initialMenuOpen,
-                    stopStates = stopStates,
-                )
-            is TripRoute.Day ->
-                TripDayScreen(route.stop, route.day, state, actions, onBack = pop, onOpenDetail = { stop, item -> detail = "$stop|$item" })
-        }
-        detail?.split("|")?.takeIf { it.size == 2 }?.let { ids ->
-            val list = UUID.fromString(ids[0])
-            val item = UUID.fromString(ids[1])
-            androidx.compose.runtime.key(item) { itemDetail(list, item, !state.access.canEdit) { detail = null } }
+    // AI suggestions' questions (the edit sheet, "Accept Anyway", a refusal) are this screen's, over whichever route is on top.
+    val aiScope = rememberCoroutineScope()
+    val ai = remember(actions.ai, aiScope) { TripAiController(actions.ai, aiScope) }
+    CompositionLocalProvider(LocalTripAi provides ai) {
+        Box(modifier.fillMaxSize().background(colors.canvas)) {
+            when (route) {
+                is TripRoute.Node ->
+                    TripNodeScreen(
+                        route.id,
+                        state,
+                        actions,
+                        onBack = { if (routes.size > 1) pop() else leave() },
+                        onOpenStop = { push(TripRoute.Node(it)) },
+                        onOpenDay = { stop, day -> push(TripRoute.Day(stop, day)) },
+                        onOpenDetail = { stop, item -> detail = "$stop|$item" },
+                        onLeaveTrip = { leave() },
+                        shareSheet = shareSheet,
+                        activitySheet = activitySheet,
+                        bookingImport = bookingImport,
+                        initialSheet = initialSheet,
+                        billsUi = billsUi,
+                        billSlots = billSlots,
+                        requested = requested,
+                        onRequestTaken = { requested = null },
+                        initialMenuOpen = initialMenuOpen,
+                        stopStates = stopStates,
+                    )
+                is TripRoute.Day ->
+                    TripDayScreen(route.stop, route.day, state, actions, onBack = pop, onOpenDetail = {
+                        stop,
+                        item,
+                        ->
+                        detail = "$stop|$item"
+                    })
+            }
+            detail?.split("|")?.takeIf { it.size == 2 }?.let { ids ->
+                val list = UUID.fromString(ids[0])
+                val item = UUID.fromString(ids[1])
+                androidx.compose.runtime.key(item) { itemDetail(list, item, !state.access.canEdit) { detail = null } }
+            }
+            TripAiDialogs(state, ai)
         }
     }
 }
