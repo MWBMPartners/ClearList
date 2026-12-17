@@ -54,7 +54,13 @@ class MembershipWireTests {
     private fun reply(
         body: String,
         code: Int = 200,
-    ) = server.enqueue(MockResponse.Builder().code(code).body(body).build())
+    ) = server.enqueue(
+        MockResponse
+            .Builder()
+            .code(code)
+            .body(body)
+            .build(),
+    )
 
     private fun take(): RecordedRequest = server.takeRequest(5, TimeUnit.SECONDS)!!
 
@@ -86,7 +92,12 @@ class MembershipWireTests {
 
     @Test
     fun membersStateIgnoresUnknownKeys() {
-        val extended = state.replaceFirst("{", """{"futureFlag":{"nested":[1,2]},""").replace("\"isAdmin\":true", "\"isAdmin\":true,\"mood\":\"calm\"")
+        val extended =
+            state
+                .replaceFirst(
+                    "{",
+                    """{"futureFlag":{"nested":[1,2]},""",
+                ).replace("\"isAdmin\":true", "\"isAdmin\":true,\"mood\":\"calm\"")
         assertEquals(MembershipWire.state(state), MembershipWire.state(extended))
         // A member row this build can't read is dropped, never the state.
         val odd = state.replace("\"members\":[", "\"members\":[7,{\"userId\":\"nope\"},")
@@ -143,7 +154,10 @@ class MembershipWireTests {
     @Test
     fun probe404HidesNewControls_probe403ShowsThem() {
         assertEquals(false, MembershipWire.availability(404, """{"code":"PGRST202","message":"Could not find the function"}"""))
-        assertEquals(true, MembershipWire.availability(403, """{"code":"42501","message":"Not a member of this list","hint":"forbidden"}"""))
+        assertEquals(
+            true,
+            MembershipWire.availability(403, """{"code":"42501","message":"Not a member of this list","hint":"forbidden"}"""),
+        )
         assertEquals(true, MembershipWire.availability(200, "{}"))
         // Anything else says nothing: asked again later, controls hidden meanwhile.
         assertNull(MembershipWire.availability(503, ""))
@@ -187,7 +201,12 @@ class MembershipWireTests {
             assertEquals(Json.parseToJsonElement(body), Json.parseToJsonElement(sent.body!!.utf8()))
             val keys = (Json.parseToJsonElement(sent.body!!.utf8()) as JsonObject).keys
             assertTrue(keys.all { it.startsWith("p_") } && "p_user" !in keys && "p_caller" !in keys)
-            assertTrue((Json.parseToJsonElement(sent.body!!.utf8()) as JsonObject).values.all { (it as JsonPrimitive).content == it.content.lowercase() })
+            assertTrue(
+                (Json.parseToJsonElement(sent.body!!.utf8()) as JsonObject).values.all {
+                    (it as JsonPrimitive).content ==
+                        it.content.lowercase()
+                },
+            )
         }
     }
 

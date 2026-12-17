@@ -1,9 +1,10 @@
 package com.mwbm.clearlist.feature.sharing
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -18,7 +19,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The People sheet with the membership RPCs (client spec §3), Native style, light: src/test/screenshots/share/members-<state>-native-light.png.
  * The owner's trip (Leave Trip beside Stop Sharing), a delegated admin's (no menu on the owner's row), the last person's Leave, and the
- * dialogs: Make {name} the Owner?, Leave “{trip}”? naming the successor, and Delete {list}? for the last person.
+ * dialogs: Make {name} the Owner?, Leave “{trip}”? naming the successor, and Delete {list}? for the last person. The dialogs open through
+ * the controls' click action, not a touch, so no press ripple is left fading in the capture.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -34,7 +36,10 @@ class MembershipScreenshotTest {
 
     private fun path(name: String) = "src/test/screenshots/share/members-$name-native-light.png"
 
-    private fun scrolledToLeave(state: ShareListState, name: String) {
+    private fun scrolledToLeave(
+        state: ShareListState,
+        name: String,
+    ) {
         show(state)
         compose.onNodeWithTag("share-leave").performScrollTo()
         compose.waitForIdle()
@@ -56,25 +61,32 @@ class MembershipScreenshotTest {
     @Test
     fun transferDialog() {
         show(ShareListSamples.tripOwnerMembership())
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("Manage Jo")).performClick()
-        compose.onNodeWithTag("member-transfer-ownership").performClick()
-        compose.mainClock.advanceTimeBy(1_000)
+        compose
+            .onNode(
+                androidx.compose.ui.test
+                    .hasContentDescription("Manage Jo"),
+            ).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("member-transfer-ownership").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
         compose.captureScreen(path("transfer-dialog"))
     }
 
     @Test
     fun ownerLeaveDialog() {
         show(ShareListSamples.tripOwnerMembership())
-        compose.onNodeWithTag("share-leave").performScrollTo().performClick()
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("share-leave").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
         compose.captureScreen(path("leave-dialog"))
     }
 
     @Test
     fun deleteDialog() {
         show(ShareListSamples.soleOwner())
-        compose.onNodeWithTag("share-leave").performScrollTo().performClick()
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("share-leave").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
         compose.captureScreen(path("delete-dialog"))
     }
 }

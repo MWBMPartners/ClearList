@@ -169,15 +169,14 @@ internal object ShareListSamples {
     }
 
     /** Sam's People on a shared trip, with the RPCs: Alex an admin and the successor, "Transfer Ownership…" on every other row, Leave Trip. */
-    fun tripOwnerMembership(): ShareListState =
-        membership(tripAdmins(), ALEX, setOf(ALEX), manage = true, owner = true)
+    fun tripOwnerMembership(): ShareListState = membership(tripAdmins(), ALEX, setOf(ALEX), manage = true, owner = true)
 
     /** Alex's People: a delegated admin, who changes and removes Jo but not Sam, and steps down on their own row. */
-    fun tripAdminMembership(): ShareListState =
-        membership(tripAdminView(), ALEX, setOf(ALEX), manage = true, owner = false)
+    fun tripAdminMembership(): ShareListState = membership(tripAdminView(), ALEX, setOf(ALEX), manage = true, owner = false)
 
     /** Sam's plain list with the RPCs and a successor: Transfer Ownership… and Leave List beside Stop Sharing. */
-    fun listOwnerMembership(): ShareListState = membership(owner().copy(recentActivity = emptyList()), ALEX, emptySet(), manage = true, owner = true)
+    fun listOwnerMembership(): ShareListState =
+        membership(owner().copy(recentActivity = emptyList()), ALEX, emptySet(), manage = true, owner = true)
 
     /** Sam alone on his list: nobody could take over, so Leave deletes it. */
     fun soleOwner(): ShareListState =
@@ -190,6 +189,5 @@ internal object ShareListSamples {
         )
 
     /** Jo, a viewer: Leave only. */
-    fun viewerMembership(): ShareListState =
-        membership(tripViewerView(), ALEX, setOf(ALEX), manage = false, owner = false)
+    fun viewerMembership(): ShareListState = membership(tripViewerView(), ALEX, setOf(ALEX), manage = false, owner = false)
 }

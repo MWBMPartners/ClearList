@@ -88,8 +88,8 @@ import com.mwbm.clearlist.core.designsystem.component.formCardColor
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
-import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
+import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.featureslogic.RelativeNamed
 import com.mwbm.clearlist.core.featureslogic.TripAiAdminRules
 import com.mwbm.clearlist.core.model.Collaborator
@@ -945,7 +945,10 @@ private fun MemberRow(
     // Trip admins (AI trips A3): the badge, only on a shared trip's sheet. With the members state, the server's `isAdmin` says who is one.
     val members = state.membership?.takeIf { state.membershipPresent == true }
     val aiState = state.ai.state.takeIf { state.isTrip && state.isShared && state.ai.showsAdmins }
-    val delegated = members?.member(member.userId)?.isAdmin ?: aiState?.let { it.ownerId.toString() != member.userId.lowercase() && TripAiAdminRules.isAdmin(member.userId, it) } ?: false
+    val delegated =
+        members?.member(member.userId)?.isAdmin
+            ?: aiState?.let { it.ownerId.toString() != member.userId.lowercase() && TripAiAdminRules.isAdmin(member.userId, it) }
+            ?: false
     val badgeWords =
         when {
             state.isTrip && state.isShared && members != null && (aiState != null || members.members.any { it.isAdmin }) ->

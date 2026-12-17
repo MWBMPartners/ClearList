@@ -1165,7 +1165,9 @@ public object TripAiWire {
         if (status in 200..299) return true
         return when (TripAiError.from(status, body)) {
             TripAiError.Unavailable -> false
-            TripAiError.Forbidden, TripAiError.AdminsOnly, TripAiError.OwnerOnly, TripAiError.AccountUnavailable, TripAiError.InvalidRequest -> true
+            TripAiError.Forbidden, TripAiError.AdminsOnly, TripAiError.OwnerOnly, TripAiError.AccountUnavailable,
+            TripAiError.InvalidRequest,
+            -> true
             else -> null
         }
     }

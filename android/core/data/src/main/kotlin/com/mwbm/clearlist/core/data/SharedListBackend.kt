@@ -4,8 +4,8 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
-import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.LeaveReply
+import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.MembersState
 import com.mwbm.clearlist.core.network.MembershipClient

@@ -7,8 +7,8 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.DisplayNames
-import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.LeaveReply
+import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.MembersState
 import com.mwbm.clearlist.core.network.MembershipError

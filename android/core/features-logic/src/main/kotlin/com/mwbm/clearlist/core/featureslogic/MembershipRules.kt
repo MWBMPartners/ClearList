@@ -103,7 +103,14 @@ public object MembershipRules {
         val roles = listOf(Action.SET_EDITOR, Action.SET_VIEWER)
         return when {
             // Only the owner touches an admin: roles, removal as admin, a handover, or removal from the trip.
-            row.isAdmin -> if (viewer.canManageAdmins || viewer.isOwner) roles + Action.REMOVE_ADMIN + transfer(viewer) + Action.REMOVE else emptyList()
+            row.isAdmin ->
+                if (viewer.canManageAdmins ||
+                    viewer.isOwner
+                ) {
+                    roles + Action.REMOVE_ADMIN + transfer(viewer) + Action.REMOVE
+                } else {
+                    emptyList()
+                }
             viewer.isOwner ->
                 roles +
                     listOfNotNull(Action.MAKE_ADMIN.takeIf { viewer.isTrip && viewer.canMakeAdmins }) +
@@ -172,5 +179,10 @@ public object MembershipRules {
         successor: String,
         list: String,
         trip: Boolean,
-    ): Confirmation = Confirmation(MembershipText.ownerLeaveTitle(list), MembershipText.ownerLeaveMessage(successor, trip), MembershipText.leaveButton(trip))
+    ): Confirmation =
+        Confirmation(
+            MembershipText.ownerLeaveTitle(list),
+            MembershipText.ownerLeaveMessage(successor, trip),
+            MembershipText.leaveButton(trip),
+        )
 }

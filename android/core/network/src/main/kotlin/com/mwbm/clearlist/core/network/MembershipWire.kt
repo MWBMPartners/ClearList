@@ -31,6 +31,7 @@ public object MembershipText {
     public const val TRANSFER_ERROR: String = "Couldn't Transfer Ownership"
 
     public fun deleteError(trip: Boolean): String = if (trip) "Couldn't Delete Trip" else "Couldn't Delete List"
+
     public const val OWNER: String = "Owner"
 
     public fun notMember(
@@ -347,7 +348,8 @@ public class MembershipClient(
         if (reply.status !in 200..299) {
             val refusal = MembershipError.from(reply.status, reply.body)
             // The deletion handling that every other call gets.
-            if (refusal.reason == MembershipError.Reason.ACCOUNT_UNAVAILABLE) throw SupabaseError.Http(403, SupabaseError.ACCOUNT_UNAVAILABLE)
+            val deleting = refusal.reason == MembershipError.Reason.ACCOUNT_UNAVAILABLE
+            if (deleting) throw SupabaseError.Http(403, SupabaseError.ACCOUNT_UNAVAILABLE)
             throw refusal
         }
         return reply.body
@@ -367,7 +369,8 @@ public class MembershipClient(
         return MembershipWire.availability(reply.status, reply.body)
     }
 
-    public suspend fun members(list: UUID): MembersState = MembershipWire.state(call(MembershipWire.MEMBERS_PATH, MembershipWire.membersBody(list)))
+    public suspend fun members(list: UUID): MembersState =
+        MembershipWire.state(call(MembershipWire.MEMBERS_PATH, MembershipWire.membersBody(list)))
 
     public suspend fun setRole(
         list: UUID,

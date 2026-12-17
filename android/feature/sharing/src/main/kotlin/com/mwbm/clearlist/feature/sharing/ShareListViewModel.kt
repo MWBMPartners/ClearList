@@ -66,7 +66,19 @@ public data class InviteRow(
 }
 
 /** What didn't happen, which titles the failure alert (iOS `fail`, ViewsShareListSheet.swift:229-237). */
-public enum class SharingStep { SHARE, CREATE_LINK, REVOKE_LINK, CHANGE_ROLE, REMOVE_MEMBER, STOP_SHARING, LEAVE, CHANGE_ADMIN, REVOKE_AI, TRANSFER, DELETE }
+public enum class SharingStep {
+    SHARE,
+    CREATE_LINK,
+    REVOKE_LINK,
+    CHANGE_ROLE,
+    REMOVE_MEMBER,
+    STOP_SHARING,
+    LEAVE,
+    CHANGE_ADMIN,
+    REVOKE_AI,
+    TRANSFER,
+    DELETE,
+}
 
 /**
  * Why the failure alert shows: the [step] that failed, titling it ("Couldn't Share List", …), and its own wording, or a
@@ -142,7 +154,13 @@ public data class ShareListState(
         }
 
     /** Who would take over if the owner left now; null when nobody could (or nothing is known). */
-    val successor: ListShareMember? get() = membership?.successorId?.let { id -> members.firstOrNull { it.userId.lowercase() == id.toString() } }
+    val successor: ListShareMember? get() =
+        membership?.successorId?.let { id ->
+            members.firstOrNull {
+                it.userId.lowercase() ==
+                    id.toString()
+            }
+        }
 
     /** The owner's Leave: hidden without the RPCs, disabled without a successor. */
     val leave: MembershipRules.Leave get() = MembershipRules.leave(viewer, membership?.successorId?.toString())
@@ -308,7 +326,12 @@ public class ShareListViewModel
             read
                 .map { stored -> stored?.list?.id }
                 .distinctUntilChanged()
-                .flatMapLatest { id -> combine(engine.membershipAvailable, engine.membersState) { present, states -> present to id?.let { states[it] } } }
+                .flatMapLatest { id ->
+                    combine(engine.membershipAvailable, engine.membersState) { present, states ->
+                        present to
+                            id?.let { states[it] }
+                    }
+                }
 
         public val state: StateFlow<ShareListState> =
             combine(

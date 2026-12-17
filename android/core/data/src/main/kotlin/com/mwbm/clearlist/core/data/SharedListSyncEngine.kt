@@ -2583,7 +2583,8 @@ public class SharedListSyncEngine(
                 treeOf[current.id] = applied.rootListId?.takeIf { it in sharedListIds } ?: current.id
             }
             val owner = remote.userId.lowercase().takeIf { it.isNotEmpty() }
-            val handedOver = owner != null && current.shareOwnerId != null && current.shareOwnerId?.lowercase() != owner
+            val known = current.shareOwnerId?.lowercase()
+            val handedOver = owner != null && known != null && known != owner
             if (owner != null) applied = applied.copy(shareOwnerId = owner)
             store.saveList(applied)
             queueWriter.request()

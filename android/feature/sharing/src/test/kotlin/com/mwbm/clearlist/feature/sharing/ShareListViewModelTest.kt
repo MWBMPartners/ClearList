@@ -14,11 +14,8 @@ import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
-import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.network.MembershipError
-import com.mwbm.clearlist.core.network.MembersStateMember
-import com.mwbm.clearlist.core.network.MembersState
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
@@ -31,6 +28,9 @@ import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersState
+import com.mwbm.clearlist.core.network.MembersStateMember
+import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -62,8 +62,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.util.UUID
 import java.time.Instant
+import java.util.UUID
 import kotlin.io.path.createTempDirectory
 
 /**
@@ -135,7 +135,16 @@ class ShareListViewModelTest {
         if (list.shareRole == ShareRole.OWNER) {
             backend.remoteLists.putIfAbsent(
                 list.id,
-                RemoteList(list.id.toString(), account, list.name, list.emoji, list.listType.raw, list.accentColorHex, updatedAt = "2026-10-28T09:00:00+00:00", layout = list.layout),
+                RemoteList(
+                    list.id.toString(),
+                    account,
+                    list.name,
+                    list.emoji,
+                    list.listType.raw,
+                    list.accentColorHex,
+                    updatedAt = "2026-10-28T09:00:00+00:00",
+                    layout = list.layout,
+                ),
             )
         }
         val db =
@@ -639,7 +648,7 @@ class ShareListViewModelTest {
         }
 
     @Test
-    fun `the last person leaving is asked to delete, from the server's refusal or the sheet's own rule, and deletes through the delete path`() =
+    fun `the last person leaving is asked to delete, by the rule or the server's refusal, and deletes`() =
         runTest {
             backend.membershipPresent = true
             backend.membersState = membersState("owner", account, null, account to "owner")

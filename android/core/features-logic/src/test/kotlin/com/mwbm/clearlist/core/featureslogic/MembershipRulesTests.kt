@@ -26,11 +26,31 @@ class MembershipRulesTests {
     private fun asOwner(
         trip: Boolean = true,
         canMakeAdmins: Boolean = true,
-    ) = Viewer(owner, owner, trip, canManageMembers = true, canManageAdmins = trip, canTransfer = true, present = true, canMakeAdmins = canMakeAdmins)
+    ) = Viewer(
+        owner,
+        owner,
+        trip,
+        canManageMembers = true,
+        canManageAdmins = trip,
+        canTransfer = true,
+        present = true,
+        canMakeAdmins = canMakeAdmins,
+    )
 
-    private fun asAdmin() = Viewer(admin, owner, true, canManageMembers = true, canManageAdmins = false, canTransfer = false, present = true, canMakeAdmins = true)
+    private fun asAdmin() =
+        Viewer(
+            admin,
+            owner,
+            true,
+            canManageMembers = true,
+            canManageAdmins = false,
+            canTransfer = false,
+            present = true,
+            canMakeAdmins = true,
+        )
 
-    private fun asMember(me: String) = Viewer(me, owner, true, canManageMembers = false, canManageAdmins = false, canTransfer = false, present = true)
+    private fun asMember(me: String) =
+        Viewer(me, owner, true, canManageMembers = false, canManageAdmins = false, canTransfer = false, present = true)
 
     @Test
     fun ownerSeesRoleAdminTransferAndRemoveOnEveryOtherRow() {
@@ -50,7 +70,10 @@ class MembershipRulesTests {
         assertEquals(expected, MembershipRules.actions(editorRow, asAdmin()))
         assertEquals(expected, MembershipRules.actions(viewerRow, asAdmin()))
         // No Make Trip Admin, no Transfer Ownership…
-        assertTrue(Action.MAKE_ADMIN !in MembershipRules.actions(editorRow, asAdmin()) && Action.TRANSFER !in MembershipRules.actions(editorRow, asAdmin()))
+        assertTrue(
+            Action.MAKE_ADMIN !in MembershipRules.actions(editorRow, asAdmin()) &&
+                Action.TRANSFER !in MembershipRules.actions(editorRow, asAdmin()),
+        )
     }
 
     @Test

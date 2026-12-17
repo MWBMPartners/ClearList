@@ -53,6 +53,7 @@ import kotlin.test.assertTrue
 class SharedListSyncEngineTreeTest {
     private val prefs = InMemoryPreferenceStore()
     private val store = InMemoryStore()
+
     /** This account is on every list it owns here: a missing own membership is a revocation, the owner's too. */
     private val backend = FakeBackend().apply { members = listOf(ListShareMember("m-me", "list", "user-a", "owner")) }
     private val joins = mutableListOf<JsonObject>()

@@ -224,7 +224,12 @@ class SharedListSyncEngineMembershipTests {
             assertEquals(setOf("name"), patch.keys)
             // Item edits are kept.
             assertEquals("Milk", store.item(milk.id)?.name)
-            assertEquals(listOf(ada, me), engine.members.value.getValue(root.id).map { it.userId })
+            assertEquals(
+                listOf(ada, me),
+                engine.members.value
+                    .getValue(root.id)
+                    .map { it.userId },
+            )
         }
 
     @Test
@@ -310,7 +315,12 @@ class SharedListSyncEngineMembershipTests {
             backend.membersState = reply
             engine.updateRole(row(owned, ada, "editor"), InviteRole.VIEWER, owned.id)
             assertEquals(listOf("setRole:$ada:viewer"), backend.requests())
-            assertEquals(listOf("owner", "viewer"), engine.members.value.getValue(owned.id).map { it.role })
+            assertEquals(
+                listOf("owner", "viewer"),
+                engine.members.value
+                    .getValue(owned.id)
+                    .map { it.role },
+            )
             assertEquals(reply, engine.membersState.value.getValue(owned.id))
 
             backend.calls.clear()
@@ -318,7 +328,12 @@ class SharedListSyncEngineMembershipTests {
             backend.membersState = after
             engine.removeMember(row(owned, ada, "viewer"), owned.id)
             assertEquals(listOf("remove:$ada"), backend.requests())
-            assertEquals(listOf(me), engine.members.value.getValue(owned.id).map { it.userId })
+            assertEquals(
+                listOf(me),
+                engine.members.value
+                    .getValue(owned.id)
+                    .map { it.userId },
+            )
         }
 
     @Test
