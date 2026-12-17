@@ -32,9 +32,9 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.18 | Control returns right after a durable local enqueue | S1-10 | `completeRequest` after the outbox write; IOS-T | blocked: B1 |
 | §1.19 | "Saved on Device", "Received" and "Organised" are distinct; nothing claims an upload before confirmation | S1-04, S1-12 | Status-model tests; UI test | partial: status model (S1-04) |
 | §1.20 | No new tab; a discreet toolbar icon | S1-12 | `ViewsHomeView` diff; UI test `inbox-button` | todo |
-| §1.21 | The count shows unresolved items only | S1-06, S1-12 | RPC count test; sheet model test | todo |
+| §1.21 | The count shows unresolved items only | S1-06, S1-12 | RPC count test; sheet model test | partial: server RPCs done (S1-06); iOS UI pending (S1-11, S1-12) |
 | §1.22 | Review sheet: source, destination, status, fields, original | S1-12 | `InboxSheetModelTests`; screenshot | todo |
-| §1.23 | Confirm, correct, dismiss and undo | S1-06, S1-11, S1-12 | RPC tests plus applier tests | todo |
+| §1.23 | Confirm, correct, dismiss and undo | S1-06, S1-11, S1-12 | RPC tests plus applier tests | partial: server RPCs done (S1-06); iOS UI pending (S1-11, S1-12) |
 | §1.24 | Deep links into the existing feature | S1-12 | Route test | todo |
 | §1.25 | Existing typography, colours, components, accessibility and localisation | S1-12 | `ios/CLAUDE.md` rules; identifiers; Dynamic Type UI test | blocked: B1 (UI run) |
 | §1.26 | Setting: one-time AI and privacy consent | S1-01, S1-12 | Consent RPC test; worker refuses without consent | partial: S1-01 part done |
