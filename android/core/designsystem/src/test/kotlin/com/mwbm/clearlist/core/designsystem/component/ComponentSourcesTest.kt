@@ -90,7 +90,10 @@ class ComponentSourcesTest {
         )
         val detail = swift("ViewsListDetailView.swift")
         val deleteWithUndo = detail.substringAfter("private func deleteWithUndo").substringBefore("private func commitPendingDelete")
-        assertTrue(deleteWithUndo.contains("Task.sleep(for: .seconds(${ITEM_UNDO_WINDOW_MILLIS / 1000}))"))
+        // iOS's window is `undoWindow`: 4 s, which a DEBUG-only UI-test launch argument can widen (Android has no such switch).
+        assertTrue(deleteWithUndo.contains("Task.sleep(for: .seconds(Self.undoWindow))"))
+        val undoWindow = detail.substringAfter("private static var undoWindow: Double").substringBefore("\n    }\n")
+        assertTrue(undoWindow.contains("return ${ITEM_UNDO_WINDOW_MILLIS / 1000}"))
         assertTrue(deleteWithUndo.contains("HapticFeedback.notification(.warning)"))
         val toast = detail.substringAfter("private func showTemplateToast").substringBefore("private func clearCollected")
         assertTrue(toast.contains("Task.sleep(for: .seconds(${MESSAGE_TOAST_MILLIS / 1000.0}))"))

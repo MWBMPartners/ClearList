@@ -13,13 +13,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.text.DecimalFormatSymbols
 import java.time.Clock
+import java.util.Locale
 
 /**
  * The main screens in ar-XB (M14b), the pseudo-locale debug builds make from the English strings: right to left,
  * every word reversed and bracketed, so a string left in code, a layout that doesn't mirror or an icon that does when
- * it shouldn't shows (6 images in src/test/screenshots/rtl). iOS mirrors its layout the same way in a right-to-left
- * language; it has none yet, and neither has Android, so these keep the layout ready for one.
+ * it shouldn't shows (6 images in src/test/screenshots/rtl; their amounts and counts are Arabic-Indic, as the app writes
+ * numbers for "ar"). iOS mirrors its layout the same way in a right-to-left language; it has none yet, and neither has
+ * Android, so these keep the layout ready for one.
  */
 @HiltAndroidTest
 @UninstallModules(ClockModule::class)
@@ -35,6 +38,10 @@ class RightToLeftScreensTest : MainScreensTest() {
     private fun capture(screen: Screen) {
         open(screen)
         assertEquals(View.LAYOUT_DIRECTION_RTL, layoutDirection())
+        // The images' digits (prices, plural counts) are the JDK's CLDR data for "ar": Arabic-Indic, whatever the host
+        // (its OS, locale and fonts don't enter; Robolectric bundles its own). A JDK without it would fail here, not as
+        // a pixel diff.
+        assertEquals('\u0660', DecimalFormatSymbols.getInstance(Locale.getDefault()).zeroDigit)
         compose.captureScreen("src/test/screenshots/rtl/${screen.file}.png")
     }
 

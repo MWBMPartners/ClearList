@@ -63,9 +63,10 @@ Branch `claude/gallant-faraday-dqickt` (PR #13). Pushed in full on 16 December 2
    - `BalancesUITests.testBalancesAtLargestTextSize`: `expense-add-guest` can't be reached with `app.swipeUp()`.
    - `BookingUITests` and `DayMapUITests`: "Lists' search field" isn't found (`UITestReveal.swift:48`, `revealOnLists`).
    - These tests were written in mid-November for the iPhone 18 Pro and may never have run on the Duo. Run them on the iPhone 18 Pro with `SIMULATOR_UDID=<18 Pro>` to separate Duo-only failures from real ones.
-4. **`:app` RightToLeftScreensTest goldens:**
-   - On a Mac, ar-XB digits render as Latin; the committed goldens have Arabic-Indic digits.
-   - After pushing, run Android CI. If only those six images fail, commit the `*_actual.png` from the `test-reports` artifact as the goldens.
+4. **`:app` RightToLeftScreensTest goldens:** done, re-recorded on this Mac (Temurin 21).
+   - Digits are not host-dependent: the amounts and counts come from the JDK's bundled CLDR data (`ar` writes Arabic-Indic), and Robolectric bundles its own fonts. Both Temurin 21 and Homebrew openjdk 21 give them; the test now asserts the zero digit, so a JDK without it fails with a clear message.
+   - The old goldens (recorded at `e37266f6`) were stale, not Mac-specific: they predate string changes (Settings) and show Latin digits; HEAD writes Arabic-Indic.
+   - Seen in the images (not changed): numbers written with `Text(count.toString())` (list rows, "items 4") stay Latin, while plurals and prices are Arabic-Indic, so one screen mixes both. Real Arabic users would see the same mix; making the app consistent is an owner decision.
 5. **Then:**
    - push;
    - add a "UI clean-up" section to PR #13's description;
