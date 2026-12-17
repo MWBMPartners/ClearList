@@ -72,10 +72,7 @@ Still failing or undiagnosed when the simulators were lost:
   - Who's in the beta.
   - Confirm the live sign-up and anonymous-auth settings.
   - Run the concurrency checks on staging.
-- **To go live:**
-  - The `20261216150000_trip_ai` migration is **not** in production. Every other migration except step B is.
-  - The Edge functions are behind the schema. `link-preview`, `fx`, `places`, `weather` and `trip-ai` aren't deployed. `parse-receipt`, `list-notify` and `delete-account` predate bills.
-  - Secrets: `ANTHROPIC_API_KEY` plus the Apple Maps keys.
+- **Deployed on 17 December:** the `20261216150000_trip_ai` migration is in production, with the switch off, and every Edge function is current (ROLLOUT's opening note). Still needed from you: the Apple Maps and WeatherKit keys. Without them, place search, weather and the AI's travel times answer "not configured".
 - **Arabic digits:** prices and plural counts come out Arabic-Indic, but plain counts stay Latin, on both apps. Localise all digits?
 - **iPhone Duo:** the first tap right after typing is sometimes ignored in the simulator, while the sheet is still settling. It may be the simulator, not the app; check on a device.
 - **Earlier items:** the website's `SFTP_*` secrets (PR #6 isn't merged), F8 §8's questions, and the device-only checks in `android/STATUS.md`.

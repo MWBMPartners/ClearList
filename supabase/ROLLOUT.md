@@ -10,6 +10,14 @@
 > and confirming the first real push (`APNs 200` in the function logs) and the
 > first Sign in with Apple deletion from a TestFlight build.
 >
+> **17 December 2026: everything except step B is live, and the Edge functions are current.**
+> `20261216150000_trip_ai` was pushed (the dry run listed only it), with its switch `off`. These were deployed from
+> `claude/gallant-faraday-dqickt` with `--use-api`: parse-receipt v12, list-notify v10, delete-account v9, join v12,
+> link-preview v1, fx v1, places v1, weather v1, trip-ai v1, parse-natural-language v10 and collab-notify v9. Each
+> answers 401 without a session (join redirects; delete-account asks to sign in). The Apple Maps and WeatherKit
+> secrets (`MAPS_KEY_ID`, `MAPS_PRIVATE_KEY`, `WEATHERKIT_*`) aren't set yet, so places, weather and trip-ai's
+> generation answer 503 "unconfigured" until the owner adds them. `ANTHROPIC_API_KEY` is set.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -1181,7 +1189,7 @@ drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
 
 ## AI trip planning (`trip-ai`)
 
-**Status: not applied to production, and the function is not deployed.** The
+**Status: applied to production and deployed on 17 December 2026, with the switch `off`.** The Maps secrets are still missing. The
 switch `clearlist_trip_ai_settings.generation` is created `off` by
 `20261216150000_trip_ai` and stays `off` until the owner starts the beta (plan
 §8 O7). The function needs these secrets before it works: `ANTHROPIC_API_KEY`,
