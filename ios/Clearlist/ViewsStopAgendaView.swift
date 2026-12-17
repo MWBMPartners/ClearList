@@ -7,6 +7,12 @@
 //  header per day). Plans drag onto a day header, a day chip, the Ideas chip or the Ideas header to move there (every
 //  drag has the menu equivalents on the card), and the add bar adds to what the selection shows.
 //
+//  The agenda is a plain `VStack`, not a `LazyVStack`: a lazy stack guesses the height of the rows it hasn't built, and
+//  with AI suggestion cards (several times a plan's height, and changing height as they're decided) its placement never
+//  settled, so All could hang at 100% CPU (docs/IOS_RECOMMENDED_CHANGES.md 1.47). A stop's agenda is short enough to
+//  lay out whole; the sticky headers are drawn with `AgendaSection`, which moves them where they're drawn, never in
+//  layout, so scrolling lays nothing out.
+//
 
 import SwiftData
 import SwiftUI
@@ -321,18 +327,21 @@ struct StopAgendaView: View {
         let ideas = TripPlanEdits.ideas(of: node, days: days, tallies: showsVotes ? votes.tallies(listID: node.id) : nil)
         let byVotes = StopAgendaVotes.byVotes(showsVotes, ideas: ideas, node: node, votes: votes)
         let view = current
+        let allDays = days
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8, pinnedViews: [.sectionHeaders]) {
+            // Laid out whole, never lazily (1.47): see the file's header.
+            VStack(alignment: .leading, spacing: 8) {
                 // One card, and only for someone who can add the dates: an empty trip's card already offers them.
                 if access.canShape {
                     if isEmptyTrip { emptyCard } else if days.isEmpty { noDatesCard }
                 }
                 if view == nil || view == .ideas || view == .all {
-                    Section {
+                    AgendaSection(name: "ideas") {
+                        ideasHeader(count: ideas.count, byVotes: byVotes)
+                    } content: {
                         ideasBody(ideas, showsVotes: showsVotes)
-                    } header: {
-                        ideasHeader(count: ideas.count, byVotes: byVotes).id("ideas")
                     }
+                    .id("ideas")
                 }
                 if case .day(let day) = view {
                     daySection(day, weather: weather, tracksTop: false, ideas: access.canEdit ? ideas : [])
@@ -343,6 +352,7 @@ struct StopAgendaView: View {
                 }
                 Color.clear.frame(height: 8)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .scrollTargetLayout()
             .animation(reduceMotion ? nil : .snappy, value: ideas.map(\.id))
         }
@@ -351,7 +361,10 @@ struct StopAgendaView: View {
         .coordinateSpace(name: "agenda")
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
             guard view == .all else { return }
-            let visibleDays = ids.compactMap { $0.hasPrefix("day-") ? String($0.dropFirst(4)) : nil }.sorted()
+            // A day's section answers to "day-<day>" (or its place in the days, "<day>").
+            let visibleDays = ids.compactMap { id in
+                id.hasPrefix("day-") ? String(id.dropFirst(4)) : (allDays.contains(id) ? id : nil)
+            }.sorted()
             if let first = visibleDays.first, scroll.dayInView != first { scroll.dayInView = first }
         }
         .scrollIndicators(.hidden)
@@ -381,12 +394,25 @@ struct StopAgendaView: View {
     }
 
     /// One day's header, plans and travel gaps; in All the first day's header also tells when the Ideas leave the top.
-    /// Today starts with Now and next (F4 §1); an empty day offers up to three of `ideas`, one tap each (F4 §3).
+    /// Today starts with Now and next (F4 §1); an empty day offers up to three of `ideas`, one tap each (F4 §3). The
+    /// section carries the day's scroll id (`day-<day>`), so All knows which day is under the header.
     private func daySection(_ day: String, weather: StopWeather, tracksTop: Bool, ideas: [ListItem] = []) -> some View {
         let plans = TripPlanEdits.plans(of: node, on: day)
         let offered = plans.isEmpty
             ? IdeaSuggestions.pick(query: "", ideas: ideas, name: { $0.name }, crossedOut: { $0.isCrossedOut }) : []
-        return Section {
+        return AgendaSection(name: "day-\(day)") {
+            let header = DayHeader(number: TripTime.dayNumber(day, in: tripDays) ?? 1, day: day, weather: weather.byDay[day],
+                                   canDrop: access.allowsDrag,
+                                   onOpen: { openDay = DayRoute(stop: node.id, day: day) }, onDrop: drop)
+            if tracksTop {
+                header
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { below in
+                        if scroll.firstHeaderBelowTop != below { scroll.firstHeaderBelowTop = below }
+                    }
+            } else {
+                header
+            }
+        } content: {
             // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row.
             if day == today && plans.contains(where: { $0.startAt != nil && !$0.isCrossedOut }) {
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
@@ -425,25 +451,14 @@ struct StopAgendaView: View {
                         card(plan, idea: false)
                         // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
                         if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
-                            TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit)
+                            TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit,
+                                          asksOnlyOnScreen: true)
                         }
                     }
                 }
             }
-        } header: {
-            let header = DayHeader(number: TripTime.dayNumber(day, in: tripDays) ?? 1, day: day, weather: weather.byDay[day],
-                                   canDrop: access.allowsDrag,
-                                   onOpen: { openDay = DayRoute(stop: node.id, day: day) }, onDrop: drop)
-            if tracksTop {
-                header
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { below in
-                        if scroll.firstHeaderBelowTop != below { scroll.firstHeaderBelowTop = below }
-                    }
-                    .id("day-\(day)")
-            } else {
-                header.id("day-\(day)")
-            }
         }
+        .id("day-\(day)")
     }
 
     @ViewBuilder private func attribution(_ weather: StopWeather) -> some View {
@@ -573,8 +588,8 @@ struct StopAgendaView: View {
 }
 
 /// Where All is scrolled to: the first day in view, and whether the Ideas are still at the top (until the first day's header
-/// sticks). The agenda writes it as it scrolls and only the add bar reads it, so scrolling never rebuilds the agenda itself:
-/// a rebuild there could feed back into the scroll and never settle (docs/IOS_RECOMMENDED_CHANGES.md 1.45).
+/// reaches the top). The agenda writes it as it scrolls and only the add bar reads it, so scrolling never rebuilds the
+/// agenda itself: a rebuild there could feed back into the scroll and never settle (docs/IOS_RECOMMENDED_CHANGES.md 1.45).
 @MainActor @Observable
 final class AgendaScrollState {
     var dayInView: String?
@@ -607,6 +622,44 @@ private struct StopAgendaAddBar: View {
                    identifier: "add-plan", accentHex: accentHex, ideas: shown, ideaDay: target,
                    onPickIdea: { idea in if let target { onPickIdea(idea, target, typed.startMinute) } },
                    focusRequest: focusRequest, onSubmit: onSubmit) { EmptyView() }
+    }
+}
+
+// MARK: - Sections
+
+/// A section of the agenda: its header, then its rows. While the section scrolls under the top of the agenda its header
+/// stays there, and the next section's header pushes it off, as a lazy stack's pinned header does. The header is moved
+/// where it's drawn (`visualEffect`), from the scroll view's and the section's bounds, so scrolling never lays the agenda
+/// out again and nothing is written while it scrolls (1.47; the add bar's scroll state is 1.45's).
+struct AgendaSection<Header: View, Content: View>: View {
+    /// The section's coordinate space, unique on the screen ("ideas", "day-<day>").
+    let name: String
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let name = name
+        VStack(alignment: .leading, spacing: 8) {
+            header
+                .visualEffect { effect, proxy in
+                    effect.offset(y: AgendaPin.offset(header: proxy.size.height, visible: proxy.bounds(of: .scrollView),
+                                                      section: proxy.bounds(of: .named(name))))
+                }
+                // Over the rows that scroll under it.
+                .zIndex(1)
+            content
+        }
+        .coordinateSpace(.named(name))
+    }
+}
+
+/// How far a section's header moves down from its place to stay at the top of the visible area (`AgendaSection`).
+nonisolated enum AgendaPin {
+    /// `visible` and `section` are in the header's own coordinates (its top at 0): down by as much as the visible area's
+    /// top is below the header's place, never above that place, and never past the section's end.
+    static func offset(header height: CGFloat, visible: CGRect?, section: CGRect?) -> CGFloat {
+        guard let visible, let section else { return 0 }
+        return max(0, min(visible.minY, section.maxY - height))
     }
 }
 
