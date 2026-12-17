@@ -17,7 +17,7 @@ struct DeleteAccountView: View {
                     .appFont(size: 48).foregroundStyle(.red)
                 Text("Confirm Your Apple ID")
                     .font(.app(.title2, weight: .bold))
-                Text("Continue with the Apple ID linked to this ClearList account to permanently delete your account, cloud backups, and shared lists you own. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device and in iCloud will remain.")
+                Text("Continue with the Apple ID linked to this ClearList account to permanently delete your account, cloud backups, and lists only you use. Lists and trips you share pass to the next person on them. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device and in iCloud will remain.")
                     .font(.app(.body)).foregroundStyle(.secondary)
                 if isDeleting {
                     ProgressView("Deleting account…")

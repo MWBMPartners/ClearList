@@ -325,14 +325,15 @@ nonisolated enum TripAIAdminRules {
     }
 
     /// What the viewer (`me`) can do to a member's row. The owner is never changed; an admin steps down on their
-    /// own row; owners and admins make and remove the others; editors and viewers get nothing.
+    /// own row; only the owner makes and removes the others; editors and viewers get nothing.
     static func actions(member userID: String, role: String, me: String?, state: TripAIState) -> [Action] {
         let member = userID.lowercased()
         guard member != TripAIStamp.lower(state.ownerId) else { return [] }
         let isMe = member == (me ?? "").lowercased()
         let admin = isAdmin(member, state: state)
         if isMe { return admin ? [.stepDown] : [] }
-        guard state.canManage else { return [] }
+        // Only the owner appoints or removes admins (an admin only steps down).
+        guard TripAIStamp.lower(state.ownerId) == (me ?? "").lowercased() else { return [] }
         if admin { return [.remove] }
         return state.available && (role == "editor" || role == "viewer") ? [.make] : []
     }
