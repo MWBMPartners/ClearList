@@ -282,4 +282,21 @@ struct InboxContractVectorTests {
         #expect(InboxEndpoint.production.url.absoluteString == "\(SupabaseManager.Config.edgeFunctionURL)/inbox-ingest")
         #expect(InboxEndpoint.production.anonKey == SupabaseManager.Config.anonKey)
     }
+
+    /// S1-L6: the device's payload check gives the server's answer on every shared action vector.
+    @Test func everySharedActionVectorGetsTheServersAnswerFromTheSwiftValidator() throws {
+        let actions = try #require(InboxVectors.root["actions"] as? [String: Any])
+        for (group, expectValid) in [("valid", true), ("invalid", false)] {
+            let rows = try #require(actions[group] as? [[String: Any]])
+            #expect(!rows.isEmpty)
+            for row in rows {
+                let name = row["name"] as? String ?? "?"
+                let kind = try #require(row["kind"] as? String)
+                let data = try JSONSerialization.data(withJSONObject: try #require(row["payload"]))
+                let payload = try JSONDecoder().decode(InboxJSON.self, from: data)
+                let error = InboxPayloads.validate(kind: kind, payload: payload)
+                #expect((error == nil) == expectValid, "\(group): \(name) \(error?.reason ?? "accepted")")
+            }
+        }
+    }
 }

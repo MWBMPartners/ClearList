@@ -651,3 +651,154 @@ private final class RecipeVectorsBundleToken {}
         }
     }
 }
+
+// MARK: - Slice security review fixes (S1-15b)
+
+@MainActor
+@Suite struct InboxReviewFixTests {
+    private func linkPayload() -> InboxJSON { ["new_ids": ["item": uuidString()], "url": "https://example.com/a", "title": "A page"] }
+
+    private func undo(_ phone: InboxPhone, _ id: UUID) async throws -> InboxUndoReport? {
+        _ = try await InboxAPI(transport: phone.server).undo(action: id, version: phone.server.actions[id]!.version)
+        return phone.applier.compensate(try phone.row(id))
+    }
+
+    // S1-M3
+    @Test func undoStillWorksAfterTheLaunchPruneOfCompanionMarkers() async throws {
+        let phone = try InboxPhone()
+        let id = phone.server.addAction(kind: "list.add_link", payload: linkPayload())
+        _ = await phone.applier.apply(try phone.row(id))
+        #expect(phone.all(ListItem.self).count == 1)
+        // The companion queue prunes every marker of the scope it can compare exactly; Smart Inbox markers are not its.
+        #expect(phone.all(AppliedInboxOperation.self).allSatisfy { $0.accountScope != "alice" })
+        CompanionInboxApplier(context: phone.context, accountScope: "alice", nativeGroceryListID: "", smartSuggestions: true,
+                              reportedStuckImports: []).pruneAppliedMarkers()
+        #expect(phone.applier.hasMarker(id, scope: "alice"))
+        let report = try #require(try await undo(phone, id))
+        #expect(report.removed.count == 1)
+        #expect(phone.all(ListItem.self).isEmpty)
+    }
+
+    // S1-M4
+    @Test func aReusedTripIdJoinsTheExistingPersonalTrip() async throws {
+        let phone = try InboxPhone()
+        // Nothing else would match it: other place, other dates.
+        let trip = phone.makeTrip("Old plans", place: "Elsewhere", from: "2030-01-01", to: "2030-01-05")
+        var fixture = tripAction(plans: [flightPlan])
+        fixture.tripID = trip.id
+        var payload = try #require(fixture.payload.object)
+        payload["new_ids"] = ["trip": uuidString(trip.id), "plans": .array(fixture.planIDs.map { uuidString($0) })]
+        let id = phone.server.addAction(kind: "trip.add_plans", payload: .object(payload))
+        _ = await phone.applier.apply(try phone.row(id))
+        #expect(phone.all(ClearList.self).count == 1)
+        #expect(trip.items.count == 1)
+    }
+
+    @Test func theReusedIdOfASharedOrArchivedTripNeverMakesADuplicate() async throws {
+        for variant in ["shared", "archived"] {
+            let phone = try InboxPhone()
+            let old = phone.makeTrip("Lisbon", place: "Lisbon", from: "2026-12-19", to: "2026-12-24")
+            if variant == "shared" { old.isSharedRemotely = true } else { old.isArchived = true }
+            try phone.context.save()
+            var fixture = tripAction(plans: [flightPlan])
+            fixture.tripID = old.id
+            var payload = try #require(fixture.payload.object)
+            payload["new_ids"] = ["trip": uuidString(old.id), "plans": .array(fixture.planIDs.map { uuidString($0) })]
+            let id = phone.server.addAction(kind: "trip.add_plans", payload: .object(payload))
+            _ = await phone.applier.apply(try phone.row(id))
+            let lists = phone.all(ClearList.self)
+            #expect(lists.count == 2, "\(variant)")
+            #expect(Set(lists.map(\.id)).count == 2, "\(variant): two trips share one id")
+            #expect(old.items.isEmpty, "\(variant)")
+            #expect(phone.server.actions[id]?.state == "applied", "\(variant)")
+            // The trip made under a fresh id isn't one of the server's ids, so it is not acknowledged.
+            #expect(phone.server.actions[id]?.applied?.keys.contains(old.id.uuidString.lowercased()) == false, "\(variant)")
+        }
+    }
+
+    // S1-L4
+    @Test func aHugeReceiptQuantityIsClampedAndNeverTraps() async throws {
+        #expect(InboxPayloads.clampedQuantity(1e300) == 99_999)
+        #expect(InboxPayloads.clampedQuantity(.greatestFiniteMagnitude) == 99_999)
+        #expect(InboxPayloads.clampedQuantity(.infinity) == 1 && InboxPayloads.clampedQuantity(.nan) == 1)
+        #expect(InboxPayloads.clampedQuantity(0.2) == 1 && InboxPayloads.clampedQuantity(2.5) == 3 && InboxPayloads.clampedQuantity(nil) == 1)
+        let phone = try InboxPhone()
+        let payload: InboxJSON = ["new_ids": ["receipt": uuidString(), "items": [uuidString()]], "merchant": "Shop", "purchased_on": "2026-12-17",
+                                   "currency": "GBP", "total_minor": 300, "items": [["name": "Gum", "quantity": 1e300, "total_minor": 300]]]
+        let id = phone.server.addAction(kind: "receipt.create", payload: payload)
+        let result = await phone.applier.apply(try phone.row(id))
+        guard case .applied = result.outcome else { Issue.record("\(result.outcome)"); return }
+        #expect(phone.all(ReceiptItem.self).first?.quantity == 99_999)
+    }
+
+    // S1-L5
+    @Test func undoOnlyRemovesWhatThisDeviceRecordedForTheAction() async throws {
+        let phone = try InboxPhone()
+        let id = phone.server.addAction(kind: "list.add_link", payload: linkPayload())
+        _ = await phone.applier.apply(try phone.row(id))
+        // Records of the person's own that a faulty server names in `applied_ids`, with fingerprints that match.
+        let mine = ListItem(name: "Mine", sortOrder: 0)
+        phone.context.insert(mine)
+        let receipt = Receipt(storeName: "Mine", receiptDate: .now, total: 1, currency: "GBP")
+        phone.context.insert(receipt)
+        try phone.context.save()
+        phone.server.actions[id]?.applied?[mine.id.uuidString.lowercased()] = InboxFingerprint.link(mine)
+        phone.server.actions[id]?.applied?[receipt.id.uuidString.lowercased()] = InboxFingerprint.receipt(receipt)
+
+        let report = try #require(try await undo(phone, id))
+        #expect(report.removed.count == 1)
+        #expect(!report.removed.contains(mine.id) && !report.removed.contains(receipt.id))
+        #expect(phone.all(ListItem.self).map(\.id) == [mine.id])
+        #expect(phone.all(Receipt.self).count == 1)
+    }
+
+    // S1-L6
+    @Test func theDeviceRefusesFieldsTheContractDoesNotKnow() throws {
+        let item = uuidString()
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.link(["new_ids": ["item": item, "extra": item], "url": "https://example.com/"]) }
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.link(["new_ids": ["item": item], "url": "https://example.com/", "x": 1]) }
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.link(["new_ids": ["item": item], "url": "https://example.com/", "createdBy": "x"]) }
+        var plan = flightPlan.object!
+        plan["colour"] = "red"
+        var payload = tripAction(plans: [.object(plan)]).payload.object!
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.trip(.object(payload)) }
+        payload = tripAction(plans: [flightPlan], newTrip: ["title": "T", "colour": "red"]).payload.object!
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.trip(.object(payload)) }
+        let line: InboxJSON = ["new_ids": ["receipt": uuidString(), "items": [uuidString()]], "merchant": "S", "purchased_on": "2026-12-17",
+                               "currency": "GBP", "total_minor": 1, "items": [["name": "A", "total_minor": 1, "sku": "9"]]]
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.receipt(line) }
+        let recipe: InboxJSON = ["new_ids": ["recipe": uuidString()], "title": "T", "ingredients": [], "steps": [],
+                                  "suggested_items": [["name": "a", "status": "on_list", "aisle": "3"]]]
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.recipe(recipe) }
+        // A fraction-of-a-second timestamp has at most three digits.
+        var long = flightPlan.object!
+        long["starts_at"] = "2026-12-20T09:30:00.123456Z"
+        #expect(throws: InboxPayloadError.self) { try InboxPayloads.trip(tripAction(plans: [.object(long)]).payload) }
+        #expect(InboxPayloads.validate(kind: "expense.create", payload: ["new_ids": [:]]) != nil)
+    }
+
+    // S1-L9
+    @Test func theReviewShowsEveryFieldThatWillBeWritten() {
+        let trip = tripAction(plans: [flightPlan, hotelPlan]).payload
+        func action(_ kind: String, _ payload: InboxJSON) -> InboxActionRow {
+            InboxActionRow(id: UUID(), importID: UUID(), kind: kind, payload: payload, state: "proposed", version: 1)
+        }
+        let plan = InboxSheetModel.fields(action("trip.add_plans", trip))
+        #expect(plan.first { $0.id == "new_trip.destination" }?.value == "Lisbon")
+        #expect(plan.first { $0.id == "new_trip.dates" }?.value == "2026-12-20 to 2026-12-23")
+        #expect(plan.first { $0.id == "plans.0.until" }?.value == "2026-12-20 12:45")
+        #expect(plan.first { $0.id == "plans.1.until" }?.value == "2026-12-23")
+        let receipt: InboxJSON = ["new_ids": ["receipt": uuidString(), "items": [uuidString()]], "merchant": "S", "purchased_on": "2026-12-17",
+                                   "currency": "GBP", "total_minor": 350, "items": [["name": "Milk", "quantity": 2, "total_minor": 350]]]
+        #expect(InboxSheetModel.fields(action("receipt.create", receipt)).first { $0.id == "lines.0" }?.value.hasPrefix("Milk") == true)
+        let recipe: InboxJSON = ["new_ids": ["recipe": uuidString()], "title": "Dal", "source_url": "https://example.com/dal", "servings": 4,
+                                  "ingredients": ["1 cup lentils"], "steps": ["Boil."], "suggested_items": [["name": "lentils", "status": "not_on_list"]]]
+        let fields = InboxSheetModel.fields(action("recipe.create", recipe))
+        #expect(fields.first { $0.id == "source_url" }?.value == "https://example.com/dal")
+        #expect(fields.first { $0.id == "ingredients.0" }?.value == "1 cup lentils")
+        #expect(fields.first { $0.id == "steps.0" }?.value == "Boil.")
+        #expect(fields.first { $0.id == "suggested.0" }?.value == "lentils")
+        let link = InboxSheetModel.fields(action("list.add_link", ["new_ids": ["item": uuidString()], "url": "https://a.example", "list_hint": "Gifts"]))
+        #expect(link.first { $0.id == "list_hint" }?.value == "Gifts")
+    }
+}

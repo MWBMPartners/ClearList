@@ -190,11 +190,19 @@ final class InboxStore {
         forget(scope: account)
     }
 
-    /// Account deletion or an account switch: nothing of `scope` stays in memory or in the cache.
+    /// Sign-out (normal or forced), account deletion or an account switch: nothing of `scope` stays in memory, in
+    /// the cache, in the outbox (shared documents waiting to send) or in the Keychain (the capture key). Local
+    /// only, no network, safe to call twice. The records the inbox filed stay: they are the person's own.
     func forget(scope: String) {
         try? FileManager.default.removeItem(at: cacheURL(scope))
         InboxPendingAcks.removeAll(scope: scope, defaults: .standard)
         InboxReconcileReports.removeAll(scope: scope, defaults: .standard)
+        InboxAppliedLedger.removeAll(scope: scope, defaults: .standard)
+        try? outbox()?.removeAccountData(scope: scope)
+        if let keys {
+            keys.keychain.delete(scope: scope)
+            keys.flag.clear(scope: scope)
+        }
         if self.scope == scope { activate("guest") }
     }
 

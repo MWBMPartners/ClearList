@@ -124,10 +124,102 @@ nonisolated enum InboxPayloads {
         return plain.date(from: value) ?? fractional.date(from: value)
     }
 
+    /// A payload timestamp: the contract's shape exactly (CONTRACT section 8): at most three fraction digits, a
+    /// colon in the offset. Server-side times (`captured_at`) have more digits and use `timestamp`.
+    static func payloadTimestamp(_ value: String) -> Date? {
+        guard value.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$"#, options: .regularExpression) != nil
+        else { return nil }
+        return timestamp(value)
+    }
+
     static func validURL(_ value: String) -> Bool {
-        guard value.count <= 2048, let url = URL(string: value), let scheme = url.scheme?.lowercased(),
+        guard value.unicodeScalars.count <= 2048, let url = URL(string: value), let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https", let host = url.host, !host.isEmpty else { return false }
         return !value.contains(" ") && !value.contains("\t")
+    }
+
+
+    // MARK: Strict shape (the device's twin of `validateActionPayload`, S1-L6)
+
+    private static let ownerKeys: Set<String> = ["owner", "ownerid", "ownerref", "userid", "user", "uid", "accountid", "account",
+                                                 "createdby", "sub", "tenant", "tenantid"]
+
+    private static func hasOwnerField(_ json: InboxJSON, depth: Int = 0) -> Bool {
+        guard depth <= 8 else { return false }
+        switch json {
+        case .array(let items): return items.contains { hasOwnerField($0, depth: depth + 1) }
+        case .object(let object):
+            return object.contains { key, value in
+                ownerKeys.contains(key.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: "-", with: ""))
+                    || hasOwnerField(value, depth: depth + 1)
+            }
+        default: return false
+        }
+    }
+
+    private static func only(_ json: InboxJSON?, _ allowed: [String]) -> Bool {
+        guard let object = json?.object else { return false }
+        return object.keys.allSatisfy(allowed.contains)
+    }
+
+    /// Objects, owner fields and unknown keys: what the server refuses before it looks at a value. Run first by every
+    /// parser, so a payload with a field this build ignores is refused, not applied with the field dropped.
+    static func checkShape(_ kind: InboxActionKind, _ payload: InboxJSON) throws {
+        guard payload.object != nil else { throw InboxPayloadError(reason: "an action payload must be an object") }
+        guard !hasOwnerField(payload) else { throw InboxPayloadError(reason: "an action payload must not name an owner") }
+        guard let ids = payload["new_ids"], ids.object != nil else { throw InboxPayloadError(reason: "new_ids is required") }
+        let unknown = InboxPayloadError(reason: "unknown field in \(kind.rawValue)")
+        switch kind {
+        case .tripAddPlans:
+            guard only(payload, ["new_ids", "new_trip", "plans"]), only(ids, ["trip", "plans"]) else { throw unknown }
+            if let trip = payload["new_trip"] {
+                guard only(trip, ["title", "destination", "start_date", "end_date"]) else { throw InboxPayloadError(reason: "new_trip is not valid") }
+            }
+            for plan in payload["plans"]?.array ?? [] {
+                guard only(plan, ["kind", "title", "starts_at", "ends_at", "start_date", "end_date", "place", "reference"])
+                else { throw InboxPayloadError(reason: "a plan is not valid") }
+            }
+        case .receiptCreate:
+            guard only(payload, ["new_ids", "merchant", "purchased_on", "currency", "total_minor", "items"]), only(ids, ["receipt", "items"])
+            else { throw unknown }
+            for row in payload["items"]?.array ?? [] {
+                guard only(row, ["name", "quantity", "total_minor"]) else { throw InboxPayloadError(reason: "a receipt line is not valid") }
+            }
+        case .recipeCreate:
+            guard only(payload, ["new_ids", "title", "source_url", "servings", "ingredients", "steps", "suggested_items"]), only(ids, ["recipe"])
+            else { throw unknown }
+            for row in payload["suggested_items"]?.array ?? [] {
+                guard only(row, ["name", "status"]) else { throw InboxPayloadError(reason: "suggested_items is not valid") }
+            }
+        case .listAddLink:
+            guard only(payload, ["new_ids", "url", "title", "list_hint"]), only(ids, ["item"]) else { throw unknown }
+        case .tripUpdatePlans, .tripCancelPlans, .receiptRefund:
+            break // `InboxReconcilePayloads.parse` checks its own shape.
+        }
+    }
+
+    /// The whole of CONTRACT section 8 for any kind a payload names, as the server's `validateActionPayload`: the
+    /// error, or nil. A kind outside Actions v1 is an error.
+    static func validate(kind rawKind: String, payload: InboxJSON) -> InboxPayloadError? {
+        guard let kind = InboxActionKind(rawValue: rawKind) else { return InboxPayloadError(reason: "unknown action kind") }
+        do {
+            switch kind {
+            case .tripAddPlans: _ = try trip(payload)
+            case .receiptCreate: _ = try receipt(payload)
+            case .recipeCreate: _ = try recipe(payload)
+            case .listAddLink: _ = try link(payload)
+            case .tripUpdatePlans, .tripCancelPlans, .receiptRefund: _ = try InboxReconcilePayloads.parse(kind, payload)
+            }
+            return nil
+        } catch let error as InboxPayloadError { return error }
+        catch { return InboxPayloadError(reason: "not valid") }
+    }
+
+    /// A receipt line's count: a whole number from 1 to 99,999, whatever the payload says (S1-L4). The server may
+    /// send any positive number; the device never traps on one.
+    static func clampedQuantity(_ value: Double?) -> Int {
+        guard let value, value.isFinite else { return 1 }
+        return Int(min(max(value.rounded(), 1), 99_999))
     }
 
     private static func uuid(_ json: InboxJSON?) -> UUID? { json?.string.flatMap { UUID(uuidString: $0) } }
@@ -139,7 +231,9 @@ nonisolated enum InboxPayloads {
     }
 
     private static func text(_ json: InboxJSON?, max: Int, min: Int = 1) -> String? {
-        guard let value = json?.string, value.count >= min, value.count <= max else { return nil }
+        guard let value = json?.string else { return nil }
+        let length = value.unicodeScalars.count
+        guard length >= min, length <= max else { return nil }
         return value
     }
 
@@ -157,11 +251,12 @@ nonisolated enum InboxPayloads {
 
     private static func optionalStamp(_ json: InboxJSON?) throws -> (Date, String)? {
         guard let json else { return nil }
-        guard let value = json.string, let date = timestamp(value) else { throw InboxPayloadError(reason: "a time needs an offset") }
+        guard let value = json.string, let date = payloadTimestamp(value) else { throw InboxPayloadError(reason: "a time needs an offset") }
         return (date, String(value.prefix(10)))
     }
 
     static func trip(_ payload: InboxJSON) throws -> InboxTripPayload {
+        try checkShape(.tripAddPlans, payload)
         guard let ids = payload["new_ids"], let planIDs = uuids(ids["plans"]), let planList = payload["plans"]?.array,
               (1...20).contains(planList.count), planIDs.count == planList.count
         else { throw InboxPayloadError(reason: "trip.add_plans needs one id per plan") }
@@ -191,10 +286,11 @@ nonisolated enum InboxPayloads {
     }
 
     static func receipt(_ payload: InboxJSON) throws -> InboxReceiptPayload {
+        try checkShape(.receiptCreate, payload)
         guard let ids = payload["new_ids"], let receiptID = uuid(ids["receipt"]), let lineIDs = uuids(ids["items"]),
               let rows = payload["items"]?.array, rows.count <= 200, rows.count == lineIDs.count,
               let merchant = text(payload["merchant"], max: 200), let day = payload["purchased_on"]?.string, isValidDay(day),
-              let currency = payload["currency"]?.string, currency.count == 3, currency.allSatisfy({ $0.isASCII && $0.isUppercase }),
+              let currency = payload["currency"]?.string, currency.unicodeScalars.count == 3, currency.allSatisfy({ $0.isASCII && $0.isUppercase }),
               let total = payload["total_minor"]?.int, total >= 0
         else { throw InboxPayloadError(reason: "receipt.create is not valid") }
         var lines: [InboxReceiptPayload.Line] = []
@@ -213,6 +309,7 @@ nonisolated enum InboxPayloads {
     }
 
     static func recipe(_ payload: InboxJSON) throws -> InboxRecipePayload {
+        try checkShape(.recipeCreate, payload)
         guard let id = uuid(payload["new_ids"]?["recipe"]), let title = text(payload["title"], max: 300)
         else { throw InboxPayloadError(reason: "recipe.create is not valid") }
         var source: String?
@@ -245,6 +342,7 @@ nonisolated enum InboxPayloads {
     }
 
     static func link(_ payload: InboxJSON) throws -> InboxLinkPayload {
+        try checkShape(.listAddLink, payload)
         guard let id = uuid(payload["new_ids"]?["item"]), let url = payload["url"]?.string, validURL(url)
         else { throw InboxPayloadError(reason: "list.add_link is not valid") }
         return InboxLinkPayload(itemID: id, url: url, title: try optionalText(payload["title"], max: 500),
@@ -369,6 +467,36 @@ nonisolated struct InboxPendingAcks: @unchecked Sendable {
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.pendingAcks.\(scope)") }
 }
 
+// MARK: - What this device applied
+
+/// The records this device itself inserted for each action, with their fingerprints, per account. Undo removes
+/// only these (S1-L5): the server's `applied_ids` is a claim by another party and is only ever intersected with
+/// this. Kept after the acknowledgement; dropped with the account.
+nonisolated struct InboxAppliedLedger: @unchecked Sendable {
+    let defaults: UserDefaults
+    let scope: String
+
+    private var key: String { "clearlist.inbox.appliedLedger.\(scope)" }
+    private func load() -> [String: [String: String]] { defaults.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
+
+    /// nil when this device never recorded the action (an earlier build, or applied elsewhere).
+    func recorded(for action: UUID) -> [String: String]? { load()[action.uuidString.lowercased()] }
+
+    func set(_ applied: [String: String], for action: UUID) {
+        var all = load()
+        all[action.uuidString.lowercased()] = applied
+        defaults.set(all, forKey: key)
+    }
+
+    func clear(_ action: UUID) {
+        var all = load()
+        all[action.uuidString.lowercased()] = nil
+        defaults.set(all, forKey: key)
+    }
+
+    static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.appliedLedger.\(scope)") }
+}
+
 // MARK: - The person's trip choice
 
 /// Where the person said an ambiguous booking belongs (the review sheet's question): one of this device's trips, or
@@ -466,6 +594,9 @@ enum InboxTripMatcher {
         }
         if skip.count == payload.plans.count { return .nothingToAdd }
         let byID = Dictionary(trips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // The server reuses an earlier import's trip id for a related booking (S1-M4): that trip, when it is
+        // a live personal one here, is where the plans go. Never a second trip under the same id.
+        if let reused = payload.tripID, let trip = byID[reused] { return .existing(trip, skip: skip) }
         if !referenceTrips.isEmpty {
             // An exact reference beats dates: the trip that already holds it.
             let found = referenceTrips.sorted { $0.uuidString < $1.uuidString }
@@ -540,14 +671,21 @@ final class InboxApplier {
 
     // MARK: Markers
 
-    func hasMarker(_ id: UUID, scope: String) -> Bool {
+    /// Smart Inbox markers live under their own scope key, so the companion queue's launch prune
+    /// (`pruneAppliedMarkers`, which compares scopes exactly) never reaches them: an Undo still works after a
+    /// relaunch (S1-M3). They go with the account (`removeDeletedAccountData`).
+    nonisolated static let markerScopePrefix = "inbox:"
+    nonisolated static func markerScope(_ scope: String) -> String { markerScopePrefix + scope }
+
+    func hasMarker(_ id: UUID, scope logicalScope: String) -> Bool {
+        let scope = Self.markerScope(logicalScope)
         let context = contextProvider()
         let descriptor = FetchDescriptor<AppliedInboxOperation>(predicate: #Predicate { $0.operationID == id && $0.accountScope == scope })
         return ((try? context.fetchCount(descriptor)) ?? 0) > 0
     }
 
     private func addMarker(_ id: UUID, scope: String, in context: ModelContext) {
-        context.insert(AppliedInboxOperation(operationID: id, accountScope: scope))
+        context.insert(AppliedInboxOperation(operationID: id, accountScope: Self.markerScope(scope)))
     }
 
     // MARK: Process
@@ -652,9 +790,13 @@ final class InboxApplier {
         do { claimed = try await api.claim(action: row.id, device: device) }
         catch { return done(.failed(InboxAPIError.from(thrown: error))) }
         guard scope() == account else { return done(.ignored(.otherAccount), claimed) }
+        // The claim's answer must be this action, leased to this device, and of a kind this build applies (S1-L6).
+        guard claimed.action.id == row.id, claimed.action.state == "applying", claimed.action.claimDevice == device,
+              let claimedKind = InboxActionKind(rawValue: claimed.action.kind), claimedKind == kind
+        else { return done(.failed(.malformed), claimed) }
 
         let written: Written
-        do { written = try write(kind, payload: claimed.action.payload, actionID: row.id, scope: account, in: context) }
+        do { written = try write(claimedKind, payload: claimed.action.payload, actionID: row.id, scope: account, in: context) }
         catch let error as InboxPayloadError { return done(.invalidPayload(error.reason), claimed) }
         catch let failure as WriteFailure {
             context.rollback()
@@ -727,9 +869,12 @@ final class InboxApplier {
         }
         addMarker(actionID, scope: scope, in: context)
         let reports = InboxReconcileReports(defaults: defaults, scope: scope)
+        let ledger = InboxAppliedLedger(defaults: defaults, scope: scope)
         if let report = written.report { reports.set(report, for: actionID) }
+        ledger.set(written.fingerprints, for: actionID)
         do { try context.save() } catch {
             if written.report != nil { reports.clear(actionID) }
+            ledger.clear(actionID)
             throw WriteFailure.save
         }
         return written
@@ -765,9 +910,11 @@ final class InboxApplier {
             skip = skipped
         case .createNew(let skipped):
             skip = skipped
-            root = makeTrip(payload, in: context)
+            root = makeTrip(payload, in: context, idTaken: lists.contains { $0.id == payload.tripID })
             written.created += 1
-            written.fingerprints[(payload.tripID ?? root.id).uuidString.lowercased()] = InboxFingerprint.trip(root)
+            // Only an id the server allocated is acknowledged; a trip made under a fresh id (the reused one
+            // belongs to a shared, archived or other record) has none, so Undo leaves it alone.
+            if let id = payload.tripID, root.id == id { written.fingerprints[id.uuidString.lowercased()] = InboxFingerprint.trip(root) }
         }
         let tree = TripTree.tree(rootID: root.id, in: lists + [root])
         let zone = TripTree.zone(of: root, in: tree)
@@ -788,12 +935,12 @@ final class InboxApplier {
         return written
     }
 
-    private func makeTrip(_ payload: InboxTripPayload, in context: ModelContext) -> ClearList {
+    private func makeTrip(_ payload: InboxTripPayload, in context: ModelContext, idTaken: Bool = false) -> ClearList {
         let draft = payload.newTrip
         let title = ServerBounds.text((draft?.title ?? "Imported plans").trimmingCharacters(in: .whitespacesAndNewlines),
                                       limit: ServerBounds.nameLength)
         let trip = TripTreeEdits.newTrip(named: title.isEmpty ? "Imported plans" : title, in: context)
-        if let id = payload.tripID { trip.id = id }
+        if let id = payload.tripID, !idTaken { trip.id = id }
         let span = InboxTripMatcher.span(of: payload)
         let first = draft?.startDate ?? span?.first, last = draft?.endDate ?? span?.last
         let zone = TimeZone.autoupdatingCurrent
@@ -852,7 +999,7 @@ final class InboxApplier {
         receipt.id = receiptID
         context.insert(receipt)
         for (index, line) in payload.lines.enumerated() {
-            let quantity = max(1, Int(line.quantity?.rounded() ?? 1))
+            let quantity = InboxPayloads.clampedQuantity(line.quantity)
             let total = Double(line.totalMinor) / scale
             let item = ReceiptItem(name: ServerBounds.text(line.name, limit: ServerBounds.nameLength),
                                    quantity: quantity, unitPrice: total / Double(quantity), totalPrice: total)
@@ -973,6 +1120,20 @@ final class InboxApplier {
 
     // MARK: Undo (compensation)
 
+    /// The ids a creating action's payload allocates (`new_ids`); nil when the payload doesn't parse.
+    private static func createdIDs(of kind: InboxActionKind, _ payload: InboxJSON) -> Set<UUID>? {
+        switch kind {
+        case .tripAddPlans: return (try? InboxPayloads.trip(payload)).map { Set($0.planIDs + [$0.tripID].compactMap { $0 }) }
+        case .receiptCreate: return (try? InboxPayloads.receipt(payload)).map { Set([$0.receiptID] + $0.lineIDs) }
+        case .recipeCreate: return (try? InboxPayloads.recipe(payload)).map { [$0.recipeID] }
+        case .listAddLink: return (try? InboxPayloads.link(payload)).map { [$0.itemID] }
+        case .tripUpdatePlans, .tripCancelPlans: return []
+        case .receiptRefund:
+            guard let parsed = try? InboxReconcilePayloads.parse(kind, payload), case .refund(let refund) = parsed.detail else { return nil }
+            return [refund.line]
+        }
+    }
+
     /// Removes what an undone action's apply inserted on this device, only where the fingerprint still matches,
     /// and marks the compensation under `undo_id`. nil when this device never applied the action, or already
     /// compensated it.
@@ -983,9 +1144,18 @@ final class InboxApplier {
               hasMarker(row.id, scope: account), !hasMarker(undoID, scope: account) else { return nil }
         let context = contextProvider()
         var report = InboxUndoReport()
-        let recorded: [(id: UUID, fingerprint: String)] = (row.appliedIDs ?? [:]).compactMap { key, value in
-            guard let id = UUID(uuidString: key), let value else { return nil }
-            return (id, value)
+        let kind = InboxActionKind(rawValue: row.kind)
+        // Only what this device recorded for this action, and only ids the payload names (S1-L5). The server's
+        // `applied_ids` is read for its fingerprints but never widens the set. Without a local record (an earlier
+        // build), the payload's `new_ids` is the bound.
+        let ledger = InboxAppliedLedger(defaults: defaults, scope: account).recorded(for: row.id)
+        let named = kind.flatMap { Self.createdIDs(of: $0, row.payload) }
+        let serverApplied = row.appliedIDs ?? [:]
+        let recorded: [(id: UUID, fingerprint: String)] = serverApplied.compactMap { key, value in
+            guard let id = UUID(uuidString: key), let value, named?.contains(id) == true else { return nil }
+            guard let ledger else { return (id, value) }
+            guard let mine = ledger[id.uuidString.lowercased()] else { return nil }
+            return (id, mine)
         }.sorted { $0.id.uuidString < $1.id.uuidString }
 
         func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> T? { (try? context.fetch(descriptor))?.first }
@@ -1000,19 +1170,22 @@ final class InboxApplier {
             undoReports[row.id] = report
             return report
         }
-        // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it.
+        // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it. Each kind
+        // removes only the model types it creates.
+        let mayItem = kind == .tripAddPlans || kind == .listAddLink
+        let mayTrip = kind == .tripAddPlans
         var trips: [(UUID, String, ClearList)] = []
         for (id, fingerprint) in recorded {
-            if let item = fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })) {
+            if mayItem, let item = fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })) {
                 let current = (item.link != nil && item.list?.isTripNode != true) ? InboxFingerprint.link(item) : InboxFingerprint.plan(item)
                 if current == fingerprint { context.delete(item); report.removed.append(id) } else { report.kept.append(id) }
-            } else if let receipt = fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })) {
+            } else if kind == .receiptCreate, let receipt = fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })) {
                 if InboxFingerprint.receipt(receipt) == fingerprint { context.delete(receipt); report.removed.append(id) }
                 else { report.kept.append(id) }
-            } else if let recipe = fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })) {
+            } else if kind == .recipeCreate, let recipe = fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })) {
                 if InboxFingerprint.recipe(recipe) == fingerprint { context.delete(recipe); report.removed.append(id) }
                 else { report.kept.append(id) }
-            } else if let list = fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })) {
+            } else if mayTrip, let list = fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })) {
                 trips.append((id, fingerprint, list))
             }
         }

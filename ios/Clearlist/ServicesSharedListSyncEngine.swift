@@ -198,7 +198,7 @@ final class SharedListSyncEngine: ObservableObject {
         for list in lists where list.isSharedRemotely && list.sharedAccountScope == scope {
             context.delete(list)
         }
-        for marker in try context.fetch(FetchDescriptor<AppliedInboxOperation>()) where marker.accountScope == scope {
+        for marker in try context.fetch(FetchDescriptor<AppliedInboxOperation>()) where marker.accountScope == scope || marker.accountScope == InboxApplier.markerScope(scope) {
             context.delete(marker)
         }
         try context.save()
