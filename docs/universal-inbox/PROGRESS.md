@@ -1,0 +1,40 @@
+# Smart Inbox Part 1: progress
+
+The persistent state for the run. Resume from here after a context reset: read `PLAN.md` §9 and §10, then the last row of the stage log.
+
+## Baseline (17 December 2026; taken from `HANDOFF.md`, not rerun)
+
+The branch `claude/smart-inbox` starts at `25360cbf`. `3b301cd7` then adds the brief and the audit.
+
+| Area | Status | Source |
+| --- | --- | --- |
+| Android | `./gradlew check` fully green with Temurin 21, zero failures. `tools/test_port_map.py --check` finds 0 gaps across 1,952 iOS tests. | `HANDOFF.md:23` |
+| Backend | 784/784 tests pass; `deno check` clean. | `HANDOFF.md:24` |
+| Website | Tests and build pass. | `HANDOFF.md:24` |
+| iOS build | Test build, Release build and Watch build succeed at the final head. | `HANDOFF.md:25` |
+| iOS simulator tests | Blocked: Xcode 27.3 needs CoreSimulator 1215.3 and an admin password (`BLOCKERS.md` B1). The last full gate, before the final test-only fixes, passed all 1,952 unit tests on iOS 26.5 and 27.2. | `HANDOFF.md:7-11`, `:25` |
+
+## Stage log
+
+One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Result" gives counts, for example "BE 812/812".
+
+| Date | Batch | Model | Commit | Proof run | Result | Notes and blockers |
+| --- | --- | --- | --- | --- | --- | --- |
+
+## iOS tests awaiting the simulator (B1)
+
+| Batch | Test file and class | Written in commit | Run result |
+| --- | --- | --- | --- |
+
+## Device checks awaiting the owner (B2)
+
+| Check | Batch | Result | Date |
+| --- | --- | --- | --- |
+
+## Domain dependencies reported (brief §3: typed draft behind a flag)
+
+| Domain | Missing module | Flag | Batch |
+| --- | --- | --- | --- |
+| Grocery receipt to budget | Personal budget | `domain:budget` | S1-09 |
+| Restaurants and attractions | Saved places | `domain:places` | S2-10 |
+| Invoices | Bill or reminder object | `domain:invoices` | S2-10 |
