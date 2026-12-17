@@ -7,7 +7,8 @@
  *        a signed URL for the retained original of one of the caller's imports; 404 when there is none (also for
  *        another account's import). The URL lives 60 seconds and is never logged.
  *   POST { "op": "kick" }                          ->  202 { v, kicked: true }
- *        asks the instant worker to run a pass (kickInstantWorker, _shared/inbox/kick.ts); at most once every 10 s.
+ *        asks the instant worker to run a pass (kickInstantWorker, _shared/inbox/kick.ts: a POST to inbox-worker with
+ *        SUPABASE_URL and INBOX_WORKER_SECRET; without them it does nothing); at most once every 10 s.
  * ERRORS  {"error": code, "message", "retryable"} as inbox-ingest (404 adds "not_found").
  */
 

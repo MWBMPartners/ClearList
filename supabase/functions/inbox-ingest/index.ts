@@ -15,6 +15,7 @@
  * ERRORS    {"error": code, "message", "retryable"} with the contract's status; Retry-After on 429 and 503.
  * LOGS      one line per request: status, code, counts. Never content, names, URLs, ids or headers.
  * KICK      an instant-lane import calls kickInstantWorker (_shared/inbox/kick.ts) through EdgeRuntime.waitUntil.
+ *           It posts to the inbox-worker function (SUPABASE_URL and INBOX_WORKER_SECRET); without them it does nothing.
  * Trusted channels (email, test_synthetic) never come here: server code uses submitTrusted (_shared/inbox/trusted.ts).
  */
 
