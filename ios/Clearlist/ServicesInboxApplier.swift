@@ -359,6 +359,49 @@ nonisolated struct InboxPendingAcks: @unchecked Sendable {
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.pendingAcks.\(scope)") }
 }
 
+// MARK: - The person's trip choice
+
+/// Where the person said an ambiguous booking belongs (the review sheet's question): one of this device's trips, or
+/// a new one. Kept on this device against the action id; the applier reads it only when the trips alone can't decide.
+nonisolated enum InboxTripChoice: Equatable, Sendable {
+    case trip(UUID)
+    case newTrip
+
+    fileprivate var stored: String {
+        switch self {
+        case .trip(let id): return id.uuidString.lowercased()
+        case .newTrip: return "new"
+        }
+    }
+
+    fileprivate init?(stored: String) {
+        if stored == "new" { self = .newTrip }
+        else if let id = UUID(uuidString: stored) { self = .trip(id) }
+        else { return nil }
+    }
+}
+
+nonisolated struct InboxTripChoices: @unchecked Sendable {
+    static let defaultsKey = "clearlist.inbox.tripChoices"
+    let defaults: UserDefaults
+
+    private func load() -> [String: String] { defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:] }
+
+    func choice(for action: UUID) -> InboxTripChoice? { load()[action.uuidString.lowercased()].flatMap(InboxTripChoice.init(stored:)) }
+
+    func set(_ choice: InboxTripChoice, for action: UUID) {
+        var all = load()
+        all[action.uuidString.lowercased()] = choice.stored
+        defaults.set(all, forKey: Self.defaultsKey)
+    }
+
+    func clear(_ action: UUID) {
+        var all = load()
+        all[action.uuidString.lowercased()] = nil
+        defaults.set(all, forKey: Self.defaultsKey)
+    }
+}
+
 // MARK: - Local trip matching
 
 /// Which local trip an action's plans belong to (PLAN decision 5). Deterministic; never a guess.
@@ -391,7 +434,8 @@ enum InboxTripMatcher {
         })
     }
 
-    static func resolve(_ payload: InboxTripPayload, lists: [ClearList], scope: String, existingItemIDs: Set<UUID>) -> Resolution {
+    static func resolve(_ payload: InboxTripPayload, lists: [ClearList], scope: String, existingItemIDs: Set<UUID>,
+                        choice: InboxTripChoice? = nil) -> Resolution {
         let trips = personalTrips(in: lists, scope: scope)
         let rootIDs = Set(trips.map(\.id))
         // References already on a personal trip's plans, by root.
@@ -416,12 +460,27 @@ enum InboxTripMatcher {
             // An exact reference beats dates: the trip that already holds it.
             let found = referenceTrips.sorted { $0.uuidString < $1.uuidString }
             if found.count == 1, let trip = byID[found[0]] { return .existing(trip, skip: skip) }
-            return found.count > 1 ? .ambiguous(found) : .createNew(skip: skip)
+            guard found.count > 1 else { return .createNew(skip: skip) }
+            return chosen(choice, among: found, byID: byID, skip: skip) ?? .ambiguous(found)
         }
         let matches = trips.filter { overlapsDates($0, payload: payload, lists: lists) && namesDestination($0, payload: payload) }
         if matches.count == 1 { return .existing(matches[0], skip: skip) }
-        if matches.count > 1 { return .ambiguous(matches.map(\.id).sorted { $0.uuidString < $1.uuidString }) }
+        if matches.count > 1 {
+            let found = matches.map(\.id).sorted { $0.uuidString < $1.uuidString }
+            return chosen(choice, among: found, byID: byID, skip: skip) ?? .ambiguous(found)
+        }
         return .createNew(skip: skip)
+    }
+
+    /// The person's answer to an ambiguity, when it names one of the trips in question (or a new one).
+    private static func chosen(_ choice: InboxTripChoice?, among found: [UUID], byID: [UUID: ClearList], skip: Set<Int>) -> Resolution? {
+        switch choice {
+        case .trip(let id)?:
+            guard found.contains(id), let trip = byID[id] else { return nil }
+            return .existing(trip, skip: skip)
+        case .newTrip?: return .createNew(skip: skip)
+        case nil: return nil
+        }
     }
 
     /// The booking's first and last day: the new trip's range, else the plans' days.
@@ -550,7 +609,8 @@ final class InboxApplier {
                 let payload = try InboxPayloads.trip(row.payload)
                 let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
                 if case .ambiguous = InboxTripMatcher.resolve(payload, lists: lists, scope: account,
-                                                              existingItemIDs: existingItemIDs(payload.planIDs, in: context)) {
+                                                              existingItemIDs: existingItemIDs(payload.planIDs, in: context),
+                                                              choice: InboxTripChoices(defaults: defaults).choice(for: row.id)) {
                     return await sendToReview(row, done: done)
                 }
             } else if kind == .listAddLink, row.state == "approved" {
@@ -628,7 +688,7 @@ final class InboxApplier {
     private func write(_ kind: InboxActionKind, payload: InboxJSON, actionID: UUID, scope: String, in context: ModelContext) throws -> Written {
         var written = Written()
         switch kind {
-        case .tripAddPlans: written = try writeTrip(try InboxPayloads.trip(payload), scope: scope, in: context)
+        case .tripAddPlans: written = try writeTrip(try InboxPayloads.trip(payload), scope: scope, actionID: actionID, in: context)
         case .receiptCreate: written = try writeReceipt(try InboxPayloads.receipt(payload), in: context)
         case .recipeCreate: written = try writeRecipe(try InboxPayloads.recipe(payload), in: context)
         case .listAddLink: written = try writeLink(try InboxPayloads.link(payload), in: context)
@@ -649,11 +709,12 @@ final class InboxApplier {
 
     // trip.add_plans
 
-    private func writeTrip(_ payload: InboxTripPayload, scope: String, in context: ModelContext) throws -> Written {
+    private func writeTrip(_ payload: InboxTripPayload, scope: String, actionID: UUID, in context: ModelContext) throws -> Written {
         var written = Written()
         let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
         let resolution = InboxTripMatcher.resolve(payload, lists: lists, scope: scope,
-                                                  existingItemIDs: existingItemIDs(payload.planIDs, in: context))
+                                                  existingItemIDs: existingItemIDs(payload.planIDs, in: context),
+                                                  choice: InboxTripChoices(defaults: defaults).choice(for: actionID))
         let root: ClearList
         let skip: Set<Int>
         switch resolution {
