@@ -951,16 +951,19 @@ final class ClearlistUITests: XCTestCase {
     @MainActor
     private func openDetail(_ card: XCUIElement, store: String, in app: XCUIApplication) {
         card.tap()
-        let detail = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", store)).firstMatch
+        // The detail's bar reads "Receipt"; the store's name is in the header card, and "Items" heads the lines.
+        let detail = app.navigationBars["Receipt"]
         XCTAssertTrue(detail.waitForExistence(timeout: 5), "\(store) didn't open on the first tap")
-        XCTAssertTrue(app.staticTexts["ITEMS"].exists)
+        let header = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", store)).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 5), "\(store)'s header card")
+        // `.textCase(.uppercase)` may reach accessibility as "ITEMS", so match either case.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Items")).firstMatch.waitForExistence(timeout: 5))
     }
 
     /// Scrolls a receipt's detail a screen further down.
     @MainActor
     private func scrollDetail(of store: String, in app: XCUIApplication) {
-        let bar = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", store)).firstMatch
-        app.dragContent(below: bar, by: -0.5)
+        app.dragContent(below: app.navigationBars["Receipt"], by: -0.5)
     }
 
     @MainActor
