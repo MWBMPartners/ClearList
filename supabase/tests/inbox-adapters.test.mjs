@@ -93,7 +93,7 @@ test("a schema.org FlightReservation is read without a model and becomes one tri
   assert.equal(r.extraction.validation.level, "verified");
   const b = r.extraction.draft.bookings[0];
   assert.deepEqual([b.kind, b.reference, b.number, b.title], ["flight", "QX7RTZ", "SK 214", "Skylark Air SK 214"]);
-  assert.deepEqual(b.start, { date: "2027-01-12", time: "07:45", place: "London Gatwick", time_zone: null });
+  assert.deepEqual(b.start, { date: "2027-01-12", time: "07:45", place: "London Gatwick", time_zone: null, utc_offset: "+00:00" }); // S2-10: the printed offset is kept
   assert.deepEqual(b.price, { amount_minor: 14820, currency: "GBP" });
 
   const action = proposeFor("booking", r.extraction.draft, page([flightLd]));

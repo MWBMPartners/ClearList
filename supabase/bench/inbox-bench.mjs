@@ -19,7 +19,7 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { SLICE_ADAPTERS, proposeFor } from "../functions/_shared/inbox/adapters/index.ts";
+import { ALL_ADAPTERS, proposeFor } from "../functions/_shared/inbox/adapters/index.ts";
 import {
   callCostMicroUsd, DEFAULT_MODEL_CONFIG, laneCeilingMicroUsd, MODEL_CATALOG, PRICE_READ_ON, PRICE_SOURCE, TOKEN_ESTIMATE,
   worstCaseMicroUsd,
@@ -228,7 +228,7 @@ async function drive(item, lane, deps, client, polls) {
  *  the router as before S2-09 (a classifying call first, then the domain's prompt), to show the one-pass effect. */
 export async function runFixture(item, { lane, models, clientFor, polls = async () => {}, onePass = true }) {
   const client = instrument(clientFor(item));
-  const deps = { adapters: SLICE_ADAPTERS, client, models, policy: POLICY, onePass };
+  const deps = { adapters: ALL_ADAPTERS, client, models, policy: POLICY, onePass };
   const { route, calls, batches } = await drive(item, lane, deps, client, polls);
   const draft = route.extraction?.draft ?? null;
   const action = route.status === "extracted" && draft && route.domain !== "unknown" ? proposeFor(route.domain, draft, item.input) : null;
@@ -349,7 +349,7 @@ export function renderReport(run, meta) {
   L("## Method");
   L();
   L(`- **Fixtures:** ${meta.fixtureCount} synthetic, de-identified documents in \`supabase/bench/fixtures/\` (a flight as text and as a PDF-text sidecar, hotel, train, event, amended and cancelled bookings, a noisy grocery receipt, a restaurant receipt, a multi-page receipt, a handwritten-style receipt with messy OCR, a recipe with and without JSON-LD, a plain link, a shopping list and an unknown document). Each has expected fields (\`manifest.json\`). No real person, confirmation number or address appears.`);
-  L("- **Pipeline:** the real `routeImport` (instant lane) and `routeOvernight` / `resumeOvernight` (overnight lane, a Message Batches round trip), the real adapters (`SLICE_ADAPTERS`), validation (`schemas.ts`) and policy (`decide`). The policy is run with every gate open (opted in, `auto_file` on, threshold met) to show what it WOULD do once auto-filing is enabled (D6); today it never auto-files.");
+  L("- **Pipeline:** the real `routeImport` (instant lane) and `routeOvernight` / `resumeOvernight` (overnight lane, a Message Batches round trip), the real adapters (`ALL_ADAPTERS`), validation (`schemas.ts`) and policy (`decide`). The policy is run with every gate open (opted in, `auto_file` on, threshold met) to show what it WOULD do once auto-filing is enabled (D6); today it never auto-files.");
   L(`- **Replies:** ${live ? "live Messages API calls under a hard cap, counted by `count_tokens`; usage comes from each reply." : "simulated: `replies.json`, hand-written. Input tokens are the client's typical estimate, output tokens are estimated from the reply length."}`);
   L(`- **Prices:** \`cost.ts\` \`MODEL_CATALOG\`, read ${PRICE_READ_ON} (${PRICE_SOURCE}). Batch calls bill half. Pence use an illustrative $${POLICY.usdPerGbp} per £1 (D4 sets the real rate).`);
   L("- **Precision** is the share of the fields the pipeline printed that equal the expected value; **coverage** is the share of the expected fields it printed correctly. An abstained field lowers coverage, never precision. n/a means nothing was printed.");
