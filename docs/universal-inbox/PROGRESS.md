@@ -24,6 +24,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-17 | S1-04 | Sonnet | `694c0ec3` | IOS | build-for-testing and Release OK, ClearlistShare included | 2 warnings: main-actor `AppGroup.identifier` used as a default argument (S1-10 fixes) |
 | 2026-12-17 | S1-01 | Opus | `154b4361` (merge `409bdc81`) | BE | BE 911/911 on the merged branch (21 inbox-core) | Deviations from PLAN §2 are listed in the S1-01 commit. S1-02 and S1-06 must add their files to ROLLOUT's step A list (rollout-order test) |
 | 2026-12-17 | S1-10 | Sonnet | `a3c70a2c` (merge `e97ee243`) | IOS | build-for-testing and Release OK, ClearlistShare included; the S1-04 warnings are cleared | Adds `ServicesInboxShareCapture.swift` and an outbox `channel` field. With smart filing off, an image-only share shows "Smart Filing Is Off". The success body is now pinned in CONTRACT §7 |
+| 2026-12-17 | S1-05 | Opus | `ef6b3cde` (merge `673873d3`) | BE, DENO | BE 973/973 on the merged branch (62 new); deno clean | Prices in `cost.ts` come from the claude-api skill (Sonnet 5.5 $2/$10, batch $1/$5); S2-15 confirms them live. Sonnet for every role, no escalation (D5). A file without text is classified and extracted in one call. FOLLOW-UP: trip-ai's `outgoing()` leaves a UUID's first 8 characters unblanked (live in production; the fix needs a trip-ai redeploy, so ask the owner) |
 
 ## iOS tests awaiting the simulator (B1)
 

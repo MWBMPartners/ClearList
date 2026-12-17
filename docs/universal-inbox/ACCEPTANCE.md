@@ -83,15 +83,15 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.19 | Idempotency, atomic reservation, transactional writes, backoff, leases, dead letters | S1-02 | `inbox-queue`, `inbox-ledger` | todo |
 | §3.20 | Statuses cover local pending, received, queued, processing, needs review, filed, failed, quota held | S1-01, S1-04 | Check constraint plus status model | partial: status model (S1-04) |
 | §3.21 | Replays never duplicate writes or charge twice | S1-02, S1-07 | Replay tests | todo |
-| §3.22 | Vision OCR and deterministic text and PDF parsing come first | S1-05, S2-07 | Router test; sidecar use | todo |
+| §3.22 | Vision OCR and deterministic text and PDF parsing come first | S1-05, S2-07 | Router test; sidecar use | partial: extraction layer done (S1-05) |
 | §3.23 | Only the needed content goes to an approved model; cheap model if validated; selective escalation | S1-05, S2-15 | Router test; benchmark | blocked: B4 (validation) |
 | §3.24 | Overnight tasks batched; no exact completion time promised | S1-08 | `inbox-batch` test; copy | todo |
-| §3.25 | Bounded typed schemas; fields, totals, currency, date, time zone and evidence validated | S1-05, S1-09 | Extract and adapter tests | todo |
-| §3.26 | Model output is untrusted; no tool calls or database writes | S1-05 | Injection test; no tools in the request | todo |
+| §3.25 | Bounded typed schemas; fields, totals, currency, date, time zone and evidence validated | S1-05, S1-09 | Extract and adapter tests | partial: extraction layer done (S1-05) |
+| §3.26 | Model output is untrusted; no tool calls or database writes | S1-05 | Injection test; no tools in the request | partial: extraction layer done (S1-05) |
 | §3.27 | Matching reads only authorised, relevant records and scores ids, dates, place, merchant, total, rules | S1-09 | `inbox-match` test | todo |
 | §3.28 | Exact ids preferred; model confidence not relied on; reasons kept; abstain on conflict | S1-09 | Policy and match tests | todo |
 | §3.29 | Thresholds calibrated on test data | S2-15 | `BENCHMARK.md` | blocked: B4 |
-| §3.30 | A user's history is never sent to the model | S1-05 | Prompt builder test | todo |
+| §3.30 | A user's history is never sent to the model | S1-05 | Prompt builder test | partial: extraction layer done (S1-05) |
 | §3.31 | Flights, hotels, trains and events go to the itinerary | S1-09, S2-10 | Adapter tests | todo |
 | §3.32 | Restaurants and attractions go to private saved places | S2-10 | Typed draft behind flag `domain:places` (no module) | todo |
 | §3.33 | Grocery receipts go to purchases and budget | S1-09 | Receipt adapter test; budget flagged | todo |
@@ -99,7 +99,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.35 | Shopping lists become proposed deduped items | S2-10, S2-11 | Dedupe test | todo |
 | §3.36 | Recipes become a recipe plus suggested items | S1-09 | Adapter test | todo |
 | §3.37 | Invoices become a private bill or reminder suggestion | S2-10 | Typed draft behind flag `domain:invoices` | todo |
-| §3.38 | Unknown content goes to review | S1-05 | Classifier test | todo |
+| §3.38 | Unknown content goes to review | S1-05 | Classifier test | partial: extraction layer done (S1-05) |
 | §3.39 | A domain with no module keeps a typed draft behind a flag; no invented modules | S2-09 | Flags plus dependency notes in `PROGRESS.md` | todo |
 | §4.1 | Auto-file only opted-in, private, low-risk, reversible, high-evidence actions | S1-09 | Policy matrix test | todo |
 | §4.2 | One trip matches: file it; none: private draft; several: one question | S1-09, S1-11 | Policy and applier tests | todo |
@@ -123,28 +123,28 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §4.20 | Plan tiers: Free 4; Pro 40 (10 instant, 30 overnight) | S1-02 | Ledger tests; grants test | todo |
 | §4.21 | Every channel shares one ledger | S1-02, S1-13 | Synthetic channel charges the same ledger | todo |
 | §4.22 | Atomic reservation before AI; release or settle on the outcome | S1-02, S1-08 | Ledger and pipeline tests | todo |
-| §4.23 | Server limits for tokens, pages, attachments, retries, rate and spend | S1-02, S1-05, S1-07 | Caps tests | todo |
+| §4.23 | Server limits for tokens, pages, attachments, retries, rate and spend | S1-02, S1-05, S1-07 | Caps tests | partial: extraction layer done (S1-05) |
 | §4.24 | Excess imports held within retention, with their status shown | S1-02, S1-12 | `quota_held` test; "On Hold" row | todo |
-| §4.25 | Deterministic work makes no AI call; accounting semantics preserved | S1-05, S1-02 | Router and ledger tests | todo |
+| §4.25 | Deterministic work makes no AI call; accounting semantics preserved | S1-05, S1-02 | Router and ledger tests | partial: extraction layer done (S1-05) |
 | §4.26 | Benchmark per type and model: tokens, retries, escalation, batch, storage and egress, cost per success; typical 20-task and worst 40-task months | S2-15 | `BENCHMARK.md` from real calls | blocked: B4 |
 | §4.27 | Configurable hard money limits and a global circuit breaker; values proposed to the owner | S1-02, S2-15 | Caps tests; proposal in `BENCHMARK.md` | todo |
-| §4.28 | No unverified model name, price or escalation rate assumed | S1-05, S2-15 | Model ids from config; prices re-checked live | todo |
+| §4.28 | No unverified model name, price or escalation rate assumed | S1-05, S2-15 | Model ids from config; prices re-checked live | partial: extraction layer done (S1-05) |
 | §5.1 | Private storage and short-lived signed URLs | S1-01, S1-07 | Storage and signed-URL tests | partial: S1-01 part done |
 | §5.2 | Tenant isolation through RLS; least-privilege service access | S1-01, S1-14 | RLS matrix; review | partial: RLS and the cross-tenant matrix done (S1-01); S1-14 review pending |
 | §5.3 | Server-side entitlement checks; secret management | S1-02, S2-16 | Ledger tests; secrets checklist | todo |
 | §5.4 | Secure webhook authentication | n/a | — | n/a: Part 1 has no inbound webhook (Batches results are polled) |
 | §5.5 | MIME, file-signature and size validation; sandboxed parsing | S1-03, S1-07 | Sniff vectors; no server parser | partial: sniff vectors done (S1-03); route checks in S1-07 |
 | §5.6 | SSRF protection (redirects, private IPs, DNS rebinding) | S1-09 | Reuses the link-preview vectors | todo |
-| §5.7 | Prompt-injection defence, schema allowlists, redacted logs, audit history | S1-05, S1-07 | Injection and log tests; events | todo |
+| §5.7 | Prompt-injection defence, schema allowlists, redacted logs, audit history | S1-05, S1-07 | Injection and log tests; events | partial: extraction layer done (S1-05) |
 | §5.8 | Consent enforced before external AI processing | S1-08 | `consent_held` test | todo |
 | §5.9 | Retention, deletion and export; data removed on account deletion | S2-12, S2-14, S1-01 | Retention, export and deletion tests | partial: S1-01 part done |
 | §5.10 | Apple privacy and UK GDPR checked; owner review materials prepared | S2-17 | `PRIVACY_REVIEW.md` | blocked: B7 (approval) |
-| §5.11 | Fixtures for each capture type, OCR and extraction (multi-page, handwritten, amended, cancelled) | S1-05, S2-03, S2-15 | Fixture set | todo |
-| §5.12 | Tests: correct fields, no hallucination, ambiguity, abstention, rule precedence, undo | S1-05, S1-09, S2-01 | Named tests | todo |
+| §5.11 | Fixtures for each capture type, OCR and extraction (multi-page, handwritten, amended, cancelled) | S1-05, S2-03, S2-15 | Fixture set | partial: extraction layer done (S1-05) |
+| §5.12 | Tests: correct fields, no hallucination, ambiguity, abstention, rule precedence, undo | S1-05, S1-09, S2-01 | Named tests | partial: extraction layer done (S1-05) |
 | §5.13 | Tests: duplicate delivery and concurrency, cross-account, malicious input, oversize files, quotas, billing idempotency | S1-02, S1-07, S2-18 | Named tests | todo |
 | §5.14 | Tests: offline and expired auth, worker crash and retry, API or Supabase outages, notification suppression, sync conflicts | S1-08, S1-10, S1-11, S2-13 | Named tests; DEV for offline | blocked: B2 (DEV part); code built and compiling, unit tests written (S1-10) |
 | §5.15 | Full regression suite plus new Swift unit and UI, backend integration and security tests | G1, G2 | BE, AND, IOS-B, IOS-T | blocked: B1 (IOS-T) |
-| §5.16 | Billing simulated and documents synthetic by default | S1-05, S2-15 | Recorded mode is the default | todo |
+| §5.16 | Billing simulated and documents synthetic by default | S1-05, S2-15 | Recorded mode is the default | partial: extraction layer done (S1-05) |
 | §5.17 | Gate: all applicable tests pass, with evidence | G2 | `PROGRESS.md` log | blocked: B1 |
 | §5.18 | Gate: no new high or critical security findings | S1-14, S2-18 | Review reports | todo |
 | §5.19 | Gate: no cross-tenant access, duplicated financial records or unauthorised actions | S2-18 | Red-team tests | todo |
