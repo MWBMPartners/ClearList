@@ -34,10 +34,13 @@ public object MembershipText {
 
     public const val OWNER: String = "Owner"
 
+    /** Who the owner's Leave names when the successor has no display name (iOS `?? "Someone"`). */
+    public const val SOMEONE: String = "Someone"
+
     public fun notMember(
         name: String?,
         trip: Boolean,
-    ): String = "${name ?: "They"} ${if (name == null) "aren't" else "isn't"} on this ${noun(trip)} any more."
+    ): String = "${name ?: "They"} isn't on this ${noun(trip)} any more."
 
     public fun soleMember(trip: Boolean): String = "You're the only one on this ${noun(trip)}. Stop sharing or delete it instead."
 

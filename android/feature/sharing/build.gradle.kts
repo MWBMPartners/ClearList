@@ -27,4 +27,8 @@ iosSourceInputs(
     "../ios/Clearlist",
     "ViewsShareListSheet.swift",
     "UtilitiesTripAI*.swift",
+    "ServicesMembership.swift",
+    "ViewsComponentsCollaborationUI.swift",
+    "ViewsDeleteAccountView.swift",
+    "ServicesSharedListSyncEngine.swift",
 )
