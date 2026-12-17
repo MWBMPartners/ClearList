@@ -4,18 +4,19 @@
 //
 //  Settings ▸ Smart Inbox (S1-12): the one-time AI and privacy consent, the switch for smart filing, the default
 //  lane (straight away or overnight) and the opt-in for automatic filing, which is off until the person turns it on.
-//  Saved on the server, so every device follows. Learned Rules (S2-02) opens from here; Stage 2 adds a digest and retention.
+//  Saved on the server, so every device follows. Learned Rules (S2-02) opens from here; The daily digest (with its time) and urgent alerts (S2-13) save as notification preferences.
 //
 //  OWNER REVIEW: the consent wording below (`consentTitle`, `consentMessage`) and the footer are drafts. They are
 //  marked here and listed in the S1-12 hand-off; nothing else in the section is legal or privacy copy.
 //
-//  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`, `inbox-rules-link`.
+//  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`, `inbox-rules-link`, `inbox-digest`, `inbox-digest-time`, `inbox-urgent-alerts`, `inbox-notify-note`.
 //
 
 import SwiftUI
 
 struct InboxSettingsSection: View {
     @State private var model = InboxSettingsModel()
+    @State private var notify = InboxNotifyModel()
     @State private var askConsent = false
     @State private var confirmWithdraw = false
 
@@ -49,6 +50,23 @@ struct InboxSettingsSection: View {
             }
             if model.settings.smartFiling {
                 InboxRulesLink()
+                Toggle("Daily Digest", isOn: digest)
+                    .disabled(!notify.isLoaded || notify.isSaving)
+                    .accessibilityIdentifier("inbox-digest")
+                if notify.prefs.digest {
+                    DatePicker("Digest Time", selection: digestTime, displayedComponents: .hourAndMinute)
+                        .disabled(notify.isSaving)
+                        .accessibilityIdentifier("inbox-digest-time")
+                }
+                Toggle("Urgent Alerts", isOn: urgentAlerts)
+                    .disabled(!notify.isLoaded || notify.isSaving)
+                    .accessibilityIdentifier("inbox-urgent-alerts")
+                if let message = notify.message {
+                    Text(message)
+                        .appFont(size: 13)
+                        .foregroundStyle(Color.warningText)
+                        .accessibilityIdentifier("inbox-notify-note")
+                }
             }
             if model.settings.consentGiven {
                 Button("Withdraw Consent", role: .destructive) { confirmWithdraw = true }
@@ -68,7 +86,7 @@ struct InboxSettingsSection: View {
                  ? "Things you send to ClearList are read and proposed for you to confirm. Automatic filing only covers low-risk items, and you can undo any of it."
                  : "Send a booking, receipt, recipe or link to ClearList and have it filed for you. Off by default.")
         }
-        .task { await model.load() }
+        .task { await model.load(); await notify.load() }
         .confirmationDialog(Self.consentTitle, isPresented: $askConsent, titleVisibility: .visible) {
             Button("Agree and Turn On") { Task { await turnOn() } }
             Button("Cancel", role: .cancel) {}
@@ -93,6 +111,25 @@ struct InboxSettingsSection: View {
 
     private var lane: Binding<String> {
         Binding(get: { model.settings.defaultLane }, set: { value in Task { await model.setDefaultLane(value) } })
+    }
+
+    private var digest: Binding<Bool> {
+        Binding(get: { notify.prefs.digest }, set: { value in Task { await notify.setDigest(value) } })
+    }
+
+    private var urgentAlerts: Binding<Bool> {
+        Binding(get: { notify.prefs.urgentAlerts }, set: { value in Task { await notify.setUrgentAlerts(value) } })
+    }
+
+    /// The digest's time as a date today, so the picker shows hours and minutes; the server keeps "HH:MM" in the account's zone.
+    private var digestTime: Binding<Date> {
+        Binding(get: {
+            let parts = InboxNotifyPrefs.parse(notify.prefs.digestTime) ?? (8, 0)
+            return Calendar.current.date(bySettingHour: parts.hour, minute: parts.minute, second: 0, of: Date()) ?? Date()
+        }, set: { value in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: value)
+            Task { await notify.setDigestTime(hour: parts.hour ?? 8, minute: parts.minute ?? 0) }
+        })
     }
 
     private var autoFile: Binding<Bool> {

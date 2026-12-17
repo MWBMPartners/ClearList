@@ -68,6 +68,9 @@ export interface WorkerDeps {
   /** Drains the retention purge queue through the Storage API (`drainStoragePurge`, CONTRACT §16.4); an instant pass runs
    *  it once its jobs are done. */
   purge?: () => Promise<PurgeResult>;
+  /** The Smart Inbox notifier (`runNotify`, notify.ts; CONTRACT §16.6): an instant pass runs it once its jobs and the purge
+   *  are done. It throttles itself and never throws. */
+  notify?: () => Promise<unknown>;
 }
 
 export type JobOutcome =
@@ -866,6 +869,10 @@ export async function runInstant(deps: WorkerDeps, options: { claimWindowMs?: nu
       const p = await deps.purge();
       log(deps, { event: "purge", removed: p.removed, batches: p.batches, stopped: p.stopped ?? "none" });
     } catch { log(deps, { event: "purge_failed" }); }
+  }
+  // The daily digest and urgent alerts (S2-13): after the users' jobs, within the pass's time. It claims each send itself.
+  if (deps.notify && summary.stopped !== "claim_failed" && deps.now() < window) {
+    try { await deps.notify(); } catch { log(deps, { event: "notify_failed" }); }
   }
   log(deps, { event: "pass", mode: "instant", claimed: summary.claimed, completed: summary.completed, deferred: summary.deferred, retried: summary.retried, dead: summary.dead });
   return summary;

@@ -679,3 +679,10 @@ export const S1_FIX_INTERNAL = ["clearlist_inbox_key_capped(uuid)"];
 CLIENT_RPCS.push(...S1_FIX_CLIENT_RPCS);
 SERVICE_RPCS.push(...S1_FIX_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...S1_FIX_TRIGGER_FUNCTIONS);
+
+// ── S2-13: what the notifier reads (20261218120100_inbox_notify) ────────────────────────────────────────────────────
+
+export const NOTIFY_VERSION = "20261218120100";
+/** Service-only: EXECUTE to service_role alone. */
+export const NOTIFY_SERVICE_RPCS = ["inbox_notify_context(uuid)", "inbox_notify_owners(integer)"];
+SERVICE_RPCS.push(...NOTIFY_SERVICE_RPCS);
