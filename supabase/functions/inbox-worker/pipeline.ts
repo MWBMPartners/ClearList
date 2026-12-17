@@ -109,25 +109,48 @@ export function callUsage(r: ModelResult, mode: "standard" | "batch"): { usage: 
 /** The model client the router sees for one job: every standard call is begun and ended in the ledger, so the database's
  *  consent, flag, breaker and cap checks run before it, and what it cost is recorded after it. A refusal throws; the
  *  pipeline turns it into a deferral (AI paused), a hold (no consent) or a review (over the ceiling). */
+export type MeterOptions = {
+  consent: boolean;
+  /** Why AI is paused as the load saw it (the breaker, the ai flag), or null. The database decides at each call; this only
+   *  keeps content from being sent to a count endpoint while it is. */
+  paused: string | null;
+  deadlineAt?: number;
+  now: () => number;
+};
+
 export class Meter implements ModelClient {
   readonly mode: ModelClient["mode"];
   /** The last input count the router asked for: the call it precedes is the one it counted. */
   private counted = 0;
+  private hint: { pdfPages?: number | null } = {};
   lastFailure: string | null = null;
   calls = 0;
-  constructor(private readonly raw: ModelClient, private readonly store: WorkerStore, private readonly task: string | null,
-    private readonly opts: { consent: boolean; deadlineAt?: number; now: () => number }) { this.mode = raw.mode; }
+  private readonly raw: ModelClient;
+  private readonly store: WorkerStore;
+  private readonly task: string | null;
+  private readonly opts: MeterOptions;
+  constructor(raw: ModelClient, store: WorkerStore, task: string | null, opts: MeterOptions) {
+    this.raw = raw; this.store = store; this.task = task; this.opts = opts; this.mode = raw.mode;
+  }
+
+  /** Counting sends the request to the provider, so it needs the same go-ahead as the call it precedes. */
+  private guard(): void {
+    if (!this.opts.consent) throw new ConsentHeld();
+    if (this.opts.paused !== null) throw new AiHeld(this.opts.paused, HELD_DELAYS[this.opts.paused] ?? 300);
+  }
 
   async countTokens(body: MessagesBody, hint?: { pdfPages?: number | null }): Promise<number> {
+    this.guard();
+    this.hint = hint ?? {};
     this.counted = await this.raw.countTokens(body, hint);
     return this.counted;
   }
 
   async send(body: MessagesBody): Promise<ModelResult> {
-    if (!this.opts.consent) throw new ConsentHeld();
+    this.guard();
     if (this.task === null) throw new Unrunnable("task_missing");
     if (this.opts.deadlineAt !== undefined && this.opts.now() + MODEL_TIMEOUT_MS > this.opts.deadlineAt) throw new AiHeld("deadline", 5);
-    const inputTokens = Math.max(this.counted, estimateInputTokens(body, "typical"));
+    const inputTokens = this.counted > 0 ? this.counted : estimateInputTokens(body, "upper", this.hint);
     const worst = worstCaseMicroUsd({ model: body.model, mode: "standard", inputTokens, maxTokens: body.max_tokens, fallback: body.fallbacks !== undefined })
       ?? worstCaseMicroUsd({ model: body.model, mode: "standard", inputTokens, maxTokens: body.max_tokens, fallback: false }) ?? 10_000_000;
     const begun = await this.store.begin(this.task, body.model, "standard", worst);
@@ -230,7 +253,9 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
   }
 
   const input = inputFor(loaded, { fileBase64, structured });
-  const meter = new Meter(deps.client, store, loaded.task?.id ?? null, { consent, deadlineAt: deps.deadlineAt, now: deps.now });
+  const meter = new Meter(deps.client, store, loaded.task?.id ?? null, {
+    consent, paused: loaded.ops.breaker_open ? "breaker_open" : loaded.flags.ai === true ? null : "ai_disabled", deadlineAt: deps.deadlineAt, now: deps.now,
+  });
   const routerDeps = {
     adapters: deps.adapters ?? SLICE_ADAPTERS, client: meter,
     models: { classify: loaded.ops.model_classify, extract: loaded.ops.model_extract, escalate: loaded.ops.model_escalate },

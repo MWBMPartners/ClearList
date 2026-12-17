@@ -75,7 +75,8 @@ export type BatchRow = { batch_id: string; provider_batch_id: string | null; job
 export type { MessagesBody, StructuredData };
 
 export class WorkerStore {
-  constructor(private readonly client: RpcClient) {}
+  private readonly client: RpcClient;
+  constructor(client: RpcClient) { this.client = client; }
 
   private async call<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
     let r: { data: unknown; error: unknown };
