@@ -9,14 +9,15 @@ import { INBOX_LIMITS } from "./contract.ts";
 import type { ExtractionInput, SliceDomain } from "./adapter.ts";
 import { outgoing, plain } from "../../trip-ai/sanitize.ts";
 
-export const PROMPT_VERSION = "inbox-prompts-v1";
+export const PROMPT_VERSION = "inbox-prompts-v2";
 /** classify: the domain from a minimal text excerpt; a slice domain: extraction; combined: both in one pass, for a
- *  file with no text (an image or a PDF), so the file is read once, not twice. */
-export type PromptTask = "classify" | "combined" | SliceDomain;
+ *  file with no text (an image or a PDF), so the file is read once, not twice; change: what a notice about something
+ *  the person already has reports (an amendment, a cancellation or a refund; reconcile.ts, S2-03). */
+export type PromptTask = "classify" | "combined" | "change" | SliceDomain;
 
 /** Output budget per task: thinking counts toward it, and the cost guard prices every token of it (cost.ts). */
 export const MAX_OUTPUT_TOKENS: Readonly<Record<PromptTask, number>> = {
-  classify: 600, combined: 1500, booking: 1500, receipt: 1500, recipe: 1500, link: 500,
+  classify: 600, combined: 1500, change: 700, booking: 1500, receipt: 1500, recipe: 1500, link: 500,
 };
 
 export const DOCUMENT_TITLE = "Shared content";
@@ -45,7 +46,8 @@ const FIELDS: Readonly<Record<SliceDomain, string>> = {
   booking: `1. bookings: one entry per thing the traveller will be at: each flight or train leg (a connection or a return is several entries), each hotel stay, each event. kind is flight, hotel, train or event. Ignore adverts, offers, suggestions and past trips. If the content is not a booking, return no entries.
 2. title: the airline or train operator, the hotel, or the event, as printed. number: the flight or train number, as printed. reference: the booking reference, PNR or confirmation number, as printed.
 3. start and end: for transport the departure and the arrival; for a hotel the check-in and the check-out; for an event its start and, if printed, its end. date is YYYY-MM-DD and time is 24-hour HH:MM, both local to the place and as printed; never convert between time zones. quote is the exact printed text the date and time come from. place is the airport, station, hotel or venue, as printed. time_zone is the IANA time zone of that place only when you are certain; otherwise empty.
-4. price: amount is the price printed for this entry, currency its ISO 4217 code, and quote the exact printed price. If one price covers several entries, give it on the first only. Empty when no price is printed.`,
+4. price: amount is the price printed for this entry, currency its ISO 4217 code, and quote the exact printed price. If one price covers several entries, give it on the first only. Empty when no price is printed.
+5. A booking that was changed (new times, dates or places, or an itinerary that replaces an earlier one) is extracted as it now stands. A notice that only cancels a booking or reports a refund has no entries.`,
   receipt: `1. merchant: the shop's name, as printed.
 2. date: value is the purchase date as YYYY-MM-DD; quote is the exact printed date.
 3. currency: the ISO 4217 code of the receipt's currency.
@@ -93,6 +95,16 @@ ${FIELDS.recipe}
 link:
 ${FIELDS.link}`,
 
+  change: `You read one notice a person shared to their ClearList inbox about a booking or a purchase they already have: a change to a booking, a cancellation, or a refund. You say what it reports, so that the earlier record can be updated once they have reviewed it.
+
+${UNTRUSTED}
+
+Fields:
+1. kind: amendment (the booking's times, dates or places were changed, or this replaces an earlier itinerary), cancellation (the booking, or part of it, was cancelled), refund (money was paid back for a booking or an order), or none (anything else, such as a new booking, an advert, a reminder or a policy). A cancellation that also refunds is a cancellation, with the refund filled in. When in doubt, none.
+2. references: each booking reference, PNR, confirmation, ticket or order number the notice prints, exactly as printed.
+3. statement: the exact printed sentence or heading that says what happened, at most 300 characters; empty when kind is none.
+4. cancellation: for a cancellation, scope is all when the whole booking is cancelled, part when only some legs, nights or tickets are, and unknown otherwise; numbers lists the flight or train numbers of the cancelled legs, as printed. Otherwise unknown and an empty list.
+5. refund: when the notice prints an amount paid back, amount is that amount as a number, currency its ISO 4217 code and quote the exact printed line holding it; date is the day it was refunded as YYYY-MM-DD with its exact printed quote, or empty. Otherwise null and empty.`,
   booking: extraction("booking"),
   receipt: extraction("receipt"),
   recipe: extraction("recipe"),
