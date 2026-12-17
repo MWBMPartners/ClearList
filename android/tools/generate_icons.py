@@ -157,6 +157,7 @@ SYMBOLS = {
     "doc.text.fill": "description:fill",
     "doc.text.magnifyingglass": "find_in_page",
     "doc.text.viewfinder": "document_scanner",
+    "doc.viewfinder": "document_scanner",
     "dumbbell": "fitness_center",
     "ellipsis": "more_horiz",
     "ellipsis.circle": "ring:more_horiz",
@@ -176,6 +177,7 @@ SYMBOLS = {
     "flag": "flag",
     "flame": "local_fire_department",
     "flame.fill": "local_fire_department:fill",
+    "folder": "folder",
     "folder.fill": "folder:fill",
     "ferry.fill": "directions_boat:fill",
     "fork.knife": "restaurant",
@@ -357,6 +359,7 @@ NOT_DRAWN = {
     "doc.richtext": "Choose PDF's icon (ViewsBookingImportView.swift:265): Android draws doc.text",
     "envelope.open": "Trip ▸ More ▸ Import Booking… (ViewsTripRootView.swift:353): Android draws envelope",
     "suitcase.rolling": "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
+    "tray.and.arrow.down": "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift:35): the Smart Inbox is not on Android yet",
 }
 
 # How large a glyph sits inside a ring or disc, as a share of the icon (Material's circled icons use about this).

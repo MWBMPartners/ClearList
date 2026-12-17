@@ -5,12 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.mwbm.clearlist.core.data.BookingInboxStore
+import com.mwbm.clearlist.core.data.inbox.InboxShareInput
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -25,6 +27,7 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 public class ShareActivity : ComponentActivity() {
     private val viewModel: ShareViewModel by viewModels()
+    private val inbox: InboxShareViewModel by viewModels()
 
     /** In the app's locale, as iOS's extension runs in its own bundle's English (AppLocales, M14b). */
     override fun attachBaseContext(newBase: Context) {
@@ -35,10 +38,30 @@ public class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Smart filing on (and signed in): everything shared is saved to the Smart Inbox outbox with no prompt. Off, today's flows
+        // below are unchanged, and a share of nothing they take (an image) only says that smart filing is off (iOS ShareViewController).
+        if (inbox.takesShare()) {
+            inbox.start(SharedIntent.inboxInputs(intent, contentResolver, packageName))
+            showInbox()
+            return
+        }
+        if (!SharedIntent.takenWithoutSmartFiling(intent)) {
+            inbox.showOff()
+            showInbox()
+            return
+        }
         viewModel.start(SharedIntent.content(intent), SharedIntent.booking(intent, contentResolver, packageName))
         setContent {
             ClearlistTheme(ClearlistStyle.NATIVE, darkMode = isSystemInDarkTheme()) {
                 ShareScreen(viewModel, onClose = ::finish, onOpenApp = ::openApp)
+            }
+        }
+    }
+
+    private fun showInbox() {
+        setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = isSystemInDarkTheme()) {
+                InboxShareScreen(inbox, onClose = ::finish)
             }
         }
     }
@@ -91,6 +114,80 @@ internal object SharedIntent {
     }
 
     const val PDF_TYPE: String = "application/pdf"
+
+    /**
+     * Whether today's flows (the item form, the booking, a trip's packing list) take this share when smart filing is off: one
+     * `ACTION_SEND` of text, a web link or a PDF (iOS: a PDF, a web link or plain text). A photo, a screenshot or several files
+     * have nowhere to go without smart filing.
+     */
+    fun takenWithoutSmartFiling(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_SEND) return false
+        return intent.type == "text/plain" || intent.type == "text/uri-list" || intent.type == PDF_TYPE
+    }
+
+    /**
+     * Everything a share carries, for the Smart Inbox (iOS `InboxShareInput`): the shared text (a link is a link item), and each
+     * stream (`EXTRA_STREAM`, or the clip's items) opened only when it is saved. The caption an app sends with a picture isn't a
+     * second item, as on iOS, where it isn't an attachment. Only another app's content is read: never this app's own files,
+     * which a hostile sender could name (the activity is exported and reads with the app's own access), and no `file:` path.
+     */
+    fun inboxInputs(
+        intent: Intent?,
+        resolver: ContentResolver,
+        ownPackage: String,
+    ): List<InboxShareInput> {
+        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return emptyList()
+        val uris = LinkedHashSet<Uri>()
+        @Suppress("DEPRECATION")
+        if (intent.action == Intent.ACTION_SEND) {
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(uris::add)
+        } else {
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let(uris::addAll)
+        }
+        intent.clipData?.let { clip -> for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(uris::add) }
+        val title = (intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT) ?: intent.getCharSequenceExtra(Intent.EXTRA_TITLE))?.toString()
+        if (uris.isEmpty()) {
+            val texts = ArrayList<String>()
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(texts::add)
+            if (texts.isEmpty()) intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.mapTo(texts) { it.toString() }
+            if (texts.isEmpty()) {
+                intent.clipData?.let { clip ->
+                    for (index in 0 until clip.itemCount) {
+                        clip
+                            .getItemAt(index)
+                            .text
+                            ?.toString()
+                            ?.let(texts::add)
+                    }
+                }
+            }
+            return texts.map { InboxShareInput.Text(it, title) }
+        }
+        return uris.map { uri ->
+            val readable = uri.scheme == ContentResolver.SCHEME_CONTENT && !isOwnContent(uri, ownPackage)
+            InboxShareInput.Stream(name(uri, resolver), mimeOf(uri, resolver, intent)) {
+                if (readable) resolver.openInputStream(uri) else null
+            }
+        }
+    }
+
+    private fun mimeOf(
+        uri: Uri,
+        resolver: ContentResolver,
+        intent: Intent,
+    ): String? =
+        runCatching { resolver.getType(uri) }.getOrNull()
+            ?: intent.type?.takeIf { !it.endsWith("/*") }
+
+    private fun name(
+        uri: Uri,
+        resolver: ContentResolver,
+    ): String? =
+        runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment
 
     fun content(intent: Intent?): SharedContent {
         if (intent?.action != Intent.ACTION_SEND) return SharedContent(null, null)

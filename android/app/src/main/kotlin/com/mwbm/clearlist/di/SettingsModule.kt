@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SignInProviders
 import com.mwbm.clearlist.core.data.SupabaseListAlertPrefsStore
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
+import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.sync.ListAlerts
@@ -40,7 +41,8 @@ object SettingsModule {
         engine: SharedListSyncEngine,
         alerts: ListAlerts,
         @ApplicationScope scope: CoroutineScope,
-    ): SettingsAccount = SettingsAccount(auth, engine, alerts, scope)
+        inbox: InboxAccountLifecycle,
+    ): SettingsAccount = SettingsAccount(auth, engine, alerts, scope, inbox)
 
     /**
      * Account ▸ Delete Account (M12e): accounts (Google's, the only sign-in on Android) confirm with a fresh Credential

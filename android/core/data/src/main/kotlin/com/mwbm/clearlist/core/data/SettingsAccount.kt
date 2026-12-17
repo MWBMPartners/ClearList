@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ErrorText
@@ -21,6 +22,8 @@ public class SettingsAccount(
     private val engine: SharedListSyncEngine,
     private val alerts: ListAlerts,
     private val scope: CoroutineScope,
+    /** The Smart Inbox's part of signing out: this device's capture key is revoked while the session is valid, and the outbox goes. */
+    private val inbox: InboxAccountLifecycle? = null,
 ) {
     /** Who is signed in, as it changes. Signing in or out rebuilds the app, Settings with it (ClearlistApp.swift:250). */
     public val account: StateFlow<AccountState> get() = auth.account
@@ -58,13 +61,15 @@ public class SettingsAccount(
 
     /**
      * Sign Out (ViewsSettingsView.swift:186-194): this phone stops getting the account's shared-list alerts (what's
-     * waiting is reported first, as iOS's `forgetDevice`), then the account signs out on this device. Completes with
+     * waiting is reported first, as iOS's `forgetDevice`), then the Smart Inbox's capture key is revoked, then the account signs out on this device. Completes with
      * null once signed out, or with why it couldn't (a deletion still pending).
      */
     public fun signOut(): Deferred<String?> =
         scope.async {
             try {
                 alerts.forgetDevice()
+                // Smart Inbox: revoke this device's capture key while the session is still valid (iOS `InboxStore.willSignOut`).
+                inbox?.willSignOut(auth.accountScope)
                 auth.signOut()
                 null
             } catch (e: CancellationException) {

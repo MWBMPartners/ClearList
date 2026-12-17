@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.data.TripAiStore
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.VoteCache
 import com.mwbm.clearlist.core.data.VoteOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
@@ -65,8 +66,17 @@ object SyncModule {
         shoppingActivities: Provider<ShoppingActivityService>,
         settings: AppSettings,
         travelEtas: Provider<TravelEtaStore>,
+        inbox: Provider<InboxAccountLifecycle>,
     ): SharedListAccountTransitions =
-        SharedListAccountTransitions(scope, { shoppingActivities.get() }, settings, travelEtas = { travelEtas.get() }) { engine.get() }
+        SharedListAccountTransitions(
+            scope,
+            { shoppingActivities.get() },
+            settings,
+            travelEtas = { travelEtas.get() },
+            inbox = { inbox.get() },
+        ) {
+            engine.get()
+        }
 
     @Provides
     @Singleton
