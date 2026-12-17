@@ -2582,7 +2582,7 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 
 ## 11. Smart Inbox ingestion (contract v1)
 
-The full contract is `docs/universal-inbox/CONTRACT.md`; the server types and validator are `supabase/functions/_shared/inbox/contract.ts`; the shared vectors are `supabase/tests/inbox-contract-vectors.json` (Android should consume the same file). Nothing on Android calls this yet; this section fixes the wire shape so the Android share target and app can be built against it.
+The full contract is `docs/universal-inbox/CONTRACT.md`; the server types and validator are `supabase/functions/_shared/inbox/contract.ts`; the shared vectors are `supabase/tests/inbox-contract-vectors.json` (Android consumes the same file: `InboxContractVectorTest` reads it from the repository). Android sends it from `core/data/.../inbox/` and `core/network/.../inbox/` (A-01): the outbox keeps each capture on the device until a 2xx, the `X-ClearList-Capture` key is sealed in the Keystore per account, and a WorkManager job retries from 30 s (doubling to an hour, or the server's `Retry-After`) and gives up after 24 hours. The share target and the review sheet come later (A-02, A-03).
 
 - **Endpoint:** `POST /functions/v1/inbox-ingest`, `multipart/form-data`: a part `envelope` (JSON, at most 64 KiB) and one part `file-<n>` per file item.
 - **Success:** 202 (new) or 200 (replay) with `{"v":1,"capture_id","imports":[{"item_id","import_id","status"}]}`, one entry per item in envelope order (`CONTRACT.md` §7). Any 2xx counts as Received.

@@ -258,6 +258,13 @@ public class AppSetting<T> private constructor(
          */
         internal val SUGGESTION_TALLY: AppSetting<String> = text(SuggestionTally.KEY, "")
 
+        /**
+         * Smart Inbox: file what is shared and captured automatically, off until turned on, read and written through
+         * [com.mwbm.clearlist.core.data.inbox.InboxSmartFiling] only (iOS `InboxSmartFiling.defaultsKey`, ServicesInboxUploader.swift).
+         * Its settings row arrives with the Smart Inbox settings (A-04), so it is not in [ALL] yet.
+         */
+        internal val INBOX_SMART_FILING: AppSetting<Boolean> = bool("clearlist.inbox.smartFiling", false)
+
         /** Every setting, in the order above. */
         public val ALL: List<AppSetting<*>> =
             listOf(

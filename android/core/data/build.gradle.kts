@@ -31,3 +31,9 @@ tasks.withType<Test>().configureEach {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("clearlist.iosSources", iosSources.asFile.absolutePath)
 }
+
+// InboxContractVectorTest reads the shared vectors from the backend's tests folder (never a copy), so an edit there reruns it.
+val inboxVectors = rootProject.layout.projectDirectory.file("../supabase/tests/inbox-contract-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(inboxVectors).withPropertyName("inboxContractVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

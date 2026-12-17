@@ -48,10 +48,21 @@ class IosIntentSourcesTest {
     private val require = Regex("""AISettings\.require\((.+?), for: "([^"]+)"\)""")
     private val parameter = Regex("""@Parameter\([^\n]*\)\s+var (\w+): (\w+)(\?)?""")
 
+    /**
+     * iOS intents with no Android counterpart yet: Save to ClearList (S2-06, `AppIntentsSaveToClearListIntent.swift`) captures into the
+     * Smart Inbox from Shortcuts and Siri; Android's launcher shortcuts and Assistant port it with the inbox's capture (A-05).
+     */
+    private val notOnAndroidYet = setOf("SaveToClearList")
+
     /** Every discoverable intent (`ToggleItemIntent`, the widget's and Live Activity's, isn't). */
     private val iosIntents: List<IosIntent> by lazy {
         sources.values.mapNotNull { text ->
-            val id = intentType.find(text)?.groupValues?.get(1) ?: return@mapNotNull null
+            val id =
+                intentType
+                    .find(text)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.takeIf { it !in notOnAndroidYet } ?: return@mapNotNull null
             if ("static let isDiscoverable = false" in text) return@mapNotNull null
             val rule = require.find(text)
             val parameters = parameter.findAll(text).map { it.groupValues[1] to it.groupValues[3].isNotEmpty() }.toList()
@@ -97,7 +108,11 @@ class IosIntentSourcesTest {
                 """AppShortcut\(\s*intent: (\w+)Intent\(\),.*?shortTitle: "([^"]+)",\s*systemImageName: "([^"]+)"""",
                 RegexOption.DOT_MATCHES_ALL,
             )
-        val shortcuts = shortcut.findAll(provider).associate { it.groupValues[1] to (it.groupValues[2] to it.groupValues[3]) }
+        val shortcuts =
+            shortcut
+                .findAll(provider)
+                .filter { it.groupValues[1] !in notOnAndroidYet }
+                .associate { it.groupValues[1] to (it.groupValues[2] to it.groupValues[3]) }
         assertEquals(9, shortcuts.size)
         for (intent in AppIntent.entries) {
             val (shortTitle, symbol) = shortcuts[intent.id] ?: (null to null)
