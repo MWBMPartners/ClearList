@@ -56,6 +56,12 @@
 > `20261218100200_inbox_device_rpcs` first; push it with the other inbox migrations, only with the owner's approval
 > (B6 item 1); see "Smart Inbox reconciliation" below.
 >
+> **`20261218110200_inbox_ops` is NOT applied to any database.** Smart Inbox batch S2-12 (branch `local/inbox-ops`,
+> 18 December 2026): kill switches and the auto-filing backstop, the internal dashboard and alerts (service role only),
+> the dead-letter requeue, the hourly retention pass (`clearlist-inbox-retention`) with its storage purge queue, the
+> UK GDPR export, and notification preferences with the candidates S2-13 sends. It needs every earlier inbox file; push
+> it with them, only with the owner's approval (B6 item 1); see "Smart Inbox operations and retention" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -120,7 +126,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-seven files and no table
+Pending migrations go out in two pushes. Step A has thirty-eight files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
@@ -129,16 +135,17 @@ The thirty-first, `20261217120000_membership_succession`, is not applied yet (se
 `20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger"), the thirty-fourth,
 `20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"), the thirty-fifth,
 `20261218100300_inbox_worker` (see "Smart Inbox worker"), the thirty-sixth,
-`20261218110000_inbox_rules` (see "Smart Inbox learned rules") and the thirty-seventh,
-`20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation"). Step B, the one destructive
-file, waits for the legacy-table export. Twenty-eight step A files sort after the drop
+`20261218110000_inbox_rules` (see "Smart Inbox learned rules"), the thirty-seventh,
+`20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation") and the thirty-eighth,
+`20261218110200_inbox_ops` (see "Smart Inbox operations and retention"). Step B, the one destructive
+file, waits for the legacy-table export. Twenty-nine step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
-`20261218100300`, `20261218110000`, `20261218110100`), so production applies
+`20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -167,12 +174,12 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last seven are live (trip_ai since
+# Expected: these files in this order. All but the last eight are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
 # 20261217120000_membership_succession, 20261218100000_inbox_core,
 # 20261218100100_inbox_queue_ledger, 20261218100200_inbox_device_rpcs,
-# 20261218100300_inbox_worker, 20261218110000_inbox_rules and
-# 20261218110100_inbox_reconcile:
+# 20261218100300_inbox_worker, 20261218110000_inbox_rules,
+# 20261218110100_inbox_reconcile and 20261218110200_inbox_ops:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -210,6 +217,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218100300_inbox_worker
 #   20261218110000_inbox_rules
 #   20261218110100_inbox_reconcile
+#   20261218110200_inbox_ops
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1625,6 +1633,63 @@ CHECK have nothing to refuse.
 Rollback, before any inbox data exists: drop the three functions and the three tables, restore
 `inbox_action_payload_error` from `20261218100200`, drop the CHECK `inbox_actions_review_only`, and put back
 `inbox_actions_kind_values` without the three kinds. Evidence: `supabase/tests/inbox-reconcile.test.mjs`.
+
+## Smart Inbox operations and retention (`20261218110200_inbox_ops`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-12
+(`docs/universal-inbox/BRIEF.md` §1 and §5, PLAN.md §3-§5; the wire contract is `docs/universal-inbox/CONTRACT.md`
+§16). It needs every earlier inbox file (`20261218100000` to `20261218110100`). Push it with the inbox migrations, only
+when the owner approves them (`BLOCKERS.md` B6 item 1). No deployed Edge function calls it; `inbox-api`'s new `export`
+operation does once deployed, the worker drains its storage purge queue once S1-15 wires
+`supabase/functions/_shared/inbox/purge.ts` in, and S2-13 sends its notification candidates.
+
+What applying it does:
+
+- creates `inbox_notify_prefs` (the digest's local time and zone; the owner reads their own),
+  `inbox_notifications` (what S2-13 sent; the owner reads their own), `inbox_storage_purge` (objects waiting for the
+  Storage API) and `clearlist_inbox_ops_log` (the operator's switch, recall and requeue log). The last two are service
+  role only. All four have RLS with the restrictive active-account policy, and the three per-user ones cascade from
+  `auth.users`;
+- seeds six flags, all `off`: `pause:booking`, `pause:receipt`, `pause:recipe`, `pause:link` (on: that import domain
+  is review-only; any `pause:<domain>` key works) and `notify:digest`, `notify:urgent` (S2-13's sends);
+- adds three indexes (`inbox_attachments_live`, `inbox_events_created`, `inbox_actions_proposed`) and the trigger
+  `inbox_actions_auto_file_gate`: an automatic approval written while a worker holds the import's lease is stored as a
+  proposal when the `auto_file` flag is off for the owner, the owner hasn't opted in, or the domain is paused. It never
+  touches the owner's own decisions or a write outside a lease;
+- adds the operator's service-only functions `inbox_set_flag`, `inbox_set_breaker`, `inbox_recall_auto_approved` and
+  `inbox_requeue_dead`; the dashboard `inbox_queue_health`, `inbox_cost_daily`, `inbox_cost_summary` and
+  `inbox_ops_alerts`; retention `inbox_retention_purge`, `inbox_purge_claim` and `inbox_purge_done`; the export twin
+  `inbox_export_for`; and `inbox_notify_candidates` and `inbox_notify_record`. Signed-in clients get `inbox_export`,
+  `inbox_get_notify_prefs` and `inbox_set_notify_prefs`. Internal `clearlist_inbox_*` helpers are callable by nobody;
+- schedules the cron job `clearlist-inbox-retention` (23 minutes past every hour, `SELECT public.inbox_retention_purge()`)
+  where pg_cron is installed. Each pass ends holds past their limit, marks originals past their owner's retention (0,
+  30 or 90 days after the import ended) deleted and queues their objects, queues orphan objects, and prunes events
+  (365 days), notification records (90), finished jobs and batches (30), dead jobs (90) and the operator's log (400).
+
+It changes no existing row, policy, grant or function. The inbox tables are empty until the inbox ships, so the
+trigger has nothing to hold and the purge nothing to delete.
+
+The bytes of a purged original stay in Storage until the worker drains `inbox_storage_purge` (the database can't
+remove them). Until S1-15 wires that pass in, an operator can drain it by hand with the service role: `SELECT * FROM
+inbox_purge_claim(100)`, remove those paths from `inbox-private` through the Storage API, then
+`SELECT inbox_purge_done(ARRAY[...])`. `inbox_ops_alerts()` reports `purge_backlog` when an item waits over an hour.
+
+Operator's switches (service role, each logged in `clearlist_inbox_ops_log`):
+
+```sql
+SELECT inbox_set_breaker(true, 'xavier', 'provider_outage');   -- no model call starts; deterministic work goes on
+SELECT inbox_set_flag('ai', 'off', 'xavier', 'incident');       -- the same, through the flag
+SELECT inbox_set_flag('auto_file', 'off', 'xavier', 'bad_filings');
+SELECT inbox_recall_auto_approved('xavier', 'bad_filings');    -- unclaimed automatic approvals back to review
+SELECT inbox_set_flag('pause:receipt', 'on', 'xavier', NULL);   -- receipts review-only
+SELECT inbox_set_flag('channel:ios_share', 'off', 'xavier', NULL);
+SELECT inbox_requeue_dead(ARRAY(SELECT id FROM inbox_jobs WHERE state = 'dead' AND last_error = 'provider_5xx'), 'xavier', 'provider_fixed');
+```
+
+Rollback, before any inbox data exists: unschedule `clearlist-inbox-retention`, drop the trigger
+`inbox_actions_auto_file_gate`, the four tables, the three indexes, the six flag rows and the `inbox_*` and
+`clearlist_inbox_*` functions this file adds. Evidence: `supabase/tests/inbox-ops.test.mjs` and
+`inbox-retention.test.mjs`.
 
 ## Smoke and lifecycle checks
 

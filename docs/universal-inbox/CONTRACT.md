@@ -390,3 +390,84 @@ Every row belongs to an import of the same owner, so account deletion removes th
 - `inbox_reconcile_record(p_owner uuid, p_import uuid, p_record jsonb)`, service role. `p_record` is `recordFor`'s `{relation, entity, entity_kind, base_version, state, extraction_version, action, duplicate_of, refs, snapshot, changed, reasons}`. It answers `{entity, version, relation, existing}`. It makes or versions the entity, adds the references, sets the import's `duplicate_of` for a repeat, and writes the event `reconcile.<relation>`. A numbered relation must name the version it was decided from (`base_version`), else `stale_entity` with DETAIL `{"version"}`. An `origin` whose reference another import already holds is also `stale_entity`. One link per import: a repeat changes nothing (except filling in an action id left empty).
 - `inbox_entity_history(p_import uuid)`, authenticated, the caller's own only. It answers `{entity {id, kind, state, version, origin_import, origin_action, created_at, updated_at}, versions [{import_id, relation, version, action_id, changed, reasons, created_at}]}`, oldest first, and never a reference, hash or snapshot. An import with no link, and anyone else's, is `not_found`.
 
+
+## 16. Operations, retention, export and notifications (S2-12)
+
+SQL: `supabase/migrations/20261218110200_inbox_ops.sql`. Code: the `export` operation of `inbox-api` and `supabase/functions/_shared/inbox/purge.ts`. Tests: `supabase/tests/inbox-ops.test.mjs` and `inbox-retention.test.mjs`. Refusals follow section 11.6: `account_unavailable` (42501), `invalid_request` (22023), `not_found` (P0002).
+
+### 16.1 Kill switches
+
+| Switch | Off (or on, for pauses) means | Enforced in SQL by | The worker reads it at |
+| --- | --- | --- | --- |
+| `clearlist_inbox_ops.breaker_open` (`inbox_set_breaker`) | No model call starts; deterministic work goes on | `clearlist_ai_call_begin` (`breaker_open`) | `inbox_worker_load` → `ops.breaker_open`; `pipeline.ts` defers the job (no attempt used) |
+| Flag `ai` | The same, per account (`off`, `beta`, `on`) | `clearlist_ai_call_begin` (`ai_disabled`) | `inbox_worker_load` → `flags.ai`; `pipeline.ts` defers |
+| Flag `auto_file` | Nothing is filed without a person | The trigger `inbox_actions_auto_file_gate` | `flags.auto_file` → `policy.ts` `decide` (`auto_file_off`) |
+| Flag `channel:<channel>` | New items of that channel are refused (403 `channel_disabled`) | `inbox_submit_core` | (ingest only) |
+| Flag `pause:<domain>` (new) | Imports of that domain are review-only | The trigger (`domain_paused`) | `flags["pause:<domain>"]` is in `inbox_worker_load`; S1-15 adds it to `decide` (review, reason `domain_paused`) and skips the model for a paused domain |
+| Flags `notify:digest`, `notify:urgent` (new) | No notification candidates | `inbox_notify_candidates` | (S2-13's sender) |
+
+- **The backstop.** `inbox_actions_auto_file_gate` (BEFORE INSERT or UPDATE of `state`, `policy` on `inbox_actions`) catches an automatic approval (`state approved`, `policy auto`) written while a worker holds a lease on the import. When the owner's `auto_file` flag is off, the owner hasn't opted in (`smart_filing` and `auto_file`), or the import's domain is paused, it stores the action as `proposed` and `review`, and adds the code (`auto_file_off`, `not_opted_in`, `domain_paused`) to `match.policy_reasons`. `inbox_worker_write` returns the stored states, and the worker sets the import's status from them, so the status follows. The owner's own decisions and writes outside a lease are never touched.
+- **Operator calls** (service role, logged in `clearlist_inbox_ops_log` with the actor, a reason code and counts, never content):
+  - `inbox_set_flag(p_key, p_state, p_actor, p_reason)` answers `{key, from, to, changed}`;
+  - `inbox_set_breaker(p_open, p_actor, p_reason)` answers `{open, reason, changed_at, changed}`;
+  - `inbox_recall_auto_approved(p_actor, p_reason, p_domain = null)` answers `{recalled, more}`. It returns automatic approvals no device has claimed to review, adding `recalled` to `match.policy_reasons` and an `operator` event `action.recalled`. A claimed action (`applying`) is left alone; the person can undo it once applied.
+
+### 16.2 Dead letters
+
+`inbox_requeue_dead(p_jobs uuid[], p_actor, p_reason)` (service role, 1 to 500 jobs) answers `{requeued: [{job_id, import_id, lane}], skipped: [{job_id, reason}]}`. A requeued job is `pending` at once with its attempts reset. The import's task is reserved again (the released row, in place). The import goes back to `queued`, and an `operator` event `job.requeued` `{job_id, attempts, error, lane}` is written. The skip reasons are `not_found`, `not_dead`, `import_not_failed`, `account_unavailable`, `original_purged` (a file whose original is past retention), `already_queued`, `quota_exhausted` and `spend_cap`.
+
+### 16.3 The internal dashboard (service role only; no client can call any of it)
+
+- `inbox_queue_health()`: rows `{lane, state, jobs, ready, retrying, lease_expired, oldest_at, oldest_age_s}`. `oldest` is since queueing for `pending` and `leased`, and since ending for `done` and `dead`.
+- `inbox_cost_daily(p_days = 30)` (1 to 400 UTC days): rows `{day, model, lane, mode, calls, pending, tokens_in, tokens_out, cache_read_tokens, cache_write_tokens, cost_micro_usd, cost_pence}`. A running call counts at its maximum. Pence use the ops row's `usd_per_gbp`.
+- `inbox_cost_summary(p_days = 30)`: one row a day, `{day, tasks, settled, released, open, instant_settled, overnight_settled, cost_micro_usd, cost_per_success_micro_usd, cost_pence, held_quota, held_spend_cap, held_consent}`. Cost is every call of the day's tasks, failed ones included, so `cost_per_success_micro_usd` is the effective cost per successful import.
+- `inbox_ops_alerts()`: `{at, ok, alerts: [{code, severity, value, threshold}], summary}`. The codes:
+  - `dead_letter`: jobs dead in the last 24 h. Warning from 1, critical from 10.
+  - `queue_stale`: the oldest ready instant job has waited over 10 minutes. Critical over an hour.
+  - `overnight_stale`: an overnight job has been ready for over 26 hours.
+  - `lease_expired`: a lease is more than 5 minutes past its end, so the sweep isn't running.
+  - `batch_stale`: a submitted batch is older than 26 hours.
+  - `breaker_open`.
+  - `spend_daily` and `spend_monthly`: 80% of the global cap is spent. Critical at 100%.
+  - `spend_cap_holds`: imports held because their owner's money ran out.
+  - `purge_backlog`: a storage purge has waited over an hour. Critical over a day.
+
+### 16.4 Retention
+
+`inbox_retention_purge()` (service role; pg_cron `clearlist-inbox-retention` at 23 minutes past every hour) answers `{holds_expired, originals, orphans, events, notifications, jobs, batches, ops_log}`. Every step is idempotent.
+
+1. **Holds end.** A `quota_held` import past `retain_until`, and a `consent_held` one untouched for `quota_hold_days` (45), become `failed` with `last_error` `hold_expired`. An event `import.hold_expired` `{hold: "quota"|"consent"}` is written.
+2. **Originals.** An import that has ended keeps its stored originals for its owner's `retention_days`: 0, 30 or 90, and 30 without a settings row (D7). Ended means `filed`, `dismissed` or `undone` (counted from `resolved_at`), or `duplicate` or `failed` (counted from the last change). Then the attachment is marked deleted. From that point `inbox_state` shows no original, `inbox-api` signs none, a replayed capture uploads none, and `inbox_requeue_dead` refuses the import. Its sidecar text is dropped, its object queued in `inbox_storage_purge`, and an event `original.deleted` `{attachment_id, retention_days}` written. Imports in flight, in review, `ready` or held keep their originals. A text or URL import has no stored original: its body is the import itself.
+3. **Orphans.** An `inbox-private` object that no live attachment names, under an existing account's prefix, is queued.
+4. **Prunes.** Events go after 365 days, notification records after 90, finished jobs and batches after 30, dead jobs after 90, and the operator's log after 400.
+
+**Storage objects are queued for the worker, not deleted from SQL.** The database can't remove an object's bytes. The worker drains the queue through the Storage API with `drainStoragePurge` (`_shared/inbox/purge.ts`):
+
+1. `inbox_purge_claim(p_limit = 100)` (1 to 1,000) answers `[{object_path, reason, attempts}]`. A claim older than 10 minutes is taken again.
+2. `storage.from("inbox-private").remove(paths)`.
+3. `inbox_purge_done(p_paths text[])` answers the rows deleted.
+
+A failure at any step only delays a removal. S1-15 wires this pass into `inbox-worker`. Account deletion removes the account's whole prefix anyway (`clearlist_deletion_storage`), and the queue rows cascade.
+
+### 16.5 Export (UK GDPR access)
+
+- **`inbox_export(p_cursor text = null, p_limit int = 25)`** (authenticated) answers one page of the caller's own inbox data. Imports come in `(created_at, id)` order, 1 to 100 a page. Pass `cursor` back while `more` is true. The page is `{v: 1, generated_at, owner_id, cursor, more, account, imports, originals}`:
+  - `account` (first page only, else null) is `{settings, settings_effective, notify_prefs, notifications, capture_keys, plan_grants, rules, rule_evidence, entities: [{entity, versions, refs: [{ref_kind, import_id, created_at}]}], events (account-level), counts: {imports, originals}}`.
+  - `imports` is `[{import, attachments, extractions, actions, events, task, calls, entity_link}]`: every row as stored, text bodies, sidecar text, drafts and version snapshots included.
+  - `originals` is `[{import_id, attachment_id, mime, byte_size, page_count}]`: the page's originals not past retention.
+- **Left out:** secrets (a capture key's hash) and the keyed hashes of references, which are derived from data the export already holds.
+- **Events:** the first page records an event `export.requested`.
+- **Refusals:** `account_unavailable` without a session or once the account's deletion has started; `invalid_request` for a bad cursor or limit.
+- **`inbox-api` `{"op":"export","cursor"?,"limit"?}`** (the JWT) answers the same page through the service twin `inbox_export_for(p_owner, p_cursor, p_limit)`. Each entry of `originals` gains `url` and `expires_in`. The URL is signed for 600 seconds, under the caller's own prefix, and never logged. A bad cursor or limit is 400 `invalid_envelope`, and a Storage outage is 503 `unavailable`. Download each original right away into the export file.
+
+### 16.6 Notification preferences and candidates
+
+- **`inbox_get_notify_prefs()`** (authenticated) answers `{digest, digest_time "HH:MM", time_zone, time_zone_source, urgent_alerts, next_digest_at}`. `time_zone_source` is `set`, `device` (the zone of the latest capture) or `default` (`Europe/London`). `next_digest_at` is null while the digest is off.
+- **`inbox_set_notify_prefs(p_prefs jsonb)`** takes any of `digest` and `urgent_alerts` (booleans), `digest_time` (`"HH:MM"`, 00:00 to 23:59) and `time_zone` (an IANA name the server knows, or null to follow the device). A key left out keeps its value. Anything else refuses the whole call (`invalid_request`). It answers as the getter and records an event `notify_prefs.updated`.
+- **Where they are stored.** `digest` and `urgent_alerts` stay in `inbox_settings`, so `inbox_set_settings` keeps working. The time and zone go in `inbox_notify_prefs`.
+- **`inbox_notify_candidates(p_limit = 200)`** (service role, S2-13) answers `{at, digest: [...], urgent: [...]}`. Only accounts that are active and have the kind on are included, and the operator's flag must admit them.
+  - **`digest`** is `{owner_id, local_day, time_zone, unresolved, total, new, groups: [{group, count, new, low_value, import_ids}]}`. It comes once the account's local time reaches `digest_time`, with no digest recorded for its local day. The groups are `questions`, `review`, `couldnt_read`, `needs_consent`, and the low-value `links`, `on_hold` and `expired`.
+  - **What a digest leaves out.** Routine successes, work in flight and duplicates are never listed. An item an urgent alert already covered, unchanged since, is left out. A digest goes out only when an item that isn't low-value is new since the account's last digest.
+  - **`urgent`** is `{owner_id, import_id, action_id, kind, reason, version, updated_at}`. It covers a booking proposal changed in the last 48 hours. The reasons are `cancellation` (`trip.cancel_plans`), `schedule_change` (a `trip.update_plans` that moves a time or date) and `time_conflict` (`match.conflicts` holds `date_mismatch`, or `match.policy_reasons` holds `time_conflict`, which S2-05's overlap check should set).
+  - **What an alert leaves out.** A reason already recorded for the action is left out. So is a proposal whose known days are all over a day past or over 30 days ahead, and an account's sixth alert in 24 hours.
+- **`inbox_notify_record(p_owner, p_kind, p_ref)`** (service role) is the claim to call before sending. `p_ref` is `{local_day, items?}` for a digest, or `{action_id, reason}` for an alert. It answers `{recorded: true, id}` the first time and `{recorded: false, id: null}` after that (don't send). Delivery is at most once: a send that fails is not retried, because the item stays in the app and goes in the next digest.

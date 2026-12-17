@@ -1,6 +1,8 @@
-/** The inbox-api handler (docs/universal-inbox/CONTRACT.md §12): two small user-only operations next to inbox-ingest.
+/** The inbox-api handler (docs/universal-inbox/CONTRACT.md §12 and §16): small user-only operations next to inbox-ingest.
  *    {"op":"original","import_id"}  a signed URL for the retained original of one of the caller's imports
  *    {"op":"kick"}                  a manual kick of the instant worker
+ *    {"op":"export","cursor","limit"} one page of the caller's inbox data (inbox_export_for), each retained original
+ *                                   with a signed URL (UK GDPR access; S2-12)
  *  A user JWT only: a capture key can submit and nothing else. SDK-free like the other handlers.
  *  Logs a status and a code. Never a URL, an id or a header. */
 
@@ -22,6 +24,13 @@ export const MAX_BODY_BYTES = 1024;
 /** A user may kick the worker once in this many milliseconds (per isolate; the worker itself is idempotent). */
 export const KICK_INTERVAL_MS = 10_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** How long an export's links to originals live: long enough to download a page's originals into the export file. */
+export const EXPORT_URL_SECONDS = 600;
+/** Imports an export page holds by default, and at most (inbox_export_for takes 1 to 100). */
+export const EXPORT_PAGE = 25;
+export const EXPORT_PAGE_MAX = 100;
+const EXPORT_CURSOR = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+type ExportOriginal = { import_id?: unknown; attachment_id?: unknown; mime?: unknown; byte_size?: unknown; page_count?: unknown };
 
 function respond(f: SubmitFailure): Response {
   const res = json(f.body, f.status);
@@ -74,7 +83,35 @@ async function handle(req: Request, deps: InboxApiDeps, lastKick: Map<string, nu
     if (!url) return notFound();
     return json({ v: 1, url, expires_in: SIGNED_URL_SECONDS, mime: original.mime ?? null, byte_size: original.byte_size ?? null });
   }
-  return refusal("invalid_envelope", "op must be original or kick.");
+  if (request.op === "export") {
+    if (Object.keys(request).some(k => k !== "op" && k !== "cursor" && k !== "limit")) return refusal("invalid_envelope", "Unknown field.");
+    const cursor = request.cursor ?? null;
+    const limit = request.limit ?? EXPORT_PAGE;
+    if (cursor !== null && (typeof cursor !== "string" || !EXPORT_CURSOR.test(cursor))) return refusal("invalid_envelope", "cursor is not valid.");
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > EXPORT_PAGE_MAX) {
+      return refusal("invalid_envelope", `limit must be 1 to ${EXPORT_PAGE_MAX}.`);
+    }
+    const { data, error } = await deps.client.rpc("inbox_export_for", { p_owner: user.id, p_cursor: cursor, p_limit: limit });
+    if (error) {
+      const hint = (error as { hint?: unknown }).hint;
+      if (hint === "account_unavailable") return refusal("unauthenticated", "The account is not available.");
+      if (hint === "invalid_request") return refusal("invalid_envelope", "cursor or limit is not valid.");
+      return refusal("unavailable");
+    }
+    const page = data as { originals?: ExportOriginal[] } & Record<string, unknown>;
+    const originals = [];
+    for (const o of Array.isArray(page?.originals) ? page.originals : []) {
+      if (typeof o.import_id !== "string" || !UUID.test(o.import_id) || typeof o.attachment_id !== "string" || !UUID.test(o.attachment_id)) continue;
+      // As for "original": the object's name is built from the caller's own id, never from what the page says.
+      const path = `${user.id}/${o.import_id.toLowerCase()}/${o.attachment_id.toLowerCase()}`;
+      let url: string | null;
+      try { url = await deps.storage.signedUrl(path, EXPORT_URL_SECONDS); }
+      catch (e) { if (e instanceof StorageUnavailable) return refusal("unavailable"); throw e; }
+      originals.push({ ...o, url, expires_in: url ? EXPORT_URL_SECONDS : null });
+    }
+    return json({ ...page, originals });
+  }
+  return refusal("invalid_envelope", "op must be original, kick or export.");
 }
 
 export function createInboxApiHandler(deps: InboxApiDeps): (req: Request) => Promise<Response> {
