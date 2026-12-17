@@ -67,6 +67,8 @@ class SharedItemDeleteLeasePortTest {
             }
             return when {
                 path == "rpc/accept_invite" -> HttpResponse(200, """{"success":false,"error":"This invite has expired"}""")
+                // A server without the membership RPCs (the probe the first members call makes, once per session).
+                path == "rpc/clearlist_list_members" -> HttpResponse(404, """{"code":"PGRST202","message":"not found"}""")
                 request.method == "DELETE" -> HttpResponse(204, "")
                 else -> HttpResponse(200, "[]")
             }
@@ -145,8 +147,13 @@ class SharedItemDeleteLeasePortTest {
 
             app.engine.removeMember(ListShareMember("m-sam", list.id.toString(), "user-b", "editor", "Sam"), list.id)
 
-            assertEquals(listOf("DELETE list_shares", "GET list_shares"), app.project.sent)
-            assertEquals(listOf<AccountLease?>(expected, expected), app.project.leases)
+            // The probe, the DELETE, the members' read, and (this owner is on no row of it) the list's own row, which says whether it
+            // is still theirs.
+            assertEquals(
+                listOf("POST rpc/clearlist_list_members", "DELETE list_shares", "GET list_shares", "GET grocery_lists"),
+                app.project.sent,
+            )
+            assertEquals(listOf<AccountLease?>(expected, expected, expected, expected), app.project.leases)
             assertTrue(app.project.leases.all { it == app.auth.accountLease })
         }
 }

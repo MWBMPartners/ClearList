@@ -88,6 +88,7 @@ import com.mwbm.clearlist.core.designsystem.component.formCardColor
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
+import com.mwbm.clearlist.core.featureslogic.MembershipRules
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.featureslogic.RelativeNamed
 import com.mwbm.clearlist.core.featureslogic.TripAiAdminRules
@@ -95,6 +96,7 @@ import com.mwbm.clearlist.core.model.Collaborator
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembershipText
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.TripAiText
@@ -150,8 +152,15 @@ public class ShareListActions(
     public val setAdmin: (ListShareMember, Boolean) -> Unit = { _, _ -> },
     /** The AI Planning Privacy row's Revoke, once confirmed. */
     public val revokeAiPlanning: () -> Unit = {},
+    /** "Transfer Ownership", once confirmed (owner only). */
+    public val transfer: (ListShareMember) -> Unit = {},
     public val stopSharing: () -> Unit = {},
+    /** Leave's first step: the members are read again, then [show] opens the confirmation (the owner's names its successor). */
+    public val prepareLeave: (show: () -> Unit) -> Unit = { it() },
     public val leave: () -> Unit = {},
+    /** The last person's Leave, once confirmed: the list or trip is deleted. */
+    public val deleteList: () -> Unit = {},
+    public val dismissDeletePrompt: () -> Unit = {},
     public val dismissAlert: () -> Unit = {},
 )
 
@@ -204,8 +213,12 @@ public fun ShareListSheet(
                 remove = viewModel::remove,
                 setAdmin = viewModel::setAdmin,
                 revokeAiPlanning = viewModel::revokeAiPlanning,
+                transfer = viewModel::transfer,
                 stopSharing = viewModel::stopSharing,
+                prepareLeave = viewModel::prepareLeave,
                 leave = viewModel::leave,
+                deleteList = viewModel::deleteList,
+                dismissDeletePrompt = viewModel::dismissDeletePrompt,
                 dismissAlert = viewModel::dismissAlert,
             )
         }
@@ -274,6 +287,7 @@ internal fun ShareListSheet(
     var confirmingStop by rememberSaveable { mutableStateOf(false) }
     var confirmingLeave by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<ListShareMember?>(null) }
+    var transferring by remember { mutableStateOf<ListShareMember?>(null) }
     // A trip admin change waiting for its confirmation, and the Revoke of AI planning (AI trips A3).
     var adminChange by remember { mutableStateOf<Pair<ListShareMember, TripAiAdminRules.Action>?>(null) }
     var revoking by rememberSaveable { mutableStateOf(false) }
@@ -329,9 +343,10 @@ internal fun ShareListSheet(
                                 zone,
                                 onRemove = { removing = it },
                                 onAdmin = { member, action -> adminChange = member to action },
+                                onTransfer = { transferring = it },
                                 onRevoke = { revoking = true },
                                 onStopSharing = { confirmingStop = true },
-                                onLeave = { confirmingLeave = true },
+                                onLeave = { actions.prepareLeave { confirmingLeave = true } },
                             )
                         }
                     }
@@ -350,13 +365,58 @@ internal fun ShareListSheet(
             onDismiss = { confirmingStop = false },
         )
     }
-    if (confirmingLeave) {
+    // The last person on it: leaving deletes it (the owner's rule), asked from Leave itself or when the server refuses a leave `sole_member`.
+    if ((confirmingLeave && state.leave == MembershipRules.Leave.DeletesList) || state.soleMemberRefused) {
+        val text = MembershipRules.deleteInsteadConfirmation(listName, trip)
         Confirmation(
-            title = stringResource(R.string.share_leave_title, listName),
-            message = stringResource(if (trip) R.string.share_leave_message_trip else R.string.share_leave_message),
-            action = stringResource(if (trip) R.string.share_leave_trip else R.string.share_leave),
-            onConfirm = actions.leave,
-            onDismiss = { confirmingLeave = false },
+            title = text.title,
+            message = text.message,
+            action = text.button,
+            onConfirm = actions.deleteList,
+            onDismiss = {
+                confirmingLeave = false
+                actions.dismissDeletePrompt()
+            },
+            tag = "share-leave-delete-confirm",
+        )
+    } else if (confirmingLeave) {
+        val viewer = state.viewer
+        val successor = state.successor?.displayName ?: stringResource(R.string.share_member)
+        when {
+            // The owner's: names the successor the server has now (read just before this opened). If it has gone, the dialog goes.
+            viewer.isOwner && state.leave == MembershipRules.Leave.Enabled -> {
+                val text = MembershipRules.ownerLeaveConfirmation(successor, listName, trip)
+                Confirmation(
+                    title = text.title,
+                    message = text.message,
+                    action = text.button,
+                    onConfirm = actions.leave,
+                    onDismiss = { confirmingLeave = false },
+                    tag = "share-leave-confirm",
+                )
+            }
+            viewer.isOwner -> confirmingLeave = false
+            else ->
+                Confirmation(
+                    title = stringResource(R.string.share_leave_title, listName),
+                    message = stringResource(if (trip) R.string.share_leave_message_trip else R.string.share_leave_message),
+                    action = stringResource(if (trip) R.string.share_leave_trip else R.string.share_leave),
+                    onConfirm = actions.leave,
+                    onDismiss = { confirmingLeave = false },
+                    tag = "share-leave-confirm",
+                )
+        }
+    }
+    transferring?.let { member ->
+        val text = MembershipRules.transferConfirmation(member.displayName ?: stringResource(R.string.share_member), listName, trip)
+        Confirmation(
+            title = text.title,
+            message = text.message,
+            action = text.button,
+            onConfirm = { actions.transfer(member) },
+            onDismiss = { transferring = null },
+            tag = "transfer-ownership-confirm",
+            destructive = false,
         )
     }
     removing?.let { member ->
@@ -394,7 +454,7 @@ internal fun ShareListSheet(
     state.alert?.let { alert ->
         AlertDialog(
             onDismissRequest = actions.dismissAlert,
-            title = { Text(stringResource(alert.step.title(trip))) },
+            title = { Text(alert.step.title(trip)) },
             text = { Text(if (alert.revokeFailed) stringResource(R.string.share_revoke_failed, alert.message) else alert.message) },
             confirmButton = { TextButton(actions.dismissAlert) { Text(stringResource(R.string.share_ok)) } },
         )
@@ -402,17 +462,20 @@ internal fun ShareListSheet(
 }
 
 /** The failure alert's title: what didn't happen, a [trip]'s in its noun. */
-private fun SharingStep.title(trip: Boolean): Int =
+@Composable
+private fun SharingStep.title(trip: Boolean): String =
     when (this) {
-        SharingStep.SHARE -> if (trip) R.string.share_error_share_trip else R.string.share_error_share
-        SharingStep.CREATE_LINK -> R.string.share_error_create_link
-        SharingStep.REVOKE_LINK -> R.string.share_error_revoke
-        SharingStep.CHANGE_ROLE -> R.string.share_error_role
-        SharingStep.REMOVE_MEMBER -> R.string.share_error_remove
-        SharingStep.STOP_SHARING -> R.string.share_error_stop
-        SharingStep.LEAVE -> if (trip) R.string.share_error_leave_trip else R.string.share_error_leave
-        SharingStep.CHANGE_ADMIN -> R.string.ai_admin_error_change
-        SharingStep.REVOKE_AI -> R.string.ai_admin_error_revoke
+        SharingStep.SHARE -> stringResource(if (trip) R.string.share_error_share_trip else R.string.share_error_share)
+        SharingStep.CREATE_LINK -> stringResource(R.string.share_error_create_link)
+        SharingStep.REVOKE_LINK -> stringResource(R.string.share_error_revoke)
+        SharingStep.CHANGE_ROLE -> stringResource(R.string.share_error_role)
+        SharingStep.REMOVE_MEMBER -> stringResource(R.string.share_error_remove)
+        SharingStep.STOP_SHARING -> stringResource(R.string.share_error_stop)
+        SharingStep.LEAVE -> stringResource(if (trip) R.string.share_error_leave_trip else R.string.share_error_leave)
+        SharingStep.CHANGE_ADMIN -> stringResource(R.string.ai_admin_error_change)
+        SharingStep.REVOKE_AI -> stringResource(R.string.ai_admin_error_revoke)
+        SharingStep.TRANSFER -> MembershipText.TRANSFER_ERROR
+        SharingStep.DELETE -> MembershipText.deleteError(trip)
     }
 
 /** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
@@ -437,8 +500,10 @@ private fun Confirmation(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     tag: String? = null,
+    /** The step in red; a handover isn't (iOS `Button("Transfer Ownership")` has no destructive role). */
+    destructive: Boolean = true,
 ) {
-    val red = ClearlistTheme.tokens.system.red
+    val red = if (destructive) ClearlistTheme.tokens.system.red else ClearlistTheme.tokens.brand
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -631,6 +696,7 @@ private fun SharedManagement(
     zone: ZoneId,
     onRemove: (ListShareMember) -> Unit,
     onAdmin: (ListShareMember, TripAiAdminRules.Action) -> Unit,
+    onTransfer: (ListShareMember) -> Unit,
     onRevoke: () -> Unit,
     onStopSharing: () -> Unit,
     onLeave: () -> Unit,
@@ -645,10 +711,10 @@ private fun SharedManagement(
         first = false
     }
     // The invite links' footer, when they show, spaces them from the members.
-    MembersSection(state, actions, onRemove, onAdmin, first, afterFooter = state.isOwner)
+    MembersSection(state, actions, onRemove, onAdmin, onTransfer, first, afterFooter = state.isOwner)
     if (state.isTrip && state.ai.showsPrivacy) PrivacySection(onRevoke)
     if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
-    DangerSection(state.isOwner, state.isTrip, onStopSharing, onLeave)
+    DangerSection(state.isOwner, state.isTrip, state.leave, onStopSharing, onLeave)
 }
 
 /** "Couldn't load sharing details. Check your connection." and "Try Again" (:257-266). */
@@ -835,6 +901,7 @@ private fun MembersSection(
     actions: ShareListActions,
     onRemove: (ListShareMember) -> Unit,
     onAdmin: (ListShareMember, TripAiAdminRules.Action) -> Unit,
+    onTransfer: (ListShareMember) -> Unit,
     first: Boolean,
     afterFooter: Boolean,
 ) {
@@ -852,15 +919,15 @@ private fun MembersSection(
                 @Composable (
                     RowPosition,
                 ) -> Unit,
-            > { member -> { position -> MemberRow(member, position, state, actions, onRemove, onAdmin) } }
+            > { member -> { position -> MemberRow(member, position, state, actions, onRemove, onAdmin, onTransfer) } }
         }
     GroupedSection(header = stringResource(R.string.share_members), first = first, rows = rows, afterFooter = afterFooter)
 }
 
 /**
  * A member (:417-476): their avatar (32, with a green dot while online), "Name (You)" for this account, "Online now" or
- * their role in grey, and for the owner looking at someone else a role capsule whose menu changes the role or removes
- * them; otherwise the role in grey.
+ * their role in grey, and, when [MembershipRules] gives this person something to do to the row, a role capsule whose menu
+ * changes the role, makes or removes an admin, transfers ownership or removes them; otherwise the role in grey.
  */
 @Composable
 private fun MemberRow(
@@ -870,19 +937,33 @@ private fun MemberRow(
     actions: ShareListActions,
     onRemove: (ListShareMember) -> Unit,
     onAdmin: (ListShareMember, TripAiAdminRules.Action) -> Unit,
+    onTransfer: (ListShareMember) -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val isMe = state.isMe(member)
-    // Trip admins (AI trips A3): the badge and the actions this person's role allows on this row, only on a shared trip's sheet.
+    // Trip admins (AI trips A3): the badge, only on a shared trip's sheet. With the members state, the server's `isAdmin` says who is one.
+    val members = state.membership?.takeIf { state.membershipPresent == true }
     val aiState = state.ai.state.takeIf { state.isTrip && state.isShared && state.ai.showsAdmins }
-    val badgeWords = aiState?.let { TripAiAdminRules.badge(member.userId, it) }
+    val delegated =
+        members?.member(member.userId)?.isAdmin
+            ?: aiState?.let { it.ownerId.toString() != member.userId.lowercase() && TripAiAdminRules.isAdmin(member.userId, it) }
+            ?: false
+    val badgeWords =
+        when {
+            state.isTrip && state.isShared && members != null && (aiState != null || members.members.any { it.isAdmin }) ->
+                when {
+                    members.isOwner(member.userId) -> TripAiText.OWNER_ADMIN
+                    delegated -> TripAiText.ADMIN
+                    else -> null
+                }
+            else -> aiState?.let { TripAiAdminRules.badge(member.userId, it) }
+        }
     val badge =
         badgeWords?.let {
             stringResource(if (it == TripAiText.OWNER_ADMIN) R.string.ai_admin_owner_badge else R.string.ai_admin_badge)
         }
-    val adminActions = aiState?.let { TripAiAdminRules.actions(member.userId, member.role, state.myUserId, it) }.orEmpty()
-    val changesRole = state.isOwner && !isMe
+    val menu = MembershipRules.actions(MembershipRules.Row(member.userId, member.role, delegated), state.viewer)
     val isOnline = member.userId in state.onlineUserIds
     val name = member.displayName ?: stringResource(R.string.share_member)
     val shown = if (isMe) stringResource(R.string.share_member_you, name) else name
@@ -924,8 +1005,8 @@ private fun MemberRow(
             // The green dot on the avatar says online; green words were 2.2:1.
             BasicText(if (isOnline) online else role, style = appText(12f, colors.textSecondary))
         }
-        if (changesRole || adminActions.isNotEmpty()) {
-            RoleMenu(member, name, role, state.isTrip, actions, onRemove, changesRole, adminActions, onAdmin)
+        if (menu.isNotEmpty()) {
+            RoleMenu(member, name, role, state.isTrip, actions, onRemove, menu, onAdmin, onTransfer)
         } else {
             BasicText(role, Modifier.clearAndSetSemantics {}, style = appText(12f, colors.textSecondary, FontWeight.SemiBold))
         }
@@ -933,8 +1014,9 @@ private fun MemberRow(
 }
 
 /**
- * The owner's capsule for a member: "Can add & check items", "View only" (the current one ticked), "Remove from List";
- * on a [trip], "Can add & edit plans" and "Remove from Trip".
+ * The capsule for a member, with the entries [menu] allows, in its order: "Can add & check items", "View only" (the current one
+ * ticked), Make Trip Admin / Remove Admin / Step Down as Admin, "Transfer Ownership…", "Remove from List"; on a [trip], "Can add &
+ * edit plans" and "Remove from Trip".
  */
 @Composable
 private fun RoleMenu(
@@ -944,9 +1026,9 @@ private fun RoleMenu(
     trip: Boolean,
     actions: ShareListActions,
     onRemove: (ListShareMember) -> Unit,
-    changesRole: Boolean,
-    adminActions: List<TripAiAdminRules.Action>,
+    menu: List<MembershipRules.Action>,
     onAdmin: (ListShareMember, TripAiAdminRules.Action) -> Unit,
+    onTransfer: (ListShareMember) -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     var open by remember { mutableStateOf(false) }
@@ -963,50 +1045,61 @@ private fun RoleMenu(
                 }.padding(horizontal = 10.dp, vertical = 5.dp),
             style = appText(12f, tokens.colors.text, FontWeight.SemiBold),
         )
-        val roles =
-            if (changesRole) {
-                listOf(
-                    MenuEntry(
-                        stringResource(if (trip) R.string.share_invite_role_editor_trip else R.string.share_invite_role_editor),
-                        if (member.role == ShareRole.EDITOR.raw) "checkmark" else "pencil",
-                    ) { actions.setRole(member, InviteRole.EDITOR) },
-                    MenuEntry(
-                        stringResource(R.string.share_invite_role_viewer),
-                        if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
-                    ) { actions.setRole(member, InviteRole.VIEWER) },
-                )
-            } else {
-                emptyList()
+        val entries =
+            menu.map { action ->
+                when (action) {
+                    MembershipRules.Action.SET_EDITOR ->
+                        MenuEntry(
+                            stringResource(if (trip) R.string.share_invite_role_editor_trip else R.string.share_invite_role_editor),
+                            if (member.role == ShareRole.EDITOR.raw) "checkmark" else "pencil",
+                            tag = "member-role-editor",
+                        ) { actions.setRole(member, InviteRole.EDITOR) }
+                    MembershipRules.Action.SET_VIEWER ->
+                        MenuEntry(
+                            stringResource(R.string.share_invite_role_viewer),
+                            if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
+                            tag = "member-role-viewer",
+                        ) { actions.setRole(member, InviteRole.VIEWER) }
+                    MembershipRules.Action.MAKE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.MAKE, onAdmin)
+                    MembershipRules.Action.REMOVE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.REMOVE, onAdmin)
+                    MembershipRules.Action.STEP_DOWN -> adminEntry(member, TripAiAdminRules.Action.STEP_DOWN, onAdmin)
+                    MembershipRules.Action.TRANSFER ->
+                        MenuEntry(
+                            MembershipText.TRANSFER_OWNERSHIP,
+                            "arrow.left.arrow.right",
+                            divided = true,
+                            tag = "member-transfer-ownership",
+                        ) { onTransfer(member) }
+                    MembershipRules.Action.REMOVE ->
+                        MenuEntry(
+                            stringResource(if (trip) R.string.share_remove_from_trip else R.string.share_remove_from_list),
+                            "person.badge.minus",
+                            destructive = true,
+                            divided = true,
+                            tag = "member-remove",
+                        ) { onRemove(member) }
+                }
             }
-        val admin =
-            adminActions.map { action ->
-                MenuEntry(
-                    adminTitle(action),
-                    if (action == TripAiAdminRules.Action.MAKE) "person.badge.plus" else "person.badge.minus",
-                    tag =
-                        when (action) {
-                            TripAiAdminRules.Action.MAKE -> "trip-admin-make"
-                            TripAiAdminRules.Action.REMOVE -> "trip-admin-remove"
-                            TripAiAdminRules.Action.STEP_DOWN -> "trip-admin-stepDown"
-                        },
-                ) { onAdmin(member, action) }
-            }
-        val removal =
-            if (changesRole) {
-                listOf(
-                    MenuEntry(
-                        stringResource(if (trip) R.string.share_remove_from_trip else R.string.share_remove_from_list),
-                        "person.badge.minus",
-                        destructive = true,
-                        divided = true,
-                    ) { onRemove(member) },
-                )
-            } else {
-                emptyList()
-            }
-        ContextMenu(open, onDismiss = { open = false }, entries = roles + admin + removal)
+        ContextMenu(open, onDismiss = { open = false }, entries = entries)
     }
 }
+
+@Composable
+private fun adminEntry(
+    member: ListShareMember,
+    action: TripAiAdminRules.Action,
+    onAdmin: (ListShareMember, TripAiAdminRules.Action) -> Unit,
+): MenuEntry =
+    MenuEntry(
+        adminTitle(action),
+        if (action == TripAiAdminRules.Action.MAKE) "person.badge.plus" else "person.badge.minus",
+        tag =
+            when (action) {
+                TripAiAdminRules.Action.MAKE -> "trip-admin-make"
+                TripAiAdminRules.Action.REMOVE -> "trip-admin-remove"
+                TripAiAdminRules.Action.STEP_DOWN -> "trip-admin-stepDown"
+            },
+    ) { onAdmin(member, action) }
 
 /** An admin action's words (iOS `TripAIAdminRules.title`). */
 @Composable
@@ -1117,33 +1210,52 @@ private fun ActivitySection(
     )
 }
 
-/** "Stop Sharing" for the owner, "Leave List" ("Leave Trip" on a [trip]) for a member (:566-620), in red. */
+/**
+ * "Stop Sharing" for the owner, and "Leave List" ("Leave Trip" on a [trip]) for everyone (:566-620), in red. The owner's Leave shows only
+ * while the server has the membership RPCs; with nobody to take over, leaving asks to delete the list or trip instead.
+ */
 @Composable
 private fun DangerSection(
     isOwner: Boolean,
     trip: Boolean,
+    leave: MembershipRules.Leave,
     onStopSharing: () -> Unit,
     onLeave: () -> Unit,
 ) {
     val red = ClearlistTheme.tokens.system.red
+    val rows = mutableListOf<@Composable (RowPosition) -> Unit>()
+    if (isOwner) {
+        rows +=
+            { position ->
+                GroupedRow(position, Modifier.testTag("share-stop-sharing").clickable(role = Role.Button, onClick = onStopSharing)) {
+                    Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                        Symbol("person.2.slash", 17f, red)
+                    }
+                    BasicText(stringResource(R.string.share_stop_sharing), style = appText(17f, red))
+                }
+            }
+    }
+    if (leave != MembershipRules.Leave.Hidden) {
+        val tint = red
+        rows +=
+            { position ->
+                GroupedRow(
+                    position,
+                    Modifier
+                        .testTag("share-leave")
+                        .clickable(role = Role.Button, onClick = onLeave),
+                ) {
+                    Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                        Symbol("rectangle.portrait.and.arrow.right", 17f, tint)
+                    }
+                    BasicText(stringResource(if (trip) R.string.share_leave_trip else R.string.share_leave), style = appText(17f, tint))
+                }
+            }
+    }
     GroupedSection(
         header = null,
         first = false,
-        rows =
-            listOf { position ->
-                GroupedRow(position, Modifier.clickable(role = Role.Button, onClick = if (isOwner) onStopSharing else onLeave)) {
-                    Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
-                        Symbol(if (isOwner) "person.2.slash" else "rectangle.portrait.and.arrow.right", 17f, red)
-                    }
-                    val words =
-                        when {
-                            isOwner -> R.string.share_stop_sharing
-                            trip -> R.string.share_leave_trip
-                            else -> R.string.share_leave
-                        }
-                    BasicText(stringResource(words), style = appText(17f, red))
-                }
-            },
+        rows = rows,
     )
 }
 

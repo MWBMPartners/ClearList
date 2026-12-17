@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
+import com.mwbm.clearlist.core.featureslogic.MembershipRules
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
@@ -27,6 +28,9 @@ import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersState
+import com.mwbm.clearlist.core.network.MembersStateMember
+import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -38,6 +42,7 @@ import com.mwbm.clearlist.core.network.TripAiMode
 import com.mwbm.clearlist.core.network.TripAiState
 import com.mwbm.clearlist.core.network.TripAiWire
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.RemoteList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.time.Instant
+import java.util.UUID
 import kotlin.io.path.createTempDirectory
 
 /**
@@ -123,6 +129,24 @@ class ShareListViewModelTest {
         transport: HttpTransport = HttpTransport { _, _ -> HttpResponse(500, "") },
     ): Sheet {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        // An owner is on their own list: with no row of theirs a read of the members is a revocation (membership succession), so
+        // the scripted server holds theirs unless a test says otherwise.
+        if ((list.shareRole == ShareRole.OWNER || !list.isSharedRemotely) && backend.members.isEmpty()) backend.members = listOf(me)
+        if (list.shareRole == ShareRole.OWNER) {
+            backend.remoteLists.putIfAbsent(
+                list.id,
+                RemoteList(
+                    list.id.toString(),
+                    account,
+                    list.name,
+                    list.emoji,
+                    list.listType.raw,
+                    list.accentColorHex,
+                    updatedAt = "2026-10-28T09:00:00+00:00",
+                    layout = list.layout,
+                ),
+            )
+        }
         val db =
             inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
@@ -542,6 +566,110 @@ class ShareListViewModelTest {
             val sheet = sheet(owned)
             runCurrent()
             assertFalse(sheet.state.ai.showsAdmins)
+        }
+
+    // Membership authority, leaving, transfer and succession (client spec §3, §4, §7)
+
+    private val ada = "00000000-0000-4000-8000-0000000000dd"
+
+    private fun membersState(
+        myRole: String,
+        owner: String,
+        successor: String?,
+        vararg people: Pair<String, String>,
+    ) = MembersState(
+        listId = party.id,
+        ownerId = UUID.fromString(owner),
+        isTrip = false,
+        myRole = myRole,
+        canManageMembers = myRole == "owner",
+        canManageAdmins = false,
+        canTransfer = myRole == "owner",
+        successorId = successor?.let(UUID::fromString),
+        members = people.map { (id, role) -> MembersStateMember(id, role, "name-$id", "2026-01-01T00:00:00Z", false) },
+    )
+
+    @Test
+    fun `newOwnerDropsCachedInviteLinks`() =
+        runTest {
+            tokens.save("0123456789abcdef0123456789abcdef", "inv-1")
+            backend.invite = invite
+            backend.membershipPresent = true
+            backend.membersState = membersState("owner", account, ada, account to "owner", ada to "editor")
+            val sheet = sheet(owned)
+            assertEquals(listOf("inv-1"), sheet.state.invites.map { it.invite.id })
+            assertNotNull(tokens.token("inv-1"))
+            // Ada became the owner (a transfer elsewhere, a succession): this account is an editor, and the server revoked the links.
+            backend.membersState = membersState("editor", ada, null, account to "editor", ada to "owner")
+            sheet.engine.refreshMembers(owned.id)
+            runCurrent()
+            assertEquals(ShareRole.EDITOR, sheet.state.list!!.shareRole)
+            assertTrue(sheet.state.invites.isEmpty())
+            assertNull(tokens.token("inv-1"))
+        }
+
+    @Test
+    fun `a transfer makes this person an editor, forgets the links and reads the trip's AI state again`() =
+        runTest {
+            tokens.save("0123456789abcdef0123456789abcdef", "inv-1")
+            backend.invite = invite
+            backend.membershipPresent = true
+            backend.membersState = membersState("owner", account, ada, account to "owner", ada to "editor")
+            val sheet = sheet(owned)
+            backend.calls.clear()
+            backend.membersState = membersState("editor", ada, null, account to "editor", ada to "owner")
+            sheet.vm.transfer(sheet.state.members.first { it.userId == ada })
+            runCurrent()
+            assertEquals(listOf("transfer:$ada"), backend.requests())
+            assertNull(sheet.state.alert)
+            assertFalse(sheet.state.isOwner)
+            assertTrue(sheet.state.invites.isEmpty())
+            assertNull(tokens.token("inv-1"))
+        }
+
+    @Test
+    fun `a refused change says why in the server's words and reads the members again`() =
+        runTest {
+            backend.membershipPresent = true
+            backend.membersState = membersState("owner", account, ada, account to "owner", ada to "editor")
+            val sheet = sheet(owned)
+            backend.calls.clear()
+            backend.membershipRefusal = MembershipError(MembershipError.Reason.NOT_MEMBER, 400, "23514", "not_member")
+            sheet.vm.setRole(sheet.state.members.first { it.userId == ada }, InviteRole.VIEWER)
+            runCurrent()
+            assertEquals(SharingAlert("name-$ada isn't on this list any more.", step = SharingStep.CHANGE_ROLE), sheet.state.alert)
+            assertEquals(listOf("setRole:$ada:viewer", "membersState"), backend.requests().take(2))
+            sheet.vm.dismissAlert()
+            // A refusal that says nothing (the list is gone from this account) shows no alert.
+            backend.membershipRefusal = MembershipError(MembershipError.Reason.FORBIDDEN, 403, "42501", "forbidden")
+            sheet.vm.setRole(sheet.state.members.first { it.userId == ada }, InviteRole.EDITOR)
+            runCurrent()
+            assertNull(sheet.state.alert)
+        }
+
+    @Test
+    fun `the last person leaving is asked to delete, by the rule or the server's refusal, and deletes`() =
+        runTest {
+            backend.membershipPresent = true
+            backend.membersState = membersState("owner", account, null, account to "owner")
+            val sheet = sheet(owned)
+            assertEquals(MembershipRules.Leave.DeletesList, sheet.state.leave)
+            // A server that still answers `sole_member` to a leave the sheet allowed: the same question, never an alert.
+            backend.membershipRefusal = MembershipError(MembershipError.Reason.SOLE_MEMBER, 400, "23514", "sole_member")
+            sheet.vm.leave()
+            runCurrent()
+            assertTrue(sheet.state.soleMemberRefused)
+            assertNull(sheet.state.alert)
+            sheet.vm.dismissDeletePrompt()
+            runCurrent()
+            assertFalse(sheet.state.soleMemberRefused)
+
+            backend.membershipRefusal = null
+            backend.calls.clear()
+            sheet.vm.deleteList()
+            runCurrent()
+            assertEquals(listOf("unshare", "softDeleteList"), backend.requests())
+            assertEquals(ShareListClose.LEFT, sheet.state.close)
         }
 
     private fun row(

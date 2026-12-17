@@ -7,8 +7,11 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.DisplayNames
+import com.mwbm.clearlist.core.network.LeaveReply
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersState
+import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseRest
@@ -510,6 +513,56 @@ public class FakeBackend : SharedListBackend {
     ) {
         step("role:$role")
     }
+
+    // Membership authority (§3.31-§3.35), scripted: [membershipPresent] is the probe's answer; every RPC answers [membersState] (set it
+    // before the call) or throws [membershipRefusal]; each is recorded in [calls] as the contract names it.
+
+    /** The probe's answer: true (present), false (`PGRST202`, the default) or null (inconclusive). */
+    public var membershipPresent: Boolean? = false
+    public var membersState: MembersState? = null
+    public var membershipRefusal: MembershipError? = null
+    public var leaveReply: LeaveReply? = null
+
+    private fun membershipCall(name: String): MembersState {
+        reachable()
+        calls += name
+        membershipRefusal?.let { throw it }
+        return membersState ?: throw IllegalStateException("the test scripted no members state for $name")
+    }
+
+    /** How often the probe was asked (kept out of [calls], which existing sequences read). */
+    public var membershipProbes: Int = 0
+
+    override suspend fun probeMembership(): Boolean? {
+        reachable()
+        membershipProbes++
+        return membershipPresent
+    }
+
+    override suspend fun fetchMembersState(listId: UUID): MembersState = membershipCall("membersState")
+
+    override suspend fun setMemberRoleRpc(
+        listId: UUID,
+        userId: String,
+        role: String,
+    ): MembersState = membershipCall("setRole:$userId:$role")
+
+    override suspend fun removeMemberRpc(
+        listId: UUID,
+        userId: String,
+    ): MembersState = membershipCall("remove:$userId")
+
+    override suspend fun leaveListRpc(listId: UUID): LeaveReply {
+        reachable()
+        calls += "leaveRpc"
+        membershipRefusal?.let { throw it }
+        return leaveReply ?: LeaveReply(listId, left = true, newOwnerId = null)
+    }
+
+    override suspend fun transferOwnershipRpc(
+        listId: UUID,
+        newOwner: String,
+    ): MembersState = membershipCall("transfer:$newOwner")
 
     /** Every mute asked for: the list it named and whether it mutes. */
     public val mutes: MutableList<Pair<UUID, Boolean>> = mutableListOf()

@@ -316,13 +316,16 @@ class SharedListSyncEngineReconcileTest {
         }
 
     @Test
-    fun `the owner's own list never reads as revoked when the row is hidden`() =
+    fun `the owner's own list reads as revoked when the row is hidden`() =
         runTest {
+            // Membership succession (20261217120000, client spec §4.1): the owner may have left or been handed out on another device, so
+            // a list RLS hides is revoked for a cached owner too (this test's rule was "never" while an owner couldn't leave). The
+            // membership engine tests cover the legacy list whose row still names this account.
             val owned = list.copy(shareRole = ShareRole.OWNER)
             store.put(owned, milk)
             val engine = started()
             engine.reconcile(list.id)
-            assertEquals(ShareRole.OWNER, store.lists.getValue(list.id).shareRole)
+            assertEquals(ShareRole.REVOKED, store.lists.getValue(list.id).shareRole)
         }
 
     @Test

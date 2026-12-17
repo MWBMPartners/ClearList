@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
@@ -2278,7 +2279,7 @@ class SharedBillsTest {
                 device.start()
                 val store = InMemoryStore()
                 val list = sharedList(device, ShareRole.OWNER).also { store.saveList(it) }
-                val backend = FakeBackend()
+                val backend = FakeBackend().apply { members = listOf(ListShareMember("m-me", "list", device.me, "owner")) }
                 backend.remoteLists[list.id] =
                     RemoteList(
                         list.id.toString(),
@@ -2389,7 +2390,7 @@ class SharedBillsTest {
                 )
 
                 // The owner moved the stop out: the server's tree no longer has it.
-                val backend = FakeBackend()
+                val backend = FakeBackend().apply { members = listOf(ListShareMember("m-me", "list", device.me, "editor")) }
                 backend.remoteLists[root.id] = treeRow(root.id, null, null, name = "Italy")
                 val engine =
                     SharedListSyncEngine(device.auth, backend, store, InMemoryPreferenceStore(), backgroundScope, bills = device.bills)

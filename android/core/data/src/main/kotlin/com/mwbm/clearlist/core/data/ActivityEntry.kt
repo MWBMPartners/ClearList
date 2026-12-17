@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.network.ListActivityRow
+import com.mwbm.clearlist.core.network.MembershipText
 import com.mwbm.clearlist.core.network.TripAiText
 import java.time.Instant
 
@@ -58,6 +59,14 @@ public data class ActivityEntry(
             val target: String,
         ) : Kind
 
+        /** The owner handed the list to [target] (`owner_changed`; iOS `.ownerChanged(target:)`). */
+        public data class OwnerChanged(
+            val target: String,
+        ) : Kind
+
+        /** The successor took over when the owner left (`became_owner`; iOS `.becameOwner`). */
+        public data object BecameOwner : Kind
+
         public data object Joined : Kind
 
         public data object Left : Kind
@@ -75,6 +84,8 @@ public data class ActivityEntry(
             is Kind.UnassignedItem -> "unassigned ${kind.emoji} ${kind.name}"
             is Kind.AdminAdded -> TripAiText.madeAdminPhrase(kind.target)
             is Kind.AdminRemoved -> TripAiText.removedAdminPhrase(kind.target)
+            is Kind.OwnerChanged -> MembershipText.madeOwnerPhrase(kind.target)
+            Kind.BecameOwner -> MembershipText.BECAME_OWNER_PHRASE
             Kind.Joined -> "joined the list"
             Kind.Left -> "left the list"
         }
@@ -100,6 +111,8 @@ public data class ActivityEntry(
                     ActivityAction.UNASSIGNED -> Kind.UnassignedItem(emoji, name)
                     ActivityAction.ADMIN_ADDED -> Kind.AdminAdded(row.targetName ?: "someone")
                     ActivityAction.ADMIN_REMOVED -> Kind.AdminRemoved(row.targetName ?: "someone")
+                    ActivityAction.OWNER_CHANGED -> Kind.OwnerChanged(row.targetName ?: "someone")
+                    ActivityAction.BECAME_OWNER -> Kind.BecameOwner
                     ActivityAction.JOINED -> Kind.Joined
                     ActivityAction.LEFT -> Kind.Left
                 }

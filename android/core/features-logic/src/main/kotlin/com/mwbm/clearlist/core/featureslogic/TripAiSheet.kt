@@ -408,8 +408,8 @@ public object TripAiAdminRules {
     }
 
     /**
-     * What the viewer ([me]) can do to a member's row. The owner is never changed; an admin steps down on their own row; owners and
-     * admins make and remove the others; editors and viewers get nothing.
+     * What the viewer ([me]) can do to a member's row. The owner is never changed; an admin steps down on their own row; only the owner
+     * makes and removes admins (since `20261217120000`; a delegated admin touches no admin); editors and viewers get nothing.
      */
     public fun actions(
         member: String,
@@ -422,7 +422,7 @@ public object TripAiAdminRules {
         val isMe = id == (me ?: "").lowercase()
         val admin = isAdmin(id, state)
         if (isMe) return if (admin) listOf(Action.STEP_DOWN) else emptyList()
-        if (!state.canManage) return emptyList()
+        if (TripAiStamp.lower(state.ownerId) != (me ?: "").lowercase()) return emptyList()
         if (admin) return listOf(Action.REMOVE)
         return if (state.available && (role == "editor" || role == "viewer")) listOf(Action.MAKE) else emptyList()
     }

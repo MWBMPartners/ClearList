@@ -6,6 +6,8 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersState
+import com.mwbm.clearlist.core.network.MembersStateMember
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.TripAiConsent
 import com.mwbm.clearlist.core.network.TripAiMode
@@ -134,4 +136,58 @@ internal object ShareListSamples {
             invites = emptyList(),
             recentActivity = emptyList(),
         )
+
+    // Membership authority (20261217120000): the same people, with the members state the server sent beside them.
+
+    private fun membership(
+        state: ShareListState,
+        successor: String?,
+        admins: Set<String>,
+        manage: Boolean,
+        owner: Boolean,
+        trip: Boolean = state.isTrip,
+    ): ShareListState {
+        val me = state.myUserId
+        return state.copy(
+            membershipPresent = true,
+            membership =
+                MembersState(
+                    listId = state.list!!.id,
+                    ownerId = id(OWNER),
+                    isTrip = trip,
+                    myRole = state.members.firstOrNull { it.userId == me }?.role ?: "editor",
+                    canManageMembers = manage,
+                    canManageAdmins = owner && trip,
+                    canTransfer = owner,
+                    successorId = successor?.let(::id),
+                    members =
+                        state.members.map {
+                            MembersStateMember(it.userId, it.role, it.displayName, "2026-01-01T00:00:00Z", it.userId in admins)
+                        },
+                ),
+        )
+    }
+
+    /** Sam's People on a shared trip, with the RPCs: Alex an admin and the successor, "Transfer Ownership…" on every other row, Leave Trip. */
+    fun tripOwnerMembership(): ShareListState = membership(tripAdmins(), ALEX, setOf(ALEX), manage = true, owner = true)
+
+    /** Alex's People: a delegated admin, who changes and removes Jo but not Sam, and steps down on their own row. */
+    fun tripAdminMembership(): ShareListState = membership(tripAdminView(), ALEX, setOf(ALEX), manage = true, owner = false)
+
+    /** Sam's plain list with the RPCs and a successor: Transfer Ownership… and Leave List beside Stop Sharing. */
+    fun listOwnerMembership(): ShareListState =
+        membership(owner().copy(recentActivity = emptyList()), ALEX, emptySet(), manage = true, owner = true)
+
+    /** Sam alone on his list: nobody could take over, so Leave deletes it. */
+    fun soleOwner(): ShareListState =
+        membership(
+            owner().copy(members = members.take(1), onlineUserIds = emptySet(), invites = emptyList(), recentActivity = emptyList()),
+            successor = null,
+            admins = emptySet(),
+            manage = true,
+            owner = true,
+        )
+
+    /** Jo, a viewer: Leave only. */
+    fun viewerMembership(): ShareListState = membership(tripViewerView(), ALEX, setOf(ALEX), manage = false, owner = false)
 }

@@ -53,7 +53,7 @@
     <!-- Android: iOS's "Confirm Your Apple ID" for Google ("Google Account" is Google's own term). -->
     <string name="delete_account_heading_google">Confirm Your Google Account</string>
     <!-- Android wording: iOS names the Apple ID and ends "stored on this device and in iCloud will remain". -->
-    <string name="delete_account_body_google">Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud backups, and shared lists you own. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device will remain.</string>
+    <string name="delete_account_body_google">Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud backups, and lists only you use. Lists and trips you share pass to the next person on them. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device will remain.</string>
     <!-- Android only: Google's own button text for this (its sign-in branding guidelines). -->
     <string name="delete_account_continue_google">Continue with Google</string>
     <!-- Deleting, and retrying (ViewsDeleteAccountView.swift:23, :25, :40). -->

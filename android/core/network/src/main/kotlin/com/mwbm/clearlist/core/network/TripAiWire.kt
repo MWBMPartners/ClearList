@@ -711,6 +711,9 @@ public sealed class TripAiError : Exception() {
 
     public data object AdminsOnly : TripAiError()
 
+    /** `42501 owner_only` (`20261217120000`): a delegated admin may only step down; the owner appoints and removes admins. */
+    public data object OwnerOnly : TripAiError()
+
     public data object InvalidRequest : TripAiError()
 
     public data object RevisionChanged : TripAiError()
@@ -873,6 +876,7 @@ public sealed class TripAiError : Exception() {
                     when {
                         hint == "account_unavailable" -> AccountUnavailable
                         message.startsWith("Only trip admins") -> AdminsOnly
+                        hint == "owner_only" -> OwnerOnly
                         else -> Forbidden
                     }
                 code == "22023" -> InvalidRequest
@@ -1161,7 +1165,9 @@ public object TripAiWire {
         if (status in 200..299) return true
         return when (TripAiError.from(status, body)) {
             TripAiError.Unavailable -> false
-            TripAiError.Forbidden, TripAiError.AdminsOnly, TripAiError.AccountUnavailable, TripAiError.InvalidRequest -> true
+            TripAiError.Forbidden, TripAiError.AdminsOnly, TripAiError.OwnerOnly, TripAiError.AccountUnavailable,
+            TripAiError.InvalidRequest,
+            -> true
             else -> null
         }
     }

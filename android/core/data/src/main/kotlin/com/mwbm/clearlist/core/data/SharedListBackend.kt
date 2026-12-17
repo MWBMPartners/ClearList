@@ -4,8 +4,11 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
+import com.mwbm.clearlist.core.network.LeaveReply
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersState
+import com.mwbm.clearlist.core.network.MembershipClient
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
@@ -131,6 +134,33 @@ public interface SharedListBackend {
         role: String,
     )
 
+    // Membership authority, leaving, transfer and succession (§3.31-§3.35). A server without them answers the probe false and these are never called.
+
+    /** Whether the server has the membership RPCs: null when the answer says nothing (asked again later). */
+    public suspend fun probeMembership(): Boolean? = false
+
+    /** The root's members state (`clearlist_list_members`). Throws a `MembershipError` for a refusal. */
+    public suspend fun fetchMembersState(listId: UUID): MembersState = throw UnsupportedOperationException("membership RPCs")
+
+    public suspend fun setMemberRoleRpc(
+        listId: UUID,
+        userId: String,
+        role: String,
+    ): MembersState = throw UnsupportedOperationException("membership RPCs")
+
+    public suspend fun removeMemberRpc(
+        listId: UUID,
+        userId: String,
+    ): MembersState = throw UnsupportedOperationException("membership RPCs")
+
+    /** The caller leaves; the server writes the `left` row and, for an owner, hands the list to the successor. */
+    public suspend fun leaveListRpc(listId: UUID): LeaveReply = throw UnsupportedOperationException("membership RPCs")
+
+    public suspend fun transferOwnershipRpc(
+        listId: UUID,
+        newOwner: String,
+    ): MembersState = throw UnsupportedOperationException("membership RPCs")
+
     /** Mutes or unmutes the list's alerts for the caller (`clearlist_set_list_muted`); throws when it couldn't be asked. */
     public suspend fun setListMuted(
         listId: UUID,
@@ -151,6 +181,7 @@ public interface SharedListBackend {
 public class SupabaseSharedListBackend(
     private val rest: SupabaseRest,
     private val rpc: SupabaseRpc,
+    private val membership: MembershipClient = MembershipClient(rest),
 ) : SharedListBackend {
     override suspend fun upsertListItemRows(rows: List<JsonObject>): Unit = rest.upsertListItemRows(rows)
 
@@ -247,6 +278,28 @@ public class SupabaseSharedListBackend(
         userId: String,
         role: String,
     ): Unit = rest.updateMemberRole(listId, userId, role)
+
+    override suspend fun probeMembership(): Boolean? = membership.probe()
+
+    override suspend fun fetchMembersState(listId: UUID): MembersState = membership.members(listId)
+
+    override suspend fun setMemberRoleRpc(
+        listId: UUID,
+        userId: String,
+        role: String,
+    ): MembersState = membership.setRole(listId, userId, role)
+
+    override suspend fun removeMemberRpc(
+        listId: UUID,
+        userId: String,
+    ): MembersState = membership.remove(listId, userId)
+
+    override suspend fun leaveListRpc(listId: UUID): LeaveReply = membership.leave(listId)
+
+    override suspend fun transferOwnershipRpc(
+        listId: UUID,
+        newOwner: String,
+    ): MembersState = membership.transfer(listId, newOwner)
 
     override suspend fun setListMuted(
         listId: UUID,

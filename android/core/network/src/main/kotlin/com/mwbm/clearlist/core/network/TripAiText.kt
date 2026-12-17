@@ -330,6 +330,7 @@ public object TripAiText {
             TripAiError.Forbidden, TripAiError.NotMember -> "You're not on this trip any more."
             TripAiError.AccountUnavailable -> "This account can't use itinerary suggestions right now."
             TripAiError.AdminsOnly -> "Only trip admins can do this."
+            TripAiError.OwnerOnly -> MembershipText.OWNER_ONLY
             TripAiError.RevisionChanged -> "Someone changed this suggestion. Check the latest version."
             TripAiError.NotSuggested -> "This suggestion has already been decided."
             TripAiError.PollClosed -> "Voting on this suggestion is closed."

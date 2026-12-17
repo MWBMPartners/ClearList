@@ -1385,7 +1385,7 @@ class SharedVotesTest {
     ) {
         val me: String = UUID.randomUUID().toString()
         val server = VoteServer(me)
-        val backend = FakeBackend()
+        val backend = FakeBackend().apply { members = listOf(ListShareMember("m-me", "list", me, "owner")) }
         val store = InMemoryStore()
         val directory: File = createTempDirectory("trip-votes").toFile()
         private val config = SupabaseConfig("https://example.invalid", "anon")
