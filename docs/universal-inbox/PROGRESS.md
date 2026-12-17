@@ -21,11 +21,13 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | Date | Batch | Model | Commit | Proof run | Result | Notes and blockers |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-17 | S1-03 | Sonnet | `ff913ded` (merge `c1a911a8`) | BE, DENO | BE 890/890 (106 inbox); deno clean | `email` and `test_synthetic` refused on the public route (403 `channel_disabled`), accepted on the trusted route |
+| 2026-12-17 | S1-04 | Sonnet | `694c0ec3` | IOS | build-for-testing and Release OK, ClearlistShare included | 2 warnings: main-actor `AppGroup.identifier` used as a default argument (S1-10 fixes) |
 
 ## iOS tests awaiting the simulator (B1)
 
 | Batch | Test file and class | Written in commit | Run result |
 | --- | --- | --- | --- |
+| S1-04 | `ios/ClearlistTests/InboxOutboxTests.swift` (11 tests) | `694c0ec3` | not run (B1) |
 
 ## Device checks awaiting the owner (B2)
 

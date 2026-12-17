@@ -30,7 +30,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.16 | Optional one-gesture capture where supported | S2-06 | Intents build; DEV | blocked: B2 |
 | §1.17 | No per-import category, destination or mode prompt | S1-10 | Extension source and UI test: no picker on the inbox path | todo |
 | §1.18 | Control returns right after a durable local enqueue | S1-10 | `completeRequest` after the outbox write; IOS-T | blocked: B1 |
-| §1.19 | "Saved on Device", "Received" and "Organised" are distinct; nothing claims an upload before confirmation | S1-04, S1-12 | Status-model tests; UI test | todo |
+| §1.19 | "Saved on Device", "Received" and "Organised" are distinct; nothing claims an upload before confirmation | S1-04, S1-12 | Status-model tests; UI test | partial: status model (S1-04) |
 | §1.20 | No new tab; a discreet toolbar icon | S1-12 | `ViewsHomeView` diff; UI test `inbox-button` | todo |
 | §1.21 | The count shows unresolved items only | S1-06, S1-12 | RPC count test; sheet model test | todo |
 | §1.22 | Review sheet: source, destination, status, fields, original | S1-12 | `InboxSheetModelTests`; screenshot | todo |
@@ -48,7 +48,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.34 | Default: private drafts and review; auto-filing is opt-in and low-risk only | S1-09 | Policy matrix test; `auto_file` flag off | todo |
 | §1.35 | No interruptions for routine success; non-urgent questions grouped | S1-12, S2-13 | Suppression test; grouped sheet | todo |
 | §2.1 | Share extension takes text, URLs, images, screenshots, PDFs and multiple attachments | S1-10 | Activation rule; `ShareCapture` tests; DEV | blocked: B2 (DEV) |
-| §2.2 | App Group and a durable local outbox | S1-04 | `InboxOutboxTests` | todo |
+| §2.2 | App Group and a durable local outbox | S1-04 | `InboxOutboxTests` | written, awaiting the simulator (S1-04 `InboxOutboxTests`) |
 | §2.3 | Background URLSession, session handling, bounded resources, cancel, retry | S1-10 | `InboxUploaderTests`; DEV | blocked: B2 (DEV) |
 | §2.4 | The request completes only after persisting; the main app is not launched | S1-10 | Source review; IOS-T | blocked: B1 |
 | §2.5 | Offline, locked-device and expired-session cases | S1-10 | Unit tests for 401 and offline; DEV for the lock | blocked: B2 |
@@ -81,7 +81,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.17 | Entities: imports, attachments, extraction versions, actions, rules, audit, ledger, jobs | S1-01, S1-02, S2-01 | Schema test | todo |
 | §3.18 | Metadata, owner, hash, timestamps, status, versions, evidence and destination ids stored | S1-01 | Schema test | todo |
 | §3.19 | Idempotency, atomic reservation, transactional writes, backoff, leases, dead letters | S1-02 | `inbox-queue`, `inbox-ledger` | todo |
-| §3.20 | Statuses cover local pending, received, queued, processing, needs review, filed, failed, quota held | S1-01, S1-04 | Check constraint plus status model | todo |
+| §3.20 | Statuses cover local pending, received, queued, processing, needs review, filed, failed, quota held | S1-01, S1-04 | Check constraint plus status model | partial: status model (S1-04) |
 | §3.21 | Replays never duplicate writes or charge twice | S1-02, S1-07 | Replay tests | todo |
 | §3.22 | Vision OCR and deterministic text and PDF parsing come first | S1-05, S2-07 | Router test; sidecar use | todo |
 | §3.23 | Only the needed content goes to an approved model; cheap model if validated; selective escalation | S1-05, S2-15 | Router test; benchmark | blocked: B4 (validation) |
