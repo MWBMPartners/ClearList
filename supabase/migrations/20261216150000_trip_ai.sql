@@ -16,6 +16,12 @@
 -- Apple 'trip-ai' service and retention.
 -- Part 4 (batch B2b): accepting and editing drafts under the trip lock; and
 -- (batch B5b) the drafts the Edge function reads to check their travel first.
+-- The F1 security review's fixes are marked "F1 review" where they are: the
+-- daily cap counting refunded attempts (M1), every id a caller isn't on as
+-- their own local trip and consents kept per mode (L1), consent before a
+-- decision's Apple calls (L2), consent and draft retention (L5), rights read
+-- again under the decision's locks (L6, L7), plain draft names (L8) and a
+-- published row's day within its own stop (I3).
 --
 -- A trip keeps one owner and its owner / editor / viewer memberships. A
 -- delegated trip admin is a grant on the trip's root (trip_admins) held by a
@@ -1614,7 +1620,8 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_checkpoint(uuid, text) TO ser
 -- and dayDate, startAt, endAt, place {name, address, lat, lng, tz, mapsId},
 -- travelMinutes, routeSource, routeCheckedAt (optional, may be null). A row
 -- must be on a stop and day of the run's scope; on a shared trip its stop
--- must be in the trip and its zone the stop's; a timed row's start falls on
+-- must be in the trip, its zone the stop's and its day one of the stop's own
+-- days (F1 review I3); a timed row's start falls on
 -- its day in its zone; every table CHECK holds; the trip may hold at most 120
 -- suggested drafts afterwards. Any failure raises (invalid_rows, or too_many
 -- with hint too_many) and publishes nothing. Then the run's replace_ids that
@@ -1668,7 +1675,9 @@ BEGIN
       IF v_run.mode = 'shared' THEN
         v_node := NULL;
         SELECT n INTO v_node FROM jsonb_array_elements(v_snapshot->'nodes') n WHERE n->>'id' = v_row->>'listId';
-        IF v_node IS NULL OR v_node->>'zone' IS DISTINCT FROM v_row->>'zone' THEN
+        IF v_node IS NULL OR v_node->>'zone' IS DISTINCT FROM v_row->>'zone'
+           OR (jsonb_typeof(v_row->'dayDate') = 'string'
+               AND NOT COALESCE(v_row->>'dayDate' BETWEEN v_node->>'startDate' AND v_node->>'endDate', false)) THEN
           RAISE EXCEPTION 'invalid row';
         END IF;
       END IF;

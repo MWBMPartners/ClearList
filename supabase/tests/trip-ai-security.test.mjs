@@ -8,7 +8,7 @@ import { applePlanner, modesFor } from "../functions/trip-ai/planner.ts";
 import { localDay, routePairs, schedule } from "../functions/trip-ai/schedule.ts";
 import { makeStore, testKey, testKeys } from "./apple-fixtures.mjs";
 import { activity, anthropicStub, applePlace, appleStub, claudeMessage, edgeFixture, fakeGenerator, stubbedGenerator } from "./trip-ai-harness.mjs";
-import { editor, L, other, owner, P, p1, PS, R, S1, stranger, tripAdmin, viewer, XR, XS } from "./trip-ai-fixture.mjs";
+import { editor, L, other, owner, P, p1, PS, R, S1, S2, stranger, tripAdmin, viewer, XR, XS } from "./trip-ai-fixture.mjs";
 
 // Regressions for the F1 security review of the AI trips backend (run notes f1-security-review.md; the reviewer's
 // probes, ported): each test failed before its fix. Against the real handler, store and SQL (the AI trip fixture's
@@ -517,4 +517,21 @@ test("L5: shared drafts of a trip that isn't shared any more expire 30 days afte
   const left = (await h.db.query("SELECT id FROM trip_ai_suggestions ORDER BY id")).rows.map(r => r.id);
   assert.deepEqual(left, [fresh, onShared].sort(), "a shared trip's undecided drafts stay");
   assert.ok(!left.includes(stale));
+});
+
+// ---------- I3: a published row's day is one of its own stop's days ----------
+
+test("I3: publish refuses a row dated on a scope day that belongs only to another stop of the scope", async () => {
+  const h = await edgeFixture();
+  // Rome runs 1-4 March, Florence 4-7 March: a run scoped to both, for 2 and 5 March.
+  const [run] = await h.seedRuns({ status: "generating", attempts: 1, scope: JSON.stringify({ listIds: [S1, S2].sort(), days: ["2027-03-02", "2027-03-05"] }) });
+  const hash = (await h.serviceCall("clearlist_trip_ai_prepare", { p_actor: owner, p_trip: R, p_local: null })).hash;
+  const row = dayDate => ({ listId: S1, name: "Galleria Borghese", category: "culture", zone: "Europe/Rome", reason: "Bernini's sculptures",
+    travelMode: "walk", transport: "walk", validation: "needs_checking", dayDate, startAt: null, endAt: null });
+  const publish = rows => h.serviceCall("clearlist_trip_ai_publish", { p_run: run, p_snapshot_hash: hash, p_rows: JSON.stringify(rows), p_usage: null });
+  // 5 March is Florence's: an Idea of Rome's can't be dated on it.
+  await assert.rejects(publish([row("2027-03-05")]), e => e.code === "22023" && e.hint === "invalid_rows");
+  assert.equal((await h.db.query("SELECT count(*)::int AS n FROM trip_ai_suggestions")).rows[0].n, 0);
+  // Rome's own day is fine.
+  assert.equal((await publish([row("2027-03-02")])).ok, true);
 });

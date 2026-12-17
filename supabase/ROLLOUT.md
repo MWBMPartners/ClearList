@@ -1293,6 +1293,21 @@ coordinate echo and transit ETAs), which these routes rely on too.
 - O8, whether to keep or drop the `dd4cfaf7` toolchain edits (saved as a patch by batch B0).
 - O9, whether local-only trips ship in version one (plan: yes; they need a signed-in account, and the snapshot
   leaves the device only after consent).
+- L4 (F1 security review), by design and kept: **delegated admins can raise viewers to editors.** Making a viewer a
+  trip admin makes them an editor (design §2), and removing admin leaves them an editor, so an admin, not only the
+  owner, can permanently give a viewer edit rights. Confirm it, or restrict making a viewer an admin to the owner (or
+  restore the viewer role when a non-owner removes the grant).
+- Residual risks from the same review, for the owner to accept (no code change):
+  - I1: an editor who isn't an admin can copy what they can read of a shared trip into a "local" trip of their own and
+    generate on it; the server can't tell a copy from a device trip. The admin gate controls shared drafts, not what a
+    member may send to the model from their own device.
+  - I2: plan, stop, place and trip names go to Anthropic as typed (e-mail addresses, links, phone and card numbers and
+    ids are blanked), so they may carry people's names or booking references. The apps' "View data being shared"
+    preview must show exactly the document `promptOf` builds.
+  - I4: accepts and edits spend the product-wide Maps budget (20,000 a day, shared with `places`) even while generation
+    is off: at most 12 calls a request and 240 a day per account, and now only with the deciding admin's consent.
+  - I5: every `begin` queues on one global lock and counts today's usage rows across all endpoints; fine for the beta,
+    but add an index on `clearlist_api_usage (endpoint, called_at)` (a new migration) before switching to `on`.
 
 ## Smoke and lifecycle checks
 
