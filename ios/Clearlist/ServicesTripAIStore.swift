@@ -107,6 +107,7 @@ final class TripAIStore {
     @ObservationIgnored private var visible: [UUID: Int] = [:]
     #if DEBUG
     @ObservationIgnored private var seededScope: String?
+    @ObservationIgnored private var seededReplace: [UUID] = []
     #endif
     @ObservationIgnored private var pollers: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
 
@@ -138,6 +139,13 @@ final class TripAIStore {
         return scope
     }
     private var canRun: Bool { supabase.isAuthenticated && !supabase.hasPendingAccountDeletion }
+    /// Whether the AI controls count the person as signed in (a UI test's seeded account stands in for one).
+    var isSignedIn: Bool {
+        #if DEBUG
+        if seededScope != nil { return true }
+        #endif
+        return canRun
+    }
 
     // MARK: Reading
 
@@ -182,6 +190,9 @@ final class TripAIStore {
     /// Reads the trip's state (also after a foreground or an action elsewhere). A failure keeps what's held:
     /// polling and opening are quiet about trouble.
     func refresh(trip: UUID) async {
+        #if DEBUG
+        if seededScope != nil { seededAdvance(trip); return }
+        #endif
         guard canRun, isAvailable != false, !busy.contains(trip), refreshing.insert(trip).inserted else { return }
         defer { refreshing.remove(trip) }
         loadCacheIfNeeded(trip)
@@ -424,11 +435,59 @@ final class TripAIStore {
                     draft.revision += 1; draft.pollOpen = false; draft.interested = 0; draft.notInterested = 0; draft.myVote = nil
                 }
             }
-        default:
-            break
+        case .consent(let mode):
+            // A questionnaire of the caller's, its consent in force for 30 minutes; "always" is kept for the trip.
+            state.run = TripAIRun(id: UUID(), status: "questions", mine: true, requestedBy: state.ownerId,
+                                  consentExpiresAt: at.addingTimeInterval(1800), createdAt: at, updatedAt: at)
+            if mode == .always { state.consent = TripAIConsent(always: true, grantedAt: at) }
+        case .questions(_, let scope):
+            state.run?.scope = scope
+            outcome.questions = TripAIQuestions(interests: ["culture", "food", "history", "nature"], avoid: ["crowds", "long_walks"])
+        case .generate(_, _, let replaceIds):
+            seededReplace = replaceIds
+            state.run?.status = "generating"
+            state.run?.stage = "model"
+        case .cancel:
+            state.run?.status = "cancelled"
+        case .revokeConsent:
+            state.consent = TripAIConsent(always: false, grantedAt: nil)
+            outcome.revoked = true
+        case .setAdmin(let member, let enabled):
+            state.adminIds.removeAll { $0 == member }
+            if enabled { state.adminIds.append(member) }
         }
         hold(state, for: trip)
         return outcome
+    }
+
+    /// A seeded run moves one stage a read: model, places, schedule, publish, then ready with two new drafts (and
+    /// the ones it replaces gone).
+    private func seededAdvance(_ trip: UUID) {
+        guard var state = states[trip], var run = state.run, run.status == "generating" else { return }
+        let at = state.serverTime.addingTimeInterval(1)
+        state.serverTime = at
+        let order = ["model", "places", "schedule", "publish"]
+        if let stage = run.stage, let index = order.firstIndex(of: stage), index + 1 < order.count {
+            run.stage = order[index + 1]
+        } else {
+            run.status = "ready"
+            run.stage = nil
+            for index in state.suggestions.indices where seededReplace.contains(state.suggestions[index].id) {
+                state.suggestions[index].status = "superseded"
+            }
+            let stop = run.scope?.listIds.first ?? state.suggestions.first?.listId ?? trip
+            let day = run.scope?.days.first
+            state.suggestions += [
+                TripAISuggestion(id: UUID(), listId: stop, name: "Tate Modern", dayDate: day, zone: state.suggestions.first?.zone ?? "UTC",
+                                 reason: "Free galleries on the river", createdAt: at),
+                TripAISuggestion(id: UUID(), listId: stop, name: "Borough Market", zone: state.suggestions.first?.zone ?? "UTC",
+                                 reason: "Lunch from the stalls", createdAt: at),
+            ]
+            seededReplace = []
+        }
+        run.updatedAt = at
+        state.run = run
+        hold(state, for: trip)
     }
     #endif
 }

@@ -376,6 +376,7 @@ private struct TripNodeContent: View {
     @State private var reordering = false
     @State private var showShare = false
     @State private var showActivity = false
+    @State private var showAI = false
     @State private var stopToDelete: ClearList?
     @State private var stopToMoveOut: ClearList?
     @State private var moveOutError: String?
@@ -516,6 +517,10 @@ private struct TripNodeContent: View {
             ShareListSheet(list: root, planCount: TripTree.tree(rootID: root.id, in: lists).reduce(0) { $0 + $1.items.count },
                            onLeave: { dismiss() })
         }
+        .sheet(isPresented: $showAI) {
+            TripAISheet(root: root, lists: lists, openedAt: node.isStop ? node : nil)
+        }
+        .tripAIVisible(trip: root.id)
         .sheet(isPresented: $showActivity) {
             ActivityFeedSheet(entries: engine.activityByList[engine.channelRootID(of: node)] ?? [])
         }
@@ -570,6 +575,8 @@ private struct TripNodeContent: View {
             }
             .accessibilityLabel(root.isSharedRemotely ? "Manage shared trip" : "Share trip")
             .accessibilityIdentifier("trip-share")
+            // Owner or admin on a server that has it, signed in: nothing otherwise (AI trips I3).
+            TripAIButton(trip: root.id) { showAI = true }
             moreMenu(children: children, billScope: billScope)
         }
     }

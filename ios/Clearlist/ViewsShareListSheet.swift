@@ -52,6 +52,15 @@ struct ShareListSheet: View {
     @State private var showLeaveConfirm = false
     @State private var memberPendingRemoval: ListShareMember?
     @State private var shareAfterNamePrompt: NameGatedAction?
+    /// A trip admin change waiting for its confirmation (AI trips I3).
+    @State private var adminChange: AdminChange?
+    @State private var showRevokeConfirm = false
+
+    private struct AdminChange: Identifiable {
+        let member: ListShareMember
+        let action: TripAIAdminRules.Action
+        var id: String { member.userId + "\(action)" }
+    }
 
     private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
     private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
@@ -74,6 +83,10 @@ struct ShareListSheet: View {
     private var members: [ListShareMember] { engine.membersByList[list.id] ?? [] }
     private var onlineIDs: Set<String> { engine.onlineUserIDs[list.id] ?? [] }
     private var recentActivity: [ActivityEntry] { Array((engine.activityByList[list.id] ?? []).prefix(3)) }
+    // Trip admins (AI trips I3): only a shared trip's sheet, and only while the server has the feature (or an admin exists).
+    private var ai: TripAIStore { .shared }
+    private var aiState: TripAIState? { isTrip && list.isSharedRemotely ? ai.state(for: list.id) : nil }
+    private var showsAdmins: Bool { TripAIAdminRules.shows(isAvailable: ai.isAvailable, state: aiState) }
 
     var body: some View {
         Group {
@@ -126,6 +139,7 @@ struct ShareListSheet: View {
         .task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             guard list.isSharedRemotely, isSignedIn else { return }
+            if isTrip { await ai.open(trip: list.id) }
             if subscribedListID == nil {
                 subscribedListID = list.id
                 engine.subscribe(to: list)
@@ -282,6 +296,9 @@ struct ShareListSheet: View {
                     inviteSection
                 }
                 membersSection
+                if showsAdmins, TripAIAdminRules.showsPrivacyRow(isAvailable: ai.isAvailable, state: aiState) {
+                    privacySection
+                }
                 if !recentActivity.isEmpty {
                     activitySection
                 }
@@ -459,6 +476,11 @@ struct ShareListSheet: View {
             Text(isTrip ? "They'll lose access immediately. Their copy moves to Archive on their devices as a read-only trip."
                         : "They'll lose access immediately. Their copy moves to Archive on their devices as a read-only list.")
         }
+        .confirmationDialog(adminDialog.title, isPresented: adminDialogShown, titleVisibility: .visible) {
+            Button(adminDialog.button) { applyAdminChange() }
+        } message: {
+            Text(adminDialog.message)
+        }
     }
 
     private func memberRow(_ member: ListShareMember) -> some View {
@@ -466,6 +488,9 @@ struct ShareListSheet: View {
         let isOnline = onlineIDs.contains(member.userId)
         let name = member.displayName ?? "Member"
         let shownName = isMe ? "\(name) (You)" : name
+        let badge = showsAdmins ? aiState.flatMap { TripAIAdminRules.badge(for: member.userId, state: $0) } : nil
+        let adminActions = showsAdmins ? aiState.map { TripAIAdminRules.actions(member: member.userId, role: member.role, me: myUserID, state: $0) } ?? [] : []
+        let changesRole = isOwner && !isMe
 
         return HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
@@ -482,28 +507,44 @@ struct ShareListSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(shownName)
                     .appFont(size: 15, weight: .medium)
+                if let badge {
+                    Text(badge)
+                        .appFont(size: 12, weight: .semibold)
+                        .foregroundStyle(Theme.current.textSecondary)
+                        .accessibilityIdentifier("trip-admin-badge")
+                }
                 // The green dot on the avatar says online; green words were 2.2:1.
                 Text(isOnline ? "Online now" : roleLabel(member.role))
                     .appFont(size: 12)
                     .foregroundStyle(Theme.current.textSecondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(shownName), \(roleLabel(member.role))")
+            .accessibilityLabel([shownName, badge, roleLabel(member.role)].compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue(isOnline ? "Online now" : "")
 
             Spacer()
 
-            if isOwner && !isMe {
+            if changesRole || !adminActions.isEmpty {
                 Menu {
-                    Button { setRole(member, to: "editor") } label: {
-                        Label(isTrip ? "Can add & edit plans" : "Can add & check items", systemImage: member.role == "editor" ? "checkmark" : "pencil")
+                    if changesRole {
+                        Button { setRole(member, to: "editor") } label: {
+                            Label(isTrip ? "Can add & edit plans" : "Can add & check items", systemImage: member.role == "editor" ? "checkmark" : "pencil")
+                        }
+                        Button { setRole(member, to: "viewer") } label: {
+                            Label("View only", systemImage: member.role == "viewer" ? "checkmark" : "eye")
+                        }
                     }
-                    Button { setRole(member, to: "viewer") } label: {
-                        Label("View only", systemImage: member.role == "viewer" ? "checkmark" : "eye")
+                    ForEach(adminActions, id: \.self) { action in
+                        Button { adminChange = AdminChange(member: member, action: action) } label: {
+                            Label(TripAIAdminRules.title(action), systemImage: action == .make ? "person.badge.shield.checkmark" : "person.badge.minus")
+                        }
+                        .accessibilityIdentifier("trip-admin-\(action)")
                     }
-                    Divider()
-                    Button(role: .destructive) { memberPendingRemoval = member } label: {
-                        Label(isTrip ? "Remove from Trip" : "Remove from List", systemImage: "person.badge.minus")
+                    if changesRole {
+                        Divider()
+                        Button(role: .destructive) { memberPendingRemoval = member } label: {
+                            Label(isTrip ? "Remove from Trip" : "Remove from List", systemImage: "person.badge.minus")
+                        }
                     }
                 } label: {
                     Text(roleLabel(member.role))
@@ -524,6 +565,64 @@ struct ShareListSheet: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
+        }
+    }
+
+    // ── Trip admins and AI planning privacy (AI trips I3) ──────────────────
+
+    private var adminDialogShown: Binding<Bool> {
+        .init(get: { adminChange != nil }, set: { if !$0 { adminChange = nil } })
+    }
+
+    private var adminDialog: (title: String, message: String, button: String) {
+        guard let change = adminChange else { return ("", "", "") }
+        let text = TripAIAdminRules.confirmation(change.action, name: change.member.displayName ?? "Member", role: change.member.role)
+        return (text.title, text.message, TripAIAdminRules.title(change.action))
+    }
+
+    private func applyAdminChange() {
+        guard let change = adminChange, let member = UUID(uuidString: change.member.userId) else { return }
+        let enabled = change.action == .make
+        adminChange = nil
+        Task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            if await ai.perform(.setAdmin(member: member, enabled: enabled), trip: list.id) == nil {
+                fail(LocalizedStringKey(TripAIText.couldntChangeAdmin), ai.error(list.id)?.message ?? TripAIText.tryAgain)
+            }
+            // Promoting a viewer makes them an editor too: read the members again.
+            try? await engine.refreshMembers(listID: list.id)
+        }
+    }
+
+    private var privacySection: some View {
+        Section {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(TripAIText.planningPrivacy).appFont(size: 15, weight: .medium)
+                    Text(TripAIText.planningPrivacyDetail)
+                        .appFont(size: 12)
+                        .foregroundStyle(Theme.current.textSecondary)
+                }
+                Spacer(minLength: 8)
+                Button(TripAIText.revoke, role: .destructive) { showRevokeConfirm = true }
+                    .buttonStyle(.bordered)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("\(TripAIText.revoke), \(TripAIText.planningPrivacy)")
+                    .accessibilityIdentifier("trip-ai-revoke")
+            }
+            .accessibilityIdentifier("trip-ai-privacy")
+        }
+        .confirmationDialog(TripAIText.revokeTitle, isPresented: $showRevokeConfirm, titleVisibility: .visible) {
+            Button(TripAIText.revoke, role: .destructive) {
+                Task {
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                    if await ai.perform(.revokeConsent, trip: list.id) == nil {
+                        fail(LocalizedStringKey(TripAIText.couldntRevoke), ai.error(list.id)?.message ?? TripAIText.tryAgain)
+                    }
+                }
+            }
+        } message: {
+            Text(TripAIText.revokeNote)
         }
     }
 

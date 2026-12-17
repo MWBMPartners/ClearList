@@ -29,10 +29,36 @@ nonisolated enum TripAIText {
     static let scopeThisDay = "This Day"
     static let scopeSelectedDays = "Selected Days"
     static let scopeTooManyDays = "Choose up to 7 days."
+    static let scopeTooManyStops = "Choose fewer stops. A run can plan up to 10."
+    static let scopeNoDays = "There are no days to plan yet. Add dates to the stops first."
+    static let scopeNothingChosen = "Choose at least one day."
+    static let scopeTitle = "What should we plan?"
+    static let scopeDayPrompt = "Day"
+    static let scopeDaysHeader = "Days"
+    static func scopeWholeTripTooLong(_ days: Int) -> String { "This trip has \(days) days. Choose up to 7, or pick days." }
     static let waitingToSync = "Waiting for your changes to sync"
     static let fixStopsTitle = "Some stops need dates or a place"
     static let fixStopsDetail = "Add dates and a place to these stops so suggestions fit the right days."
     static let fixStop = "Edit Details"
+    static let syncingNote = "Suggestions use the trip as everyone sees it. This continues when your changes have synced."
+    static let consentPreviewTitle = "Data Being Shared"
+    static let consentPreviewNote = "Only this is sent. Notes, booking references, costs, links and who is assigned are never included."
+    static let consentPreviewTrip = "Trip"
+    static let consentPreviewStop = "Stop"
+    static let consentPreviewPlan = "Plan"
+    static let consentPreviewEmpty = "Nothing to share yet."
+    static let consentSharedNote = "Everyone on the trip can see the suggestions and vote."
+    static let questionsHoursStart = "Start"
+    static let questionsHoursEnd = "End"
+    static let questionsNeedInterest = "Choose at least one interest."
+    static let questionsWalkNone = "No walking"
+    static func walkMinutes(_ minutes: Int) -> String { "\(minutes) min" }
+    static func hour(_ hour: Int, locale: Locale = .current) -> String {
+        var parts = DateComponents(); parts.hour = hour; parts.minute = 0
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        guard let date = calendar.date(from: parts) else { return "\(hour):00" }
+        return date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+    }
 
     // Consent
     static let consentTitle = "Share This Trip With AI?"
@@ -123,6 +149,15 @@ nonisolated enum TripAIText {
     static let someoneElseIsGenerating = "Someone else is generating suggestions"
     static let replaceUnaccepted = "Replace Unaccepted Suggestions"
     static let replaceWouldReplace = "These suggestions will be replaced when the new ones are ready."
+    static let replaceNone = "Nothing to replace."
+    static let progressNote = "You can close this. Suggestions appear on the trip when they're ready."
+    static let tryAgainButton = "Try Again"
+    static func suggestionsReady(_ count: Int) -> String {
+        count == 1 ? "1 suggestion is ready" : "\(count) suggestions are ready"
+    }
+    static let readyNote = "They appear on the trip as AI suggestions. Nothing is added until an admin accepts it."
+    static let stagesHeader = "Progress"
+    static let couldntStart = "Couldn't Suggest an Itinerary"
 
     // MARK: Cards and decisions
 
@@ -220,10 +255,22 @@ nonisolated enum TripAIText {
     static let adminPowers = "Trip admins can suggest itineraries with AI and accept, edit or discard suggestions."
     static let viewerBecomesEditor = "They'll also be able to edit plans."
     static let planningPrivacy = "AI Planning Privacy"
+    static let planningPrivacyDetail = "You always allow sharing this trip to suggest itineraries."
+    static let revokeTitle = "Revoke AI Planning Permission?"
+    static let couldntChangeAdmin = "Couldn't Change Admin"
+    static let couldntRevoke = "Couldn't Revoke Permission"
+    static func makeAdminTitle(_ name: String) -> String { "Make \(name) a Trip Admin?" }
+    static func removeAdminTitle(_ name: String) -> String { "Remove \(name) as Trip Admin?" }
+    static let removeAdminNote = "They won't be able to suggest itineraries or decide on suggestions any more. They can still edit plans."
+    static let stepDownTitle = "Step Down as Admin?"
+    static let stepDownNote = "You won't be able to suggest itineraries or decide on suggestions any more. You can still edit plans."
     static let revoke = "Revoke"
     static let revokeNote = "This stops future sharing for this trip. It can't recall data already sent."
-    static func madeAdmin(_ actor: String, _ member: String) -> String { "\(actor) made \(member) a trip admin" }
-    static func removedAdmin(_ actor: String, _ member: String) -> String { "\(actor) removed \(member) as a trip admin" }
+    static func madeAdmin(_ actor: String, _ member: String) -> String { "\(actor) \(madeAdminPhrase(member))" }
+    static func removedAdmin(_ actor: String, _ member: String) -> String { "\(actor) \(removedAdminPhrase(member))" }
+    /// The activity feed shows the actor's name apart, so it reads the rest.
+    static func madeAdminPhrase(_ member: String) -> String { "made \(member) a trip admin" }
+    static func removedAdminPhrase(_ member: String) -> String { "removed \(member) as a trip admin" }
 
     // MARK: Run errors (`run.error`)
 

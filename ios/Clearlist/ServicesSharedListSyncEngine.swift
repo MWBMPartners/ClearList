@@ -2162,7 +2162,7 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
-    private func activityEntry(from row: ListActivityRow) -> ActivityEntry? {
+    func activityEntry(from row: ListActivityRow) -> ActivityEntry? {
         let kind: ActivityEntry.Kind
         let emoji = row.itemEmoji ?? "📦"
         let name  = row.itemName ?? ""
@@ -2176,6 +2176,8 @@ final class SharedListSyncEngine: ObservableObject {
         case "unassigned": kind = .unassignedItem(emoji: emoji, name: name)
         case "joined":    kind = .joined
         case "left":      kind = .left
+        case "admin_added":   kind = .adminAdded(target: row.targetName ?? "someone")
+        case "admin_removed": kind = .adminRemoved(target: row.targetName ?? "someone")
         default:          return nil
         }
         return ActivityEntry(
