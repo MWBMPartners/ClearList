@@ -150,11 +150,12 @@ final class RecurringBillsUITests: XCTestCase {
         XCTAssertTrue(waitUntil { toggle.value as? String == want }, "\(id) is \(want)")
     }
 
-    /// Scrolls the form up (to see further down; never down, which could pull the sheet away) until `target` is on screen
-    /// and above any keyboard: XCTest calls an element under the keyboard hittable.
+    /// Scrolls the form with held drags (`XCUIApplication.reveal`: a swipe from the middle of the closed Duo lands on the
+    /// keys, and its fling overshoots a short screen) until `target` is on screen and above any keyboard: XCTest calls an
+    /// element under the keyboard hittable.
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !isClear(target, in: app) { app.swipeUp() }
+        app.reveal(target)
         XCTAssertTrue(isClear(target, in: app), "\(target) is on screen and above the keyboard")
     }
 

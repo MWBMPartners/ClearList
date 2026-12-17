@@ -243,8 +243,6 @@ final class BalancesUITests: XCTestCase {
             if !alert.waitForNonExistence(timeout: 3), alert.exists { app.alerts.buttons["Add"].tap() }
         }
         let save = element(app, "expense-save")
-        // The closed Duo's cover-screen toolbar drops Save while the keyboard is up, so the form is dragged down first.
-        if !save.waitForExistence(timeout: 2) { app.dismissKeyboardByDragging() }
         XCTAssertTrue(waitUntil { save.exists && save.isEnabled }, "Save is on once there's a name, an amount and people")
         capture("Add Expense", app: app)
         save.tap()

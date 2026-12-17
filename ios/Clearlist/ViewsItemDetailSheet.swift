@@ -158,6 +158,7 @@ struct ItemDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .keyboardDoneButton()
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }

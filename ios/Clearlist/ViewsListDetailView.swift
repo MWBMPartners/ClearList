@@ -3471,6 +3471,7 @@ private struct BulkAddSheet: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Add \(selectedCount)", systemImage: "plus") {

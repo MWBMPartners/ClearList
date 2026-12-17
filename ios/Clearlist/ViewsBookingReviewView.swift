@@ -40,6 +40,7 @@ struct BookingReviewView: View {
                 plansSection(review)
             }
             .accessibilityIdentifier("booking-review")
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: onAdd) { Text(verbatim: review.addLabel).bold() }
@@ -256,6 +257,7 @@ struct BookingRowEditor: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")

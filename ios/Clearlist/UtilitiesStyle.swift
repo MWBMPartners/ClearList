@@ -663,6 +663,33 @@ private struct StyledListModifier: ViewModifier {
         content
             .scrollContentBackground(.hidden)
             .background(Theme.current.canvas.ignoresSafeArea())
+            .barsStayPut()
+    }
+}
+
+extension View {
+    /// Keeps a screen's navigation bar, and with it Save, Done and Cancel, on screen while its list scrolls.
+    ///
+    /// iOS 27 lets a navigation bar minimise as a list scrolls (`.automatic`). On the closed iPhone Duo's narrow,
+    /// short outer display it does: scroll a form with the keyboard up (a field further down is revealed) and the
+    /// whole bar goes, Save with it, so a person typing can't save until they scroll back to the top. A confirm
+    /// action must always be reachable, so the bar never minimises. Other phones are unchanged.
+    func barsStayPut() -> some View {
+        modifier(BarsStayPutModifier())
+    }
+}
+
+private struct BarsStayPutModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if #available(iOS 27.0, *) {
+            content.toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }
 

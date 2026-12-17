@@ -136,6 +136,7 @@ private struct DisplayNamePromptSheet: View {
                 Spacer(minLength: 0)
             }
             .padding(20)
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }
