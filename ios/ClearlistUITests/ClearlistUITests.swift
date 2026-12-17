@@ -181,6 +181,13 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(created.waitForExistence(timeout: 5))
         XCTAssertTrue(created.isHittable)
         let settings = app.buttons["Settings"]
+        // The search that found the row hides the bar's buttons until it ends.
+        // iOS 26 draws its end-search button as a round X ("Close"; "Cancel" on older systems) at the top, beside the field.
+        let endSearch = app.buttons.matching(NSPredicate(format: "label IN {'Close','Cancel'}")).allElementsBoundByIndex
+            .first { $0.frame.minY < 200 && $0.isHittable }
+        endSearch?.tap()
+        let back = NSPredicate(format: "isHittable == true")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: settings)], timeout: 5), .completed)
         XCTAssertTrue(settings.isHittable)
         settings.tap()
         let done = app.buttons["Done"]
@@ -199,6 +206,8 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertEqual(photoOptIn.value as? String, "0")
         capture("Dark mode accessibility text settings", app: app)
         done.tap()
+        // Back on Lists, which has every list the earlier tests made (the new one may be a few rows down).
+        app.revealOnLists(created, named: title)
         XCTAssertTrue(created.waitForExistence(timeout: 5))
     }
 
