@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -968,6 +969,12 @@ internal fun nutriScoreShares(scores: Map<NutriScore, Int>): List<Pair<NutriScor
         .map { it to (((scores[it] ?: 0).toDouble() / total * 100).roundToInt()) }
 }
 
+/** The bar in words, every share A to E: "A 40%, B 30%" (iOS `nutriScoreSpoken`); [share] words one score's part. */
+internal fun nutriScoreSpoken(
+    scores: Map<NutriScore, Int>,
+    share: (NutriScore, Int) -> String,
+): String = nutriScoreShares(scores).joinToString(", ") { (score, percent) -> share(score, percent) }
+
 /** The Nutri-Score distribution (:607-638): one capsule split A to E by share, a letter on each wide enough part. */
 @Composable
 private fun ScoreBar(scores: Map<NutriScore, Int>) {
@@ -975,10 +982,8 @@ private fun ScoreBar(scores: Map<NutriScore, Int>) {
     val shown = listOf(NutriScore.A, NutriScore.B, NutriScore.C, NutriScore.D, NutriScore.E).filter { (scores[it] ?: 0) > 0 }
     // The parts under 8% carry no letter and none has a share on screen: TalkBack gets every one (iOS `accessibilityValue`).
     val title = stringResource(R.string.nutrition_score_distribution)
-    val spoken =
-        nutriScoreShares(scores)
-            .map { (score, percent) -> stringResource(R.string.nutrition_score_share, score.displayName, percent) }
-            .joinToString(", ")
+    val resources = LocalContext.current.resources
+    val spoken = nutriScoreSpoken(scores) { score, percent -> resources.getString(R.string.nutrition_score_share, score.displayName, percent) }
     Row(
         Modifier
             .fillMaxWidth()

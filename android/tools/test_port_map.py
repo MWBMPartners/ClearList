@@ -678,6 +678,18 @@ forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken = P ListAlertsTest â€
 """
 MANUAL += MANUAL_AP5
 
+# FL2P: iOS's agenda pin (AgendaPin.offset, IOS_RECOMMENDED_CHANGES 1.47) has no Android twin to test.
+NA["stickyheader"] = (
+    "iOS's stop agenda is a plain stack, so `AgendaPin.offset` works out by hand where a section's header is drawn: in place below the top, "
+    "at the top once scrolled past, pushed off by the next section, still without a scroll view or section. Android's StopAgendaScreen is a "
+    "LazyColumn whose ideas and day headers are Compose `stickyHeader`s: the lazy list pins the header at the top and the next sticky header "
+    "pushes it off natively, so there is no offset maths of ours to test."
+)
+MANUAL += """
+## AgendaPin
+* = N stickyheader
+"""
+
 # PAR2: the parity batch for the defects AP4 held back. Each is ported under its iOS name with the fix that makes it pass, so
 # it needs no line here and its G line is gone:
 #   ReminderSchedule.weeklyAcrossFallBackInLondon, weeklyAcrossBothClockChangesInNewYork and monthlyAcrossClockChanges

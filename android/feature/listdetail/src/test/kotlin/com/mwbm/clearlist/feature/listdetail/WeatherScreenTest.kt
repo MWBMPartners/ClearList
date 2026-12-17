@@ -198,4 +198,11 @@ class WeatherScreenTest {
                 ?.label,
         )
     }
+
+    @Test
+    fun `the weather detail says last year for one sample`() {
+        val resources = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources
+        assertEquals("Typical for this time of year, from the same dates last year.", typicalDetail(resources, 1))
+        assertEquals("Typical for this time of year, from the same dates in the last 3 years.", typicalDetail(resources, 3))
+    }
 }

@@ -146,7 +146,7 @@ class BillSentencesTest {
     }
 
     @Test
-    fun `the caution under a bill follows where its lines came from`() {
+    fun `a bill says where its lines came from`() {
         assertEquals(R.string.bill_compliance, billComplianceRes(BillSource.SCAN))
         assertEquals(R.string.bill_compliance_manual, billComplianceRes(BillSource.MANUAL))
         assertNull(billComplianceRes(BillSource.EXPENSE))

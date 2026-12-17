@@ -299,10 +299,11 @@ class BillScreenSemanticsTest {
     }
 
     @Test
-    fun `what a new bill holds decides whether closing it asks`() {
+    fun `a new bill is kept behind a question only when it holds something`() {
         val blank = BillEditorForm(source = BillSource.MANUAL, lines = listOf(BillEditorForm.Line()))
         assertTrue("a blank line is nothing to lose", !blank.hasEntries)
         assertTrue(blank.copy(lines = listOf(BillEditorForm.Line(name = "Pasta"))).hasEntries)
+        assertTrue("a blank merchant is nothing to lose", !blank.copy(lines = emptyList(), merchant = "  ").hasEntries)
         assertTrue(blank.copy(merchant = "Dishoom").hasEntries)
         assertTrue(blank.copy(source = BillSource.SCAN).hasEntries)
         assertTrue(blank.copy(people = listOf(Person(Person.Key.Guest("Sam"), "Sam"))).hasEntries)
