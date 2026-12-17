@@ -30,6 +30,9 @@ dependencies {
     testImplementation(project(":core:database"))
     // inMemoryClearlistDatabase.
     testImplementation(testFixtures(project(":core:database")))
+    // InMemoryStore and FakeBackend (the surfaces test applies accepted drafts), TripAiFixtures (its AI states).
+    testImplementation(testFixtures(project(":core:data")))
+    testImplementation(testFixtures(project(":core:network")))
 }
 
 // TripSourcesTest reads the Swift the trip screens' words and identifiers come from: a change there reruns it.

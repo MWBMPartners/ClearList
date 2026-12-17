@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.TripAiAction
@@ -137,6 +138,61 @@ class TripAiSheetScreenTest {
         assertFalse(exists("trip-ai-sheet"))
         // Nothing was started, so nothing is cancelled.
         assertTrue(h.aiSource.performed.isEmpty())
+    }
+
+    /**
+     * The whole path on the seeded trip, with no server (iOS `testSuggestItineraryEndToEndFromSparkleToAPlan`): the sparkle on the stop,
+     * This Stop, the consent, the questions, a generate that moves a stage a read until it is ready, the new card in the stop's Ideas,
+     * Accept, and the plan row on the scope's first day. The fake transport is [FakeTripAi]'s canned run.
+     */
+    @Test
+    fun testSuggestItineraryEndToEndFromSparkleToAPlan() {
+        val h = TripHarness(seeded, initialAi = state(mode = TripAiMode.LOCAL)).also { it.aiApplies = true }
+        val london = seeded.londonStop
+        compose.setContent { TripFrame { TripScreen(h.state, h.actions, onBack = {}) } }
+        compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").performClick()
+        compose.onNodeWithTag("stop-agenda").assertExists()
+        compose.onNodeWithTag("day-chip-ideas").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertTrue("The sparkle is on the stop too", exists("trip-ai-generate"))
+        tap("trip-ai-generate")
+        assertTrue(exists("trip-ai-next"))
+        assertTrue("Opened from a stop it offers This Stop", exists("trip-ai-scope-thisStop"))
+        tap("trip-ai-scope-thisStop")
+        tap("trip-ai-next")
+        assertTrue("Consent comes before the questions", exists("trip-ai-allow-once"))
+        tap("trip-ai-allow-once")
+        assertTrue(exists("trip-ai-interest-culture"))
+        tap("trip-ai-interest-culture")
+        compose.onNodeWithTag("trip-ai-start").assert(isEnabled())
+        tap("trip-ai-start")
+        assertTrue("The run is going", exists("trip-ai-cancel-generation"))
+        repeat(6) {
+            compose.mainClock.advanceTimeBy(1_100)
+            compose.waitForIdle()
+        }
+        assertTrue("The run finishes", exists("trip-ai-result"))
+        assertTrue(shows("2 suggestions are ready"))
+        tap("trip-ai-done")
+        assertFalse("The sheet closes", exists("trip-ai-sheet"))
+
+        assertTrue(exists("trip-ai-ideas"))
+        val tate = TripAiGallery.uuid(91)
+        val card =
+            checkNotNull(compose.onAllNodes(hasTestTag("trip-ai-suggestion-$tate")).fetchSemanticsNodes().firstOrNull()) { "no card" }
+        val words = card.config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
+        assertTrue(words, words.startsWith("AI suggestion, Tate Modern") && words.endsWith(", not confirmed"))
+        val accepted = UUID.nameUUIDFromBytes("accepted/${TripAiGallery.id(91)}".toByteArray())
+        assertFalse("A draft is not a plan", h.items.values.any { all -> all.any { it.name == "Tate Modern" } })
+        tap("trip-ai-accept-$tate")
+        assertFalse("The card is gone", exists("trip-ai-suggestion-$tate"))
+        // The run gave it the first day of the scope, so the accepted plan sits on that day (an Idea has no day).
+        val plan = h.items.getValue(london.id).first { it.id == accepted }
+        assertEquals("Tate Modern", plan.name)
+        val day = checkNotNull(plan.dayDate)
+        compose.onNodeWithTag("day-chip-$day").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertTrue("An ordinary plan row took its place on the day", exists("plan-$accepted"))
     }
 
     private fun assertNoSparkle(h: TripHarness) {
