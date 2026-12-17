@@ -90,6 +90,12 @@ public enum class ActivityAction(
     /** A trip admin was added or removed (AI trips; written by the server, `target_name` is the member). */
     ADMIN_ADDED("admin_added"),
     ADMIN_REMOVED("admin_removed"),
+
+    /** The owner handed the list to [target] (written by the server's transfer; `target_name` is the new owner). */
+    OWNER_CHANGED("owner_changed"),
+
+    /** The successor took over when the owner left (written by the server just after `left`). */
+    BECAME_OWNER("became_owner"),
     ;
 
     public companion object {

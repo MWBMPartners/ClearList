@@ -53,7 +53,8 @@ import kotlin.test.assertTrue
 class SharedListSyncEngineTreeTest {
     private val prefs = InMemoryPreferenceStore()
     private val store = InMemoryStore()
-    private val backend = FakeBackend()
+    /** This account is on every list it owns here: a missing own membership is a revocation, the owner's too. */
+    private val backend = FakeBackend().apply { members = listOf(ListShareMember("m-me", "list", "user-a", "owner")) }
     private val joins = mutableListOf<JsonObject>()
     private val at = Instant.parse("2026-11-12T09:30:00Z")
 
@@ -181,6 +182,7 @@ class SharedListSyncEngineTreeTest {
     fun `a tree pull adopts new stops and removes tombstoned ones`() =
         runTest {
             val root = trip(ShareRole.EDITOR)
+            backend.members = listOf(ListShareMember("m-me", "list", "user-a", "editor"))
             val gone = stop("Gone", root)
             store.put(root)
             store.put(gone, ListItem(name = "Old plan"))

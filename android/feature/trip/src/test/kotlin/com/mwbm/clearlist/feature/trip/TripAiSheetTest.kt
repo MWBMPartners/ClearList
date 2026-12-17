@@ -461,13 +461,13 @@ class TripAiSheetTest {
         assertEquals(listOf(TripAiAdminRules.Action.REMOVE), actions(samId, "editor", meId, owner))
         assertEquals(listOf(TripAiAdminRules.Action.MAKE), actions(editor, "editor", meId, owner))
         assertEquals(listOf(TripAiAdminRules.Action.MAKE), actions(viewer, "viewer", meId, owner))
-        // An admin does the same to the others, steps down on their own row, and can't touch the owner.
+        // An admin only steps down on their own row (since 20261217120000 only the owner makes and removes admins), and can't touch the owner.
         val admin = state(canManage = true, owner = joId)
         assertEquals(emptyList<TripAiAdminRules.Action>(), actions(joId, "owner", samId, admin))
         assertEquals(listOf(TripAiAdminRules.Action.STEP_DOWN), actions(samId, "editor", samId, admin))
-        assertEquals(listOf(TripAiAdminRules.Action.REMOVE), actions(second, "editor", samId, admin))
-        assertEquals(listOf(TripAiAdminRules.Action.MAKE), actions(editor, "editor", samId, admin))
-        assertEquals(listOf(TripAiAdminRules.Action.MAKE), actions(viewer, "viewer", samId, admin))
+        assertEquals(emptyList<TripAiAdminRules.Action>(), actions(second, "editor", samId, admin))
+        assertEquals(emptyList<TripAiAdminRules.Action>(), actions(editor, "editor", samId, admin))
+        assertEquals(emptyList<TripAiAdminRules.Action>(), actions(viewer, "viewer", samId, admin))
         // Editors and viewers get nothing, not even on admins.
         val plain = state(canManage = false, owner = joId)
         for (me in listOf(editor, viewer)) {

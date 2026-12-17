@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -42,6 +43,8 @@ internal fun GroupedSection(
     footer: String? = null,
     /** The section above ends with a footer, which already spaces the two apart. */
     afterFooter: Boolean = false,
+    /** The footer's test tag (an iOS accessibility identifier), when it has one. */
+    footerTag: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     Column(Modifier.fillMaxWidth()) {
@@ -71,7 +74,10 @@ internal fun GroupedSection(
         if (footer != null) {
             BasicText(
                 footer,
-                Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = TEXT_INSET, top = FOOTER_TOP),
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (footerTag != null) Modifier.testTag(footerTag) else Modifier)
+                    .padding(start = TEXT_INSET, end = TEXT_INSET, top = FOOTER_TOP),
                 style = appText(17f, colors.text),
             )
         }

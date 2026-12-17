@@ -104,6 +104,8 @@ class EnumRawValuesTest {
                 "unassigned",
                 "admin_added",
                 "admin_removed",
+                "owner_changed",
+                "became_owner",
             ),
             ActivityAction.entries.map { it.raw },
         )

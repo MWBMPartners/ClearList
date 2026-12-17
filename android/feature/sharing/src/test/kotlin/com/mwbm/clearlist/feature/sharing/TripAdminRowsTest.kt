@@ -132,7 +132,7 @@ class TripAdminRowsTest {
     }
 
     @Test
-    fun `an admin steps down on their own row and can make others admins but never touches the owner`() {
+    fun `an admin steps down on their own row and can make no one an admin nor touch the owner`() {
         show(ShareListSamples.tripAdminView())
         // The owner's row has no menu; Alex's own row steps down; Jo's makes an admin.
         assertTrue(compose.onAllNodes(hasContentDescription("Manage Sam")).fetchSemanticsNodes().isEmpty())
@@ -145,9 +145,8 @@ class TripAdminRowsTest {
         compose.onNodeWithTag("trip-admin-confirm").performClick()
         assertEquals(listOf("admin Alex false"), calls)
         settle()
-        labelled("Manage Jo").performClick()
-        compose.onNodeWithTag("trip-admin-make").assertIsDisplayed()
-        // An admin can't change anyone's role: only the owner does.
+        // Only the owner makes and removes admins (20261217120000): an admin has no menu on Jo's row, nor any role to change.
+        assertTrue(compose.onAllNodes(hasContentDescription("Manage Jo")).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText("View only")).fetchSemanticsNodes().isEmpty())
     }
 
