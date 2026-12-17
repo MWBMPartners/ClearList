@@ -137,17 +137,18 @@ export function emptyReply(schema: unknown): unknown {
   return null;
 }
 
-/** The one-pass (`combined`) reply a model gives for what a classification reply and an extraction reply say separately
- *  (S2-09): simulated and recorded modes answer a one-pass read from the same hand-written replies. Only a slice domain's
- *  draft travels in a one-pass reply; a shopping list or an invoice is read by a second call. */
-export function combinedReply(classification: unknown, draft: unknown): Record<string, unknown> {
+/** The one-pass reply a model gives for what a classification reply and an extraction reply say separately (S2-09):
+ *  simulated and recorded modes answer a one-pass read from the same hand-written replies. `task` is `combined` (a
+ *  file's one pass: the four slice domains' objects) or `combined_<domain>` (a guided pass: that domain's object). The
+ *  draft travels only in the object the classification names; any other domain is read by a second call. */
+export function combinedReply(classification: unknown, draft: unknown, task = "combined"): Record<string, unknown> {
   const c = isObject(classification) ? classification : {};
   const domain = typeof c.domain === "string" ? c.domain : "unknown";
   const out: Record<string, unknown> = {
     domain, booking_kind: typeof c.booking_kind === "string" ? c.booking_kind : "none", sensitive: typeof c.sensitive === "string" ? c.sensitive : "none",
-    booking: null, receipt: null, recipe: null, link: null,
   };
-  if ((SLICE_DOMAINS as readonly string[]).includes(domain) && isObject(draft)) out[domain] = draft;
+  const objects = task.startsWith("combined_") ? [task.slice("combined_".length)] : [...SLICE_DOMAINS];
+  for (const d of objects) out[d] = d === domain && isObject(draft) ? draft : null;
   return out;
 }
 

@@ -21,7 +21,7 @@ import {
   type Validation,
 } from "./adapter.ts";
 import { PLACE_CATEGORIES, type PlaceCategory } from "./contract.ts";
-import { norm, type PromptTask, suspectLine } from "./prompts.ts";
+import { type GuidedTask, norm, type PromptTask, suspectLine } from "./prompts.ts";
 
 /** v3 (S2-09): receipts read adjustments and a kind, places a category, and the shopping-list and invoice schemas. */
 export const SCHEMA_VERSION = "inbox-schemas-v3";
@@ -102,9 +102,15 @@ export const CHANGE_SCHEMA = obj({
   cancellation: obj({ scope: enumOf(["all", "part", "unknown"]), numbers: { type: "array", items: STR } }),
   refund: obj({ amount: NUM, currency: STR, quote: STR, date: obj({ value: STR, quote: STR }) }),
 });
+const DOMAIN_SCHEMAS: Readonly<Record<ExtractDomain, Schema>> = {
+  booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA, shopping_list: SHOPPING_LIST_SCHEMA,
+  invoice: INVOICE_SCHEMA,
+};
+/** A guided one-pass read (S2-09): the classification, and the guessed domain's draft or null. */
+const guidedSchema = (d: ExtractDomain): Schema => obj({ ...CLASS_FIELDS, [d]: orNull(DOMAIN_SCHEMAS[d]) });
 export const SCHEMAS: Readonly<Record<PromptTask, Schema>> = {
-  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, change: CHANGE_SCHEMA, booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA,
-  recipe: RECIPE_SCHEMA, link: LINK_SCHEMA, shopping_list: SHOPPING_LIST_SCHEMA, invoice: INVOICE_SCHEMA,
+  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, change: CHANGE_SCHEMA, ...DOMAIN_SCHEMAS,
+  ...Object.fromEntries(EXTRACT_DOMAINS.map((d) => [`combined_${d}`, guidedSchema(d)])) as Record<GuidedTask, Schema>,
 };
 
 /** Where `value` leaves `schema` (the subset these schemas use), or null when it conforms. */

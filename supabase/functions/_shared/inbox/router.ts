@@ -17,15 +17,15 @@ import {
   type AdapterRegistry, type BookingKind, type DomainDraft, type EvidenceMap, type ExtractDomain, type ExtractionInput, type Flag,
   type InboxDomain, type SensitiveClass, SLICE_DOMAINS, type Validated, type Validation,
 } from "./adapter.ts";
-import { type Classification, classifyByRules, readClassification, ruleSignal, scanSensitive } from "./classify.ts";
+import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive } from "./classify.ts";
 import {
   type CallMode, callCostMicroUsd, type CostPolicy, estimateInputTokens, guardCall, type InboxModelConfig, type Lane,
   maxInputTokens, modelConfigFrom, type ModelRole,
 } from "./cost.ts";
 import { messagesBody, type MessagesBody, type ModelClient, type ModelFailure, type ModelResult } from "./model.ts";
 import {
-  buildPrompt, localDay, MAX_OUTPUT_TOKENS, minimalText, type PreparedSource, prepareSource, PROMPT_VERSION, type PromptContent,
-  type PromptTask,
+  buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, type PreparedSource, prepareSource, PROMPT_VERSION,
+  type PromptContent, type PromptTask,
 } from "./prompts.ts";
 import {
   type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
@@ -152,8 +152,10 @@ function deterministic(run: Run): RouteResult | null {
 
 // ---------------------------------------------------------------- planning and making a call
 
-/** What an extraction call asks for: one domain, or the domain and its draft together (`combined`). */
-export type ExtractTask = ExtractDomain | "combined";
+/** What an extraction call asks for: one domain, or the domain and its draft together (`combined` for a file with no
+ *  text; `combined_<domain>` for a text whose domain the rules guessed, S2-09). */
+export type ExtractTask = ExtractDomain | "combined" | GuidedTask;
+const onePassTask = (task: PromptTask): task is "combined" | GuidedTask => task.startsWith("combined");
 type Planned = { body: MessagesBody; task: PromptTask; role: ModelRole; mode: CallMode; worst: number; trimmed: boolean };
 
 /** What the model reads for an extraction: the cleaned text when there is any, else the file when the API reads its
@@ -185,7 +187,7 @@ async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, 
   const fits = (inputTokens: number, fallback = false) => guardCall(policy, run.lane, run.spent, { model, mode, inputTokens, maxTokens, fallback });
 
   // A one-pass read is never cut: what doesn't fit whole is classified first, then read by the domain's smaller prompt.
-  const cuttable = content.kind === "text" && task !== "classify" && task !== "combined";
+  const cuttable = content.kind === "text" && task !== "classify" && !onePassTask(task);
   let body = build(content, false);
   if (!fits(estimateInputTokens(cuttable ? build({ kind: "text", text: "" }, false) : body, "lower", hint)).ok) return null;
   let count = await client.countTokens(body, hint);
@@ -244,14 +246,14 @@ function interpret(run: Run, task: ExtractTask, p: Planned, r: ModelResult): Att
   const ctx = validationContext(run, haystack);
   if (p.trimmed) ctx.flags.push("truncated");
   if (reply.stopReason === "refusal") { record(run, p, r, "refused"); return { kind: "refused" }; }
-  let domain: InboxDomain = task === "combined" ? "unknown" : task;
+  let domain: InboxDomain = onePassTask(task) ? "unknown" : task;
   let validated: Validated<DomainDraft>;
   if (reply.toolUse) validated = rejected(ctx, { code: "unexpected_field", path: "tool_use" });
   else if (reply.stopReason !== "end_turn") validated = rejected(ctx, { code: "shape", path: "stop_reason" });
   else {
     const parsed = parseReply(task, reply.text);
     if (!parsed.ok) validated = rejected(ctx, parsed.issue);
-    else if (task !== "combined") validated = validateDraft(task, parsed.raw, ctx);
+    else if (!onePassTask(task)) validated = validateDraft(task, parsed.raw, ctx);
     else {
       const raw = parsed.raw as Record<string, unknown> & { domain: ExtractDomain | "unknown"; booking_kind: string; sensitive: string };
       record(run, p, r, "ok");
@@ -259,7 +261,9 @@ function interpret(run: Run, task: ExtractTask, p: Planned, r: ModelResult): Att
       if (raw.domain === "unknown") return { kind: "classified", reason: "unknown_domain" };
       domain = run.domain = raw.domain;
       run.bookingKind = raw.domain === "booking" && raw.booking_kind !== "none" ? raw.booking_kind as BookingKind : null;
-      if (!(SLICE_DOMAINS as readonly string[]).includes(raw.domain)) return { kind: "routed", domain: raw.domain };
+      // A domain this reply has no object for (S2-09: a shopping list or an invoice in a file's one pass; any domain but the
+      // guessed one in a guided pass) is read by a second call with its own prompt.
+      if (!Object.hasOwn((SCHEMAS[task] as { properties: Record<string, unknown> }).properties, raw.domain)) return { kind: "routed", domain: raw.domain };
       validated = validateDraft(raw.domain, raw[raw.domain], ctx);
       if (validated.validation.issues.length) run.calls[run.calls.length - 1].outcome = "invalid";
       return { kind: "reply", model: reply.model, domain, validated };
@@ -314,8 +318,9 @@ async function classify(run: Run): Promise<Classified> {
     return content ? { ok: true, task: "combined", content, onePass: false } : { ok: false, result: done(run, "review", "unreadable") };
   }
   if (!cls) {
-    // S2-09: the rules saw domain words but couldn't settle it, so it is read once, classified and extracted together.
-    if (run.deps.onePass !== false && content?.kind === "text" && ruleSignal(run.source) > 0) return { ok: true, task: "combined", content, onePass: true };
+    // S2-09: the rules couldn't settle it but guessed a domain: one call classifies it and, if the guess is right, extracts it.
+    const guess = run.deps.onePass !== false ? ruleGuess(run.source) : null;
+    if (guess && content?.kind === "text" && hasExtractor(run, guess)) return { ok: true, task: guidedTask(guess), content, onePass: true };
     return classifyByModel(run, content);
   }
   return classified(run, cls, content);

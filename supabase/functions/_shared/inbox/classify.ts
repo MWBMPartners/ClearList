@@ -96,14 +96,21 @@ export function classifyByRules(input: ExtractionInput, source: PreparedSource):
 }
 
 /**
- * How many domain words the rules see (S2-09): above zero, the text looks like something the rules know but couldn't
- * settle, so the router reads and classifies it in one call (`combined`) when that fits the ceiling. At zero (a note, a
- * list, prose) the model first classifies a minimal excerpt, so little is sent for what is most likely unknown.
+ * The rules' best guess when they can't settle a domain (S2-09): the one domain with more of its words than any other, if
+ * it has at least one. The router then classifies and extracts in one call, with that domain's prompt only, and the
+ * model confirms the domain or names another. With no guess (no domain word, or a tie) the model first classifies a
+ * minimal excerpt, so little is sent for what is most likely unknown.
  */
-export function ruleSignal(source: PreparedSource): number {
+export function ruleGuess(source: PreparedSource): "booking" | "receipt" | "recipe" | "invoice" | null {
   const text = norm(source.text.split("\n").filter((l) => !suspectLine(l)).join("\n"));
-  if (!text) return 0;
-  return Object.values(WORDS).reduce((n, res) => n + res.filter((re) => re.test(text)).length, 0);
+  if (!text) return null;
+  const hits = (res: RegExp[]) => res.filter((re) => re.test(text)).length;
+  const scores = [
+    { domain: "booking" as const, n: BOOKING_KINDS.reduce((n, k) => n + hits(WORDS[k]), 0) },
+    { domain: "receipt" as const, n: hits(WORDS.receipt) }, { domain: "recipe" as const, n: hits(WORDS.recipe) },
+    { domain: "invoice" as const, n: hits(WORDS.invoice) },
+  ].sort((a, b) => b.n - a.n);
+  return scores[0].n >= 1 && scores[0].n > scores[1].n ? scores[0].domain : null;
 }
 
 /**

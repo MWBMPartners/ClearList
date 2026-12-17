@@ -260,6 +260,14 @@
           "amount": 5,
           "quote": "2 x SPARKLING WATER 5.00"
         }
+      ],
+      "kind": "restaurant",
+      "adjustments": [
+        {
+          "kind": "service",
+          "amount": 4.8,
+          "quote": "Service charge (10%) 4.80"
+        }
       ]
     },
     "multipage": {

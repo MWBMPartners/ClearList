@@ -58,7 +58,7 @@ function clientFor(fx) {
     log.tasks.push(task);
     // A one-pass read (S2-09) answers with what the classification and extraction replies say together.
     const payload = task === "classify" ? fx.replies.classify : task === "change" ? fx.replies.change
-      : task === "combined" ? combinedReply(fx.replies.classify, fx.replies.extract) : fx.replies.extract;
+      : task.startsWith("combined") ? combinedReply(fx.replies.classify, fx.replies.extract, task) : fx.replies.extract;
     return cannedMessage(body, payload ?? emptyReply(body.output_config.format.schema));
   } });
   const client = {
