@@ -24,11 +24,21 @@ class NutriScoreSharesTest {
         assertEquals(listOf(NutriScore.A to 50), nutriScoreShares(mapOf(NutriScore.A to 1, NutriScore.UNKNOWN to 1)))
     }
 
-
     @Test
     fun `the Nutri-Score bar is spoken with every share`() {
         val say = { score: NutriScore, percent: Int -> "${score.displayName} $percent%" }
-        assertEquals("A 40%, B 30%, C 20%, E 10%", nutriScoreSpoken(mapOf(NutriScore.A to 4, NutriScore.B to 3, NutriScore.C to 2, NutriScore.E to 1), say))
+        assertEquals(
+            "A 40%, B 30%, C 20%, E 10%",
+            nutriScoreSpoken(
+                mapOf(
+                    NutriScore.A to 4,
+                    NutriScore.B to 3,
+                    NutriScore.C to 2,
+                    NutriScore.E to 1,
+                ),
+                say,
+            ),
+        )
         assertEquals("D 100%", nutriScoreSpoken(mapOf(NutriScore.D to 1), say))
         assertEquals("", nutriScoreSpoken(emptyMap(), say))
         assertEquals("A 50%", nutriScoreSpoken(mapOf(NutriScore.A to 1, NutriScore.UNKNOWN to 1), say))

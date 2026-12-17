@@ -983,7 +983,8 @@ private fun ScoreBar(scores: Map<NutriScore, Int>) {
     // The parts under 8% carry no letter and none has a share on screen: TalkBack gets every one (iOS `accessibilityValue`).
     val title = stringResource(R.string.nutrition_score_distribution)
     val resources = LocalContext.current.resources
-    val spoken = nutriScoreSpoken(scores) { score, percent -> resources.getString(R.string.nutrition_score_share, score.displayName, percent) }
+    val spoken =
+        nutriScoreSpoken(scores) { score, percent -> resources.getString(R.string.nutrition_score_share, score.displayName, percent) }
     Row(
         Modifier
             .fillMaxWidth()
