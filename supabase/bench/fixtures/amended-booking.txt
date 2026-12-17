@@ -1,0 +1,10 @@
+Bluebird Airways - Booking amended
+Booking reference: ZK4M9P
+
+Your flight has been changed. This replaces your earlier itinerary.
+
+Flight BB 108
+Departs: Sat 20 Mar 2027 09:40 Edinburgh (EDI) Terminal 1
+Arrives: Sat 20 Mar 2027 12:15 Amsterdam Schiphol (AMS) Terminal 2
+
+Total fare: £89.40 (unchanged)
