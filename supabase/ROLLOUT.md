@@ -605,9 +605,12 @@ canonical vectors are `ios/ClearlistTests/TripAISnapshotVectors.json`);
 `…_checkpoint`, `…_publish`, `…_fail` and `…_cancel` run a session from
 consent to published drafts (API_CONTRACT §2.16). Generation quotas are counted
 in `clearlist_api_usage` under the new endpoint `trip-ai-generation` (one row
-per attempt, no content; refunded when it fails): 5 per account a rolling day,
-20 a UTC month, 10 failed attempts a day, 8 per trip a day, and a spend cap of
-200 for everyone per UTC day, all flagged for the owner; the receipt allowance,
+per attempt, no content; refunded to its account when it fails): 5 per account
+a rolling day, 20 a UTC month, 10 failed (refunded or dead) attempts a day, 8
+per trip a day, and a spend cap of 200 attempts for everyone per UTC day that
+counts every attempt, refunded ones included (an attempt cancelled or failed
+after its model call was still paid for; F1 review M1), all flagged for the
+owner; the receipt allowance,
 the link-preview limit and the Apple limits count only their own endpoints.
 `clearlist_reserve_apple_call` is replaced in place (same signature, security,
 grants and replies) with one more service, `trip-ai`: 60 calls a minute, 120 an
@@ -1113,8 +1116,14 @@ before a launch spike.
 AI trip generations (`trip-ai`, below) bill the same key: one Messages call
 per generation attempt (`claude-sonnet-5-5` at medium effort, at most 16 000
 output tokens, server-side fallback), plus one retry after a 429, 529 or 5xx,
-so at most two calls an attempt and 200 charged generations a day for
-everyone (`clearlist_trip_ai_begin`'s cap); size the limit for both.
+so at most two calls an attempt and 200 attempts a day for everyone
+(`clearlist_trip_ai_begin`'s cap, which counts refunded attempts too: at most
+400 model calls a day); size the limit for both. The cap is global, so many
+accounts together can use up the day's 200 and leave everyone else
+`budget_exhausted` until midnight UTC: that is its purpose, but confirm with the
+owner that the live project's sign-up settings (anonymous sign-ins, e-mail
+sign-up) make accounts costly enough, since the per-account limits are only as
+strong as account creation is expensive.
 
 ## Booking import (`parse-receipt` mode `booking`, M9b)
 
@@ -1217,7 +1226,11 @@ HTTP statuses and run error codes.
 Apple (B5b, `trip-ai/apple.ts`, `planner.ts`, `decide.ts`): after the model
 stage, each activity's query is searched near its stop and a place is kept
 only when the match is close (50 km) and plausible; then the routes the
-scheduler needs are asked as ETA matrices. Every Apple call is reserved first
+scheduler needs are asked as ETA matrices (each activity with its stop, the six
+nearest plans of its stop on the scope's days and the other activities; at most
+480 pairs, and only the legs the run's remaining calls can carry, so a trip's
+size never adds CPU work: a 500-plan upload's places stage takes milliseconds,
+F1 review M2). Every Apple call is reserved first
 under the `trip-ai` service of `clearlist_reserve_apple_call` (60 a minute,
 120 an hour, 240 a day per account, and the shared Maps budget of 20,000 a
 day), at most 48 a generation and 12 an accept or edit; the account's own
@@ -1244,7 +1257,8 @@ coordinate echo and transit ETAs), which these routes rely on too.
   generations count against the requester (as built) or the owner.
 - O1, the quotas (plan §2.6; in `clearlist_trip_ai_begin`, `clearlist_trip_ai_open_run` and `supabase/functions/trip-ai/limits.ts`):
   5 generations per account a rolling day, 20 a UTC month, 8 per trip a rolling day, 10 failed attempts a rolling
-  day (refunded), 200 for everyone per UTC day (the spend cap), 20 consent sessions per account an hour, 2 attempts
+  day (refunded or dead), 200 attempts for everyone per UTC day (the spend cap, refunded attempts included), 20
+  consent sessions per account an hour, 2 attempts
   per session; the run deadline (140 s), the model's timeout (90 s), the heartbeat (240 s), 48 Apple calls a
   generation and 12 an accept or edit; the trip's 120-draft limit.
 - O2, packaging: a free allowance or a subscription, and who funds a shared trip (design §11).

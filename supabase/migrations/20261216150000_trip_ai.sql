@@ -1007,8 +1007,10 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_revoke_consent(uuid) TO authe
 --     'trip-ai-generation' (no content; the Apple calls have their own
 --     endpoint 'trip-ai'): 5 per account in a rolling 24 hours and 20 per UTC
 --     calendar month, successful or running; 8 per trip in a rolling 24
---     hours, anyone's; 10 failed attempts per account in a rolling 24 hours;
---     200 for everyone per UTC day (the spend cap). A failed run is refunded.
+--     hours, anyone's; 10 failed attempts (refunded or dead) per account in a
+--     rolling 24 hours; 200 attempts for everyone per UTC day (the spend cap:
+--     kept, refunded or dead alike, since each may have paid for a model
+--     call). A failed run is refunded to its requester's allowance only.
 --   a run: 2 attempts; 1-10 stops and 1-7 days; at most 16 drafts published
 --     at once and 120 suggested drafts per trip; a heartbeat older than 240
 --     seconds is dead.
@@ -1379,8 +1381,10 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_set_scope(uuid, uuid, uuid, j
 -- Quotas, in clearlist_api_usage rows of endpoint 'trip-ai-generation' (one
 -- per attempt: PENDING while it runs, kept when it publishes, refunded when
 -- it fails; a PENDING row older than 15 minutes is dead): per account 5 in a
--- rolling 24 hours, 20 in the UTC month, 10 refunded in a rolling 24 hours;
--- per trip 8 in a rolling 24 hours; for everyone 200 per UTC day. Raises
+-- rolling 24 hours and 20 in the UTC month (kept or running), 10 failed in a
+-- rolling 24 hours (refunded or dead); per trip 8 in a rolling 24 hours (kept
+-- or running); for everyone 200 attempts per UTC day, whatever became of
+-- them (each may have paid for a model call; a refund never reopens it). Raises
 -- for access (as clearlist_trip_ai_access), run_not_found / consent_required
 -- (not the caller's run), and invalid_request (no scope yet, bad arguments).
 -- Begins queue on one lock, so no quota can be passed by sending requests
@@ -1446,8 +1450,11 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
       'retry_after', greatest(1, ceil(extract(epoch FROM v_month + interval '1 month' - now())))::int, 'run', NULL);
   END IF;
+  -- Failed attempts: refunded ones, and dead reservations (a generation that never settled may well have paid for
+  -- its model call; it is refunded from the allowance above, not from this cap).
   SELECT a.called_at INTO v_at FROM public.clearlist_api_usage a
-  WHERE a.user_id = p_actor AND a.endpoint = 'trip-ai-generation' AND a.called_at > now() - interval '24 hours' AND NOT a.success
+  WHERE a.user_id = p_actor AND a.endpoint = 'trip-ai-generation' AND a.called_at > now() - interval '24 hours'
+    AND (NOT a.success OR (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes'))
   ORDER BY a.called_at DESC OFFSET c_failed_day - 1 LIMIT 1;
   IF FOUND THEN
     RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
@@ -1463,10 +1470,10 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
       'retry_after', greatest(1, ceil(extract(epoch FROM v_at + interval '24 hours' - now())))::int, 'run', NULL);
   END IF;
-  -- Everyone: the day's spend cap.
+  -- Everyone: the day's spend cap bounds paid model calls, so it counts every attempt started today, kept,
+  -- refunded, running or dead: a refund gives the requester's allowance back, never the day's money (F1 review M1).
   SELECT count(*) INTO v_n FROM public.clearlist_api_usage a
-  WHERE a.endpoint = 'trip-ai-generation' AND a.called_at >= v_midnight
-    AND a.success AND NOT (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes');
+  WHERE a.endpoint = 'trip-ai-generation' AND a.called_at >= v_midnight;
   IF v_n >= c_global_day THEN
     RETURN jsonb_build_object('allowed', false, 'reason', 'budget_exhausted',
       'retry_after', greatest(1, ceil(extract(epoch FROM v_midnight + interval '1 day' - now())))::int, 'run', NULL);

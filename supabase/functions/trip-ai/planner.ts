@@ -5,10 +5,13 @@
  *  within SEARCH_RADIUS_KM of its stop whose name shares a distinctive word with the candidate's name or query (not the
  *  town's own name, not a venue word such as "museum"), and no other result as good is somewhere else (a chain, or two
  *  namesakes: ambiguous). Otherwise it stays an Idea that needs checking. Routes are asked in `routePairs` order (each
- *  candidate with its stop's base and plans, then with the others), for the modes the chosen transport can use, until
- *  the run's cap (APPLE_CALLS_PER_RUN), the `trip-ai` budget, a breaker or the stage's deadline (APPLE_STAGE_MS) stops
- *  them; the scheduler falls back for the rest and marks those rows as needing checking. Nothing from Apple goes back
- *  to the model: the model stage ran before, and a reschedule reuses these results without it. */
+ *  candidate with its stop's base, then with the nearest few of its stop's timed plans on the scope's days, then with
+ *  the others; at most ROUTE_PAIRS_MAX pairs), for the modes the chosen transport can use, until the run's cap
+ *  (APPLE_CALLS_PER_RUN), the `trip-ai` budget, a breaker or the stage's deadline (APPLE_STAGE_MS) stops them; the
+ *  scheduler falls back for the rest and marks those rows as needing checking. The work is linear in the trip's plans
+ *  and bounded by what the run's Apple calls can carry (F1 review M2), so a large upload can't hold the worker's CPU.
+ *  Nothing from Apple goes back to the model: the model stage ran before, and a reschedule reuses these results
+ *  without it. */
 
 import type { Candidate, Planner } from "./generate.ts";
 import type { TripAIMaps } from "./apple.ts";

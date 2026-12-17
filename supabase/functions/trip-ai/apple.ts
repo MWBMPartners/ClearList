@@ -51,7 +51,9 @@ const SEARCH_TTL = 86_400;
 const ROUTE_PREFIX = "trip-ai:v1:eta:";
 const ROUTE_TTL = 600;
 /** Apple takes at most this many destinations in one ETA request. */
-const DESTINATIONS_PER_CALL = 10;
+export const DESTINATIONS_PER_CALL = 10;
+/** routes() looks at no more than this many legs per destination its session could ever pay for (one per mode). */
+const LEGS_PER_DESTINATION = 3;
 const TRANSPORT_TYPE: Record<TravelMode, string> = { walk: "Walking", drive: "Automobile", transit: "Transit" };
 const MAPS_ID = /^[!-~]{1,200}$/;
 
@@ -216,29 +218,35 @@ export class AppleSession {
   /** Routes [legs] (most useful first), each once: Apple's ETA matrices, one origin and mode with up to ten
    *  destinations a call, in the order each call's first leg appears, at most APPLE_PARALLEL at a time. The table of
    *  the legs known: minutes (rounded up), or null where Apple has no route; a leg Apple wasn't asked or didn't answer
-   *  is absent. Memory first; what Apple answers is remembered in memory only. */
+   *  is absent. Memory first; what Apple answers is remembered in memory only.
+   *
+   *  Linear and bounded (F1 review M2): legs are deduplicated with a set; only the calls the session can still make
+   *  are planned, before any is made (a leg that would need one more is left out); and no more legs are looked at than
+   *  three for each destination the session could ever pay for, so a long list costs no more work than its calls. */
   async routes(legs: LegAsk[]): Promise<RouteTable> {
     const table: RouteTable = {};
-    const pending: (LegAsk & { key: string })[] = [];
-    for (const l of legs) {
-      const key = routeKey(l.mode, l.from, l.to);
-      if (Object.hasOwn(table, key) || pending.some(p => p.key === key)) continue;
-      const hit = this.cache.peek(ROUTE_PREFIX + key, this.deps.now());
-      if (hit === null || (typeof hit === "number" && Number.isFinite(hit) && hit >= 0)) { table[key] = hit; continue; }
-      if (!this.tried.has(key)) pending.push({ ...l, key });
-    }
+    const budget = this.stopped ? 0 : Math.max(0, this.cap - this.calls);
+    const most = this.cap * DESTINATIONS_PER_CALL * LEGS_PER_DESTINATION;
+    const seen = new Set<string>();
     // Calls: one per origin and mode, filled with that origin's later legs, in first-appearance order.
     const calls: { mode: TravelMode; from: LatLng; legs: (LegAsk & { key: string })[] }[] = [];
     const open = new Map<string, typeof calls[number]>();
-    for (const l of pending) {
+    for (const l of legs.length > most ? legs.slice(0, most) : legs) {
+      const key = routeKey(l.mode, l.from, l.to);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const hit = this.cache.peek(ROUTE_PREFIX + key, this.deps.now());
+      if (hit === null || (typeof hit === "number" && Number.isFinite(hit) && hit >= 0)) { table[key] = hit; continue; }
+      if (this.tried.has(key)) continue;
       const group = `${l.mode}:${coord(l.from, 4)}`;
       let c = open.get(group);
       if (!c || c.legs.length >= DESTINATIONS_PER_CALL) {
+        if (calls.length >= budget) continue;
         c = { mode: l.mode, from: l.from, legs: [] };
         calls.push(c);
         open.set(group, c);
       }
-      c.legs.push(l);
+      c.legs.push({ ...l, key });
     }
     for (let i = 0; i < calls.length;) {
       const k = await this.allow(Math.min(APPLE_PARALLEL, calls.length - i));
