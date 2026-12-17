@@ -4,6 +4,7 @@
 
 import type { StructuredData } from "../_shared/inbox/adapter.ts";
 import type { MessagesBody } from "../_shared/inbox/model.ts";
+import type { Rule } from "../_shared/inbox/rules.ts";
 
 export interface RpcClient {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
@@ -106,6 +107,13 @@ export class WorkerStore {
     return this.call("inbox_defer_job", { p_job: job.job_id, p_token: job.lease_token, p_reason: reason, p_delay_s: delayS });
   }
   sweep(): Promise<unknown> { return this.call("inbox_sweep"); }
+  /** The owner's learned rules and the automation read the policy step uses (S2-01 `inbox_rules_for`). */
+  async rulesFor(owner: string): Promise<{ automation: boolean; rules: Rule[] }> {
+    const r = await this.call<{ automation?: boolean; rules?: Rule[] } | null>("inbox_rules_for", { p_owner: owner });
+    return { automation: r?.automation === true, rules: Array.isArray(r?.rules) ? r!.rules! : [] };
+  }
+  /** Notes that [rule] filed something (S2-01 `inbox_rule_used`). */
+  ruleUsed(owner: string, rule: string): Promise<boolean> { return this.call("inbox_rule_used", { p_owner: owner, p_rule: rule }); }
   event(owner: string, importId: string, event: string, detail: Json): Promise<unknown> {
     return this.call("inbox_record_event", { p_owner: owner, p_import: importId, p_actor: "system", p_event: event, p_detail: detail });
   }

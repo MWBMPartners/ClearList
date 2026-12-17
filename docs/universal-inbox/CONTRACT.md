@@ -330,3 +330,12 @@ One rule per scope. `origin` is `learned` (from evidence) or `explicit` (the use
 **Refusals** follow section 11.6: `account_unavailable` (42501); `invalid_request` (22023: a malformed argument, or fields the rule's domain can't learn); `not_found` (P0002: no rule or action of the caller's; another account's gets the same); `stale_version` (P0001, `details` `{"version", "state"}`); `no_scope` (P0001).
 
 **Service functions** (the worker, S2-02): `inbox_rules_for(p_owner)` answers `{automation, rules: [rule]}` for `decideRules`; `inbox_rule_used(p_owner, p_rule)` stamps `last_used_at`; `inbox_record_rule_evidence(p_action, p_kind)` is what the trigger calls; `inbox_rules_sweep()` is the daily retention.
+
+### 14.4 Rules in the policy step (S2-02)
+
+The worker reads the owner's rules (`inbox_rules_for`) and runs `decideRules` before the policy's own gates. A rule only sets fields, holds an item back or asks a question; it never lifts a hard gate (sensitive content, low evidence, conflicts, shared targets, payments, invoices, splits, links, external actions, possible amendments, the opt-in, the operator flag and the domain threshold). Precedence: an active explicit rule, then an active learned rule, then the policy's own inference.
+
+- **`match.rule`** on an action (`inbox_state` returns `match` untouched): `{source: "explicit"|"learned"|"inference", rule_id, origin, label, applied, automated, explanation}`. It is present only when a rule decided, is only suggested, or conflicts. `applied` is true when the rule's target decided the item (its fields are in the payload); `automated` is true when the rule let the item be filed without review. The device shows "Filed by your rule: " and the explanation for an automated, non-proposed action, and the explanation alone otherwise.
+- **`match.policy_reasons`** gains `rule_dismiss` (a rule says to dismiss: nothing is dismissed for the user, the item waits), `rule_conflict` and `rule_not_automated`.
+- **A conflict is one question:** `question` is `{kind: "which_rule", prompt, options: [{id, label, origin}], allow_new: false}`, and the action stays in review. A client that doesn't know the kind shows the action as a plain proposal.
+- **`inbox_rule_used`** is called once per automated filing by a rule, after the approved action is stored.

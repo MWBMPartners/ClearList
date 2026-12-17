@@ -7,7 +7,7 @@
 //    • a shared link ("Kettle"), needs review: one `list.add_link` proposal (id `UITestInboxSeed.linkAction`)
 //    • a scanned receipt ("Corner Shop"), needs review: one `receipt.create` proposal (`receiptAction`)
 //  so the toolbar badge starts at 2. The fake answers `inbox_state`, `inbox_decide` (confirm, correct, dismiss) and
-//  `inbox_undo` the way the server does, with versions and counts; a confirmed action comes back `applied` (the
+//  `inbox_undo` (and `inbox_rule_from_action`, which answers a made-up explicit rule) the way the server does, with versions and counts; a confirmed action comes back `applied` (the
 //  device-side write is covered by the unit tests, not here). Without the argument nothing in the inbox changes:
 //  the toolbar icon stays hidden.
 //
@@ -103,6 +103,15 @@ final class FakeInboxServer: InboxTransport {
             action["undo_id"] = UUID().uuidString.lowercased()
             settle(action, import: "undone")
             return reply(id)
+        case "inbox_rule_from_action":
+            guard let id = (body["p_action"] as? String).flatMap(UUID.init(uuidString:)), let action = actions[id] else { return refusal("not_found") }
+            guard action["state"] as? String == "applied" else { return refusal("invalid_state") }
+            let receipt = action["kind"] as? String == "receipt.create"
+            return json(["rule": ["id": UUID().uuidString.lowercased(), "origin": "explicit", "domain": receipt ? "receipt" : "link",
+                                  "signal": receipt ? "merchant" : "host", "value_key": receipt ? "cornershop" : "example.com",
+                                  "label": receipt ? "Corner Shop" : "example.com", "outcome": body["p_outcome"] as? String ?? "file",
+                                  "fields": [:] as [String: Any], "version": 1, "state": "active", "needed": 0, "support": 1, "against": 0,
+                                  "explanation": "You said to always file this. You still confirm each one while automatic filing is off."]])
         default:
             return refusal("invalid_request")
         }
