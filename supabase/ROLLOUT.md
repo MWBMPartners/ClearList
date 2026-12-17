@@ -626,8 +626,11 @@ where `20261128180000` installed it) and schedules `cleanup-trip-ai` daily at
 03:45 UTC (`SELECT public.clearlist_trip_ai_cleanup()`; idempotent: an existing
 job of that name is unscheduled first): runs 30 days after they end, discarded
 and superseded drafts after 30 days, local drafts after 30 days, accepted
-drafts after 90, a deleted trip's drafts and runs, revoked consents after 30
-days. Check it after the push with
+drafts after 90, a deleted trip's drafts and runs, the drafts of a trip that
+isn't shared any more 30 days after their last change, revoked consents after
+30 days and any "Always allow" 12 months after it was given (it lapses then
+unless given again; F1 review L5). An admin's "Always allow" also goes when
+they are downgraded or lose admin rights. Check it after the push with
 `SELECT jobname, schedule FROM cron.job WHERE jobname = 'cleanup-trip-ai';`. The
 Edge function's model will be `claude-sonnet-5-5` (decided 16 December 2026,
 about half the cost of Opus; flagged for the owner), recorded per attempt in
@@ -1278,8 +1281,11 @@ coordinate echo and transit ETAs), which these routes rely on too.
   generation and 12 an accept or edit; the trip's 120-draft limit.
 - O2, packaging: a free allowance or a subscription, and who funds a shared trip (design §11).
 - O3, the planning horizon: 7 days and 10 stops per run, or more.
-- O4, retention (30 days for runs, discarded and superseded and local drafts; 90 for accepted drafts) and the consent
-  and privacy wording, including Anthropic's data handling and the mapping provider's terms.
+- O4, retention (30 days for runs, discarded and superseded and local drafts; 90 for accepted drafts; 30 days after
+  their last change for the drafts of a trip that isn't shared any more; "Always allow" lapses after 12 months unless
+  given again, F1 review L5) and the consent and privacy wording, including Anthropic's data handling and the mapping
+  provider's terms. The consent text should say that decisions (accept, edit) ask Apple for travel times only while
+  the deciding admin's own consent holds (F1 review L2).
 - O5, whether and when to start ownership transfer (plan §2.4; not in version one).
 - O6, the opening-hours provider (none yet: every draft says "Opening hours not checked").
 - O7, rollout: the beta allowlist, when to switch `generation` to `on`, and a staging project for the

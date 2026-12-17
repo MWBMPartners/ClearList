@@ -458,3 +458,63 @@ test("L7: a material edit never writes back a name another admin changed while i
   assert.deepEqual(row, { name: "Pantheon at dusk", travel_mode: "transit", revision: 2 });
 });
 
+
+// ---------- L5: retention ----------
+
+test("L5: an \"Always allow\" lapses after 12 months unless given again, and the daily clean-up deletes it, on any trip id", async () => {
+  const h = await edgeFixture();
+  const Z = randomUUID(), N = randomUUID();
+  await h.db.exec(`INSERT INTO grocery_lists(id,user_id,name,layout) VALUES ('${Z}','${owner}','Gone trip','itinerary');
+    INSERT INTO trip_ai_consents(trip_id,user_id,mode,policy_version,granted_at) VALUES
+      ('${Z}','${owner}','local',1, now() - interval '700 days'), ('${N}','${stranger}','local',1, now() - interval '700 days'),
+      ('${R}','${owner}','shared',1, now() - interval '13 months'), ('${R}','${tripAdmin}','shared',1, now() - interval '11 months');`);
+  await h.db.query("DELETE FROM grocery_lists WHERE id=$1", [Z]);
+  // A lapsed consent no longer counts, before any clean-up: not in the state, not for a run.
+  assert.equal((await h.state(owner)).data.consent.always, false);
+  assert.equal((await h.state(tripAdmin)).data.consent.always, true);
+  const [run] = await h.seedRuns({ consent: "always", status: "generating", attempts: 1 });
+  assert.deepEqual(await h.serviceCall("clearlist_trip_ai_checkpoint", { p_run: run, p_stage: "model" }), { ok: false, code: "consent_revoked" });
+  // The clean-up deletes the lapsed ones; the renewed one stays.
+  const res = await h.serviceCall("clearlist_trip_ai_cleanup");
+  assert.equal(res.consents, 3);
+  assert.deepEqual((await h.db.query("SELECT trip_id, user_id FROM trip_ai_consents")).rows, [{ trip_id: R, user_id: tripAdmin }]);
+  // Given again, it holds for another year.
+  ok(await h.send(owner, { op: "consent", tripId: R, mode: "always" }));
+  assert.equal((await h.state(owner)).data.consent.always, true);
+});
+
+test("L5: demoting an admin, or removing their admin rights, deletes their consent: made admin again, they're asked again", async () => {
+  const h = await edgeFixture();
+  const always = async uid => (await h.db.query("SELECT count(*)::int AS n FROM trip_ai_consents WHERE trip_id=$1 AND user_id=$2", [R, uid])).rows[0].n;
+  ok(await h.send(tripAdmin, { op: "consent", tripId: R, mode: "always" }));
+  assert.equal(await always(tripAdmin), 1);
+  // Olive downgrades Ada to viewer.
+  await h.as(owner, "UPDATE list_shares SET role='viewer' WHERE list_id=$1 AND user_id=$2", [R, tripAdmin]);
+  assert.equal(await always(tripAdmin), 0);
+  // Made an admin again (which makes her an editor): no consent comes back.
+  assert.equal((await h.call(owner, "clearlist_set_trip_admin", { p_trip: R, p_member: tripAdmin, p_enabled: true })).ok, true);
+  assert.equal((await h.state(tripAdmin)).data.consent.always, false);
+  // Consents again, then loses admin rights (staying an editor): the consent goes again.
+  ok(await h.send(tripAdmin, { op: "consent", tripId: R, mode: "always" }));
+  assert.equal((await h.call(owner, "clearlist_set_trip_admin", { p_trip: R, p_member: tripAdmin, p_enabled: false })).ok, true);
+  assert.equal(await always(tripAdmin), 0);
+  // The owner's own consent is untouched by any of it, and by a full-row write of her own membership.
+  ok(await h.send(owner, { op: "consent", tripId: R, mode: "always" }));
+  await h.db.query("UPDATE list_shares SET role = role WHERE list_id=$1", [R]);
+  assert.equal(await always(owner), 1);
+});
+
+test("L5: shared drafts of a trip that isn't shared any more expire 30 days after their last change", async () => {
+  const h = await edgeFixture();
+  const old = new Date(Date.now() - 31 * 86_400_000).toISOString(), recent = new Date(Date.now() - 29 * 86_400_000).toISOString();
+  const [stale, fresh, onShared] = await h.seedDrafts({ name: "Old undecided draft", created_at: old, updated_at: old },
+    { name: "Recent draft", created_at: recent, updated_at: recent }, { trip_id: XR, list_id: XS, zone: "Europe/Madrid", created_at: old, updated_at: old });
+  await h.db.query("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'editor','Eddie')", [XR, editor]);
+  // Stop Sharing on R: nobody can see its shared drafts any more.
+  await h.db.query("DELETE FROM list_shares WHERE list_id=$1", [R]);
+  const res = await h.serviceCall("clearlist_trip_ai_cleanup");
+  assert.equal(res.drafts, 1);
+  const left = (await h.db.query("SELECT id FROM trip_ai_suggestions ORDER BY id")).rows.map(r => r.id);
+  assert.deepEqual(left, [fresh, onShared].sort(), "a shared trip's undecided drafts stay");
+  assert.ok(!left.includes(stale));
+});

@@ -160,11 +160,18 @@ CREATE TRIGGER list_shares_release_trip_admin AFTER DELETE ON public.list_shares
 -- editor again later doesn't make them an admin again. A membership row
 -- moved to another person or list (only the owner can write those columns)
 -- takes it too. WHEN compares the stored rows, so re-sending the same
--- editor role fires nothing.
+-- editor role fires nothing. An editor's demotion or a moved row also takes
+-- their "Always allow" for the shared trip: it was only usable while they
+-- managed it, and must not come back with a later promotion (F1 review L5;
+-- design §4). The function is defined before trip_ai_consents exists;
+-- plpgsql reads the table when the trigger runs.
 CREATE FUNCTION public.list_shares_demote_trip_admin() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   DELETE FROM public.trip_admins a WHERE a.trip_id = OLD.list_id AND a.user_id = OLD.user_id;
+  IF OLD.role = 'editor' OR NEW.user_id IS DISTINCT FROM OLD.user_id OR NEW.list_id IS DISTINCT FROM OLD.list_id THEN
+    DELETE FROM public.trip_ai_consents c WHERE c.trip_id = OLD.list_id AND c.user_id = OLD.user_id AND c.mode = 'shared';
+  END IF;
   RETURN NULL;
 END;
 $$;
@@ -175,7 +182,8 @@ CREATE TRIGGER list_shares_demote_trip_admin AFTER UPDATE OF role, user_id, list
   EXECUTE FUNCTION public.list_shares_demote_trip_admin();
 
 -- A trip root that stops being one (moved under another trip, or its layout
--- changed) or whose owner changes drops every grant on it. WHEN reads the
+-- changed) or whose owner changes drops every grant on it, and every
+-- "Always allow" for it as a shared trip (F1 review L5). WHEN reads the
 -- stored rows, so only an actual change to a trip root fires it: M5's guard
 -- keeps a non-owner's shape, and full-row writes of other lists or of an
 -- unchanged trip fire nothing. Deleting the trip (deleted_at) keeps the
@@ -185,6 +193,7 @@ CREATE FUNCTION public.grocery_lists_release_trip_admins() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   DELETE FROM public.trip_admins a WHERE a.trip_id = NEW.id;
+  DELETE FROM public.trip_ai_consents c WHERE c.trip_id = NEW.id AND c.mode = 'shared';
   RETURN NULL;
 END;
 $$;
@@ -256,7 +265,9 @@ CREATE TRIGGER list_activity_admin_actions BEFORE INSERT ON public.list_activity
 -- after it) or has committed before (and this call sees it).
 --
 -- Enabling a viewer makes them an editor in the same transaction (the
--- design's §2); removing admin leaves the role alone. One activity row is
+-- design's §2); removing admin leaves the role alone (both by design: a
+-- delegated admin can raise a viewer to editor, an owner decision in
+-- ROLLOUT), and takes the member's "Always allow" for the trip. One activity row is
 -- written only when the grant changed, authored by the caller (named from
 -- their profile, as list_activity_author_name names end users) with the
 -- member's name (their membership's display name, else their profile's) as
@@ -314,6 +325,8 @@ BEGIN
   ELSE
     DELETE FROM public.trip_admins a WHERE a.trip_id = p_trip AND a.user_id = p_member;
     v_changed := FOUND;
+    -- Their "Always allow" was only usable while they managed the trip (F1 review L5).
+    DELETE FROM public.trip_ai_consents c WHERE c.trip_id = p_trip AND c.user_id = p_member AND c.mode = 'shared';
   END IF;
 
   IF v_changed THEN
@@ -615,14 +628,18 @@ $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_members(uuid) FROM PUBLIC, anon, authenticated;
 
 -- When p_user's "Always allow" for p_trip in p_mode was granted, while it
--- holds: unrevoked and under the current data-policy version; else null.
--- The one reading of a consent row: the state, a run's checkpoints and a
--- decision's Apple calls all go through it.
+-- holds: unrevoked, under the current data-policy version, and granted (or
+-- granted again) in the last 12 months (CONSENT_MONTHS, flagged for the
+-- owner: "Always" lapses after a year unless renewed, and the daily clean-up
+-- deletes it; F1 review L5); else null. The one reading of a consent row:
+-- the state, a run's checkpoints and a decision's Apple calls all go
+-- through it.
 CREATE FUNCTION public.clearlist_trip_ai_always(p_user uuid, p_trip uuid, p_mode text) RETURNS timestamptz
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT c.granted_at FROM public.trip_ai_consents c
   WHERE c.trip_id = p_trip AND c.user_id = p_user AND c.mode = p_mode AND c.revoked_at IS NULL
-    AND c.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1);
+    AND c.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1)
+    AND c.granted_at > now() - interval '12 months';
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_always(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 
@@ -1049,7 +1066,10 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_revoke_consent(uuid) TO authe
 --     account, spending the shared Maps budget.
 --   retention (daily job cleanup-trip-ai, 03:45 UTC): runs 30 days after they
 --     end; discarded and superseded drafts 30 days; local drafts 30 days;
---     accepted drafts 90 days; revoked consents 30 days.
+--     accepted drafts 90 days; a shared trip's drafts 30 days after their
+--     last change once the trip isn't shared any more; revoked consents 30
+--     days; any "Always allow" 12 months after it was given, unless given
+--     again (it stops counting then too).
 
 -- ── The trip snapshot ───────────────────────────────────────────────────────
 
@@ -1827,8 +1847,12 @@ GRANT EXECUTE ON FUNCTION public.clearlist_reserve_apple_call(uuid, text, intege
 -- more than 30 days ago go (their drafts keep run_id null); discarded and
 -- superseded drafts 30 days after they were set aside; local drafts 30 days
 -- after they were made; accepted drafts 90 days after the decision; shared
--- drafts and runs of a trip that no longer exists; revoked consents after 30
--- days. Votes go with their drafts. Returns what it removed, by kind.
+-- drafts and runs of a trip that no longer exists; shared drafts of a trip
+-- that isn't shared any more (Stop Sharing, deleted, or no longer a trip
+-- root: nobody can see them) 30 days after their last change; revoked
+-- consents after 30 days, and any consent 12 months after it was given (F1
+-- review L5; the constants are flagged for the owner). Votes go with their
+-- drafts. Returns what it removed, by kind.
 CREATE FUNCTION public.clearlist_trip_ai_cleanup() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -1852,13 +1876,14 @@ BEGIN
   WHERE (s.status IN ('discarded', 'superseded') AND COALESCE(s.decided_at, s.updated_at) < now() - interval '30 days')
      OR (s.mode = 'local' AND s.created_at < now() - interval '30 days')
      OR (s.status = 'accepted' AND s.decided_at < now() - interval '90 days')
-     OR (s.mode = 'shared' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = s.trip_id));
+     OR (s.mode = 'shared' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = s.trip_id))
+     OR (s.mode = 'shared' AND s.updated_at < now() - interval '30 days' AND public.clearlist_trip_ai_mode(s.trip_id) <> 'shared');
   GET DIAGNOSTICS v_drafts = ROW_COUNT;
   DELETE FROM public.trip_ai_runs r
   WHERE (r.status NOT IN ('questions', 'generating') AND COALESCE(r.finished_at, r.updated_at) < now() - interval '30 days')
      OR (r.mode = 'shared' AND r.status <> 'generating' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = r.trip_id));
   GET DIAGNOSTICS v_runs = ROW_COUNT;
-  DELETE FROM public.trip_ai_consents c WHERE c.revoked_at < now() - interval '30 days';
+  DELETE FROM public.trip_ai_consents c WHERE c.revoked_at < now() - interval '30 days' OR c.granted_at <= now() - interval '12 months';
   GET DIAGNOSTICS v_consents = ROW_COUNT;
   RETURN jsonb_build_object('expired', v_expired, 'interrupted', v_interrupted, 'runs', v_runs, 'drafts', v_drafts,
     'consents', v_consents);
