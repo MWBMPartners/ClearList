@@ -1,0 +1,182 @@
+# Smart Inbox privacy review pack (DRAFT)
+
+**Not legal advice.** This is draft review material for the owner, prepared by S2-17 from the repository's own documents. It is not legal certification (`BLOCKERS.md` B7; `BRIEF.md` §5). Every "(check)" needs a decision or a source before the wording is used.
+
+Sources: `CONTRACT.md` (cited as CONTRACT §), `PLAN.md`, `SECURITY_REVIEW_S1.md`, `PROGRESS.md`, `BENCHMARK.md`, `supabase/ROLLOUT.md` (cited by its section heading) and `supabase/scripts/inbox-rollout.md`.
+
+---
+
+## 1. What data is processed
+
+| Category | What it is | Where it is defined |
+| --- | --- | --- |
+| Captured content | Files (PDF, JPEG, PNG, HEIC, HEIF or plain text), text, shared URLs, the source title and URL. Device-made PDF or OCR text as a sidecar, up to 40 KB encoded. | CONTRACT §2, §6; ROLLOUT "Smart Inbox core"; PROGRESS S2-07 |
+| Originals | The stored files, in the private bucket `inbox-private`, under the account's prefix. The bucket limit is 10,000,000 bytes. | ROLLOUT "Smart Inbox core" |
+| Extracted fields | The model or parser output for an import (`inbox_extractions`), and typed drafts (budget expense, place, bill split, shopping items). | PLAN §2; CONTRACT §17.3 |
+| Proposed and applied actions | Trip plans, receipts, recipes, list links, and cancellations or refunds, each with its state and its undo marker. | PLAN §2; CONTRACT §8, §11 |
+| Rules | Learned rules and the evidence for them, from the owner's own decisions. Corrections are recorded as evidence. | CONTRACT §14; PLAN §2 |
+| Events and operator records | `inbox_events` (ids, codes and counts, no content). `clearlist_inbox_ops_log` (operator actions, never content). | CONTRACT §13, §16.1 |
+| Notification records | What the notifier sent, and the digest and urgent preferences (digest time, time zone). APNs payloads carry only a count. | CONTRACT §16.6; ROLLOUT "Smart Inbox digest and urgent alerts" |
+| Settings and consent | `inbox_settings` (`consent_version`, `consent_at`, `consent_revoked_at`, `default_lane`, `auto_file`, `retention_days`). | PLAN §2 |
+| Device and access | Device id in the capture envelope. Capture keys, stored as hashes, with a 256-bit secret. | CONTRACT §2; PLAN §2; SECURITY_REVIEW_S1, "Checked and sound" |
+| Usage meters | AI task ledger (`clearlist_ai_tasks`), spend (`clearlist_ai_spend`), plan grants. | ROLLOUT "Smart Inbox queue and ledger" |
+| Queue state | Jobs and batches, including a job's carried state for overnight work. | PLAN §2; CONTRACT §13 |
+| Reference keys | Keyed hashes of booking references and order numbers, used to match amendments. No raw reference is stored. | CONTRACT §15; ROLLOUT "Smart Inbox reconciliation" |
+
+---
+
+## 2. Where it is stored and for how long
+
+Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
+
+| Data | Where | How long (from the documents) |
+| --- | --- | --- |
+| Originals | `inbox-private` | Kept for the owner's `retention_days` after the import ends. An import has ended when it is filed, dismissed or undone (counted from `resolved_at`), or duplicate or failed (counted from its last change). Imports in flight, in review, `ready` or held keep their originals. With no settings row, 30 days (CONTRACT §16.4, step 2). |
+| Text and URL bodies | The import row | The same clock as originals. The body, the file name and the title and links in `source` are blanked; `body_purged_at` is set and the row stays (CONTRACT §16.4, "Bodies"). |
+| Held imports (quota or consent) | The import row | `retain_until` is 45 days (`quota_hold_days`). A `quota_held` import past that is `failed` with `hold_expired`. A `consent_held` import untouched for 45 days is `failed` the same way (CONTRACT §11.8, §16.4 step 1). |
+| Storage objects | `inbox-private` | Queued for deletion, then removed by the worker. A failure only delays removal. An orphan object is queued too (CONTRACT §16.4, steps 3 and "Storage objects"). |
+| Events | `inbox_events` | Pruned after 365 days (CONTRACT §16.4 step 4). |
+| Notification records | `inbox_notifications` | Pruned after 90 days. |
+| Jobs and batches | Queue tables | Finished ones after 30 days; dead jobs after 90 days. |
+| Operator log | `clearlist_inbox_ops_log` | Pruned after 400 days. |
+| Learned-rule evidence | `inbox_rule_evidence` | Pruned after 180 days. Learned rules that nothing supports any more are removed, and rules turned off a year ago are removed (CONTRACT §14, §16.4; PLAN §2). |
+| Capture keys | `inbox_capture_keys` | A key unused for 90 days (`key_idle_days`) is refused (ROLLOUT "Smart Inbox review follow-ups"). |
+| Typed drafts | `inbox_typed_drafts` | Cascade with their import (CONTRACT §17.3). |
+| Content hash | The import row | Kept after the body is blanked, with the status, ledger and history (CONTRACT §16.4). It is a hash of personal content (see open question 9). |
+| Extracted fields after body purge | `inbox_extractions` | Not stated (check; open question 8). |
+| On the device | App Group files and the Keychain | Undo markers are kept under `inbox:<scope>`; `forget` clears the outbox, cache and key on sign-out and on deletion (PROGRESS, S1-15b row). The Keychain item is `AfterFirstUnlockThisDeviceOnly` and not synchronised (SECURITY_REVIEW_S1, "Checked and sound"). |
+| Account deletion | All inbox tables | Every table cascades from `auth.users`. The account's `inbox-private` prefix is removed by `clearlist_deletion_storage` (PLAN §2; ROLLOUT "Smart Inbox core"). |
+| Backups | Supabase backups | Not covered in these files (check; open question 7). |
+
+---
+
+## 3. Who it is shared with
+
+**The AI provider (Anthropic, through `ANTHROPIC_API_KEY`).** Only after consent.
+
+- **Consent gate.** Without consent there is no model call. A deterministic parse still runs, and the import is `consent_held` (CONTRACT §13, "consent, object"). The database checks consent again at every model call (`clearlist_ai_call_begin`, CONTRACT §13, "route").
+- **What is sent, per the documents:**
+  - the device's sidecar text, if there is one (CONTRACT §13, "object"; PLAN §0 #11);
+  - if there is no sidecar, the file's bytes, as a document or an image, within the cost ceiling (PLAN §0 #11; CONTRACT §13);
+  - the text of a text import;
+  - the text of a shared link's page, fetched by the server through its SSRF-safe fetcher (CONTRACT §13, "object");
+  - for the overnight lane, the same content in a Message Batches request (CONTRACT §13, "The overnight lane").
+- **Limits on what is sent.** At most 10 relevant pages (PLAN §5, lever 4). The per-task ceiling applies (PLAN §5). BRIEF §3 asks that a user's whole history is not sent. Context matching runs on the server against the owner's earlier imports and shared trips the owner belongs to (CONTRACT §13, "load"). Whether that matching context reaches the model is not stated (check; open question 2).
+- **What is never sent, as the documents describe it:**
+  - no personal history is uploaded to the server for device matching (PLAN §0 #5);
+  - the server never writes personal domain data (PLAN §0 #4);
+  - no global model is trained on personal content (BRIEF §4, "Learning");
+  - logs never carry text, names, URLs, ids, headers or model replies (CONTRACT §13, "Logs").
+- **Not established.** Whether the owner id, the device id or the capture key appears in the model request (check; open question 2).
+- **Known leak in the trip-ai path.** `trip-ai`'s `outgoing()` leaves a UUID's first 8 characters unblanked. This is live in production and needs a redeploy (PROGRESS, S1-05 row). It is not in the inbox path, but it is a disclosure to the same provider (open question 3).
+
+**Supabase** hosts the database, Storage, the Edge functions and the cron jobs (ROLLOUT; `inbox-rollout.md`). Its processor terms and hosting region are not in these files (check).
+
+**Apple.** APNs carries a content-free push. The body is only a count, and `importID` is sent only for one urgent alert (CONTRACT §16.6).
+
+**Shared link targets.** The server requests a shared URL directly, with no cookies or auth headers. The target site sees the server's request (CONTRACT §13; SECURITY_REVIEW_S1, "Checked and sound"). Users should be told this (open question 12).
+
+**Not used in Part 1.** Email (trusted only, reserved for Part 2; CONTRACT §4).
+
+---
+
+## 4. Consent and withdrawal; export and deletion
+
+**Consent**
+- Consent is recorded in `inbox_settings` as `consent_version` and `consent_at` (PLAN §2). The consent sheet text is an OWNER REVIEW string (PROGRESS, S1-12 row).
+- Consenting reads nothing that is already held. The user chooses "organise the held items", which calls `inbox_resume_consent_held()`. Consent alone reads nothing shared before (CONTRACT §11.8).
+- A capture made before consent is `consent_held` until the user chooses to organise it.
+
+**Withdrawal**
+- `inbox_settings` has a `consent_revoked_at` column (PLAN §2). The RPC that records a withdrawal is not named in these files (check; open question 4).
+- Once consent is gone, the database refuses the next model call, so no new content goes to the provider (CONTRACT §13, "route").
+- A batch already sent to the overnight lane before withdrawal is not covered by these files (check; open question 4).
+
+**Export (access and portability)**
+- `inbox_export` (authenticated), or `inbox-api` `{"op":"export"}` with the JWT. One page at a time, 1 to 100 items, default 25 (CONTRACT §16.5).
+- The export holds the account settings, the notification preferences, capture keys (without their hashes), plan grants, rules and evidence, entities and their versions, events, and each import with its attachments, extractions, actions, events, task, calls and drafts. Originals come as 600-second signed URLs.
+- Left out: secrets and the keyed reference hashes (CONTRACT §16.5).
+- The file format of an exported bundle is not settled in these files (check).
+
+**Deletion (erasure)**
+- Account deletion: the existing `delete-account` flow cascades every inbox table and removes the account's prefix in `inbox-private` (PLAN §2; ROLLOUT "Smart Inbox core").
+- One import: the user dismisses it (`inbox_dismiss_import`, CONTRACT §11.8). Its originals and body then go when retention ends (CONTRACT §16.4).
+- Storage removal is asynchronous through the purge queue. A failure only delays it (CONTRACT §16.4).
+
+**Correction (rectification).** The user corrects a field in the review sheet (`inbox_decide` with `correct`, PLAN §1). Each correction is kept as evidence for learned rules.
+
+---
+
+## 5. Security controls (summary of SECURITY_REVIEW_S1)
+
+- **Result.** 0 critical, 1 high (S1-H1, fixed), 5 medium, 15 low and 5 informational findings (SECURITY_REVIEW_S1, Summary).
+- **Access.** Row-level security on every inbox table, with a restrictive active-account policy. Service-only tables have no client privilege (CONTRACT §16; ROLLOUT "Smart Inbox core"). The owner comes only from the credential; an envelope that names an owner is refused (CONTRACT §3).
+- **Storage.** Private bucket. The restrictive policy `inbox-private: no client access`. Object paths come from UUIDs. The signed URL lives 60 seconds on the device route (PROGRESS, S1-07 row) and 600 seconds in an export.
+- **Capture keys.** 256-bit secrets, stored hashed and compared by hash. Unknown, revoked, expired and deleting-account keys all get the same 401 (SECURITY_REVIEW_S1, "Checked and sound"). A key unused for 90 days is refused. Its daily allowance is 20 tasks (ROLLOUT "Smart Inbox review follow-ups").
+- **Worker.** One shared secret, checked in constant time. Passes are bounded and single-flight (CONTRACT §13).
+- **SSRF.** Every private and reserved range is refused, including the mapped and NAT64 forms. DNS is pinned to the checked address. Redirects are limited to 3 for the worker, and only https on 443 is allowed (SECURITY_REVIEW_S1, "Checked and sound").
+- **Ingest.** The sniffed type is what is stored. SVG and HTML are refused. The SHA-256 is checked, and the size is limited in transit and after decoding (SECURITY_REVIEW_S1, "Checked and sound").
+- **Prompt injection and untrusted output.** Model output and fetched pages produce action payloads. The device applies them only under server-allocated ids. The SQL payload check mirrors `contract.ts` (SECURITY_REVIEW_S1, risk 3; CONTRACT §11.7).
+- **Spend.** Every model call needs a reserved task and the database's go-ahead. Global daily and monthly caps are 0 until the owner sets them (CONTRACT §16.1; SECURITY_REVIEW_S1, "Checked and sound"; S1-I5).
+- **Logs.** Codes, counts and ids only. A sentinel test scans a full capture-to-undo run (PROGRESS, S1-13 row).
+- **Device.** Outbox files are protected and mode 0600. The Keychain item is not synchronised. Originals open in-app, pinned to the host (SECURITY_REVIEW_S1, "Checked and sound"; S1-L8).
+- **Open security items:**
+  - separate cron and kick secrets are NOT DONE (PROGRESS, S1-15a row; S1-M2 (3));
+  - pg_net holds the bearer secret while a request is queued; `net` must stay out of exposed schemas (S1-I1);
+  - the storage policy on a hosted project is to be confirmed on staging (S1-I4);
+  - the final security review, S2-18, is not yet done (PLAN §9).
+- **Not verified here.** Only PGlite has run the migrations. Real concurrency, real Storage policies, pg_cron and pg_net are untested (SECURITY_REVIEW_S1, "Not verifiable here"; PROGRESS, "Risks").
+
+---
+
+## 6. What the App Store privacy labels likely need to declare (check with Apple's current guidance)
+
+These are candidates drawn from the data in section 1, not answers. Check every line against Apple's current guidance.
+
+- **User content** (photos, files, texts, links): collected, linked to the user. Tracking: none is documented (check).
+- **Financial information** (receipts, invoices, budget amounts): the receipt and invoice domains (CONTRACT §17.1) (check the category).
+- **Location**: not documented. Bookings and places may contain addresses (check whether any location is collected).
+- **Identifiers**: the device id in the capture envelope, and the capture key (CONTRACT §2) (check which category applies).
+- **Diagnostics**: server logs are redacted (CONTRACT §13). Whether any crash or analytics SDK is in the app is not stated (check).
+- **Push notifications**: the APNs token and the content-free alerts (CONTRACT §16.6) (check the token's handling).
+- **Privacy manifests** (B7): required-reason APIs used by the inbox code are not listed in these files (check).
+- **Safari extension**: reads only the URL, title and selection (PROGRESS, S2-08 row). This should match the labels.
+
+---
+
+## 7. UK GDPR points for the owner to confirm
+
+- **Roles.** ClearList is the controller for the user's content (check). Supabase, Anthropic and Apple act as processors or sub-processors for their parts (check each role).
+- **Processor agreements.** Put a written processor agreement in place with each provider. Check Anthropic's data handling for the API and for Message Batches, including retention and any training use. These terms are not in the files.
+- **Lawful basis (Article 6).** Consent is the gate for AI processing. The basis for the other processing (storing captures, logs, security, the ledger) is the owner's choice (check).
+- **Special category data (Article 9).** Bookings, receipts, recipes and invoices can contain health, religious or other sensitive information. The brief requires approval before sensitive information is handled (BRIEF §4). Decide whether an Article 9 condition is needed (check).
+- **Consent standard.** Consent must be specific, informed, freely given and as easy to withdraw as to give (UK GDPR Article 7). The consent text should say what is sent, to whom, and how to withdraw (check the wording against the standard).
+- **DPIA.** A DPIA is advisable. The processing is new, uses AI on personal content, and may involve a transfer to a US provider (check the transfer mechanism and location).
+- **Records of processing (Article 30).** Add entries for the inbox processing, its recipients and its retention periods.
+- **Transparency (Articles 13 and 14).** Update the Privacy Policy (B7).
+- **Rights.** Access and portability are the export (section 4). Erasure is account deletion and retention (section 4). Rectification is the review sheet (section 4). Objection and restriction are not documented (check).
+- **Breach notification.** No procedure is in the files (check).
+- **Minimisation.** The documents minimise data: sidecar text instead of images, at most 10 pages, no whole-history context (PLAN §5), deterministic parsing first (CONTRACT §13).
+- **Children.** No age gate is documented (check).
+
+---
+
+## 8. Open questions
+
+1. **Anthropic terms.** What do the API and Message Batches terms say about retention, abuse logging and training? Is a data processing agreement in place?
+2. **Model request contents.** Does the request include the owner id, the device id, the capture key, or the matching context from the owner's earlier imports? CONTRACT §13 does not say.
+3. **trip-ai UUID leak.** Approve the `trip-ai` redeploy that fixes `outgoing()` (PROGRESS, S1-05; `OWNER_CHECKLIST.md` item 17).
+4. **Withdrawal.** Which RPC records `consent_revoked_at`? Does it stop an overnight batch already sent? The files name no RPC.
+5. **Operator access.** May an operator read an import's content for support or an incident? By what rule, and who is logged?
+6. **Operator-run deletion.** There is no operator procedure for a deletion request from a user without app access (RUNBOOKS 10). Is one needed?
+7. **Backups.** How long do Supabase backups keep deleted data? Does restoring a backup bring back purged originals, and would that breach the retention promise? (RUNBOOKS 12.)
+8. **Extracted fields after body purge.** CONTRACT §16.4 keeps the status, the hash, the ledger and the history of a purged import. It does not say whether the extracted fields (amounts, names, dates) are kept. Decide, then state it.
+9. **Content hash.** The hash of personal content is kept after the body is blanked (CONTRACT §16.4). Is it personal data for the owner's purposes? Is it needed, and for how long?
+10. **Retention wording.** Confirm that a retention of 0 means the original goes at the next hourly pass after the import ends, and say so in the consent text (D7; CONTRACT §16.4).
+11. **Held imports.** Is 45 days (D8) right for held content the user has not chosen to organise (CONTRACT §11.8)?
+12. **Shared links.** The server fetches shared URLs. Is the disclosure to the target site acceptable, and does the consent text say so?
+13. **Hosting.** Which Supabase region holds the data, and is any data processed outside the UK or EEA (check)?
+14. **Log retention.** How long do Edge function logs and Supabase logs keep request metadata (check)?
+15. **Shared secret.** Accept, for beta, that the cron and kick paths share one worker secret (PROGRESS, S1-15a; `OWNER_CHECKLIST.md` item 18)?
+16. **Capture key lifetime.** The S1-L15 finding said a key lived a year whatever its use; the fix is server side (PROGRESS, S1-15a). What is the lifetime now (check)?
+17. **Beta testers.** What do testers see about processing before they are granted access (`clearlist_inbox_beta_users`, ROLLOUT)? Is it the same consent text?
