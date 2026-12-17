@@ -36,6 +36,26 @@ export const SERVICE_RPCS = ["inbox_flag_on(text,uuid)", "inbox_consent_ok(uuid)
   "inbox_settings_json(uuid)", "inbox_resolve_capture_key(text)"];
 /** The trigger functions that keep a row's owner and import (EXECUTE to nobody). */
 export const TRIGGER_FUNCTIONS = ["inbox_keep_import()", "inbox_keep_owner()"];
+// S1-06 (20261218100200_inbox_device_rpcs) adds these; they join the lists above, so the S1-01 catalog and
+// boundary tests cover them too.
+export const DEVICE_RPCS_VERSION = "20261218100200";
+/** The device RPCs (EXECUTE to authenticated only). */
+export const DEVICE_RPCS = ["inbox_state(text,integer)", "inbox_decide(uuid,text,jsonb,integer)", "inbox_claim_apply(uuid,uuid)",
+  "inbox_ack_applied(uuid,uuid,jsonb)", "inbox_undo(uuid,integer)"];
+/** Their service-only helpers. */
+export const DEVICE_SERVICE_RPCS = ["inbox_payload_value_ok(text,jsonb,integer)", "inbox_action_payload_error(text,jsonb)",
+  "inbox_import_json(uuid)", "inbox_action_json(uuid)", "inbox_unresolved(uuid)", "inbox_refresh_import(uuid)", "inbox_lock_action(uuid,uuid)"];
+/** The trigger that checks an approved action's payload (EXECUTE to nobody). */
+export const DEVICE_TRIGGER_FUNCTIONS = ["inbox_check_action_payload()"];
+CLIENT_RPCS.push(...DEVICE_RPCS);
+SERVICE_RPCS.push(...DEVICE_SERVICE_RPCS);
+TRIGGER_FUNCTIONS.push(...DEVICE_TRIGGER_FUNCTIONS);
+/** The import statuses the unresolved count includes (the rest it never counts). */
+export const UNRESOLVED_STATUSES = ["needs_review", "failed", "quota_held", "consent_held"];
+/** Every inbox_imports.status. */
+export const IMPORT_STATUSES = ["received", "queued", "processing", "needs_review", "ready", "duplicate", "failed", "quota_held",
+  "consent_held", "filed", "dismissed", "undone"];
+
 /** The flags the migration seeds, all 'off'. */
 export const FLAGS = ["ingest", "ai", "auto_file", ...CHANNELS.map(c => `channel:${c}`),
   ...["booking", "receipt", "recipe", "link", "expense", "shopping_list", "places", "invoices", "budget"].map(d => `domain:${d}`)];
@@ -268,4 +288,61 @@ export async function inboxFixture({ skip = [] } = {}) {
 
   return { ...f, insert, seedImport, seedAttachment, seedExtraction, seedAction, seedEvent, seedSettings, seedKey, world,
     setFlag, enable, addBeta, setOps, ops, register, revoke, resolve, settings, setSettings, consent, rowsOf };
+}
+
+/**
+ * The inbox world above plus the device RPCs' helpers (S1-06, 20261218100200_inbox_device_rpcs): a finished
+ * import to decide on, and each RPC called as a user, answering {ok, data} or the refusal {ok: false, code,
+ * message, hint, detail}.
+ */
+export async function inboxDeviceFixture({ skip = [] } = {}) {
+  const f = await inboxFixture({ skip });
+
+  /**
+   * Calls public.[fn] as [uid] (null: anon) with named arguments, as PostgREST does: {ok: true, data} or
+   * {ok: false, code, message, hint, detail} (f.call's answer plus the DETAIL some refusals carry as JSON).
+   */
+  const call = async (uid, fn, args = {}) => {
+    const names = Object.keys(args);
+    const sql = `SELECT public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(", ")}) AS r`;
+    try {
+      return { ok: true, data: (await f.as(uid, sql, Object.values(args)))[0].r };
+    } catch (e) {
+      return { ok: false, code: e.code, message: e.message, hint: e.hint ?? null, detail: e.detail ?? null };
+    }
+  };
+  /**
+   * An import the worker has finished with: its extraction 1 and one action (a proposed list.add_link, unless
+   * [action] says otherwise), the import needs_review while the action is proposed and ready once it is approved,
+   * unless [imp] says otherwise. {imp, action}, as stored.
+   */
+  const seedProposal = async (ownerID, { imp: impOver = {}, action: actionOver = {} } = {}) => {
+    const imp = await f.seedImport(ownerID, { status: (actionOver.state ?? "proposed") === "proposed" ? "needs_review" : "ready", ...impOver });
+    await f.seedExtraction(imp);
+    return { imp, action: await f.seedAction(imp, actionOver) };
+  };
+  /** [uid]'s inbox_state from cursor [since] (null: the beginning), [limit] rows at most ({ok, data} or the refusal). */
+  const inboxState = (uid, since = null, limit) => call(uid, "inbox_state", { p_since: since, ...(limit === undefined ? {} : { p_limit: limit }) });
+  /** [uid] decides [decision] on [action] read at [version], with [payload] for a correction ({ok, data} or the refusal). */
+  const decide = (uid, action, decision, version, payload) => call(uid, "inbox_decide", { p_action: action, p_decision: decision,
+    p_version: version, ...(payload === undefined ? {} : { p_payload: payload === null ? null : JSON.stringify(payload) }) });
+  /** [uid]'s device [device] claims [action] ({ok, data} or the refusal). */
+  const claim = (uid, action, device) => call(uid, "inbox_claim_apply", { p_action: action, p_device: device });
+  /** [uid]'s device [device] acknowledges [action], with [applied] ({id: fingerprint}) if given ({ok, data} or the refusal). */
+  const ack = (uid, action, device, applied) => call(uid, "inbox_ack_applied", { p_action: action, p_device: device,
+    ...(applied === undefined ? {} : { p_applied: applied === null ? null : JSON.stringify(applied) }) });
+  /** [uid] undoes [action] read at [version] ({ok, data} or the refusal). */
+  const undo = (uid, action, version) => call(uid, "inbox_undo", { p_action: action, p_version: version });
+  /** Why inbox_action_payload_error refuses [payload] (an object, or raw JSON text) for [kind], or null. */
+  const payloadError = (kind, payload) => f.serviceCall("inbox_action_payload_error", { p_kind: kind,
+    p_payload: typeof payload === "string" ? payload : JSON.stringify(payload) });
+  /** Action [id] as stored. */
+  const actionRow = async id => (await f.db.query("SELECT * FROM inbox_actions WHERE id = $1", [id])).rows[0];
+  /** Import [id] as stored. */
+  const importRow = async id => (await f.db.query("SELECT * FROM inbox_imports WHERE id = $1", [id])).rows[0];
+  /** The events about action [id], oldest first, as "<actor> <event>". */
+  const actionEvents = async id => (await f.db.query("SELECT actor || ' ' || event AS e FROM inbox_events WHERE detail->>'action_id' = $1 ORDER BY id",
+    [id])).rows.map(r => r.e);
+
+  return { ...f, call, seedProposal, inboxState, decide, claim, ack, undo, payloadError, actionRow, importRow, actionEvents };
 }
