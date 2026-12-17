@@ -1,83 +1,88 @@
-# Handoff: round 4 and the fresh-look passes (16 December 2026)
+# Handoff: the branch is finished apart from simulator runs (17 December 2026)
 
-Branch `claude/gallant-faraday-dqickt` (PR #13). Pushed in full on 16 December 2026, at the user's request, so work can continue on another device. The tests after `16d0ebf9` are not all run yet (see below).
+Branch `claude/gallant-faraday-dqickt` (PR #13). Everything in this file has been pushed. GitHub CI is not used: the owner ruled it out on 17 December, so everything below was verified on the Mac mini.
 
-## Continue on another device
+## Do this first, at the Mac (needs your password)
 
-1. Get the branch:
-   ```
-   git clone https://github.com/MWBMPartners/ClearList.git   # or: git fetch && git checkout claude/gallant-faraday-dqickt
-   cd ClearList && git checkout claude/gallant-faraday-dqickt
-   ```
-2. Install the tools:
-   - **iOS:** Xcode 27.1 (with an iPhone simulator on iOS 26.2 or newer).
-   - **Android:** Android Studio's SDK in `~/Library/Android/sdk`, plus **Temurin 21** (`brew install --cask temurin@21`). Run Gradle with it: `JAVA_HOME=$(/usr/libexec/java_home -v 21)`. Android Studio's own JDK 25 draws the screenshots differently from CI.
-   - **Backend tests:** Node, then `npm ci --prefix supabase/tests --ignore-scripts`.
-3. Tell Claude: "Read HANDOFF.md and continue from 'Not verified yet'".
-4. Each of the last commits records its state in its own message:
-   - `dd4cfaf7` is another session's unfinished **AI trip itineraries** work, committed as it was. It has not been compiled or tested, and the `20261216150000_trip_ai` migration isn't applied to production. The design is in `docs/plans/designs/2026-12-16-ai-trip-itineraries.md`.
-   - `c3de5e50` holds the screenshot goldens recorded before the fresh-look merges, so re-record them.
-5. **App Store Connect export compliance:** answer "None of the algorithms mentioned above". The app uses only Apple's own encryption: CryptoKit hashing, the Keychain and HTTPS.
+Xcode updated itself from 27.2 to 27.3 during the run. Xcode 27.3 needs a newer simulator framework (CoreSimulator 1215.3, while 1174.21 is installed), and installing it needs an admin password. Until then no simulator test can run, unit or UI. Building still works. To unblock:
 
-## Done locally
+```
+sudo xcodebuild -runFirstLaunch
+```
 
-- The cloud session's round-4 bundle is merged, with review fixes on both platforms (`9c1ad678` iOS, `e37266f6` Android).
-- Android CI uploads its reports and Roborazzi outputs when it fails (`201fc011`).
-- `docs/IDEAS.md` is updated (ideas #16–#46 and the "Under the hood" list).
-- Fresh-look pass 1 is merged in four branches (lists; shopping, receipts and analytics; trips and bills; settings, sign-in and the extensions). It made 56 clean-ups.
-- The last commits hold the fixes from the iOS UI run:
-  - **Duo empty-list bug (fixed).** On the closed iPhone Duo, an empty list's message pushed the add bar under the keyboard's suggestion bar. The message now scrolls when it doesn't fit (iOS `ViewThatFits`, Android `verticalScroll`). Round 4's TC14 auto-focus exposed it, and it caused most of the failing UI tests.
-  - `FewerTapsUITests` now checks that a new list's add field has the keyboard and stands above it.
-  - Receipt Review's "Found N matching items in <list>": the list name is kept out of the Markdown.
-  - Android: the accent row's first and last circles keep their 48 dp target (`Modifier.scrollEdgeReach`, plus a test).
-  - Android: the bill quantity stepper's halves are 48 dp wide.
-  - `AnalyticsUITests` finds Back wherever the system puts it (the side strip on the closed Duo).
+Then run `bash ios/scripts/check.sh` twice:
+- once with `SIMULATOR_UDID` set to an iPhone 17 Pro on iOS 26.5;
+- once with it set to an iPhone 18 Pro on iOS 27.2.
 
-## Verified
+Also run the failing classes on the iPhone Duo (closed). See "Still to verify" below.
 
-- **iOS:**
-  - `build-for-testing` succeeds on the merged code.
-  - The two new-list UI tests and the probe pass on the Duo (folds).
-- **Android, before the fresh-look merges (`e37266f6`):**
-  - the full record run with Temurin 21 passed;
-  - all JVM and Robolectric tests passed.
-- **Android, after the merges:** `assembleDebug`, `compileDebugUnitTestKotlin` and `ktlintCheck` pass with Temurin 21. The tests, screenshots and Lint are not yet run.
+Until you do that, `xcrun simctl` waits on the same installer. `<scratchpad>/loop/shim` (see the run notes) calls the real simctl, and that's how this run worked around it.
 
-## Not verified yet: do these first
+## Done
 
-1. **Android full check on the merged code**, with Temurin 21, which is CI's JDK. Android Studio's JDK 25 renders differently:
-   ```
-   cd android
-   JAVA_HOME=<Temurin 21> ./gradlew recordRoborazziDebug --continue -Proborazzi.test.verify=false
-   JAVA_HOME=<Temurin 21> ./gradlew check --continue
-   ```
-   - Fix whatever fails.
-   - Look at a sample of the re-recorded screenshots.
-   - Commit them as `test(android): …`.
-   - The goldens committed in `c3de5e50` were recorded at `e37266f6`, before the fresh-look merges; the new record run replaces them.
-2. **iOS full check:** `bash ios/scripts/check.sh`.
-   - It picks the "iPhone Duo (folds)" simulator.
-   - Run it with the machine idle; the UI tests flake while Gradle runs.
-3. **Tests still failing on the Duo** after the empty-list fix (from a partial rerun):
-   - `BillUITests`, several tests: the price field `bill-line-total-0` stays under the keyboard and the form won't scroll further (`BillUITests.swift:376`). This may be a real Duo layout bug like the empty list's. Check it with a screenshot.
-   - `BalancesUITests.testBalancesAtLargestTextSize`: `expense-add-guest` can't be reached with `app.swipeUp()`.
-   - `BookingUITests` and `DayMapUITests`: "Lists' search field" isn't found (`UITestReveal.swift:48`, `revealOnLists`).
-   - These tests were written in mid-November for the iPhone 18 Pro and may never have run on the Duo. Run them on the iPhone 18 Pro with `SIMULATOR_UDID=<18 Pro>` to separate Duo-only failures from real ones.
-4. **`:app` RightToLeftScreensTest goldens:** done, re-recorded on this Mac (Temurin 21).
-   - Digits are not host-dependent: the amounts and counts come from the JDK's bundled CLDR data (`ar` writes Arabic-Indic), and Robolectric bundles its own fonts. Both Temurin 21 and Homebrew openjdk 21 give them; the test now asserts the zero digit, so a JDK without it fails with a clear message.
-   - The old goldens (recorded at `e37266f6`) were stale, not Mac-specific: they predate string changes (Settings) and show Latin digits; HEAD writes Arabic-Indic.
-   - Seen in the images (not changed): numbers written with `Text(count.toString())` (list rows, "items 4") stay Latin, while plurals and prices are Arabic-Indic, so one screen mixes both. Real Arabic users would see the same mix; making the app consistent is an owner decision.
-5. **Then:**
-   - push;
-   - add a "UI clean-up" section to PR #13's description;
-   - run both CI workflows by hand.
-6. **Fresh-look pass 2** was started and stopped before it reported.
-   - Its script is `fresh-look-pass-2` in the session's workflows folder.
-   - Run it again until a pass finds nothing.
-   - Add new ideas to `docs/IDEAS.md`.
+- **Android:** `./gradlew check` is fully green with Temurin 21, with zero failures, including the right-to-left screenshots, which are now re-recorded on the Mac. `test_port_map.py --check` has 0 gaps across 1,952 iOS tests.
+- **Backend:** 760/760 tests, `deno check` clean, and the website's tests and build pass.
+- **iOS:** the test build, Release build and Watch build succeed at the final head. In the last full gate, before the final test-only fixes, all 1,952 unit tests passed on iOS 26.5 and on iOS 27.2.
+- **Fresh-look pass 2:** 53 UI findings fixed on both apps, covering wording, contrast, tap targets, screen readers and flow. New ideas are in `docs/IDEAS.md` (#47–50).
+- **App bugs fixed on iOS** (each with a test, and logged in `docs/IOS_RECOMMENDED_CHANGES.md`):
+  - **1.46:** a new list's focused add field sat under the keyboard's suggestion bar on iOS 26 ("RMilk"). The keyboard's Done bar is now drawn by the screen.
+  - **1.47:** AI suggestion cards could freeze a stop's All view. The agenda is now a plain stack with sticky headers.
+  - **1.49:** on the closed iPhone Duo (iOS 27), Save disappeared from forms while typing. Bars no longer minimise.
+  - **1.50:** at the largest text size, the stop agenda overflowed the screen and Accept was off screen.
+  - **Rename:** pressing Return in Item Details' name field no longer stores a newline.
+- **AI trip itineraries:** complete on server, iOS and Android, behind a server switch that is **off**.
+  - Delegated trip admins, consent (Allow Once / Always Allow / revoke), a fixed questionnaire, and background generation through Claude.
+  - Apple Maps places and travel times, a scheduler, and shared drafts with accept, edit, discard, undo and polls.
+  - Drafts never reach calendars, Now/Next, reminders, widgets, Live Activities or the Watch.
+  - An independent security review found 0 critical, 0 high, 2 medium and 8 low issues. All are fixed except one by-design point (see decisions).
+  - Design: `docs/plans/designs/2026-12-16-ai-trip-itineraries.md` §12. Contract: `android/docs/API_CONTRACT.md` §2.14–§2.16, §3.22–§3.30. Runbook: `supabase/ROLLOUT.md`, "AI trip planning".
+- **UI tests are sturdier:**
+  - a warm-up launch, so the first test isn't sent to the sign-in screen;
+  - one search-based helper that opens seeded lists, so leftovers from earlier tests can't hide them;
+  - menu rows matched by identifier or title, because iOS 27 drops identifiers inside menu sections;
+  - `reveal` follows the keyboard;
+  - the AI test classes are in `check.sh`.
 
-## Open owner items
+## Still to verify (needs the simulator unblocked)
 
-- **Website:** fix the org `SFTP_USER` and `SFTP_PASSWORD` secrets, or upload by hand. PR #6 is not merged.
-- **F8 §8:** the owner questions.
-- **Device-only checks:** listed under "Unverified Android code" in `android/STATUS.md`.
+Test fixes made after the last gate. These compiled but have not been run:
+- `ClearlistUITests/testDeletingFromItemDetailsOffersTheListsUndo`.
+- The two `TripAIUITests` largest-text tests.
+- `TripUITests/testScrollingAllMovesTheAddBarButNotTheChip`.
+- Every class now using `listRow`: TripAI, TripAISheet, TripVotes, TripSetup, NowNext, ItineraryFirst, DayMap, Travel, Optimise, Booking and RecurringBills. Check RecurringBills first.
+- TripSetup and TripUITests' menu lookups on iOS 27.
+- The Watch tests: 12–13 expected.
+
+Still failing or undiagnosed when the simulators were lost:
+- **iOS 27, iPhone 18 Pro:**
+  - `BookingUITests`, 7 tests: "Read" is below the keyboard after pasting (`BookingUITests.swift:285`). This may be an iOS 27 layout issue in the Import Booking form.
+  - `ClearlistUITests:370` (sharing out).
+  - `StylesAndKindsUITests:284` (the notes header).
+- **iPhone Duo:** ScreenSmoke's Combined Shopping and Currency Picker ("Search currencies" isn't found). Store Locations hasn't been checked.
+
+## Decisions for the owner
+
+- **AI trips, before any beta:**
+  - The model: `claude-sonnet-5-5` was chosen because it's cheaper.
+  - The quota and retention constants (ROLLOUT, "Owner decisions still open for AI trips").
+  - Delegated admins can raise a viewer to editor, by design.
+  - A local upload still reaches the server after consent is revoked; nothing is stored or sent on.
+  - Ownership transfer is deferred.
+  - Opening hours aren't checked.
+  - Who's in the beta.
+  - Confirm the live sign-up and anonymous-auth settings.
+  - Run the concurrency checks on staging.
+- **To go live:**
+  - The `20261216150000_trip_ai` migration is **not** in production. Every other migration except step B is.
+  - The Edge functions are behind the schema. `link-preview`, `fx`, `places`, `weather` and `trip-ai` aren't deployed. `parse-receipt`, `list-notify` and `delete-account` predate bills.
+  - Secrets: `ANTHROPIC_API_KEY` plus the Apple Maps keys.
+- **Arabic digits:** prices and plural counts come out Arabic-Indic, but plain counts stay Latin, on both apps. Localise all digits?
+- **iPhone Duo:** the first tap right after typing is sometimes ignored in the simulator, while the sheet is still settling. It may be the simulator, not the app; check on a device.
+- **Earlier items:** the website's `SFTP_*` secrets (PR #6 isn't merged), F8 §8's questions, and the device-only checks in `android/STATUS.md`.
+
+## This Mac
+
+- Temurin 21 is at `~/Library/Java/temurin-21`. It matches the screenshot rendering, so run Gradle with it.
+- The external drive is linked at `~/ExternalDev`, which points at `/Volumes/External Drive/Developer`. It holds the Android emulator images and Xcode's DerivedData (Xcode is set to use it), so keep the drive plugged in.
+- Simulators stay on the internal disk.
+- The run's notes are in `~/.claude/projects/-Users-xavim-ClearList/run-notes/` (`loop-*`, `fresh-look-2-*`, `f1-security-review.md`, `loop-ai-trip-*`).
