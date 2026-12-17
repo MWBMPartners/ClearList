@@ -2579,3 +2579,15 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 43. **The owner is whoever the server says, every time** (§2.3, §5.12): `grocery_lists.user_id` and the `owner` membership can change under a running app (a transfer, the owner leaving, an account deletion). Never treat a cached owner role as final; an owner whose membership is gone has left.
 44. **Membership changes go through §3.31–§3.35 once the probe says present**; never PATCH a role to or from `owner` and never DELETE your own owner row (refused, §2.3). Leaving through §3.34 writes the feed row for you.
 45. **A transfer or succession revokes every usable invite** (§2.4): drop cached links of that list after a members refresh shows a new owner.
+
+## 11. Smart Inbox ingestion (contract v1)
+
+The full contract is `docs/universal-inbox/CONTRACT.md`; the server types and validator are `supabase/functions/_shared/inbox/contract.ts`; the shared vectors are `supabase/tests/inbox-contract-vectors.json` (Android should consume the same file). Nothing on Android calls this yet; this section fixes the wire shape so the Android share target and app can be built against it.
+
+- **Endpoint:** `POST /functions/v1/inbox-ingest`, `multipart/form-data`: a part `envelope` (JSON, at most 64 KiB) and one part `file-<n>` per file item.
+- **Auth:** `Authorization: Bearer <JWT>` in the app, or `X-ClearList-Capture: <key_id>.<secret>` plus the `apikey` header for the share target and background sends. Never send an owner, user or account id anywhere in the body: it is refused with 400 `invalid_envelope`.
+- **Envelope:** `{v: 1, capture_id, channel, device_id, captured_at, time_zone, locale, source?, items[1..10]}`. Android channels are `android_share` and `android_app`. Items are `file` (`item_id, part, name, declared_mime, byte_size, sha256, pages?, text?`), `url` (`item_id, url, title?`) or `text` (`item_id, text`). Unknown fields are refused.
+- **Limits:** 10 items; 10,000,000 bytes a file; 30,000,000 a request; text 100,000 characters; URL 2,048; sidecar text 50,000. Types: PDF, JPEG, PNG, HEIC, HEIF, plain text; the server checks the bytes against the declared type.
+- **Idempotency:** (`capture_id`, `item_id`) per account. Reuse the same ids on every retry. Same content replays as 200; different content is 409 `idempotency_conflict`.
+- **Errors:** `{error, message, retryable}`: 400 `invalid_envelope` / `unsupported_version`, 401 `unauthenticated`, 403 `channel_disabled` / `not_enabled`, 409 `idempotency_conflict`, 413 `too_large`, 415 `unsupported_type`, 429 `rate_limited` (`Retry-After`), 503 `unavailable`. Retry only the retryable ones; keep the item on any error.
+- **Actions v1** (what the app later applies once, under server-allocated `new_ids`): `trip.add_plans`, `receipt.create`, `recipe.create`, `list.add_link`. Payload shapes are in CONTRACT.md section 8.
