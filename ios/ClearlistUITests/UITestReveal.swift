@@ -38,6 +38,14 @@ extension XCUIApplication {
                 file: file, line: line)
     }
 
+    /// A menu's button, by identifier or by title. On iOS 27 a menu item inside a `Section` loses its accessibility identifier
+    /// (an item outside one keeps it), on every screen size, so a menu's rows are also looked up by the words a person reads.
+    @MainActor
+    func menuButton(_ identifier: String, title: String) -> XCUIElement {
+        descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR (elementType == %d AND label == %@)", identifier, XCUIElement.ElementType.button.rawValue, title)).firstMatch
+    }
+
     /// Puts the keyboard away by dragging a scrolling form down (the forms dismiss it interactively). On the closed Duo the cover
     /// screen's toolbar column drops its Save button while the keyboard is up, so a test that saves dismisses it first.
     @MainActor

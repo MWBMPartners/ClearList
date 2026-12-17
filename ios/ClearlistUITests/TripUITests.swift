@@ -275,7 +275,7 @@ final class TripUITests: XCTestCase {
         openLondon(in: app)
         XCTAssertTrue(element(app, "day-header-\(day(0))").waitForExistence(timeout: 10))
         app.buttons["trip-more"].tap()
-        app.buttons["trip-details"].tap()
+        app.menuButton("trip-details", title: "Stop Details…").tap()
         let toggle = app.switches["stop-dates-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         // The sheet slides in (slowly under load): tap the switch's trailing edge only once it has stopped moving.
@@ -496,7 +496,7 @@ final class TripUITests: XCTestCase {
         let app = launch(seed: true)
         XCTAssertTrue(openTrip(in: app), "The seeded trip opens")
         element(app, "trip-more").tap()
-        let item = element(app, "trip-export-calendar")
+        let item = app.menuButton("trip-export-calendar", title: "Export to Calendar")
         XCTAssertTrue(item.waitForExistence(timeout: 5), "More has Export to Calendar")
         XCTAssertEqual(item.label, "Export to Calendar", "It opens the share sheet, which acts at once, so no ellipsis")
         item.tap()
