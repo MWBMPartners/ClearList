@@ -29,6 +29,11 @@
 > `inbox-private`. Push it only with the owner's approval of the inbox migrations and the bucket
 > (`docs/universal-inbox/BLOCKERS.md` B6, items 1 and 2); see "Smart Inbox core" below.
 >
+> **`20261218100200_inbox_device_rpcs` is NOT applied to any database.** Smart Inbox batch S1-06 (branch
+> `claude/smart-inbox`, 18 December 2026): the device RPCs (state poll, decisions, the apply lease, acknowledgement and
+> undo) and the SQL check of action payloads. It needs `20261218100000_inbox_core` first; push it with the other
+> inbox migrations, only with the owner's approval (B6 item 1); see "Smart Inbox device RPCs" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -93,19 +98,20 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-two files and no table
+Pending migrations go out in two pushes. Step A has thirty-three files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
 "Membership authority, leaving and succession"), nor is the thirty-second,
-`20261218100000_inbox_core` (see "Smart Inbox core"). Step B, the one destructive
-file, waits for the legacy-table export. Twenty-three step A files sort after the drop
+`20261218100000_inbox_core` (see "Smart Inbox core"), nor the thirty-third,
+`20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"). Step B, the one destructive
+file, waits for the legacy-table export. Twenty-four step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
-`20261216150000`, `20261217120000`, `20261218100000`), so production applies
+`20261216150000`, `20261217120000`, `20261218100000`, `20261218100200`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -134,9 +140,10 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last two are live (trip_ai since
+# Expected: these files in this order. All but the last three are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
-# 20261217120000_membership_succession and 20261218100000_inbox_core:
+# 20261217120000_membership_succession, 20261218100000_inbox_core and
+# 20261218100200_inbox_device_rpcs:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -169,6 +176,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261216150000_trip_ai
 #   20261217120000_membership_succession
 #   20261218100000_inbox_core
+#   20261218100200_inbox_device_rpcs
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1447,6 +1455,29 @@ Rollback, before any inbox data exists: drop the policy `inbox-private: no clien
 through the Storage API, restore `clearlist_deletion_storage` from `20260926182918`, then drop the ten tables and the
 `inbox_*` functions. Evidence: `supabase/tests/inbox-rls.test.mjs`, `inbox-storage.test.mjs` and
 `inbox-deletion.test.mjs`.
+
+## Smart Inbox device RPCs (`20261218100200_inbox_device_rpcs`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-06
+(`docs/universal-inbox/PLAN.md` §1, §6 and §7; the wire contract is `docs/universal-inbox/CONTRACT.md` §11). It needs
+`20261218100000_inbox_core`. Push it with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6
+item 1). No Edge function calls it; the apps call its RPCs once the inbox ships (S1-11, A-03).
+
+What applying it does:
+
+- adds two nullable columns to `inbox_actions` (`undo_id`, `undone_at`, set together), two indexes, and a trigger that
+  refuses any approved, applying or applied action whose payload fails Actions v1 (CONTRACT §8);
+- adds the device RPCs `inbox_state`, `inbox_decide`, `inbox_claim_apply`, `inbox_ack_applied` and `inbox_undo`
+  (EXECUTE to `authenticated` only) and their service-only helpers (`inbox_action_payload_error` and others).
+
+It changes no existing row, policy or grant. The inbox tables are empty until the inbox ships, so the new trigger and
+check have nothing to refuse.
+
+Rollback, before any inbox data exists: drop the five RPCs and the helpers (`inbox_payload_value_ok`,
+`inbox_action_payload_error`, `inbox_import_json`, `inbox_action_json`, `inbox_unresolved`, `inbox_refresh_import`,
+`inbox_lock_action`), the trigger `inbox_actions_payload` and its function, the indexes
+`inbox_actions_owner_updated` and `inbox_imports_owner_status`, the constraint `inbox_actions_undo` and the two
+columns. Evidence: `supabase/tests/inbox-device-rpcs.test.mjs`.
 
 ## Smoke and lifecycle checks
 
