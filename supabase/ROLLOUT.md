@@ -75,6 +75,14 @@
 > needs `20261218110200_inbox_ops` and `20261218110300_inbox_domains` first; push it with the other inbox migrations,
 > only with the owner's approval (B6 item 1); see "Smart Inbox remaining domains" below.
 >
+> **`20261218120000_inbox_s1_fixes` is NOT applied to any database.** Smart Inbox batch S1-15 (branch
+> `local/inbox-fix-be`, 18 December 2026): the slice security review's follow-ups. Lazy AI task reservation (a capture
+> reserves nothing; the worker reserves just before its first model request), the consent resume, dismissing an import
+> that ended without an action, bounded worker passes and a single-flight sweep, the API kick throttle in the database,
+> idle and per-day limits on capture keys, and text retention plus the purge wake-up on top of `20261218110200`. It needs
+> every earlier inbox file; push it with them, only with the owner's approval (B6 item 1), and deploy `inbox-worker`,
+> `inbox-ingest` and `inbox-api` from the same commit; see "Smart Inbox review follow-ups" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -139,7 +147,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-nine files and no table
+Pending migrations go out in two pushes. Step A has forty-one files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
@@ -150,10 +158,11 @@ The thirty-first, `20261217120000_membership_succession`, is not applied yet (se
 `20261218100300_inbox_worker` (see "Smart Inbox worker"), the thirty-sixth,
 `20261218110000_inbox_rules` (see "Smart Inbox learned rules"), the thirty-seventh,
 `20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation") and the thirty-eighth,
-`20261218110200_inbox_ops` (see "Smart Inbox operations and retention") and the thirty-ninth,
-`20261218110300_inbox_domains` (see "Smart Inbox remaining domains") and the fortieth,
-`20261218110400_inbox_domains_more` (the same section). Step B, the one destructive
-file, waits for the legacy-table export. Thirty step A files sort after the drop
+`20261218110200_inbox_ops` (see "Smart Inbox operations and retention"), the thirty-ninth,
+`20261218110300_inbox_domains` (see "Smart Inbox remaining domains"), the fortieth,
+`20261218110400_inbox_domains_more` (the same section) and the forty-first,
+`20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups"). Step B, the one destructive
+file, waits for the legacy-table export. Thirty-two step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -161,7 +170,7 @@ file, waits for the legacy-table export. Thirty step A files sort after the drop
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
-`20261218110300`), so production applies
+`20261218110300`, `20261218110400`, `20261218120000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -190,13 +199,13 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last ten are live (trip_ai since
+# Expected: these files in this order. All but the last eleven are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
 # 20261217120000_membership_succession, 20261218100000_inbox_core,
 # 20261218100100_inbox_queue_ledger, 20261218100200_inbox_device_rpcs,
 # 20261218100300_inbox_worker, 20261218110000_inbox_rules,
-# 20261218110100_inbox_reconcile, 20261218110200_inbox_ops and
-# 20261218110300_inbox_domains:
+# 20261218110100_inbox_reconcile, 20261218110200_inbox_ops,
+# 20261218110300_inbox_domains and 20261218120000_inbox_s1_fixes:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -237,6 +246,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218110200_inbox_ops
 #   20261218110300_inbox_domains
 #   20261218110400_inbox_domains_more
+#   20261218120000_inbox_s1_fixes
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1752,6 +1762,60 @@ restore `inbox_action_payload_error` from `20261218110100`. Evidence: `supabase/
 
 It changes no table, column, grant or policy. Rollback, before any inbox data exists: restore the two functions from the
 earlier files. Evidence: `supabase/tests/inbox-adapters-more.test.mjs`, `inbox-device-rpcs.test.mjs`.
+
+## Smart Inbox review follow-ups (`20261218120000_inbox_s1_fixes`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-15, the follow-up to the
+slice security review (`docs/universal-inbox/SECURITY_REVIEW_S1.md`; the wire contract is
+`docs/universal-inbox/CONTRACT.md` §7, §11.8, §13, §15 and §16). It needs every earlier inbox file (`20261218100000` to
+`20261218110300`). Push it with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1), and
+deploy `inbox-worker`, `inbox-ingest` and `inbox-api` from the same commit: the worker reserves tasks the submit core no
+longer reserves.
+
+What applying it does:
+
+- **Lazy reservation.** Replaces `inbox_submit_core`: a new capture is queued with a job and no task, and is never
+  `quota_held` at submit. Adds `inbox_reserve_for_job` (service role), which the worker calls just before its first
+  model request, under the job's lease and the same per-user lock, caps and lane fallback as before; a refusal holds the
+  import as `quota_held`. Replaces `inbox_worker_load` (one more key, `ceiling_pence`) and `clearlist_inbox_resume_holds`
+  (it respects a capture key's daily cap).
+- **Imports that end without an action.** Adds `inbox_dismiss_import` and `inbox_resume_consent_held` (authenticated
+  only), and the trigger `inbox_imports_retention` (held, failed and duplicate imports get a `retain_until`).
+- **Bounded worker passes.** Creates `clearlist_inbox_guards` (one row of limits) and `inbox_worker_passes` (service role
+  only; RLS on with the restrictive policy), and `inbox_worker_pass_begin` / `_end`. Replaces `inbox_sweep`
+  (single-flight; it skips an owner whose submit is running) and `inbox_complete_job` (the import follows its live
+  actions).
+- **Reads and limits.** Adds `inbox_import_original` and `inbox_kick_allowed` (service role). Replaces
+  `inbox_resolve_capture_key` (a key unused for `key_idle_days`, 90, is refused).
+- **On top of `20261218110200`.** Replaces `clearlist_inbox_kick` (an instant pass is also kicked for a non-empty purge
+  queue, which the worker now drains) and `clearlist_inbox_retention_purge` (one more step: an ended import past its
+  owner's `retention_days` loses its text, URL and source names and links; it answers one more key, `bodies`). Adds the
+  nullable column `inbox_imports.body_purged_at` and widens the CHECKs `inbox_imports_text_kind` and
+  `inbox_imports_url_kind` to allow a blanked body.
+
+It changes no existing row, policy or grant. Every replaced function keeps its signature and its one grantee.
+
+**Limits the operator can tune** (`UPDATE clearlist_inbox_guards SET ...`): `instant_passes` (2), `batch_passes` (1),
+`instant_gap_ms` (1000), `batch_submit_gap_s` (3600), `batch_poll_gap_s` (60), `pass_lease_s` (170), `kick_interval_s`
+(10), `key_daily_tasks` (20) and `key_idle_days` (90).
+
+**Rotating the worker secret** (SECURITY_REVIEW_S1 S1-M2, step 4). The same value sits in four places; a pass started
+with the old one in the gap only delays work.
+
+1. Make a new secret: `openssl rand -hex 32`.
+2. Set it on the three functions at once: `supabase secrets set INBOX_WORKER_SECRET=<new>` (the project's secrets are
+   shared by `inbox-worker`, `inbox-ingest` and `inbox-api`).
+3. Update Vault in the same minute: `SELECT vault.update_secret((SELECT id FROM vault.secrets WHERE name =
+   'inbox_worker_secret'), '<new>');`.
+4. Check: the next minute's `inbox-worker-instant` cron call answers 202 (`net._http_response`), and a capture's kick
+   logs `inbox-kick` `sent`.
+
+Rollback, before any inbox data exists: restore the replaced functions from `20261218100000` (`inbox_resolve_capture_key`),
+`20261218100100` (`inbox_submit_core`, `inbox_sweep`, `inbox_complete_job`, `clearlist_inbox_resume_holds`,
+`clearlist_inbox_kick`), `20261218100300` (`inbox_worker_load`) and `20261218110200`
+(`clearlist_inbox_retention_purge`); drop the trigger `inbox_imports_retention`, the new functions and the two tables;
+put back the two kind CHECKs and drop `inbox_imports.body_purged_at`. Evidence: `supabase/tests/inbox-review-fixes.test.mjs`,
+`inbox-e2e.test.mjs` and the updated `inbox-ledger`, `inbox-caps`, `inbox-queue` and `inbox-retention` tests.
 
 ## Smoke and lifecycle checks
 

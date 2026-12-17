@@ -20,6 +20,7 @@ export type ReviewReason =
   | "conflict" | "user_edited" | "validation_failed" | "low_evidence" | "no_action" | "extraction_failed" | "payment"
   | "invoice" | "split" | "link_needs_list" | "possible_duplicate" | "recipe_not_structured" | "totals_unchecked"
   | "not_opted_in" | "auto_file_off" | "threshold_not_met" | "unanchored" | "rule_conflict" | "rule_dismiss" | "rule_not_automated"
+  | "domain_paused"
   /** S2-10: a shopping list names no list (the person picks one); a page that lists an event proves no booking. */
   | "list_needs_target" | "not_booked";
 
@@ -41,7 +42,8 @@ export type PolicyInput = {
   quota: "ok" | "held";
   /** The user's `inbox_settings.auto_file` opt-in. */
   autoFile: boolean;
-  /** Flag keys that are on: "auto_file", "domain:budget", "domain:places", ... */
+  /** Flag keys that are on: "auto_file", "domain:budget", "domain:places", "pause:<domain>" (the operator paused that
+   *  domain: review only, CONTRACT §16.1), ... */
   flagsOn: readonly string[];
   /** D6: the domain's benchmark threshold is met (S2-15's report approved). Off until then. */
   thresholdMet: boolean;
@@ -222,6 +224,8 @@ export function decide(input: PolicyInput): Decision {
 
   // Never automatic, whatever the user opted into.
   if (input.sensitive) return review({ ...d, action: null }, "sensitive");
+  // The operator paused the domain (S2-12's kill switch 'pause:<domain>'): whatever was read waits for a person.
+  if (input.flagsOn.includes(`pause:${input.domain}`)) d = { ...d, reasons: [...d.reasons, "domain_paused"] };
   if (input.external) return review({ ...d, action: null, suggestionOnly: true }, "external_action");
   if (input.status === "failed") return review({ ...d, action: null }, "extraction_failed");
   if (input.domain === "payment") return review(d, "payment");

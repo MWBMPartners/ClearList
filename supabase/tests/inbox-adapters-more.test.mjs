@@ -484,7 +484,8 @@ test("shopping lists from the bench reach review through the worker with no mode
     assert.deepEqual([action.kind, action.policy, action.state, action.payload.items.length], ["list.add_items", "review", "proposed", 5]);
     assert.ok(action.match.policy_reasons.includes("list_needs_target"));
     assert.equal((await w.importRow(e.import_id)).status, "needs_review");
-    assert.equal((await w.taskOf(e.import_id)).state, "released", "nothing charged");
+    // S1-15a reserves lazily, before the first model call: this import made none, so no task exists and nothing is charged.
+    assert.equal(await w.taskOf(e.import_id), undefined, "nothing reserved, nothing charged");
   } finally { await w.db.close(); }
 });
 

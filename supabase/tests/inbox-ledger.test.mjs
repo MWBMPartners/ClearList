@@ -57,25 +57,30 @@ test("what a task is: an AI-processed result settles its task only when a model 
   await f.open();
   await f.consent(owner);
   await f.grant(owner);
+  // [status, charge, calls, the task's state and release reason, a task reserved though no call followed]
   const outcomes = [
     ["ready", true, [{ max: PENNY }], "settled", null],
     ["needs_review", true, [{ max: PENNY, cost: 500 }], "settled", null],
-    ["ready", true, [], "released", "not_charged"],
+    ["ready", true, [], "released", "not_charged", true],
     ["needs_review", false, [{ max: PENNY }], "released", "not_charged"],
-    ["duplicate", false, [], "released", "not_charged"],
-    ["consent_held", false, [], "released", "not_charged"],
+    ["duplicate", false, [], "released", "not_charged", true],
+    ["consent_held", false, [], "released", "not_charged", true],
     ["failed", false, [{ max: PENNY }], "released", "failed"],
+    // Lazy reservation (S1-15): an outcome reached with no model call never reserved a task at all.
+    ["ready", true, [], null, null],
+    ["duplicate", false, [], null, null],
   ];
   const imports = await f.submitTexts(owner, outcomes.length);
   const jobs = await f.claim("instant", 10);
   assert.equal(jobs.length, outcomes.length);
-  for (const [i, [status, charge, calls, state, reason]] of outcomes.entries()) {
+  for (const [i, [status, charge, calls, state, reason, reserve]] of outcomes.entries()) {
     const job = jobs.find(j => j.import_id === imports[i].import_id);
+    if (reserve) await f.reserveJob(job);
     const { done } = await f.work(job, { status, charge, calls });
     assert.equal(done.ok, true, done.message);
     assert.equal(done.data.task_state, state, `${status} ${charge}`);
-    const [t] = (await f.db.query("SELECT state, release_reason FROM clearlist_ai_tasks WHERE id = $1", [job.task_id])).rows;
-    assert.deepEqual([t.state, t.release_reason], [state, reason], `${status} ${charge}`);
+    const [t] = job.task_id ? (await f.db.query("SELECT state, release_reason FROM clearlist_ai_tasks WHERE id = $1", [job.task_id])).rows : [];
+    assert.deepEqual(t ? [t.state, t.release_reason] : [null, null], [state, reason], `${status} ${charge}`);
     const row = await f.importRow(job.import_id);
     assert.deepEqual([row.status, row.last_error], [status, status === "failed" ? "failed" : null]);
     assert.equal((await f.db.query("SELECT detail->>'charged' AS c FROM inbox_events WHERE import_id = $1 AND event = 'job.completed'", [job.import_id])).rows[0].c,
@@ -103,7 +108,8 @@ test("a replay with the same idempotency key charges nothing and returns the sam
   const first = (await f.submit(owner, env)).data;
   const replay1 = (await f.submit(owner, env)).data;
   assert.deepEqual([replay1.replay, replay1.imports], [true, first.imports]);
-  assert.equal((await f.tasks(owner)).length, 1);
+  // No task at submit (S1-15: the worker reserves one before its first model call), nor for the replay.
+  assert.equal((await f.tasks(owner)).length, 0);
   const [job] = await f.claim();
   await f.work(job, { calls: [{ max: 2 * PENNY, cost: PENNY }] });
   const before = { tasks: await f.tasks(owner), spend: await count(f, "clearlist_ai_spend"), balance: (await f.balance(owner)).data.inbox };
@@ -118,7 +124,7 @@ test("calls: a task's calls together stay within its lane's ceiling (2.5p instan
   await f.open();
   await f.consent(owner);
   await f.submitTexts(owner, 1, "instant");
-  const [job] = await f.claim();
+  const [job] = await f.claimReserved();
   const ceiling = Math.floor(2.5 * PENNY);
   // Over the ceiling: refused, nothing held.
   assert.deepEqual((await f.begin(job.task_id, ceiling + 1)).data, { allowed: false, spend_id: null, reason: "task_ceiling", remaining_micro_usd: ceiling });
@@ -147,7 +153,7 @@ test("calls: a task's calls together stay within its lane's ceiling (2.5p instan
   // Overnight: half the money for the same tokens at batch prices.
   await f.setSettings(owner, { default_lane: "overnight" });
   await f.submitTexts(owner, 1, "overnight");
-  const [night] = await f.claim("overnight", 1, 93600);
+  const [night] = await f.claimReserved("overnight", 1, 93600);
   assert.equal((await f.begin(night.task_id, Math.floor(1.25 * PENNY) + 1, { mode: "batch" })).data.reason, "task_ceiling");
   assert.equal((await f.begin(night.task_id, Math.floor(1.25 * PENNY), { mode: "batch" })).data.allowed, true);
 
@@ -216,13 +222,15 @@ test("balance: the inbox meters sit next to the receipt-scan and trip-ai meters,
   assert.deepEqual(fresh.inbox, { tier: "free", tasksPerMonth: 4, tasksUsed: 0, tasksRemaining: 4, instant: { limit: 4, used: 0, remaining: 4 },
     overnight: { limit: 4, used: 0, remaining: 4 }, held: 0, spendCapReached: false, resetsAt: nextMonth() });
 
-  // Inbox work of every kind: a settled task, a released one, an open one and a held one.
+  // Inbox work of every kind: a settled task, a released one, an open one and a held one (each reserved by the worker
+  // before a model call, S1-15).
   await f.submitTexts(owner, 3);
-  const [one, two] = await f.claim("instant", 2);
+  const [one, two] = await f.claimReserved("instant", 3);
   await f.work(one, { calls: [{ max: 2 * PENNY }] });
   await f.work(two, { status: "ready", charge: false });
   await f.setSettings(owner, { default_lane: "overnight" });
   await f.submitTexts(owner, 3, "more");
+  for (const night of await f.claim("overnight", 3, 93600)) await f.reserveJob(night);
   const after = (await f.balance(owner)).data;
   assert.deepEqual(after.receiptScans, scanBefore);
   assert.deepEqual(after.tripAi, fresh.tripAi);
@@ -241,12 +249,17 @@ test("balance: the inbox meters sit next to the receipt-scan and trip-ai meters,
 test("one ledger for every channel: the trusted test_synthetic channel draws on the same tasks as the apps", () => withFixture(async f => {
   await f.open();
   const statuses = [];
+  const ids = [];
   for (const channel of ["ios_share", "android_app", "test_synthetic", "ios_shortcut", "test_synthetic"]) {
     const r = await f.submit(owner, [textItem(`via ${channel} ${randomUUID()}`)], { channel });
     assert.equal(r.ok, true, r.message);
     statuses.push(r.data.imports[0].status);
+    ids.push(r.data.imports[0].import_id);
   }
-  assert.deepEqual(statuses, ["queued", "queued", "queued", "queued", "quota_held"]);
+  // Every capture is queued (S1-15); Free's 4 tasks go to the first four that need the model, whatever their channel.
+  assert.deepEqual(statuses, ["queued", "queued", "queued", "queued", "queued"]);
+  for (const job of await f.claim("instant", 5)) await f.reserveJob(job);
+  assert.deepEqual(await Promise.all(ids.map(async id => (await f.importRow(id)).status)), ["processing", "processing", "processing", "processing", "quota_held"]);
   assert.deepEqual((await f.db.query(`SELECT i.channel, t.feature FROM clearlist_ai_tasks t JOIN inbox_imports i ON i.id::text = t.unit_ref
     ORDER BY t.reserved_at, i.channel`)).rows.map(r => `${r.channel}:${r.feature}`).sort(),
   ["android_app:inbox", "ios_share:inbox", "ios_shortcut:inbox", "test_synthetic:inbox"]);
@@ -257,14 +270,28 @@ test("lanes: the account's default lane comes first; overnight falls back to ins
   await f.grant(owner);
   await f.setSettings(owner, { default_lane: "overnight" });
   const imports = await f.submitTexts(owner, 41);
-  const rows = await Promise.all(imports.map(i => f.importRow(i.import_id)));
-  // The held one keeps the default lane until a task frees up and the reservation picks one.
+  // Every capture is queued in the default lane (S1-15); the lane is chosen when the worker reserves a task.
+  assert.deepEqual((await Promise.all(imports.map(i => f.importRow(i.import_id)))).map(r => [r.lane, r.status]), Array(41).fill(["overnight", "queued"]));
+  // Reserved in the order the worker claims them (oldest first).
+  const claimed = await f.claim("overnight", 41, 93600);
+  const answers = [];
+  for (const job of claimed) answers.push(await f.reserveJob(job));
+  assert.deepEqual(answers.map(a => [a.reserved, a.lane, a.moved]), [...Array(30).fill([true, "overnight", false]), ...Array(10).fill([true, "instant", true]),
+    [false, null, false]]);
+  const rows = await Promise.all(claimed.map(j => f.importRow(j.import_id)));
+  // The held one keeps the default lane until a task frees up and the reservation picks one; one that fell back moves to
+  // the instant lane, its job with it, to run there at once.
   assert.deepEqual(rows.map(r => r.lane), [...Array(30).fill("overnight"), ...Array(10).fill("instant"), "overnight"]);
-  assert.deepEqual(rows.map(r => r.status), [...Array(40).fill("queued"), "quota_held"]);
-  const fallbacks = (await f.db.query("SELECT detail->>'fallback' AS fb FROM inbox_events WHERE owner_id = $1 AND event = 'import.queued' ORDER BY id", [owner])).rows;
+  assert.deepEqual(rows.map(r => r.status), [...Array(30).fill("processing"), ...Array(10).fill("queued"), "quota_held"]);
+  const moved = await Promise.all(claimed.slice(30, 40).map(async j => (await f.jobsOf(j.import_id))[0]));
+  assert.ok(moved.every(j => j.state === "pending" && j.lane === "instant" && j.task_id && j.attempts === 0));
+  const fallbacks = (await f.db.query("SELECT detail->>'fallback' AS fb FROM inbox_events WHERE owner_id = $1 AND event = 'task.reserved' ORDER BY id", [owner])).rows;
   assert.deepEqual(fallbacks.map(r => r.fb), [...Array(30).fill("false"), ...Array(10).fill("true")]);
   // Free has no lane limit beyond its 4.
   await f.setSettings(other, { default_lane: "overnight" });
-  assert.deepEqual((await f.submitTexts(other, 5)).map(i => i.status), ["queued", "queued", "queued", "queued", "quota_held"]);
+  const theirs = await f.submitTexts(other, 5);
+  assert.deepEqual(theirs.map(i => i.status), Array(5).fill("queued"));
+  for (const job of await f.claim("overnight", 5, 93600)) await f.reserveJob(job);
+  assert.deepEqual((await Promise.all(theirs.map(async i => (await f.importRow(i.import_id)).status))).sort(), [...Array(4).fill("processing"), "quota_held"]);
   assert.deepEqual((await f.tasks(other)).map(t => t.lane), Array(4).fill("overnight"));
 }));

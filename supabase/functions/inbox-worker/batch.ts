@@ -14,7 +14,7 @@ import type { OvernightState } from "../_shared/inbox/router.ts";
 import { resumeOvernight, routeOvernight } from "../_shared/inbox/router.ts";
 import type { MessagesBody, ModelResult } from "../_shared/inbox/model.ts";
 import {
-  callUsage, emptySummary, finalize, guarded, type JobOutcome, type PassSummary, prepare, routeFromStored, tally, type WorkerDeps,
+  beforePaidStep, callUsage, emptySummary, finalize, guarded, type JobOutcome, type PassSummary, prepare, routeFromStored, tally, type WorkerDeps,
   AiHeld, ConsentHeld, OverCeiling, Unrunnable,
 } from "./pipeline.ts";
 import { type Carry, type Job, StoreError } from "./store.ts";
@@ -26,10 +26,11 @@ type Entry = { job: Job; spendId: number; state: OvernightState; body: MessagesB
 const ZERO = { tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0 };
 const log = (deps: WorkerDeps, line: Record<string, string | number | boolean>) => { try { deps.log?.({ fn: "inbox-worker", ...line }); } catch { /* a logger never stops a job */ } };
 
-/** Begins the ledger call for a batch request, or throws what the database refused with. */
-async function beginBatch(deps: WorkerDeps, job: Job, body: MessagesBody, worstMicroUsd: number): Promise<number> {
-  if (job.task_id === null) throw new Unrunnable("task_missing");
-  const begun = await deps.store.begin(job.task_id, body.model, "batch", worstMicroUsd);
+/** Begins the ledger call for a batch request under [task] (the job's, reserved by the Meter before its first model
+ *  request), or throws what the database refused with. */
+async function beginBatch(deps: WorkerDeps, task: string | null, body: MessagesBody, worstMicroUsd: number): Promise<number> {
+  if (task === null) throw new Unrunnable("task_missing");
+  const begun = await deps.store.begin(task, body.model, "batch", worstMicroUsd);
   if (begun.allowed && begun.spend_id !== null) return begun.spend_id;
   switch (begun.reason) {
     case "consent_required": throw new ConsentHeld();
@@ -39,18 +40,21 @@ async function beginBatch(deps: WorkerDeps, job: Job, body: MessagesBody, worstM
   }
 }
 
-/** Stages load to route for one overnight job. A job that settles without a batch (a deterministic parse, a review) is
- *  finished here; one that needs the model joins [entries]. */
+/** Stages load to route for one overnight job. A job that settles without a batch (a deterministic parse, a review, a
+ *  reconciliation before the paid step) is finished here; one that needs the model joins [entries]. Its task is reserved
+ *  just before its first model request (a model classification, or the batch request's count), never before. */
 async function prepareOvernight(job: Job, deps: WorkerDeps, entries: Entry[]): Promise<JobOutcome> {
   return await guarded(job, deps, async () => {
     const p = await prepare(job, deps);
     if (!p.ok) return p.outcome;
+    const settled = await beforePaidStep(p.ctx, deps, "overnight");
+    if (settled) return settled;
     deps.trace?.("route");
     if (p.ctx.loaded.extraction) return finalize(p.ctx, routeFromStored(p.ctx.loaded), deps, true);
     const step = await routeOvernight(p.ctx.input, p.ctx.routerDeps);
     if (step.kind === "done") return finalize(p.ctx, step.result, deps, false);
     if (!p.ctx.loaded.consent) throw new ConsentHeld();
-    const spendId = await beginBatch(deps, job, step.body, step.state.worstMicroUsd);
+    const spendId = await beginBatch(deps, await p.ctx.meter.ensureTask(), step.body, step.state.worstMicroUsd);
     entries.push({ job, spendId, state: step.state, body: step.body });
     return { kind: "batched" };
   });
@@ -126,7 +130,7 @@ async function resolve(job: Job & { carry: Carry | null }, result: ModelResult, 
     const step = await resumeOvernight(p.ctx.input, carry.state as OvernightState, result, p.ctx.routerDeps);
     if (step.kind === "batch") {
       // An escalation: its own request, in its own batch, read at a later poll.
-      const spendId = await beginBatch(deps, job, step.body, step.state.worstMicroUsd);
+      const spendId = await beginBatch(deps, await p.ctx.meter.ensureTask(), step.body, step.state.worstMicroUsd);
       const sent = emptySummary("batch-submit");
       sent.batched = 1;
       await submitEntries(deps, [{ job, spendId, state: step.state, body: step.body }], sent);

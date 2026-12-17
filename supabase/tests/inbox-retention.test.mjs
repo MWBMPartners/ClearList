@@ -63,7 +63,8 @@ test("originals go retention_days after their import ends: 0 at once, 30 by defa
 
   // Idempotent: the same pass again finds nothing, queues nothing more, writes no event.
   const before = { queue: await queued(f), events: await count(f, "inbox_events") };
-  assert.deepEqual(await purge(f, from(90, 1)), { holds_expired: 0, originals: 0, orphans: 0, events: 0, notifications: 0, jobs: 0, batches: 0, ops_log: 0 });
+  // (bodies: S1-15's text retention, the import's own body on the same clock; these were blanked in the passes above.)
+  assert.deepEqual(await purge(f, from(90, 1)), { holds_expired: 0, originals: 0, bodies: 0, orphans: 0, events: 0, notifications: 0, jobs: 0, batches: 0, ops_log: 0 });
   assert.deepEqual({ queue: await queued(f), events: await count(f, "inbox_events") }, before);
   // The objects stay until the worker removes them; then the device's view no longer offers the original.
   assert.equal((await objects(f)).length, 3);
@@ -162,7 +163,8 @@ test("prunes: events after 365 days, notification records after 90, finished job
   await f.complete(j1.job_id, j1.lease_token, "needs_review");
   await f.fail(j2.job_id, j2.lease_token, "provider_4xx", false);
   const [batch] = (await f.db.query("INSERT INTO inbox_batches(state, provider_batch_id, submitted_at, ended_at) VALUES ('ended', 'msgbatch_1', now(), now()) RETURNING id")).rows;
-  const counts = async () => ({ events: await count(f, "inbox_events"), notifications: await count(f, "inbox_notifications"),
+  // Events other than the body.deleted one S1-15's text retention writes when the failed import's 30 days are up.
+  const counts = async () => ({ events: await count(f, "inbox_events", "event <> 'body.deleted'"), notifications: await count(f, "inbox_notifications"),
     done: await count(f, "inbox_jobs", "state = 'done'"), dead: await count(f, "inbox_jobs", "state = 'dead'"),
     batches: await count(f, "inbox_batches", "id = $1", [batch.id]), log: await count(f, "clearlist_inbox_ops_log") });
   const start = await counts();
@@ -174,8 +176,9 @@ test("prunes: events after 365 days, notification records after 90, finished job
   await purge(f, from(91));
   assert.deepEqual({ ...(await counts()), events: undefined }, { ...start, events: undefined, done: 0, batches: 0, notifications: 0, dead: 0 });
   assert.equal((await counts()).events, start.events, "events kept a year");
+  assert.equal(await count(f, "inbox_events", "event = 'body.deleted'"), 1, "the failed import's text went after its 30 days");
   const r = await purge(f, from(366));
-  assert.equal(r.events, start.events);
+  assert.equal(r.events, start.events + 1, "and that event goes after a year too");
   assert.equal((await counts()).log, 1);
   await purge(f, from(401));
   assert.equal((await counts()).log, 0);

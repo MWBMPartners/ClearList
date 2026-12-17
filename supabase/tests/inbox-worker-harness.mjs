@@ -47,6 +47,8 @@ export async function workerFixture({ simulator = recordedSimulator, consent = t
   if (consent) for (const uid of [owner, other]) await f.consent(uid);
   if (pro) for (const uid of [owner, other]) await f.grant(uid);
   for (const uid of [owner, other]) await f.setSettings(uid, { smart_filing: smart, auto_file: autoFile, default_lane: "instant" });
+  // Tests run passes back to back: no minimum gap between pass starts (S1-15; the gate's own tests set the limits).
+  await f.service("UPDATE clearlist_inbox_guards SET instant_gap_ms = 0, batch_submit_gap_s = 0, batch_poll_gap_s = 0 WHERE id");
   const store = new WorkerStore(f.client);
   const storage = supabaseInboxStorage(f.client.storage);
   const model = spy(createModelClient({ mode: "simulated", simulator, batchPollsUntilEnded: polls }));

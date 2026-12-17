@@ -6,6 +6,14 @@
  *
  *    POST {"mode": "instant" | "batch-submit" | "batch-poll"}  ->  202 {"v":1,"started":true,"mode":...}
  *
+ *  Passes are bounded (SECURITY_REVIEW_S1.md S1-M2), so even a leaked secret can't start unlimited passes:
+ *    - a cheap reject first, with no database call: a mode this isolate already runs at its limit, or more than 60 accepted
+ *      starts in a minute here, answers 202 {"started":false,"reason":"busy"};
+ *    - then a pass lease from the database (inbox_worker_pass_begin): at most 2 instant passes and 1 of each batch mode at
+ *      once, across every isolate, and a minimum gap between starts (clearlist_inbox_guards). A refused start answers 202
+ *      {"started":false,"reason":"busy"|"rate"} and runs nothing. The lease ends with the pass.
+ *  A lost start only delays work: pg_cron starts the next pass within a minute.
+ *
  *  Errors are {error, message}: 405, 401 (a wrong secret), 400 (a bad body) and 503 (no secret configured on the function:
  *  the worker is off until the owner sets one). One log line per request: status and mode. Never content. */
 
@@ -16,12 +24,18 @@ import { type PassSummary, runInstant, type WorkerDeps } from "./pipeline.ts";
 export const MODES = ["instant", "batch-submit", "batch-poll"] as const;
 export type Mode = (typeof MODES)[number];
 
+/** The passes one isolate runs at once, by mode (the database bounds them across isolates). */
+export const ISOLATE_PASSES: Readonly<Record<Mode, number>> = { instant: 2, "batch-submit": 1, "batch-poll": 1 };
+/** Accepted starts one isolate takes in a minute before it refuses without asking the database. */
+export const ISOLATE_STARTS_PER_MINUTE = 60;
+
 export interface WorkerHandlerDeps {
   /** INBOX_WORKER_SECRET; empty or missing means the function is not configured. */
   secret: string;
   worker: () => WorkerDeps;
   /** EdgeRuntime.waitUntil in production. */
   background: (start: () => Promise<void>) => void;
+  now?: () => number;
 }
 
 const log = (status: number, fields: Record<string, string | number | boolean> = {}) => console.log(JSON.stringify({ fn: "inbox-worker", status, ...fields }));
@@ -47,6 +61,14 @@ export async function runMode(mode: Mode, deps: WorkerDeps): Promise<PassSummary
 }
 
 export function createWorkerHandler(deps: WorkerHandlerDeps): (req: Request) => Promise<Response> {
+  const now = deps.now ?? (() => Date.now());
+  // This isolate's passes by mode, and the times of its accepted starts in the last minute.
+  const running: Record<Mode, number> = { instant: 0, "batch-submit": 0, "batch-poll": 0 };
+  let starts: number[] = [];
+  const notStarted = (mode: Mode, reason: string) => {
+    log(202, { mode, started: false, reason });
+    return json({ v: 1, started: false, mode, reason }, 202);
+  };
   return async (req) => {
     try {
       if (req.method !== "POST") { const res = fail(405, "Use POST."); res.headers.set("Allow", "POST"); log(405); return res; }
@@ -58,9 +80,30 @@ export function createWorkerHandler(deps: WorkerHandlerDeps): (req: Request) => 
       try { mode = text.length > 256 ? null : (JSON.parse(text) as { mode?: unknown })?.mode; } catch { mode = null; }
       if (typeof mode !== "string" || !(MODES as readonly string[]).includes(mode)) { log(400); return fail(400, "Send {\"mode\": \"instant\", \"batch-submit\" or \"batch-poll\"}."); }
       const chosen = mode as Mode;
+
+      // The cheap reject: nothing reaches the database.
+      const at = now();
+      starts = starts.filter((t) => at - t < 60_000);
+      if (running[chosen] >= ISOLATE_PASSES[chosen] || starts.length >= ISOLATE_STARTS_PER_MINUTE) return notStarted(chosen, "busy");
+
+      // The pass lease, across isolates.
+      const worker = deps.worker();
+      let token: string;
+      try {
+        const lease = await worker.store.passBegin(chosen);
+        if (!lease.started || !lease.token) return notStarted(chosen, lease.reason ?? "busy");
+        token = lease.token;
+      } catch { return notStarted(chosen, "unavailable"); }
+
+      starts.push(at);
+      running[chosen]++;
       deps.background(async () => {
-        try { await runMode(chosen, deps.worker()); }
+        try { await runMode(chosen, worker); }
         catch (e) { console.error("inbox-worker pass failed", e instanceof Error ? e.name : "unknown"); }
+        finally {
+          running[chosen]--;
+          try { await worker.store.passEnd(chosen, token); } catch { /* the lease runs out by itself */ }
+        }
       });
       log(202, { mode: chosen });
       return json({ v: 1, started: true, mode: chosen }, 202);

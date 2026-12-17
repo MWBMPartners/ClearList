@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { ACTORS, catalog, editor, OPS_CLIENT_RPCS, OPS_FLAGS, OPS_INTERNAL, OPS_OWNER_TABLES, OPS_SERVICE_RPCS, OPS_TABLES,
-  OPS_TRIGGER_FUNCTIONS, OPS_VERSION, other, owner, pending, queueFixture, textItem, tripAiFixture } from "./inbox-fixture.mjs";
+  OPS_TRIGGER_FUNCTIONS, OPS_VERSION, S1_FIXES_VERSION, other, owner, pending, queueFixture, textItem, tripAiFixture } from "./inbox-fixture.mjs";
 import { baseDb, patch } from "./schema-fixture.mjs";
 import { flightLd, pageWith, workerFixture } from "./inbox-worker-harness.mjs";
 
@@ -101,7 +101,9 @@ test("non-destructive: the file only adds, and applies where pg_cron is missing"
     assert.doesNotMatch(sql, /CREATE EXTENSION|\bDROP\b|CREATE OR REPLACE|\bTRUNCATE\b/i);
     assert.deepEqual([...sql.matchAll(/ALTER TABLE ([\w.%]+)/g)].map(m => m[1]), ["public.%I"]);
   } finally { await before.db.close(); await after.db.close(); }
-  const { db } = await baseDb({ skip: [OPS_VERSION] });
+  // 20261218120000 (S1-15) replaces this file's retention pass in place, so a database that applies this file last has
+  // neither.
+  const { db } = await baseDb({ skip: [OPS_VERSION, S1_FIXES_VERSION] });
   try {
     await db.exec("DROP SCHEMA cron CASCADE");
     await db.exec(patch(OPS_VERSION));
@@ -137,6 +139,8 @@ test("queue health, cost and alerts: depth by lane and state, spend by day and m
   const r = await f.submit(owner, [textItem("A receipt"), textItem("A broken page"), textItem("A stalled one")]);
   assert.equal(r.ok, true, r.message);
   const [a, b, c] = await f.claim("instant", 3);
+  // Each reserves its task just before its first model call, as the worker does (S1-15).
+  for (const job of [a, b, c]) await f.reserveJob(job);
   // a: one call (4,000 µ$ of a 10,000 maximum), filed and charged; b: one call that cost 3,000, then dead-lettered; c's worker vanished.
   await f.work(a, { calls: [{ max: 10000, cost: 4000 }], status: "ready", charge: true });
   const bc = ok(await f.begin(b.task_id, 10000));
@@ -144,13 +148,19 @@ test("queue health, cost and alerts: depth by lane and state, spend by day and m
   await f.end(bc.spend_id, 3000);
   assert.equal((await f.fail(b.job_id, b.lease_token, "provider_4xx", false)).data.state, "dead");
   await f.expire(c.job_id);
-  await f.submit(owner, [textItem("Waiting")]);
-  // Free Xavi runs out of tasks: the 5th of his items is held.
+  // Free Xavi runs out of tasks: the worker reserves for 4 of his 5 items and holds the 5th (S1-15: at reservation, not at
+  // submit); the 4 are put back (AI paused, no attempt used) and are due again.
   await f.submitTexts(other, 5, "xavi");
+  for (const job of await f.claim("instant", 5)) {
+    if ((await f.reserveJob(job)).reserved) { await f.defer(job.job_id, job.lease_token, "breaker_open", 1); await f.due(job.job_id); }
+  }
+  // Owner's "Waiting" has no task yet: none is reserved until a worker needs the model for it.
+  await f.submit(owner, [textItem("Waiting")]);
 
   const health = await f.must("inbox_queue_health");
   assert.deepEqual(health.map(h => [h.lane, h.state, h.jobs, h.ready, h.retrying, h.lease_expired]), [
-    ["instant", "pending", 5, 5, 0, 0], ["instant", "leased", 1, 0, 0, 1], ["instant", "dead", 1, 0, 0, 0], ["instant", "done", 1, 0, 0, 0]]);
+    // done: a's job, and the held item's (its job ends with the hold, S1-15).
+    ["instant", "pending", 5, 5, 0, 0], ["instant", "leased", 1, 0, 0, 1], ["instant", "dead", 1, 0, 0, 0], ["instant", "done", 2, 0, 0, 0]]);
   assert.ok(health.every(h => h.oldest_at && h.oldest_age_s >= 0));
 
   const today = new Date().toISOString().slice(0, 10);
@@ -159,7 +169,7 @@ test("queue health, cost and alerts: depth by lane and state, spend by day and m
     day: today, model: "claude-sonnet-5-5", lane: "instant", mode: "standard", calls: 2, pending: 0, tokens_in: 2000, tokens_out: 400,
     cache_read_tokens: 0, cache_write_tokens: 0, cost_micro_usd: 7000, cost_pence: "0.5600" }]);
   const [summary] = await f.must("inbox_cost_summary", { p_days: 1 });
-  assert.deepEqual({ ...summary, day: undefined }, { day: undefined, tasks: 8, settled: 1, released: 1, open: 6, instant_settled: 1, overnight_settled: 0,
+  assert.deepEqual({ ...summary, day: undefined }, { day: undefined, tasks: 7, settled: 1, released: 1, open: 5, instant_settled: 1, overnight_settled: 0,
     cost_micro_usd: 7000, cost_per_success_micro_usd: 7000, cost_pence: "0.5600", held_quota: 1, held_spend_cap: 0, held_consent: 0 });
   assert.equal((await f.must("inbox_cost_summary", { p_days: 30 })).length, 30, "one row a day, quiet days included");
   for (const days of [0, 401, null]) assert.equal(invalid(await f.svc("inbox_cost_daily", { p_days: days })), true, String(days));
@@ -191,6 +201,7 @@ test("kill switches hold AI at the SQL level: the 'ai' flag and the breaker refu
   await f.open();
   await f.consent(owner);
   const job = await leased(f, owner);
+  await f.reserveJob(job);
   const begin = async () => (await f.begin(job.task_id, 1000)).data;
   assert.equal((await begin()).allowed, true);
 
@@ -318,6 +329,8 @@ test("requeue: an operator sends dead jobs back with a fresh task and an operato
   const r = await f.submit(owner, [textItem("Dies"), textItem("Finishes")]);
   assert.equal(r.ok, true, r.message);
   const [dead, done] = await f.claim("instant", 2);
+  // It died after a model call, so it had reserved its task (S1-15).
+  await f.reserveJob(dead);
   await f.fail(dead.job_id, dead.lease_token, "provider_4xx", false);
   await f.complete(done.job_id, done.lease_token, "needs_review");
   const before = (await f.tasks(owner)).find(t => t.id === dead.task_id);

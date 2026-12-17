@@ -24,32 +24,32 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
   - S1-H1, the only high finding;
   - two findings whose fix was a few lines with a clear test: S1-M1 (ingest memory) and S1-L14 (the reachability test).
 - **Fixed in S1-15b (iOS):** S1-M3, S1-M4 and S1-L4 to S1-L9. Their tests are written and compile; they await the simulator.
-- **Left for S1-15:** the rest, each with a recommended fix below. No finding needed a database change, so there is no `20261218120000` migration (see "The gate's three risks", 1).
+- **Left for S1-15:** the rest, each with a recommended fix below. S1-15 (backend) fixed S1-M2, S1-M5, S1-L1, S1-L2, S1-L3, S1-L10, S1-L11, S1-L12, S1-L13 and S1-L15 and both known gaps (`386e2bbf`; regression tests in `supabase/tests/inbox-review-fixes.test.mjs`, `4a5e6b5b`); the iOS findings are S1-15b's. No finding needed a database change, so there is no `20261218120000` migration (see "The gate's three risks", 1).
 - **The two known gaps:** neither is a security or billing hole; both fail closed. The verdicts and fixes are in their own section.
 
 | Id | Severity | Area | Title | Status |
 | --- | --- | --- | --- | --- |
 | S1-H1 | High | Worker, safe-fetch | A hostile web page stalls the shared worker for minutes, and other users' jobs are dead-lettered | Fixed, `5c53065c` |
 | S1-M1 | Medium | Ingest | Tiny body chunks multiply ingest memory about 500 times | Fixed, final S1-14 commit |
-| S1-M2 | Medium | Worker | The worker's door is one shared secret with no limit on concurrent passes | S1-15 |
+| S1-M2 | Medium | Worker | The worker's door is one shared secret with no limit on concurrent passes | Fixed (S1-15), `386e2bbf`; rotation runbook in ROLLOUT |
 | S1-M3 | Medium | iOS | Smart Inbox markers are pruned at every launch, so Undo does nothing after a relaunch | Fixed, S1-15b (iOS: markers under `inbox:<scope>`) |
 | S1-M4 | Medium | iOS | A reused `new_ids.trip` is never looked up, so two trips can share one id | Fixed, S1-15b (iOS: the reused id is looked up first) |
-| S1-M5 | Medium | Retention | Imports that end without an action are kept indefinitely, and the user can't remove them | S1-15 (and S2-12) |
-| S1-L1 | Low | Worker, safe-fetch | The worker's first fetch skips `normalizeLink` | S1-15 |
-| S1-L2 | Low | Ingest, API | Every replay kicks the worker; the API's kick throttle is per isolate | S1-15 |
-| S1-L3 | Low | Storage | Originals are stored cacheable for an hour | S1-15 |
+| S1-M5 | Medium | Retention | Imports that end without an action are kept indefinitely, and the user can't remove them | Fixed (S1-15), `386e2bbf` (dismiss, deadlines); purge by S2-12; text bodies by S1-15a |
+| S1-L1 | Low | Worker, safe-fetch | The worker's first fetch skips `normalizeLink` | Fixed (S1-15), `386e2bbf` |
+| S1-L2 | Low | Ingest, API | Every replay kicks the worker; the API's kick throttle is per isolate | Fixed (S1-15), `386e2bbf` |
+| S1-L3 | Low | Storage | Originals are stored cacheable for an hour | Fixed (S1-15), `386e2bbf` (headers to check on a dev project, B3) |
 | S1-L4 | Low | iOS | A huge receipt `quantity` crashes the app on every foreground | Fixed on iOS, S1-15b (clamp; the server-side bound stays with S1-15) |
 | S1-L5 | Low | iOS | Undo trusts the server's `applied_ids` | Fixed, S1-15b (iOS: a local ledger and the payload `new_ids`) |
 | S1-L6 | Low | iOS | The device's payload check is looser than contract §8 | Fixed, S1-15b (iOS: strict shape, claim check, shared vectors) |
 | S1-L7 | Low | iOS | Account deletion and a forced sign-out leave inbox data and the capture key on the device | Fixed, S1-15b (iOS: sign-out, forced sign-out, deletion) |
 | S1-L8 | Low | iOS | The original opens in the default browser | Fixed, S1-15b (iOS: host-pinned, in-app Quick Look) |
 | S1-L9 | Low | iOS | The review screen hides fields the user confirms | Fixed, S1-15b (iOS: every written field is shown) |
-| S1-L10 | Low | SQL | Concurrent sweeps can deadlock, and a sweep blocks users' submits | S1-15 |
-| S1-L11 | Low | SQL | A device decision between the worker's write and its completion is overwritten | S1-15 |
-| S1-L12 | Low | API | `inbox_import_json` isn't scoped to the caller | S1-15 |
-| S1-L13 | Low | Ingest | A text holding U+0000 gets a retryable 503 forever | S1-15 |
+| S1-L10 | Low | SQL | Concurrent sweeps can deadlock, and a sweep blocks users' submits | Fixed (S1-15), `386e2bbf` (single-flight; staging proves it, B3) |
+| S1-L11 | Low | SQL | A device decision between the worker's write and its completion is overwritten | Fixed (S1-15), `386e2bbf` |
+| S1-L12 | Low | API | `inbox_import_json` isn't scoped to the caller | Fixed (S1-15), `386e2bbf` |
+| S1-L13 | Low | Ingest | A text holding U+0000 gets a retryable 503 forever | Fixed (S1-15), `386e2bbf` |
 | S1-L14 | Low | Tests | The "`submitTrusted` has no route" test misses `inbox-worker` and transitive imports | Fixed (test only), `d33a04ad` |
-| S1-L15 | Low | Capture key | A stolen capture key can spend its owner's month, and a key lives a year whatever its use | S1-15 |
+| S1-L15 | Low | Capture key | A stolen capture key can spend its owner's month, and a key lives a year whatever its use | Fixed (S1-15), `386e2bbf` (server side; the Settings "Revoke" row is iOS) |
 | S1-I1 to S1-I5 | Info | | See "Information" | |
 
 ## High
@@ -133,6 +133,7 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
   4. A rotation runbook that changes the three functions' environments and Vault together.
   5. S1-L2.
 - PGlite has one connection, so (1) and (2) can't be tested there; staging must exercise them.
+- **Status (S1-15):** (1), (2) and (5) fixed, plus a cheap in-isolate reject (2 instant, 1 per batch mode, 60 starts a minute) before any database call; (3) not done (one secret, now bounded); (4) the rotation runbook is in ROLLOUT's "Smart Inbox review follow-ups". The leases are tested sequentially on PGlite.
 
 ### S1-M3. Smart Inbox markers are pruned at every launch, so Undo does nothing after a relaunch
 
@@ -172,6 +173,7 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 - **Fix:**
   - **S1-15:** a client RPC `inbox_dismiss_import(import, version)` for imports in `consent_held`, `failed`, `quota_held` and `duplicate`. It sets them to `dismissed`, stamps `resolved_at`, and refuses an import with live actions.
   - **S2-12:** the purge counts these statuses from `updated_at`. A `consent_held` import also gets a `retain_until`, as a quota hold does.
+- **Status:** fixed. `inbox_dismiss_import(p_import)` (no version: a status other than the four is `invalid_state`, so a resumed import can't be dismissed by a stale screen), and a trigger stamps `retain_until` on held, failed and duplicate imports. S2-12's retention pass ends consent holds and purges originals; S1-15a extends it to text and URL bodies.
 
 ## Low
 
@@ -359,6 +361,7 @@ See S1-M2. In short, a leaked secret gives availability and cost leverage only. 
 - **Two real problems:**
   - the held content is kept with no expiry, and the user can't remove it (S1-M5);
   - the badge counts it forever.
+- **Status (S1-15):** fixed as recommended, with lazy reservation: the RPC queues each held import with a job and no task, and the worker reserves only if the item needs the model. Tested in `inbox-review-fixes` and end to end in `inbox-e2e`.
 - **Recommended fix (S1-15):**
   - **The RPC:** `inbox_resume_consent_held()`, a client RPC that pins `auth.uid()` and requires `inbox_consent_ok`. For each of the caller's `consent_held` imports it reserves through `clearlist_ai_reserve` and queues a job, or holds the import as `quota_held` when the month is used.
     - `clearlist_ai_reserve` reserves the released task again in place (`unit_ref` = the import id), so this can never make a second charge.
@@ -373,6 +376,7 @@ See S1-M2. In short, a leaked secret gives availability and cost leverage only. 
   - it can't double-charge (`unit_ref` is unique);
   - it can't spend another user's quota.
 - **It errs the other way: too strict.** Once a Free user has 4 settled tasks in the month, a link or a JSON-LD booking is `quota_held` for up to 45 days and then fails, although it needs no model. Brief §4 says "Deterministic operations need no AI call". (Within a month that still has room, a capture of more items than the free tasks waits only about a minute: the deterministic items release their tasks, and the sweep resumes the rest.)
+- **Status (S1-15):** implemented as designed (`inbox_reserve_for_job`; the Meter reserves before its first request to the model, a count included). The tests that assumed reservation at submit were moved, keeping their assertions (see the S1-15 commit). The e2e "Free after 4" case now files a JSON-LD recipe and a plain link and holds the receipt.
 - **Recommended design (S1-15 implements it):**
   1. **Submit:** queue every new, non-duplicate import with a job and no task (`inbox_jobs.task_id` null). Keep the lane the user chose.
   2. **Worker:** run the deterministic route first. Only when it needs the model, call a new service RPC, `inbox_reserve_for_job(job, token)`, before the first `clearlist_ai_call_begin`. It is fenced by the lease and runs under the same per-user advisory lock, the same caps and the same lane fallback. If the fallback changes the lane, the job is moved to it.

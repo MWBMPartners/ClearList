@@ -40,6 +40,7 @@ One request carries a whole capture, so a single background upload-from-file is 
 | file item | `part`, `name` (1 to 255 characters), `declared_mime`, `byte_size` (1 to 10,000,000), `sha256` (64 lowercase hex characters, of the file bytes), optional `pages`, optional `text` (sidecar, at most 50,000 characters). |
 | url item | `url` (http or https, at most 2,048 characters), optional `title` (at most 500). |
 | text item | `text`, not blank, at most 100,000 characters (code points). |
+| any string | No U+0000 anywhere in the envelope, a key or a value (the server can't store it): `400 invalid_envelope`, not retryable (S1-15). Strip it before sending. |
 
 Allowed `declared_mime` (parameters such as `; charset=utf-8` are ignored, case is ignored): `application/pdf`, `image/jpeg`, `image/png`, `image/heic`, `image/heif`, `text/plain`.
 
@@ -113,7 +114,7 @@ Every error body is `{"error": code, "message": "...", "retryable": bool}`. `mes
 ```
 
 - There is one entry per envelope item, in envelope order.
-- `status` is the import's server status: `received`, `queued`, `processing`, `needs_review`, `filed`, `failed` or `quota_held`. A replay returns the current status.
+- `status` is the import's server status: `received`, `queued`, `processing`, `needs_review`, `filed`, `failed` or `quota_held`. A new capture is `queued` (or `duplicate`): it is never `quota_held` at capture, because a task is reserved only once the worker finds the item needs the model (S1-15); a later poll shows the hold. A replay returns the current status.
 - Clients key on `item_id`, store `import_id`, and treat any 2xx as Received even when the body can't be read. The iOS uploader (`ServicesInboxUploader.swift`) does this.
 - Unknown fields are ignored, so later versions can add to the body.
 
@@ -244,6 +245,7 @@ The four writers answer `{action, import, unresolved}`: the action and its impor
 | `claimed` | P0001 | 400 | Another device holds the lease; `details` `{"claim_device", "claim_until"}`. |
 | `already_applied` | P0001 | 400 | A claim of an applied action. |
 | `invalid_state` | P0001 | 400 | The state doesn't allow it; `details` `{"state"}`. |
+| `consent_required` | P0001 | 400 | `inbox_resume_consent_held` before the user has consented under the current policy (section 11.8). |
 
 ### 11.7 The payload check in SQL
 
@@ -253,6 +255,14 @@ Where they differ, SQL is stricter, never looser, so a device never refuses a pa
 
 - **URLs:** SQL refuses userinfo, IPv6 literals, Unicode hosts (send punycode, as `new URL().href` writes it), a backslash or missing `//` after the scheme, unencoded spaces and tabs, a percent sign in the host, and a host that ends in a number but isn't a plain dotted quad.
 - **Numbers:** SQL compares them exactly, so it refuses a value that `JSON.parse` would round into range (for example `1.0000000000000001` as `total_minor`).
+
+### 11.8 Imports that end without an action (S1-15)
+
+Two more RPCs, called like the others (`POST /rest/v1/rpc/<name>`, the user's JWT; only `authenticated`):
+
+- **`inbox_dismiss_import(p_import uuid)`** answers `{import, unresolved}`. For one of the caller's imports in `consent_held`, `quota_held`, `failed` or `duplicate` (no action to dismiss): it becomes `dismissed` with `resolved_at`, so it leaves the badge and its retention counts from then. Dismissing it again answers the same. Another status, a job still running or a live action (`proposed`, `approved`, `applying`, `applied`: dismiss or undo the action instead) is `invalid_state` with `details` `{"state"}`; anyone else's import is `not_found`.
+- **`inbox_resume_consent_held()`** answers `{resumed, unresolved}`. Once the user has consented, it sends every one of their `consent_held` imports back to the queue (`queued`, in the lane it was captured in). The app calls it only when the user chooses to organise the held items: consenting alone reads nothing shared before. Calling it again resumes nothing. Without consent it is `consent_required`. Each resumed item is processed like a new one: deterministic items still cost no task, and one past the month's tasks is held as `quota_held`.
+- **Deadlines.** A held import (`quota_held`, `consent_held`) shows a `retain_until` (45 days, `quota_hold_days`); a `failed` or `duplicate` one shows when its retention ends (`retention_days` from then). Section 16.4's pass applies them.
 
 ## 12. The functions (S1-07)
 
@@ -270,37 +280,43 @@ Where they differ, SQL is stricter, never looser, so a device never refuses a pa
 
 | Request | Answer |
 | --- | --- |
-| `{"op":"original","import_id":uuid}` | `200 {"v":1,"url","expires_in":60,"mime","byte_size"}`: a signed URL for the import's retained original. `404 not_found` for no original, a purged or deleted one, and any other account's import (the path is built from the caller's own id, so another account's object can't be named). |
-| `{"op":"kick"}` | `202 {"v":1,"kicked":true}`. Once every 10 seconds per user, else `429 rate_limited` with `Retry-After`. |
+| `{"op":"original","import_id":uuid}` | `200 {"v":1,"url","expires_in":60,"mime","byte_size"}`: a signed URL for the import's retained original. `404 not_found` for no original, a purged or deleted one, and any other account's import: the database answers only the caller's own (`inbox_import_original(p_owner, p_import)`, S1-15), so Storage is never asked for anyone else's. |
+| `{"op":"kick"}` | `202 {"v":1,"kicked":true}`. Once every 10 seconds per user, whichever isolate answers (the database keeps the throttle, `inbox_kick_allowed`, S1-15), else `429 rate_limited` with `Retry-After`. |
 
 Both use the section 7 error body (404 adds the code `not_found`). The signed URL is never logged and is not cached (`Cache-Control: no-store`).
 
 **The trusted entry (section 9).** `submitTrusted(channel, owner, envelope, files, deps)` takes the files as `{ "file-0": Uint8Array }`, verifies each one's bytes the same way, and resolves to the success body with `status` (200 or 202) or the refusal with `status` and `body`. No function imports it.
 
-**The kick hook S1-08 fills in:** `kickInstantWorker()` in `_shared/inbox/kick.ts` (no arguments, never throws). Ingest and `inbox-api` call it through `EdgeRuntime.waitUntil` when `inbox_submit_core` answers `kick: true`, and on a manual kick.
+**The kick hook S1-08 fills in:** `kickInstantWorker()` in `_shared/inbox/kick.ts` (no arguments, never throws). Ingest and `inbox-api` call it through `EdgeRuntime.waitUntil` when `inbox_submit_core` answers `kick: true` (a NEW import joined the instant lane; never for a replay, S1-15), when a replay stored an original an instant-lane import was waiting for (its `uploads` entry has `kick: true`), and on a manual kick.
+
+**Originals** are stored with `Cache-Control: max-age=0` (storage-js `cacheControl: "0"`, S1-15), so the response to a signed URL isn't kept in an HTTP cache past the URL's minute.
 
 
 ## 13. The worker (S1-08)
 
 `inbox-worker` (`verify_jwt = false`; a shared secret checked in code). Code: `supabase/functions/inbox-worker/{index,handler,pipeline,batch,store}.ts`, `supabase/functions/_shared/inbox/kick.ts`, and the database calls in `supabase/migrations/20261218100300_inbox_worker.sql`. Tests: `supabase/tests/inbox-worker.test.mjs`, `inbox-pipeline.test.mjs`, `inbox-batch.test.mjs`. No device or app calls it, so the wire contract above is unchanged.
 
-**Entry.** `POST /functions/v1/inbox-worker` with `Authorization: Bearer <INBOX_WORKER_SECRET>` and `{"mode": "instant" | "batch-submit" | "batch-poll"}`. It answers `202 {"v":1,"started":true,"mode"}` at once and runs the pass in the background (a pass takes up to 150 s; pg_net waits 5). Errors: 405, 401 (wrong secret), 400 (bad body), 503 `unconfigured` (no secret set). Who starts it, and a lost start only delays work (the sweep and the next start run every job):
+**Entry.** `POST /functions/v1/inbox-worker` with `Authorization: Bearer <INBOX_WORKER_SECRET>` and `{"mode": "instant" | "batch-submit" | "batch-poll"}`. It answers `202 {"v":1,"started":true,"mode"}` at once and runs the pass in the background (a pass takes up to 150 s; pg_net waits 5). Errors: 405, 401 (wrong secret), 400 (bad body), 503 `unconfigured` (no secret set).
+
+**Passes are bounded (S1-15)**, so even a leaked secret can't start unlimited passes. An isolate already running its share of a mode (2 instant, 1 batch-submit, 1 batch-poll), or past 60 accepted starts in a minute, answers `202 {"v":1,"started":false,"mode","reason":"busy"}` without touching the database. Otherwise the pass takes a lease (`inbox_worker_pass_begin`): at most 2 instant passes and 1 of each batch mode at once across every isolate, and a minimum gap between starts of a mode (1 s instant, 1 h batch-submit, 60 s batch-poll; `clearlist_inbox_guards`). A refused start answers `202` with `started: false` and `reason` `busy` or `rate`, and runs nothing. The lease ends with the pass (`inbox_worker_pass_end`) or after 170 s. The sweep is single-flight. Who starts it, and a lost start only delays work (the sweep and the next start run every job):
 
 - pg_cron through pg_net, from `clearlist_inbox_schedule()` (S1-02): `instant` every minute, `batch-submit` at 01:00 UTC, `batch-poll` every 15 minutes. It does nothing until the owner enables pg_net and puts `inbox_worker_url` and `inbox_worker_secret` in Vault.
 - `inbox-ingest` and `inbox-api`, through `kickInstantWorker()`: a POST of `{"mode":"instant"}` to `<SUPABASE_URL>/functions/v1/inbox-worker`, when an import joins the instant lane and on `{"op":"kick"}` (the app's foreground kick). It needs `SUPABASE_URL` and `INBOX_WORKER_SECRET` on the calling function; without them it does nothing. It names no owner and no import.
 
-**An instant pass** runs `inbox_sweep()`, then claims 5 jobs at a time (`inbox_claim_jobs('instant', 5, 180)`) and runs them side by side until the lane is empty or 110 s have passed. No model call starts after 145 s. A pass never throws: if the database can't be reached it ends and the jobs stay queued.
+**An instant pass** runs `inbox_sweep()`, then claims 5 jobs at a time (`inbox_claim_jobs('instant', 5, 180)`) and runs them side by side until the lane is empty or 110 s have passed. No model call starts after 145 s. Then, within the window, it drains the retention purge queue (`drainStoragePurge`, section 16.4). A pass never throws: if the database can't be reached it ends and the jobs stay queued.
+
+**Tasks are reserved lazily (S1-15).** A capture reserves nothing. The worker runs the deterministic route (and reconciliation before the paid step) first, and its Meter calls `inbox_reserve_for_job(job, token)` just before the first request to the model (a count or a call), under the lease and the per-user lock, with the same monthly tasks, money cap and lane fallback as before. A fallback to the other lane moves the job there (`pending`, no attempt used). A refusal ends the job with the import `quota_held` (`quota_exhausted` or `spend_cap`), and the sweep resumes it when a task frees up. A capture key's imports start at most 20 tasks a UTC day; the rest wait for the next day. So a JSON-LD recipe, a plain link or a deterministic booking never uses a task, and `clearlist_ai_call_begin` still refuses any call without a reserved one.
 
 **A job's stages**, each idempotent: `load`, `consent`, `object`, `route`, `validate`, `match`, `policy`, `write`, `audit`, `complete`.
 
 | Stage | What it does |
 | --- | --- |
 | `load` | `inbox_worker_load`: the import, its attachment, consent, settings, flags, the ops row, the task's ledger state, an extraction this same job already wrote, the owner's earlier imports with their latest drafts, and the shared trips the owner belongs to. The same content as an earlier live import is a `duplicate` here (no model, no charge). |
-| `consent`, `object` | No consent means no model call (a deterministic parse still runs) and the import is `consent_held`. A file's bytes are fetched only when it has no sidecar text; a missing object is `inbox_defer_job` (no attempt used), and after a day `upload_missing` (dead-lettered, released). A shared URL's page comes through the SSRF-safe fetcher. |
-| `route` | `routeImport` (instant) or `routeOvernight`. Every model call goes through the ledger: `clearlist_ai_call_begin` (the database checks the ai flag, consent, the breaker, the task ceiling and the global caps), then `clearlist_ai_call_end`. A refusal defers the job (AI paused), holds it (no consent) or sends it to review with no charge (over the ceiling). A rerun reuses the extraction the job already stored, so it makes no second call. |
-| `validate`, `match`, `policy` | The adapter proposes the action; `matchDraft` runs against the owner's earlier imports and shared trips; `decide` applies PLAN §8. **A booking whose reference matches an earlier import of the same user is `needs_review` with reason `possible_amendment`, never auto-filed (until S2-03).** Auto-filing also needs the user's opt-in, the `auto_file` flag and the benchmark threshold (D6, off until S2-15 is approved). |
+| `consent`, `object` | No consent means no model call (a deterministic parse still runs) and the import is `consent_held`. A file's bytes are fetched only when it has no sidecar text; a missing object is `inbox_defer_job` (no attempt used), and after a day `upload_missing` (dead-lettered, released). A shared URL's page comes through the SSRF-safe fetcher, after `normalizeLink` (https on 443, no userinfo, no one-word or internal host; an http link is upgraded); a link it refuses is not fetched (S1-15). |
+| `route` | Reconciliation before the paid step (section 15), then `routeImport` (instant) or `routeOvernight`. Every model call goes through the ledger: the task is reserved first (above), then `clearlist_ai_call_begin` (the database checks the ai flag, consent, the breaker, the task ceiling and the global caps), then `clearlist_ai_call_end`. A refusal defers the job (AI paused), holds it (no consent, no task left) or sends it to review with no charge (over the ceiling). A request to extract a domain the operator paused (`pause:<domain>`, section 16.1) is never sent: the import goes to review (`last_error` `domain_paused`), uncharged. A rerun reuses the extraction the job already stored, so it makes no second call. |
+| `validate`, `match`, `policy` | The adapter proposes the action; reconciliation after the paid step (section 15) may replace it with an update, a cancellation or a refund of what the person already has, or find a repeat; `matchDraft` runs against the owner's earlier imports and shared trips; `decide` applies PLAN §8 (a paused domain is review, `domain_paused`). **When reconciliation can't answer or abstains, a booking whose reference matches an earlier import of the same user is `needs_review` with reason `possible_amendment`, never auto-filed (the S1-08 guard, kept as the fallback).** Auto-filing also needs the user's opt-in, the `auto_file` flag and the benchmark threshold (D6, off until S2-15 is approved). |
 | `write` | `inbox_worker_write`, under the lease, in one transaction: the extraction (version 1; a rerun rewrites the same version), then the actions in their slots, with server-allocated ids a rerun keeps. An approval whose payload fails the SQL check is stored as a proposal. The reasons are kept in `inbox_actions.match` as codes. |
-| `audit`, `complete` | One `worker.processed` event (ids, codes and counts, no content), then `inbox_complete_job`: the import's status (`needs_review`, `ready`, `duplicate`, `consent_held`), the task settled only when the route made a model extraction that produced a draft and a call was made, else released as `not_charged`, and the job done. |
+| `audit`, `complete` | One `worker.processed` event (ids, codes and counts, no content), then `inbox_complete_job`: the import's status (`needs_review`, `ready`, `duplicate`, `consent_held`), the task (if one was reserved) settled only when the route made a model extraction that produced a draft and a call was made, else released as `not_charged`, and the job done. An import with live actions then follows them (section 11.2's rule), so a device's decision made between the write and the completion is kept (S1-15). |
 
 **Failures.** A model 429, 5xx or timeout uses an attempt (`inbox_fail_job`, backoff 60 s, 120 s, 240 s, 480 s, plus the provider's `Retry-After`) and dead-letters after 5, releasing the task; a 401 or 400 dead-letters at once. A timeout keeps its maximum held in the ledger (it may have billed), so a retry that no longer fits the ceiling goes to review, uncharged. A late worker holding a stale lease is refused and writes nothing.
 
@@ -369,7 +385,7 @@ Code: `supabase/functions/_shared/inbox/reconcile.ts` (`reconcile`, `recordFor`,
 
 `reconcile(input, deps)` decides whether an import is **new**, a **duplicate** of something the person already has, an **update** of it, a **cancellation**, a **refund**, or **uncertain**. The key is an exact printed reference (a booking reference or an order number). The provider, a flight or train number, the place and the day corroborate it. The model's own confidence never enters. A conflict (another kind of booking under the same reference, another provider, a flight number that is none of the booking's legs) abstains: the item goes to review with nothing changed. Doubt (a reference read from an image, nothing corroborating, a day that is none of the booking's) still proposes the change, flagged `uncertain`, for review only, and does not move the entity's version.
 
-**Where the worker calls it** (S1-08 wires this; nothing calls it yet). `deps` is `{lookup: refs => rpc("inbox_reconcile_lookup", {p_owner, p_import, p_refs: refs}), newUuid}`.
+**Where the worker calls it** (S1-15 wired it into `inbox-worker/pipeline.ts`; with no consent nothing is reconciled, and the import is `consent_held` as any other). `deps` is `{lookup: refs => rpc("inbox_reconcile_lookup", {p_owner, p_import, p_refs: refs}), newUuid}`; a refund line's id a rerun already allocated is kept. When the lookup fails, the worker goes on without reconciliation and the S1-08 amendment guard holds a booking that shares an earlier import's reference for review.
 
 1. **Before the paid step**, after claiming the job and loading the item, before `routeImport` or `routeOvernight`: `pre = await reconcile({owner, importId, input, gates}, deps)`. `pre.next` says what to do next:
    - `settle`: no model call. A repeat delivery (the same text again) is caught here, and so is a cancellation or a refund of something known that the rules can read. Store `pre.action`, if any, as `proposed`. Call `inbox_reconcile_record(p_owner, p_import, recordFor(pre, {action}))` when `pre.record` is set. Then `inbox_complete_job` with `pre.status` and `charge: false`.
@@ -381,7 +397,8 @@ Code: `supabase/functions/_shared/inbox/reconcile.ts` (`reconcile`, `recordFor`,
    - `update`, `cancellation`, `refund`: store `post.action` under `post.policy` (`auto` → `approved`, else `proposed`), record, and complete with `post.status`. Charge as the router or `routeChange` says.
    - `uncertain`: store `post.action`, or the adapter's proposal when `post.keepProposed`, always as `proposed`. Record when `post.record` is set, and complete as `needs_review`.
    - Put `{outcome, entity, reasons, changed}` in the action's `match`, so the review sheet can say why.
-   - `inbox_reconcile_record` answers `stale_entity` when another import moved the entity first. Fail the attempt as retryable: the rerun reconciles again from the new version.
+   - `inbox_reconcile_record` answers `stale_entity` when another import moved the entity first. Fail the attempt as retryable: the rerun reconciles again from the new version. The worker records a version move (`amends`, `cancels`, `refunds`) before it writes the action, with no action id, and again after it to fill the id in, so a stale entity leaves nothing written; an `origin` is recorded after its action (it needs the payload's ids).
+   - `match.reconcile` is `{outcome, entity, reasons, changed}`. An update (or an uncertain link to an entity) also sets `possible_amendment` and `show_both`, and `policy_reasons` holds `possible_amendment` and the normal policy's reasons. An update is `auto` only when reconciliation says it is safe **and** the normal policy would file the item by itself. A repeat keeps no extraction, so it is never a candidate a later import is matched against.
 
 **Charging.** A repeat of the same text is settled before any paid call. A repeat found after the extraction completes as `duplicate`, so its task is released (its calls' cost still counts against the month's money). A rerun of the same import gets its first decision back (`existing: true`), and the ledger's unit is the import. So the same successful processing is never charged twice. A rule-read cancellation or refund costs nothing. One exception to "a repeat is dropped": when the person dismissed (or undid) what the text first proposed, sharing it again shows the proposal again, flagged `origin_dismissed`, still with `charge: false`.
 
@@ -414,7 +431,7 @@ SQL: `supabase/migrations/20261218110200_inbox_ops.sql`. Code: the `export` oper
 | Flag `ai` | The same, per account (`off`, `beta`, `on`) | `clearlist_ai_call_begin` (`ai_disabled`) | `inbox_worker_load` → `flags.ai`; `pipeline.ts` defers |
 | Flag `auto_file` | Nothing is filed without a person | The trigger `inbox_actions_auto_file_gate` | `flags.auto_file` → `policy.ts` `decide` (`auto_file_off`) |
 | Flag `channel:<channel>` | New items of that channel are refused (403 `channel_disabled`) | `inbox_submit_core` | (ingest only) |
-| Flag `pause:<domain>` (new) | Imports of that domain are review-only | The trigger (`domain_paused`) | `flags["pause:<domain>"]` is in `inbox_worker_load`; S1-15 adds it to `decide` (review, reason `domain_paused`) and skips the model for a paused domain |
+| Flag `pause:<domain>` (new) | Imports of that domain are review-only | The trigger (`domain_paused`) | `flags["pause:<domain>"]` is in `inbox_worker_load`; `decide` sends the domain to review (reason `domain_paused`), and the worker sends no request to extract it (a domain the rules classify, or a guided one-pass read; an unguided read of a file can't know its domain first), so such an import goes to review with no proposal and no charge (S1-15) |
 | Flags `notify:digest`, `notify:urgent` (new) | No notification candidates | `inbox_notify_candidates` | (S2-13's sender) |
 
 - **The backstop.** `inbox_actions_auto_file_gate` (BEFORE INSERT or UPDATE of `state`, `policy` on `inbox_actions`) catches an automatic approval (`state approved`, `policy auto`) written while a worker holds a lease on the import. When the owner's `auto_file` flag is off, the owner hasn't opted in (`smart_filing` and `auto_file`), or the import's domain is paused, it stores the action as `proposed` and `review`, and adds the code (`auto_file_off`, `not_opted_in`, `domain_paused`) to `match.policy_reasons`. `inbox_worker_write` returns the stored states, and the worker sets the import's status from them, so the status follows. The owner's own decisions and writes outside a lease are never touched.
@@ -452,13 +469,15 @@ SQL: `supabase/migrations/20261218110200_inbox_ops.sql`. Code: the `export` oper
 3. **Orphans.** An `inbox-private` object that no live attachment names, under an existing account's prefix, is queued.
 4. **Prunes.** Events go after 365 days, notification records after 90, finished jobs and batches after 30, dead jobs after 90, and the operator's log after 400.
 
+**Bodies (S1-15, a step after the originals).** An ended import past its owner's `retention_days` (the same clock as its originals) loses its body too: `text_body`, `url`, and the file name, title and links in `source` (`time_zone` and `locale` stay). The row stays, minimal, with its status, hash, ledger and history; `body_purged_at` is set and an event `body.deleted` `{retention_days}` written. The pass answers one more key, `bodies`. From then on `inbox_state` shows the import with `url` and `text_preview` null, and the worker refuses to read it again (`body_purged`), even after `inbox_requeue_dead`. Before S1-15, a text or URL import's body stayed until the account was deleted.
+
 **Storage objects are queued for the worker, not deleted from SQL.** The database can't remove an object's bytes. The worker drains the queue through the Storage API with `drainStoragePurge` (`_shared/inbox/purge.ts`):
 
 1. `inbox_purge_claim(p_limit = 100)` (1 to 1,000) answers `[{object_path, reason, attempts}]`. A claim older than 10 minutes is taken again.
 2. `storage.from("inbox-private").remove(paths)`.
 3. `inbox_purge_done(p_paths text[])` answers the rows deleted.
 
-A failure at any step only delays a removal. S1-15 wires this pass into `inbox-worker`. Account deletion removes the account's whole prefix anyway (`clearlist_deletion_storage`), and the queue rows cascade.
+A failure at any step only delays a removal. Each instant pass of `inbox-worker` drains the queue after its jobs (S1-15), and `clearlist_inbox_kick('instant')` asks for a pass when the queue has an object to remove, even with no job waiting. Account deletion removes the account's whole prefix anyway (`clearlist_deletion_storage`), and the queue rows cascade.
 
 ### 16.5 Export (UK GDPR access)
 

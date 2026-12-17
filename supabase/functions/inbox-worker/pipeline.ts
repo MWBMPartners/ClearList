@@ -12,25 +12,37 @@
  *    - the object isn't stored yet (the client may still be uploading): deferred, no attempt used, for up to a day;
  *    - AI is paused (breaker, global cap, flag) or time is short: deferred, no attempt used, nothing charged;
  *    - the model fails (429, 5xx, timeout): the attempt is used, with backoff, then dead-lettered and the task released;
- *    - no consent: the import is held as consent_held and no model is called. */
+ *    - no consent: the import is held as consent_held and no model is called;
+ *    - no task left this month: the import is held as quota_held, but only once it needs the model. The task is reserved
+ *      lazily (S1-15, 20261218120000): the deterministic route runs first, and the Meter reserves just before the first
+ *      model request (inbox_reserve_for_job), so a JSON-LD recipe or a plain link never uses a task.
+ *  Reconciliation (CONTRACT §15) runs before the paid step (a repeat delivery, or a cancellation or a refund the rules can
+ *  read, settles with no model call) and after it (an update, a repeat, or something new). When it can't answer, the S1-08
+ *  amendment guard stands in for it. */
 
 import {
   type AdapterRegistry, type DomainDraft, type EvidenceMap, type ExtractionInput, inputFromItem, type ProposedAction, SLICE_DOMAINS,
   type SliceDomain, type StructuredData,
 } from "../_shared/inbox/adapter.ts";
-import type { InboxEnvelope, InboxItem } from "../_shared/inbox/contract.ts";
-import { callCostMicroUsd, estimateInputTokens, worstCaseMicroUsd } from "../_shared/inbox/cost.ts";
+import type { InboxActionPayload, InboxEnvelope, InboxItem } from "../_shared/inbox/contract.ts";
+import { callCostMicroUsd, estimateInputTokens, type Lane, worstCaseMicroUsd } from "../_shared/inbox/cost.ts";
 import { type Candidate, factsOf, matchDraft, type MatchResult, matchRecord, tripFacts } from "../_shared/inbox/match.ts";
 import { type BatchPoll, type MessagesBody, MODEL_TIMEOUT_MS, type ModelClient, type ModelResult } from "../_shared/inbox/model.ts";
 import { decideRules, scopesOf } from "../_shared/inbox/rules.ts";
-import { allocateIds, decide, fromRoute, type PolicyInput } from "../_shared/inbox/policy.ts";
 import { policyDomainOf } from "../_shared/inbox/adapter.ts";
-import { SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
-import { type Extraction, type RouteResult, routeImport } from "../_shared/inbox/router.ts";
+import { allocateIds, decide, type Decision, fromRoute, type PolicyInput } from "../_shared/inbox/policy.ts";
+import { PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
+import {
+  reconcile, type ReconcileDecision, type ReconcileDeps, type ReconcileGates, type ReconcileInput, recordFor,
+} from "../_shared/inbox/reconcile.ts";
+import { type ChangeDraft, SCHEMA_VERSION, SCHEMAS } from "../_shared/inbox/schemas.ts";
+import { type ChangeRoute, type Extraction, type RouteResult, routeChange, routeImport } from "../_shared/inbox/router.ts";
 import { ALL_ADAPTERS, proposeBareLink } from "../_shared/inbox/adapters/index.ts";
 import { allocateSiblings, hasAdapter, proposeActions, siblingRows, typedProposals, writeTypedDrafts } from "./domains.ts";
 import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.ts";
-import { type ActionRow, type ExtractionRow, type Job, type Loaded, StoreError, type WorkerStore } from "./store.ts";
+import type { PurgeResult } from "../_shared/inbox/purge.ts";
+import { normalizeLink } from "../_shared/safe-fetch/address.ts";
+import { type ActionRow, type ExtractionRow, type Job, type Loaded, type Reservation, StoreError, type WorkerStore } from "./store.ts";
 
 // ---------------------------------------------------------------- dependencies and outcomes
 
@@ -53,6 +65,9 @@ export interface WorkerDeps {
   trace?: (stage: Stage) => void;
   /** Codes and counts only. */
   log?: (line: Record<string, string | number | boolean>) => void;
+  /** Drains the retention purge queue through the Storage API (`drainStoragePurge`, CONTRACT §16.4); an instant pass runs
+   *  it once its jobs are done. */
+  purge?: () => Promise<PurgeResult>;
 }
 
 export type JobOutcome =
@@ -77,6 +92,18 @@ export class OverCeiling extends Error { constructor() { super("task_ceiling"); 
 export class Unrunnable extends Error {
   readonly code: string;
   constructor(code: string) { super(code); this.name = "Unrunnable"; this.code = code; }
+}
+/** The operator paused the import's domain (flag 'pause:<domain>', CONTRACT §16.1): no model reads it; the import goes to
+ *  review, uncharged. */
+export class DomainPaused extends Error {
+  readonly domain: string;
+  constructor(domain: string) { super("domain_paused"); this.name = "DomainPaused"; this.domain = domain; }
+}
+/** inbox_reserve_for_job ended the job's lease itself: the import is quota_held (no task left this month), the job moved to
+ *  the lane the reservation fell back to, or it waits for the next UTC day (its capture key's daily cap). Nothing more to do. */
+export class ReservationEnded extends Error {
+  readonly outcome: JobOutcome;
+  constructor(outcome: JobOutcome) { super("reservation_ended"); this.name = "ReservationEnded"; this.outcome = outcome; }
 }
 
 const HELD_DELAYS: Record<string, number> = { ai_disabled: 300, breaker_open: 300, global_daily_cap: 1800, global_monthly_cap: 3600, account_unavailable: 3600 };
@@ -119,7 +146,24 @@ export type MeterOptions = {
   paused: string | null;
   deadlineAt?: number;
   now: () => number;
+  /** Reserves the job's AI task (inbox_reserve_for_job) the first time a model request needs one; without it a job with no
+   *  task can't call the model. */
+  reserve?: () => Promise<Reservation>;
+  /** Domains the operator paused (flags 'pause:<domain>'): a request to extract one of them is never sent. */
+  pausedDomains?: readonly string[];
 };
+
+const SCHEMA_TASK = new Map<unknown, string>(Object.entries(SCHEMAS).map(([task, schema]) => [schema, task]));
+/** The import domain a model request extracts, when its task names one (a domain's extraction, or a guided one-pass
+ *  read of a domain the rules classified); null for a classification, an unguided one-pass read or a change reading. */
+export function requestDomain(body: MessagesBody): string | null {
+  const task = SCHEMA_TASK.get((body as { output_config?: { format?: { schema?: unknown } } }).output_config?.format?.schema);
+  if (!task || task === "classify" || task === "combined" || task === "change") return null;
+  return task.startsWith("combined_") ? task.slice("combined_".length) : task;
+}
+/** The domains paused for this job's owner, from the load's flags. */
+export const pausedDomainsOf = (l: Loaded): string[] =>
+  Object.entries(l.flags).filter(([key, on]) => on && key.startsWith("pause:")).map(([key]) => key.slice("pause:".length));
 
 export class Meter implements ModelClient {
   readonly mode: ModelClient["mode"];
@@ -128,35 +172,52 @@ export class Meter implements ModelClient {
   private hint: { pdfPages?: number | null } = {};
   lastFailure: string | null = null;
   calls = 0;
+  /** True once this run reserved the job's task itself (it had none when it was loaded). */
+  reservedNow = false;
   private readonly raw: ModelClient;
   private readonly store: WorkerStore;
-  private readonly task: string | null;
+  private task: string | null;
   private readonly opts: MeterOptions;
   constructor(raw: ModelClient, store: WorkerStore, task: string | null, opts: MeterOptions) {
     this.raw = raw; this.store = store; this.task = task; this.opts = opts; this.mode = raw.mode;
   }
 
   /** Counting sends the request to the provider, so it needs the same go-ahead as the call it precedes. */
-  private guard(): void {
+  private guard(body: MessagesBody): void {
     if (!this.opts.consent) throw new ConsentHeld();
     if (this.opts.paused !== null) throw new AiHeld(this.opts.paused, HELD_DELAYS[this.opts.paused] ?? 300);
+    const domain = requestDomain(body);
+    if (domain !== null && this.opts.pausedDomains?.includes(domain)) throw new DomainPaused(domain);
+  }
+
+  /** The job's task, reserved now when it has none: only ever just before a request to the model, so an item the
+   *  deterministic route settles never uses one. A refusal has already ended the job's lease (ReservationEnded). */
+  async ensureTask(): Promise<string> {
+    if (this.task !== null) return this.task;
+    if (!this.opts.reserve) throw new Unrunnable("task_missing");
+    const r = await this.opts.reserve();
+    if (r.reserved && !r.moved && typeof r.task_id === "string") { this.task = r.task_id; this.reservedNow = true; return r.task_id; }
+    if (r.reserved) throw new ReservationEnded({ kind: "deferred", reason: "lane_moved" });
+    if (r.deferred) throw new ReservationEnded({ kind: "deferred", reason: r.reason ?? "deferred" });
+    throw new ReservationEnded({ kind: "completed", status: "quota_held", charged: false });
   }
 
   async countTokens(body: MessagesBody, hint?: { pdfPages?: number | null }): Promise<number> {
-    this.guard();
+    this.guard(body);
+    await this.ensureTask();
     this.hint = hint ?? {};
     this.counted = await this.raw.countTokens(body, hint);
     return this.counted;
   }
 
   async send(body: MessagesBody): Promise<ModelResult> {
-    this.guard();
-    if (this.task === null) throw new Unrunnable("task_missing");
+    this.guard(body);
     if (this.opts.deadlineAt !== undefined && this.opts.now() + MODEL_TIMEOUT_MS > this.opts.deadlineAt) throw new AiHeld("deadline", 5);
+    const task = await this.ensureTask();
     const inputTokens = this.counted > 0 ? this.counted : estimateInputTokens(body, "upper", this.hint);
     const worst = worstCaseMicroUsd({ model: body.model, mode: "standard", inputTokens, maxTokens: body.max_tokens, fallback: body.fallbacks !== undefined })
       ?? worstCaseMicroUsd({ model: body.model, mode: "standard", inputTokens, maxTokens: body.max_tokens, fallback: false }) ?? 10_000_000;
-    const begun = await this.store.begin(this.task, body.model, "standard", worst);
+    const begun = await this.store.begin(task, body.model, "standard", worst);
     if (!begun.allowed || begun.spend_id === null) throw heldFor(begun.reason);
     let r: ModelResult;
     try { r = await this.raw.send(body); }
@@ -180,6 +241,8 @@ export type Context = {
   input: ExtractionInput;
   meter: Meter;
   routerDeps: Parameters<typeof routeImport>[1];
+  /** reconcile.ts's deps for this job: the owner's lookup, and ids a rerun keeps. */
+  reconcile: ReconcileDeps;
 };
 
 const trace = (deps: WorkerDeps, stage: Stage) => deps.trace?.(stage);
@@ -198,7 +261,8 @@ const NOT_A_DUPLICATE_OF = new Set(["duplicate", "failed", "dismissed", "undone"
 
 type Prepared = { ok: true; ctx: Context } | { ok: false; outcome: JobOutcome };
 
-/** The envelope and item the extraction input is built from, rebuilt from the stored import. */
+/** The envelope and item the extraction input is built from, rebuilt from the stored import. The submit core keeps the
+ *  envelope's `source.url` (the page a capture was shared from) as `source.source_url`: the one key a stored import has. */
 function inputFor(l: Loaded, extra: { fileBase64?: string; structured?: StructuredData }): ExtractionInput {
   const src = l.import.source as Record<string, unknown>;
   const str = (v: unknown) => typeof v === "string" && v ? v : undefined;
@@ -212,6 +276,12 @@ function inputFor(l: Loaded, extra: { fileBase64?: string; structured?: Structur
     : l.import.kind === "url" ? { kind: "url", url: l.import.url ?? "", title: str(src.title) }
     : { kind: "file", declared_mime: a?.declared_mime ?? "application/octet-stream", pages: a?.page_count ?? undefined, text: a?.sidecar_text ?? undefined }) as unknown as InboxItem;
   return inputFromItem(envelope, item, extra);
+}
+
+/** The shared link as the fetcher may read it: https on port 443, no userinfo, a public-looking host name (the
+ *  link-preview rules, `normalizeLink`), an http link upgraded first. Null: nothing is fetched (S1-L1). */
+export function fetchableLink(url: string): string | null {
+  return normalizeLink(url.replace(/^http:/i, "https:"), false);
 }
 
 /** Stages load, consent and object. Either a context to route, or the job's outcome already (a duplicate, a deferral). */
@@ -251,27 +321,42 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
         fileBase64 = toBase64(bytes);
       }
     } else if (loaded.import.kind === "url" && loaded.import.url) {
-      structured = (await deps.fetchPage(loaded.import.url).catch(() => null)) ?? undefined;
+      // The stored URL passed only the contract's check (http, any port, userinfo, a one-word host): the fetcher gets it
+      // as link-preview would, or not at all.
+      const link = fetchableLink(loaded.import.url);
+      structured = link ? (await deps.fetchPage(link).catch(() => null)) ?? undefined : undefined;
     }
   }
 
+  // A body the retention pass removed (CONTRACT §16.4) can't be read again: an operator's requeue of such an import ends here.
+  if ((loaded.import.kind === "text" && !loaded.import.text_body) || (loaded.import.kind === "url" && !loaded.import.url)) {
+    throw new Unrunnable("body_purged");
+  }
   const input = inputFor(loaded, { fileBase64, structured });
   const meter = new Meter(deps.client, store, loaded.task?.id ?? null, {
     consent, paused: loaded.ops.breaker_open ? "breaker_open" : loaded.flags.ai === true ? null : "ai_disabled", deadlineAt: deps.deadlineAt, now: deps.now,
+    reserve: () => store.reserveForJob(job), pausedDomains: pausedDomainsOf(loaded),
   });
   const routerDeps = {
     adapters: deps.adapters ?? ALL_ADAPTERS, client: meter,
     models: { classify: loaded.ops.model_classify, extract: loaded.ops.model_extract, escalate: loaded.ops.model_escalate },
-    policy: { taskCeilingPence: Number(loaded.task?.ceiling_pence ?? 2.5), usdPerGbp: Number(loaded.ops.usd_per_gbp) },
+    policy: { taskCeilingPence: Number(loaded.task?.ceiling_pence ?? loaded.ceiling_pence ?? 2.5), usdPerGbp: Number(loaded.ops.usd_per_gbp) },
     spentMicroUsd: Number(loaded.task?.cost_micro_usd ?? 0),
   };
-  return { ok: true, ctx: { job, loaded, input, meter, routerDeps } };
+  // A refund line's id a rerun of this job already allocated is kept.
+  const lineIds = earlierIds(loaded, "receipt.refund");
+  const reconcileDeps: ReconcileDeps = {
+    lookup: (refs) => store.reconcileLookup(job.owner_id, job.import_id, refs),
+    newUuid: () => lineIds.shift() ?? deps.newUuid(),
+  };
+  return { ok: true, ctx: { job, loaded, input, meter, routerDeps, reconcile: reconcileDeps } };
 }
 
 // ---------------------------------------------------------------- stages 5 to 10
 
 const isSlice = (d: string): d is SliceDomain => (SLICE_DOMAINS as readonly string[]).includes(d);
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+const uniq = <T>(xs: T[]) => [...new Set(xs)];
 
 /** The route a rerun reuses: the extraction this same job already wrote, read back. */
 export function routeFromStored(l: Loaded): RouteResult {
@@ -324,7 +409,7 @@ function candidatesOf(l: Loaded): Candidate[] {
 const EMPTY_MATCH: MatchResult = { outcome: "none", matches: [], excluded: [], conflicts: [] };
 
 /** A booking whose reference is the reference of an EARLIER import of the same user is a possible amendment or duplicate.
- *  Until reconciliation lands (S2-03) it is never filed without a person (BENCHMARK finding 1). */
+ *  Reconciliation (S2-03) decides it when it can; when it abstains or can't answer, this guard holds it for a person. */
 export function possibleAmendment(domain: string, match: MatchResult | null): boolean {
   if (domain !== "booking" || !match) return false;
   return [...match.matches, ...match.excluded].some((s) => s.ref.kind === "import" && s.reasons.some((r) => r.signal === "reference" || r.signal === "unverified_reference"));
@@ -344,19 +429,213 @@ function bareLink(route: RouteResult, input: ExtractionInput): { route: RouteRes
   return { route: { ...route, status: "extracted", reason: "deterministic", domain: "link", extraction, mustReview: true, flags: ["unverifiable_source"] }, action };
 }
 
-/** Stages validate to complete for a route result: propose, match, decide, write, audit, and complete the job. */
+/** The extraction row a route stores (or reuses on a rerun). */
+function extractionRowOf(route: RouteResult, reused: boolean): ExtractionRow | { reuse: true } | null {
+  if (!route.extraction) return null;
+  if (reused) return { reuse: true };
+  return {
+    kind: route.extraction.kind, model: route.extraction.model, prompt_version: route.extraction.promptVersion,
+    schema_version: route.extraction.schemaVersion, domain: route.extraction.domain, draft: route.extraction.draft ?? {},
+    evidence: route.extraction.evidence, validation: route.extraction.validation,
+    tokens_in: route.calls.reduce((n, c) => n + c.inputTokens, 0), tokens_out: route.calls.reduce((n, c) => n + c.outputTokens, 0),
+    cost_micro_usd: route.extraction.kind === "model" ? route.costMicroUsd : 0,
+  };
+}
+
+/** A model failure (or a router that can't run): back off and try again, or give up for good. */
+async function failed(job: Job, deps: WorkerDeps, meter: Meter, reason: string, retryableIn: boolean, retryAfterS: number | null): Promise<JobOutcome> {
+  const code = reason === "invalid_config" ? "invalid_config" : `model_${meter.lastFailure ?? "error"}`;
+  const retryable = retryableIn && reason !== "invalid_config";
+  const r = await deps.store.fail(job, code, retryable, retryAfterS);
+  return r.state === "dead" ? { kind: "dead", error: code } : { kind: "retry", error: code };
+}
+
+// ---------------------------------------------------------------- reconciliation (CONTRACT §15)
+
+const gatesOf = (l: Loaded, deps: WorkerDeps): ReconcileGates => ({
+  autoFile: l.settings.smart_filing && l.settings.auto_file, autoFileFlag: l.flags.auto_file === true, thresholdMet: deps.thresholdMet === true,
+});
+
+/** reconcile() for this job, or null when it can't answer (its lookup failed): the S1-08 amendment guard then stands in.
+ *  Without consent nothing is reconciled: the import is held as consent_held, as any other is. */
+async function reconcileFor(ctx: Context, deps: WorkerDeps, extra: Partial<ReconcileInput>): Promise<ReconcileDecision | null> {
+  if (!ctx.loaded.consent) return null;
+  try {
+    return await reconcile({ owner: ctx.job.owner_id, importId: ctx.job.import_id, input: ctx.input, gates: gatesOf(ctx.loaded, deps), ...extra }, ctx.reconcile);
+  } catch (e) {
+    if (e instanceof StoreError && e.stale) throw e;
+    log(deps, { event: "reconcile_unavailable", code: e instanceof StoreError ? e.hint ?? e.code ?? "unknown" : e instanceof Error ? e.name : "unknown" });
+    return null;
+  }
+}
+
+/** What the review sheet reads about a reconciled item (`match.reconcile`): codes and ids only. */
+const reconcileNote = (d: ReconcileDecision) => ({ outcome: d.outcome, entity: d.entity?.id ?? null, reasons: d.reasons, changed: d.changed });
+
+/** A version move (amends, cancels, refunds) is checked against the entity's version; the others only link. */
+const numbered = (d: ReconcileDecision) => !!d.record && ["amends", "cancels", "refunds"].includes(d.record.relation);
+
+/**
+ * inbox_reconcile_record for [d] once its action is stored ([stored]); null when it was recorded (or there was nothing to
+ * record), else the job's outcome: another import moved the entity first ('stale_entity'), so the attempt fails as
+ * retryable and the rerun reconciles again from the new version (CONTRACT §15).
+ */
+async function recordDecision(ctx: Context, deps: WorkerDeps, d: ReconcileDecision,
+  stored: { action?: string | null; payload?: InboxActionPayload | null }, extractionVersion: number | null): Promise<JobOutcome | null> {
+  const rec = recordFor(d, stored);
+  if (!rec) return null;
+  if (rec.extraction_version === null && extractionVersion !== null) rec.extraction_version = extractionVersion;
+  try {
+    await deps.store.reconcileRecord(ctx.job.owner_id, ctx.job.import_id, rec);
+    return null;
+  } catch (e) {
+    if (!(e instanceof StoreError && e.staleEntity)) throw e;
+    log(deps, { event: "reconcile_stale" });
+    const r = await deps.store.fail(ctx.job, "stale_entity", true, null);
+    return r.state === "dead" ? { kind: "dead", error: "stale_entity" } : { kind: "retry", error: "stale_entity" };
+  }
+}
+
+/** What a reconciled outcome stores and how it is charged. */
+type Reading = {
+  extraction: ExtractionRow | { reuse: true } | null;
+  domain: string | null;
+  /** The paid step's own verdict (the router's or routeChange's `charge`); false before any paid step. */
+  charge: boolean;
+  calls: number;
+  reason: string;
+  reused: boolean;
+  match: MatchResult | null;
+  /** The normal policy's verdict on the item as if it were new: its gates must allow an automatic filing too. */
+  base: Decision | null;
+};
+
+/**
+ * Stores what reconciliation decided instead of the adapter's proposal: a repeat (no action), a change to records the
+ * person already has (trip.update_plans, trip.cancel_plans, receipt.refund) or a notice nothing could be done with (no
+ * action, for review). A version move is recorded before anything is written, so a stale entity leaves nothing behind.
+ */
+async function commitReconciled(ctx: Context, deps: WorkerDeps, d: ReconcileDecision, reading: Reading): Promise<JobOutcome> {
+  const { job, loaded } = ctx;
+  const { store } = deps;
+  if (numbered(d)) {
+    const stale = await recordDecision(ctx, deps, d, { action: null }, null);
+    if (stale) return stale;
+  }
+
+  trace(deps, "write");
+  const amends = d.outcome === "update" || (d.outcome === "uncertain" && d.entity !== null);
+  const actions: ActionRow[] = [];
+  if (d.action) {
+    const auto = d.policy === "auto" && reading.base?.status === "ready" && reading.base.policy === "auto";
+    const reasons = uniq<string>([...(reading.base?.reasons ?? []), ...(amends ? ["possible_amendment"] : [])]);
+    actions.push({
+      ordinal: 0, kind: d.action.kind, payload: d.action.payload,
+      match: {
+        ...matchRecord(reading.match ?? EMPTY_MATCH), policy_reasons: reasons, field_flags: reading.base?.fieldFlags ?? [], show_both: true,
+        possible_amendment: amends, review_only_fields: [], suggestion_only: false, reconcile: reconcileNote(d),
+      },
+      question: null, policy: auto ? "auto" : "review", state: auto ? "approved" : "proposed",
+    });
+  }
+  // A repeat keeps no extraction (as a byte-identical duplicate keeps none), so it is never a candidate a later import is
+  // matched against; what its reading cost stays in the ledger.
+  const extraction = d.outcome === "duplicate" ? null : reading.extraction as ExtractionRow | null;
+  const written = await store.write(job, extraction, actions, reading.domain, d.outcome === "duplicate" ? d.duplicateOf : null);
+  const stale = await recordDecision(ctx, deps, d, { action: written.actions[0]?.id ?? null, payload: d.action?.payload ?? null }, written.version);
+  if (stale) return stale;
+
+  const status = d.outcome === "duplicate" ? "duplicate"
+    : written.actions.length > 0 && written.actions.every((a) => a.state === "approved") ? "ready" : "needs_review";
+  const charge = reading.charge && d.charge !== false && status !== "duplicate";
+  trace(deps, "audit");
+  await store.event(job.owner_id, job.import_id, "worker.processed", {
+    lane: job.lane, outcome: status, domain: reading.domain ?? "unknown", route: reading.reason, model_calls: reading.calls, actions: written.actions.length,
+    reused: reading.reused, possible_amendment: amends, charged: charge, reconcile: d.outcome, reasons: d.reasons.slice(0, 12),
+  });
+  trace(deps, "complete");
+  if (loaded.job.carry) await store.setCarry(job, null);
+  const done = await store.complete(job, status, charge, null);
+  log(deps, { event: "job", lane: job.lane, status, route: reading.reason, calls: reading.calls, charged: done.task_state === "settled", reconcile: d.outcome });
+  return { kind: "completed", status: done.status ?? status, charged: done.task_state === "settled" };
+}
+
+/** The extraction a change reading (routeChange, or the rules before any paid step) is kept as. */
+function changeExtraction(change: ChangeRoute | null, domain: string): ExtractionRow {
+  const v = change?.change;
+  const model = change?.model ?? null;
+  return {
+    kind: model ? "model" : "det", model, prompt_version: model ? PROMPT_VERSION : null, schema_version: SCHEMA_VERSION, domain,
+    draft: v?.draft ?? {}, evidence: v?.evidence ?? {},
+    validation: { ...(v?.validation ?? { level: "none", abstained: [], issues: [], checks: {}, flags: [] }), reading: change ? "change" : "reconcile" },
+    tokens_in: model ? (change?.calls ?? []).reduce((n, c) => n + c.inputTokens, 0) : 0,
+    tokens_out: model ? (change?.calls ?? []).reduce((n, c) => n + c.outputTokens, 0) : 0,
+    cost_micro_usd: model ? change?.costMicroUsd ?? 0 : 0,
+  };
+}
+
+/** A change reading this same job already stored (a rerun reads it back instead of paying again), or null. */
+function storedChange(l: Loaded): ChangeRoute | null {
+  const e = l.extraction;
+  if (!e || (e.validation as { reading?: unknown }).reading !== "change") return null;
+  const draft = isObject(e.draft) && Object.keys(e.draft).length > 0 ? e.draft as unknown as ChangeDraft : null;
+  const validation = e.validation as unknown as Extraction["validation"];
+  return {
+    status: draft ? "read" : "review", reason: draft ? "extracted" : "no_change", change: { draft, evidence: (e.evidence ?? {}) as EvidenceMap, validation },
+    model: e.model, flags: validation.flags ?? [], calls: [], costMicroUsd: 0, charge: e.kind === "model" && draft !== null, retryable: false, retryAfterS: null,
+  };
+}
+
+/**
+ * Reconciliation before the paid step (CONTRACT §15, step 1). A repeat delivery, or a cancellation or a refund of
+ * something known that the rules can read, settles here with no model call and no charge; a notice of something known
+ * that the rules can't read gets one small change reading. Null: extract as usual (and reconcile again after it).
+ */
+export async function beforePaidStep(ctx: Context, deps: WorkerDeps, lane: Lane): Promise<JobOutcome | null> {
+  const pre = await reconcileFor(ctx, deps, {});
+  if (!pre) return null;
+  if (pre.next === "settle") {
+    trace(deps, "route");
+    const domain = pre.entity?.kind ?? null;
+    return commitReconciled(ctx, deps, pre, {
+      extraction: pre.action ? changeExtraction(null, domain ?? "unknown") : null, domain, charge: false, calls: 0, reason: "reconciled",
+      reused: false, match: null, base: null,
+    });
+  }
+  if (pre.next !== "read_change") return null;
+  // A rerun that already extracted (the amendment branch below) reuses that extraction instead.
+  if (ctx.loaded.extraction && storedChange(ctx.loaded) === null) return null;
+  // A notice about a booking or a receipt the operator paused is not read either.
+  if (pre.entity && pausedDomainsOf(ctx.loaded).includes(pre.entity.kind)) throw new DomainPaused(pre.entity.kind);
+  trace(deps, "route");
+  const stored = storedChange(ctx.loaded);
+  const change = stored ?? await routeChange(ctx.input, ctx.routerDeps, lane);
+  if (change.status === "failed") return failed(ctx.job, deps, ctx.meter, change.reason, change.retryable, change.retryAfterS);
+  const post = change.change ? await reconcileFor(ctx, deps, { change: change.change }) : null;
+  if (post?.next === "extract") {
+    // An amendment: its new details need the extraction, under the same task and ceiling.
+    const route = await routeImport(ctx.input, { ...ctx.routerDeps, spentMicroUsd: (ctx.routerDeps.spentMicroUsd ?? 0) + change.costMicroUsd });
+    return finalize(ctx, route, deps, false);
+  }
+  const domain = post?.entity?.kind ?? pre.entity?.kind ?? null;
+  // Nothing the evidence supports (sensitive, unreadable, refused, over the ceiling, no notice) or no answer: a person decides.
+  const decision: ReconcileDecision = post ?? {
+    v: 1, stage: "extracted", outcome: "uncertain", next: "settle", entity: pre.entity, action: null, keepProposed: false, policy: "review",
+    status: "needs_review", charge: false, uncertain: true, reasons: ["unreadable_notice"], changed: [], duplicateOf: null, record: null, origin: null,
+  };
+  return commitReconciled(ctx, deps, decision, {
+    extraction: stored ? { reuse: true } : changeExtraction(change, domain ?? "unknown"), domain, charge: change.charge,
+    calls: change.calls.length, reason: change.reason, reused: stored !== null, match: null, base: null,
+  });
+}
+
+/** Stages validate to complete for a route result: propose, reconcile, match, decide, write, audit, and complete the job. */
 export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerDeps, reused: boolean): Promise<JobOutcome> {
   const { job, loaded, input, meter } = ctx;
   const { store } = deps;
   const adapters = deps.adapters ?? ALL_ADAPTERS;
 
-  if (routeIn.status === "failed") {
-    // The model failed or the router can't run: back off and try again, or give up for good.
-    const code = routeIn.reason === "invalid_config" ? "invalid_config" : `model_${meter.lastFailure ?? "error"}`;
-    const retryable = routeIn.retryable && routeIn.reason !== "invalid_config";
-    const r = await store.fail(job, code, retryable, routeIn.retryAfterS);
-    return r.state === "dead" ? { kind: "dead", error: code } : { kind: "retry", error: code };
-  }
+  if (routeIn.status === "failed") return failed(job, deps, meter, routeIn.reason, routeIn.retryable, routeIn.retryAfterS);
 
   trace(deps, "validate");
   let route = routeIn;
@@ -367,6 +646,10 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   if (bare) { route = bare.route; action = bare.action; }
   else if (route.status === "extracted" && route.extraction?.draft && hasAdapter(adapters, route.domain)) [action = null, ...siblings] = proposeActions(adapters, route.domain, route.extraction.draft, input);
   const draft = route.extraction?.draft ?? null;
+
+  // Reconciliation after the paid step (CONTRACT §15, step 2): new, a repeat, an update of something the person already
+  // has, or uncertain. Null when it can't answer.
+  const post = await reconcileFor(ctx, deps, { route, proposed: action });
 
   trace(deps, "match");
   let match: MatchResult | null = null;
@@ -380,27 +663,45 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   // Typed drafts (S2-10): what an extracted import would make in a module that doesn't exist yet, stored behind its flag.
   const typedDrafts = route.status === "extracted" && !route.sensitive ? typedProposals(adapters, route.domain, draft, input) : [];
   const typed: PolicyInput["typedDrafts"] = typedDrafts.map((t) => ({ kind: t.kind, flag: t.flag }));
-  // Learned rules (S2-02): read only for an action the policy might propose, and never for sensitive or held items.
   const autoFile = loaded.settings.smart_filing && loaded.settings.auto_file;
+
+  if (post && (post.outcome === "duplicate" || post.action)) {
+    // Reconciliation decided: a repeat, or a change to what the person already has. The normal policy still judges the
+    // item, so an automatic filing needs its gates too.
+    const base = decide({
+      ...fromRoute(route), domain: policyDomainOf(route.domain, draft), action, rule: null, duplicate: false, consent: loaded.consent, quota: "ok", autoFile, flagsOn,
+      thresholdMet: deps.thresholdMet === true, match, typedDrafts: typed,
+    });
+    return commitReconciled(ctx, deps, post, {
+      extraction: extractionRowOf(route, reused), domain: route.domain, charge: route.charge, calls: route.calls.length, reason: route.reason,
+      reused, match, base,
+    });
+  }
+
+  // Learned rules (S2-02): read only for an action the policy might propose, and never for sensitive or held items.
   let rule: PolicyInput["rule"] = null;
   if (action && loaded.consent && !route.sensitive) {
     const owned = await store.rulesFor(job.owner_id);
-    // The page a capture was shared from is stored as `source_url` (inbox_submit_core); `url` is what the rules seed uses.
+    // The page a capture was shared from is stored as `source_url` (inbox_submit_core): the only key a stored import has.
     const src = loaded.import.source ?? {};
-    const sourceUrl = typeof src.source_url === "string" ? src.source_url : typeof src.url === "string" ? src.url : null;
+    const sourceUrl = typeof src.source_url === "string" ? src.source_url : null;
     const scopes = scopesOf(action.kind, action.payload, loaded.import.url ?? sourceUrl);
     rule = decideRules(scopes, owned.rules, { automation: autoFile && loaded.flags.auto_file === true, now: deps.now() });
   }
   let decision = decide({
     ...fromRoute(route), domain: policyDomainOf(route.domain, draft), action, rule, duplicate: false, consent: loaded.consent, quota: "ok",
-    autoFile: loaded.settings.smart_filing && loaded.settings.auto_file, flagsOn, thresholdMet: deps.thresholdMet === true,
+    autoFile, flagsOn, thresholdMet: deps.thresholdMet === true,
     match, typedDrafts: typed,
   });
   const reasons: string[] = [...decision.reasons];
-  if (amendment) {
+  // Reconciliation abstained (a conflict, a doubt): what the adapter proposes waits for a person, never filed by itself.
+  const doubted = post?.outcome === "uncertain";
+  const held = (status: string) => status === "duplicate" || status === "consent_held" || status === "quota_held";
+  if ((amendment || (doubted && post?.entity)) && !held(decision.status)) {
     reasons.push("possible_amendment");
     decision = { ...decision, status: decision.status === "ready" ? "needs_review" : decision.status, policy: "review", showBoth: true };
   }
+  if (doubted && !held(decision.status)) decision = { ...decision, status: "needs_review", policy: "review", showBoth: true };
 
   // The device applies an action under ids the server allocated: reused from an earlier write of this job when it has them.
   let allocated: { kind: ProposedAction["kind"]; payload: unknown } | null = null;
@@ -418,27 +719,29 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   }
 
   trace(deps, "write");
-  const held = decision.status === "duplicate" || decision.status === "consent_held" || decision.status === "quota_held";
-  const extractionRow: ExtractionRow | { reuse: true } | null = !route.extraction ? null : reused ? { reuse: true } : {
-    kind: route.extraction.kind, model: route.extraction.model, prompt_version: route.extraction.promptVersion,
-    schema_version: route.extraction.schemaVersion, domain: route.extraction.domain, draft: route.extraction.draft ?? {},
-    evidence: route.extraction.evidence, validation: route.extraction.validation,
-    tokens_in: route.calls.reduce((n, c) => n + c.inputTokens, 0), tokens_out: route.calls.reduce((n, c) => n + c.outputTokens, 0),
-    cost_micro_usd: route.extraction.kind === "model" ? route.costMicroUsd : 0,
-  };
-  const first: ActionRow[] = !allocated || held ? [] : [{
+  const isHeld = held(decision.status);
+  const extractionRow = extractionRowOf(route, reused);
+  const first: ActionRow[] = !allocated || isHeld ? [] : [{
     ordinal: 0, kind: allocated.kind, payload: allocated.payload,
     match: {
       ...matchRecord(match ?? EMPTY_MATCH), policy_reasons: reasons, field_flags: decision.fieldFlags, show_both: decision.showBoth,
       ...(decision.rule ? { rule: decision.rule } : {}),
-      possible_amendment: amendment, review_only_fields: decision.reviewOnlyFields, suggestion_only: decision.suggestionOnly,
+      possible_amendment: amendment || (doubted && post?.entity !== null), review_only_fields: decision.reviewOnlyFields,
+      suggestion_only: decision.suggestionOnly, ...(post ? { reconcile: reconcileNote(post) } : {}),
     },
     question: decision.question, policy: decision.policy, state: decision.policy === "auto" && decision.status === "ready" ? "approved" : "proposed",
   }];
   const actions: ActionRow[] = [...first, ...(first.length ? siblingRows(first[0], allocatedMore) : [])];
   const written = await store.write(job, extractionRow as ExtractionRow | null, actions, route.domain, null);
   // Typed drafts go in under the same lease and extraction, after the write (S2-10); never for a held import.
-  const drafted = held ? 0 : await writeTypedDrafts(store, job, decision.typedDrafts.length === typedDrafts.length ? typedDrafts : [], written.version);
+  const drafted = isHeld ? 0 : await writeTypedDrafts(store, job, decision.typedDrafts.length === typedDrafts.length ? typedDrafts : [], written.version);
+
+  // A new booking or receipt becomes an entity, with the server ids its action's apply will use (or the link a doubt keeps).
+  if (post && !isHeld) {
+    const stale = await recordDecision(ctx, deps, post, { action: written.actions[0]?.id ?? null, payload: (allocated?.payload ?? null) as InboxActionPayload | null },
+      written.version);
+    if (stale) return stale;
+  }
 
   // A rule that filed something by itself is noted as used, once the approved action is stored. Bookkeeping only.
   if (decision.rule?.rule_id && decision.rule.automated && decision.policy === "auto" && written.actions.some((a) => a.state === "approved")) {
@@ -449,12 +752,12 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   let status: "needs_review" | "ready" | "duplicate" | "consent_held";
   if (decision.status === "duplicate" || decision.status === "consent_held") status = decision.status;
   else status = written.actions.length > 0 && written.actions.every((a) => a.state === "approved") ? "ready" : "needs_review";
-  const charge = route.charge && (status === "ready" || status === "needs_review");
+  const charge = route.charge && post?.charge !== false && (status === "ready" || status === "needs_review");
 
   trace(deps, "audit");
   await store.event(job.owner_id, job.import_id, "worker.processed", {
     lane: job.lane, outcome: status, domain: route.domain, route: route.reason, model_calls: route.calls.length, actions: written.actions.length,
-    reused, possible_amendment: amendment, charged: charge, reasons: reasons.slice(0, 12), typed_drafts: drafted,
+    reused, possible_amendment: amendment, charged: charge, reasons: reasons.slice(0, 12), typed_drafts: drafted, ...(post ? { reconcile: post.outcome } : {}),
   });
 
   trace(deps, "complete");
@@ -463,7 +766,7 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   const keep = status === "needs_review" && !["extracted", "deterministic"].includes(route.reason) ? route.reason : null;
   const done = await store.complete(job, status, charge, keep);
   log(deps, { event: "job", lane: job.lane, status, route: route.reason, calls: route.calls.length, charged: done.task_state === "settled" });
-  return { kind: "completed", status, charged: done.task_state === "settled" };
+  return { kind: "completed", status: done.status ?? status, charged: done.task_state === "settled" };
 }
 
 // ---------------------------------------------------------------- one job
@@ -475,6 +778,15 @@ export async function guarded(job: Job, deps: WorkerDeps, run: () => Promise<Job
   try { return await run(); }
   catch (e) {
     try {
+      if (e instanceof ReservationEnded) return e.outcome;
+      if (e instanceof DomainPaused) {
+        // Paused (S2-12's kill switch): no model reads it; a person decides, and nothing is charged.
+        await store.write(job, null, [], e.domain, null);
+        await store.event(job.owner_id, job.import_id, "worker.processed", { lane: job.lane, outcome: "needs_review", domain: e.domain,
+          route: "domain_paused", model_calls: 0, actions: 0, charged: false });
+        await store.complete(job, "needs_review", false, "domain_paused");
+        return { kind: "completed", status: "needs_review", charged: false };
+      }
       if (e instanceof StoreError) { log(deps, { event: "store_error", code: e.hint ?? e.code ?? "unknown" }); return e.stale ? { kind: "stale" } : { kind: "unavailable" }; }
       if (e instanceof ConsentHeld) { await store.complete(job, "consent_held", false, null); return { kind: "completed", status: "consent_held", charged: false }; }
       if (e instanceof OverCeiling) { await store.complete(job, "needs_review", false, "over_ceiling"); return { kind: "completed", status: "needs_review", charged: false }; }
@@ -495,6 +807,8 @@ export function processJob(job: Job, deps: WorkerDeps): Promise<JobOutcome> {
   return guarded(job, deps, async () => {
     const p = await prepare(job, deps);
     if (!p.ok) return p.outcome;
+    const settled = await beforePaidStep(p.ctx, deps, "instant");
+    if (settled) return settled;
     trace(deps, "route");
     const reused = p.ctx.loaded.extraction !== null;
     const route = reused ? routeFromStored(p.ctx.loaded) : await routeImport(p.ctx.input, p.ctx.routerDeps);
@@ -544,6 +858,14 @@ export async function runInstant(deps: WorkerDeps, options: { claimWindowMs?: nu
     if (jobs.length === 0) break;
     summary.claimed += jobs.length;
     for (const o of await Promise.all(jobs.map((j) => processJob(j, pass)))) tally(summary, o);
+  }
+  // Retention's storage half (CONTRACT §16.4): the objects the retention pass queued are removed through the Storage API
+  // (inbox_purge_claim, remove, inbox_purge_done), after the users' jobs and within the pass's time.
+  if (deps.purge && summary.stopped !== "claim_failed" && deps.now() < window) {
+    try {
+      const p = await deps.purge();
+      log(deps, { event: "purge", removed: p.removed, batches: p.batches, stopped: p.stopped ?? "none" });
+    } catch { log(deps, { event: "purge_failed" }); }
   }
   log(deps, { event: "pass", mode: "instant", claimed: summary.claimed, completed: summary.completed, deferred: summary.deferred, retried: summary.retried, dead: summary.dead });
   return summary;

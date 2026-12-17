@@ -211,7 +211,7 @@ test("a deterministic read on the overnight lane finishes at once and joins no b
     assert.equal((await w.importRow(e.import_id)).status, "needs_review");
     assert.deepEqual(await batches(w), []);
     assert.equal(w.model.submits.length, 0);
-    assert.equal((await w.taskOf(e.import_id)).release_reason, "not_charged");
+    assert.equal(await w.taskOf(e.import_id), undefined, "no task is reserved for a deterministic read (S1-15)");
   } finally { await w.db.close(); }
 });
 

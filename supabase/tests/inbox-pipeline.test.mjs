@@ -54,7 +54,7 @@ test("the stages run in the brief's order, and a model extraction is stored once
   } finally { await w.db.close(); }
 });
 
-test("a deterministic parse costs nothing: no model call, no ledger row, and the task is released as not charged", async () => {
+test("a deterministic parse costs nothing: no model call, no ledger row, and no task is ever reserved (S1-15)", async () => {
   const w = await workerFixture();
   try {
     const url = withFlight(w);
@@ -65,8 +65,10 @@ test("a deterministic parse costs nothing: no model call, no ledger row, and the
     assert.deepEqual(await w.spends(owner), []);
     const [x] = await w.extractions(e.import_id);
     assert.deepEqual([x.kind, x.model, Number(x.cost_micro_usd), x.tokens_in], ["det", null, 0, 0]);
-    const t = await w.taskOf(e.import_id);
-    assert.deepEqual([t.state, t.release_reason], ["released", "not_charged"]);
+    // Lazy reservation: the deterministic route settled it, so the worker never asked for a task (it used to reserve one at
+    // submit and release it here as not_charged).
+    assert.equal(await w.taskOf(e.import_id), undefined);
+    assert.equal((await w.job(e.import_id)).task_id, null);
     assert.equal((await w.importRow(e.import_id)).status, "needs_review");
   } finally { await w.db.close(); }
 });
@@ -84,7 +86,7 @@ test("no consent: the import is held as consent_held, no model is called and not
     for (const e of [text, url]) {
       assert.equal((await w.importRow(e.import_id)).status, "consent_held");
       assert.deepEqual((await w.actions(e.import_id)), [], "nothing is proposed");
-      assert.equal((await w.taskOf(e.import_id)).release_reason, "not_charged");
+      assert.equal(await w.taskOf(e.import_id), undefined, "no task is reserved without consent (S1-15)");
     }
     // Deterministic work still happened for the page, as the policy matrix says ("consent_held; deterministic only").
     assert.deepEqual((await w.extractions(url.import_id)).map((x) => x.kind), ["det"]);
@@ -101,7 +103,7 @@ test("a revoked consent is noticed too: the next job is held and no model is cal
     await w.run();
     assert.equal((await w.importRow(e.import_id)).status, "consent_held");
     assert.equal(w.model.sends.length, 0);
-    assert.equal((await w.taskOf(e.import_id)).state, "released");
+    assert.equal(await w.taskOf(e.import_id), undefined, "no task is reserved without consent (S1-15)");
   } finally { await w.db.close(); }
 });
 
@@ -114,8 +116,10 @@ test("AI paused by the breaker, a global cap or the ai flag defers the job with 
       ["global_monthly_cap", () => w.setOps({ global_monthly_cap_pence: 0 }), () => w.setOps({ global_monthly_cap_pence: 100000 })],
       ["ai_disabled", () => w.setFlag("ai", "off"), () => w.setFlag("ai", "on")],
     ];
+    // A different document each time: reconciliation would rightly take the same booking again for a repeat.
+    const docs = { breaker_open: "flight", global_daily_cap: "hotel", global_monthly_cap: "receipt", ai_disabled: "recipe" };
     for (const [reason, pause, resume] of pauses) {
-      const ai = await w.submitText(owner, `${textOf("flight")}\n(${reason})`);
+      const ai = await w.submitText(owner, `${textOf(docs[reason])}\n(${reason})`);
       await pause();
       const url = await w.submitUrl(owner, withFlight(w, `https://airline.example/${reason}`, { ...flightLd, reservationNumber: `R${reason.length}ZZZ9` }));
       const s = await w.run();
@@ -124,7 +128,10 @@ test("AI paused by the breaker, a global cap or the ai flag defers the job with 
       assert.deepEqual(await w.spends(owner), [], `${reason}: no call was begun`);
       const j = await w.job(ai.import_id);
       assert.deepEqual([j.state, j.attempts, j.last_error], ["pending", 0, reason], `${reason}: deferred, no attempt used`);
-      assert.deepEqual(await states(w, ai.import_id), { import: "queued", task: "reserved", job: "pending" }, reason);
+      // While the load sees AI paused (the breaker, the flag) no task is even reserved; a global cap is the database's
+      // refusal of the call, after the reservation, which the job keeps (S1-15).
+      const task = reason.startsWith("global") ? "reserved" : undefined;
+      assert.deepEqual(await states(w, ai.import_id), { import: "queued", task, job: "pending" }, reason);
       assert.equal((await w.importRow(url.import_id)).status, "needs_review", `${reason}: the page was parsed without a model`);
       // The pause ends: the same job runs and settles.
       await resume();
@@ -148,7 +155,8 @@ test("a missing stored object is a deferral, never a failed attempt; it runs onc
     assert.deepEqual([s.claimed, s.deferred, s.completed, s.dead, s.retried], [1, 1, 0, 0, 0]);
     const j = await w.job(e.import_id);
     assert.deepEqual([j.state, j.attempts, j.last_error], ["pending", 0, "object_missing"], "no attempt was used");
-    assert.deepEqual(await states(w, e.import_id), { import: "queued", task: "reserved", job: "pending" });
+    // Deferred before any model request, so no task is reserved yet (S1-15).
+    assert.deepEqual(await states(w, e.import_id), { import: "queued", task: undefined, job: "pending" });
     assert.equal(w.model.sends.length, 0);
     assert.deepEqual(await w.spends(owner), []);
     assert.equal((await w.events(e.import_id)).filter((x) => x.event === "job.retry").length, 0, "not a retry");
@@ -179,7 +187,8 @@ test("a file with sidecar text finishes without its object; one never uploaded g
     assert.deepEqual([s.dead, s.deferred], [1, 0]);
     const imp = await w.importRow(never.import_id);
     assert.deepEqual([imp.status, imp.last_error], ["failed", "upload_missing"]);
-    assert.deepEqual([(await w.taskOf(never.import_id)).state, (await w.taskOf(never.import_id)).release_reason], ["released", "dead"]);
+    // It never reached the model, so no task was ever reserved to release (S1-15).
+    assert.equal(await w.taskOf(never.import_id), undefined);
   } finally { await w.db.close(); }
 });
 
@@ -403,11 +412,17 @@ test("an amendment-like booking is also held when auto-filing is off (it was rev
   try {
     await w.submitUrl(owner, withFlight(w, "https://airline.example/a"));
     await w.run();
+    // With reconciliation (CONTRACT §15) the same booking again is a repeat: nothing is proposed, nothing filed.
     const e = await w.submitUrl(owner, withFlight(w, "https://airline.example/b", { ...flightLd, name: "Changed" }));
     await w.run();
-    const [act] = await w.actions(e.import_id);
+    assert.deepEqual([(await w.importRow(e.import_id)).status, (await w.actions(e.import_id)).length], ["duplicate", 0]);
+    // When reconciliation can't answer (its lookup fails), the S1-08 guard still holds it for a person, as before.
+    const f = await w.submitUrl(owner, withFlight(w, "https://airline.example/c", { ...flightLd, name: "Changed again" }));
+    await w.run({ store: flaky(w, "inbox_reconcile_lookup", 10) });
+    const [act] = await w.actions(f.import_id);
     assert.equal(act.state, "proposed");
     assert.ok(act.match.policy_reasons.includes("possible_amendment") && act.match.policy_reasons.includes("not_opted_in"));
+    assert.equal(act.match.reconcile, undefined, "decided by the guard, not by reconciliation");
   } finally { await w.db.close(); }
 });
 
@@ -424,7 +439,7 @@ test("the same content as an earlier import is a duplicate: no model, no charge,
     const dup = await w.importRow(second.import_id);
     assert.deepEqual([dup.status, dup.duplicate_of], ["duplicate", first.import_id]);
     assert.deepEqual([(await w.actions(second.import_id)).length, (await w.extractions(second.import_id)).length], [0, 0]);
-    assert.equal((await w.taskOf(second.import_id)).release_reason, "not_charged");
+    assert.equal(await w.taskOf(second.import_id), undefined, "no task is reserved for it (S1-15)");
     assert.equal(w.model.sends.length, 1, "only the first was read");
   } finally { await w.db.close(); }
 });
@@ -440,7 +455,7 @@ test("a link with nothing readable keeps its URL for review: a bare list.add_lin
     const [a] = await w.actions(e.import_id);
     assert.deepEqual([a.kind, a.state, a.payload.url], ["list.add_link", "proposed", "https://blog.example/unreachable-page"]);
     assert.equal((await w.importRow(e.import_id)).status, "needs_review");
-    assert.equal((await w.taskOf(e.import_id)).state, "released");
+    assert.equal(await w.taskOf(e.import_id), undefined, "no task is reserved for a bare link (S1-15)");
   } finally { await w.db.close(); }
 });
 
