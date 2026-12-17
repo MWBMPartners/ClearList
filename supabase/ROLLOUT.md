@@ -27,6 +27,8 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **trip-ai v2 was deployed on 17 December 2026 at 15:42 UTC** (commit `13b96e6b`, owner's go-ahead). Text sent to the model now has every id blanked whole. In v1, about 9% of random ids went out mostly intact, because the digit rule cut them first. It answers 401 without a session.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
