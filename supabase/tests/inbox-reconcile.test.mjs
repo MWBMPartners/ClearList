@@ -99,8 +99,8 @@ async function processImport(f, uid, id, { gates, text, imp: given } = {}) {
     post = await reconcile({ ...base, extractionVersion: 1, change: change.change }, deps);
   }
   const version = (await f.db.query("SELECT count(*)::int AS n FROM inbox_extractions WHERE import_id = $1", [imp.id])).rows[0].n + 1;
-  await f.seedExtraction(imp, { version, kind: "det", schema_version: "inbox-schemas-v2", domain: route?.domain === "receipt" || id.includes("receipt") || id.includes("refund") ? "receipt" : "booking",
-    draft: route?.extraction?.draft ?? {} });
+  const domain = route && route.domain !== "unknown" ? route.domain : post.entity?.kind ?? fx.item.domain ?? "booking";
+  await f.seedExtraction(imp, { version, kind: "det", schema_version: "inbox-schemas-v2", domain, draft: route?.extraction?.draft ?? {} });
   let kind = null, payload = null, policy = "review";
   if (post.action) ({ kind, payload } = post.action), policy = post.policy;
   else if ((post.outcome === "new" || post.keepProposed) && proposed) ({ kind, payload } = allocateIds(proposed, randomUUID).value);
