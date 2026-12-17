@@ -89,3 +89,9 @@ verify_jwt = false
 # (gateway check plus internal getUser); a capture key is not accepted.
 [functions.inbox-api]
 verify_jwt = true
+
+# The Smart Inbox worker. pg_cron (through pg_net), inbox-ingest and inbox-api call it with a
+# shared secret (INBOX_WORKER_SECRET) as the bearer token, which the gateway's JWT check would
+# refuse, so the function checks the secret itself before doing anything.
+[functions.inbox-worker]
+verify_jwt = false

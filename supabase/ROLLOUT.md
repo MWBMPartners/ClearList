@@ -39,6 +39,11 @@
 > undo) and the SQL check of action payloads. It needs `20261218100000_inbox_core` first; push it with the other
 > inbox migrations, only with the owner's approval (B6 item 1); see "Smart Inbox device RPCs" below.
 >
+> **`20261218100300_inbox_worker` is NOT applied to any database.** Smart Inbox batch S1-08 (branch `local/inbox-worker`,
+> 18 December 2026): the `inbox-worker` function's database calls (load, write, the overnight lane's bookkeeping) and one
+> nullable column on `inbox_jobs`. It needs `20261218100000`, `20261218100100` and `20261218100200`; push it with them,
+> only with the owner's approval (B6 item 1); see "Smart Inbox worker" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -103,21 +108,22 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-four files and no table
+Pending migrations go out in two pushes. Step A has thirty-five files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
 "Membership authority, leaving and succession"), nor are the thirty-second,
 `20261218100000_inbox_core` (see "Smart Inbox core"), the thirty-third,
 `20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger") and the thirty-fourth,
-`20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"). Step B, the one destructive
+`20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs") and the thirty-fifth,
+`20261218100300_inbox_worker` (see "Smart Inbox worker"). Step B, the one destructive
 file, waits for the legacy-table export. Twenty-four step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
-`20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`), so production applies
+`20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`, `20261218100300`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -184,6 +190,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218100000_inbox_core
 #   20261218100100_inbox_queue_ledger
 #   20261218100200_inbox_device_rpcs
+#   20261218100300_inbox_worker
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1517,6 +1524,31 @@ Rollback, before any inbox data exists: drop the five RPCs and the helpers (`inb
 `inbox_lock_action`), the trigger `inbox_actions_payload` and its function, the indexes
 `inbox_actions_owner_updated` and `inbox_imports_owner_status`, the constraint `inbox_actions_undo` and the two
 columns. Evidence: `supabase/tests/inbox-device-rpcs.test.mjs`.
+
+## Smart Inbox worker (`20261218100300_inbox_worker`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-08
+(`docs/universal-inbox/PLAN.md` §1 and §3). It needs `20261218100000_inbox_core`, `20261218100100_inbox_queue_ledger`
+and `20261218100200_inbox_device_rpcs`. Push it with the inbox migrations, only when the owner approves them
+(`BLOCKERS.md` B6 item 1).
+
+What applying it does:
+
+- adds one nullable column, `inbox_jobs.carry` (what an overnight job keeps until its batch result arrives), on a
+  service-only table;
+- adds service-only functions (EXECUTE to `service_role` only) that the `inbox-worker` Edge function calls:
+  `inbox_worker_load`, `inbox_worker_write`, `inbox_worker_set_carry` and the batch bookkeeping
+  `inbox_worker_batch_open`, `_mark`, `_list` and `_jobs`.
+
+It changes no existing row, policy or grant. Deploying the function is a separate step. Before it can run, the owner sets
+the secret `INBOX_WORKER_SECRET` on `inbox-worker`, `inbox-ingest` and `inbox-api` (the same value as the Vault entry
+`inbox_worker_secret`), and `ANTHROPIC_API_KEY` plus `INBOX_MODEL_MODE=live` on `inbox-worker` once budget B4 is approved.
+Until then the function's model client is simulated and answers every request with an empty reply, so every import goes
+to review and nothing is charged. `verify_jwt = false` for `inbox-worker`: pg_net sends the worker secret, not a JWT, and
+the function checks the secret itself.
+
+Rollback, before any inbox data exists: drop the seven functions and the column `inbox_jobs.carry` with its constraint.
+Evidence: `supabase/tests/inbox-worker.test.mjs`, `inbox-pipeline.test.mjs` and `inbox-batch.test.mjs`.
 
 ## Smoke and lifecycle checks
 

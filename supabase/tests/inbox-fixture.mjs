@@ -54,8 +54,12 @@ export const DEVICE_SERVICE_RPCS = ["inbox_payload_value_ok(text,jsonb,integer)"
   "inbox_import_json(uuid)", "inbox_action_json(uuid)", "inbox_unresolved(uuid)", "inbox_refresh_import(uuid)", "inbox_lock_action(uuid,uuid)"];
 /** The trigger that checks an approved action's payload (EXECUTE to nobody). */
 export const DEVICE_TRIGGER_FUNCTIONS = ["inbox_check_action_payload()"];
+// S1-08 (20261218100300_inbox_worker) adds the worker's service-only RPCs; they join SERVICE_RPCS the same way.
+export const WORKER_SERVICE_RPCS = ["inbox_worker_load(uuid,uuid)", "inbox_worker_write(uuid,uuid,jsonb,jsonb,text,uuid)",
+  "inbox_worker_set_carry(uuid,uuid,jsonb)", "inbox_worker_batch_open(uuid[])", "inbox_worker_batch_mark(uuid,text,text)",
+  "inbox_worker_batch_list(text)", "inbox_worker_batch_jobs(uuid)"];
 CLIENT_RPCS.push(...DEVICE_RPCS);
-SERVICE_RPCS.push(...DEVICE_SERVICE_RPCS);
+SERVICE_RPCS.push(...DEVICE_SERVICE_RPCS, ...WORKER_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...DEVICE_TRIGGER_FUNCTIONS);
 /** The import statuses the unresolved count includes (the rest it never counts). */
 export const UNRESOLVED_STATUSES = ["needs_review", "failed", "quota_held", "consent_held"];
@@ -364,6 +368,8 @@ export async function inboxDeviceFixture({ skip = [] } = {}) {
 // ── S1-02: the queue, the ledger, tiers and grants (20261218100100) ─────────────────────────────────────────────
 
 export const QUEUE_LEDGER = "20261218100100";
+/** S1-08 (20261218100300_inbox_worker) adds the worker's RPCs on top of the queue, so a database without the queue has none of it. */
+export const WORKER_RPCS_VERSION = "20261218100300";
 /** The ledger's tables: tiers (clients read), grants and tasks (owners read their own), spend (nobody). */
 export const LEDGER_TABLES = ["clearlist_plan_tiers", "clearlist_plan_grants", "clearlist_ai_tasks", "clearlist_ai_spend"];
 /** The ledger's service RPCs (EXECUTE to service_role only). */

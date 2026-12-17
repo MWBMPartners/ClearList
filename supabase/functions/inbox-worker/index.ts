@@ -1,0 +1,49 @@
+/**
+ * inbox-worker — Supabase Edge Function
+ * ======================================
+ * The Smart Inbox worker (docs/universal-inbox/PLAN.md §0 decision 2, §1, §3; CONTRACT.md §13). One POST starts one pass and
+ * answers 202 at once; the pass runs in the background. Auth is a shared secret, so the gateway runs with verify_jwt = false
+ * (pg_net sends the secret as a bearer token, which the gateway's JWT check would refuse):
+ *   Authorization: Bearer <INBOX_WORKER_SECRET>
+ * Who calls it (a lost call only delays work: the sweep and the next call run every job):
+ *   - pg_cron through pg_net every minute (instant), at 01:00 UTC (batch-submit) and every 15 minutes (batch-poll), once the
+ *     owner enables pg_net and puts the URL and the secret in Vault ('inbox_worker_url', 'inbox_worker_secret');
+ *   - inbox-ingest and inbox-api after an import joins the instant lane (_shared/inbox/kick.ts);
+ *   - the app, when it comes to the foreground, through inbox-api {"op":"kick"}.
+ * SECRETS   INBOX_WORKER_SECRET (required: without it every call is 503 unconfigured).
+ *           INBOX_MODEL_MODE=live and ANTHROPIC_API_KEY (optional, both needed): live model calls, only once budget B4 is
+ *           approved. Without them the model client is simulated: every request is answered with an empty reply, so every
+ *           import goes to review and nothing is charged.
+ *           SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (through _shared/supabase.ts).
+ * LOGS      one line per request (status, mode) and per pass (counts). Never text, names, URLs, ids, headers or model replies.
+ */
+
+import { serviceAdapter, serviceClient } from "../_shared/supabase.ts";
+import { createModelClient, type ModelClient } from "../_shared/inbox/model.ts";
+import { supabaseInboxStorage } from "../_shared/inbox/storage.ts";
+import { denoNet } from "../_shared/safe-fetch/deno-net.ts";
+import { fetchStructuredPage } from "../_shared/safe-fetch/structured.ts";
+import { createWorkerHandler } from "./handler.ts";
+import { WorkerStore } from "./store.ts";
+
+// Deno's types don't declare EdgeRuntime; Supabase's runtime defines it. Without it (local serve) the pass runs unawaited.
+const edge = (globalThis as unknown as { EdgeRuntime?: { waitUntil(task: Promise<unknown>): void } }).EdgeRuntime;
+
+const key = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
+const live = Deno.env.get("INBOX_MODEL_MODE") === "live" && key.length > 0;
+// One client for the isolate: a simulated batch lives in it.
+const client: ModelClient = live ? createModelClient({ mode: "live", apiKey: key, fetch: (...a) => fetch(...a) }) : createModelClient({ mode: "simulated", batchPollsUntilEnded: 0 });
+
+Deno.serve(createWorkerHandler({
+  secret: Deno.env.get("INBOX_WORKER_SECRET") ?? "",
+  background: start => { const task = start(); if (edge) edge.waitUntil(task); },
+  worker: () => ({
+    store: new WorkerStore(serviceAdapter),
+    storage: supabaseInboxStorage(serviceClient.storage),
+    client,
+    fetchPage: async url => { const r = await fetchStructuredPage(denoNet, url); return r.ok ? r.structured : null; },
+    now: () => Date.now(),
+    newUuid: () => crypto.randomUUID(),
+    log: line => console.log(JSON.stringify(line)),
+  }),
+}));

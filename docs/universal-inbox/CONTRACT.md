@@ -256,3 +256,33 @@ Both use the section 7 error body (404 adds the code `not_found`). The signed UR
 
 **The kick hook S1-08 fills in:** `kickInstantWorker()` in `_shared/inbox/kick.ts` (no arguments, never throws). Ingest and `inbox-api` call it through `EdgeRuntime.waitUntil` when `inbox_submit_core` answers `kick: true`, and on a manual kick.
 
+
+## 13. The worker (S1-08)
+
+`inbox-worker` (`verify_jwt = false`; a shared secret checked in code). Code: `supabase/functions/inbox-worker/{index,handler,pipeline,batch,store}.ts`, `supabase/functions/_shared/inbox/kick.ts`, and the database calls in `supabase/migrations/20261218100300_inbox_worker.sql`. Tests: `supabase/tests/inbox-worker.test.mjs`, `inbox-pipeline.test.mjs`, `inbox-batch.test.mjs`. No device or app calls it, so the wire contract above is unchanged.
+
+**Entry.** `POST /functions/v1/inbox-worker` with `Authorization: Bearer <INBOX_WORKER_SECRET>` and `{"mode": "instant" | "batch-submit" | "batch-poll"}`. It answers `202 {"v":1,"started":true,"mode"}` at once and runs the pass in the background (a pass takes up to 150 s; pg_net waits 5). Errors: 405, 401 (wrong secret), 400 (bad body), 503 `unconfigured` (no secret set). Who starts it, and a lost start only delays work (the sweep and the next start run every job):
+
+- pg_cron through pg_net, from `clearlist_inbox_schedule()` (S1-02): `instant` every minute, `batch-submit` at 01:00 UTC, `batch-poll` every 15 minutes. It does nothing until the owner enables pg_net and puts `inbox_worker_url` and `inbox_worker_secret` in Vault.
+- `inbox-ingest` and `inbox-api`, through `kickInstantWorker()`: a POST of `{"mode":"instant"}` to `<SUPABASE_URL>/functions/v1/inbox-worker`, when an import joins the instant lane and on `{"op":"kick"}` (the app's foreground kick). It needs `SUPABASE_URL` and `INBOX_WORKER_SECRET` on the calling function; without them it does nothing. It names no owner and no import.
+
+**An instant pass** runs `inbox_sweep()`, then claims 5 jobs at a time (`inbox_claim_jobs('instant', 5, 180)`) and runs them side by side until the lane is empty or 110 s have passed. No model call starts after 145 s. A pass never throws: if the database can't be reached it ends and the jobs stay queued.
+
+**A job's stages**, each idempotent: `load`, `consent`, `object`, `route`, `validate`, `match`, `policy`, `write`, `audit`, `complete`.
+
+| Stage | What it does |
+| --- | --- |
+| `load` | `inbox_worker_load`: the import, its attachment, consent, settings, flags, the ops row, the task's ledger state, an extraction this same job already wrote, the owner's earlier imports with their latest drafts, and the shared trips the owner belongs to. The same content as an earlier live import is a `duplicate` here (no model, no charge). |
+| `consent`, `object` | No consent means no model call (a deterministic parse still runs) and the import is `consent_held`. A file's bytes are fetched only when it has no sidecar text; a missing object is `inbox_defer_job` (no attempt used), and after a day `upload_missing` (dead-lettered, released). A shared URL's page comes through the SSRF-safe fetcher. |
+| `route` | `routeImport` (instant) or `routeOvernight`. Every model call goes through the ledger: `clearlist_ai_call_begin` (the database checks the ai flag, consent, the breaker, the task ceiling and the global caps), then `clearlist_ai_call_end`. A refusal defers the job (AI paused), holds it (no consent) or sends it to review with no charge (over the ceiling). A rerun reuses the extraction the job already stored, so it makes no second call. |
+| `validate`, `match`, `policy` | The adapter proposes the action; `matchDraft` runs against the owner's earlier imports and shared trips; `decide` applies PLAN §8. **A booking whose reference matches an earlier import of the same user is `needs_review` with reason `possible_amendment`, never auto-filed (until S2-03).** Auto-filing also needs the user's opt-in, the `auto_file` flag and the benchmark threshold (D6, off until S2-15 is approved). |
+| `write` | `inbox_worker_write`, under the lease, in one transaction: the extraction (version 1; a rerun rewrites the same version), then the actions in their slots, with server-allocated ids a rerun keeps. An approval whose payload fails the SQL check is stored as a proposal. The reasons are kept in `inbox_actions.match` as codes. |
+| `audit`, `complete` | One `worker.processed` event (ids, codes and counts, no content), then `inbox_complete_job`: the import's status (`needs_review`, `ready`, `duplicate`, `consent_held`), the task settled only when the route made a model extraction that produced a draft and a call was made, else released as `not_charged`, and the job done. |
+
+**Failures.** A model 429, 5xx or timeout uses an attempt (`inbox_fail_job`, backoff 60 s, 120 s, 240 s, 480 s, plus the provider's `Retry-After`) and dead-letters after 5, releasing the task; a 401 or 400 dead-letters at once. A timeout keeps its maximum held in the ledger (it may have billed), so a retry that no longer fits the ceiling goes to review, uncharged. A late worker holding a stale lease is refused and writes nothing.
+
+**The overnight lane.** `batch-submit` claims overnight jobs with a 26 h lease, runs each to its extraction call, begins a `batch` ledger call per job and sends one Message Batches request (`custom_id` = job id; no `fallbacks`). What a job needs meanwhile is kept in `inbox_jobs.carry`. `batch-poll` reads each ended batch and finishes every job from its result by `custom_id`, never by position, ending the ledger call with what the result used (half price). An errored or expired result is retried the next night, then the import goes to `needs_review` (`batch_failed`) with no charge. A batch the provider no longer knows, or a submit that died before the provider answered, requeues its jobs. With the simulated client (the default until budget B4) a batch lives only in the process, so `batch-submit` polls in the same pass.
+
+**Secrets.** `INBOX_WORKER_SECRET` (required). `INBOX_MODEL_MODE=live` plus `ANTHROPIC_API_KEY` switch on real model calls; without both, the client is simulated and answers every request with an empty reply, so every import goes to review and nothing is charged.
+
+**Logs** hold one line per request and per pass (status, mode, counts) and one per job (lane, status, route reason). Never text, names, URLs, ids, headers or model replies.

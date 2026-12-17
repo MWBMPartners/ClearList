@@ -19,6 +19,9 @@ export interface InboxStorage {
   upload(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** A URL that reads [path] for [expiresIn] seconds, or null when there is no such object. Never log it. */
   signedUrl(path: string, expiresIn: number): Promise<string | null>;
+  /** The object's bytes, or null when there is no such object (the worker defers: the client may still be uploading).
+   *  Throws StorageUnavailable when Storage can't answer. */
+  download(path: string): Promise<Uint8Array | null>;
 }
 
 type StorageError = { message?: string; status?: number | string; statusCode?: number | string } | null;
@@ -29,6 +32,7 @@ export interface BucketApi {
   upload(path: string, body: Uint8Array, options: { contentType: string; upsert: boolean }): PromiseLike<{ data: unknown; error: StorageError }>;
   exists(path: string): PromiseLike<{ data: boolean | null; error: StorageError }>;
   createSignedUrl(path: string, expiresIn: number): PromiseLike<{ data: { signedUrl: string } | null; error: StorageError }>;
+  download(path: string): PromiseLike<{ data: Blob | null; error: StorageError }>;
 }
 export interface StorageApi { from(bucket: string): BucketApi }
 
@@ -48,6 +52,11 @@ export function supabaseInboxStorage(storage: StorageApi, bucket = INBOX_BUCKET)
       const r = await api().createSignedUrl(path, expiresIn);
       if (r.error) { if (statusOf(r.error) === 404) return null; throw new StorageUnavailable("signedUrl"); }
       return r.data?.signedUrl ?? null;
+    },
+    async download(path) {
+      const r = await api().download(path);
+      if (r.error) { if (statusOf(r.error) === 404 || statusOf(r.error) === 400) return null; throw new StorageUnavailable("download"); }
+      return r.data ? new Uint8Array(await r.data.arrayBuffer()) : null;
     },
   };
 }
