@@ -26,6 +26,8 @@ final class BillUITests: XCTestCase {
         let keep = app.buttons["Keep Editing"]
         if keep.exists { keep.tap() } else { app.otherElements["PopoverDismissRegion"].firstMatch.tap() }
         XCTAssertTrue(waitUntil { !discard.exists }, "Keep Editing closes the question")
+        // The form can have scrolled the restaurant field off the top (a lazy row then doesn't exist), so it is scrolled back first.
+        app.reveal(app.textFields["bill-merchant"], above: true)
         XCTAssertTrue(app.textFields["bill-merchant"].waitForExistence(timeout: 5), "Keep Editing stays in the editor")
         element(app, "bill-cancel").tap()
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
