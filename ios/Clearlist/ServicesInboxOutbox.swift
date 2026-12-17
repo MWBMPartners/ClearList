@@ -48,6 +48,8 @@ nonisolated struct InboxOutboxItem: Codable, Identifiable, Equatable, Sendable {
     var importID: UUID?
     let createdAt: Date
     var updatedAt: Date
+    /// The envelope `channel` (`ios_share`, `ios_app`, ...). nil reads as `ios_share`, which is what S1-04 wrote.
+    var channel: String?
 }
 
 nonisolated struct InboxOutbox: Sendable {
@@ -79,7 +81,7 @@ nonisolated struct InboxOutbox: Sendable {
 
     @discardableResult
     func enqueueText(_ text: String, scope: String, captureID: UUID, title: String? = nil,
-                     itemID: UUID = UUID()) throws -> InboxOutboxItem {
+                     itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
         let data = Data(text.utf8)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw InboxOutboxError.invalidInput }
         guard data.count <= Self.maxTextBytes else { throw InboxOutboxError.tooLarge }
@@ -89,18 +91,18 @@ nonisolated struct InboxOutbox: Sendable {
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .text, title: title,
                                    fileName: "text.txt", mimeType: "text/plain", byteCount: Int64(data.count),
                                    sha256: Self.hex(SHA256.hash(data: data)), status: .localPending, attempts: 0,
-                                   createdAt: .now, updatedAt: .now)
+                                   createdAt: .now, updatedAt: .now, channel: channel)
         return try commit(item, part: part)
     }
 
     @discardableResult
     func enqueueURL(_ url: String, scope: String, captureID: UUID, title: String? = nil,
-                    itemID: UUID = UUID()) throws -> InboxOutboxItem {
+                    itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
         guard url.count <= 2048, let parsed = URL(string: url), ["http", "https"].contains(parsed.scheme?.lowercased())
         else { throw InboxOutboxError.invalidInput }
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .url, url: url,
                                    title: title, byteCount: 0, status: .localPending, attempts: 0,
-                                   createdAt: .now, updatedAt: .now)
+                                   createdAt: .now, updatedAt: .now, channel: channel)
         return try commit(item, part: nil)
     }
 
@@ -108,7 +110,7 @@ nonisolated struct InboxOutbox: Sendable {
     /// as soon as it passes the size cap.
     @discardableResult
     func enqueueFile(copying source: URL, name: String? = nil, mimeType: String?, scope: String, captureID: UUID,
-                     itemID: UUID = UUID()) throws -> InboxOutboxItem {
+                     itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
         try prepareDirectories()
         let part = filesDirectory.appendingPathComponent("\(itemID.uuidString).part")
         FileManager.default.createFile(atPath: part.path, contents: nil, attributes: Self.fileAttributes)
@@ -134,7 +136,7 @@ nonisolated struct InboxOutbox: Sendable {
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .file,
                                    fileName: Self.safeName(name ?? source.lastPathComponent), mimeType: mimeType,
                                    byteCount: total, sha256: Self.hex(hasher.finalize()), status: .localPending,
-                                   attempts: 0, createdAt: .now, updatedAt: .now)
+                                   attempts: 0, createdAt: .now, updatedAt: .now, channel: channel)
         return try commit(item, part: part)
     }
 

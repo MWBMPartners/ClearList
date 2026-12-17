@@ -35,7 +35,7 @@ nonisolated enum QuantityFormat {
 /// Shared App Group identifier.
 /// Must match the "App Groups" capability in BOTH the main app AND the Share Extension targets.
 /// To set up: Xcode → target → Signing & Capabilities → + Capability → App Groups → add "group.com.mwbm.Clearlist"
-enum AppGroup {
+nonisolated enum AppGroup {
     static let identifier = "group.com.mwbm.Clearlist"
 }
 

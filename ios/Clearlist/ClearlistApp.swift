@@ -22,6 +22,18 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// Smart Inbox: the system relaunches the app to deliver results of a background upload (the app's own or a
+    /// share extension's); the session is recreated and `completionHandler` runs once its events are handled.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        if !InboxUploader.handleBackgroundEvents(identifier: identifier, completion: completionHandler) { completionHandler() }
+    }
+
+    /// Smart Inbox: each time the app comes to the foreground it sends what the outbox is holding.
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        InboxUploader.drainOnForeground(scope: try? AppGroupService.activeAccountScope())
+    }
+
     /// Travel times answered a moment ago are written before the app is suspended or ends.
     func applicationDidEnterBackground(_ application: UIApplication) { TravelCache.flushAll() }
     func applicationWillTerminate(_ application: UIApplication) { TravelCache.flushAll() }
