@@ -290,7 +290,8 @@ test("a place page is list.add_link plus a typed place draft behind domain:place
   const r = await routeImport(inp, deps);
   const draft = r.extraction.draft;
   assert.equal(draft.kind, "place");
-  assert.deepEqual(draft.place, { name: "Casa Lumen", address: "Rua do Almada 88", city: "Porto", country: "Portugal" });
+  // S2-10 (PARSERS §2.2): a place read from JSON-LD also carries its category, a label from schema.org's type.
+  assert.deepEqual(draft.place, { name: "Casa Lumen", address: "Rua do Almada 88", city: "Porto", country: "Portugal", category: "restaurant" });
   assert.equal(proposeFor("link", draft, inp).kind, "list.add_link");
   assert.deepEqual(placeDraft(draft), {
     kind: "place.save", flag: "domain:places", missingModule: "saved places", url: "https://casalumen.example/", name: "Casa Lumen",

@@ -20,8 +20,12 @@ export { invoiceAdapter, invoiceTypedDrafts, proposeInvoice } from "./invoice.ts
 export const SLICE_ADAPTERS: AdapterRegistry = {
   booking: bookingAdapter, receipt: receiptAdapter, recipe: recipeAdapter, link: linkAdapter,
 };
-/** Every domain with an adapter: the slice domains, then the shopping list and the invoice (S2-10). */
-export const ALL_ADAPTERS: AdapterRegistry = { ...SLICE_ADAPTERS, shopping_list: shoppingListAdapter, invoice: invoiceAdapter };
+/** Every domain with an adapter, in the order the router tries them: a page's invoice is read before the generic link that
+ *  would otherwise claim it for its title, and the link adapter stays last (S2-10). */
+export const ALL_ADAPTERS: AdapterRegistry = {
+  booking: bookingAdapter, receipt: receiptAdapter, recipe: recipeAdapter, invoice: invoiceAdapter, shopping_list: shoppingListAdapter,
+  link: linkAdapter,
+};
 
 type Loose = {
   propose(d: DomainDraft, i: ExtractionInput): ProposedAction | null;

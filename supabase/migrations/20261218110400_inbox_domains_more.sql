@@ -503,6 +503,12 @@ GRANT EXECUTE ON FUNCTION public.inbox_action_payload_error(text, jsonb) TO serv
 -- clearlist_inbox_export (20261218110200), unchanged but for 'typed_drafts' in
 -- each import's entry: {import, attachments, extractions, actions, events,
 -- task, calls, entity_link, typed_drafts}.
+-- Applied only where 20261218110200 has created the function (a test that leaves
+-- that file out must still apply this one, and then that file, in either order).
+DO $migration$
+BEGIN
+  IF to_regprocedure('public.clearlist_inbox_export(uuid,text,integer)') IS NOT NULL THEN
+    EXECUTE $f$
 CREATE OR REPLACE FUNCTION public.clearlist_inbox_export(p_owner uuid, p_cursor text, p_limit integer)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = '' AS $$
@@ -597,4 +603,8 @@ BEGIN
     'more', v_more, 'account', v_account, 'imports', v_imports, 'originals', v_originals);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.clearlist_inbox_export(uuid, text, integer) FROM PUBLIC, anon, authenticated, service_role;
+    $f$;
+    REVOKE ALL ON FUNCTION public.clearlist_inbox_export(uuid, text, integer) FROM PUBLIC, anon, authenticated, service_role;
+  END IF;
+END
+$migration$;

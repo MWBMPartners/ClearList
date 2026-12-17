@@ -174,14 +174,13 @@ function durationMs(value: string): number | null {
 type Props = Map<string, Line[]>;
 type Parsed = { props: Props };
 
-/** The endpoint of an instant: its wall time in the event's zone when the zone is known and the event prints a place (so
- *  the validator keeps `time_zone`, which must rest on a place), else in the capture's zone. Either way the offset is
- *  written, so the plan keeps the exact instant. */
-function endpointOf(ms: number, zone: string | null, place: string, captureZone: string): RawEndpoint {
-  const useZone = zone !== null && place !== "" ? zone : captureZone;
-  const wall = wallIn(ms, useZone);
-  const offset = offsetText(ms, useZone);
-  return { date: wall.date, time: wall.time, quote: `${wall.date} ${wall.time} ${offset}`, place, time_zone: useZone === zone && place !== "" ? zone! : "", offset };
+/** The endpoint of an instant, written in `zone`: the event's own zone when it is known and the event prints a place (so the
+ *  validator keeps `time_zone`, which must rest on a place), else the capture's. The offset is written, so the plan keeps
+ *  the exact instant. Both ends of one event use one zone. */
+function endpointOf(ms: number, zone: string, place: string, named: boolean): RawEndpoint {
+  const wall = wallIn(ms, zone);
+  const offset = offsetText(ms, zone);
+  return { date: wall.date, time: wall.time, quote: `${wall.date} ${wall.time} ${offset}`, place, time_zone: named && place !== "" ? zone : "", offset };
 }
 const dayEndpoint = (day: string, place: string): RawEndpoint => ({ date: day, time: "", quote: day, place, time_zone: "", offset: "" });
 const NONE: RawEndpoint = { date: "", time: "", quote: "", place: "", time_zone: "", offset: "" };
@@ -214,7 +213,9 @@ function eventOf(p: Parsed, captureZone: string): Event | null {
       if (n > 1) to = dayEndpoint(isoDay(start.ms + (n - 1) * DAY_MS), "");
     }
   } else {
-    from = endpointOf(start.ms, start.zone, place, captureZone);
+    const named = start.zone !== null && place !== "";
+    const zone = named ? start.zone! : captureZone;
+    from = endpointOf(start.ms, zone, place, named);
     let endMs: number | null = null;
     if (endLine) {
       const end = momentOf(endLine, captureZone, start.zone);
@@ -224,7 +225,7 @@ function eventOf(p: Parsed, captureZone: string): Event | null {
       if (d !== null) endMs = start.ms + d;
     }
     // An end before the start is kept: the validator drops it and records `end_before_start`.
-    if (endMs !== null && endMs !== start.ms) to = endpointOf(endMs, start.zone, "", captureZone);
+    if (endMs !== null && endMs !== start.ms) to = endpointOf(endMs, zone, "", false);
   }
 
   const lines = [`Event: ${title || "Event"}`];

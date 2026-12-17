@@ -8,7 +8,7 @@ import type { DomainAdapter, ExtractionInput, ProposedAction, ShoppingListDraft 
 import { clean } from "./jsonld.ts";
 
 const HEADING = /^(?:(?:my|the|weekly|weekend|quick|big)\s+)?(?:shopping|groceries|grocery|to[- ]?buy|supermarket|things to buy)(?:\s+(?:list|run|trip))?$/i;
-const BULLET = /^(?:[-*•·▪‣◦–—]|\[[ xX]?\]|\d{1,2}[.)])\s*/u;
+const BULLET = /^(?:(?:[-*•·▪‣◦–—]|\[[ xX]?\])\s*|\d{1,2}[.)]\s+)/u;
 const UNITS = "kg|g|l|ml|lb|lbs|oz|pack|packs|tin|tins|bottle|bottles|bag|bags|box|boxes|dozen|loaf|loaves|can|cans|jar|jars";
 const MAX_ITEMS = 100, MAX_LINE = 60, MAX_WORDS = 6, MAX_TEXT = 4000;
 
@@ -21,7 +21,7 @@ function itemOf(line: string): RawItem | null {
   let m: RegExpExecArray | null;
   if ((m = /^(\d+(?:[.,]\d+)?)\s*[x×]\s+(.+)$/iu.exec(line))) return { name: m[2].trim(), quantity: num(m[1]), unit: "", quote: line };
   if ((m = /^(.+?)\s+[x×]\s*(\d{1,3})$/iu.exec(line))) return { name: m[1].trim(), quantity: num(m[2]), unit: "", quote: line };
-  if ((m = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(${UNITS})\\b\\.?\\s+(.+)$`, "iu").exec(line))) return { name: m[3].trim(), quantity: num(m[1]), unit: m[2], quote: line };
+  if ((m = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(${UNITS})\\b\\.?\\s+(?:of\\s+)?(.+)$`, "iu").exec(line))) return { name: m[3].trim(), quantity: num(m[1]), unit: m[2], quote: line };
   if ((m = /^(\d{1,3})\s+(\p{L}.*)$/u.exec(line))) return { name: m[2].trim(), quantity: num(m[1]), unit: "", quote: line };
   return { name: line, quantity: null, unit: "", quote: line };
 }
