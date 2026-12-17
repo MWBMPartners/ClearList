@@ -23,6 +23,9 @@ struct ActivityEntry: Identifiable {
         case unassignedItem(emoji: String, name: String)
         case joined
         case left
+        /// A trip admin was added or removed (`admin_added` / `admin_removed`, written by the server); `target` is the member.
+        case adminAdded(target: String)
+        case adminRemoved(target: String)
     }
 
     let id = UUID()
@@ -41,6 +44,8 @@ struct ActivityEntry: Identifiable {
         case .unassignedItem(let emoji, let name): return "unassigned \(emoji) \(name)"
         case .joined:                             return "joined the list"
         case .left:                               return "left the list"
+        case .adminAdded(let target):             return TripAIText.madeAdminPhrase(target)
+        case .adminRemoved(let target):           return TripAIText.removedAdminPhrase(target)
         }
     }
 }
