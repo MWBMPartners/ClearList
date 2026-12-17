@@ -33,6 +33,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-17 | S1-11 | Sonnet | `f5bcf4a1` | IOS | build-for-testing and Release OK | `InboxStore.shared` (@Observable). `consentHeld` added to `InboxStatus`. Recipe vectors copied. NOT WIRED yet (S1-12 wires start, foreground and sign-out). Confirm: unmatched links go to a new "Saved Links" list; plans with no trip go to a private "Imported plans" trip |
 | 2026-12-17 | S1-12 | Sonnet | `28b25b22` | IOS | build-for-testing and Release OK; `check.sh` syntax OK | Toolbar `inbox-button` and `inbox-badge` (hidden unless smart filing is on or rows exist); sheet groups Questions, Needs You, On Its Way and Organised; Settings section; launch, foreground and sign-out wiring. FIXED an S1-11 bug: a "which trip" answer was never used (`InboxTripChoices`); Android A-03 needs the same. Copy marked OWNER REVIEW in `ViewsInboxSettingsSection.swift` and `UtilitiesInboxSheetModel.swift` |
 | 2026-12-17 | S1-08 | Sonnet | `56f07751`…`e2bed82a` | BE, DENO | BE 1169/1169 (48 new); deno clean | New migration `20261218100300_inbox_worker` (worker RPCs, `inbox_jobs.carry`). pg_cron to pg_net kick (needs pg_net and Vault `inbox_worker_url`/`inbox_worker_secret`, B6); `kickInstantWorker` POSTs with `INBOX_WORKER_SECRET`. The model is simulated unless `INBOX_MODEL_MODE=live` plus the key. Amendment guard tested. A timeout keeps its maximum held, so the retry goes to review. GAP: typed drafts (`budget.expense`, `place.save`) aren't stored (S2-10 must store them) |
+| 2026-12-17 | S1-13 | Sonnet | see the Slice gate section | BE, DENO, IOS, AND, website | BE 1184/1184 (15 new); deno clean; iOS build-for-testing and Release OK; Android check green; port map `--check` OK; website 58/58 and build OK | Adds `inbox-e2e`, `inbox-channel-contract`, `inbox-gate-harness`. Android parity gates needed bookkeeping for the iOS inbox (see below). Rewrote every `ACCEPTANCE.md` status |
 
 ## iOS tests awaiting the simulator (B1)
 
@@ -56,3 +57,43 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | Grocery receipt to budget | Personal budget | `domain:budget` | S1-09 |
 | Restaurants and attractions | Saved places | `domain:places` | S2-10 |
 | Invoices | Bill or reminder object | `domain:invoices` | S2-10 |
+
+## Slice gate (S1-13)
+
+Run on `local/inbox-gate` (from `claude/smart-inbox` at `f0abf1d5`, every Stage 1 batch except the S1-14 review merged), 17 December 2026. No production access, no deploy, no secrets, no real model call, no simulator touched.
+
+| Proof | Command | Result |
+| --- | --- | --- |
+| BE | `npm ci --prefix supabase/tests --ignore-scripts && node --test --test-concurrency=1 supabase/tests/*.test.mjs` | **1184 pass, 0 fail, 0 skipped** (1169 before this batch, plus 15: 11 in `inbox-e2e`, 4 in `inbox-channel-contract`) |
+| DENO | `deno check --frozen --config supabase/functions/deno.json supabase/functions/*/index.ts` | **14 entry points checked, exit 0** |
+| IOS build-for-testing | `xcodebuild … -scheme Clearlist -destination 'generic/platform=iOS Simulator' build-for-testing CODE_SIGNING_ALLOWED=NO`, under the lock | **TEST BUILD SUCCEEDED** (nothing is run: B1) |
+| IOS Release | `xcodebuild … -configuration Release -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`, under the lock | **BUILD SUCCEEDED** |
+| AND | `./gradlew check --continue --console=plain` (JDK 21), under the lock | **BUILD SUCCESSFUL**; 8,277 test cases in the result files, 0 failures, 0 errors, 0 skipped. It first FAILED, see "Found and fixed" |
+| AND port map | `python3 tools/test_port_map.py --check` | **exit 0**; 2,085 iOS cases: 1,528 ported by name, 26 by a normalised name, 260 renamed, 169 n/a, **102 real gaps** (all Smart Inbox, listed below) |
+| Website | `npm test --prefix web && npm run build --prefix web` | **58/58 tests pass** (6 files); build OK |
+
+The simulator is still unusable (B1: CoreSimulator 1174.21 against the 1215.3 that Xcode needs), so no iOS test was run. `ACCEPTANCE.md` rows that need an iOS run or a device stay `blocked`.
+
+### What the new tests prove
+
+- `supabase/tests/inbox-e2e.test.mjs` runs the whole slice on PGlite with the recorded replies and no network: a `test_synthetic` capture through `submitTrusted`, then the `inbox-worker` handler, `inbox_state`, then a simulated device that decides, claims, acknowledges and undoes. Cases: a JSON-LD booking (no model call, no ledger row, released uncharged); a receipt (one call, one charge, the charge stays after undo); a recipe (suggestions `not_on_list`); a link (bare `list.add_link`); an ambiguous trip (one `which_trip` question, two options, a new trip allowed); Free after 4 (the 5th is `quota_held`, four model calls only); a consent hold (`consent_held`, no model, no charge); a duplicate resubmit (a replay is 200 with one reservation; a second copy is `duplicate` at submit; charged once); an amendment-like booking (held for review with every gate open); ledger totals (task cost equals call cost, a rerun changes nothing, the other user's meters are untouched); and a no-content log test that scans console output, worker logs and `inbox_events` from capture to undo for twelve sentinel strings.
+- `supabase/tests/inbox-channel-contract.test.mjs` sends the same five documents through the HTTP `inbox-ingest` handler (multipart, capture key) and through a synthetic adapter on the trusted entry. It asserts the same success body, the same outcome row for row (status, domain, extraction, actions, task), the same ledger and the same device view. It also shows one Free meter shared by both channels, a PDF landing the same way (private object under the owner's prefix), an owner field refused on both, and the public route refusing `test_synthetic` and `email`. This is the contract Part 2's email adapter will use.
+- `supabase/tests/inbox-gate-harness.mjs` is the shared world (ingest handlers, trusted entry, worker and a simulated device over one PGlite database). It is not a test file.
+
+### Found and fixed
+
+- **Android parity gates failed on the iOS inbox work** (`IosSettingsSourcesTest`, `ClearlistIconsTest`, and a stale `docs/TEST_PORT_MAP.md`). Android code is unchanged, but these checks read the iOS sources: the inbox added 8 `clearlist.*` keys, one SF Symbol (`tray.and.arrow.down`) and 102 test cases. Fixed in commit `cb416016` without weakening a test: the keys go in the test's iOS-only list and the symbol in `sfSymbolsNotDrawn`, each saying "Smart Inbox, not on Android yet"; the port map was regenerated. The 102 cases stay real gaps (not marked n/a) until the Android inbox port.
+
+### Findings for S1-14 and S1-15 (nothing changed in code; each is recorded, not hidden)
+
+1. **A `consent_held` import has no way back.** Granting consent later organises new captures only. The held one stays `consent_held` and visible, and the user has to capture it again. Pinned in `inbox-e2e` (the test says so). `clearlist_inbox_resume_holds` resumes `quota_held` only. Needs a resume path or a documented "capture again" (S1-15).
+2. **Every capture reserves an AI task at submit, before anyone knows it is deterministic.** On Free, a plain link or a JSON-LD booking after the 4th is `quota_held` although it would cost nothing. This follows the PLAN's reservation design (BE tests in `inbox-ledger` expect it), so it is a product decision for the owner (D2, D3), not a bug.
+3. The S1-08 gap stands: typed drafts (`budget.expense`, `place.save`) are not stored (S2-10).
+4. The S2-15 finding stands: a restaurant receipt with a service charge fails the totals check and goes to review (S2-10).
+5. Nothing exercises real Postgres concurrency, real Storage policies, pg_cron or pg_net (PGlite only; B3 and B6).
+
+### Risks to look at first in the security review (S1-14)
+
+1. **PGlite is the only database that ever ran the migrations.** The `SECURITY DEFINER` RPCs, the RLS matrix, the Storage bucket policy and the lease and reservation races have no real-Postgres or multi-connection run. Check search paths, grants and each definer's use of `auth.uid()` by reading, not by the tests.
+2. **The worker's only door is one shared secret.** `inbox-worker` is a public Edge URL guarded by `INBOX_WORKER_SECRET` (constant-time compare), kicked from `inbox-ingest` and from pg_cron through pg_net with a Vault secret. Check its logs, rotation, what a leaked secret can do (run passes, spend within the caps), and that the `submitTrusted` entry, which takes any owner id, is reachable from no route.
+3. **Untrusted content becomes device writes.** Model output and fetched pages produce action payloads that the device applies under server-allocated ids. Check the SQL twin of the payload rules against `contract.ts` (CONTRACT §11.7), the injection handling, the safe-fetch path (live DNS and redirects are not exercised) and the signed URL for originals.
