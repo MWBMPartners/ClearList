@@ -482,3 +482,99 @@ export async function queueFixture({ skip = [] } = {}) {
   return { ...f, client, svc, must, open, submit, submitTexts, grant, tasks, importRow, jobsOf, claim, complete, fail, defer, sweep, begin, end,
     work, spent, balance, due, expire };
 }
+
+// ── S2-01: learned rules (20261218110000) ────────────────────────────────────────────────────────────────────
+
+export const RULES_VERSION = "20261218110000";
+/** The rule tables: the owner reads their own rows, writes none (every write is an RPC or the service role). */
+export const RULE_TABLES = ["inbox_rule_evidence", "inbox_rules"];
+/** The Learned Rules screen's RPCs (EXECUTE to authenticated only). */
+export const RULE_RPCS = ["inbox_rules()", "inbox_rule_edit(uuid,integer,jsonb)", "inbox_rule_disable(uuid,integer,boolean)",
+  "inbox_rule_reset(uuid,integer)", "inbox_rules_reset()", "inbox_rule_from_action(uuid,text,jsonb)"];
+/** The service role's (EXECUTE to service_role only). */
+export const RULE_SERVICE_RPCS = ["inbox_record_rule_evidence(uuid,text)", "inbox_rules_for(uuid)", "inbox_rule_used(uuid,uuid)",
+  "inbox_rules_sweep()"];
+/** The hook on inbox_actions that records the owner's decisions (EXECUTE to nobody). */
+export const RULE_TRIGGER_FUNCTIONS = ["inbox_rule_evidence_hook()"];
+/** Internal helpers (EXECUTE to nobody; the definers above call them as the owner). */
+export const RULE_INTERNAL = ["clearlist_inbox_rule_host(text)", "clearlist_inbox_rule_merchant(text)", "clearlist_inbox_rule_label(text)",
+  "clearlist_inbox_rule_scopes(text,jsonb,text)", "clearlist_inbox_rule_fields(text,jsonb)", "clearlist_inbox_rule_automation(uuid)",
+  "clearlist_inbox_rule_learn(uuid,text,text,text,timestamp with time zone)", "clearlist_inbox_rule_state(inbox_rules,boolean,timestamp with time zone)",
+  "clearlist_inbox_rule_explain(inbox_rules,boolean,timestamp with time zone)", "clearlist_inbox_rule_view(inbox_rules,boolean,timestamp with time zone)",
+  "clearlist_inbox_rule_lock(uuid,uuid)", "clearlist_inbox_rule_fields_ok(text,text,jsonb)"];
+CLIENT_RPCS.push(...RULE_RPCS);
+SERVICE_RPCS.push(...RULE_SERVICE_RPCS);
+TRIGGER_FUNCTIONS.push(...RULE_TRIGGER_FUNCTIONS);
+
+/**
+ * The device world (inboxDeviceFixture) plus learned rules: proposals of each kind to decide on, the Learned
+ * Rules RPCs as a user, the service reads, automation on or off, and a clock that moves an account's rules
+ * and evidence into the past (as time passing would).
+ */
+export async function rulesFixture({ skip = [] } = {}) {
+  const f = await inboxDeviceFixture({ skip });
+  /**
+   * A proposal of [uid]: an import (its url, or the page it was shared from as source.url), extraction 1
+   * ('det' unless [extraction] says otherwise) and one action of [kind] with [payload] (new_ids added).
+   */
+  const propose = async (uid, { kind = "list.add_link", payload = {}, url = null, sourceUrl = null, extraction = "det", state = "proposed",
+    policy = "review" } = {}) => {
+    const imp = await f.seedImport(uid, { status: state === "proposed" ? "needs_review" : "ready",
+      ...(url ? { kind: "url", url } : { kind: "file" }), ...(sourceUrl ? { source: { url: sourceUrl } } : {}) });
+    await f.seedExtraction(imp, extraction === "model" ? { kind: "model", model: "claude-sonnet-5-5", domain: "receipt", schema_version: "receipt-v1" } : {});
+    const newIds = kind === "trip.add_plans" ? { plans: (payload.plans ?? [{}]).map(() => randomUUID()) }
+      : kind === "receipt.create" ? { receipt: randomUUID(), items: (payload.items ?? []).map(() => randomUUID()) }
+      : kind === "recipe.create" ? { recipe: randomUUID() } : { item: randomUUID() };
+    const action = await f.seedAction(imp, { kind, state, policy, payload: { new_ids: newIds, ...payload } });
+    return { imp, action };
+  };
+  /** A list.add_link proposal of [uid] for [url], into [list] if given. */
+  const link = (uid, url, list, over = {}) => propose(uid, { url, payload: { url, ...(list ? { list_hint: list } : {}) }, ...over });
+  /** A receipt.create proposal of [uid] from [merchant], read by [extraction] ('model' unless given). */
+  const receipt = (uid, merchant, { extraction = "model", sourceUrl = null } = {}) => propose(uid, { kind: "receipt.create", extraction, sourceUrl,
+    payload: { merchant, purchased_on: "2026-12-17", currency: "GBP", total_minor: 1234, items: [{ name: "Milk", total_minor: 1234 }] } });
+  /** [uid] makes decision [decision] on a fresh proposal ([make]: a function answering {action}); the decision's answer. */
+  const choose = async (uid, make, decision = "confirm", payload) => {
+    const { action } = await make();
+    const r = await f.decide(uid, action.id, decision, action.version, payload);
+    if (!r.ok) throw Object.assign(new Error(`decide: ${r.message}`), r);
+    return { action: r.data.action, r };
+  };
+  /** [uid]'s rules screen ({ok, data} or the refusal). */
+  const rules = uid => f.call(uid, "inbox_rules");
+  /** [uid]'s rules, as the screen shows them (throws on a refusal). */
+  const rulesOf = async uid => {
+    const r = await rules(uid);
+    if (!r.ok) throw Object.assign(new Error(`inbox_rules: ${r.message}`), r);
+    return r.data.rules;
+  };
+  const edit = (uid, rule, version, changes) => f.call(uid, "inbox_rule_edit", { p_rule: rule, p_version: version,
+    ...(changes === undefined ? {} : { p_changes: changes === null ? null : JSON.stringify(changes) }) });
+  const disable = (uid, rule, version, disabled = true) => f.call(uid, "inbox_rule_disable", { p_rule: rule, p_version: version, p_disabled: disabled });
+  const reset = (uid, rule, version) => f.call(uid, "inbox_rule_reset", { p_rule: rule, p_version: version });
+  const resetAll = uid => f.call(uid, "inbox_rules_reset");
+  const fromAction = (uid, action, outcome, fields) => f.call(uid, "inbox_rule_from_action", { p_action: action, p_outcome: outcome,
+    ...(fields === undefined ? {} : { p_fields: fields === null ? null : JSON.stringify(fields) }) });
+  /** The policy step's read of [uid]'s rules (the service role). */
+  const rulesFor = uid => f.serviceCall("inbox_rules_for", { p_owner: uid });
+  /** [uid]'s evidence, oldest first. */
+  const evidenceOf = async uid => (await f.db.query("SELECT * FROM inbox_rule_evidence WHERE owner_id = $1 ORDER BY decided_at, id", [uid])).rows;
+  /** Rule [id] as stored. */
+  const ruleRow = async id => (await f.db.query("SELECT * FROM inbox_rules WHERE id = $1", [id])).rows[0];
+  /** Turns [uid]'s automation (their auto_file setting, and the operator's flag) on or off. */
+  const automation = async (uid, on, { flag = on } = {}) => {
+    await f.setFlag("auto_file", flag ? "on" : "off");
+    const r = await f.setSettings(uid, { auto_file: on });
+    if (!r.ok) throw Object.assign(new Error(`settings: ${r.message}`), r);
+  };
+  /** Moves every timestamp of [uid]'s rules and evidence [days] into the past, as if that long had passed. */
+  const travel = async (uid, days) => {
+    const back = `interval '${days * 24} hours'`;
+    await f.db.query(`UPDATE inbox_rule_evidence SET decided_at = decided_at - ${back} WHERE owner_id = $1`, [uid]);
+    await f.db.query(`UPDATE inbox_rules SET counted_from = counted_from - ${back}, conflict_since = conflict_since - ${back},
+      last_evidence_at = last_evidence_at - ${back}, expires_at = expires_at - ${back}, disabled_at = disabled_at - ${back},
+      last_used_at = last_used_at - ${back}, created_at = created_at - ${back}, updated_at = updated_at - ${back} WHERE owner_id = $1`, [uid]);
+  };
+  return { ...f, propose, link, receipt, choose, rules, rulesOf, edit, disable, reset, resetAll, fromAction, rulesFor, evidenceOf, ruleRow,
+    automation, travel };
+}
