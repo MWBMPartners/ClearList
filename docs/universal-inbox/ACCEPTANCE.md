@@ -23,12 +23,12 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.9 | An amended booking updates without duplicating | S2-03, S2-04 | `inbox-reconcile` plus `InboxReconcileApplyTests` | todo |
 | §1.10 | A receipt is filed to a personal budget where one exists | S1-09, S1-11 | Receipt filed; no budget module, so it sits behind flag `domain:budget` with the dependency reported | todo |
 | §1.11 | A recipe is saved with suggested shopping items | S1-09, S1-11 | `recipe.create` applied; suggestions marked on or not on a list | todo |
-| §1.12 | No silent monitoring of mail, messages, screens or browsing | S1-10, S2-06, S2-08 | Code review: only explicit share, intent or tap paths | todo |
+| §1.12 | No silent monitoring of mail, messages, screens or browsing | S1-10, S2-06, S2-08 | Code review: only explicit share, intent or tap paths | built, compiles; tests and device checks pending (S1-10) |
 | §1.13 | Processing runs server-side after capture | S1-07, S1-08 | `inbox-pipeline` test | todo |
 | §1.14 | No automatic external bookings, payments, payment requests, messages, invites or collaborative changes | S1-09, S2-18 | Policy test rows; red-team test | todo |
 | §1.15 | Two taps (Share, then ClearList) | S1-10 | DEV share-sheet check | blocked: B2 |
 | §1.16 | Optional one-gesture capture where supported | S2-06 | Intents build; DEV | blocked: B2 |
-| §1.17 | No per-import category, destination or mode prompt | S1-10 | Extension source and UI test: no picker on the inbox path | todo |
+| §1.17 | No per-import category, destination or mode prompt | S1-10 | Extension source and UI test: no picker on the inbox path | built, compiles; tests and device checks pending (S1-10) |
 | §1.18 | Control returns right after a durable local enqueue | S1-10 | `completeRequest` after the outbox write; IOS-T | blocked: B1 |
 | §1.19 | "Saved on Device", "Received" and "Organised" are distinct; nothing claims an upload before confirmation | S1-04, S1-12 | Status-model tests; UI test | partial: status model (S1-04) |
 | §1.20 | No new tab; a discreet toolbar icon | S1-12 | `ViewsHomeView` diff; UI test `inbox-button` | todo |
@@ -155,7 +155,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.24 | Ops: queue health and dead-letter alerts; access-controlled cost dashboard | S2-12 | Views are service-only (test) | todo |
 | §5.25 | Ops: structured redacted logs and runbooks | S1-07, S2-17 | Log test; `RUNBOOKS.md` | todo |
 | §5.26 | No uncontrolled production changes; migrations, backup and restore, deploy and incident recovery documented | S2-16, S2-17 | Docs; `ROLLOUT.md` entries | todo |
-| §5.27 | Existing features keep working if ingestion is down | S1-10, G1 | Old share flows when off; nothing shared with the inbox tables | todo |
+| §5.27 | Existing features keep working if ingestion is down | S1-10, G1 | Old share flows when off; nothing shared with the inbox tables | built, compiles; tests and device checks pending (S1-10) |
 | §5.28 | `PLAN.md`, `PROGRESS.md`, `ACCEPTANCE.md` and `BLOCKERS.md` created | This commit | The files | todo |
 | §5.29 | Repo and platform docs audited; baseline recorded | `AUDIT.md`, `PROGRESS.md` | Baseline section | todo |
 | §5.30 | Dedicated branch and staging environment | All | `claude/smart-inbox`; staging = PGlite + deno (B3) | todo |

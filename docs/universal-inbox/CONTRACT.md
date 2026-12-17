@@ -106,6 +106,17 @@ Every error body is `{"error": code, "message": "...", "retryable": bool}`. `mes
 | 429 | `rate_limited` | yes | Retry after `Retry-After`. |
 | 5xx / 503 | `unavailable` | yes | Back off. After 24 hours, ask the user. |
 
+**Success body.** 202 (new) and 200 (replay) both return:
+
+```json
+{"v":1,"capture_id":"uuid","imports":[{"item_id":"uuid","import_id":"uuid","status":"received"}]}
+```
+
+- There is one entry per envelope item, in envelope order.
+- `status` is the import's server status: `received`, `queued`, `processing`, `needs_review`, `filed`, `failed` or `quota_held`. A replay returns the current status.
+- Clients key on `item_id`, store `import_id`, and treat any 2xx as Received even when the body can't be read. The iOS uploader (`ServicesInboxUploader.swift`) does this.
+- Unknown fields are ignored, so later versions can add to the body.
+
 **Idempotency.** The key is (owner, `capture_id`, `item_id`). A replay with the same content (same `sha256` or text or URL) gets 200 with the original import ids and statuses: no new rows, objects or charges. A replay with different content gets 409 `idempotency_conflict`. Clients reuse the same ids on every retry, including after a crash.
 
 ## 8. Actions v1
