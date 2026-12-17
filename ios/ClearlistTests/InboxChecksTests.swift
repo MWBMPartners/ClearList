@@ -15,7 +15,7 @@ import Testing
 
 private final class ProactiveVectorsBundleToken {}
 
-private enum ProactiveVectors {
+enum ProactiveVectors {
     static let root: [String: Any] = {
         let url = Bundle(for: ProactiveVectorsBundleToken.self).url(forResource: "ProactiveCheckVectors", withExtension: "json")
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("ProactiveCheckVectors.json")
