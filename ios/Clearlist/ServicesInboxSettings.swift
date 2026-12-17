@@ -21,12 +21,17 @@ nonisolated struct InboxSettings: Equatable, Sendable {
     /// `instant` or `overnight`.
     var defaultLane = "instant"
     var autoFile = false
+    /// How long originals are kept after an import is filed or dismissed: 0, 30 or 90 (D7). 30 when the server says nothing.
+    var retentionDays = 30
     /// Consent to the current policy is in force.
     var consentGiven = false
     var consentCurrentVersion: Int?
     /// The server's feature flags for this account. A missing flag reads as on (an older server has none).
     var ingestAvailable = true
     var autoFileAvailable = true
+
+    /// What the server accepts for `retention_days`.
+    static let retentionChoices = [0, 30, 90]
 
     init() {}
 
@@ -35,6 +40,7 @@ nonisolated struct InboxSettings: Equatable, Sendable {
         smartFiling = object["smart_filing"] as? Bool ?? false
         defaultLane = (object["default_lane"] as? String).flatMap { ["instant", "overnight"].contains($0) ? $0 : nil } ?? "instant"
         autoFile = object["auto_file"] as? Bool ?? false
+        retentionDays = (object["retention_days"] as? Int).flatMap { Self.retentionChoices.contains($0) ? $0 : nil } ?? 30
         let consent = object["consent"] as? [String: Any]
         consentGiven = consent?["given"] as? Bool ?? false
         consentCurrentVersion = consent?["current_version"] as? Int
@@ -66,7 +72,7 @@ struct InboxSettingsAPI {
 
     func get() async throws -> InboxSettings { try await settings("inbox_get_settings", [:]) }
 
-    /// Only the keys named change (`smart_filing`, `default_lane`, `auto_file`).
+    /// Only the keys named change (`smart_filing`, `default_lane`, `auto_file`, `retention_days`).
     func set(_ patch: [String: Any]) async throws -> InboxSettings { try await settings("inbox_set_settings", ["p_settings": patch]) }
 
     func grantConsent(version: Int) async throws -> InboxSettings { try await settings("inbox_grant_consent", ["p_version": version]) }
@@ -129,6 +135,12 @@ final class InboxSettingsModel {
     }
 
     func setAutoFile(_ on: Bool) async { await run { self.adopt(try await self.api.set(["auto_file": on])) } }
+
+    /// How long originals are kept (0, 30 or 90 days); anything else is ignored.
+    func setRetention(_ days: Int) async {
+        guard InboxSettings.retentionChoices.contains(days) else { return }
+        await run { self.adopt(try await self.api.set(["retention_days": days])) }
+    }
 
     /// Withdraws consent and stops smart filing here, so nothing more is sent.
     func withdrawConsent() async {

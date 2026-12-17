@@ -10,6 +10,7 @@
 //  marked here and listed in the S1-12 hand-off; nothing else in the section is legal or privacy copy.
 //
 //  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`, `inbox-rules-link`, `inbox-digest`, `inbox-digest-time`, `inbox-urgent-alerts`, `inbox-notify-note`.
+//  Your data (S2-14): `inbox-settings-retention`, `inbox-settings-retention-note`, `inbox-settings-shortcuts-link` (help), `inbox-settings-export`, `inbox-settings-delete`, `inbox-settings-data-note`.
 //
 
 import SwiftUI
@@ -19,10 +20,15 @@ struct InboxSettingsSection: View {
     @State private var notify = InboxNotifyModel()
     @State private var askConsent = false
     @State private var confirmWithdraw = false
+    @State private var data = InboxDataModel()
+    @State private var confirmDelete = false
 
     // OWNER REVIEW: consent wording.
     static let consentTitle = "Let ClearList Read What You Send?"
     static let consentMessage = "To file a booking, receipt, recipe or link you send, ClearList reads it with an AI service. It keeps the original for 30 days, and nothing is filed until you confirm it, unless you turn on automatic filing. You can withdraw this at any time."
+
+    static let retentionNote = "ClearList removes the originals and text you shared after this time. Records already filed stay in ClearList."
+    static let deleteMessage = "This removes everything the Smart Inbox holds for you, on our servers and on this iPhone: what you sent, what ClearList read, proposals and learned rules. Records already filed into your lists and trips stay. This can't be undone."
 
     var body: some View {
         Section {
@@ -68,6 +74,36 @@ struct InboxSettingsSection: View {
                         .accessibilityIdentifier("inbox-notify-note")
                 }
             }
+            if model.isLoaded {
+                Picker("Keep Originals", selection: retention) {
+                    Text("Don't Keep").tag(0)
+                    Text("30 Days").tag(30)
+                    Text("90 Days").tag(90)
+                }
+                .disabled(model.isSaving)
+                .accessibilityIdentifier("inbox-settings-retention")
+                Text(Self.retentionNote)
+                    .appFont(size: 13)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("inbox-settings-retention-note")
+            }
+            InboxCaptureHelpLink()
+            Button { Task { await data.export() } } label: {
+                Label("Export Smart Inbox Data", systemImage: "square.and.arrow.up")
+            }
+            .disabled(data.isBusy)
+            .accessibilityIdentifier("inbox-settings-export")
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label("Delete Smart Inbox Data", systemImage: "trash")
+            }
+            .disabled(data.isBusy)
+            .accessibilityIdentifier("inbox-settings-delete")
+            if let message = data.message {
+                Text(message)
+                    .appFont(size: 13)
+                    .foregroundStyle(data.isFailure ? Color.warningText : Color.secondary)
+                    .accessibilityIdentifier("inbox-settings-data-note")
+            }
             if model.settings.consentGiven {
                 Button("Withdraw Consent", role: .destructive) { confirmWithdraw = true }
                     .accessibilityIdentifier("inbox-withdraw-consent")
@@ -93,6 +129,15 @@ struct InboxSettingsSection: View {
         } message: {
             Text(Self.consentMessage)
         }
+        .sheet(isPresented: Binding(get: { data.shareFiles != nil }, set: { if !$0 { data.exportFinished() } })) {
+            if let files = data.shareFiles { ShareSheetView(items: files.urls) }
+        }
+        .confirmationDialog("Delete Smart Inbox Data?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Smart Inbox Data", role: .destructive) { Task { await data.deleteAll() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(Self.deleteMessage)
+        }
         .confirmationDialog("Withdraw Consent?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
             Button("Withdraw Consent", role: .destructive) { Task { await model.withdrawConsent() } }
             Button("Cancel", role: .cancel) {}
@@ -111,6 +156,10 @@ struct InboxSettingsSection: View {
 
     private var lane: Binding<String> {
         Binding(get: { model.settings.defaultLane }, set: { value in Task { await model.setDefaultLane(value) } })
+    }
+
+    private var retention: Binding<Int> {
+        Binding(get: { model.settings.retentionDays }, set: { value in Task { await model.setRetention(value) } })
     }
 
     private var digest: Binding<Bool> {

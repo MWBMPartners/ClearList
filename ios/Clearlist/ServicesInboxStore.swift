@@ -206,6 +206,14 @@ final class InboxStore {
         if self.scope == scope { activate("guest") }
     }
 
+    /// After "Delete Smart Inbox Data" succeeded on the server: forgets the signed-in account's inbox data on this
+    /// device (S2-14). Local only; nothing happens for a guest.
+    func forgetCurrentAccount() {
+        let account = scope == "guest" ? scopeProvider() : scope
+        guard account != "guest" else { return }
+        forget(scope: account)
+    }
+
     /// Makes `account` the one the store shows; the previous account's rows leave memory.
     private func activate(_ account: String) {
         guard account != scope else { return }

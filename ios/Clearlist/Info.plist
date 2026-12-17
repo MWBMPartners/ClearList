@@ -19,6 +19,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>fetch</string>
 	</array>
 	<key>NSCalendarsUsageDescription</key>
 	<string>ClearList scans your calendar for upcoming trips to suggest smart packing lists.</string>
