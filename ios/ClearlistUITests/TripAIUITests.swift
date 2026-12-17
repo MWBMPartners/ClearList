@@ -1,0 +1,224 @@
+import XCTest
+
+/// AI trip suggestions (AI trips I2) on the seeded "Spring tour" (`-clearlist.uiTestSeedTrip YES`) with
+/// `-clearlist.uiTestSeedTripAI YES`: the London stop holds a timed suggestion on its first day (between the museum and
+/// lunch), an unchecked Idea and, on the second day, "Sky Garden". No server: the store's state is seeded in memory and
+/// every action changes it there. The trip is a personal one (a local trip) unless `-clearlist.uiTestSeedVotes` shares it.
+final class TripAIUITests: XCTestCase {
+    private let walk = "00000000-0000-4000-c000-0000000000a1"
+    private let idea = "00000000-0000-4000-c000-0000000000a2"
+    private let poll = "00000000-0000-4000-c000-0000000000a3"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    /// Cards sit at their time and in Ideas, say they aren't confirmed, and Accept makes a plan on a local trip.
+    @MainActor
+    func testACardSitsAtItsTimeAndAcceptMakesAPlan() {
+        let app = launch(ai: true, votes: nil)
+        openLondon(in: app, showing: .day(0))
+        let card = reveal(app, "trip-ai-suggestion-\(walk)", band: 230...520)
+        XCTAssertTrue(card.label.hasPrefix("AI suggestion, Walk in Hyde Park, "), card.label)
+        XCTAssertTrue(card.label.hasSuffix(", not confirmed"), card.label)
+        let museum = named(app, "British Museum"), lunch = named(app, "Lunch at Dishoom")
+        XCTAssertTrue(museum.exists && lunch.exists)
+        XCTAssertTrue(museum.frame.minY < card.frame.minY && card.frame.minY < lunch.frame.minY,
+                      "Between the museum and lunch: \(museum.frame.minY) < \(card.frame.minY) < \(lunch.frame.minY)")
+        capture("AI suggestion between plans", app: app)
+
+        let accept = element(app, "trip-ai-accept-\(walk)")
+        XCTAssertTrue(accept.waitForExistence(timeout: 10))
+        XCTAssertGreaterThanOrEqual(accept.frame.height, 44, "A 44 pt target")
+        accept.tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "trip-ai-suggestion-\(self.walk)").exists }, "The card is gone")
+        XCTAssertTrue(waitUntil { self.named(app, "Walk in Hyde Park").exists }, "An ordinary plan took its place")
+    }
+
+    /// An unscheduled suggestion sits under "AI Suggestions" in Ideas; one that needs checking asks before it's accepted.
+    @MainActor
+    func testAnIdeaAsksBeforeAcceptingWhatNeedsChecking() {
+        let app = launch(ai: true, votes: nil)
+        openLondon(in: app, showing: .ideas)
+        XCTAssertTrue(element(app, "trip-ai-ideas").waitForExistence(timeout: 20), "A labelled AI section in Ideas")
+        let card = reveal(app, "trip-ai-suggestion-\(idea)")
+        XCTAssertEqual(card.label, "AI suggestion, Greenwich Market, Idea, not confirmed")
+        XCTAssertTrue(card.value as? String != nil && (card.value as! String).contains("Needs checking"), "\(card.value ?? "")")
+        element(app, "trip-ai-accept-\(idea)").tap()
+        let anyway = app.buttons["Accept Anyway"]
+        XCTAssertTrue(anyway.waitForExistence(timeout: 10), "Asks first")
+        XCTAssertTrue(element(app, "trip-ai-suggestion-\(idea)").exists, "Nothing is accepted before the answer")
+        anyway.tap()
+        XCTAssertTrue(waitUntil { self.named(app, "Greenwich Market").exists })
+    }
+
+    /// An editor on a shared trip opens and closes a poll, discards and undoes.
+    @MainActor
+    func testAnEditorPollsDiscardsAndUndoes() {
+        let app = launch(ai: true, votes: "editor")
+        openLondon(in: app, showing: .day(0))
+        _ = reveal(app, "trip-ai-suggestion-\(walk)")
+        let askGroup = element(app, "trip-ai-poll-\(walk)")
+        XCTAssertEqual(askGroup.label, "Ask Group to Vote")
+        askGroup.tap()
+        XCTAssertTrue(waitUntil { self.element(app, "trip-ai-poll-\(self.walk)").label == "Close Voting" })
+        XCTAssertTrue(waitUntil { self.element(app, "trip-ai-vote-yes-\(self.walk)").exists }, "Members can vote while it's open")
+        _ = reveal(app, "trip-ai-discard-\(walk)", band: 150...560)
+        element(app, "trip-ai-discard-\(walk)").tap()
+        let undo = element(app, "trip-ai-undo-\(walk)")
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "Undo Discard: \(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "trip-ai-")).allElementsBoundByIndex.map(\.identifier))")
+        XCTAssertFalse(element(app, "trip-ai-accept-\(walk)").exists)
+        _ = reveal(app, "trip-ai-undo-\(walk)", band: 150...560)
+        undo.tap()
+        XCTAssertTrue(waitUntil { self.element(app, "trip-ai-accept-\(self.walk)").exists }, "Back as a suggestion")
+        capture("Poll open on a shared trip", app: app)
+    }
+
+    /// A viewer sees cards and votes, with the tallies, but has no decisions.
+    @MainActor
+    func testAViewerVotesButCannotDecide() {
+        let app = launch(ai: true, votes: "viewer")
+        openLondon(in: app, showing: .day(1))
+        let card = reveal(app, "trip-ai-suggestion-\(poll)")
+        XCTAssertTrue(card.label.hasPrefix("AI suggestion, Sky Garden, "), card.label)
+        let tallies = element(app, "trip-ai-tallies-\(poll)")
+        XCTAssertTrue(tallies.exists)
+        XCTAssertEqual(tallies.label, "2 interested · 1 not for me · 1 haven't voted")
+        XCTAssertFalse(element(app, "trip-ai-accept-\(poll)").exists, "A viewer can't accept")
+        XCTAssertFalse(element(app, "trip-ai-discard-\(poll)").exists)
+        XCTAssertFalse(element(app, "trip-ai-accept-day").exists)
+        let yes = element(app, "trip-ai-vote-yes-\(poll)")
+        XCTAssertTrue(yes.exists)
+        yes.tap()
+        XCTAssertTrue(waitUntil { self.element(app, "trip-ai-tallies-\(self.poll)").label == "3 interested · 1 not for me · 0 haven't voted" },
+                      element(app, "trip-ai-tallies-\(poll)").label)
+        XCTAssertTrue(element(app, "trip-ai-vote-yes-\(poll)").isSelected, "My vote reads as selected")
+    }
+
+    /// Without the seed (and so without the feature) nothing about AI shows.
+    @MainActor
+    func testNothingShowsWithoutTheFeature() {
+        let app = launch(ai: false, votes: nil)
+        openLondon(in: app, showing: .ideas)
+        XCTAssertTrue(element(app, "stop-ideas").waitForExistence(timeout: 20))
+        let any = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "trip-ai-"))
+        XCTAssertEqual(any.count, 0)
+    }
+
+    /// At the largest text size Accept stays reachable.
+    @MainActor
+    func testAcceptIsReachableAtTheLargestTextSize() {
+        let app = launch(ai: true, votes: nil, extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        openLondon(in: app, showing: .day(0))
+        _ = reveal(app, "trip-ai-suggestion-\(walk)")
+        let accept = element(app, "trip-ai-accept-\(walk)")
+        for _ in 0..<8 where !(accept.exists && accept.frame.maxY < app.windows.firstMatch.frame.height - 200) { app.swipeUp() }
+        XCTAssertTrue(accept.exists, "Accept is reachable by scrolling")
+        XCTAssertGreaterThanOrEqual(accept.frame.height, 44, "and stays a 44 pt target")
+        capture("AI suggestion at the largest size", app: app)
+    }
+
+    // MARK: Helpers
+
+    private enum Showing { case all, ideas, day(Int) }
+
+    /// The seeded London days: the trip starts three days from today (in London).
+    private func day(_ offset: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let date = calendar.date(byAdding: .day, value: 3 + offset, to: Date())!
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// Anything on screen whose label starts with `name` (a plan's card reads its name first).
+    private func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT identifier BEGINSWITH %@", name, "trip-ai-")).firstMatch
+    }
+
+    private func planCard(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND NOT identifier BEGINSWITH %@ AND NOT identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                         "plan-", "plan-check-", "plan-vote-", name)).firstMatch
+    }
+
+    /// Scrolls the agenda until the element is on screen.
+    @MainActor
+    private func reveal(_ app: XCUIApplication, _ id: String, band: ClosedRange<CGFloat>? = nil) -> XCUIElement {
+        let target = element(app, id)
+        for _ in 0..<24 where !onScreen(app, target, band: band) { nudge(app) }
+        XCTAssertTrue(target.exists, id)
+        return target
+    }
+
+    /// A short upward drag: the agenda moves by about a fifth of the screen, so neighbouring cards stay in sight.
+    @MainActor
+    private func nudge(_ app: XCUIApplication) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+    }
+
+    /// On screen by its frame (the card sits between the navigation bar and the add bar).
+    @MainActor
+    private func onScreen(_ app: XCUIApplication, _ target: XCUIElement, band: ClosedRange<CGFloat>? = nil) -> Bool {
+        guard target.exists else { return false }
+        let window = app.windows.firstMatch.frame
+        if let band { return band.contains(target.frame.minY) }
+        return target.frame.minY > 120 && target.frame.maxY < window.height - 120
+    }
+
+    @MainActor
+    private func launch(ai: Bool, votes: String?, extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        var arguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.uiTestTapWindow", "0.2",
+                         "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedWeather", "forecast", "-clearlist.uiTestSeedPlaces", "YES"]
+        if ai { arguments += ["-clearlist.uiTestSeedTripAI", "YES"] }
+        if let votes { arguments += ["-clearlist.uiTestSeedVotes", votes] }
+        app.launchArguments = arguments + extra
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func openLondon(in app: XCUIApplication, showing: Showing) {
+        let row = app.buttons["list-Spring tour"]
+        XCTAssertTrue(row.waitForExistence(timeout: 60), "The seeded trip is on the Lists tab")
+        app.revealOnLists(row)
+        row.tap()
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 30))
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+        XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 30))
+        switch showing {
+        case .all: app.showStopAll()
+        case .ideas: app.showStopIdeas()
+        case .day(let offset): app.showStopDay(day(offset))
+        }
+    }
+
+    @MainActor
+    private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return condition()
+    }
+
+    @MainActor
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

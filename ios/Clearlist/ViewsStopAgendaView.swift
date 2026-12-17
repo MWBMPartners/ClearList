@@ -280,6 +280,7 @@ struct StopAgendaView: View {
         // Once: the bar's focus task runs again each time this screen reappears (Back from a day), so the request ends
         // when the screen first goes.
         .onDisappear { focusAddBar = false }
+        .tripAIVisible(trip: node.treeRootID)
         .onChange(of: days) { _, _ in selection = current }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if access.showsAddBar {
@@ -365,6 +366,18 @@ struct StopAgendaView: View {
                 .padding(.horizontal, 16)
         }
         ForEach(ideas, id: \.id) { card($0, idea: true, showsVotes: showsVotes) }
+        // AI suggestions with no time (or a day this stop no longer has), under their own label (AI trips I2).
+        let suggestions = TripAIPlacement.ideaDrafts(TripAIScreen.drafts(trip: node.treeRootID, stop: node.id), days: days)
+        if !suggestions.isEmpty {
+            TripAIIdeasHeader()
+            ForEach(suggestions) { aiRow($0) }
+        }
+    }
+
+    private var treeRoot: ClearList { TripTree.root(of: node, in: lists) ?? node }
+
+    private func aiRow(_ draft: TripAISuggestion) -> some View {
+        TripAIDraftRow(draft: draft, root: treeRoot, lists: lists, zone: zone, accent: accent)
     }
 
     /// One day's header, plans and travel gaps; in All the first day's header also tells when the Ideas leave the top.
@@ -380,12 +393,16 @@ struct StopAgendaView: View {
                               pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
                     .padding(.horizontal, 16)
             }
-            if plans.isEmpty {
+            let suggestions = TripAIScreen.drafts(trip: node.treeRootID, stop: node.id)
+            if plans.isEmpty && !suggestions.contains(where: { $0.dayDate == day && $0.startAt != nil }) {
                 Text("Nothing planned")
                     .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("day-empty-\(day)")
+            }
+            if suggestions.contains(where: { $0.dayDate == day && $0.startAt != nil }) {
+                TripAIDayActions(root: treeRoot, lists: lists, stop: node.id, day: day, accent: accent)
             }
             if !offered.isEmpty {
                 IdeaSuggestionRow(ideas: offered, day: day, accentHex: node.accentColorHex, identifier: "day-ideas-\(day)",
@@ -398,11 +415,19 @@ struct StopAgendaView: View {
             }
             let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
             let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
-            ForEach(plans, id: \.id) { plan in
-                card(plan, idea: false)
-                // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
-                if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
-                    TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit)
+            let rows = TripAIPlacement.rows(plans: plans.map(TripPlanEdits.timedPlan), drafts: suggestions, day: day)
+            ForEach(rows) { row in
+                switch row {
+                case .draft(let draft):
+                    aiRow(draft)
+                case .plan(let id):
+                    if let plan = byID[id] {
+                        card(plan, idea: false)
+                        // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
+                        if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
+                            TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit)
+                        }
+                    }
                 }
             }
         } header: {

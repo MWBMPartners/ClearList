@@ -54,6 +54,16 @@ nonisolated enum TripAIAction: Equatable, Sendable {
     case accept(items: [TripAIItem], acknowledgeChecks: Bool)
     case edit(suggestion: UUID, revision: Int, changes: TripAIChanges, acknowledgeChecks: Bool)
 
+    /// The same request with the person's yes to unchecked places and travel times (`checks_required`, §3.30): only
+    /// `accept` and `edit` carry it.
+    var acknowledgingChecks: TripAIAction {
+        switch self {
+        case .accept(let items, _): return .accept(items: items, acknowledgeChecks: true)
+        case .edit(let id, let revision, let changes, _): return .edit(suggestion: id, revision: revision, changes: changes, acknowledgeChecks: true)
+        default: return self
+        }
+    }
+
     /// The ops that take the trip's snapshot when the trip is local (§3.30). `consent` and `cancel` never do.
     var takesSnapshot: Bool {
         switch self {
@@ -95,6 +105,9 @@ final class TripAIStore {
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     @ObservationIgnored private var refreshing: Set<UUID> = []
     @ObservationIgnored private var visible: [UUID: Int] = [:]
+    #if DEBUG
+    @ObservationIgnored private var seededScope: String?
+    #endif
     @ObservationIgnored private var pollers: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
 
     private convenience init() {
@@ -117,6 +130,13 @@ final class TripAIStore {
 
     private var client: TripAIClient { TripAIClient(supabase: supabase) }
     private var scope: String { supabase.accountScope }
+    /// The account the applied ledgers belong to (a UI test's seeded one stands in for the signed-in one).
+    var ledgerScope: String {
+        #if DEBUG
+        if let seededScope { return seededScope }
+        #endif
+        return scope
+    }
     private var canRun: Bool { supabase.isAuthenticated && !supabase.hasPendingAccountDeletion }
 
     // MARK: Reading
@@ -219,6 +239,9 @@ final class TripAIStore {
     /// `generate`, `accept` or `edit`, after the trip's mode is known.
     @discardableResult
     func perform(_ action: TripAIAction, trip: UUID, localSnapshot: (@MainActor () -> [String: Any]?)? = nil) async -> TripAIOutcome? {
+        #if DEBUG
+        if seededScope != nil { return seededPerform(action, trip: trip) }
+        #endif
         guard canRun, busy.insert(trip).inserted else { return nil }
         errors[trip] = nil
         defer { busy.remove(trip) }
@@ -352,10 +375,60 @@ final class TripAIStore {
     }
 
     #if DEBUG
-    /// UI tests and previews: holds `state` with nothing probed, read or written.
-    func seedForTests(_ state: TripAIState) {
+    /// UI tests only (`-clearlist.uiTestSeedTripAI`): holds `state` with no server. Actions then change it in memory
+    /// as the server would (a vote, a poll, a discard, an undo, an edit, an accept that hands a local trip its plan id).
+    func seedForUITests(_ state: TripAIState, scope: String) {
+        suspend()
+        seededScope = scope
         isAvailable = true
         states[state.tripId] = state
+    }
+
+    private func seededPerform(_ action: TripAIAction, trip: UUID) -> TripAIOutcome? {
+        guard var state = states[trip] else { return nil }
+        let at = state.serverTime.addingTimeInterval(1)
+        state.serverTime = at
+        func change(_ id: UUID, _ edit: (inout TripAISuggestion) -> Void) {
+            if let index = state.suggestions.firstIndex(where: { $0.id == id }) { edit(&state.suggestions[index]) }
+        }
+        var outcome = TripAIOutcome()
+        switch action {
+        case .vote(let id, _, let value):
+            change(id) { draft in
+                let before = draft.myVoteValue
+                if before == .yes { draft.interested -= 1 } else if before == .no { draft.notInterested -= 1 }
+                if value == .yes { draft.interested += 1 } else if value == .no { draft.notInterested += 1 }
+                draft.myVote = value?.rawValue
+            }
+        case .poll(let id, _, let open):
+            change(id) { $0.pollOpen = open }
+        case .discard(let items):
+            for item in items { change(item.suggestionId) { $0.status = "discarded"; $0.pollOpen = false; $0.decidedAt = at } }
+        case .restore(let id, _):
+            change(id) { $0.status = "suggested"; $0.validation = "stale"; $0.decidedAt = nil }
+        case .accept(let items, _):
+            for item in items {
+                let itemID = UUID()
+                change(item.suggestionId) { $0.status = "accepted"; $0.pollOpen = false; $0.decidedAt = at; $0.acceptedItemId = itemID }
+                outcome.acceptedItemIds[item.suggestionId] = itemID
+            }
+        case .edit(let id, _, let changes, _):
+            change(id) { draft in
+                if let name = changes.name { draft.name = name }
+                if let listId = changes.listId { draft.listId = listId }
+                if let mode = changes.travelMode { draft.travelMode = mode }
+                if let time = changes.time {
+                    draft.dayDate = time.dayDate; draft.startAt = time.startAt; draft.endAt = time.endAt
+                }
+                if changes.time != nil || changes.listId != nil || changes.travelMode != nil {
+                    draft.revision += 1; draft.pollOpen = false; draft.interested = 0; draft.notInterested = 0; draft.myVote = nil
+                }
+            }
+        default:
+            break
+        }
+        hold(state, for: trip)
+        return outcome
     }
     #endif
 }
