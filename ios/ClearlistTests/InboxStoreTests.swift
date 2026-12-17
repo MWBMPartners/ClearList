@@ -33,6 +33,36 @@ private final class StoreRig {
 
 @MainActor
 @Suite struct InboxStoreTests {
+    // S1-L7: sign-out (normal or forced) and account deletion leave nothing of the account behind.
+    @Test func forgettingAnAccountClearsItsOutboxCacheAndCaptureKey() async throws {
+        let phone = try InboxPhone()
+        let box = InboxOutbox(directory: FileManager.default.temporaryDirectory.appendingPathComponent("inbox-box-\(UUID().uuidString)"))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-cache-\(UUID().uuidString)")
+        let keychain = InboxKeychain(service: "com.mwbm.Clearlist.tests.\(UUID().uuidString)", accessGroup: nil)
+        let flag = InboxCaptureKeyFlag(defaults: UserDefaults(suiteName: "inbox-flag-\(UUID().uuidString)"))
+        let keys = InboxCaptureKeyManager(api: InboxAPI(transport: phone.server), keychain: keychain, flag: flag)
+        let store = InboxStore(api: InboxAPI(transport: phone.server), scope: { phone.account }, applier: phone.applier,
+                               outbox: { box }, cacheDirectory: directory, keys: keys, drain: { _ in }, waitForUploads: {})
+        defer { keychain.delete(scope: "alice"); keychain.delete(scope: "bob"); try? FileManager.default.removeItem(at: box.directory) }
+        try keychain.save(InboxCaptureKey(keyID: "k1", secret: "s"), scope: "alice")
+        try keychain.save(InboxCaptureKey(keyID: "k2", secret: "s"), scope: "bob")
+        flag.set(scope: "alice")
+        try box.enqueueText("shared text", scope: "alice", captureID: UUID())
+        try box.enqueueText("bob's text", scope: "bob", captureID: UUID())
+        phone.server.addImport(status: "queued")
+        await store.refresh()
+        #expect(!((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).isEmpty)
+
+        store.forget(scope: "alice")
+
+        #expect(try box.items(scope: "alice").isEmpty)
+        #expect(keychain.load(scope: "alice") == nil && !flag.isFlagged(scope: "alice"))
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).isEmpty)
+        // Another account's data is not touched.
+        #expect(try box.items(scope: "bob").count == 1)
+        #expect(keychain.load(scope: "bob") != nil)
+    }
+
     private func link() -> InboxJSON { ["new_ids": ["item": .string(UUID().uuidString.lowercased())], "url": "https://example.com/a"] }
 
     @Test func theCursorLoopReadsEveryPageAndKeepsTheLastCursor() async throws {

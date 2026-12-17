@@ -61,7 +61,7 @@ nonisolated enum InboxJSON: Codable, Equatable, Sendable {
     var double: Double? { if case .number(let value) = self { return value }; return nil }
     /// A whole number, nil for a fraction (a `servings` of 2.5 is not valid).
     var int: Int? {
-        guard case .number(let value) = self, value == value.rounded(), abs(value) < 9e15 else { return nil }
+        guard case .number(let value) = self, value == value.rounded(), abs(value) <= 9_007_199_254_740_991 else { return nil }
         return Int(value)
     }
 

@@ -280,6 +280,9 @@ nonisolated enum InboxSheetModel {
         switch action.kind {
         case "trip.add_plans":
             add("new_trip.title", "Trip", payload["new_trip"]?["title"]?.string, editable: true)
+            add("new_trip.destination", "Destination", payload["new_trip"]?["destination"]?.string)
+            let tripDays = [payload["new_trip"]?["start_date"]?.string, payload["new_trip"]?["end_date"]?.string].compactMap { $0 }
+            add("new_trip.dates", "Trip dates", tripDays.isEmpty ? nil : tripDays.joined(separator: " to "))
             for (index, plan) in (payload["plans"]?.array ?? []).enumerated() {
                 let label = planKindLabel(plan["kind"]?.string)
                 add("plans.\(index).title", label, plan["title"]?.string, editable: true)
@@ -288,6 +291,8 @@ nonisolated enum InboxSheetModel {
                 if plan["place"] != nil || action.state == "proposed" {
                     add("plans.\(index).place", "Place", plan["place"]?.string, editable: plan["place"] != nil)
                 }
+                let until = plan["ends_at"]?.string ?? plan["end_date"]?.string
+                add("plans.\(index).until", "Until", until.map { String($0.prefix(16)).replacingOccurrences(of: "T", with: " ") })
                 add("plans.\(index).reference", "Reference", plan["reference"]?.string)
             }
         case "receipt.create":
@@ -298,14 +303,29 @@ nonisolated enum InboxSheetModel {
             }
             let lines = payload["items"]?.array?.count ?? 0
             if lines > 0 { add("lines", "Items", String(lines)) }
+            let currency = payload["currency"]?.string ?? ""
+            for (index, line) in (payload["items"]?.array ?? []).enumerated() {
+                guard let name = line["name"]?.string else { continue }
+                var text = name
+                if let quantity = line["quantity"]?.double { text += " \u{00D7} \(quantity.formatted())" }
+                if let minor = line["total_minor"]?.int, currency.count == 3 { text += ", " + money(minor: minor, currency: currency) }
+                add("lines.\(index)", "Item \(index + 1)", text)
+            }
         case "recipe.create":
             add("title", "Recipe", payload["title"]?.string, editable: true)
             if let servings = payload["servings"]?.int { add("servings", "Servings", String(servings), editable: true) }
             let ingredients = payload["ingredients"]?.array?.count ?? 0
             if ingredients > 0 { add("ingredients", "Ingredients", String(ingredients)) }
+            add("source_url", "Source", payload["source_url"]?.string)
+            for (index, text) in (payload["ingredients"]?.array ?? []).enumerated() { add("ingredients.\(index)", "Ingredient", text.string) }
+            for (index, text) in (payload["steps"]?.array ?? []).enumerated() { add("steps.\(index)", "Step \(index + 1)", text.string) }
+            for (index, row) in (payload["suggested_items"]?.array ?? []).enumerated() {
+                add("suggested.\(index)", "Suggested", row["name"]?.string)
+            }
         case "list.add_link":
             add("title", "Title", payload["title"]?.string, editable: true)
             add("url", "Link", payload["url"]?.string)
+            add("list_hint", "List", payload["list_hint"]?.string)
         case "trip.update_plans", "trip.cancel_plans", "receipt.refund":
             return reconcileFields(action, names: names)
         default:
