@@ -40,6 +40,12 @@ class OptimiseSourcesTest {
     }
 
     @Test
+    fun `the optimise header is title case`() {
+        assertTrue("static let newOrder = \"New Order\"" in services)
+        assertEquals("New Order", words["optimise_new_order"])
+    }
+
+    @Test
     fun `the words are iOS's`() {
         val expected =
             mapOf(

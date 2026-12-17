@@ -48,6 +48,11 @@ class BarcodeScanningTest {
         }
 
     @Test
+    fun `a missing product says to add it by name`() {
+        assertEquals("Product not found. Try adding it by name instead.", BarcodeScanError.PRODUCT_NOT_FOUND.message)
+    }
+
+    @Test
     fun `a miss and no connection say why, as iOS does`() =
         runTest {
             answer = { HttpResponse(404, "{}") }

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import android.content.res.Resources
 import android.graphics.BitmapFactory
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
@@ -48,7 +49,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -426,11 +426,7 @@ private fun DayHeader(
             if (day.isTypical) {
                 val samples = day.samples ?: DEFAULT_SAMPLES
                 BasicText(
-                    if (samples == 1) {
-                        stringResource(R.string.weather_typical_detail_one_year)
-                    } else {
-                        pluralStringResource(R.plurals.weather_typical_detail, samples, samples)
-                    },
+                    typicalDetail(LocalContext.current.resources, samples),
                     style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()).copy(textAlign = TextAlign.Center),
                 )
             }
@@ -511,3 +507,14 @@ private const val STRIP_FADE_MILLIS = 250
 /** "Updated 14:05" is 13 pt, scaled with the font like the rest (iOS `.font(.app(size: 13))`, scaled since 4aa069f5). */
 private const val UPDATED_SIZE = 13f
 private const val DEFAULT_SAMPLES = 3
+
+/** What a typical day says of its basis: one sample is "last year", more are "the last N years" (iOS `WeatherSheetText.typicalDetail`). */
+internal fun typicalDetail(
+    resources: Resources,
+    samples: Int,
+): String =
+    if (samples == 1) {
+        resources.getString(R.string.weather_typical_detail_one_year)
+    } else {
+        resources.getQuantityString(R.plurals.weather_typical_detail, samples, samples)
+    }
