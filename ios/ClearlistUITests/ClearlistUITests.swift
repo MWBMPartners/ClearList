@@ -176,6 +176,8 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.backToLists()
         let created = app.buttons["list-\(title)"]
+        // Lists keeps every list the earlier tests made, and at this text size the banners leave room for a row or two.
+        app.revealOnLists(created, named: title)
         XCTAssertTrue(created.waitForExistence(timeout: 5))
         XCTAssertTrue(created.isHittable)
         let settings = app.buttons["Settings"]
@@ -187,7 +189,9 @@ final class ClearlistUITests: XCTestCase {
         // Confirm the opt-in row remains accessible after scrolling at the
         // largest text size; do not enable it or trigger system photo access.
         let photoOptIn = app.switches["auto-detect-receipts"]
-        for _ in 0..<20 where !photoOptIn.isHittable {   // in Receipt AI, below Lists, Travel and Features
+        // In Receipt AI, below Account, Appearance, Lists, Shopping, Travel and Features: at this text size that is
+        // a long way down, and each drag moves about half a screen.
+        for _ in 0..<50 where !photoOptIn.isHittable {
             app.dragContent(below: app.navigationBars["Settings"], by: -0.5)
         }
         XCTAssertTrue(photoOptIn.exists)
