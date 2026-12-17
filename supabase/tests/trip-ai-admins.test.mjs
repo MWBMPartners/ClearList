@@ -32,6 +32,7 @@ const INTERNAL = ["clearlist_trip_ai_generation_allowed(uuid)", "clearlist_trip_
   "clearlist_trip_ai_suggestion_json(uuid,uuid)", "clearlist_utc_z(timestamp with time zone)", "list_shares_release_trip_ai()",
   "clearlist_trip_ai_begin(uuid,uuid,uuid,jsonb,uuid[],text)", "clearlist_trip_ai_cancel(uuid,uuid,uuid)", "clearlist_trip_ai_checkpoint(uuid,text)",
   "clearlist_trip_ai_cleanup()", "clearlist_trip_ai_consent_ok(uuid)", "clearlist_trip_ai_count(jsonb)",
+  "clearlist_trip_ai_always(uuid,uuid,text)", "clearlist_trip_ai_consent_live(uuid,uuid,text)",
   "clearlist_trip_ai_end_run(uuid,text,text,jsonb)", "clearlist_trip_ai_fail(uuid,text,jsonb)", "clearlist_trip_ai_free_stale(uuid,text,uuid)",
   "clearlist_trip_ai_hash(jsonb)", "clearlist_trip_ai_is_day(text)", "clearlist_trip_ai_open_run(uuid,uuid,text)",
   "clearlist_trip_ai_own_run(uuid,uuid,text,uuid)", "clearlist_trip_ai_prepare(uuid,uuid,jsonb)",

@@ -67,9 +67,12 @@ function beginRefusal(b: BeginResult): TripAIError {
 }
 
 /** Checks a decision with [check] against the routes known, asking Apple (in [session]) for the legs it lacks, a few
- *  rounds at most: each round's answers can change which drafts pass and so which legs the next one needs. */
-async function withRoutes<T extends Verdict>(session: AppleSession, routes: RouteTable, check: (routes: RouteTable) => T): Promise<T> {
+ *  rounds at most: each round's answers can change which drafts pass and so which legs the next one needs. Without a
+ *  session (the actor's consent doesn't hold: F1 review L2) nothing of the trip goes to Apple, and the legs it lacks
+ *  stay unverified. */
+async function withRoutes<T extends Verdict>(session: AppleSession | null, routes: RouteTable, check: (routes: RouteTable) => T): Promise<T> {
   let verdict = check(routes);
+  if (!session) return verdict;
   for (let round = 0; round < 4; round++) {
     const ask = verdict.missing.filter(l => !session.asked(l));
     if (ask.length === 0 || session.stopped) break;
@@ -111,7 +114,9 @@ export function createTripAIHandler(store: TripAIStore, config: TripAIConfig, de
     }
   }
 
-  /** accept: every draft checked against the trip as it is (decide.ts), then committed all or nothing by SQL. */
+  /** accept: every draft checked against the trip as it is (decide.ts), then committed all or nothing by SQL. Apple is
+   *  asked about the trip's places only while the actor's consent holds; otherwise the travel is unverified and the
+   *  admin confirms it (checks_required). */
   function accept(actor: string, r: Extract<TripAIRequest, { op: "accept" }>) {
     return decide(actor, async (session, routes) => {
       const prepared = await store.prepare(actor, r.tripId, r.localSnapshot);
@@ -121,21 +126,23 @@ export function createTripAIHandler(store: TripAIStore, config: TripAIConfig, de
         if (!draft) throw new Error("Invalid trip AI drafts");
         return { draft, seen: i.revision };
       });
-      refuseUnless(await withRoutes(session, routes, known => checkAccept(prepared.snapshot, items, known)), r.acknowledgeChecks);
+      refuseUnless(await withRoutes(prepared.consent ? session : null, routes, known => checkAccept(prepared.snapshot, items, known)),
+        r.acknowledgeChecks);
       const a = await store.accept(actor, r.tripId, r.items, prepared.hash, r.localSnapshot);
       return { ...a.state, acceptedItemIds: a.acceptedItemIds };
     });
   }
 
-  /** edit: a material change (stop, day, times, mode) checked like an accepted draft and stored with its checks; a
-   *  name-only change goes straight to SQL. */
+  /** edit: a material change (stop, day, times, mode) checked like an accepted draft (Apple only with consent) and
+   *  stored with its checks; a name-only change goes straight to SQL. */
   function edit(actor: string, r: Extract<TripAIRequest, { op: "edit" }>) {
     return decide(actor, async (session, routes) => {
       const prepared = await store.prepare(actor, r.tripId, r.localSnapshot);
       const draft = (await store.drafts(actor, r.tripId, [r.suggestionId])).get(r.suggestionId);
       if (!draft) throw new Error("Invalid trip AI drafts");
       const at = stamp(deps.now());
-      const verdict = await withRoutes(session, routes, known => checkEdit(prepared.snapshot, draft, r.revision, r.changes, known, at));
+      const verdict = await withRoutes(prepared.consent ? session : null, routes,
+        known => checkEdit(prepared.snapshot, draft, r.revision, r.changes, known, at));
       if (verdict.material) refuseUnless(verdict, r.acknowledgeChecks);
       return await store.edit(actor, r.tripId, r.suggestionId, r.revision, r.changes, verdict.checks, prepared.hash, r.localSnapshot);
     });

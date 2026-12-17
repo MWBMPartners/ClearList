@@ -1249,7 +1249,10 @@ and edit check each draft against the trip as it is (the hard rules SQL checks
 again, and the travel from the plan before it and to the one after), answer
 `409 conflict` or `422 checks_required` (the admin confirms with
 `acknowledgeChecks`), and check once more if the trip changes before the
-commit. Measure on staging before the beta: the search-match rate (places
+commit. They ask Apple about the trip's places only while the deciding admin's
+own consent holds ("Always allow", or a live "Allow once" session); otherwise
+every leg is unverified and nothing of the trip goes to Apple (F1 review L2), so
+an admin who never consented confirms each timed decision. Measure on staging before the beta: the search-match rate (places
 found per activity), the share of drafts that need checking, Apple calls per
 generation, and the SMOKE TEST fields `places` already lists (the ETA
 coordinate echo and transit ETAs), which these routes rely on too.

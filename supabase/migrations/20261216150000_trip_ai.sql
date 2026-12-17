@@ -614,6 +614,18 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_members(uuid) FROM PUBLIC, anon, authenticated;
 
+-- When p_user's "Always allow" for p_trip in p_mode was granted, while it
+-- holds: unrevoked and under the current data-policy version; else null.
+-- The one reading of a consent row: the state, a run's checkpoints and a
+-- decision's Apple calls all go through it.
+CREATE FUNCTION public.clearlist_trip_ai_always(p_user uuid, p_trip uuid, p_mode text) RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT c.granted_at FROM public.trip_ai_consents c
+  WHERE c.trip_id = p_trip AND c.user_id = p_user AND c.mode = p_mode AND c.revoked_at IS NULL
+    AND c.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1);
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_always(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+
 -- One draft as the contract's Suggestion object, for p_user: tallies count
 -- the current members' votes on the current revision; myVote is p_user's.
 CREATE FUNCTION public.clearlist_trip_ai_suggestion_json(p_suggestion uuid, p_user uuid) RETURNS json
@@ -684,7 +696,7 @@ DECLARE
   v_mode text := public.clearlist_trip_ai_access(p_user, p_trip, false);
   v_owner uuid;
   v_run uuid;
-  v_granted timestamptz;
+  v_granted timestamptz := public.clearlist_trip_ai_always(p_user, p_trip, v_mode);
   v_policy integer := COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1);
 BEGIN
   IF v_mode = 'shared' THEN
@@ -702,8 +714,6 @@ BEGIN
     WHERE r.trip_id = p_trip AND r.mode = v_mode AND r.user_id = p_user AND r.created_at >= now() - interval '1 hour'
     ORDER BY r.created_at DESC, r.id DESC LIMIT 1;
   END IF;
-  SELECT c.granted_at INTO v_granted FROM public.trip_ai_consents c
-  WHERE c.trip_id = p_trip AND c.user_id = p_user AND c.mode = v_mode AND c.revoked_at IS NULL AND c.policy_version = v_policy;
 
   RETURN json_build_object(
     'tripId', p_trip,
@@ -1124,8 +1134,9 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_hash(jsonb) TO service_role;
 -- A planning stage's view of p_trip for p_actor, who must manage it: the
 -- mode, the snapshot (a shared trip's from the server; a local trip's is
 -- p_local, the Edge function's validated upload, required there and refused
--- for a shared trip), its hash, and the nodes without days (no zone or no
--- start: the trip_incomplete ones, sorted).
+-- for a shared trip), its hash, the nodes without days (no zone or no
+-- start: the trip_incomplete ones, sorted), and whether p_actor's consent
+-- holds now (clearlist_trip_ai_consent_live: a decision asks Apple only then).
 CREATE FUNCTION public.clearlist_trip_ai_prepare(p_actor uuid, p_trip uuid, p_local jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -1146,7 +1157,8 @@ BEGIN
   END IF;
   RETURN jsonb_build_object('mode', v_mode, 'snapshot', v_snapshot, 'hash', public.clearlist_trip_ai_hash(v_snapshot),
     'incomplete', COALESCE((SELECT jsonb_agg(n->>'id' ORDER BY n->>'id') FROM jsonb_array_elements(v_snapshot->'nodes') n
-                            WHERE n->>'startDate' IS NULL OR n->>'zone' IS NULL), '[]'::jsonb));
+                            WHERE n->>'startDate' IS NULL OR n->>'zone' IS NULL), '[]'::jsonb),
+    'consent', public.clearlist_trip_ai_consent_live(p_actor, p_trip, v_mode));
 END;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_prepare(uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
@@ -1167,18 +1179,33 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_is_day(text) FROM PUBLIC, anon, 
 
 -- Whether a run's consent still holds: its session hasn't expired, it was
 -- given under the current data-policy version, and an "always" session's
--- consent row is unrevoked.
+-- consent still holds (clearlist_trip_ai_always).
 CREATE FUNCTION public.clearlist_trip_ai_consent_ok(p_run uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT COALESCE((
     SELECT r.consent_expires_at > now()
        AND r.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1)
-       AND (r.consent = 'once' OR EXISTS (SELECT 1 FROM public.trip_ai_consents c
-             WHERE c.trip_id = r.trip_id AND c.user_id = r.user_id AND c.mode = r.mode AND c.revoked_at IS NULL
-               AND c.policy_version = r.policy_version))
+       AND (r.consent = 'once' OR public.clearlist_trip_ai_always(r.user_id, r.trip_id, r.mode) IS NOT NULL)
     FROM public.trip_ai_runs r WHERE r.id = p_run), false);
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_consent_ok(uuid) FROM PUBLIC, anon, authenticated;
+
+-- Whether p_user's consent to p_trip's data leaving the server (in mode
+-- p_mode) holds now: their "Always allow" (clearlist_trip_ai_always), or an
+-- "Allow once" session of theirs on the trip whose consent hasn't ended,
+-- under the current data-policy version. A decision (accept, edit) asks
+-- Apple about the trip's places only then; otherwise its travel is
+-- unverified and the admin confirms it (F1 review L2; design §4: consent
+-- blocks every external planning call until it is given).
+CREATE FUNCTION public.clearlist_trip_ai_consent_live(p_user uuid, p_trip uuid, p_mode text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT public.clearlist_trip_ai_always(p_user, p_trip, p_mode) IS NOT NULL
+      OR EXISTS (SELECT 1 FROM public.trip_ai_runs r
+                 WHERE r.trip_id = p_trip AND r.user_id = p_user AND r.mode = p_mode AND r.consent = 'once'
+                   AND r.consent_expires_at > now()
+                   AND r.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1));
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_consent_live(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 
 -- A whole number from a JSON value, or null (usage figures).
 CREATE FUNCTION public.clearlist_trip_ai_count(p jsonb) RETURNS integer

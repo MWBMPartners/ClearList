@@ -8,7 +8,7 @@ import { applePlanner, modesFor } from "../functions/trip-ai/planner.ts";
 import { localDay, routePairs, schedule } from "../functions/trip-ai/schedule.ts";
 import { makeStore, testKey, testKeys } from "./apple-fixtures.mjs";
 import { activity, anthropicStub, applePlace, appleStub, claudeMessage, edgeFixture, fakeGenerator, stubbedGenerator } from "./trip-ai-harness.mjs";
-import { editor, L, other, owner, P, PS, R, S1, stranger, tripAdmin, viewer, XR, XS } from "./trip-ai-fixture.mjs";
+import { editor, L, other, owner, P, p1, PS, R, S1, stranger, tripAdmin, viewer, XR, XS } from "./trip-ai-fixture.mjs";
 
 // Regressions for the F1 security review of the AI trips backend (run notes f1-security-review.md; the reviewer's
 // probes, ported): each test failed before its fix. Against the real handler, store and SQL (the AI trip fixture's
@@ -300,3 +300,74 @@ test("L1: what Sam does under another account's trip id stays his: it never reac
   assert.deepEqual(await h.serviceCall("clearlist_trip_ai_checkpoint", { p_run: run, p_stage: "model" }), { ok: false, code: "consent_revoked" });
 });
 
+// ---------- L2: decisions ask Apple about a trip's places only with live consent ----------
+
+/** Olive's hotel plan on Rome's 2 March, 09:00-10:00 local, and a draft at the Pantheon after it, 11:30-12:30 local. */
+async function hotelAndDraft(h) {
+  await h.db.query(`UPDATE list_items SET day_date='2027-03-02', start_at='2027-03-02T08:00:00Z', end_at='2027-03-02T09:00:00Z',
+    place_name='Hotel Artemide', place_lat=41.90111, place_lng=12.49333, place_tz='Europe/Rome' WHERE id=$1`, [p1]);
+  const [d] = await h.seedDrafts({ day_date: "2027-03-02", start_at: "2027-03-02T10:30:00Z", end_at: "2027-03-02T11:30:00Z",
+    place_name: "Pantheon", place_lat: 41.8986, place_lng: 12.4768, place_tz: "Europe/Rome" });
+  return d;
+}
+const accept = (h, uid, d, extra = {}) => h.send(uid, { op: "accept", tripId: R, items: [{ suggestionId: d, revision: 1 }], ...extra });
+
+test("L2: an admin who never consented accepts without Apple: the travel is unverified (checks_required), and nothing of the trip is sent", async () => {
+  const apple = appleStub({ eta: () => 600 });
+  const h = await edgeFixture({ apple });
+  const d = await hotelAndDraft(h);
+  // Ada has no session and no "Always allow" on R: the reviewer's probe sent Olive's hotel to Apple here.
+  const r = await accept(h, tripAdmin, d);
+  assert.deepEqual([r.status, r.body.code, r.body.suggestionIds], [422, "checks_required", [d]]);
+  assert.equal(apple.calls.length, 0, "no Apple call");
+  // Acknowledged, it is accepted, still without asking Apple.
+  const done = ok(await accept(h, tripAdmin, d, { acknowledgeChecks: true }));
+  assert.ok(done.acceptedItemIds[d]);
+  assert.equal(apple.calls.length, 0);
+  // A material edit without consent stores unverified checks, again without Apple.
+  const [e] = await h.seedDrafts({ day_date: "2027-03-02", start_at: "2027-03-02T13:00:00Z", end_at: "2027-03-02T14:00:00Z",
+    place_name: "Pantheon", place_lat: 41.8986, place_lng: 12.4768, place_tz: "Europe/Rome", name: "Ara Pacis" });
+  const edit = changes => h.send(tripAdmin, { op: "edit", tripId: R, suggestionId: e, revision: 1, changes, acknowledgeChecks: true });
+  ok(await edit({ dayDate: "2027-03-02", startAt: "2027-03-02T13:30:00Z", endAt: "2027-03-02T14:30:00Z" }));
+  const row = (await h.db.query("SELECT validation, travel_minutes, route_source FROM trip_ai_suggestions WHERE id=$1", [e])).rows[0];
+  assert.deepEqual(row, { validation: "needs_checking", travel_minutes: null, route_source: null });
+  assert.equal(apple.calls.length, 0);
+});
+
+test("L2: with a live session or an unrevoked \"Always allow\", the same accept asks Apple and needs no acknowledgement", async () => {
+  for (const mode of ["once", "always"]) {
+    resetMapsToken();
+    const apple = appleStub({ eta: () => 600 });
+    const h = await edgeFixture({ apple });
+    const d = await hotelAndDraft(h);
+    ok(await h.send(tripAdmin, { op: "consent", tripId: R, mode }));
+    ok(await accept(h, tripAdmin, d));
+    assert.ok(apple.on("/v1/etas").length >= 1, mode);
+    // Revoked: the next decision asks Apple nothing.
+    const [e] = await h.seedDrafts({ day_date: "2027-03-02", start_at: "2027-03-02T13:00:00Z", end_at: "2027-03-02T14:00:00Z",
+      place_name: "Ara Pacis", place_lat: 41.9063, place_lng: 12.4754, place_tz: "Europe/Rome", name: "Ara Pacis" });
+    assert.equal((await h.call(tripAdmin, "clearlist_trip_ai_revoke_consent", { p_trip: R })).ok, true);
+    const calls = apple.calls.length;
+    const r = await accept(h, tripAdmin, e);
+    assert.deepEqual([r.status, r.body.code], [422, "checks_required"], mode);
+    assert.equal(apple.calls.length, calls, `${mode}: nothing asked after revoking`);
+  }
+});
+
+test("L2: on a local trip, an accept after revoking consent sends the upload's places to nobody", async () => {
+  const apple = appleStub({ eta: () => 600 });
+  const h = await edgeFixture({ apple });
+  const LT = randomUUID(), LS = randomUUID();
+  const local = { nodes: [{ id: LT, parentId: null, name: "Home", zone: null, startDate: null, endDate: null, place: null },
+    { id: LS, parentId: LT, name: "Bath", zone: "Europe/London", startDate: "2027-05-01", endDate: "2027-05-03",
+      place: { name: "Bath", address: null, lat: 51.38, lng: -2.36, tz: "Europe/London" } }].sort((a, b) => a.id < b.id ? -1 : 1),
+    plans: [{ id: randomUUID(), listId: LS, name: "Spa", dayDate: "2027-05-01", startAt: "2027-05-01T09:00:00Z", endAt: "2027-05-01T10:00:00Z",
+      durationMinutes: null, place: { name: "Thermae Bath Spa", address: null, lat: 51.3806, lng: -2.3617, tz: "Europe/London" }, travelMode: "walk", booked: false }] };
+  const [d] = await h.seedDrafts({ trip_id: LT, mode: "local", owner_user_id: stranger, list_id: LS, zone: "Europe/London", day_date: "2027-05-01",
+    start_at: "2027-05-01T11:00:00Z", end_at: "2027-05-01T12:00:00Z", place_name: "Roman Baths", place_lat: 51.381, place_lng: -2.3597, place_tz: "Europe/London" });
+  ok(await h.send(stranger, { op: "consent", tripId: LT, mode: "always" }));
+  assert.deepEqual((await h.call(stranger, "clearlist_trip_ai_revoke_consent", { p_trip: LT })).data, { revoked: true });
+  const r = await h.send(stranger, { op: "accept", tripId: LT, items: [{ suggestionId: d, revision: 1 }], localSnapshot: local });
+  assert.deepEqual([r.status, r.body.code], [422, "checks_required"]);
+  assert.equal(apple.calls.length, 0);
+});

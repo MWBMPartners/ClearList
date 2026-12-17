@@ -11,12 +11,14 @@ import type {
   AcceptItem, Changes, DraftRow, PlacementChecks, Preferences, RunErrorCode, RunJson, Scope, Snapshot, Stage, State, Usage,
 } from "./types.ts";
 
-/** prepare's answer: the trip's mode, the snapshot a stage works from, its hash, and the nodes without days. */
+/** prepare's answer: the trip's mode, the snapshot a stage works from, its hash, the nodes without days, and whether
+ *  the actor's consent holds now (a decision asks Apple about the trip's places only then). */
 export interface Prepared {
   mode: "shared" | "local";
   snapshot: Snapshot;
   hash: string;
   incomplete: string[];
+  consent: boolean;
 }
 
 /** begin's answer: charged and generating, or why not. */
@@ -153,7 +155,8 @@ export function supabaseTripAIStore(client: ServiceClient): TripAIStore {
       if (!isObject(p) || (p.mode !== "shared" && p.mode !== "local") || !isObject(p.snapshot) || typeof p.hash !== "string") {
         throw new Error("Invalid trip AI snapshot");
       }
-      return { mode: p.mode, snapshot: p.snapshot as unknown as Snapshot, hash: p.hash, incomplete: strings(p.incomplete) ?? [] };
+      return { mode: p.mode, snapshot: p.snapshot as unknown as Snapshot, hash: p.hash, incomplete: strings(p.incomplete) ?? [],
+        consent: p.consent === true };
     },
     async openRun(actor, trip, consent) {
       return state(await call("clearlist_trip_ai_open_run", { p_actor: actor, p_trip: trip, p_consent: consent }));
