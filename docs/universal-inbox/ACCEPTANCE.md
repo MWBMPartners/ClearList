@@ -127,7 +127,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §4.24 | Excess imports held within retention, with their status shown | S1-02, S1-12 | `quota_held` test; "On Hold" row | todo |
 | §4.25 | Deterministic work makes no AI call; accounting semantics preserved | S1-05, S1-02 | Router and ledger tests | partial: extraction layer done (S1-05) |
 | §4.26 | Benchmark per type and model: tokens, retries, escalation, batch, storage and egress, cost per success; typical 20-task and worst 40-task months | S2-15 | `BENCHMARK.md` from real calls | blocked: B4 |
-| §4.27 | Configurable hard money limits and a global circuit breaker; values proposed to the owner | S1-02, S2-15 | Caps tests; proposal in `BENCHMARK.md` | todo |
+| §4.27 | Configurable hard money limits and a global circuit breaker; values proposed to the owner | S1-02, S2-15 | Caps tests; proposal in `BENCHMARK.md` | partial: harness and simulated report done (S2-15); measured numbers blocked on B4 |
 | §4.28 | No unverified model name, price or escalation rate assumed | S1-05, S2-15 | Model ids from config; prices re-checked live | partial: extraction layer done (S1-05) |
 | §5.1 | Private storage and short-lived signed URLs | S1-01, S1-07 | Storage and signed-URL tests | partial: S1-01 part done |
 | §5.2 | Tenant isolation through RLS; least-privilege service access | S1-01, S1-14 | RLS matrix; review | partial: RLS and the cross-tenant matrix done (S1-01); S1-14 review pending |
@@ -149,7 +149,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.18 | Gate: no new high or critical security findings | S1-14, S2-18 | Review reports | todo |
 | §5.19 | Gate: no cross-tenant access, duplicated financial records or unauthorised actions | S2-18 | Red-team tests | todo |
 | §5.20 | Gate: extraction and auto-filing precision and coverage reported per type; thresholds validated before auto-filing | S2-15 | `BENCHMARK.md` | blocked: B4 |
-| §5.21 | Gate: cost ceilings and retry behaviour verified | S1-02, S1-08, S2-15 | Caps and retry tests | todo |
+| §5.21 | Gate: cost ceilings and retry behaviour verified | S1-02, S1-08, S2-15 | Caps and retry tests | partial: harness and simulated report done (S2-15); measured numbers blocked on B4 |
 | §5.22 | Gate: physical iPhone checks before production, never taken from simulator evidence | O | Owner device log | blocked: B2 |
 | §5.23 | Ops: flags per channel and domain; staged rollout; rollback; kill switch | S1-01, S2-16, S2-17 | Flag tests; runbooks | partial: S1-01 part done |
 | §5.24 | Ops: queue health and dead-letter alerts; access-controlled cost dashboard | S2-12 | Views are service-only (test) | todo |
