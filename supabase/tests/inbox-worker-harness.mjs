@@ -41,9 +41,9 @@ export const pageWith = (jsonLd, meta = {}) => ({ jsonLd, meta });
  * structured data the page fetcher returns. Returns the fixture plus: [store], [deps] (a fresh set each call, so a test can
  * override [trace], [now] and the rest), [model] (the spying client), [events] and [logs].
  */
-export async function workerFixture({ simulator = recordedSimulator, consent = true, smart = true, autoFile = false, open = true, polls = 0, pro = true } = {}) {
-  const f = await queueFixture();
-  if (open) await f.open();
+export async function workerFixture({ simulator = recordedSimulator, consent = true, smart = true, autoFile = false, open = true, polls = 0, pro = true, base = null } = {}) {
+  const f = base ?? await queueFixture();
+  if (open && !base) await f.open();
   if (consent) for (const uid of [owner, other]) await f.consent(uid);
   if (pro) for (const uid of [owner, other]) await f.grant(uid);
   for (const uid of [owner, other]) await f.setSettings(uid, { smart_filing: smart, auto_file: autoFile, default_lane: "instant" });
