@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Save to ClearList",
+  "description": "Saves the current page's link, title and selected text to your ClearList Smart Inbox.",
+  "version": "1.0",
+  "icons": { "48": "icon-48.png", "96": "icon-96.png", "128": "icon-128.png" },
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "action": {
+    "default_title": "Save to ClearList",
+    "default_popup": "popup.html",
+    "default_icon": { "48": "icon-48.png", "96": "icon-96.png" }
+  }
+}
