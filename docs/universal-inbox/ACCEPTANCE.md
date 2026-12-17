@@ -17,7 +17,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.3 | Reuses existing services, with integration points verified against the repo | All | `AUDIT.md`; reuse named in `PLAN.md` §0 and §7 | todo |
 | §1.4 | Current functionality and visual design preserved | G1, G2 | Full BE, Android check, iOS builds, then IOS-T | blocked: B1 (IOS-T) |
 | §1.5 | Capture now, organise automatically, review only exceptions | G1 | e2e test: share, then `ready` or `needs_review` with no app step | todo |
-| §1.6 | Submitting needs no app opening, and nothing waits on AI | S1-10, S1-08 | Extension completes after persisting; worker runs without the app; DEV | blocked: B2 (DEV) |
+| §1.6 | Submitting needs no app opening, and nothing waits on AI | S1-10, S1-08 | Extension completes after persisting; worker runs without the app; DEV | blocked: B2 (DEV); code built and compiling, unit tests written (S1-10) |
 | §1.7 | Example journey: flight PDF, hotel screenshot and restaurant page make one private trip | S1-09, S1-11, G1 | e2e fixture test plus `InboxApplierTests` | todo |
 | §1.8 | Related imports are connected, and a conflicting time is flagged | S1-09, S2-05 | `inbox-match`, `inbox-checks` tests | todo |
 | §1.9 | An amended booking updates without duplicating | S2-03, S2-04 | `inbox-reconcile` plus `InboxReconcileApplyTests` | todo |
@@ -26,7 +26,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.12 | No silent monitoring of mail, messages, screens or browsing | S1-10, S2-06, S2-08 | Code review: only explicit share, intent or tap paths | built, compiles; tests and device checks pending (S1-10) |
 | §1.13 | Processing runs server-side after capture | S1-07, S1-08 | `inbox-pipeline` test | todo |
 | §1.14 | No automatic external bookings, payments, payment requests, messages, invites or collaborative changes | S1-09, S2-18 | Policy test rows; red-team test | todo |
-| §1.15 | Two taps (Share, then ClearList) | S1-10 | DEV share-sheet check | blocked: B2 |
+| §1.15 | Two taps (Share, then ClearList) | S1-10 | DEV share-sheet check | blocked: B2; code built and compiling, unit tests written (S1-10) |
 | §1.16 | Optional one-gesture capture where supported | S2-06 | Intents build; DEV | blocked: B2 |
 | §1.17 | No per-import category, destination or mode prompt | S1-10 | Extension source and UI test: no picker on the inbox path | built, compiles; tests and device checks pending (S1-10) |
 | §1.18 | Control returns right after a durable local enqueue | S1-10 | `completeRequest` after the outbox write; IOS-T | blocked: B1 |
@@ -47,11 +47,11 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.33 | Setting: data retention and deletion | S2-14 | Retention purge test; export test | todo |
 | §1.34 | Default: private drafts and review; auto-filing is opt-in and low-risk only | S1-09 | Policy matrix test; `auto_file` flag off | todo |
 | §1.35 | No interruptions for routine success; non-urgent questions grouped | S1-12, S2-13 | Suppression test; grouped sheet | todo |
-| §2.1 | Share extension takes text, URLs, images, screenshots, PDFs and multiple attachments | S1-10 | Activation rule; `ShareCapture` tests; DEV | blocked: B2 (DEV) |
+| §2.1 | Share extension takes text, URLs, images, screenshots, PDFs and multiple attachments | S1-10 | Activation rule; `ShareCapture` tests; DEV | blocked: B2 (DEV); code built and compiling, unit tests written (S1-10) |
 | §2.2 | App Group and a durable local outbox | S1-04 | `InboxOutboxTests` | written, awaiting the simulator (S1-04 `InboxOutboxTests`) |
-| §2.3 | Background URLSession, session handling, bounded resources, cancel, retry | S1-10 | `InboxUploaderTests`; DEV | blocked: B2 (DEV) |
+| §2.3 | Background URLSession, session handling, bounded resources, cancel, retry | S1-10 | `InboxUploaderTests`; DEV | blocked: B2 (DEV); code built and compiling, unit tests written (S1-10) |
 | §2.4 | The request completes only after persisting; the main app is not launched | S1-10 | Source review; IOS-T | blocked: B1 |
-| §2.5 | Offline, locked-device and expired-session cases | S1-10 | Unit tests for 401 and offline; DEV for the lock | blocked: B2 |
+| §2.5 | Offline, locked-device and expired-session cases | S1-10 | Unit tests for 401 and offline; DEV for the lock | blocked: B2; code built and compiling, unit tests written (S1-10) |
 | §2.6 | App Intents: Save to ClearList, shared-content import, camera capture | S2-06, S2-07 | Intent tests | todo |
 | §2.7 | User-configured Action Button, Back Tap, Siri and Lock Screen | S2-06, S2-14 | Help text; DEV | blocked: B2 |
 | §2.8 | On-screen content only when the host provides it, with a fallback | S2-06 | Intent with a fallback path; DEV | blocked: B2 |
@@ -72,7 +72,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.8 | Part 2 can reuse the exact contract | S1-03 | `email` reserved in the trusted entry; test | done (S1-03) |
 | §3.9 | No Cloudflare, MX, inbound email, aliases, sender verification, email settings, email UI or live email tests | G2 | Repo search shows none | todo |
 | §3.10 | No email credentials asked for; no placeholder email screens | G2 | `BLOCKERS.md`; UI review | todo |
-| §3.11 | Mail apps can still share PDFs through the share sheet | S1-10 | Activation rule takes PDF; DEV | blocked: B2 |
+| §3.11 | Mail apps can still share PDFs through the share sheet | S1-10 | Activation rule takes PDF; DEV | blocked: B2; code built and compiling, unit tests written (S1-10) |
 | §3.12 | Core release criteria are independent of email | G2 | This table | todo |
 | §3.13 | Pipeline stages run in the brief's order | S1-08 | Pipeline test asserts the order | todo |
 | §3.14 | Durable queue; workers run without the foreground app | S1-02, S1-08 | Queue tests; cron and pg_net schedule | todo |
@@ -142,7 +142,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.11 | Fixtures for each capture type, OCR and extraction (multi-page, handwritten, amended, cancelled) | S1-05, S2-03, S2-15 | Fixture set | todo |
 | §5.12 | Tests: correct fields, no hallucination, ambiguity, abstention, rule precedence, undo | S1-05, S1-09, S2-01 | Named tests | todo |
 | §5.13 | Tests: duplicate delivery and concurrency, cross-account, malicious input, oversize files, quotas, billing idempotency | S1-02, S1-07, S2-18 | Named tests | todo |
-| §5.14 | Tests: offline and expired auth, worker crash and retry, API or Supabase outages, notification suppression, sync conflicts | S1-08, S1-10, S1-11, S2-13 | Named tests; DEV for offline | blocked: B2 (DEV part) |
+| §5.14 | Tests: offline and expired auth, worker crash and retry, API or Supabase outages, notification suppression, sync conflicts | S1-08, S1-10, S1-11, S2-13 | Named tests; DEV for offline | blocked: B2 (DEV part); code built and compiling, unit tests written (S1-10) |
 | §5.15 | Full regression suite plus new Swift unit and UI, backend integration and security tests | G1, G2 | BE, AND, IOS-B, IOS-T | blocked: B1 (IOS-T) |
 | §5.16 | Billing simulated and documents synthetic by default | S1-05, S2-15 | Recorded mode is the default | todo |
 | §5.17 | Gate: all applicable tests pass, with evidence | G2 | `PROGRESS.md` log | blocked: B1 |
