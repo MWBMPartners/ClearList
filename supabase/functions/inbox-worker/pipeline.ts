@@ -34,10 +34,11 @@ import { PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
 import {
   reconcile, type ReconcileDecision, type ReconcileDeps, type ReconcileGates, type ReconcileInput, recordFor,
 } from "../_shared/inbox/reconcile.ts";
-import { type ChangeDraft, SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
+import { type ChangeDraft, SCHEMA_VERSION, SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { type ChangeRoute, type Extraction, type RouteResult, routeChange, routeImport } from "../_shared/inbox/router.ts";
 import { SLICE_ADAPTERS, budgetDraft, placeDraft, proposeBareLink } from "../_shared/inbox/adapters/index.ts";
 import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.ts";
+import type { PurgeResult } from "../_shared/inbox/purge.ts";
 import { normalizeLink } from "../_shared/safe-fetch/address.ts";
 import { type ActionRow, type ExtractionRow, type Job, type Loaded, type Reservation, StoreError, type WorkerStore } from "./store.ts";
 
@@ -62,6 +63,9 @@ export interface WorkerDeps {
   trace?: (stage: Stage) => void;
   /** Codes and counts only. */
   log?: (line: Record<string, string | number | boolean>) => void;
+  /** Drains the retention purge queue through the Storage API (`drainStoragePurge`, CONTRACT §16.4); an instant pass runs
+   *  it once its jobs are done. */
+  purge?: () => Promise<PurgeResult>;
 }
 
 export type JobOutcome =
@@ -86,6 +90,12 @@ export class OverCeiling extends Error { constructor() { super("task_ceiling"); 
 export class Unrunnable extends Error {
   readonly code: string;
   constructor(code: string) { super(code); this.name = "Unrunnable"; this.code = code; }
+}
+/** The operator paused the import's domain (flag 'pause:<domain>', CONTRACT §16.1): no model reads it; the import goes to
+ *  review, uncharged. */
+export class DomainPaused extends Error {
+  readonly domain: string;
+  constructor(domain: string) { super("domain_paused"); this.name = "DomainPaused"; this.domain = domain; }
 }
 /** inbox_reserve_for_job ended the job's lease itself: the import is quota_held (no task left this month), the job moved to
  *  the lane the reservation fell back to, or it waits for the next UTC day (its capture key's daily cap). Nothing more to do. */
@@ -137,7 +147,21 @@ export type MeterOptions = {
   /** Reserves the job's AI task (inbox_reserve_for_job) the first time a model request needs one; without it a job with no
    *  task can't call the model. */
   reserve?: () => Promise<Reservation>;
+  /** Domains the operator paused (flags 'pause:<domain>'): a request to extract one of them is never sent. */
+  pausedDomains?: readonly string[];
 };
+
+const SCHEMA_TASK = new Map<unknown, string>(Object.entries(SCHEMAS).map(([task, schema]) => [schema, task]));
+/** The import domain a model request extracts, when its task names one (a domain's extraction, or a guided one-pass
+ *  read of a domain the rules classified); null for a classification, an unguided one-pass read or a change reading. */
+export function requestDomain(body: MessagesBody): string | null {
+  const task = SCHEMA_TASK.get((body as { output_config?: { format?: { schema?: unknown } } }).output_config?.format?.schema);
+  if (!task || task === "classify" || task === "combined" || task === "change") return null;
+  return task.startsWith("combined_") ? task.slice("combined_".length) : task;
+}
+/** The domains paused for this job's owner, from the load's flags. */
+export const pausedDomainsOf = (l: Loaded): string[] =>
+  Object.entries(l.flags).filter(([key, on]) => on && key.startsWith("pause:")).map(([key]) => key.slice("pause:".length));
 
 export class Meter implements ModelClient {
   readonly mode: ModelClient["mode"];
@@ -157,9 +181,11 @@ export class Meter implements ModelClient {
   }
 
   /** Counting sends the request to the provider, so it needs the same go-ahead as the call it precedes. */
-  private guard(): void {
+  private guard(body: MessagesBody): void {
     if (!this.opts.consent) throw new ConsentHeld();
     if (this.opts.paused !== null) throw new AiHeld(this.opts.paused, HELD_DELAYS[this.opts.paused] ?? 300);
+    const domain = requestDomain(body);
+    if (domain !== null && this.opts.pausedDomains?.includes(domain)) throw new DomainPaused(domain);
   }
 
   /** The job's task, reserved now when it has none: only ever just before a request to the model, so an item the
@@ -175,7 +201,7 @@ export class Meter implements ModelClient {
   }
 
   async countTokens(body: MessagesBody, hint?: { pdfPages?: number | null }): Promise<number> {
-    this.guard();
+    this.guard(body);
     await this.ensureTask();
     this.hint = hint ?? {};
     this.counted = await this.raw.countTokens(body, hint);
@@ -183,7 +209,7 @@ export class Meter implements ModelClient {
   }
 
   async send(body: MessagesBody): Promise<ModelResult> {
-    this.guard();
+    this.guard(body);
     if (this.opts.deadlineAt !== undefined && this.opts.now() + MODEL_TIMEOUT_MS > this.opts.deadlineAt) throw new AiHeld("deadline", 5);
     const task = await this.ensureTask();
     const inputTokens = this.counted > 0 ? this.counted : estimateInputTokens(body, "upper", this.hint);
@@ -300,10 +326,14 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
     }
   }
 
+  // A body the retention pass removed (CONTRACT §16.4) can't be read again: an operator's requeue of such an import ends here.
+  if ((loaded.import.kind === "text" && !loaded.import.text_body) || (loaded.import.kind === "url" && !loaded.import.url)) {
+    throw new Unrunnable("body_purged");
+  }
   const input = inputFor(loaded, { fileBase64, structured });
   const meter = new Meter(deps.client, store, loaded.task?.id ?? null, {
     consent, paused: loaded.ops.breaker_open ? "breaker_open" : loaded.flags.ai === true ? null : "ai_disabled", deadlineAt: deps.deadlineAt, now: deps.now,
-    reserve: () => store.reserveForJob(job),
+    reserve: () => store.reserveForJob(job), pausedDomains: pausedDomainsOf(loaded),
   });
   const routerDeps = {
     adapters: deps.adapters ?? SLICE_ADAPTERS, client: meter,
@@ -579,6 +609,8 @@ export async function beforePaidStep(ctx: Context, deps: WorkerDeps, lane: Lane)
   if (pre.next !== "read_change") return null;
   // A rerun that already extracted (the amendment branch below) reuses that extraction instead.
   if (ctx.loaded.extraction && storedChange(ctx.loaded) === null) return null;
+  // A notice about a booking or a receipt the operator paused is not read either.
+  if (pre.entity && pausedDomainsOf(ctx.loaded).includes(pre.entity.kind)) throw new DomainPaused(pre.entity.kind);
   trace(deps, "route");
   const stored = storedChange(ctx.loaded);
   const change = stored ?? await routeChange(ctx.input, ctx.routerDeps, lane);
@@ -740,6 +772,14 @@ export async function guarded(job: Job, deps: WorkerDeps, run: () => Promise<Job
   catch (e) {
     try {
       if (e instanceof ReservationEnded) return e.outcome;
+      if (e instanceof DomainPaused) {
+        // Paused (S2-12's kill switch): no model reads it; a person decides, and nothing is charged.
+        await store.write(job, null, [], e.domain, null);
+        await store.event(job.owner_id, job.import_id, "worker.processed", { lane: job.lane, outcome: "needs_review", domain: e.domain,
+          route: "domain_paused", model_calls: 0, actions: 0, charged: false });
+        await store.complete(job, "needs_review", false, "domain_paused");
+        return { kind: "completed", status: "needs_review", charged: false };
+      }
       if (e instanceof StoreError) { log(deps, { event: "store_error", code: e.hint ?? e.code ?? "unknown" }); return e.stale ? { kind: "stale" } : { kind: "unavailable" }; }
       if (e instanceof ConsentHeld) { await store.complete(job, "consent_held", false, null); return { kind: "completed", status: "consent_held", charged: false }; }
       if (e instanceof OverCeiling) { await store.complete(job, "needs_review", false, "over_ceiling"); return { kind: "completed", status: "needs_review", charged: false }; }
@@ -811,6 +851,14 @@ export async function runInstant(deps: WorkerDeps, options: { claimWindowMs?: nu
     if (jobs.length === 0) break;
     summary.claimed += jobs.length;
     for (const o of await Promise.all(jobs.map((j) => processJob(j, pass)))) tally(summary, o);
+  }
+  // Retention's storage half (CONTRACT §16.4): the objects the retention pass queued are removed through the Storage API
+  // (inbox_purge_claim, remove, inbox_purge_done), after the users' jobs and within the pass's time.
+  if (deps.purge && summary.stopped !== "claim_failed" && deps.now() < window) {
+    try {
+      const p = await deps.purge();
+      log(deps, { event: "purge", removed: p.removed, batches: p.batches, stopped: p.stopped ?? "none" });
+    } catch { log(deps, { event: "purge_failed" }); }
   }
   log(deps, { event: "pass", mode: "instant", claimed: summary.claimed, completed: summary.completed, deferred: summary.deferred, retried: summary.retried, dead: summary.dead });
   return summary;

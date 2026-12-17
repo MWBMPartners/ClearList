@@ -4,7 +4,8 @@
 --
 -- NOT APPLIED to any database. Until the inbox ships, a fix goes in a later
 -- migration (PLAN.md §10); this file is never edited once merged.
--- Needs 20261218100000_inbox_core to 20261218110100_inbox_reconcile.
+-- Needs 20261218100000_inbox_core to 20261218110300_inbox_domains (the
+-- retention pass and purge queue are 20261218110200_inbox_ops's).
 --
 -- What it changes:
 -- - Lazy reservation (the review's "Gap 2"). inbox_submit_core queues every
@@ -37,6 +38,10 @@
 -- - S1-L12: inbox_import_original, the caller's original or nothing.
 -- - S1-L15: a capture key unused for 90 days stops working, and one key can
 --   start at most 20 AI tasks a UTC day (the rest wait for the next day).
+-- - After S2-12: the instant kick also runs for a non-empty storage purge
+--   queue (the worker drains it), and the retention pass also blanks the
+--   body (text, URL, source names and links) of an import past its owner's
+--   retention_days, as it deletes originals.
 --
 -- Access: every function is SECURITY DEFINER with an empty search_path,
 -- EXECUTE to exactly one role (service_role, or authenticated for the two
@@ -44,10 +49,13 @@
 -- two new tables are service-only, with RLS on and the restrictive "active
 -- account" policy. Refusals raise with HINT = the error code.
 --
--- Step A. Non-destructive: two new tables, one trigger, new functions, and
--- these functions replaced in place (CREATE OR REPLACE, same signatures):
--- inbox_submit_core, inbox_sweep, clearlist_inbox_resume_holds,
--- inbox_complete_job, inbox_worker_load and inbox_resolve_capture_key.
+-- Step A. Non-destructive: two new tables, one nullable column and one
+-- trigger on inbox_imports, its two kind CHECKs replaced by wider ones (every
+-- row passes both), new functions, and these functions replaced in place
+-- (CREATE OR REPLACE, same signatures): inbox_submit_core, inbox_sweep,
+-- clearlist_inbox_resume_holds, inbox_complete_job, inbox_worker_load,
+-- inbox_resolve_capture_key, clearlist_inbox_kick and
+-- clearlist_inbox_retention_purge.
 
 -- ── The guards' limits (operator, service role only) ───────────────────────
 
@@ -990,3 +998,163 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.inbox_resolve_capture_key(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.inbox_resolve_capture_key(text) TO service_role;
+
+-- ── Retention's storage half and text retention (S1-15, after S2-12) ───────
+
+-- The instant kick also runs when the retention purge queue
+-- (20261218110200's inbox_storage_purge) has objects to remove: each
+-- instant pass drains it through the Storage API after its jobs
+-- (inbox-worker, drainStoragePurge), so retention removes the bytes even
+-- when no capture is waiting. Otherwise 20261218100100's body.
+CREATE OR REPLACE FUNCTION public.clearlist_inbox_kick(p_mode text)
+RETURNS bigint
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_url text;
+  v_secret text;
+  v_request bigint;
+BEGIN
+  IF p_mode IS NULL OR p_mode NOT IN ('instant', 'batch-submit', 'batch-poll') THEN
+    RAISE EXCEPTION 'Invalid worker kick' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  IF to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') IS NULL OR to_regclass('vault.decrypted_secrets') IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF NOT (CASE p_mode
+           WHEN 'instant' THEN EXISTS (SELECT 1 FROM public.inbox_jobs j WHERE j.state = 'pending' AND j.lane = 'instant' AND j.run_after <= now())
+                            OR EXISTS (SELECT 1 FROM public.inbox_storage_purge q WHERE q.claimed_at IS NULL OR q.claimed_at < now() - interval '10 minutes')
+           WHEN 'batch-submit' THEN EXISTS (SELECT 1 FROM public.inbox_jobs j WHERE j.state = 'pending' AND j.lane = 'overnight' AND j.run_after <= now())
+           ELSE EXISTS (SELECT 1 FROM public.inbox_batches b WHERE b.state = 'submitted') END) THEN
+    RETURN NULL;
+  END IF;
+  EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1' INTO v_url USING 'inbox_worker_url';
+  EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1' INTO v_secret USING 'inbox_worker_secret';
+  IF v_url IS NULL OR v_url !~ '^https?://' OR v_secret IS NULL OR v_secret = '' THEN
+    RETURN NULL;
+  END IF;
+  EXECUTE 'SELECT net.http_post(url => $1, body => $2, params => $3, headers => $4, timeout_milliseconds => 5000)' INTO v_request
+    USING v_url, jsonb_build_object('mode', p_mode), '{}'::jsonb,
+      jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret);
+  RETURN v_request;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_inbox_kick(text) FROM PUBLIC, anon, authenticated, service_role;
+
+-- When the retention pass blanked an import's body (S1-15): text and URL
+-- imports follow the owner's retention_days as originals do. A blanked
+-- import keeps its row (status, hash, ledger, history) without its text,
+-- URL or source names and links; the two kind checks allow it from then on.
+ALTER TABLE public.inbox_imports ADD COLUMN body_purged_at timestamptz;
+ALTER TABLE public.inbox_imports DROP CONSTRAINT inbox_imports_text_kind,
+  ADD CONSTRAINT inbox_imports_text_kind CHECK (kind <> 'text' OR text_body IS NOT NULL OR body_purged_at IS NOT NULL);
+ALTER TABLE public.inbox_imports DROP CONSTRAINT inbox_imports_url_kind,
+  ADD CONSTRAINT inbox_imports_url_kind CHECK (kind <> 'url' OR url IS NOT NULL OR body_purged_at IS NOT NULL);
+
+-- 20261218110200's retention pass, with one step added after the originals
+-- (2b, bodies): an ended import past its owner's retention_days (the same
+-- clock as its originals) loses its text body, its URL, and the file name,
+-- title and links in its source; body_purged_at is stamped and an event
+-- body.deleted {retention_days} written. It answers one more key, bodies.
+-- Before this, a text or URL import's body stayed until the account went.
+CREATE OR REPLACE FUNCTION public.clearlist_inbox_retention_purge(p_now timestamptz)
+RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SET search_path = '' AS $$
+DECLARE
+  v_hold_days integer := (SELECT o.quota_hold_days FROM public.clearlist_inbox_ops o WHERE o.id);
+  v_row record;
+  v_holds integer := 0;
+  v_originals integer := 0;
+  v_bodies integer := 0;
+  v_orphans integer := 0;
+  v_events integer := 0;
+  v_notes integer := 0;
+  v_jobs integer := 0;
+  v_batches integer := 0;
+  v_log integer := 0;
+BEGIN
+  IF p_now IS NULL OR NOT isfinite(p_now) THEN
+    RAISE EXCEPTION 'Invalid retention pass' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+
+  FOR v_row IN SELECT i.id, i.owner_id, i.status FROM public.inbox_imports i
+               WHERE (i.status = 'quota_held' AND i.retain_until < p_now)
+                  OR (i.status = 'consent_held' AND i.updated_at < p_now - make_interval(days => v_hold_days))
+               ORDER BY i.created_at, i.id LIMIT 1000 FOR UPDATE SKIP LOCKED LOOP
+    UPDATE public.inbox_imports i SET status = 'failed', last_error = 'hold_expired' WHERE i.id = v_row.id;
+    PERFORM public.inbox_record_event(v_row.owner_id, v_row.id, 'system', 'import.hold_expired',
+      jsonb_build_object('hold', CASE v_row.status WHEN 'quota_held' THEN 'quota' ELSE 'consent' END));
+    v_holds := v_holds + 1;
+  END LOOP;
+
+  FOR v_row IN SELECT a.id, a.import_id, a.owner_id, a.object_path, r.days
+               FROM public.inbox_attachments a
+               JOIN public.inbox_imports i ON i.id = a.import_id AND i.owner_id = a.owner_id
+               LEFT JOIN public.inbox_settings s ON s.owner_id = a.owner_id
+               CROSS JOIN LATERAL (SELECT COALESCE(s.retention_days, 30) AS days) r
+               WHERE a.deleted_at IS NULL AND i.status IN ('filed', 'dismissed', 'undone', 'duplicate', 'failed')
+                 AND COALESCE(CASE WHEN i.status IN ('filed', 'dismissed', 'undone') THEN i.resolved_at END, i.updated_at)
+                     <= p_now - make_interval(days => r.days)
+               ORDER BY a.created_at, a.id LIMIT 1000 FOR UPDATE OF a, i SKIP LOCKED LOOP
+    UPDATE public.inbox_attachments a SET deleted_at = now(), sidecar_text = NULL WHERE a.id = v_row.id;
+    INSERT INTO public.inbox_storage_purge (object_path, owner_id, attachment_id, reason)
+    VALUES (v_row.object_path, v_row.owner_id, v_row.id, 'retention') ON CONFLICT (object_path) DO NOTHING;
+    PERFORM public.inbox_record_event(v_row.owner_id, v_row.import_id, 'system', 'original.deleted',
+      jsonb_build_object('attachment_id', v_row.id, 'retention_days', v_row.days));
+    v_originals := v_originals + 1;
+  END LOOP;
+
+  -- 2b (S1-15). Bodies: the same rule for what the import itself keeps of the capture. Its text, its URL and the
+  -- names and links in its source go (time_zone and locale stay); the row stays, minimal, for the history and the ledger.
+  FOR v_row IN SELECT i.id, i.owner_id, r.days
+               FROM public.inbox_imports i
+               LEFT JOIN public.inbox_settings s ON s.owner_id = i.owner_id
+               CROSS JOIN LATERAL (SELECT COALESCE(s.retention_days, 30) AS days) r
+               WHERE i.body_purged_at IS NULL AND i.status IN ('filed', 'dismissed', 'undone', 'duplicate', 'failed')
+                 AND COALESCE(CASE WHEN i.status IN ('filed', 'dismissed', 'undone') THEN i.resolved_at END, i.updated_at)
+                     <= p_now - make_interval(days => r.days)
+               ORDER BY i.created_at, i.id LIMIT 1000 FOR UPDATE OF i SKIP LOCKED LOOP
+    UPDATE public.inbox_imports i SET text_body = NULL, url = NULL, body_purged_at = now(),
+      source = i.source - ARRAY['name', 'title', 'source_title', 'source_url']
+    WHERE i.id = v_row.id;
+    PERFORM public.inbox_record_event(v_row.owner_id, v_row.id, 'system', 'body.deleted', jsonb_build_object('retention_days', v_row.days));
+    v_bodies := v_bodies + 1;
+  END LOOP;
+
+  WITH found AS (
+    SELECT o.name, u.id AS owner_id FROM storage.objects o
+    JOIN auth.users u ON u.id = CASE WHEN split_part(o.name, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                     THEN split_part(o.name, '/', 1)::uuid END
+    WHERE o.bucket_id = 'inbox-private' AND char_length(o.name) BETWEEN 38 AND 1024 AND o.name !~ '[\u0001-\u001f\u007f]'
+      AND NOT EXISTS (SELECT 1 FROM public.inbox_attachments a WHERE a.object_path = o.name AND a.deleted_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM public.inbox_storage_purge q WHERE q.object_path = o.name)
+    ORDER BY o.name LIMIT 1000
+  ), queued AS (
+    INSERT INTO public.inbox_storage_purge (object_path, owner_id, reason) SELECT f.name, f.owner_id, 'orphan' FROM found f
+    ON CONFLICT (object_path) DO NOTHING RETURNING 1
+  )
+  SELECT count(*) INTO v_orphans FROM queued;
+
+  DELETE FROM public.inbox_events e WHERE e.id IN (
+    SELECT x.id FROM public.inbox_events x WHERE x.created_at < p_now - interval '365 days' ORDER BY x.created_at, x.id LIMIT 10000);
+  GET DIAGNOSTICS v_events = ROW_COUNT;
+  DELETE FROM public.inbox_notifications n WHERE n.id IN (
+    SELECT x.id FROM public.inbox_notifications x WHERE x.created_at < p_now - interval '90 days' ORDER BY x.created_at, x.id LIMIT 10000);
+  GET DIAGNOSTICS v_notes = ROW_COUNT;
+  DELETE FROM public.inbox_jobs j WHERE j.id IN (
+    SELECT x.id FROM public.inbox_jobs x
+    WHERE (x.state = 'done' AND x.updated_at < p_now - interval '30 days') OR (x.state = 'dead' AND x.updated_at < p_now - interval '90 days')
+    ORDER BY x.updated_at, x.id LIMIT 10000);
+  GET DIAGNOSTICS v_jobs = ROW_COUNT;
+  DELETE FROM public.inbox_batches b WHERE b.id IN (
+    SELECT x.id FROM public.inbox_batches x WHERE x.state IN ('ended', 'failed') AND x.ended_at < p_now - interval '30 days'
+    ORDER BY x.ended_at, x.id LIMIT 10000);
+  GET DIAGNOSTICS v_batches = ROW_COUNT;
+  DELETE FROM public.clearlist_inbox_ops_log l WHERE l.id IN (
+    SELECT x.id FROM public.clearlist_inbox_ops_log x WHERE x.at < p_now - interval '400 days' ORDER BY x.at, x.id LIMIT 10000);
+  GET DIAGNOSTICS v_log = ROW_COUNT;
+
+  RETURN jsonb_build_object('holds_expired', v_holds, 'originals', v_originals, 'bodies', v_bodies, 'orphans', v_orphans, 'events', v_events,
+    'notifications', v_notes, 'jobs', v_jobs, 'batches', v_batches, 'ops_log', v_log);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_inbox_retention_purge(timestamptz) FROM PUBLIC, anon, authenticated, service_role;

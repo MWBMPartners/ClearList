@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { ACTORS, catalog, editor, OPS_CLIENT_RPCS, OPS_FLAGS, OPS_INTERNAL, OPS_OWNER_TABLES, OPS_SERVICE_RPCS, OPS_TABLES,
-  OPS_TRIGGER_FUNCTIONS, OPS_VERSION, other, owner, pending, queueFixture, textItem, tripAiFixture } from "./inbox-fixture.mjs";
+  OPS_TRIGGER_FUNCTIONS, OPS_VERSION, S1_FIXES_VERSION, other, owner, pending, queueFixture, textItem, tripAiFixture } from "./inbox-fixture.mjs";
 import { baseDb, patch } from "./schema-fixture.mjs";
 import { flightLd, pageWith, workerFixture } from "./inbox-worker-harness.mjs";
 
@@ -101,7 +101,9 @@ test("non-destructive: the file only adds, and applies where pg_cron is missing"
     assert.doesNotMatch(sql, /CREATE EXTENSION|\bDROP\b|CREATE OR REPLACE|\bTRUNCATE\b/i);
     assert.deepEqual([...sql.matchAll(/ALTER TABLE ([\w.%]+)/g)].map(m => m[1]), ["public.%I"]);
   } finally { await before.db.close(); await after.db.close(); }
-  const { db } = await baseDb({ skip: [OPS_VERSION] });
+  // 20261218120000 (S1-15) replaces this file's retention pass in place, so a database that applies this file last has
+  // neither.
+  const { db } = await baseDb({ skip: [OPS_VERSION, S1_FIXES_VERSION] });
   try {
     await db.exec("DROP SCHEMA cron CASCADE");
     await db.exec(patch(OPS_VERSION));

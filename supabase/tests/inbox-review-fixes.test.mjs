@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { createInboxApiHandler } from "../functions/inbox-api/handler.ts";
 import { createWorkerHandler, ISOLATE_PASSES } from "../functions/inbox-worker/handler.ts";
-import { fetchableLink } from "../functions/inbox-worker/pipeline.ts";
+import { fetchableLink, requestDomain as requestDomainOf } from "../functions/inbox-worker/pipeline.ts";
+import { drainStoragePurge } from "../functions/_shared/inbox/purge.ts";
 import { WorkerStore } from "../functions/inbox-worker/store.ts";
 import { ORIGINAL_CACHE_CONTROL, supabaseInboxStorage } from "../functions/_shared/inbox/storage.ts";
 import { holdsNul, rpcRefusal } from "../functions/_shared/inbox/submit.ts";
@@ -26,12 +27,18 @@ const deferred = () => { let release; const promise = new Promise((r) => { relea
 
 // ---------------------------------------------------------------- the migration
 
-test("the migration only adds and replaces in place; its two tables are service-only and its helper runs for nobody", async () => {
+test("the migration only adds, replaces functions in place and widens two checks; its two tables are service-only and its helper runs for nobody", async () => {
   const before = await tripAiFixture({ skip: [S1_FIXES_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];
-    assert.deepEqual([...b].filter((k) => !a.has(k)), [], "nothing the earlier files made is gone");
+    // Nothing the earlier files made is gone, but for the two kind checks on inbox_imports, replaced by wider ones (a body
+    // the retention pass blanked, S1-15a): every row that passed the old ones passes the new.
+    assert.deepEqual([...b].filter((k) => !a.has(k)).sort(), [
+      "con:inbox_imports:inbox_imports_text_kind:CHECK (((kind <> 'text'::text) OR (text_body IS NOT NULL)))",
+      "con:inbox_imports:inbox_imports_url_kind:CHECK (((kind <> 'url'::text) OR (url IS NOT NULL)))"]);
+    assert.ok([...a].some((k) => k.startsWith("con:inbox_imports:inbox_imports_text_kind:") && k.includes("body_purged_at IS NOT NULL")));
+    assert.ok([...a].some((k) => k.startsWith("con:inbox_imports:inbox_imports_url_kind:") && k.includes("body_purged_at IS NOT NULL")));
     assert.doesNotMatch(patch(S1_FIXES_VERSION), /CREATE EXTENSION|\bDROP (TABLE|FUNCTION|INDEX|POLICY|TRIGGER)\b|\bTRUNCATE\b/i);
     // Every replaced function keeps its signature (CREATE OR REPLACE can't change one) and its single grantee.
     const execute = async (role, fn) => (await after.db.query("SELECT has_function_privilege($1, $2, 'EXECUTE') AS ok", [role, `public.${fn}`])).rows[0].ok;
@@ -440,5 +447,109 @@ test("reconcile after the paid step: another import moving the entity first fail
     assert.equal((await w.run()).completed, 1);
     const [act] = await w.actions(e.import_id);
     assert.equal(act.kind, "trip.update_plans");
+  } finally { await w.db.close(); }
+});
+
+// ---------------------------------------------------------------- after S2-12 (the lead's S1-15a items)
+
+test("pause:<domain> (CONTRACT §16.1): the policy sends a paused domain to review ('domain_paused'), and the worker sends it no model request", async () => {
+  const w = await workerFixture({ autoFile: true });
+  try {
+    await w.enable("auto_file");
+    const gates = { thresholdMet: true };
+    // Every gate open: a JSON-LD booking would file by itself (inbox-pipeline's baseline). Paused, it waits for a person.
+    await w.setFlag("pause:booking", "on");
+    w.pages.set("https://airline.example/paused", pageWith([flightLd]));
+    const booking = await w.submitUrl(owner, "https://airline.example/paused");
+    await w.run(gates);
+    const [act] = await w.actions(booking.import_id);
+    assert.deepEqual([act.state, act.policy], ["proposed", "review"]);
+    assert.ok(act.match.policy_reasons.includes("domain_paused"), JSON.stringify(act.match.policy_reasons));
+    // A paused domain that needs the model: no extraction request, no task, nothing charged; a person decides.
+    await w.setFlag("pause:receipt", "on");
+    const receipt = await w.submitFixture(owner, "receipt");
+    await w.run(gates);
+    assert.equal(w.model.sends.filter((b) => requestDomainOf(b) === "receipt").length, 0, "no receipt extraction was asked for");
+    const row = await w.importRow(receipt.import_id);
+    assert.deepEqual([row.status, row.last_error, row.domain], ["needs_review", "domain_paused", "receipt"]);
+    assert.deepEqual(await w.actions(receipt.import_id), []);
+    assert.equal(w.model.sends.filter((b) => requestDomainOf(b) !== null).length, 0);
+    assert.equal((await w.balance(owner)).data.inbox.tasksUsed, 0, "nothing charged");
+    // Unpaused, the same kind of item is read as before.
+    await w.setFlag("pause:receipt", "off");
+    const again = await w.submitText(owner, `${textOf("receipt")}\nThank you.`);
+    await w.run(gates);
+    assert.equal((await w.actions(again.import_id))[0]?.kind, "receipt.create");
+  } finally { await w.db.close(); }
+});
+
+test("retention's storage half runs in the worker: an instant pass removes the queued objects (claim, remove, done), and the kick wakes it for them", async () => {
+  const w = await workerFixture();
+  try {
+    await w.setSettings(owner, { retention_days: 0 });
+    const imp = await w.seedImport(owner, { kind: "file", status: "filed", resolved_at: new Date(Date.now() - 3600e3).toISOString(),
+      content_hash: "c".repeat(64) });
+    const att = await w.seedAttachment(imp);
+    assert.equal((await w.db.query("SELECT public.clearlist_inbox_retention_purge(now()) AS r")).rows[0].r.originals, 1);
+    assert.deepEqual((await w.db.query("SELECT object_path FROM inbox_storage_purge")).rows.map((r) => r.object_path), [att.object_path]);
+    // The kick asks for an instant pass for the queue alone (no job waiting).
+    await w.db.exec(`CREATE SCHEMA net; CREATE TABLE net.calls (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, body jsonb);
+      CREATE FUNCTION net.http_post(url text, body jsonb DEFAULT '{}', params jsonb DEFAULT '{}', headers jsonb DEFAULT '{}', timeout_milliseconds integer DEFAULT 5000)
+      RETURNS bigint LANGUAGE sql AS $$ INSERT INTO net.calls(body) VALUES (body) RETURNING id $$;
+      CREATE SCHEMA vault; CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
+      INSERT INTO vault.decrypted_secrets VALUES ('inbox_worker_url', 'https://project.test/functions/v1/inbox-worker'), ('inbox_worker_secret', 's3cret');`);
+    assert.notEqual((await w.db.query("SELECT public.clearlist_inbox_kick('instant') AS r")).rows[0].r, null);
+    // The pass drains it through the Storage API.
+    const s = await w.run({ purge: () => drainStoragePurge(w.client, w.client.storage) });
+    assert.equal(s.claimed, 0);
+    assert.equal((await w.db.query("SELECT count(*)::int AS n FROM storage.objects WHERE name = $1", [att.object_path])).rows[0].n, 0, "the bytes are gone");
+    assert.equal((await w.db.query("SELECT count(*)::int AS n FROM inbox_storage_purge")).rows[0].n, 0);
+    assert.ok(w.logs.some((l) => l.event === "purge" && l.removed === 1), JSON.stringify(w.logs));
+    assert.equal((await w.db.query("SELECT public.clearlist_inbox_kick('instant') AS r")).rows[0].r, null, "nothing left to wake it for");
+  } finally { await w.db.close(); }
+});
+
+test("text retention: a text or URL import's body follows retention_days like an original; the row stays, minimal; a requeue can't read it again", () => withQueue(async (f) => {
+  await f.open();
+  await f.setSettings(owner, { retention_days: 30 });
+  const old = new Date(Date.now() - 31 * 86400e3).toISOString();
+  const text = await f.seedImport(owner, { status: "filed", resolved_at: old, text_body: "Dinner at Da Enzo, 8pm, table for 2",
+    source: { time_zone: "Europe/London", locale: "en_GB", source_title: "Mail", source_url: "https://mail.example/msg/1" } });
+  const url = await f.seedImport(owner, { kind: "url", status: "dismissed", resolved_at: old, url: "https://blog.example/private?token=abc",
+    content_hash: "d".repeat(64), source: { title: "A private page" } });
+  const recent = await f.seedImport(owner, { status: "filed", resolved_at: new Date().toISOString(), text_body: "Kept a while" });
+  const review = await f.seedImport(owner, { status: "needs_review", text_body: "Waiting on a person" });
+  const r = await f.must("inbox_retention_purge");
+  assert.equal(r.bodies, 2);
+  const [t, u] = [await f.importRow(text.id), await f.importRow(url.id)];
+  assert.deepEqual([t.text_body, t.url, t.source, t.status, t.content_hash], [null, null, { time_zone: "Europe/London", locale: "en_GB" }, "filed", text.content_hash]);
+  assert.deepEqual([u.url, u.source, u.status], [null, {}, "dismissed"]);
+  assert.ok(t.body_purged_at && u.body_purged_at);
+  assert.equal((await f.importRow(recent.id)).text_body, "Kept a while", "30 days from when it ended");
+  assert.equal((await f.importRow(review.id)).text_body, "Waiting on a person", "in review: kept");
+  assert.deepEqual((await f.db.query("SELECT detail FROM inbox_events WHERE import_id = $1 AND event = 'body.deleted'", [text.id])).rows, [{ detail: { retention_days: 30 } }]);
+  assert.equal((await f.must("inbox_retention_purge")).bodies, 0, "idempotent");
+  // The device sees the row without its text.
+  const seen = (await f.call(owner, "inbox_state")).data.imports.find((i) => i.id === text.id);
+  assert.deepEqual([seen.text_preview, seen.url], [null, null]);
+  // The kind checks still hold for everything else: a text import with no body and no purge is refused.
+  await assert.rejects(f.seedImport(owner, { text_body: null, content_hash: "e".repeat(64) }), (e) => e.code === "23514");
+}));
+
+test("text retention: a dead-lettered text import whose body went is never read again, even when an operator requeues it", async () => {
+  const w = await workerFixture();
+  try {
+    const e = await w.submitText(owner, "A note that failed");
+    const [job] = await w.claim();
+    await w.fail(job.job_id, job.lease_token, "provider_4xx", false);
+    await w.setSettings(owner, { retention_days: 0 });
+    await w.db.query("UPDATE inbox_imports SET updated_at = now() - interval '1 hour' WHERE id = $1", [e.import_id]);
+    assert.equal((await w.must("inbox_retention_purge")).bodies, 1);
+    const out = await w.must("inbox_requeue_dead", { p_jobs: [job.job_id], p_actor: "ops", p_reason: "provider_fixed" });
+    assert.equal(out.requeued.length, 1);
+    const s = await w.run();
+    assert.deepEqual([s.dead, w.model.sends.length + w.model.counts], [1, 0]);
+    const row = await w.importRow(e.import_id);
+    assert.deepEqual([row.status, row.last_error], ["failed", "body_purged"]);
   } finally { await w.db.close(); }
 });

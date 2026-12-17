@@ -85,7 +85,7 @@ test("no client can call a queue or ledger service function, nor write a queue o
 }));
 
 test("non-destructive: the file only adds (every existing object, definition, policy and grant is unchanged)", async () => {
-  const before = await tripAiFixture({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION, S1_FIXES_VERSION] });
+  const before = await tripAiFixture({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];

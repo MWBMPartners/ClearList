@@ -15,11 +15,14 @@
  *           approved. Without them the model client is simulated: every request is answered with an empty reply, so every
  *           import goes to review and nothing is charged.
  *           SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (through _shared/supabase.ts).
+ * PASSES    bounded (S1-15): at most 2 instant and 1 of each batch mode at once, with a gap between starts
+ *           (inbox_worker_pass_begin); an instant pass also drains the retention purge queue through Storage.
  * LOGS      one line per request (status, mode) and per pass (counts). Never text, names, URLs, ids, headers or model replies.
  */
 
 import { serviceAdapter, serviceClient } from "../_shared/supabase.ts";
 import { createModelClient, type ModelClient } from "../_shared/inbox/model.ts";
+import { drainStoragePurge } from "../_shared/inbox/purge.ts";
 import { supabaseInboxStorage } from "../_shared/inbox/storage.ts";
 import { denoNet } from "../_shared/safe-fetch/deno-net.ts";
 import { fetchStructuredPage } from "../_shared/safe-fetch/structured.ts";
@@ -45,5 +48,7 @@ Deno.serve(createWorkerHandler({
     now: () => Date.now(),
     newUuid: () => crypto.randomUUID(),
     log: line => console.log(JSON.stringify(line)),
+    // Retention's storage half: each instant pass removes the objects the hourly retention pass queued.
+    purge: () => drainStoragePurge(serviceAdapter, serviceClient.storage),
   }),
 }));
