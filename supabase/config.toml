@@ -78,3 +78,14 @@ verify_jwt = true
 
 [functions.collab-notify]
 verify_jwt = true
+
+# Smart Inbox capture. The share extension and background sends authenticate with a
+# per-device capture key (X-ClearList-Capture), which the gateway's JWT check would
+# refuse, so the function checks both credentials itself before reading the body.
+[functions.inbox-ingest]
+verify_jwt = false
+
+# Signed URLs for retained originals and a manual worker kick: user JWT only
+# (gateway check plus internal getUser); a capture key is not accepted.
+[functions.inbox-api]
+verify_jwt = true

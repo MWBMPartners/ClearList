@@ -82,7 +82,7 @@ const isJson = v => v !== null && typeof v === "object" && !(v instanceof Date) 
  * allowed_mime_types 415, an existing name without upsert 409. Objects are written as the service role does
  * (no owner). Bytes are kept in [bytes] by "<bucket>/<name>"; every call is recorded in [calls].
  * createSignedUrl answers a fake URL that names its expiry; nothing is fetched. fail(op, times) makes the next
- * [times] calls of [op] ("upload", "remove", "createSignedUrl" or "download") answer a 503, as an outage would.
+ * [times] calls of [op] ("upload", "exists", "remove", "createSignedUrl" or "download") answer a 503, as an outage would.
  */
 export function storageClient(f) {
   const calls = [];
@@ -128,6 +128,13 @@ export function storageClient(f) {
           const { rows } = await f.db.query("DELETE FROM storage.objects WHERE bucket_id = $1 AND name = ANY($2) RETURNING name", [bucket, names]);
           for (const r of rows) bytes.delete(`${bucket}/${r.name}`);
           return { data: rows, error: null };
+        },
+        async exists(name) {
+          calls.push(["exists", bucket, name]);
+          const down = outage("exists");
+          if (down) return down;
+          if (!await bucketOf(bucket)) return failure(404, "Bucket not found");
+          return { data: await exists(bucket, name), error: null };
         },
         async createSignedUrl(name, expiresIn) {
           calls.push(["createSignedUrl", bucket, name, expiresIn]);

@@ -1,0 +1,53 @@
+// The storage adapter for retained originals (docs/universal-inbox/PLAN.md §4). Only the Edge functions touch the
+// private bucket, as the service role; clients get no policy on it. The adapter is the one place that knows the
+// supabase-js Storage shapes, so handlers and tests use a small interface and index.ts passes the real client.
+
+export const INBOX_BUCKET = "inbox-private";
+/** How long a signed URL for an original lives (PLAN §4). */
+export const SIGNED_URL_SECONDS = 60;
+
+/** A Storage call that failed for any reason but "already there" (upload) or "not found" (signed URL). */
+export class StorageUnavailable extends Error {
+  constructor(op: string) { super(`Storage ${op} failed`); this.name = "StorageUnavailable"; }
+}
+
+export interface InboxStorage {
+  /** Whether the object is stored. Throws StorageUnavailable when Storage can't answer. */
+  exists(path: string): Promise<boolean>;
+  /** Stores the bytes under [path]. An object already there counts as stored (the same path holds the same
+   *  bytes: the path is made from ids the database allocated). Throws StorageUnavailable on any other failure. */
+  upload(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** A URL that reads [path] for [expiresIn] seconds, or null when there is no such object. Never log it. */
+  signedUrl(path: string, expiresIn: number): Promise<string | null>;
+}
+
+type StorageError = { message?: string; status?: number | string; statusCode?: number | string } | null;
+const statusOf = (e: StorageError) => Number(e?.statusCode ?? e?.status ?? 0);
+
+/** The slice of supabase-js's `client.storage.from(bucket)` this adapter uses. */
+export interface BucketApi {
+  upload(path: string, body: Uint8Array, options: { contentType: string; upsert: boolean }): PromiseLike<{ data: unknown; error: StorageError }>;
+  exists(path: string): PromiseLike<{ data: boolean | null; error: StorageError }>;
+  createSignedUrl(path: string, expiresIn: number): PromiseLike<{ data: { signedUrl: string } | null; error: StorageError }>;
+}
+export interface StorageApi { from(bucket: string): BucketApi }
+
+export function supabaseInboxStorage(storage: StorageApi, bucket = INBOX_BUCKET): InboxStorage {
+  const api = () => storage.from(bucket);
+  return {
+    async exists(path) {
+      const r = await api().exists(path);
+      if (r.error) { if (statusOf(r.error) === 404) return false; throw new StorageUnavailable("exists"); }
+      return r.data === true;
+    },
+    async upload(path, bytes, contentType) {
+      const r = await api().upload(path, bytes, { contentType, upsert: false });
+      if (r.error && statusOf(r.error) !== 409) throw new StorageUnavailable("upload");
+    },
+    async signedUrl(path, expiresIn) {
+      const r = await api().createSignedUrl(path, expiresIn);
+      if (r.error) { if (statusOf(r.error) === 404) return null; throw new StorageUnavailable("signedUrl"); }
+      return r.data?.signedUrl ?? null;
+    },
+  };
+}
