@@ -9,6 +9,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -76,6 +77,11 @@ public data class InboxActionRow(
     @SerialName("undone_at") val undoneAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+    /**
+     * The account whose session fetched this row (iOS `InboxActionRow.accountScope`): stamped by the store, never on the wire. The
+     * applier acts only on rows of the signed-in account.
+     */
+    @Transient val accountScope: String = "",
 ) {
     /** Where the worker's rerun replaced it, it shows nowhere. */
     val isLive: Boolean get() = state != "superseded"
