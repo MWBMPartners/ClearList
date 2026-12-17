@@ -23,9 +23,8 @@
 --   they have consented.
 -- - Retention of imports that end without an action (S1-M5):
 --   inbox_dismiss_import (client) and a trigger that gives every held,
---   failed or duplicate import a retain_until. The sweep ends a consent hold
---   past it as it ends a quota hold. The purge itself is S2-12's
---   (20261218110200_inbox_ops); see ROLLOUT.md.
+--   failed or duplicate import a retain_until (the device shows it). The
+--   purge itself is 20261218110200_inbox_ops's (S2-12).
 -- - Bounded worker passes (S1-M2): inbox_worker_pass_begin/_end take a pass
 --   lease per mode (2 instant, 1 batch-submit, 1 batch-poll at a time) with
 --   a minimum gap between starts, from clearlist_inbox_guards; the sweep is
@@ -175,7 +174,8 @@ GRANT EXECUTE ON FUNCTION public.inbox_worker_pass_end(text, uuid) TO service_ro
 -- Every import that stops without an action the person can resolve gets a
 -- deadline, so nothing is kept indefinitely:
 -- - a hold (quota_held, consent_held) waits quota_hold_days (D8) unless the
---   writer set its own; the sweep then ends it as failed ('hold_expired');
+--   writer set its own; then the sweep (a quota hold) or 20261218110200's
+--   retention pass (either) ends it as failed ('hold_expired');
 -- - failed and duplicate imports are kept the owner's retention_days (0, 30
 --   or 90; 30 without a settings row), counted from when they got there;
 -- - an import that leaves those statuses (resumed, requeued, dismissed)
@@ -413,14 +413,13 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_inbox_resume_holds(uuid) FROM PUBLIC, anon, authenticated, service_role;
 
--- 20261218100100's sweep, with three changes:
+-- 20261218100100's sweep, with two changes:
 -- - single-flight (S1-M2, S1-L10): a sweep that finds another running
 --   answers {..., skipped: true} at once, so two sweeps never take the same
 --   owners' locks in opposite orders;
 -- - an owner whose submit is running is skipped this run (pg_try), so the
---   sweep never waits on a user;
--- - a consent hold past its retain_until ends as failed, as a quota hold
---   does ('hold_expired').
+--   sweep never waits on a user.
+-- (A consent hold ends in 20261218110200's retention pass, not here.)
 CREATE OR REPLACE FUNCTION public.inbox_sweep()
 RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
@@ -461,7 +460,7 @@ BEGIN
   END LOOP;
 
   FOR v_import IN SELECT i.id, i.owner_id FROM public.inbox_imports i
-                  WHERE i.status IN ('quota_held', 'consent_held') AND i.retain_until < now() ORDER BY i.retain_until LIMIT 1000 FOR UPDATE SKIP LOCKED LOOP
+                  WHERE i.status = 'quota_held' AND i.retain_until < now() ORDER BY i.retain_until LIMIT 1000 FOR UPDATE SKIP LOCKED LOOP
     UPDATE public.inbox_imports i SET status = 'failed', last_error = 'hold_expired' WHERE i.id = v_import.id;
     PERFORM public.inbox_record_event(v_import.owner_id, v_import.id, 'system', 'import.hold_expired', '{}'::jsonb);
     v_expired := v_expired + 1;

@@ -13,7 +13,7 @@ import test from "node:test";
 import { proposeFor, SLICE_ADAPTERS } from "../functions/_shared/inbox/adapters/index.ts";
 import { validateActionPayload } from "../functions/_shared/inbox/contract.ts";
 import { DEFAULT_MODEL_CONFIG } from "../functions/_shared/inbox/cost.ts";
-import { cannedMessage, createModelClient, emptyReply } from "../functions/_shared/inbox/model.ts";
+import { cannedMessage, combinedReply, createModelClient, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { allocateIds } from "../functions/_shared/inbox/policy.ts";
 import { prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
 import {
@@ -56,7 +56,9 @@ function clientFor(fx) {
   const inner = createModelClient({ mode: "simulated", simulator: (body) => {
     const task = Object.keys(SYSTEM_PROMPTS).find((k) => SYSTEM_PROMPTS[k] === body.system);
     log.tasks.push(task);
-    const payload = task === "classify" ? fx.replies.classify : task === "change" ? fx.replies.change : fx.replies.extract;
+    // A one-pass read (S2-09) answers with what the classification and extraction replies say together.
+    const payload = task === "classify" ? fx.replies.classify : task === "change" ? fx.replies.change
+      : task.startsWith("combined") ? combinedReply(fx.replies.classify, fx.replies.extract, task) : fx.replies.extract;
     return cannedMessage(body, payload ?? emptyReply(body.output_config.format.schema));
   } });
   const client = {

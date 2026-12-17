@@ -73,6 +73,15 @@ export const RECONCILE_SERVICE_RPCS = ["inbox_reconcile_lookup(uuid,uuid,jsonb)"
 INBOX_TABLES.push(...RECONCILE_TABLES);
 CLIENT_RPCS.push(...RECONCILE_CLIENT_RPCS);
 SERVICE_RPCS.push(...RECONCILE_SERVICE_RPCS);
+// S2-09 (20261218110300_inbox_domains) adds the typed drafts' table, its SQL check and the worker's writer; they join
+// the lists above too, so the S1-01 catalog, write, boundary and deletion tests cover them. The table is service-only.
+export const DOMAINS_VERSION = "20261218110300";
+/** Typed drafts held behind a domain flag (never applied): RLS on, the restrictive policy, no client privilege. */
+export const DOMAINS_TABLES = ["inbox_typed_drafts"];
+/** The typed-draft check and the worker's writer (EXECUTE to service_role only). */
+export const DOMAINS_SERVICE_RPCS = ["inbox_typed_draft_error(text,jsonb)", "inbox_worker_write_drafts(uuid,uuid,jsonb)"];
+INBOX_TABLES.push(...DOMAINS_TABLES);
+SERVICE_RPCS.push(...DOMAINS_SERVICE_RPCS);
 /** The import statuses the unresolved count includes (the rest it never counts). */
 export const UNRESOLVED_STATUSES = ["needs_review", "failed", "quota_held", "consent_held"];
 /** Every inbox_imports.status. */
@@ -621,6 +630,37 @@ export async function rulesFixture({ skip = [] } = {}) {
   return { ...f, propose, link, receipt, choose, rules, rulesOf, edit, disable, reset, resetAll, fromAction, rulesFor, evidenceOf, ruleRow,
     automation, travel };
 }
+
+// ── S2-12: operations, retention, export and notification preferences (20261218110200) ─────────────────────────
+
+export const OPS_VERSION = "20261218110200";
+/** The tables it adds: the operator's log and the purge queue (service only), notification preferences and send records
+ *  (the owner reads their own). Not in INBOX_TABLES: their own tests (inbox-ops, inbox-retention) check them. */
+export const OPS_TABLES = ["clearlist_inbox_ops_log", "inbox_notify_prefs", "inbox_notifications", "inbox_storage_purge"];
+/** What the owner reads of them. */
+export const OPS_OWNER_TABLES = ["inbox_notify_prefs", "inbox_notifications"];
+/** The signed-in client's RPCs (EXECUTE to authenticated only). */
+export const OPS_CLIENT_RPCS = ["inbox_export(text,integer)", "inbox_get_notify_prefs()", "inbox_set_notify_prefs(jsonb)"];
+/** The service role's: the operator's switches, recall and requeue, the dashboard, retention, the purge queue, the export twin
+ *  inbox-api calls, and the notification candidates and records (EXECUTE to service_role only). */
+export const OPS_SERVICE_RPCS = ["inbox_set_flag(text,text,text,text)", "inbox_set_breaker(boolean,text,text)",
+  "inbox_recall_auto_approved(text,text,text)", "inbox_queue_health()", "inbox_cost_daily(integer)", "inbox_cost_summary(integer)",
+  "inbox_ops_alerts()", "inbox_requeue_dead(uuid[],text,text)", "inbox_retention_purge()", "inbox_purge_claim(integer)",
+  "inbox_purge_done(text[])", "inbox_export_for(uuid,text,integer)", "inbox_notify_candidates(integer)", "inbox_notify_record(uuid,text,jsonb)"];
+/** The auto-filing backstop on inbox_actions (EXECUTE to nobody). */
+export const OPS_TRIGGER_FUNCTIONS = ["inbox_hold_auto_file()"];
+/** Internal helpers (EXECUTE to nobody; the definers above and pg_cron call them as the owner). */
+export const OPS_INTERNAL = ["clearlist_inbox_zone_ok(text)", "clearlist_inbox_notify_zone(uuid)", "clearlist_inbox_notify_json(uuid,timestamp with time zone)",
+  "clearlist_inbox_day_of(jsonb)", "clearlist_inbox_action_days(inbox_actions)", "clearlist_inbox_urgent_reason(inbox_actions)",
+  "clearlist_inbox_ops_note(text,text,text,jsonb)", "clearlist_inbox_operator_ok(text,text)", "clearlist_inbox_ops_alerts(timestamp with time zone)",
+  "clearlist_inbox_retention_purge(timestamp with time zone)", "clearlist_inbox_export(uuid,text,integer)",
+  "clearlist_inbox_notify_candidates(timestamp with time zone,integer)"];
+/** The flags it seeds, all 'off': per-domain pauses and the two notification switches. */
+export const OPS_FLAGS = ["pause:booking", "pause:receipt", "pause:recipe", "pause:link", "notify:digest", "notify:urgent"];
+CLIENT_RPCS.push(...OPS_CLIENT_RPCS);
+SERVICE_RPCS.push(...OPS_SERVICE_RPCS);
+TRIGGER_FUNCTIONS.push(...OPS_TRIGGER_FUNCTIONS);
+FLAGS.push(...OPS_FLAGS);
 
 // ── S1-15: the slice review's follow-ups (20261218120000_inbox_s1_fixes) ───────────────────────────────────────────
 

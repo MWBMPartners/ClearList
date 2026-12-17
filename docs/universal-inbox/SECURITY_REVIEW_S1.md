@@ -23,6 +23,7 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 - **Fixed in this batch:**
   - S1-H1, the only high finding;
   - two findings whose fix was a few lines with a clear test: S1-M1 (ingest memory) and S1-L14 (the reachability test).
+- **Fixed in S1-15b (iOS):** S1-M3, S1-M4 and S1-L4 to S1-L9. Their tests are written and compile; they await the simulator.
 - **Left for S1-15:** the rest, each with a recommended fix below. No finding needed a database change, so there is no `20261218120000` migration (see "The gate's three risks", 1).
 - **The two known gaps:** neither is a security or billing hole; both fail closed. The verdicts and fixes are in their own section.
 
@@ -31,18 +32,18 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 | S1-H1 | High | Worker, safe-fetch | A hostile web page stalls the shared worker for minutes, and other users' jobs are dead-lettered | Fixed, `5c53065c` |
 | S1-M1 | Medium | Ingest | Tiny body chunks multiply ingest memory about 500 times | Fixed, final S1-14 commit |
 | S1-M2 | Medium | Worker | The worker's door is one shared secret with no limit on concurrent passes | S1-15 |
-| S1-M3 | Medium | iOS | Smart Inbox markers are pruned at every launch, so Undo does nothing after a relaunch | S1-15 |
-| S1-M4 | Medium | iOS | A reused `new_ids.trip` is never looked up, so two trips can share one id | S1-15 |
+| S1-M3 | Medium | iOS | Smart Inbox markers are pruned at every launch, so Undo does nothing after a relaunch | Fixed, S1-15b (iOS: markers under `inbox:<scope>`) |
+| S1-M4 | Medium | iOS | A reused `new_ids.trip` is never looked up, so two trips can share one id | Fixed, S1-15b (iOS: the reused id is looked up first) |
 | S1-M5 | Medium | Retention | Imports that end without an action are kept indefinitely, and the user can't remove them | S1-15 (and S2-12) |
 | S1-L1 | Low | Worker, safe-fetch | The worker's first fetch skips `normalizeLink` | S1-15 |
 | S1-L2 | Low | Ingest, API | Every replay kicks the worker; the API's kick throttle is per isolate | S1-15 |
 | S1-L3 | Low | Storage | Originals are stored cacheable for an hour | S1-15 |
-| S1-L4 | Low | iOS | A huge receipt `quantity` crashes the app on every foreground | S1-15 |
-| S1-L5 | Low | iOS | Undo trusts the server's `applied_ids` | S1-15 |
-| S1-L6 | Low | iOS | The device's payload check is looser than contract §8 | S1-15 |
-| S1-L7 | Low | iOS | Account deletion and a forced sign-out leave inbox data and the capture key on the device | S1-15 |
-| S1-L8 | Low | iOS | The original opens in the default browser | S1-15 |
-| S1-L9 | Low | iOS | The review screen hides fields the user confirms | S1-15 |
+| S1-L4 | Low | iOS | A huge receipt `quantity` crashes the app on every foreground | Fixed on iOS, S1-15b (clamp; the server-side bound stays with S1-15) |
+| S1-L5 | Low | iOS | Undo trusts the server's `applied_ids` | Fixed, S1-15b (iOS: a local ledger and the payload `new_ids`) |
+| S1-L6 | Low | iOS | The device's payload check is looser than contract §8 | Fixed, S1-15b (iOS: strict shape, claim check, shared vectors) |
+| S1-L7 | Low | iOS | Account deletion and a forced sign-out leave inbox data and the capture key on the device | Fixed, S1-15b (iOS: sign-out, forced sign-out, deletion) |
+| S1-L8 | Low | iOS | The original opens in the default browser | Fixed, S1-15b (iOS: host-pinned, in-app Quick Look) |
+| S1-L9 | Low | iOS | The review screen hides fields the user confirms | Fixed, S1-15b (iOS: every written field is shown) |
 | S1-L10 | Low | SQL | Concurrent sweeps can deadlock, and a sweep blocks users' submits | S1-15 |
 | S1-L11 | Low | SQL | A device decision between the worker's write and its completion is overwritten | S1-15 |
 | S1-L12 | Low | API | `inbox_import_json` isn't scoped to the caller | S1-15 |

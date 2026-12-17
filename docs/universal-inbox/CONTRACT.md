@@ -1,6 +1,6 @@
 # Smart Inbox ingestion contract, v1
 
-Status: written by S1-03; section 11 (the device RPCs) by S1-06; the reconciling kinds of section 8 and section 13 by S2-03. Code: `supabase/functions/_shared/inbox/contract.ts`. Shared vectors: `supabase/tests/inbox-contract-vectors.json` (an identical copy is `ios/ClearlistTests/InboxContractVectors.json`). Tests: `supabase/tests/inbox-contract.test.mjs`. The Android summary is in `android/docs/API_CONTRACT.md` ("Smart Inbox").
+Status: written by S1-03; section 11 (the device RPCs) by S1-06; the reconciling kinds of section 8 and section 13 by S2-03; the remaining domains' kinds of section 8 and section 16 by S2-09. Code: `supabase/functions/_shared/inbox/contract.ts`. Shared vectors: `supabase/tests/inbox-contract-vectors.json` (an identical copy is `ios/ClearlistTests/InboxContractVectors.json`). Tests: `supabase/tests/inbox-contract.test.mjs`. The Android summary is in `android/docs/API_CONTRACT.md` ("Smart Inbox").
 
 The contract is provider-neutral: it names no model and no channel-specific field. Every channel, now or later, produces the same envelope and reaches the same pipeline.
 
@@ -132,8 +132,19 @@ An action is a proposal the device applies once. Each payload carries `new_ids` 
 | `trip.update_plans` | An amendment (S2-03). `new_ids {}` (nothing is created), `target {action}` (the `trip.add_plans` action whose apply made the plans), `plans[1..20] {id, changes[1..6] {field, from, to}}`. `id` is the plan's id: that action's `new_ids.plans[i]`. `field` is `title`, `starts_at`, `ends_at`, `start_date`, `end_date` or `place`; `from` is the value the device should still hold and `to` the new one, each null (unset) or what `trip.add_plans` takes for that field. A field changes once per plan, `from` and `to` differ, a title is never cleared, and no plan is set to a time and a date for the same end. |
 | `trip.cancel_plans` | A cancellation (S2-03). `new_ids {}`, `target {action}`, `plans[1..20] {id, title?}` (the plans to mark cancelled; `title` only to show), optional `refund {amount_minor, currency}` (what the notice says was paid back, shown with it; `amount_minor` at least 1). Always reviewed. |
 | `receipt.refund` | A refund (S2-03). `new_ids {line}` (the refund line the device adds to the receipt), `target {action, receipt}` (the `receipt.create` action and its `new_ids.receipt`), `currency`, `amount_minor` (at least 1), optional `refunded_on` (YYYY-MM-DD), optional `changes[0..1] {field: "total_minor", from, to}` (the receipt's total before and after). Always reviewed. |
+| `expense.create` | A personal expense (S2-09), as the app's Add Expense saves one: a closed bill with one line and only "You". `new_ids {bill, line}` (two different UUIDs), `title` (1 to 200 characters: the restaurant or the supplier, as printed), `spent_on` (YYYY-MM-DD), `currency` (ISO 4217, upper case), `amount_minor` (1 to 1,000,000,000). From a restaurant receipt or a paid invoice. Always reviewed. |
+| `bill.draft_split` | A draft split of a restaurant bill (S2-09), as Receipts ▸ Split a Bill makes one from a scan: an open personal bill. `new_ids {bill, lines[]}` (one UUID per line, none equal to `bill`), `merchant` (1 to 200), optional `billed_on` (YYYY-MM-DD), `currency`, `lines[1..200] {name (1 to 200), quantity? (a whole number, 1 to 999), total_minor (0 to 1,000,000,000)}`, optional `service_minor`, `tip_minor`, `tax_minor` (tax added on top; tax already inside the prices is not carried), `discount_minor` (on the whole bill) and `total_minor` (the printed total), each 0 to 1,000,000,000. Always reviewed. |
+| `list.add_items` | Shopping-list items (S2-09) for a list the person picks. `new_ids {items[]}` (one UUID per item), `items[1..100] {name (1 to 200), quantity? (more than 0, at most 9999), unit? (1 to 20)}`, optional `list_hint` (1 to 200). The device skips an item already on the target list. Reviewed (the server can't see the lists). |
 
 Types are exported from `contract.ts`; `validateActionPayload(kind, payload)` is used by the server before storing an action and by the device before applying one.
+
+**The remaining domains' kinds** (`expense.create`, `bill.draft_split`, `list.add_items`; S2-11 applies them on iOS, A-05 on Android):
+
+- **An expense and a split are alternatives.** A restaurant receipt proposes both, `expense.create` at ordinal 0 and `bill.draft_split` at ordinal 1, with the same `new_ids.bill`: they are two ways to record one payment, and only one may ever exist. The device shows them as one choice ("Just me" or "Split it"). It applies the one the person picks, then dismisses the other (`inbox_decide` `dismiss`). A device that finds a bill under `new_ids.bill` that this action's marker doesn't account for (the other alternative made it: an expense bill is closed with one line, a split is open) dismisses this action and never acknowledges it as applied.
+- **Records the payload doesn't list** (the "You" participant of a personal bill) are derived on the device from `new_ids.bill`, as Add Expense derives them, so two devices make the same records.
+- **Shopping items** go to the list the person picks; `list_hint` only suggests one. An item whose name is already on that list (case and accents aside) is skipped, and `inbox_ack_applied` lists only the items inserted.
+- **Never automatic:** a CHECK on `inbox_actions` refuses `policy: auto` for `expense.create` and `bill.draft_split`, as for a cancellation or a refund. `list.add_items` is reviewed by the policy (like `list.add_link`, it needs a list the server can't see).
+- **Not actions:** `place.save` and `reminder.suggest` are typed drafts (section 16.3). They are never written as actions, and the payload check refuses to approve an action of either kind.
 
 **The reconciling kinds** (`trip.update_plans`, `trip.cancel_plans`, `receipt.refund`) change records an earlier action created. The device applies them under these rules (S2-04 on iOS, A-05 on Android); `applyGuarded` and `compensateGuarded` in `_shared/inbox/reconcile.ts` are the executable statement of the guard rule, and the tests in `supabase/tests/inbox-reconcile.test.mjs` pin it:
 
@@ -155,7 +166,7 @@ There is no HTTP route to either. The trusted route accepts `test_synthetic` and
 
 ## 10. Exports of `contract.ts`
 
-`INBOX_CONTRACT_VERSION`, `INBOX_LIMITS`, `INBOX_ERROR_CODES`, `INBOX_ERROR_STATUS`, `inboxFailure`, `PUBLIC_CHANNELS`, `TRUSTED_ONLY_CHANNELS`, `ALLOWED_MIMES`, `parseEnvelopeJson`, `checkRequestSize`, `validateEnvelope(raw, route)`, `sniffMime(head)`, `checkFileBytes(declaredMime, head)`, `normalizeMime`, `ACTION_KINDS`, `RECONCILE_ACTION_KINDS`, `REVIEW_ONLY_ACTION_KINDS`, `PLAN_FIELDS`, `validateActionPayload(kind, payload)`, and the types `InboxEnvelope`, `InboxItem`, `InboxChannel`, `InboxRoute`, `InboxResult<T>`, `InboxErrorBody`, `InboxActionKind`, `InboxActionPayload`, `FieldChange`, `PlanField` and the seven payload types. Results are `{ok: true, value}` or `{ok: false, status, body}`, where `body` is the wire error body.
+`INBOX_CONTRACT_VERSION`, `INBOX_LIMITS`, `INBOX_ERROR_CODES`, `INBOX_ERROR_STATUS`, `inboxFailure`, `PUBLIC_CHANNELS`, `TRUSTED_ONLY_CHANNELS`, `ALLOWED_MIMES`, `parseEnvelopeJson`, `checkRequestSize`, `validateEnvelope(raw, route)`, `sniffMime(head)`, `checkFileBytes(declaredMime, head)`, `normalizeMime`, `ACTION_KINDS`, `RECONCILE_ACTION_KINDS`, `REVIEW_ONLY_ACTION_KINDS`, `DOMAIN_ACTION_KINDS`, `MAX_BILL_MINOR`, `PLAN_FIELDS`, `validateActionPayload(kind, payload)`, `TYPED_DRAFT_KINDS`, `TYPED_DRAFT_FLAGS`, `TYPED_DRAFT_MODULES`, `PLACE_CATEGORIES`, `validateTypedDraft(kind, draft)`, and the types `InboxEnvelope`, `InboxItem`, `InboxChannel`, `InboxRoute`, `InboxResult<T>`, `InboxErrorBody`, `InboxActionKind`, `InboxActionPayload`, `FieldChange`, `PlanField`, the ten payload types, `TypedDraftKind`, `TypedDraft`, `PlaceCategory` and the three typed-draft types. Results are `{ok: true, value}` or `{ok: false, status, body}`, where `body` is the wire error body.
 
 ## 11. Device RPCs
 
@@ -236,7 +247,7 @@ The four writers answer `{action, import, unresolved}`: the action and its impor
 
 ### 11.7 The payload check in SQL
 
-`inbox_action_payload_error(kind, payload)` (service role only) is the SQL twin of `validateActionPayload`, with the same messages (S2-03's `20261218110100_inbox_reconcile` replaces it with the same body plus the three reconciling kinds). A trigger runs it whenever an action becomes `approved`, `applying` or `applied`, or its payload or kind changes after that. So neither an auto-approved insert nor a confirmation can approve a payload that fails, and the user corrects such a proposal instead. A kind outside Actions v1 (`expense.create` and the other later kinds) can be proposed but not approved until its schema is added. The tests check that both give the same answer on every shared vector and on the edge cases, date-only plans included.
+`inbox_action_payload_error(kind, payload)` (service role only) is the SQL twin of `validateActionPayload`, with the same messages (S2-03's `20261218110100_inbox_reconcile` replaces it with the same body plus the three reconciling kinds, and S2-09's `20261218110300_inbox_domains` again with the three remaining domains' kinds). A trigger runs it whenever an action becomes `approved`, `applying` or `applied`, or its payload or kind changes after that. So neither an auto-approved insert nor a confirmation can approve a payload that fails, and the user corrects such a proposal instead. A kind outside Actions v1 (the typed-draft kinds `place.save` and `reminder.suggest`, which the core's kind CHECK still lists) can be proposed but never approved. The tests check that both give the same answer on every shared vector and on the edge cases, date-only plans included.
 
 Where they differ, SQL is stricter, never looser, so a device never refuses a payload the server approved:
 
@@ -390,3 +401,145 @@ Every row belongs to an import of the same owner, so account deletion removes th
 - `inbox_reconcile_record(p_owner uuid, p_import uuid, p_record jsonb)`, service role. `p_record` is `recordFor`'s `{relation, entity, entity_kind, base_version, state, extraction_version, action, duplicate_of, refs, snapshot, changed, reasons}`. It answers `{entity, version, relation, existing}`. It makes or versions the entity, adds the references, sets the import's `duplicate_of` for a repeat, and writes the event `reconcile.<relation>`. A numbered relation must name the version it was decided from (`base_version`), else `stale_entity` with DETAIL `{"version"}`. An `origin` whose reference another import already holds is also `stale_entity`. One link per import: a repeat changes nothing (except filling in an action id left empty).
 - `inbox_entity_history(p_import uuid)`, authenticated, the caller's own only. It answers `{entity {id, kind, state, version, origin_import, origin_action, created_at, updated_at}, versions [{import_id, relation, version, action_id, changed, reasons, created_at}]}`, oldest first, and never a reference, hash or snapshot. An import with no link, and anyone else's, is `not_found`.
 
+
+## 16. Operations, retention, export and notifications (S2-12)
+
+SQL: `supabase/migrations/20261218110200_inbox_ops.sql`. Code: the `export` operation of `inbox-api` and `supabase/functions/_shared/inbox/purge.ts`. Tests: `supabase/tests/inbox-ops.test.mjs` and `inbox-retention.test.mjs`. Refusals follow section 11.6: `account_unavailable` (42501), `invalid_request` (22023), `not_found` (P0002).
+
+### 16.1 Kill switches
+
+| Switch | Off (or on, for pauses) means | Enforced in SQL by | The worker reads it at |
+| --- | --- | --- | --- |
+| `clearlist_inbox_ops.breaker_open` (`inbox_set_breaker`) | No model call starts; deterministic work goes on | `clearlist_ai_call_begin` (`breaker_open`) | `inbox_worker_load` → `ops.breaker_open`; `pipeline.ts` defers the job (no attempt used) |
+| Flag `ai` | The same, per account (`off`, `beta`, `on`) | `clearlist_ai_call_begin` (`ai_disabled`) | `inbox_worker_load` → `flags.ai`; `pipeline.ts` defers |
+| Flag `auto_file` | Nothing is filed without a person | The trigger `inbox_actions_auto_file_gate` | `flags.auto_file` → `policy.ts` `decide` (`auto_file_off`) |
+| Flag `channel:<channel>` | New items of that channel are refused (403 `channel_disabled`) | `inbox_submit_core` | (ingest only) |
+| Flag `pause:<domain>` (new) | Imports of that domain are review-only | The trigger (`domain_paused`) | `flags["pause:<domain>"]` is in `inbox_worker_load`; S1-15 adds it to `decide` (review, reason `domain_paused`) and skips the model for a paused domain |
+| Flags `notify:digest`, `notify:urgent` (new) | No notification candidates | `inbox_notify_candidates` | (S2-13's sender) |
+
+- **The backstop.** `inbox_actions_auto_file_gate` (BEFORE INSERT or UPDATE of `state`, `policy` on `inbox_actions`) catches an automatic approval (`state approved`, `policy auto`) written while a worker holds a lease on the import. When the owner's `auto_file` flag is off, the owner hasn't opted in (`smart_filing` and `auto_file`), or the import's domain is paused, it stores the action as `proposed` and `review`, and adds the code (`auto_file_off`, `not_opted_in`, `domain_paused`) to `match.policy_reasons`. `inbox_worker_write` returns the stored states, and the worker sets the import's status from them, so the status follows. The owner's own decisions and writes outside a lease are never touched.
+- **Operator calls** (service role, logged in `clearlist_inbox_ops_log` with the actor, a reason code and counts, never content):
+  - `inbox_set_flag(p_key, p_state, p_actor, p_reason)` answers `{key, from, to, changed}`;
+  - `inbox_set_breaker(p_open, p_actor, p_reason)` answers `{open, reason, changed_at, changed}`;
+  - `inbox_recall_auto_approved(p_actor, p_reason, p_domain = null)` answers `{recalled, more}`. It returns automatic approvals no device has claimed to review, adding `recalled` to `match.policy_reasons` and an `operator` event `action.recalled`. A claimed action (`applying`) is left alone; the person can undo it once applied.
+
+### 16.2 Dead letters
+
+`inbox_requeue_dead(p_jobs uuid[], p_actor, p_reason)` (service role, 1 to 500 jobs) answers `{requeued: [{job_id, import_id, lane}], skipped: [{job_id, reason}]}`. A requeued job is `pending` at once with its attempts reset. The import's task is reserved again (the released row, in place). The import goes back to `queued`, and an `operator` event `job.requeued` `{job_id, attempts, error, lane}` is written. The skip reasons are `not_found`, `not_dead`, `import_not_failed`, `account_unavailable`, `original_purged` (a file whose original is past retention), `already_queued`, `quota_exhausted` and `spend_cap`.
+
+### 16.3 The internal dashboard (service role only; no client can call any of it)
+
+- `inbox_queue_health()`: rows `{lane, state, jobs, ready, retrying, lease_expired, oldest_at, oldest_age_s}`. `oldest` is since queueing for `pending` and `leased`, and since ending for `done` and `dead`.
+- `inbox_cost_daily(p_days = 30)` (1 to 400 UTC days): rows `{day, model, lane, mode, calls, pending, tokens_in, tokens_out, cache_read_tokens, cache_write_tokens, cost_micro_usd, cost_pence}`. A running call counts at its maximum. Pence use the ops row's `usd_per_gbp`.
+- `inbox_cost_summary(p_days = 30)`: one row a day, `{day, tasks, settled, released, open, instant_settled, overnight_settled, cost_micro_usd, cost_per_success_micro_usd, cost_pence, held_quota, held_spend_cap, held_consent}`. Cost is every call of the day's tasks, failed ones included, so `cost_per_success_micro_usd` is the effective cost per successful import.
+- `inbox_ops_alerts()`: `{at, ok, alerts: [{code, severity, value, threshold}], summary}`. The codes:
+  - `dead_letter`: jobs dead in the last 24 h. Warning from 1, critical from 10.
+  - `queue_stale`: the oldest ready instant job has waited over 10 minutes. Critical over an hour.
+  - `overnight_stale`: an overnight job has been ready for over 26 hours.
+  - `lease_expired`: a lease is more than 5 minutes past its end, so the sweep isn't running.
+  - `batch_stale`: a submitted batch is older than 26 hours.
+  - `breaker_open`.
+  - `spend_daily` and `spend_monthly`: 80% of the global cap is spent. Critical at 100%.
+  - `spend_cap_holds`: imports held because their owner's money ran out.
+  - `purge_backlog`: a storage purge has waited over an hour. Critical over a day.
+
+### 16.4 Retention
+
+`inbox_retention_purge()` (service role; pg_cron `clearlist-inbox-retention` at 23 minutes past every hour) answers `{holds_expired, originals, orphans, events, notifications, jobs, batches, ops_log}`. Every step is idempotent.
+
+1. **Holds end.** A `quota_held` import past `retain_until`, and a `consent_held` one untouched for `quota_hold_days` (45), become `failed` with `last_error` `hold_expired`. An event `import.hold_expired` `{hold: "quota"|"consent"}` is written.
+2. **Originals.** An import that has ended keeps its stored originals for its owner's `retention_days`: 0, 30 or 90, and 30 without a settings row (D7). Ended means `filed`, `dismissed` or `undone` (counted from `resolved_at`), or `duplicate` or `failed` (counted from the last change). Then the attachment is marked deleted. From that point `inbox_state` shows no original, `inbox-api` signs none, a replayed capture uploads none, and `inbox_requeue_dead` refuses the import. Its sidecar text is dropped, its object queued in `inbox_storage_purge`, and an event `original.deleted` `{attachment_id, retention_days}` written. Imports in flight, in review, `ready` or held keep their originals. A text or URL import has no stored original: its body is the import itself.
+3. **Orphans.** An `inbox-private` object that no live attachment names, under an existing account's prefix, is queued.
+4. **Prunes.** Events go after 365 days, notification records after 90, finished jobs and batches after 30, dead jobs after 90, and the operator's log after 400.
+
+**Storage objects are queued for the worker, not deleted from SQL.** The database can't remove an object's bytes. The worker drains the queue through the Storage API with `drainStoragePurge` (`_shared/inbox/purge.ts`):
+
+1. `inbox_purge_claim(p_limit = 100)` (1 to 1,000) answers `[{object_path, reason, attempts}]`. A claim older than 10 minutes is taken again.
+2. `storage.from("inbox-private").remove(paths)`.
+3. `inbox_purge_done(p_paths text[])` answers the rows deleted.
+
+A failure at any step only delays a removal. S1-15 wires this pass into `inbox-worker`. Account deletion removes the account's whole prefix anyway (`clearlist_deletion_storage`), and the queue rows cascade.
+
+### 16.5 Export (UK GDPR access)
+
+- **`inbox_export(p_cursor text = null, p_limit int = 25)`** (authenticated) answers one page of the caller's own inbox data. Imports come in `(created_at, id)` order, 1 to 100 a page. Pass `cursor` back while `more` is true. The page is `{v: 1, generated_at, owner_id, cursor, more, account, imports, originals}`:
+  - `account` (first page only, else null) is `{settings, settings_effective, notify_prefs, notifications, capture_keys, plan_grants, rules, rule_evidence, entities: [{entity, versions, refs: [{ref_kind, import_id, created_at}]}], events (account-level), counts: {imports, originals}}`.
+  - `imports` is `[{import, attachments, extractions, actions, events, task, calls, entity_link}]`: every row as stored, text bodies, sidecar text, drafts and version snapshots included.
+  - `originals` is `[{import_id, attachment_id, mime, byte_size, page_count}]`: the page's originals not past retention.
+- **Left out:** secrets (a capture key's hash) and the keyed hashes of references, which are derived from data the export already holds.
+- **Events:** the first page records an event `export.requested`.
+- **Refusals:** `account_unavailable` without a session or once the account's deletion has started; `invalid_request` for a bad cursor or limit.
+- **`inbox-api` `{"op":"export","cursor"?,"limit"?}`** (the JWT) answers the same page through the service twin `inbox_export_for(p_owner, p_cursor, p_limit)`. Each entry of `originals` gains `url` and `expires_in`. The URL is signed for 600 seconds, under the caller's own prefix, and never logged. A bad cursor or limit is 400 `invalid_envelope`, and a Storage outage is 503 `unavailable`. Download each original right away into the export file.
+
+### 16.6 Notification preferences and candidates
+
+- **`inbox_get_notify_prefs()`** (authenticated) answers `{digest, digest_time "HH:MM", time_zone, time_zone_source, urgent_alerts, next_digest_at}`. `time_zone_source` is `set`, `device` (the zone of the latest capture) or `default` (`Europe/London`). `next_digest_at` is null while the digest is off.
+- **`inbox_set_notify_prefs(p_prefs jsonb)`** takes any of `digest` and `urgent_alerts` (booleans), `digest_time` (`"HH:MM"`, 00:00 to 23:59) and `time_zone` (an IANA name the server knows, or null to follow the device). A key left out keeps its value. Anything else refuses the whole call (`invalid_request`). It answers as the getter and records an event `notify_prefs.updated`.
+- **Where they are stored.** `digest` and `urgent_alerts` stay in `inbox_settings`, so `inbox_set_settings` keeps working. The time and zone go in `inbox_notify_prefs`.
+- **`inbox_notify_candidates(p_limit = 200)`** (service role, S2-13) answers `{at, digest: [...], urgent: [...]}`. Only accounts that are active and have the kind on are included, and the operator's flag must admit them.
+  - **`digest`** is `{owner_id, local_day, time_zone, unresolved, total, new, groups: [{group, count, new, low_value, import_ids}]}`. It comes once the account's local time reaches `digest_time`, with no digest recorded for its local day. The groups are `questions`, `review`, `couldnt_read`, `needs_consent`, and the low-value `links`, `on_hold` and `expired`.
+  - **What a digest leaves out.** Routine successes, work in flight and duplicates are never listed. An item an urgent alert already covered, unchanged since, is left out. A digest goes out only when an item that isn't low-value is new since the account's last digest.
+  - **`urgent`** is `{owner_id, import_id, action_id, kind, reason, version, updated_at}`. It covers a booking proposal changed in the last 48 hours. The reasons are `cancellation` (`trip.cancel_plans`), `schedule_change` (a `trip.update_plans` that moves a time or date) and `time_conflict` (`match.conflicts` holds `date_mismatch`, or `match.policy_reasons` holds `time_conflict`, which S2-05's overlap check should set).
+  - **What an alert leaves out.** A reason already recorded for the action is left out. So is a proposal whose known days are all over a day past or over 30 days ahead, and an account's sixth alert in 24 hours.
+- **`inbox_notify_record(p_owner, p_kind, p_ref)`** (service role) is the claim to call before sending. `p_ref` is `{local_day, items?}` for a digest, or `{action_id, reason}` for an alert. It answers `{recorded: true, id}` the first time and `{recorded: false, id: null}` after that (don't send). Delivery is at most once: a send that fails is not retried, because the item stays in the app and goes in the next digest.
+
+## 17. The remaining domains (S2-09)
+
+Code: the schemas and validators in `supabase/functions/_shared/inbox/schemas.ts`, the prompts in `prompts.ts`, the rules' guess in `classify.ts`, the routing in `router.ts`, the kinds and typed drafts in `contract.ts`. SQL: `supabase/migrations/20261218110300_inbox_domains.sql`. Tests: `supabase/tests/inbox-extract-more.test.mjs`. The deterministic parsers (ICS and schema.org JSON-LD) are specified in `docs/universal-inbox/PARSERS.md`. S2-10 writes the adapters and wires them into the worker; S2-11 (iOS) and A-05 (Android) apply the new kinds. Schemas and prompts are version 3 (`inbox-schemas-v3`, `inbox-prompts-v3`).
+
+### 17.1 What each domain makes
+
+| What was shared | Domain, as read | Deterministic first | Action the device applies | Typed draft (held, never applied) | Policy |
+| --- | --- | --- | --- | --- | --- |
+| Flight, hotel, train, event booking | `booking` (unchanged) | JSON-LD reservations; ICS (PARSERS §1); a schema.org Event page (PARSERS §2.3) | `trip.add_plans` | | Section 8. An Event page that isn't a reservation never auto-files (S2-10 adds the review reason `not_booked`). |
+| Grocery or shop receipt | `receipt`, `kind: "shop"` | JSON-LD Order (PARSERS §2.5) | `receipt.create` | `budget.expense` (`domain:budget`) | Section 8: auto only when the totals check is `ok`. |
+| Restaurant, café, bar, pub or takeaway bill | `receipt`, `kind: "restaurant"` | | `expense.create` (ordinal 0) and `bill.draft_split` (ordinal 1), alternatives with one `new_ids.bill` | | Always review: the policy's domain is `restaurant_split` (`policyDomainOf` in `adapter.ts`), reason `split`. |
+| Shopping list | `shopping_list` | a text split into lines (S2-10) | `list.add_items` | | Review: the server can't see the lists. |
+| Restaurant or attraction | `link`, `kind: "place"`, with a `category` | JSON-LD FoodEstablishment, LocalBusiness, TouristAttraction and kin (PARSERS §2.2) | `list.add_link` (review asks which list) | `place.save` (`domain:places`) | Review. |
+| Invoice | `invoice` | JSON-LD Invoice (PARSERS §2.4) | paid: `expense.create` | due or unknown: `reminder.suggest` (`domain:invoices`) | Always review (section 8: invoices). |
+| Anything else | `unknown` | | | | Review. |
+
+- **Why an invoice maps this way.** The bills module fits a paid invoice: it is a private expense (`expense.create`, with `spent_on` the printed issue date; with no issue date, there is no action and the draft is reviewed). Recurring bills (`bill_recurrences`) belong to shared lists only, so an invoice is never mapped to one: that would be a shared target and a collaborative change. No module holds a bill to pay or its due date (a list's reminders are local notifications with no amount or payee, AUDIT §3), so a due invoice, or one whose status isn't printed, is the typed draft `reminder.suggest {supplier, reference?, issued_on?, due_on?, currency?, amount_minor?}`, with the amount still due, else the total.
+- **Events and trains** were already bookings (`BOOKING_KINDS`). ICS import adds them from calendar files.
+- **A domain with no adapter yet** is not read: when the rules or the classifier name it, the import goes to review as `no_extractor`, with no extraction call and no charge. When a one-pass read already produced its draft, the draft is kept on the extraction for the record, still uncharged. S2-10 registers the `shopping_list` and `invoice` adapters (`AdapterRegistry` takes them), and from then on they are read.
+
+### 17.2 Reading rules (schemas.ts)
+
+- **Receipt adjustments.** A receipt reply now carries `kind` (`shop` or `restaurant`) and `adjustments[] {kind, amount, quote}`, where `kind` is `service`, `tip`, `tax_added`, `tax_included`, `fee`, `discount` or `rounding`. Each is kept only on an exact quote that names its kind (`ADJUSTMENT_CUES`: a service line says "service", a tip "tip" or "gratuity", and so on, so the total line can't pass as a service charge) and prints its amount. Amounts are positive, except a rounding: it is negative exactly when its line prints a minus, and under one major unit. At most 10.
+- **The totals rule.** The items, less the savings, plus a service charge, a tip, tax added on top and any fee, less a discount on the whole bill, plus the rounding, must equal the printed total. Tax already inside the prices (`tax_included`) changes nothing. A discount given both as savings and as a discount line counts once. A line without evidence is dropped, not counted. `totalsAddUp` is the rule. This is the benchmark's finding 2: a correct restaurant bill is no longer sent to review for summing wrong.
+- **A restaurant bill** is a receipt whose `kind` is `restaurant`: the model's reading, made so whatever the model said by an evidenced service charge or tip. `kind` and `adjustments` are left out of a draft that has none, so a slice-era draft is unchanged.
+- **A shopping list** keeps each item's name as printed, once (case and accents aside); a quantity or a unit only when the item's own printed line (its quote, which must hold the name) prints it. At most 100 items.
+- **An invoice** keeps its supplier, number, issue and due dates, currency, total and amount due, each on evidence. `status` is `paid` only on a printed line that says so ("paid in full", "payment received", "paid on …", and not "unpaid", "to be paid", "please pay", "overdue" or "outstanding") with nothing left to pay; `due` when an amount to pay or a due date is printed; otherwise `unknown`. An invoice that prints a sort code or an IBAN (or "account number" next to another bank word) is read by the sensitive scan as `bank`, so it goes to review with no model call (section 8); that is deliberate and left to the owner.
+- **A place** keeps a `category` (`PLACE_CATEGORIES`) only with the place: a label, not a printed value.
+- **Earlier replies.** Every key is `required` in what the model is asked for. A reply recorded against the version 2 schemas (without `kind`, `adjustments` or `category`) still conforms; the validators read a missing key as "none read".
+
+### 17.3 Typed drafts: where they are stored
+
+Until S2-09 the worker computed `budget.expense` and `place.save` and dropped them (S1-08's gap). They are now stored in **`inbox_typed_drafts`**, which `20261218110300_inbox_domains` creates:
+
+| Column | Holds |
+| --- | --- |
+| `import_id`, `owner_id`, `extraction_version` | The extraction it came from (same-owner foreign keys to `inbox_imports` and `inbox_extractions`, on delete cascade). |
+| `ordinal` | 0 to 4: the slot within that extraction, so a rerun rewrites the same slots. |
+| `kind`, `flag` | `budget.expense` with `domain:budget`, `place.save` with `domain:places`, `reminder.suggest` with `domain:invoices` (a CHECK keeps them together). |
+| `draft` | The typed draft, at most 16 KiB, passing `inbox_typed_draft_error` (a CHECK): the SQL twin of `validateTypedDraft`, the same messages. |
+| `state` | `held` (live) or `superseded` (a rerun or a later version replaced it). Nothing ever moves a draft to "applied". |
+
+- **Shapes** (`contract.ts`): `budget.expense {merchant, purchased_on, currency, total_minor}`; `place.save {name, url?, address?, city?, country?, category?}`; `reminder.suggest {supplier, reference?, issued_on?, due_on?, currency?, amount_minor?}` (currency and amount together; a due date or an amount at least). Closed objects, no owner field, absent rather than null.
+- **Never applied.** A typed draft is not an action: no device claims one, `inbox_state` doesn't list it, and the payload check refuses to approve an action of these kinds. It is stored whatever its flag says; the flag (and `decide`'s `typedDrafts[].enabled`) only reports whether the module's rollout has started. When a module ships, a later batch turns held drafts into actions of a new kind.
+- **Access.** Service role only, like the reconciliation tables: RLS on, the restrictive active-account policy, no client privilege. The owner gets them through the export: S2-12's export RPC must include `inbox_typed_drafts`. Account deletion and an import's deletion remove them by cascade.
+- **The writer.** `inbox_worker_write_drafts(p_job uuid, p_token uuid, p_drafts jsonb)`, service role, under the job's lease (`stale_lease` otherwise). Call it after `inbox_worker_write`: it writes to the extraction this job wrote. `p_drafts` is `[{ordinal, kind, draft}]`, at most 5; the flag follows from the kind. Slots are upserted; the import's other held drafts (an earlier version, or a slot this call leaves out) become `superseded`, and `[]` supersedes them all. It answers `{version, drafts: [{ordinal, id, kind}]}`. Refusals: `invalid_request` (22023: a malformed list, a repeated or out-of-range ordinal, or no extraction by this job) and `invalid_payload` (22023, DETAIL the reason).
+- **What S2-10 wires.** For each import with a draft: the typed drafts its decision lists (`budgetDraft` for a shop receipt, `placeDraft` for a place, the reminder for a due or unknown invoice), each checked with `validateTypedDraft` (nulls left out), written with `inbox_worker_write_drafts` after `inbox_worker_write`, in the same order as `decide`'s `typedDrafts`. A held or consent-held import writes none.
+
+### 17.4 One-pass classification
+
+The benchmark's finding 3: an import the rules couldn't classify cost two calls, a classification of a minimal excerpt and then the extraction. Now:
+
+- **When the rules can't settle a text's domain but guess one** (`ruleGuess`: one domain has more of its words than any other, and at least one) and its adapter is registered, one call, `combined_<domain>`, classifies the text and, when it is that domain, extracts it with only that domain's fields (`SCHEMAS[combined_<domain>]` is the classification plus that domain's object or null; the output budget is the domain's).
+- **The model's answer decides.** The guessed domain: its draft is validated as any extraction. Another known domain: a second call reads it with that domain's own prompt (if its adapter is registered, else `no_extractor`). Unknown or sensitive: review, nothing kept, nothing charged.
+- **Under the ceiling, or not at all.** A one-pass read is never cut: if the whole text doesn't fit the task ceiling (2.5p instant, 1.25p overnight at batch prices) the router falls back to the excerpt classifier and the domain's own prompt, which trims to fit, as before. No guess (no domain word, or a tie) also keeps the excerpt classifier, so a note or a list sends only a minimal excerpt first.
+- **Overnight**, the one-pass read is the batch request itself, so no standard-price classification is made before it.
+- **A file with no text** keeps its `combined` one pass over the four slice domains. When it names a shopping list or an invoice, a second call would read the file again; for an image that can't fit the ceiling after the first call, so the import goes to review uncharged. The device's OCR sidecar (S2-07) is the cheap path: it makes the file a text.
+- **`onePass: false`** in `RouterDeps` turns it off (the benchmark uses it to compare).
+- **The effect** (`BENCHMARK.md`, recorded, simulated): on the three fixtures it applies to, one call instead of two, 19% less on the instant lane and 41% less overnight; the mean simulated cost per charged task falls from 0.376p to 0.358p instant and from 0.214p to 0.188p overnight. Every call stays within its ceiling.
+- **Model sets.** With Haiku first (the alternative in D5), the one-pass read is the `extract` model's, so Haiku also classifies those items.

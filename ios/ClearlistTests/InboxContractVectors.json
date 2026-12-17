@@ -1931,6 +1931,121 @@
           "currency": "GBP",
           "amount_minor": 1200
         }
+      },
+      {
+        "name": "expense.create from a restaurant bill",
+        "kind": "expense.create",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "line": "00000000-0000-4000-8000-000000000702"
+          },
+          "title": "The Copper Pot Bistro",
+          "spent_on": "2026-11-27",
+          "currency": "GBP",
+          "amount_minor": 5280
+        }
+      },
+      {
+        "name": "bill.draft_split, the same bill as the expense, with its extras",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": [
+              "00000000-0000-4000-8000-000000000703",
+              "00000000-0000-4000-8000-000000000704",
+              "00000000-0000-4000-8000-000000000705"
+            ]
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [
+            {
+              "name": "SOUP OF THE DAY",
+              "total_minor": 650
+            },
+            {
+              "name": "HOUSE BURGER",
+              "quantity": 2,
+              "total_minor": 2400
+            },
+            {
+              "name": "SPARKLING WATER",
+              "quantity": 2,
+              "total_minor": 500
+            }
+          ],
+          "service_minor": 355,
+          "tip_minor": 0,
+          "discount_minor": 100,
+          "total_minor": 3805
+        }
+      },
+      {
+        "name": "bill.draft_split with no date or extras",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000706",
+            "lines": [
+              "00000000-0000-4000-8000-000000000707"
+            ]
+          },
+          "merchant": "Noodle Bar",
+          "currency": "JPY",
+          "lines": [
+            {
+              "name": "Ramen",
+              "total_minor": 1200
+            }
+          ]
+        }
+      },
+      {
+        "name": "list.add_items with quantities, a unit and a list hint",
+        "kind": "list.add_items",
+        "payload": {
+          "new_ids": {
+            "items": [
+              "00000000-0000-4000-8000-000000000711",
+              "00000000-0000-4000-8000-000000000712",
+              "00000000-0000-4000-8000-000000000713"
+            ]
+          },
+          "items": [
+            {
+              "name": "milk"
+            },
+            {
+              "name": "eggs",
+              "quantity": 12
+            },
+            {
+              "name": "flour",
+              "quantity": 1.5,
+              "unit": "kg"
+            }
+          ],
+          "list_hint": "Shopping"
+        }
+      },
+      {
+        "name": "list.add_items with one item",
+        "kind": "list.add_items",
+        "payload": {
+          "new_ids": {
+            "items": [
+              "00000000-0000-4000-8000-000000000714"
+            ]
+          },
+          "items": [
+            {
+              "name": "washing up liquid"
+            }
+          ]
+        }
       }
     ],
     "invalid": [
@@ -2697,6 +2812,455 @@
           },
           "currency": "GBP",
           "amount_minor": 1200
+        }
+      },
+      {
+        "name": "expense.create of nothing",
+        "kind": "expense.create",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "line": "00000000-0000-4000-8000-000000000702"
+          },
+          "title": "The Copper Pot Bistro",
+          "spent_on": "2026-11-27",
+          "currency": "GBP",
+          "amount_minor": 0
+        }
+      },
+      {
+        "name": "expense.create over 1,000,000,000",
+        "kind": "expense.create",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "line": "00000000-0000-4000-8000-000000000702"
+          },
+          "title": "The Copper Pot Bistro",
+          "spent_on": "2026-11-27",
+          "currency": "GBP",
+          "amount_minor": 1000000001
+        }
+      },
+      {
+        "name": "expense.create with one id for the bill and the line",
+        "kind": "expense.create",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "line": "00000000-0000-4000-8000-000000000701"
+          },
+          "title": "The Copper Pot Bistro",
+          "spent_on": "2026-11-27",
+          "currency": "GBP",
+          "amount_minor": 5280
+        }
+      },
+      {
+        "name": "expense.create in a lower-case currency",
+        "kind": "expense.create",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "line": "00000000-0000-4000-8000-000000000702"
+          },
+          "title": "The Copper Pot Bistro",
+          "spent_on": "2026-11-27",
+          "currency": "gbp",
+          "amount_minor": 5280
+        }
+      },
+      {
+        "name": "expense.create naming a merchant, not a title",
+        "kind": "expense.create",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "line": "00000000-0000-4000-8000-000000000702"
+          },
+          "spent_on": "2026-11-27",
+          "currency": "GBP",
+          "amount_minor": 5280,
+          "merchant": "The Copper Pot Bistro"
+        }
+      },
+      {
+        "name": "expense.create on 31 November",
+        "kind": "expense.create",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "line": "00000000-0000-4000-8000-000000000702"
+          },
+          "title": "The Copper Pot Bistro",
+          "spent_on": "2026-11-31",
+          "currency": "GBP",
+          "amount_minor": 5280
+        }
+      },
+      {
+        "name": "bill.draft_split with no lines",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": []
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [],
+          "service_minor": 355,
+          "tip_minor": 0,
+          "discount_minor": 100,
+          "total_minor": 3805
+        }
+      },
+      {
+        "name": "bill.draft_split with a line id short",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": [
+              "00000000-0000-4000-8000-000000000703",
+              "00000000-0000-4000-8000-000000000704"
+            ]
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [
+            {
+              "name": "SOUP OF THE DAY",
+              "total_minor": 650
+            },
+            {
+              "name": "HOUSE BURGER",
+              "quantity": 2,
+              "total_minor": 2400
+            },
+            {
+              "name": "SPARKLING WATER",
+              "quantity": 2,
+              "total_minor": 500
+            }
+          ],
+          "service_minor": 355,
+          "tip_minor": 0,
+          "discount_minor": 100,
+          "total_minor": 3805
+        }
+      },
+      {
+        "name": "bill.draft_split with a line id that is the bill's",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": [
+              "00000000-0000-4000-8000-000000000703",
+              "00000000-0000-4000-8000-000000000704",
+              "00000000-0000-4000-8000-000000000701"
+            ]
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [
+            {
+              "name": "SOUP OF THE DAY",
+              "total_minor": 650
+            },
+            {
+              "name": "HOUSE BURGER",
+              "quantity": 2,
+              "total_minor": 2400
+            },
+            {
+              "name": "SPARKLING WATER",
+              "quantity": 2,
+              "total_minor": 500
+            }
+          ],
+          "service_minor": 355,
+          "tip_minor": 0,
+          "discount_minor": 100,
+          "total_minor": 3805
+        }
+      },
+      {
+        "name": "bill.draft_split with half a burger",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": [
+              "00000000-0000-4000-8000-000000000703",
+              "00000000-0000-4000-8000-000000000704",
+              "00000000-0000-4000-8000-000000000705"
+            ]
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [
+            {
+              "name": "SOUP OF THE DAY",
+              "total_minor": 650
+            },
+            {
+              "name": "HOUSE BURGER",
+              "quantity": 1.5,
+              "total_minor": 2400
+            },
+            {
+              "name": "SPARKLING WATER",
+              "quantity": 2,
+              "total_minor": 500
+            }
+          ],
+          "service_minor": 355,
+          "tip_minor": 0,
+          "discount_minor": 100,
+          "total_minor": 3805
+        }
+      },
+      {
+        "name": "bill.draft_split with a negative tip",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": [
+              "00000000-0000-4000-8000-000000000703",
+              "00000000-0000-4000-8000-000000000704",
+              "00000000-0000-4000-8000-000000000705"
+            ]
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [
+            {
+              "name": "SOUP OF THE DAY",
+              "total_minor": 650
+            },
+            {
+              "name": "HOUSE BURGER",
+              "quantity": 2,
+              "total_minor": 2400
+            },
+            {
+              "name": "SPARKLING WATER",
+              "quantity": 2,
+              "total_minor": 500
+            }
+          ],
+          "service_minor": 355,
+          "tip_minor": -50,
+          "discount_minor": 100,
+          "total_minor": 3805
+        }
+      },
+      {
+        "name": "bill.draft_split with a rounding line",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": [
+              "00000000-0000-4000-8000-000000000703",
+              "00000000-0000-4000-8000-000000000704",
+              "00000000-0000-4000-8000-000000000705"
+            ]
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [
+            {
+              "name": "SOUP OF THE DAY",
+              "total_minor": 650
+            },
+            {
+              "name": "HOUSE BURGER",
+              "quantity": 2,
+              "total_minor": 2400
+            },
+            {
+              "name": "SPARKLING WATER",
+              "quantity": 2,
+              "total_minor": 500
+            }
+          ],
+          "service_minor": 355,
+          "tip_minor": 0,
+          "discount_minor": 100,
+          "total_minor": 3805,
+          "rounding_minor": 2
+        }
+      },
+      {
+        "name": "bill.draft_split with a 201-character line",
+        "kind": "bill.draft_split",
+        "payload": {
+          "new_ids": {
+            "bill": "00000000-0000-4000-8000-000000000701",
+            "lines": [
+              "00000000-0000-4000-8000-000000000703",
+              "00000000-0000-4000-8000-000000000704",
+              "00000000-0000-4000-8000-000000000705"
+            ]
+          },
+          "merchant": "The Copper Pot Bistro",
+          "billed_on": "2026-11-27",
+          "currency": "GBP",
+          "lines": [
+            {
+              "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "total_minor": 650
+            },
+            {
+              "name": "HOUSE BURGER",
+              "quantity": 2,
+              "total_minor": 2400
+            },
+            {
+              "name": "SPARKLING WATER",
+              "quantity": 2,
+              "total_minor": 500
+            }
+          ],
+          "service_minor": 355,
+          "tip_minor": 0,
+          "discount_minor": 100,
+          "total_minor": 3805
+        }
+      },
+      {
+        "name": "list.add_items with no items",
+        "kind": "list.add_items",
+        "payload": {
+          "new_ids": {
+            "items": []
+          },
+          "items": [],
+          "list_hint": "Shopping"
+        }
+      },
+      {
+        "name": "list.add_items with a quantity of 0",
+        "kind": "list.add_items",
+        "payload": {
+          "new_ids": {
+            "items": [
+              "00000000-0000-4000-8000-000000000711",
+              "00000000-0000-4000-8000-000000000712",
+              "00000000-0000-4000-8000-000000000713"
+            ]
+          },
+          "items": [
+            {
+              "name": "milk"
+            },
+            {
+              "name": "eggs",
+              "quantity": 0
+            },
+            {
+              "name": "flour",
+              "quantity": 1.5,
+              "unit": "kg"
+            }
+          ],
+          "list_hint": "Shopping"
+        }
+      },
+      {
+        "name": "list.add_items with a 21-character unit",
+        "kind": "list.add_items",
+        "payload": {
+          "new_ids": {
+            "items": [
+              "00000000-0000-4000-8000-000000000711",
+              "00000000-0000-4000-8000-000000000712",
+              "00000000-0000-4000-8000-000000000713"
+            ]
+          },
+          "items": [
+            {
+              "name": "milk"
+            },
+            {
+              "name": "eggs",
+              "quantity": 12
+            },
+            {
+              "name": "flour",
+              "quantity": 1.5,
+              "unit": "uuuuuuuuuuuuuuuuuuuuu"
+            }
+          ],
+          "list_hint": "Shopping"
+        }
+      },
+      {
+        "name": "list.add_items with a note",
+        "kind": "list.add_items",
+        "payload": {
+          "new_ids": {
+            "items": [
+              "00000000-0000-4000-8000-000000000711",
+              "00000000-0000-4000-8000-000000000712",
+              "00000000-0000-4000-8000-000000000713"
+            ]
+          },
+          "items": [
+            {
+              "name": "milk",
+              "note": "semi-skimmed"
+            },
+            {
+              "name": "eggs",
+              "quantity": 12
+            },
+            {
+              "name": "flour",
+              "quantity": 1.5,
+              "unit": "kg"
+            }
+          ],
+          "list_hint": "Shopping"
+        }
+      },
+      {
+        "name": "list.add_items naming an owner",
+        "kind": "list.add_items",
+        "payload": {
+          "new_ids": {
+            "items": [
+              "00000000-0000-4000-8000-000000000711",
+              "00000000-0000-4000-8000-000000000712",
+              "00000000-0000-4000-8000-000000000713"
+            ]
+          },
+          "items": [
+            {
+              "name": "milk"
+            },
+            {
+              "name": "eggs",
+              "quantity": 12
+            },
+            {
+              "name": "flour",
+              "quantity": 1.5,
+              "unit": "kg"
+            }
+          ],
+          "list_hint": "Shopping",
+          "user_id": "00000000-0000-4000-8000-000000000709"
         }
       }
     ]

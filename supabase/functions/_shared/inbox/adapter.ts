@@ -3,7 +3,7 @@
 // them before any model. Pure TypeScript: no network, no database, no logs.
 
 import type {
-  InboxActionKind, InboxEnvelope, InboxItem, InboxMime, ListAddLinkPayload, ReceiptCreatePayload, RecipeCreatePayload,
+  InboxActionKind, InboxEnvelope, InboxItem, InboxMime, ListAddLinkPayload, PlaceCategory, ReceiptCreatePayload, RecipeCreatePayload,
   TripAddPlansPayload,
 } from "./contract.ts";
 import { ALLOWED_MIMES, normalizeMime } from "./contract.ts";
@@ -11,7 +11,18 @@ import { ALLOWED_MIMES, normalizeMime } from "./contract.ts";
 /** The slice domains. A booking is a flight, hotel, train or event. "link" covers a link or a place. */
 export const SLICE_DOMAINS = ["booking", "receipt", "recipe", "link"] as const;
 export type SliceDomain = (typeof SLICE_DOMAINS)[number];
-export type InboxDomain = SliceDomain | "unknown";
+/**
+ * The remaining domains with a schema of their own (S2-09). The others fold into the slice domains: a restaurant receipt
+ * is a receipt (`kind: "restaurant"`), a restaurant or an attraction is a link (`kind: "place"`), and events and trains
+ * are bookings. The router extracts one of these only when its adapter is registered (S2-10); until then it goes to
+ * review as `no_extractor`, uncharged.
+ */
+export const MORE_DOMAINS = ["shopping_list", "invoice"] as const;
+export type MoreDomain = (typeof MORE_DOMAINS)[number];
+/** Every domain a draft can be read for. */
+export const EXTRACT_DOMAINS = [...SLICE_DOMAINS, ...MORE_DOMAINS] as const;
+export type ExtractDomain = (typeof EXTRACT_DOMAINS)[number];
+export type InboxDomain = ExtractDomain | "unknown";
 export const BOOKING_KINDS = ["flight", "hotel", "train", "event"] as const;
 export type BookingKind = (typeof BOOKING_KINDS)[number];
 /** PLAN §8: these always go to review, and no model reads them after the classifier. */
@@ -75,18 +86,44 @@ export type BookingItem = {
   start: Endpoint | null; end: Endpoint | null; price: Money | null;
 };
 export type BookingDraft = { bookings: BookingItem[] };
+/** A printed line that changes a receipt's total but isn't a purchase (S2-09). `tax_included` is only shown: it is already
+ *  inside the prices. A discount is a positive amount taken off; only `rounding` may be negative. */
+export const ADJUSTMENT_KINDS = ["service", "tip", "tax_added", "tax_included", "fee", "discount", "rounding"] as const;
+export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
+export type Adjustment = { kind: AdjustmentKind; amount_minor: number };
 export type ReceiptDraft = {
   merchant: string | null; purchased_on: string | null; currency: string | null; total_minor: number | null;
   savings_minor: number | null; items: { name: string; quantity: number | null; total_minor: number }[];
+  /** S2-09, present only when read: a bill from a restaurant, café, bar, pub or takeaway, or a shop's receipt. An
+   *  evidenced service charge or tip makes it a restaurant bill whatever the model said. */
+  kind?: "shop" | "restaurant";
+  /** S2-09, present only when one was read: the printed service, tip, tax, fee, discount and rounding lines. */
+  adjustments?: Adjustment[];
 };
 export type RecipeDraft = { title: string | null; servings: number | null; ingredients: string[]; steps: string[] };
 export type LinkDraft = {
   kind: "link" | "place"; url: string | null; title: string | null; description: string | null;
-  place: { name: string; address: string | null; city: string | null; country: string | null } | null;
+  /** `category` (S2-09) is present only when read: a label for the place, not a printed value. */
+  place: { name: string; address: string | null; city: string | null; country: string | null; category?: PlaceCategory } | null;
 };
-export type DraftFor<K extends SliceDomain> =
-  K extends "booking" ? BookingDraft : K extends "receipt" ? ReceiptDraft : K extends "recipe" ? RecipeDraft : LinkDraft;
-export type DomainDraft = BookingDraft | ReceiptDraft | RecipeDraft | LinkDraft;
+/** A shopping list (S2-09): its printed heading and items, each once (the same name twice is kept once). */
+export type ShoppingListDraft = { title: string | null; items: { name: string; quantity: number | null; unit: string | null }[] };
+/** An invoice (S2-09). `status` is `paid` only when a printed line says so, `due` when an amount to pay or a due date is
+ *  printed, else `unknown`. */
+export type InvoiceDraft = {
+  supplier: string | null; reference: string | null; issued_on: string | null; due_on: string | null; currency: string | null;
+  total_minor: number | null; amount_due_minor: number | null; status: "due" | "paid" | "unknown";
+};
+export type DraftFor<K extends ExtractDomain> =
+  K extends "booking" ? BookingDraft : K extends "receipt" ? ReceiptDraft : K extends "recipe" ? RecipeDraft : K extends "link" ? LinkDraft
+    : K extends "shopping_list" ? ShoppingListDraft : InvoiceDraft;
+export type DomainDraft = BookingDraft | ReceiptDraft | RecipeDraft | LinkDraft | ShoppingListDraft | InvoiceDraft;
+
+/** The policy's domain for a draft (PLAN §8): a restaurant bill is the policy's `restaurant_split` (always reviewed); any
+ *  other draft keeps its domain. The worker (S2-10) and the benchmark pass this to `decide`. */
+export function policyDomainOf(domain: InboxDomain, draft: DomainDraft | null): InboxDomain | "restaurant_split" {
+  return domain === "receipt" && (draft as ReceiptDraft | null)?.kind === "restaurant" ? "restaurant_split" : domain;
+}
 
 /** Why a field was dropped. A dropped field is never filled in: abstaining beats guessing. */
 export type AbstainReason = "no_evidence" | "invalid" | "out_of_range" | "unsafe_text" | "inconsistent" | "low_evidence";
@@ -126,7 +163,7 @@ export type ProposedAction =
  * One slice domain's server-side handling. S1-09 implements it; S1-08 calls the router (router.ts), which calls
  * `deterministic` before any model and validates whatever it returns with the domain's validator (schemas.ts).
  */
-export interface DomainAdapter<K extends SliceDomain = SliceDomain> {
+export interface DomainAdapter<K extends ExtractDomain = SliceDomain> {
   readonly domain: K;
   readonly actionKind: InboxActionKind;
   /** A parse that needs no model: schema.org JSON-LD, ICS, a booking-reference pattern, link metadata. Pure: no
@@ -136,4 +173,4 @@ export interface DomainAdapter<K extends SliceDomain = SliceDomain> {
   propose(draft: DraftFor<K>, input: ExtractionInput): ProposedAction | null;
 }
 
-export type AdapterRegistry = { [K in SliceDomain]?: DomainAdapter<K> };
+export type AdapterRegistry = { [K in ExtractDomain]?: DomainAdapter<K> };

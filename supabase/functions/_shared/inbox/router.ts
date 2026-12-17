@@ -2,28 +2,30 @@
 // import item it runs, in order, and stops at the first that settles it:
 //   1. deterministic parsing by the domain adapters (no model, no charge);
 //   2. the sensitive scan (a sensitive item goes to review: no model reads it);
-//   3. classification, by rules, then by the model on a minimal excerpt only when the rules can't decide;
+//   3. classification, by rules, then by the model only when the rules can't decide;
 //   4. extraction by the `extract` model, under the cost ceiling (count first; trim text to fit; refuse what can't).
 //      A file with no text (an image, a PDF without a sidecar) is classified and extracted in one call, so it is
-//      read, and paid for, once;
+//      read, and paid for, once. So is a text the rules saw domain words in but couldn't settle (S2-09), when the whole
+//      text fits the ceiling in that one call; otherwise, and for a text with no domain word at all, the model first
+//      classifies a minimal excerpt, then the domain's own prompt extracts it (trimmed to fit);
 //   5. on a validation failure only, one escalation to the `escalate` model, if one is configured and it still fits.
 // Everything the model returns is validated (schemas.ts) and stays a draft: the router calls no tool, writes nothing
 // and logs nothing. S1-08 calls `routeImport` on the instant lane, and `routeOvernight` then `resumeOvernight` around
 // a Message Batches round trip on the overnight lane.
 
-import type {
-  AdapterRegistry, BookingKind, DomainDraft, EvidenceMap, ExtractionInput, Flag, InboxDomain, SensitiveClass, SliceDomain,
-  Validated, Validation,
+import {
+  type AdapterRegistry, type BookingKind, type DomainDraft, type EvidenceMap, type ExtractDomain, type ExtractionInput, type Flag,
+  type InboxDomain, type SensitiveClass, SLICE_DOMAINS, type Validated, type Validation,
 } from "./adapter.ts";
-import { type Classification, classifyByRules, readClassification, scanSensitive } from "./classify.ts";
+import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive } from "./classify.ts";
 import {
   type CallMode, callCostMicroUsd, type CostPolicy, estimateInputTokens, guardCall, type InboxModelConfig, type Lane,
   maxInputTokens, modelConfigFrom, type ModelRole,
 } from "./cost.ts";
 import { messagesBody, type MessagesBody, type ModelClient, type ModelFailure, type ModelResult } from "./model.ts";
 import {
-  buildPrompt, localDay, MAX_OUTPUT_TOKENS, minimalText, type PreparedSource, prepareSource, PROMPT_VERSION, type PromptContent,
-  type PromptTask,
+  buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, type PreparedSource, prepareSource, PROMPT_VERSION,
+  type PromptContent, type PromptTask,
 } from "./prompts.ts";
 import {
   type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
@@ -79,6 +81,9 @@ export type RouterDeps = {
   policy: CostPolicy;
   /** What this task has already spent (earlier attempts), from the ledger. */
   spentMicroUsd?: number;
+  /** S2-09: read a text the rules couldn't settle (but saw domain words in) in one call, classifying and extracting
+   *  together, when it fits the ceiling. On unless false. */
+  onePass?: boolean;
 };
 
 // ---------------------------------------------------------------- the run
@@ -147,8 +152,10 @@ function deterministic(run: Run): RouteResult | null {
 
 // ---------------------------------------------------------------- planning and making a call
 
-/** What an extraction call asks for: one slice domain, or (a file with no text) the domain and its draft together. */
-export type ExtractTask = SliceDomain | "combined";
+/** What an extraction call asks for: one domain, or the domain and its draft together (`combined` for a file with no
+ *  text; `combined_<domain>` for a text whose domain the rules guessed, S2-09). */
+export type ExtractTask = ExtractDomain | "combined" | GuidedTask;
+const onePassTask = (task: PromptTask): task is "combined" | GuidedTask => task.startsWith("combined");
 type Planned = { body: MessagesBody; task: PromptTask; role: ModelRole; mode: CallMode; worst: number; trimmed: boolean };
 
 /** What the model reads for an extraction: the cleaned text when there is any, else the file when the API reads its
@@ -179,7 +186,8 @@ async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, 
   const build = (c: PromptContent, fallback: boolean) => messagesBody(buildPrompt(task, c, ctx), SCHEMAS[task], model, maxTokens, fallback);
   const fits = (inputTokens: number, fallback = false) => guardCall(policy, run.lane, run.spent, { model, mode, inputTokens, maxTokens, fallback });
 
-  const cuttable = content.kind === "text" && task !== "classify";
+  // A one-pass read is never cut: what doesn't fit whole is classified first, then read by the domain's smaller prompt.
+  const cuttable = content.kind === "text" && task !== "classify" && !onePassTask(task);
   let body = build(content, false);
   if (!fits(estimateInputTokens(cuttable ? build({ kind: "text", text: "" }, false) : body, "lower", hint)).ok) return null;
   let count = await client.countTokens(body, hint);
@@ -224,6 +232,8 @@ function record(run: Run, p: Planned, r: ModelResult, outcome: CallRecord["outco
 type Attempt =
   | { kind: "reply"; model: string; domain: InboxDomain; validated: Validated<DomainDraft> }
   | { kind: "classified"; reason: "sensitive" | "unknown_domain" }
+  /** S2-09: a one-pass read named a remaining domain (a shopping list, an invoice): its own prompt reads it next. */
+  | { kind: "routed"; domain: ExtractDomain }
   | { kind: "refused" }
   | { kind: "failed"; failure: ModelFailure };
 
@@ -236,21 +246,24 @@ function interpret(run: Run, task: ExtractTask, p: Planned, r: ModelResult): Att
   const ctx = validationContext(run, haystack);
   if (p.trimmed) ctx.flags.push("truncated");
   if (reply.stopReason === "refusal") { record(run, p, r, "refused"); return { kind: "refused" }; }
-  let domain: InboxDomain = task === "combined" ? "unknown" : task;
+  let domain: InboxDomain = onePassTask(task) ? "unknown" : task;
   let validated: Validated<DomainDraft>;
   if (reply.toolUse) validated = rejected(ctx, { code: "unexpected_field", path: "tool_use" });
   else if (reply.stopReason !== "end_turn") validated = rejected(ctx, { code: "shape", path: "stop_reason" });
   else {
     const parsed = parseReply(task, reply.text);
     if (!parsed.ok) validated = rejected(ctx, parsed.issue);
-    else if (task !== "combined") validated = validateDraft(task, parsed.raw, ctx);
+    else if (!onePassTask(task)) validated = validateDraft(task, parsed.raw, ctx);
     else {
-      const raw = parsed.raw as Record<string, unknown> & { domain: InboxDomain; booking_kind: string; sensitive: string };
+      const raw = parsed.raw as Record<string, unknown> & { domain: ExtractDomain | "unknown"; booking_kind: string; sensitive: string };
       record(run, p, r, "ok");
       if (raw.sensitive !== "none") { run.sensitive = raw.sensitive as SensitiveClass; return { kind: "classified", reason: "sensitive" }; }
       if (raw.domain === "unknown") return { kind: "classified", reason: "unknown_domain" };
       domain = run.domain = raw.domain;
       run.bookingKind = raw.domain === "booking" && raw.booking_kind !== "none" ? raw.booking_kind as BookingKind : null;
+      // A domain this reply has no object for (S2-09: a shopping list or an invoice in a file's one pass; any domain but the
+      // guessed one in a guided pass) is read by a second call with its own prompt.
+      if (!Object.hasOwn((SCHEMAS[task] as { properties: Record<string, unknown> }).properties, raw.domain)) return { kind: "routed", domain: raw.domain };
       validated = validateDraft(raw.domain, raw[raw.domain], ctx);
       if (validated.validation.issues.length) run.calls[run.calls.length - 1].outcome = "invalid";
       return { kind: "reply", model: reply.model, domain, validated };
@@ -275,45 +288,69 @@ function settle(run: Run, a: Attempt): RouteResult {
   if (a.kind === "failed") return done(run, "failed", "model_error", { failure: a.failure });
   if (a.kind === "refused") return done(run, "review", "model_refused");
   if (a.kind === "classified") return done(run, "review", a.reason);
+  if (a.kind === "routed") return done(run, "review", "no_extractor");
   if (a.domain !== "unknown") run.domain = a.domain;
   const extraction: Extraction = { kind: "model", model: a.model, promptVersion: PROMPT_VERSION, schemaVersion: SCHEMA_VERSION, domain: a.domain, ...a.validated };
   if (a.validated.draft === null) return done(run, "review", a.validated.validation.issues.length ? "validation_failed" : "low_evidence", { extraction });
+  // A remaining domain with no adapter yet (S2-10 registers them): the draft is kept for the record, nothing is proposed
+  // and nothing is charged.
+  if (a.domain !== "unknown" && !hasExtractor(run, a.domain)) return done(run, "review", "no_extractor", { extraction });
   return done(run, "extracted", "extracted", { extraction });
 }
 
+/** Whether `domain` is read at all: a slice domain always; a remaining domain (S2-09) once its adapter is registered. */
+const hasExtractor = (run: Run, domain: ExtractDomain) => (SLICE_DOMAINS as readonly string[]).includes(domain) || !!run.deps.adapters?.[domain];
+
 // ---------------------------------------------------------------- classification
 
-type Classified = { ok: true; task: ExtractTask; content: PromptContent } | { ok: false; result: RouteResult };
+/** `onePass`: a text read and classified in one call (S2-09); if that call doesn't fit the ceiling, the router falls back
+ *  to `classifyByModel` and the domain's own prompt. */
+type Classified = { ok: true; task: ExtractTask; content: PromptContent; onePass: boolean } | { ok: false; result: RouteResult };
 
 async function classify(run: Run): Promise<Classified> {
   run.sensitive = scanSensitive(run.source.text);
   if (run.sensitive) return { ok: false, result: done(run, "review", "sensitive") };
 
   const content = extractionContent(run);
-  let cls: Classification | null = classifyByRules(run.input, run.source);
+  const cls: Classification | null = classifyByRules(run.input, run.source);
   if (!cls && !run.source.hasText) {
     // A file with no text is read once: classified and extracted in the same call.
-    return content ? { ok: true, task: "combined", content } : { ok: false, result: done(run, "review", "unreadable") };
+    return content ? { ok: true, task: "combined", content, onePass: false } : { ok: false, result: done(run, "review", "unreadable") };
   }
   if (!cls) {
-    const excerpt = minimalText(run.source);
-    if (!excerpt) return { ok: false, result: done(run, "review", "unknown_domain") };
-    const p = await plan(run, "classify", "classify", run.models.classify, "standard", { kind: "text", text: excerpt });
-    if (!p) return { ok: false, result: done(run, "review", "over_ceiling") };
-    const r = await run.deps.client.send(p.body);
-    if (!r.ok) { record(run, p, r, "failed"); return { ok: false, result: done(run, "failed", "model_error", { failure: r }) }; }
-    const usable = !r.reply.toolUse && r.reply.stopReason === "end_turn";
-    cls = usable ? readClassification(r.reply.text, excerpt) : { domain: "unknown", bookingKind: null, sensitive: null, by: "model", evidence: [] };
-    record(run, p, r, r.reply.stopReason === "refusal" ? "refused" : usable && parseReply("classify", r.reply.text).ok ? "ok" : "invalid");
+    // S2-09: the rules couldn't settle it but guessed a domain: one call classifies it and, if the guess is right, extracts it.
+    const guess = run.deps.onePass !== false ? ruleGuess(run.source) : null;
+    if (guess && content?.kind === "text" && hasExtractor(run, guess)) return { ok: true, task: guidedTask(guess), content, onePass: true };
+    return classifyByModel(run, content);
   }
+  return classified(run, cls, content);
+}
+
+/** The model classifies a minimal excerpt (contact details, links and ids blanked out), then the domain's prompt reads it. */
+async function classifyByModel(run: Run, content: PromptContent | null): Promise<Classified> {
+  const excerpt = minimalText(run.source);
+  if (!excerpt) return { ok: false, result: done(run, "review", "unknown_domain") };
+  const p = await plan(run, "classify", "classify", run.models.classify, "standard", { kind: "text", text: excerpt });
+  if (!p) return { ok: false, result: done(run, "review", "over_ceiling") };
+  const r = await run.deps.client.send(p.body);
+  if (!r.ok) { record(run, p, r, "failed"); return { ok: false, result: done(run, "failed", "model_error", { failure: r }) }; }
+  const usable = !r.reply.toolUse && r.reply.stopReason === "end_turn";
+  const cls: Classification = usable ? readClassification(r.reply.text, excerpt) : { domain: "unknown", bookingKind: null, sensitive: null, by: "model", evidence: [] };
+  record(run, p, r, r.reply.stopReason === "refusal" ? "refused" : usable && parseReply("classify", r.reply.text).ok ? "ok" : "invalid");
+  return classified(run, cls, content);
+}
+
+function classified(run: Run, cls: Classification, content: PromptContent | null): Classified {
   run.domain = cls.domain;
   run.bookingKind = cls.bookingKind;
   run.sensitive = cls.sensitive;
   if (cls.sensitive) return { ok: false, result: done(run, "review", "sensitive") };
   if (cls.domain === "unknown") return { ok: false, result: done(run, "review", "unknown_domain") };
+  // A remaining domain with no adapter yet is not read (S2-09): nothing could be proposed from it.
+  if (!hasExtractor(run, cls.domain)) return { ok: false, result: done(run, "review", "no_extractor") };
   // A link with nothing to read is the link adapter's job (PLAN §7: no model for a bare link).
   if (!content) return { ok: false, result: done(run, "review", cls.domain === "link" ? "no_extractor" : "unreadable") };
-  return { ok: true, task: cls.domain, content };
+  return { ok: true, task: cls.domain, content, onePass: false };
 }
 
 // ---------------------------------------------------------------- entry points
@@ -328,11 +365,24 @@ export async function routeImport(input: ExtractionInput, deps: RouterDeps): Pro
   if (!("source" in run)) return run;
   const det = deterministic(run);
   if (det) return det;
-  const c = await classify(run);
+  let c = await classify(run);
   if (!c.ok) return c.result;
 
-  const first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
+  let first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
+  if (first === null && c.onePass) {
+    // It doesn't fit whole in one pass: classify the excerpt, then read it with the domain's prompt, trimmed to fit.
+    c = await classifyByModel(run, c.content);
+    if (!c.ok) return c.result;
+    first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
+  }
   if (first === null) return done(run, "review", "over_ceiling");
+  if (first.kind === "routed") {
+    // A shopping list or an invoice, named in one pass: read it with its own prompt (trimmed to fit), if it has an adapter.
+    if (!hasExtractor(run, first.domain)) return done(run, "review", "no_extractor");
+    c = { ok: true, task: first.domain, content: c.content, onePass: false };
+    first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
+    if (first === null) return done(run, "review", "over_ceiling");
+  }
   let best = first;
   if (failedValidation(first) && run.models.escalate) {
     const second = await attemptExtraction(run, c.task, c.content, "escalate", run.models.escalate);
@@ -379,14 +429,25 @@ export async function routeOvernight(input: ExtractionInput, deps: RouterDeps): 
   if (!("source" in run)) return { kind: "done", result: run };
   const det = deterministic(run);
   if (det) return { kind: "done", result: det };
-  const c = await classify(run);
+  let c = await classify(run);
   if (!c.ok) return { kind: "done", result: c.result };
+  if (c.onePass) {
+    const p = await plan(run, c.task, "extract", run.models.extract, "batch", c.content);
+    if (p) return batchOf(run, p, c.task, "extract", null);
+    // It doesn't fit whole in one pass: classify the excerpt now, then batch the domain's prompt, trimmed to fit.
+    c = await classifyByModel(run, c.content);
+    if (!c.ok) return { kind: "done", result: c.result };
+  }
   return batchStep(run, c.task, c.content, "extract", run.models.extract, null);
 }
 
 async function batchStep(run: Run, task: ExtractTask, content: PromptContent, role: "extract" | "escalate", model: string, previous: OvernightState["previous"]): Promise<OvernightStep> {
   const p = await plan(run, task, role, model, "batch", content);
   if (!p) return { kind: "done", result: previous ? settle(run, { kind: "reply", ...previous }) : done(run, "review", "over_ceiling") };
+  return batchOf(run, p, task, role, previous);
+}
+
+function batchOf(run: Run, p: Planned, task: ExtractTask, role: "extract" | "escalate", previous: OvernightState["previous"]): OvernightStep {
   return {
     kind: "batch", body: p.body, calls: run.calls,
     state: { v: 1, task, domain: run.domain, bookingKind: run.bookingKind, role, spentMicroUsd: run.spent, flags: [...run.flags], worstMicroUsd: p.worst, trimmed: p.trimmed, previous },
@@ -412,6 +473,11 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   const body = messagesBody(buildPrompt(state.task, content, ctx), SCHEMAS[state.task], model, MAX_OUTPUT_TOKENS[state.task], false);
   const p: Planned = { body, task: state.task, role: state.role, mode: "batch", worst: state.worstMicroUsd, trimmed: state.trimmed };
   const attempt = interpret(run, state.task, p, result);
+  if (attempt.kind === "routed") {
+    // A shopping list or an invoice, named in one pass: the next batch request reads it with its own prompt.
+    if (!hasExtractor(run, attempt.domain)) return { kind: "done", result: done(run, "review", "no_extractor") };
+    return batchStep(run, attempt.domain, content, "extract", run.models.extract, null);
+  }
   const best = state.previous ? better({ kind: "reply", ...state.previous }, attempt) : attempt;
   if (state.role === "extract" && failedValidation(attempt) && run.models.escalate && attempt.kind === "reply") {
     return batchStep(run, state.task, content, "escalate", run.models.escalate, { model: attempt.model, domain: attempt.domain, validated: attempt.validated });

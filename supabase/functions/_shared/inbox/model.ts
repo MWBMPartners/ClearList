@@ -11,6 +11,7 @@
 
 import { ANTHROPIC_URL, COUNT_TOKENS_URL, FALLBACK_BETA, readReply } from "../../parse-receipt/anthropic.ts";
 import { isObject } from "../json.ts";
+import { SLICE_DOMAINS } from "./adapter.ts";
 import { type CallMode, estimateInputTokens, type EstimateHint, MODEL_CATALOG, type Usage } from "./cost.ts";
 
 export const BATCHES_URL = "https://api.anthropic.com/v1/messages/batches";
@@ -134,6 +135,21 @@ export function emptyReply(schema: unknown): unknown {
   if (schema.type === "array") return [];
   if (schema.type === "string") return Array.isArray(schema.enum) ? (["unknown", "none"].find((v) => (schema.enum as unknown[]).includes(v)) ?? schema.enum[0]) : "";
   return null;
+}
+
+/** The one-pass reply a model gives for what a classification reply and an extraction reply say separately (S2-09):
+ *  simulated and recorded modes answer a one-pass read from the same hand-written replies. `task` is `combined` (a
+ *  file's one pass: the four slice domains' objects) or `combined_<domain>` (a guided pass: that domain's object). The
+ *  draft travels only in the object the classification names; any other domain is read by a second call. */
+export function combinedReply(classification: unknown, draft: unknown, task = "combined"): Record<string, unknown> {
+  const c = isObject(classification) ? classification : {};
+  const domain = typeof c.domain === "string" ? c.domain : "unknown";
+  const out: Record<string, unknown> = {
+    domain, booking_kind: typeof c.booking_kind === "string" ? c.booking_kind : "none", sensitive: typeof c.sensitive === "string" ? c.sensitive : "none",
+  };
+  const objects = task.startsWith("combined_") ? [task.slice("combined_".length)] : [...SLICE_DOMAINS];
+  for (const d of objects) out[d] = d === domain && isObject(draft) ? draft : null;
+  return out;
 }
 
 /** A Messages envelope answering `body` with `payload` (JSON), as a simulator or a recording would. */

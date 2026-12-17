@@ -903,10 +903,14 @@ final class SupabaseManager: ObservableObject {
 
     /// Sign out — clears the local session.
     func signOut() throws {
+        let leaving = accountScope
         try prepareIdentityTransition()
         try saveAuthState(PersistedAuthState(session: nil, deletionAttempt: nil))
         commitIdentityTransition(to: "guest")
         session = nil
+        // Smart Inbox: a forced sign-out (a refresh the server refused) comes here too, so the inbox's outbox,
+        // cache and capture key for the account go with the session, not only through Settings (S1-L7).
+        if leaving != "guest" { InboxStore.shared.forget(scope: leaving) }
     }
 
     /// Refresh the access token using the stored refresh token.
@@ -2026,6 +2030,7 @@ final class SupabaseManager: ObservableObject {
             WeatherCache.removeAll()
             try syncEngine.removeDeletedAccountData(scope: lease.scope)
             try AppGroupService.removeAccountData(scope: lease.scope)
+            InboxStore.shared.forget(scope: lease.scope) // Smart Inbox: outbox, cache, pending acks and the capture key
             try prepareIdentityTransition(completingDeletion: true)
         }, persistSignedOutState: {
             try saveAuthState(PersistedAuthState(session: nil, deletionAttempt: nil))

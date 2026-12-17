@@ -76,7 +76,7 @@ struct InboxRowView: View {
     let openReceipt: (Receipt) -> Void
 
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.openURL) private var openURL
+    @State private var original: InboxOriginalFile?
 
     @State private var editingAction: UUID?
     @State private var edits: [String: String] = [:]
@@ -123,6 +123,10 @@ struct InboxRowView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox-row-\(rowID)")
         .task(id: row.actions.map { "\($0.id)\($0.version)" }) { loadCandidates() }
+        .sheet(item: $original) { file in
+            InboxOriginalPreview(file: file.url)
+                .ignoresSafeArea()
+        }
     }
 
     // MARK: Header
@@ -374,8 +378,11 @@ struct InboxRowView: View {
 
     private func showOriginal(_ importID: UUID) async {
         do {
-            let url = try await InboxSettingsAPI.live.originalLink(importID: importID)
-            openURL(url)
+            // The signed link stays in the app: checked against our storage host, fetched here, shown in Quick Look.
+            let link = try await InboxSettingsAPI.live.originalLink(importID: importID)
+            original = InboxOriginalFile(url: try await InboxOriginalFetcher.live.fetch(link))
+        } catch let error as InboxOriginalError where error == .unsupported || error == .tooLarge {
+            note = "ClearList can't show this original here."
         } catch {
             note = "ClearList couldn't open the original. It may have been removed."
         }
