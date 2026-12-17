@@ -1485,8 +1485,8 @@ With every inbox flag `off` and the global spend caps at `0` (from `202612181000
 model call can start. It changes no existing row, policy, grant or function, and the receipt-scan and trip-ai charges
 are untouched.
 
-Rollback, before any inbox data exists: unschedule the `inbox-*` cron jobs, then drop the six tables and the functions
-this file adds. Evidence: `supabase/tests/inbox-queue.test.mjs`, `inbox-ledger.test.mjs` and `inbox-caps.test.mjs`.
+Rollback, before any inbox data exists: unschedule the `inbox-*` cron jobs, then drop the six tables, the functions
+and the two `inbox_imports` indexes (`inbox_imports_owner_created`, `inbox_imports_held`) this file adds. Evidence: `supabase/tests/inbox-queue.test.mjs`, `inbox-ledger.test.mjs` and `inbox-caps.test.mjs`.
 
 ## Smoke and lifecycle checks
 

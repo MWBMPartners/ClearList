@@ -135,6 +135,8 @@ test("submit: one transaction queues each item with one task and one job, in env
     imports.map(() => ({ event: "import.queued", lane: "instant" })));
   // Nothing in an event names the content.
   assert.equal(await count(f, "inbox_events", "detail::text ~ 'Enzo|example|Booking'"), 0);
+  // The worker takes a capture's items in envelope order.
+  assert.deepEqual((await f.claim("instant", 5)).map(j => j.import_id), data.imports.map(i => i.import_id));
 }));
 
 test("replay: the same ids and content again write nothing and charge nothing (200, same imports); other content is refused whole", () => withFixture(async f => {

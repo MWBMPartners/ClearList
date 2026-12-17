@@ -777,7 +777,8 @@ BEGIN
     v_res := public.clearlist_ai_reserve(p_owner, 'inbox', v_import.id::text, v_lane);
     EXIT WHEN NOT (v_res ->> 'reserved')::boolean;
     UPDATE public.inbox_imports i SET status = 'queued', lane = v_res ->> 'lane', last_error = NULL, retain_until = NULL WHERE i.id = v_import.id;
-    INSERT INTO public.inbox_jobs (import_id, task_id, lane) VALUES (v_import.id, (v_res ->> 'task_id')::uuid, v_res ->> 'lane');
+    INSERT INTO public.inbox_jobs (import_id, task_id, lane, created_at)
+    VALUES (v_import.id, (v_res ->> 'task_id')::uuid, v_res ->> 'lane', clock_timestamp());
     PERFORM public.inbox_record_event(p_owner, v_import.id, 'system', 'import.resumed',
       jsonb_build_object('lane', v_res ->> 'lane', 'fallback', (v_res ->> 'fallback')::boolean));
     v_n := v_n + 1;
@@ -1130,11 +1131,13 @@ BEGIN
       END IF;
     END LOOP;
 
+    -- created_at is the clock's, not the transaction's, so a capture's items keep their envelope order in the
+    -- queue and among holds.
     INSERT INTO public.inbox_imports (owner_id, capture_id, item_id, channel, contract_version, kind, status, lane, content_hash,
-      duplicate_of, source, text_body, url, device_id, capture_key_id, captured_at)
+      duplicate_of, source, text_body, url, device_id, capture_key_id, captured_at, created_at)
     VALUES (p_owner, v_capture, (v_item ->> 'item_id')::uuid, p_channel, 1, v_kind, CASE WHEN v_dup IS NULL THEN 'received' ELSE 'duplicate' END,
       v_lane, v_hash, v_dup, v_source, CASE WHEN v_kind = 'text' THEN v_item ->> 'text' END, CASE WHEN v_kind = 'url' THEN v_item ->> 'url' END,
-      v_device, p_capture_key, v_captured)
+      v_device, p_capture_key, v_captured, clock_timestamp())
     RETURNING * INTO v_import;
 
     IF v_kind = 'file' AND v_dup IS NULL THEN
@@ -1154,7 +1157,8 @@ BEGIN
       v_res := public.clearlist_ai_reserve(p_owner, 'inbox', v_import.id::text, v_lane);
       IF (v_res ->> 'reserved')::boolean THEN
         UPDATE public.inbox_imports im SET status = 'queued', lane = v_res ->> 'lane' WHERE im.id = v_import.id RETURNING * INTO v_import;
-        INSERT INTO public.inbox_jobs (import_id, task_id, lane) VALUES (v_import.id, (v_res ->> 'task_id')::uuid, v_res ->> 'lane');
+        INSERT INTO public.inbox_jobs (import_id, task_id, lane, created_at)
+        VALUES (v_import.id, (v_res ->> 'task_id')::uuid, v_res ->> 'lane', clock_timestamp());
         PERFORM public.inbox_record_event(p_owner, v_import.id, 'system', 'import.queued',
           jsonb_build_object('channel', p_channel, 'kind', v_kind, 'lane', v_res ->> 'lane', 'fallback', (v_res ->> 'fallback')::boolean));
       ELSE
