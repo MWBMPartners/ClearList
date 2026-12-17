@@ -208,6 +208,66 @@ test("no consent: the capture is held as consent_held, nothing is read or charge
   } finally { await w.db.close(); }
 });
 
+test("a consent-held import resumes once the user has consented and chooses to organise it (inbox_resume_consent_held, S1-15): read once, charged once", async () => {
+  const { w, text, page, pass } = await world({ consent: false });
+  try {
+    const receipt = await text("receipt");
+    const booking = await page("https://airline.example/held", [flightLd]);
+    await pass();
+    for (const e of [receipt, booking]) assert.equal(await status(w, e), "consent_held");
+    assert.equal(w.model.sends.length + w.model.counts, 0);
+    assert.ok((await w.importRow(receipt.import_id)).retain_until, "a hold has a deadline (S1-M5)");
+    // Consenting alone reads nothing shared before it.
+    assert.equal((await w.consent(owner)).ok, true);
+    await pass();
+    assert.equal(await status(w, receipt), "consent_held");
+    // The user chooses to organise the held items.
+    const r = await w.call(owner, "inbox_resume_consent_held");
+    assert.equal(r.ok, true, r.message);
+    assert.equal(r.data.resumed, 2);
+    await pass();
+    assert.deepEqual([await status(w, receipt), await status(w, booking)], ["needs_review", "needs_review"]);
+    assert.equal(w.model.sends.length, 1, "the receipt is read once");
+    assert.equal((await w.taskOf(receipt.import_id)).state, "settled");
+    assert.equal(await w.taskOf(booking.import_id), undefined, "the JSON-LD booking needs no task");
+    assert.equal((await w.call(owner, "inbox_resume_consent_held")).data.resumed, 0, "asking again resumes nothing");
+    await pass();
+    assert.equal((await w.balance(owner)).data.inbox.tasksUsed, 1, "charged once");
+    const device = deviceOf(w, owner);
+    assert.equal((await confirmAndApply(device, await device.actionOf(receipt.import_id))).import.status, "filed");
+  } finally { await w.db.close(); }
+});
+
+test("an amendment updates the original through reconcile: trip.update_plans on the applied plan, confirmed and applied, version 2 in the history (CONTRACT §15)", async () => {
+  const { w, page, pass } = await world();
+  try {
+    const first = await page("https://airline.example/original", [flightLd]);
+    await pass();
+    const device = deviceOf(w, owner);
+    const original = await device.actionOf(first.import_id);
+    assert.equal(original.kind, "trip.add_plans");
+    await confirmAndApply(device, original);
+    const amended = { ...flightLd, reservationFor: { ...flightLd.reservationFor, departureTime: "2027-01-12T09:10:00+00:00", arrivalTime: "2027-01-12T12:30:00+00:00" } };
+    const second = await page("https://airline.example/amended", [amended]);
+    await pass();
+    assert.equal(w.model.sends.length + w.model.counts, 0, "JSON-LD both times: no model");
+    const update = await device.actionOf(second.import_id);
+    assert.deepEqual([update.kind, update.state, update.policy], ["trip.update_plans", "proposed", "review"]);
+    assert.equal(update.payload.target.action, original.id);
+    assert.deepEqual(update.payload.plans.map((p) => p.id), original.payload.new_ids.plans, "the plans the first apply made");
+    const changes = update.payload.plans[0].changes;
+    assert.deepEqual(changes.map((c) => c.field).sort(), ["ends_at", "starts_at"]);
+    assert.equal(changes.find((c) => c.field === "starts_at").to, "2027-01-12T09:10:00+00:00");
+    assert.equal(update.match.reconcile.outcome, "update");
+    assert.equal(await w.count("inbox_actions", "kind = 'trip.add_plans'"), 1, "no second booking");
+    assert.equal((await confirmAndApply(device, update)).import.status, "filed");
+    const history = await w.call(owner, "inbox_entity_history", { p_import: second.import_id });
+    assert.equal(history.ok, true, history.message);
+    assert.deepEqual(history.data.versions.map((v) => [v.relation, v.version, v.action_id]), [["origin", 1, original.id], ["amends", 2, update.id]]);
+    assert.equal(history.data.entity.version, 2);
+  } finally { await w.db.close(); }
+});
+
 test("a duplicate resubmit is charged once: a retried capture replays, a second copy of the same content is a duplicate at once (ACCEPTANCE §3.21, §4.6)", async () => {
   const { w, adapter, pass } = await world();
   try {
