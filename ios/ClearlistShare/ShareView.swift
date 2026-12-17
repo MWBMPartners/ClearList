@@ -7,9 +7,13 @@
 //  • lets the user pick a destination list
 //  • queues the import via AppGroupService for the main app to process
 //
+//  With smart filing on, `SmartInboxSaveView` replaces all of it: no prompt, just a brief
+//  "Saved on Device" confirmation after the outbox write.
+//
 
 #if canImport(UIKit) && !os(watchOS)
 import SwiftUI
+import Combine
 
 // MARK: - Share View
 
@@ -361,6 +365,84 @@ struct ShareView: View {
             try AppGroupService.enqueue(entry, accountScope: scope)
             onComplete()
         } catch { queueError = error.localizedDescription; isAdding = false }
+    }
+}
+
+// MARK: - Smart Inbox confirmation
+
+/// What the smart-filing share sheet shows while and after it saves.
+@MainActor
+final class SmartInboxShareModel: ObservableObject {
+    enum Phase: Equatable { case saving, saved, savedWithProblems(String), failed(String), off }
+
+    @Published private(set) var phase: Phase = .saving
+    @Published private(set) var savedCount = 0
+
+    /// Images and screenshots can only be saved with smart filing on.
+    func showOff() { phase = .off }
+
+    func finish(_ report: InboxShareReport) {
+        savedCount = report.savedCount
+        if report.savedCount == 0 {
+            phase = .failed(report.tooLarge > 0 ? "That file is too large. The limit is 10 MB."
+                            : report.unsupported > 0 ? "ClearList can't read this type of file yet."
+                            : "ClearList couldn't save this. Try again.")
+        } else if report.hasProblems {
+            var left: [String] = []
+            if report.tooLarge > 0 { left.append("\(report.tooLarge) too large") }
+            if report.unsupported > 0 { left.append("\(report.unsupported) not supported") }
+            if report.skipped + report.failed > 0 { left.append("\(report.skipped + report.failed) not saved") }
+            phase = .savedWithProblems(left.joined(separator: ", ") + ".")
+        } else {
+            phase = .saved
+        }
+    }
+}
+
+/// "Saved on Device", never "Received": the server hasn't confirmed anything yet.
+struct SmartInboxSaveView: View {
+    @ObservedObject var model: SmartInboxShareModel
+    let onDone: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            switch model.phase {
+            case .saving:
+                ProgressView()
+                Text("Saving…").font(.headline)
+            case .saved:
+                saved(detail: "ClearList sends it when it can.")
+            case .savedWithProblems(let detail):
+                saved(detail: detail)
+                Button("Done", action: onDone).buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("inbox-share-done")
+            case .off:
+                Image(systemName: "tray").font(.system(size: 44)).foregroundStyle(.secondary)
+                Text("Smart Filing Is Off").font(.headline)
+                Text("Turn it on in ClearList Settings to save images and screenshots.")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Done", action: onDone).buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("inbox-share-done")
+            case .failed(let message):
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 44)).foregroundStyle(.orange)
+                Text("Couldn't Save").font(.headline)
+                Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Done", action: onDone).buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("inbox-share-done")
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("inbox-share-status")
+    }
+
+    private func saved(detail: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green)
+            Text("Saved on Device").font(.headline).accessibilityIdentifier("inbox-share-saved")
+            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
     }
 }
 

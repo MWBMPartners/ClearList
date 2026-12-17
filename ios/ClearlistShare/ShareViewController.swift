@@ -17,18 +17,71 @@ final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        // Smart filing on: persist everything, confirm briefly, no prompt (Smart Inbox, S1-10).
+        // Off, or no active account: today's flows below, unchanged.
+        if InboxSmartFiling.isEnabled, let scope = try? AppGroupService.activeAccountScope(), let outbox = InboxOutbox.appGroup() {
+            let inputs = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).map {
+                InboxShareInput(providers: $0.attachments ?? [], title: $0.attributedTitle?.string ?? $0.attributedContentText?.string)
+            }
+            runSmartInbox(inputs: inputs, scope: scope, outbox: outbox)
+            return
+        }
+
         // Read the shared URL / text with structured async loading on the main actor:
         // each provider's callback hands back one plain value, and nothing is shared
         // between callbacks or mutated off the main actor.
         let item = extensionContext?.inputItems.first as? NSExtensionItem
         let title = item?.attributedTitle?.string ?? item?.attributedContentText?.string
         let providers = item?.attachments ?? []
+        // The activation rule also takes images now. Without smart filing there is nowhere to put one.
+        let legacyTypes: [UTType] = [.pdf, .url, .plainText]
+        let hasLegacyContent = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).contains { item in
+            (item.attachments ?? []).contains { provider in legacyTypes.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) } }
+        }
+        if !hasLegacyContent {
+            let model = SmartInboxShareModel()
+            model.showOff()
+            embed(SmartInboxSaveView(model: model, onDone: { [weak self] in self?.finishSmartInbox(saved: false) }))
+            return
+        }
         Task { [weak self] in
             let content = await SharedContent.load(from: providers, title: title)
             // The host may have dismissed the sheet while the attachment loaded.
             guard let self else { return }
             presentShareView(pageTitle: content.title, pageURL: content.url, booking: content.booking)
         }
+    }
+
+    // MARK: - Smart Inbox
+
+    /// Saves every attachment to the outbox (streamed, bounded), starts the background upload when a capture
+    /// key exists, then shows "Saved on Device" and finishes. `completeRequest` runs only after the outbox write,
+    /// and the main app is never launched: the background session carries the upload on.
+    private func runSmartInbox(inputs: [InboxShareInput], scope: String, outbox: InboxOutbox) {
+        let model = SmartInboxShareModel()
+        embed(SmartInboxSaveView(model: model, onDone: { [weak self] in
+            self?.finishSmartInbox(saved: model.savedCount > 0)
+        }))
+        Task { [weak self] in
+            let report = await InboxShareCapture(outbox: outbox, scope: scope).capture(inputs)
+            if report.savedCount > 0 {
+                model.finish(report)
+                // Start the upload now if this device has a capture key; otherwise the app sends on its next open.
+                await InboxUploader.background(identifier: InboxUploader.extensionIdentifier(), outbox: outbox)?.drain(scope: scope)
+                // Brief confirmation, no prompt; a problem with some items stays until dismissed.
+                if !report.hasProblems {
+                    try? await Task.sleep(for: .seconds(1.2))
+                    self?.finishSmartInbox(saved: true)
+                }
+            } else {
+                model.finish(report)
+            }
+        }
+    }
+
+    private func finishSmartInbox(saved: Bool) {
+        if saved { extensionContext?.completeRequest(returningItems: nil) }
+        else { extensionContext?.cancelRequest(withError: ShareError.cancelled) }
     }
 
     // MARK: - SwiftUI Presentation
@@ -46,7 +99,11 @@ final class ShareViewController: UIViewController {
             }
         )
 
-        let host = UIHostingController(rootView: shareView)
+        embed(shareView)
+    }
+
+    private func embed<Content: View>(_ rootView: Content) {
+        let host = UIHostingController(rootView: rootView)
         host.view.translatesAutoresizingMaskIntoConstraints = false
 
         addChild(host)

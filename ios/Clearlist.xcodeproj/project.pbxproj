@@ -144,9 +144,12 @@
 			membershipExceptions = (
 				ModelsInboxStatus.swift,
 				ServicesInboxOutbox.swift,
+				ServicesInboxShareCapture.swift,
+				ServicesInboxUploader.swift,
 				ServicesTravelParsing.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesInboxKeychain.swift,
+				UtilitiesInboxMultipart.swift,
 			);
 			target = 87480FD52F4F050800A4B6CF /* ClearlistShare */;
 		};
