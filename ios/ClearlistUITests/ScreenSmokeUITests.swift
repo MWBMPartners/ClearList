@@ -93,10 +93,9 @@ final class ScreenSmokeUITests: XCTestCase {
                       || app.staticTexts["Arrival Alerts Off"].exists || app.staticTexts["Location Access Required"].exists
                       || app.staticTexts["No Saved Stores"].exists)
 
-        let add = app.navigationBars["Store Locations"].buttons.firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
-        let plus = app.navigationBars["Store Locations"].buttons.matching(NSPredicate(format: "label != %@", "Settings")).firstMatch
-        (plus.exists ? plus : add).tap()
+        let plus = barButton("Add Store", in: "Store Locations", app)
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "The bar has a plus that adds a store")
+        plus.tap()
         // Either the add alert (access not refused) or the "Location Unavailable" explanation (refused).
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5), "The plus answers with an alert")
@@ -124,7 +123,7 @@ final class ScreenSmokeUITests: XCTestCase {
             XCTAssertTrue(app.buttons.containing(.staticText, identifier: title).firstMatch.exists, title)
         }
         // Done dismisses it.
-        app.navigationBars["Export Spending"].buttons["Done"].tap()
+        barButton("Done", in: "Export Spending", app).tap()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Done dismisses the sheet")
 
         // A card prepares the file and hands it to the share sheet.
@@ -252,6 +251,16 @@ final class ScreenSmokeUITests: XCTestCase {
     }
 
     /// Opens Settings, then the row whose label starts with `title`, brought on screen with held drags.
+    /// A navigation bar's button by label. On the closed iPhone Duo the system stands a bar's buttons in a column down the
+    /// side of the display, outside the bar, so when the bar has no such button the topmost one on screen is taken (a sheet's
+    /// buttons are the last built).
+    @MainActor
+    private func barButton(_ label: String, in bar: String, _ app: XCUIApplication) -> XCUIElement {
+        let inBar = app.navigationBars[bar].buttons[label]
+        if inBar.waitForExistence(timeout: 5) { return inBar }
+        return app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.last ?? inBar
+    }
+
     @MainActor
     private func openSettingsRow(_ title: String, in app: XCUIApplication) {
         let settings = app.buttons["Settings"]

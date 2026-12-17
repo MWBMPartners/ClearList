@@ -395,8 +395,7 @@ final class BillUITests: XCTestCase {
     @MainActor
     private func save(in app: XCUIApplication) {
         let save = element(app, "bill-save")
-        if !save.waitForExistence(timeout: 2) { app.dismissKeyboardByDragging() }
-        XCTAssertTrue(save.waitForExistence(timeout: 5), "Save Bill is in the toolbar (the keyboard is away)")
+        XCTAssertTrue(save.waitForExistence(timeout: 5), "Save Bill is in the toolbar with the keyboard up")
         XCTAssertTrue(waitUntil { save.isEnabled }, "Save Bill is on once there is a line")
         save.tap()
     }
