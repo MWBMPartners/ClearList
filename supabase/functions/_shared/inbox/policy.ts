@@ -230,7 +230,7 @@ export function decide(input: PolicyInput): Decision {
       break;
     case "booking": {
       const plans = input.action.kind === "trip.add_plans" ? input.action.payload.plans : [];
-      if (plans.length === 0 || !plans.every((p) => p.starts_at)) return review(d, "unanchored");
+      if (plans.length === 0 || !plans.every((p) => p.starts_at || p.start_date)) return review(d, "unanchored");
       break;
     }
     default: return review(d, "no_action");

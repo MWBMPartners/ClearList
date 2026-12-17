@@ -128,6 +128,23 @@ test("hotel, train and event reservations read the same way", async () => {
   assert.deepEqual(kinds, ["hotel", "train", "event"]);
 });
 
+test("a date with no printed time is a date-only plan: no starts_at, no invented midnight; a timed one is unchanged", async () => {
+  const hotel = { "@type": "LodgingReservation", reservationNumber: "ABC12345", checkinDate: "2027-02-12", checkoutDate: "2027-02-15", reservationFor: { "@type": "LodgingBusiness", name: "Casa" } };
+  const inp = page([hotel]);
+  const r = await routeImport(inp, deps);
+  const payload = apply(proposeFor("booking", r.extraction.draft, inp));
+  const plan = payload.plans[0];
+  assert.deepEqual([plan.start_date, plan.end_date], ["2027-02-12", "2027-02-15"]);
+  assert.equal(plan.starts_at, undefined);
+  assert.equal(plan.ends_at, undefined);
+  assert.doesNotMatch(JSON.stringify(payload), /T00:00/);
+  const mixed = page([{ ...hotel, checkinTime: "2027-02-12T15:00:00+00:00" }]);
+  const m = apply(proposeFor("booking", (await routeImport(mixed, deps)).extraction.draft, mixed)).plans[0];
+  assert.deepEqual([m.starts_at, m.start_date, m.end_date], ["2027-02-12T15:00:00+00:00", undefined, "2027-02-15"]);
+  const both = { new_ids: { plans: [randomUUID()] }, plans: [{ kind: "hotel", title: "x", starts_at: "2027-02-12T15:00:00Z", start_date: "2027-02-12" }] };
+  assert.equal(validateActionPayload("trip.add_plans", both).ok, false, "a plan has a time or a day, not both");
+});
+
 test("no invented fields: a reservation that prints only a reference proposes no times, places or price", async () => {
   const inp = page([{ "@type": "FlightReservation", reservationNumber: "ZZ9PLU" }]);
   const r = await routeImport(inp, deps);

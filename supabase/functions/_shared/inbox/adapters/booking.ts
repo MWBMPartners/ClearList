@@ -182,20 +182,21 @@ function offsetAt(date: string, time: string, zone: string): string {
   } catch { return "Z"; }
 }
 
-/** A timestamp for a printed endpoint: its own zone, else the capture's zone; a date alone is that day at 00:00. */
-function stamp(e: { date: string | null; time: string | null; time_zone: string | null } | null, fallbackZone: string): string | undefined {
-  if (!e?.date) return undefined;
-  const time = e.time ?? "00:00";
-  return `${e.date}T${time}:00${offsetAt(e.date, time, e.time_zone ?? fallbackZone)}`;
+/** A printed endpoint as a plan's time or day: a timestamp (its own zone, else the capture's) only when a time is
+ *  printed; a date alone stays a date, never an invented midnight. */
+function when_(e: { date: string | null; time: string | null; time_zone: string | null } | null, fallbackZone: string): { at?: string; day?: string } {
+  if (!e?.date) return {};
+  if (!e.time) return { day: e.date };
+  return { at: `${e.date}T${e.time}:00${offsetAt(e.date, e.time, e.time_zone ?? fallbackZone)}` };
 }
 
 function planOf(item: BookingItem, zone: string): TripPlanDraft {
   const kind: PlanKind = item.kind;
   const title = item.title ?? ([KIND_LABEL[item.kind], item.number ?? item.reference].filter(Boolean).join(" ") || KIND_LABEL[item.kind]);
   const plan: TripPlanDraft = { kind, title: title.slice(0, 200) };
-  const starts = stamp(item.start, zone), ends = stamp(item.end, zone);
-  if (starts) plan.starts_at = starts;
-  if (ends) plan.ends_at = ends;
+  const starts = when_(item.start, zone), ends = when_(item.end, zone);
+  if (starts.at) plan.starts_at = starts.at; else if (starts.day) plan.start_date = starts.day;
+  if (ends.at) plan.ends_at = ends.at; else if (ends.day) plan.end_date = ends.day;
   const legs = item.kind === "flight" || item.kind === "train" ? [item.start?.place, item.end?.place] : [item.start?.place];
   const place = legs.filter((p): p is string => !!p).join(" to ").slice(0, 300);
   if (place) plan.place = place;

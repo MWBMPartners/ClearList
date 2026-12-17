@@ -289,7 +289,7 @@ export type InboxActionKind = (typeof ACTION_KINDS)[number];
 
 export type PlanKind = "flight" | "hotel" | "train" | "event" | "other";
 export type TripPlanDraft = {
-  kind: PlanKind; title: string; starts_at?: string; ends_at?: string; place?: string; reference?: string;
+  kind: PlanKind; title: string; starts_at?: string; ends_at?: string; start_date?: string; end_date?: string; place?: string; reference?: string;
 };
 export type TripAddPlansPayload = {
   new_ids: { trip?: string; plans: string[] };
@@ -346,8 +346,10 @@ export function validateActionPayload(kind: string, payload: unknown): InboxResu
       for (const d of [t.start_date, t.end_date]) if (d !== undefined && (typeof d !== "string" || !validCalendarDay(d))) return bad("new_trip dates must be YYYY-MM-DD.");
     }
     for (const p of payload.plans) {
-      if (!isObject(p) || unknownKey(p, ["kind", "title", "starts_at", "ends_at", "place", "reference"])) return bad("A plan is not valid.");
+      if (!isObject(p) || unknownKey(p, ["kind", "title", "starts_at", "ends_at", "start_date", "end_date", "place", "reference"])) return bad("A plan is not valid.");
       if (typeof p.kind !== "string" || !PLAN_KINDS.includes(p.kind) || !str(p.title, 200)) return bad("A plan needs a kind and a title.");
+      for (const d of [p.start_date, p.end_date]) if (d !== undefined && (typeof d !== "string" || !validCalendarDay(d))) return bad("A plan date must be YYYY-MM-DD.");
+      if ((p.starts_at !== undefined && p.start_date !== undefined) || (p.ends_at !== undefined && p.end_date !== undefined)) return bad("A plan has a time or a date, not both.");
       if (!optTimestamp(p.starts_at) || !optTimestamp(p.ends_at) || !optStr(p.place, 300) || !optStr(p.reference, 100)) return bad("A plan is not valid.");
     }
   } else if (kind === "receipt.create") {
