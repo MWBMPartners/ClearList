@@ -11,6 +11,7 @@
 
 import { ANTHROPIC_URL, COUNT_TOKENS_URL, FALLBACK_BETA, readReply } from "../../parse-receipt/anthropic.ts";
 import { isObject } from "../json.ts";
+import { SLICE_DOMAINS } from "./adapter.ts";
 import { type CallMode, estimateInputTokens, type EstimateHint, MODEL_CATALOG, type Usage } from "./cost.ts";
 
 export const BATCHES_URL = "https://api.anthropic.com/v1/messages/batches";
@@ -134,6 +135,20 @@ export function emptyReply(schema: unknown): unknown {
   if (schema.type === "array") return [];
   if (schema.type === "string") return Array.isArray(schema.enum) ? (["unknown", "none"].find((v) => (schema.enum as unknown[]).includes(v)) ?? schema.enum[0]) : "";
   return null;
+}
+
+/** The one-pass (`combined`) reply a model gives for what a classification reply and an extraction reply say separately
+ *  (S2-09): simulated and recorded modes answer a one-pass read from the same hand-written replies. Only a slice domain's
+ *  draft travels in a one-pass reply; a shopping list or an invoice is read by a second call. */
+export function combinedReply(classification: unknown, draft: unknown): Record<string, unknown> {
+  const c = isObject(classification) ? classification : {};
+  const domain = typeof c.domain === "string" ? c.domain : "unknown";
+  const out: Record<string, unknown> = {
+    domain, booking_kind: typeof c.booking_kind === "string" ? c.booking_kind : "none", sensitive: typeof c.sensitive === "string" ? c.sensitive : "none",
+    booking: null, receipt: null, recipe: null, link: null,
+  };
+  if ((SLICE_DOMAINS as readonly string[]).includes(domain) && isObject(draft)) out[domain] = draft;
+  return out;
 }
 
 /** A Messages envelope answering `body` with `payload` (JSON), as a simulator or a recording would. */

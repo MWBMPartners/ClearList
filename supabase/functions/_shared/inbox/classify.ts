@@ -6,8 +6,7 @@
 // rules, but the sensitive scan reads everything, so no text can talk its way out of it. Pure TypeScript: no logs.
 
 import {
-  BOOKING_KINDS, type BookingKind, type ExtractionInput, type InboxDomain, SENSITIVE_CLASSES, type SensitiveClass,
-  SLICE_DOMAINS,
+  BOOKING_KINDS, type BookingKind, EXTRACT_DOMAINS, type ExtractionInput, type InboxDomain, SENSITIVE_CLASSES, type SensitiveClass,
 } from "./adapter.ts";
 import { norm, type PreparedSource, suspectLine } from "./prompts.ts";
 import { parseReply } from "./schemas.ts";
@@ -64,13 +63,15 @@ export function scanSensitive(text: string): SensitiveClass | null {
 
 // ---------------------------------------------------------------- domains
 
-const WORDS: Record<BookingKind | "receipt" | "recipe", RegExp[]> = {
+const WORDS: Record<BookingKind | "receipt" | "recipe" | "invoice", RegExp[]> = {
   flight: [/\bflights?\b/, /\bboarding\b/, /\bdeparture\b/, /\barrival\b/, /\bgate\b/, /\bterminal\b/, /\bpnr\b/, /\bairlines?\b/, /\bbaggage\b/, /\be-?ticket\b/],
   hotel: [/\bhotel\b/, /\bcheck-?in\b/, /\bcheck-?out\b/, /\brooms?\b/, /\bnights?\b/, /\bguests?\b/, /\bstay\b/, /\breservation\b/],
   train: [/\btrains?\b/, /\bcoach\b/, /\bplatform\b/, /\brail(?:way|card)?\b/, /\bcarriage\b/, /\bstation\b/, /\bdeparts\b/],
   event: [/\btickets?\b/, /\bdoors open\b/, /\bvenue\b/, /\badmit\b/, /\bconcert\b/, /\bperformance\b/, /\bevent\b/, /\bshow\b/],
   receipt: [/\btotal\b/, /\bsubtotal\b/, /\bvat\b/, /\bchange due\b/, /\bcontactless\b/, /\breceipt\b/, /\bbalance due\b/, /\bcashier\b/, /\btill\b/, /\bcard payment\b/, /\bqty\b/],
   recipe: [/\bingredients\b/, /\bmethod\b/, /\bserves\b/, /\bpreheat\b/, /\btbsp\b/, /\btsp\b/, /\btablespoons?\b/, /\bteaspoons?\b/, /\bstir\b/, /\bwhisk\b/, /\brecipe\b/, /\boven\b/],
+  // S2-09. Words a shop receipt doesn't print; shopping lists have no vocabulary of their own (their adapter splits lines).
+  invoice: [/\binvoice\b/, /\bamount due\b/, /\bdue date\b/, /\bpayment terms\b/, /\bbill to\b/, /\bremittance\b/, /\boverdue\b/],
 };
 
 /** How the rules read the domain: decided when one domain has at least 3 distinct words and twice the runner-up. */
@@ -86,11 +87,23 @@ export function classifyByRules(input: ExtractionInput, source: PreparedSource):
     { domain: "booking" as const, words: [...new Set(kinds.flatMap((k) => k.words))] },
     { domain: "receipt" as const, words: hits(WORDS.receipt) },
     { domain: "recipe" as const, words: hits(WORDS.recipe) },
+    { domain: "invoice" as const, words: hits(WORDS.invoice) },
   ].sort((a, b) => b.words.length - a.words.length);
   const [top, next] = scores;
   if (top.words.length < 3 || top.words.length < 2 * next.words.length) return null;
   const bookingKind = top.domain === "booking" && kinds[0].words.length > (kinds[1]?.words.length ?? 0) ? kinds[0].k : null;
   return { domain: top.domain, bookingKind, sensitive, by: "rules", evidence: top.words };
+}
+
+/**
+ * How many domain words the rules see (S2-09): above zero, the text looks like something the rules know but couldn't
+ * settle, so the router reads and classifies it in one call (`combined`) when that fits the ceiling. At zero (a note, a
+ * list, prose) the model first classifies a minimal excerpt, so little is sent for what is most likely unknown.
+ */
+export function ruleSignal(source: PreparedSource): number {
+  const text = norm(source.text.split("\n").filter((l) => !suspectLine(l)).join("\n"));
+  if (!text) return 0;
+  return Object.values(WORDS).reduce((n, res) => n + res.filter((re) => re.test(text)).length, 0);
 }
 
 /**
@@ -104,7 +117,7 @@ export function readClassification(text: unknown, excerpt: string | null): Class
   if (!parsed.ok) return unknown;
   const r = parsed.raw as { domain: string; booking_kind: string; sensitive: string; evidence: string };
   const sensitive = (SENSITIVE_CLASSES as readonly string[]).includes(r.sensitive) ? r.sensitive as SensitiveClass : null;
-  const domain = (SLICE_DOMAINS as readonly string[]).includes(r.domain) ? r.domain as InboxDomain : "unknown";
+  const domain = (EXTRACT_DOMAINS as readonly string[]).includes(r.domain) ? r.domain as InboxDomain : "unknown";
   const quote = norm(r.evidence);
   const evidenced = excerpt === null || (quote.length >= 3 && quote.split(" ").length <= 12 && norm(excerpt).includes(quote));
   if (domain === "unknown" || !evidenced) return { ...unknown, sensitive };
