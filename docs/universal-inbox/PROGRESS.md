@@ -52,6 +52,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-17 | A-01 | Sonnet | `0ee1c98f` (merge `c71244b0`) | AND | `./gradlew check` green; port map --check OK (real gaps 165 to 126) | Android `InboxOutbox`, `InboxCaptureKeyStore` (Keystore), `InboxUploader` and WorkManager scheduler, `InboxSmartFiling` (off); channel `android_share`; shared vectors read from `supabase/tests`. Parity lists updated for new iOS keys and intents (not loosened). NOT YET: capture-key registration and the device RPCs (A-03) |
 | 2026-12-18 | A-02 | Sonnet | `6a54160d` | AND | `./gradlew check` green; port map OK (gaps 134 to 127) | `ShareActivity` takes images and multiple items, smart filing saves with no prompt; `InboxApi` (state, decide, claim, ack, undo, register, revoke); `InboxAccountLifecycle`. Icons `folder` and `doc.viewfinder` drawn (count 280, golden re-recorded and checked). iOS test `theActivationRuleLeavesPhotosAndFileLinksAlone` is now stale (IOS_RECOMMENDED_CHANGES 1.51), so the loose-ends batch must update it |
 | 2026-12-18 | S2-08 | Sonnet | `c3deaef6` | IOS | bft and Release OK, both building `ClearlistSafari.appex` | Target `ClearlistSafari` (`com.mwbm.Clearlist.SafariExtension`), MV3 with `activeTab`, `scripting` (selection) and `nativeMessaging`, no host permissions; reads only the URL, title and selection; channel `ios_safari`. OWNER (B5): register the App ID plus App Group, sign it, enable it in Safari settings |
+| 2026-12-18 | S2-13 | Sonnet | `5c7e5ce5`, `ab1b23ec` (merge `869055d0`) | BE, DENO, IOS | Agent: notify 14/14, full-schema 20/20, iOS bft and Release OK; full BE rerun on the merged tree pending | `runNotify` in instant passes (once per 5 min per isolate); migration `120100_inbox_notify`; content-free payload ("N items need a look"); urgent held 22:00–07:00, digest not sent after 22:00; `_shared/push.ts` (list-notify re-exports it, tests unchanged); overlap becomes urgent `time_conflict`. iOS: digest and urgent toggles, tap routing, BGAppRefresh (`fetch` background mode added in S2-14) |
 
 ## iOS tests awaiting the simulator (B1)
 
@@ -68,6 +69,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | S2-05 | `InboxChecksTests` | `b8814fcc` | not run (B1) |
 | S2-07 | `InboxOCRTests` (8) | `5ff56376` | not run (B1) |
 | S2-08 | `SafariHandlerTests` | `c3deaef6` | not run (B1) |
+| S2-13 | `InboxNotifyTests` | `ab1b23ec` | not run (B1) |
 
 ## Device checks awaiting the owner (B2)
 
