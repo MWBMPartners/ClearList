@@ -230,3 +230,29 @@ Where they differ, SQL is stricter, never looser, so a device never refuses a pa
 
 - **URLs:** SQL refuses userinfo, IPv6 literals, Unicode hosts (send punycode, as `new URL().href` writes it), a backslash or missing `//` after the scheme, unencoded spaces and tabs, a percent sign in the host, and a host that ends in a number but isn't a plain dotted quad.
 - **Numbers:** SQL compares them exactly, so it refuses a value that `JSON.parse` would round into range (for example `1.0000000000000001` as `total_minor`).
+
+## 12. The functions (S1-07)
+
+`inbox-ingest` (`verify_jwt = false`; both credentials checked in code) and `inbox-api` (`verify_jwt = true`, plus `getUser`). Code: `supabase/functions/inbox-ingest/`, `supabase/functions/inbox-api/`, `supabase/functions/_shared/inbox/{submit,storage,trusted,kick}.ts`. Tests: `supabase/tests/inbox-ingest.test.mjs`, `supabase/tests/inbox-api.test.mjs`.
+
+**inbox-ingest** answers sections 2 to 7 exactly, with these details:
+
+- **Credential.** `X-ClearList-Capture` wins when present (the extension also sends the public `apikey` as a bearer token), else `Authorization: Bearer`. A capture key that is unknown, malformed, expired, revoked or for a deleting account, and a JWT Auth refuses, are all `401 unauthenticated`. A failed lookup is `503 unavailable`, never a false 401. Credentials are checked before any body byte is read.
+- **Body.** The `envelope` part must come first; then each `file-<n>` part named by the envelope, once. A part over its item's declared `byte_size` is `413 too_large` the moment it passes it; the leading 8 KiB must match the declared type family (`415`) before the rest is read. The exact size and SHA-256 are checked at the end (`400 invalid_envelope` on a mismatch) and the server's own hash is what is stored. `Content-Length` is checked first against 30,000,000 plus 80 KiB of framing; the streamed total is checked against the same.
+- **Storage.** Each original goes to `inbox-private` at the path `inbox_submit_core` returned, with its sniffed content type, after the call. A replay lists the object again, and only the ones not already stored are uploaded.
+- **Storage failure after the submit** answers `503 unavailable` with `Retry-After`. The imports, their reservations and their jobs already exist, so the client retries with the same ids: that is a replay (it uploads only what is missing, charges nothing, and answers 200). With no retry, the worker treats a missing object as "not ready" (defer), and the sweep releases the reservation, so nothing is charged. No kick is sent until every original is stored.
+- **Logs** hold one line per request: status, code and counts. Never text, names, URLs, ids, headers or keys.
+
+**inbox-api** takes a user JWT only (a capture key is `401`) and a JSON body of at most 1 KiB:
+
+| Request | Answer |
+| --- | --- |
+| `{"op":"original","import_id":uuid}` | `200 {"v":1,"url","expires_in":60,"mime","byte_size"}`: a signed URL for the import's retained original. `404 not_found` for no original, a purged or deleted one, and any other account's import (the path is built from the caller's own id, so another account's object can't be named). |
+| `{"op":"kick"}` | `202 {"v":1,"kicked":true}`. Once every 10 seconds per user, else `429 rate_limited` with `Retry-After`. |
+
+Both use the section 7 error body (404 adds the code `not_found`). The signed URL is never logged and is not cached (`Cache-Control: no-store`).
+
+**The trusted entry (section 9).** `submitTrusted(channel, owner, envelope, files, deps)` takes the files as `{ "file-0": Uint8Array }`, verifies each one's bytes the same way, and resolves to the success body with `status` (200 or 202) or the refusal with `status` and `body`. No function imports it.
+
+**The kick hook S1-08 fills in:** `kickInstantWorker()` in `_shared/inbox/kick.ts` (no arguments, never throws). Ingest and `inbox-api` call it through `EdgeRuntime.waitUntil` when `inbox_submit_core` answers `kick: true`, and on a manual kick.
+
