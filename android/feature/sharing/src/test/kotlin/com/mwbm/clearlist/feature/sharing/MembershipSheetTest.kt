@@ -150,7 +150,7 @@ class MembershipSheetTest {
     }
 
     @Test
-    fun testLastPersonLeavingAsksToDelete() {
+    fun testLastMemberLeaveAsksToDeleteTheTrip() {
         show(ShareListSamples.soleOwner())
         compose.onNodeWithTag("share-leave").performScrollTo().performClick()
         compose.onNodeWithText("Delete “Things to do with the LOML”?").assertIsDisplayed()

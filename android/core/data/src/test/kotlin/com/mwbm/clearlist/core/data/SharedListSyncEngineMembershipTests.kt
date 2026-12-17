@@ -172,7 +172,7 @@ class SharedListSyncEngineMembershipTests {
         }
 
     @Test
-    fun aRefusedLeaveKeepsTheListAndReadsTheMembersAgain() =
+    fun soleMemberRefusalThrowsTheDeleteBackstop() =
         runTest {
             val owned = list(ShareRole.OWNER)
             store.put(owned, milk)
