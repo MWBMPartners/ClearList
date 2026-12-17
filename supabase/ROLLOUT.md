@@ -44,6 +44,11 @@
 > nullable column on `inbox_jobs`. It needs `20261218100000`, `20261218100100` and `20261218100200`; push it with them,
 > only with the owner's approval (B6 item 1); see "Smart Inbox worker" below.
 >
+> **`20261218110000_inbox_rules` is NOT applied to any database.** Smart Inbox batch S2-01 (branch
+> `claude/smart-inbox`, 18 December 2026): learned rules (evidence from the owner's own decisions, explicit and
+> learned rules, the Learned Rules RPCs and a daily retention sweep). It needs `20261218100000_inbox_core`; push it
+> with the other inbox migrations, only with the owner's approval (B6 item 1); see "Smart Inbox learned rules" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -108,22 +113,24 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has thirty-five files and no table
+Pending migrations go out in two pushes. Step A has thirty-six files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
 "Membership authority, leaving and succession"), nor are the thirty-second,
 `20261218100000_inbox_core` (see "Smart Inbox core"), the thirty-third,
-`20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger") and the thirty-fourth,
-`20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs") and the thirty-fifth,
-`20261218100300_inbox_worker` (see "Smart Inbox worker"). Step B, the one destructive
-file, waits for the legacy-table export. Twenty-four step A files sort after the drop
+`20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger"), the thirty-fourth,
+`20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"), the thirty-fifth,
+`20261218100300_inbox_worker` (see "Smart Inbox worker") and the thirty-sixth,
+`20261218110000_inbox_rules` (see "Smart Inbox learned rules"). Step B, the one destructive
+file, waits for the legacy-table export. Twenty-seven step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
-`20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`, `20261218100300`), so production applies
+`20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
+`20261218100300`, `20261218110000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -152,10 +159,11 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last four are live (trip_ai since
+# Expected: these files in this order. All but the last six are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
 # 20261217120000_membership_succession, 20261218100000_inbox_core,
-# 20261218100100_inbox_queue_ledger and 20261218100200_inbox_device_rpcs:
+# 20261218100100_inbox_queue_ledger, 20261218100200_inbox_device_rpcs,
+# 20261218100300_inbox_worker and 20261218110000_inbox_rules:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -191,6 +199,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218100100_inbox_queue_ledger
 #   20261218100200_inbox_device_rpcs
 #   20261218100300_inbox_worker
+#   20261218110000_inbox_rules
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1549,6 +1558,34 @@ the function checks the secret itself.
 
 Rollback, before any inbox data exists: drop the seven functions and the column `inbox_jobs.carry` with its constraint.
 Evidence: `supabase/tests/inbox-worker.test.mjs`, `inbox-pipeline.test.mjs` and `inbox-batch.test.mjs`.
+
+## Smart Inbox learned rules (`20261218110000_inbox_rules`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-01
+(`docs/universal-inbox/PLAN.md` §8; the wire contract is `docs/universal-inbox/CONTRACT.md` §14). It needs
+`20261218100000_inbox_core`. Push it with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6
+item 1). No Edge function calls it yet; the policy step (S2-02) and the apps' Learned Rules screens (S2-02, A-04) will.
+
+What applying it does:
+
+- creates `inbox_rule_evidence` and `inbox_rules`. Owners may only read their own rows; every write goes through an
+  RPC or the service role. Both cascade from `auth.users`, so an account deletion removes them (no Storage objects);
+- adds the trigger `inbox_actions_rule_evidence` on `inbox_actions`. It records evidence only when the action's owner
+  moves it in their own session (`inbox_decide`, `inbox_undo`), never for the worker or the service role, and a
+  failure in it never blocks the decision;
+- adds the device RPCs `inbox_rules`, `inbox_rule_edit`, `inbox_rule_disable`, `inbox_rule_reset`, `inbox_rules_reset`
+  and `inbox_rule_from_action` (EXECUTE to `authenticated` only), the service functions `inbox_record_rule_evidence`,
+  `inbox_rules_for`, `inbox_rule_used` and `inbox_rules_sweep`, and internal `clearlist_inbox_rule_*` helpers;
+- schedules the cron job `clearlist-inbox-rules-sweep` (03:17 UTC daily, `SELECT public.inbox_rules_sweep()`) where
+  pg_cron is installed. It deletes evidence older than 180 days, learned rules nothing supports any more, and rules
+  turned off or expired a year ago.
+
+It changes no existing row, policy, grant or function. With the `auto_file` flag `off` (from `20261218100000`), no
+learned rule can act by itself.
+
+Rollback, before any inbox data exists: unschedule `clearlist-inbox-rules-sweep`, drop the trigger
+`inbox_actions_rule_evidence`, the two tables, and the `inbox_rule*`, `inbox_rules*`, `inbox_record_rule_evidence` and
+`clearlist_inbox_rule_*` functions. Evidence: `supabase/tests/inbox-rules.test.mjs`.
 
 ## Smoke and lifecycle checks
 

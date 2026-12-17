@@ -2623,3 +2623,25 @@ How results reach the app (`docs/universal-inbox/CONTRACT.md` §11 has the full 
   - The four writers answer `{action, import, unresolved}`.
   - Branch on `hint`. `account_unavailable` (42501, 403); `invalid_request` and `invalid_payload` (22023, 400); `not_found` (P0002, 404: no action of yours, which is also what another account's action gets); `stale_version`, `claimed`, `already_applied` and `invalid_state` (P0001, 400).
 - **Payload check:** the server checks every approved payload against Actions v1 with the same messages as `contract.ts`. Its URL and number rules are strict subsets, so an approved payload always passes the app's own check: it refuses userinfo, IPv6 and non-punycode hosts, unencoded spaces and tabs, and numbers that only round into range.
+
+### 11.2 Learned rules (S2-01)
+
+The full rules are `docs/universal-inbox/CONTRACT.md` §14 (`20261218110000_inbox_rules.sql`, engine `supabase/functions/_shared/inbox/rules.ts`, tests `supabase/tests/inbox-rules.test.mjs`). Nothing on Android calls these yet (A-04, the Learned Rules settings). All are `POST /rest/v1/rpc/<name>` with the JWT, `authenticated` only.
+
+- **The app does nothing to teach.** The server records evidence itself when the user calls `inbox_decide` or `inbox_undo`. Never send scope keys or evidence.
+- **States:** `active`, `suggested`, `conflict`, `expired`, `disabled`.
+  - A learned rule is suggested after 3 consistent choices.
+  - It acts by itself only after `min_evidence` (5) choices, and only while the user's `auto_file` setting and the operator's flag are both on.
+  - Any choice against a rule pauses it (`conflict`).
+  - A rule expires 180 days after the choices that support it.
+  - Show `explanation` as the row's description; `needed` is how many more choices a learned rule needs.
+- **`inbox_rules()`** answers `{automation, thresholds: {suggest, activate, window_days}, rules: [rule]}`, newest first. A rule is `{id, origin, domain, signal, value_key, label, outcome, fields, min_evidence, support, against, conflict_since, last_evidence_at, expires_at, disabled_at, last_used_at, created_at, updated_at, version, state, needed, explanation}`.
+- **`inbox_rule_edit(p_rule uuid, p_version int, p_changes jsonb = {})`** answers `{rule}`.
+  - `p_changes`: `outcome` (`file` or `dismiss`) and/or `fields` (`{"list_hint"}`, links only; a dismissal has none).
+  - `{}` accepts a suggestion or confirms a paused or expired rule.
+  - The rule becomes `explicit` and counts from now.
+- **`inbox_rule_disable(p_rule uuid, p_version int, p_disabled bool = true)`** answers `{rule}`; pass `false` to turn it back on.
+- **`inbox_rule_reset(p_rule uuid, p_version int)`** answers `{rule_id, evidence}` and forgets the rule and its evidence. A repeat is `not_found`: treat it as done.
+- **`inbox_rules_reset()`** answers `{rules, evidence}` and forgets everything.
+- **`inbox_rule_from_action(p_action uuid, p_outcome text, p_fields jsonb = {})`** answers `{rule}`: "always do this" for an action. The server picks the scope; `no_scope` (P0001) when the item has nothing to match.
+- **Errors:** branch on `hint`: `account_unavailable` (42501), `invalid_request` (22023), `not_found` (P0002, also for another account's rule), `stale_version` (P0001, `details` `{"version","state"}`), `no_scope` (P0001).
