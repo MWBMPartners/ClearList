@@ -271,6 +271,9 @@ nonisolated enum TripAIText {
     /// The activity feed shows the actor's name apart, so it reads the rest.
     static func madeAdminPhrase(_ member: String) -> String { "made \(member) a trip admin" }
     static func removedAdminPhrase(_ member: String) -> String { "removed \(member) as a trip admin" }
+    /// Ownership moved (`owner_changed`, `became_owner`): the actor made `member` the owner / is now the owner.
+    static func madeOwnerPhrase(_ member: String) -> String { "made \(member) the owner" }
+    static let becameOwnerPhrase = "is now the owner"
 
     // MARK: Run errors (`run.error`)
 

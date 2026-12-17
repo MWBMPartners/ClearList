@@ -50,6 +50,10 @@ struct ShareListSheet: View {
     @State private var showAuthSheet = false
     @State private var showStopSharingConfirm = false
     @State private var showLeaveConfirm = false
+    /// The last person leaving deletes the list or trip.
+    @State private var showDeleteConfirm = false
+    /// The member the owner is about to hand the list to (Transfer Ownership…).
+    @State private var transferTarget: ListShareMember?
     @State private var memberPendingRemoval: ListShareMember?
     @State private var shareAfterNamePrompt: NameGatedAction?
     /// A trip admin change waiting for its confirmation (AI trips I3).
@@ -87,6 +91,13 @@ struct ShareListSheet: View {
     private var ai: TripAIStore { .shared }
     private var aiState: TripAIState? { isTrip && list.isSharedRemotely ? ai.state(for: list.id) : nil }
     private var showsAdmins: Bool { TripAIAdminRules.shows(isAvailable: ai.isAvailable, state: aiState) }
+    // Membership authority (leaving, transfer, delegated admins' member controls): only once the server has it.
+    private var membershipPresent: Bool { engine.membershipAvailable == true }
+    private var membersState: MembersState? { membershipPresent ? engine.membersStateByList[list.id] : nil }
+    /// The owner's Leave: shown only with the feature; disabled while nobody else could take over.
+    private var leaveMode: MembershipRules.Leave {
+        MembershipRules.leave(state: membersState, available: membershipPresent, isOwner: isOwner)
+    }
 
     var body: some View {
         Group {
@@ -140,6 +151,7 @@ struct ShareListSheet: View {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             guard list.isSharedRemotely, isSignedIn else { return }
             if isTrip { await ai.open(trip: list.id) }
+            await engine.probeMembershipIfNeeded()
             if subscribedListID == nil {
                 subscribedListID = list.id
                 engine.subscribe(to: list)
@@ -481,6 +493,56 @@ struct ShareListSheet: View {
         } message: {
             Text(adminDialog.message)
         }
+        .confirmationDialog(MembershipText.transferTitle(transferTarget?.displayName ?? "Member"),
+                            isPresented: .init(get: { transferTarget != nil }, set: { if !$0 { transferTarget = nil } }),
+                            titleVisibility: .visible) {
+            Button(MembershipText.transferOwnership) { applyTransfer() }
+                .accessibilityIdentifier("transfer-ownership-confirm")
+        } message: {
+            Text(MembershipText.transferMessage(name: transferTarget?.displayName ?? "Member", list: list.name, isTrip: isTrip))
+        }
+    }
+
+    /// Hands the list over: the server makes this account an editor (a trip's admin), and its links stop working.
+    private func applyTransfer() {
+        guard let member = transferTarget else { return }
+        transferTarget = nil
+        Task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            do {
+                try await engine.transferOwnership(to: member, in: list)
+                invites = []
+            } catch {
+                fail(LocalizedStringKey(MembershipText.couldntTransfer), error)
+            }
+        }
+    }
+
+    /// What the viewer can do to a member's row: the server's members state decides when it has one; without it
+    /// only the owner manages members, as before, and the trip admin actions follow the AI state.
+    private func actions(for member: ListShareMember) -> [MembershipRules.Action] {
+        if let state = membersState, let row = state.member(member.userId) {
+            return MembershipRules.actions(member: row, me: myUserID, state: state,
+                                           adminSwitchOn: ai.isAvailable == true && aiState?.available == true)
+        }
+        var actions = MembershipRules.legacyActions(member: member.userId, role: member.role, me: myUserID, iAmOwner: isOwner)
+        guard showsAdmins, let state = aiState else { return actions }
+        let admin = TripAIAdminRules.actions(member: member.userId, role: member.role, me: myUserID, state: state).map { action -> MembershipRules.Action in
+            switch action {
+            case .make: return .makeAdmin
+            case .remove: return .removeAdmin
+            case .stepDown: return .stepDown
+            }
+        }
+        if let remove = actions.firstIndex(of: .remove) { actions.insert(contentsOf: admin, at: remove) } else { actions += admin }
+        return actions
+    }
+
+    private func badge(for member: ListShareMember) -> String? {
+        if let state = membersState, let row = state.member(member.userId) {
+            return MembershipRules.badge(for: row, state: state)
+        }
+        return showsAdmins ? aiState.flatMap { TripAIAdminRules.badge(for: member.userId, state: $0) } : nil
     }
 
     private func memberRow(_ member: ListShareMember) -> some View {
@@ -488,9 +550,9 @@ struct ShareListSheet: View {
         let isOnline = onlineIDs.contains(member.userId)
         let name = member.displayName ?? "Member"
         let shownName = isMe ? "\(name) (You)" : name
-        let badge = showsAdmins ? aiState.flatMap { TripAIAdminRules.badge(for: member.userId, state: $0) } : nil
-        let adminActions = showsAdmins ? aiState.map { TripAIAdminRules.actions(member: member.userId, role: member.role, me: myUserID, state: $0) } ?? [] : []
-        let changesRole = isOwner && !isMe
+        // A badge that only repeats the role ("Owner" on a list) is left to the role line.
+        let badge = badge(for: member).flatMap { $0 == roleLabel(member.role) ? nil : $0 }
+        let actions = actions(for: member)
 
         return HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
@@ -524,27 +586,11 @@ struct ShareListSheet: View {
 
             Spacer()
 
-            if changesRole || !adminActions.isEmpty {
+            if !actions.isEmpty {
                 Menu {
-                    if changesRole {
-                        Button { setRole(member, to: "editor") } label: {
-                            Label(isTrip ? "Can add & edit plans" : "Can add & check items", systemImage: member.role == "editor" ? "checkmark" : "pencil")
-                        }
-                        Button { setRole(member, to: "viewer") } label: {
-                            Label("View only", systemImage: member.role == "viewer" ? "checkmark" : "eye")
-                        }
-                    }
-                    ForEach(adminActions, id: \.self) { action in
-                        Button { adminChange = AdminChange(member: member, action: action) } label: {
-                            Label(TripAIAdminRules.title(action), systemImage: action == .make ? "person.badge.shield.checkmark" : "person.badge.minus")
-                        }
-                        .accessibilityIdentifier("trip-admin-\(action)")
-                    }
-                    if changesRole {
-                        Divider()
-                        Button(role: .destructive) { memberPendingRemoval = member } label: {
-                            Label(isTrip ? "Remove from Trip" : "Remove from List", systemImage: "person.badge.minus")
-                        }
+                    ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                        if action == .remove, index > 0 { Divider() }
+                        actionButton(action, member: member)
                     }
                 } label: {
                     Text(roleLabel(member.role))
@@ -565,6 +611,47 @@ struct ShareListSheet: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(_ action: MembershipRules.Action, member: ListShareMember) -> some View {
+        let title = MembershipRules.title(action, isTrip: isTrip)
+        let id = MembershipRules.identifier(action)
+        switch action {
+        case .makeEditor:
+            Button { setRole(member, to: "editor") } label: {
+                Label(title, systemImage: member.role == "editor" ? "checkmark" : "pencil")
+            }
+            .accessibilityIdentifier(id)
+        case .makeViewer:
+            Button { setRole(member, to: "viewer") } label: {
+                Label(title, systemImage: member.role == "viewer" ? "checkmark" : "eye")
+            }
+            .accessibilityIdentifier(id)
+        case .makeAdmin, .removeAdmin, .stepDown:
+            Button { adminChange = AdminChange(member: member, action: Self.adminAction(action)) } label: {
+                Label(title, systemImage: action == .makeAdmin ? "person.badge.shield.checkmark" : "person.badge.minus")
+            }
+            .accessibilityIdentifier(id)
+        case .transfer:
+            Button { transferTarget = member } label: {
+                Label(title, systemImage: "person.crop.circle.badge.checkmark")
+            }
+            .accessibilityIdentifier(id)
+        case .remove:
+            Button(role: .destructive) { memberPendingRemoval = member } label: {
+                Label(title, systemImage: "person.badge.minus")
+            }
+            .accessibilityIdentifier(id)
+        }
+    }
+
+    private static func adminAction(_ action: MembershipRules.Action) -> TripAIAdminRules.Action {
+        switch action {
+        case .removeAdmin: return .remove
+        case .stepDown: return .stepDown
+        default: return .make
         }
     }
 
@@ -675,6 +762,7 @@ struct ShareListSheet: View {
                 } label: {
                     Label("Stop Sharing", systemImage: "person.2.slash")
                 }
+                .accessibilityIdentifier("share-stop-sharing")
                 .confirmationDialog(
                     "Stop Sharing “\(list.name)”?",
                     isPresented: $showStopSharingConfirm,
@@ -695,33 +783,80 @@ struct ShareListSheet: View {
                     Text(isTrip ? "All members lose access. You keep this trip; members keep a read-only copy in their Archive."
                                 : "All members lose access. You keep this list; members keep a read-only copy in their Archive.")
                 }
-            } else {
+            }
+            if leaveMode != .hidden {
                 Button(role: .destructive) {
-                    showLeaveConfirm = true
+                    startLeave()
                 } label: {
-                    Label(isTrip ? "Leave Trip" : "Leave List", systemImage: "rectangle.portrait.and.arrow.right")
+                    Label(MembershipText.leaveButton(isTrip: isTrip), systemImage: "rectangle.portrait.and.arrow.right")
                 }
+                .accessibilityIdentifier("share-leave")
                 .confirmationDialog(
-                    "Leave “\(list.name)”?",
+                    MembershipText.leaveTitle(list.name),
                     isPresented: $showLeaveConfirm,
                     titleVisibility: .visible
                 ) {
-                    Button(isTrip ? "Leave Trip" : "Leave List", role: .destructive) {
+                    Button(MembershipText.leaveButton(isTrip: isTrip), role: .destructive) {
                         Task {
                             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                             do {
                                 try await engine.leaveList(list)
                                 dismiss()
                                 onLeave()
+                            } catch let error as MembershipError where error.refusal == .soleMember {
+                                // The server's backstop: nobody else is on it, so leaving means deleting.
+                                showDeleteConfirm = true
                             } catch {
-                                fail(isTrip ? "Couldn't Leave Trip" : "Couldn't Leave List", error)
+                                fail(LocalizedStringKey(MembershipText.couldntLeave(isTrip: isTrip)), error)
                             }
                         }
                     }
+                    .accessibilityIdentifier("share-leave-confirm")
                 } message: {
-                    Text(isTrip ? "The trip will be removed from your device. The owner and other members keep it."
-                                : "The list will be removed from your device. The owner and other members keep it.")
+                    Text(leaveMessage)
                 }
+                .confirmationDialog(
+                    MembershipText.deleteTitle(list.name),
+                    isPresented: $showDeleteConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button(MembershipText.deleteButton(isTrip: isTrip), role: .destructive) {
+                        Task {
+                            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                            do {
+                                try await engine.deleteList(list)
+                                dismiss()
+                                onLeave()
+                            } catch {
+                                fail(LocalizedStringKey(MembershipText.couldntDelete(isTrip: isTrip)), error)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("share-leave-delete-confirm")
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(MembershipText.deleteMessage(isTrip: isTrip))
+                }
+            }
+        }
+    }
+
+    /// The Leave dialog's words: an owner's names who takes over, a member's is unchanged.
+    private var leaveMessage: String {
+        guard isOwner else { return MembershipText.memberLeaveMessage(isTrip: isTrip) }
+        return MembershipText.ownerLeaveMessage(successor: membersState?.successor?.displayName ?? "Someone", isTrip: isTrip)
+    }
+
+    /// An owner's leave reads the members first, so the dialog names the person who would take over now (and, if
+    /// nobody could, the button turns off instead of asking).
+    private func startLeave() {
+        guard isOwner else { showLeaveConfirm = true; return }
+        Task {
+            try? await engine.refreshMembers(listID: list.id)
+            switch leaveMode {
+            case .available: showLeaveConfirm = true
+            case .deletes: showDeleteConfirm = true
+            case .hidden: break
             }
         }
     }

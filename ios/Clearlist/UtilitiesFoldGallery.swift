@@ -15,6 +15,11 @@
 //    sharesheet                     the share sheet of a shared list the account owns ("Team shop", account Alex; Sam an
 //                                   editor, Jo a viewer; two invite links) with no server: the engine's members, links and
 //                                   the sheet's account are seeded in memory (simplify run TB4, IOS-T29)
+//    sharesheettrip                 the same for a shared trip ("Lisbon trip") the account owns: Sam an editor, Mia a delegated
+//                                   admin, Jo a viewer; the server has membership authority (Leave names Mia, who would take over)
+//    sharesheetadmin                a shared trip the account (Sam) is a delegated admin of: Mia is another admin, Alex the owner,
+//                                   Jo an editor (membership succession)
+//    sharesheetlast                 the same trip with Alex alone on it: leaving deletes it
 //    recipeurl, reciperead          recipe import: the link, and a recipe read
 //    foldlab                        the raw arrangement and reserved regions
 //  The photos "read" are drawn here, so text recognition runs for real.
@@ -28,6 +33,7 @@ enum FoldGallery {
     static let screens: Set<String> = [
         "trip", "triptogether", "tripdone", "barcodescan", "barcodefound", "receiptscan", "receiptread",
         "listscan", "listread", "recipeurl", "reciperead", "foldlab", "receiptsplit", "sharesheet",
+        "sharesheettrip", "sharesheetadmin", "sharesheetlast",
     ]
     static let tripName = "Big shop"
 
@@ -76,6 +82,8 @@ enum FoldGallery {
     static let splitMe = "00000000-0000-4000-8000-0000000000c1"
     static let splitSam = "00000000-0000-4000-8000-0000000000c2"
     static let splitJo = "00000000-0000-4000-8000-0000000000c3"
+    static let splitMia = "00000000-0000-4000-8000-0000000000c4"
+    static let teamTripName = "Lisbon trip"
 
     /// A shared grocery list for the grocery split's UI test: Milk (Sam's), Eggs (added by Jo, unassigned, so matched by
     /// name while the adders can't be asked) and Rice (unrelated). The device's user is Alex, an editor.
@@ -140,6 +148,13 @@ enum FoldGallery {
             ListShareMember(id: "t2", listId: id, userId: splitSam, role: "editor", displayName: "Sam"),
             ListShareMember(id: "t3", listId: id, userId: splitJo, role: "viewer", displayName: "Jo"),
         ], of: list.id)
+        // The server has membership authority: Sam, who joined first, would take over if Alex left.
+        SharedListSyncEngine.shared.seedMembershipForUITests(MembersState(
+            listId: id, ownerId: splitMe, isTrip: false, myRole: "owner", canManageMembers: true, canManageAdmins: false,
+            canTransfer: true, successorId: splitSam,
+            members: [.init(userId: splitMe, role: "owner", displayName: "Alex"),
+                      .init(userId: splitSam, role: "editor", displayName: "Sam"),
+                      .init(userId: splitJo, role: "viewer", displayName: "Jo")]), of: list.id)
         let expires = SupabaseTimestamp.string(from: Date().addingTimeInterval(7 * 24 * 3600))
         InviteTokenStore.save("0123456789abcdef0123456789abcdef", forInvite: teamEditorLinkID)
         InviteTokenStore.remove(forInvite: teamViewerLinkID)
@@ -147,6 +162,40 @@ enum FoldGallery {
             ShareInvite(id: teamEditorLinkID, listId: id, role: "editor", expiresAt: expires),
             ShareInvite(id: teamViewerLinkID, listId: id, role: "viewer", expiresAt: expires),
         ], of: list.id, me: splitMe)
+        return list
+    }
+
+    /// A shared trip for the People sheet's membership tests (`sharesheettrip`: the account, Alex, owns it; `sharesheetadmin`:
+    /// the account is Sam, a delegated admin). Members and the server's members state are seeded in memory.
+    @MainActor static func teamTrip(in context: ModelContext, asAdmin: Bool, alone: Bool = false) -> ClearList {
+        let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        for old in existing where old.name == teamTripName { context.delete(old) }
+        let list = ClearList(name: teamTripName, emoji: "🧭", accentColorHex: "#2DD4BF")
+        list.layout = TripLayout.itinerary
+        let me = asAdmin ? splitSam : splitMe
+        list.isSharedRemotely = true
+        list.sharedAccountScope = UITestTripSeed.votesAccountScope
+        list.shareRole = asAdmin ? "editor" : "owner"
+        list.shareOwnerId = splitMe
+        list.isPermanent = true
+        context.insert(list)
+        try? context.save()
+        let id = list.id.uuidString
+        let members: [MembersState.Member] = asAdmin
+            ? [.init(userId: splitMe, role: "owner", displayName: "Alex"),
+               .init(userId: splitSam, role: "editor", displayName: "Sam", isAdmin: true),
+               .init(userId: splitMia, role: "editor", displayName: "Mia", isAdmin: true),
+               .init(userId: splitJo, role: "editor", displayName: "Jo")]
+            : [.init(userId: splitMe, role: "owner", displayName: "Alex"),
+               .init(userId: splitSam, role: "editor", displayName: "Sam"),
+               .init(userId: splitMia, role: "editor", displayName: "Mia", isAdmin: true),
+               .init(userId: splitJo, role: "viewer", displayName: "Jo")]
+        let state = MembersState(listId: id, ownerId: splitMe, isTrip: true, myRole: asAdmin ? "editor" : "owner",
+                                 canManageMembers: true, canManageAdmins: !asAdmin, canTransfer: !asAdmin,
+                                 successorId: alone ? nil : splitMia, members: alone ? [members[0]] : members)
+        SharedListSyncEngine.shared.seedMembersForUITests(state.shareMembers, of: list.id)
+        SharedListSyncEngine.shared.seedMembershipForUITests(state, of: list.id)
+        SharedListSyncEngine.shared.seedInvitesForUITests([], of: list.id, me: me)
         return list
     }
 
@@ -256,6 +305,7 @@ struct FoldGalleryModifier: ViewModifier {
     @State private var photo: UIImage?
     @State private var splitShop: ClearList?
     @State private var teamShop: ClearList?
+    @State private var teamTrip: ClearList?
 
     func body(content: Content) -> some View {
         content
@@ -271,6 +321,9 @@ struct FoldGalleryModifier: ViewModifier {
                 if screen == "receiptread" { photo = FoldGallery.receiptPhoto }
                 if screen == "receiptsplit" { splitShop = FoldGallery.splitShop(in: modelContext) }
                 if screen == "sharesheet" { teamShop = FoldGallery.teamShop(in: modelContext) }
+                if screen == "sharesheettrip" || screen == "sharesheetadmin" || screen == "sharesheetlast" {
+                    teamTrip = FoldGallery.teamTrip(in: modelContext, asAdmin: screen == "sharesheetadmin", alone: screen == "sharesheetlast")
+                }
                 if screen == "listread" { photo = FoldGallery.listPhoto }
                 page = GalleryPage(id: screen)
             }
@@ -312,6 +365,8 @@ struct FoldGalleryModifier: ViewModifier {
             }
         case "sharesheet":
             if let teamShop { ShareListSheet(list: teamShop) }
+        case "sharesheettrip", "sharesheetadmin", "sharesheetlast":
+            if let teamTrip { ShareListSheet(list: teamTrip) }
         case "listscan", "listread":
             OCRScanSheet(accentColor: Theme.current.accent, onAdd: { _ in }, initialImage: photo)
         case "recipeurl", "reciperead":

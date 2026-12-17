@@ -398,13 +398,14 @@ struct TripAISheetTests {
         #expect(actions(samID, role: "editor", me: meID, owner) == [.remove])
         #expect(actions(editor, role: "editor", me: meID, owner) == [.make])
         #expect(actions(viewer, role: "viewer", me: meID, owner) == [.make])
-        // An admin does the same to the others, steps down on their own row, and can't touch the owner.
+        // An admin steps down on their own row and can't touch the owner; only the owner appoints or removes admins
+        // (membership succession: the admin's controls over members are `MembershipRules`').
         let admin = state(canManage: true, owner: joID)
         #expect(actions(joID, role: "owner", me: samID, admin) == [])
         #expect(actions(samID, role: "editor", me: samID, admin) == [.stepDown])
-        #expect(actions(second, role: "editor", me: samID, admin) == [.remove])
-        #expect(actions(editor, role: "editor", me: samID, admin) == [.make])
-        #expect(actions(viewer, role: "viewer", me: samID, admin) == [.make])
+        #expect(actions(second, role: "editor", me: samID, admin) == [])
+        #expect(actions(editor, role: "editor", me: samID, admin) == [])
+        #expect(actions(viewer, role: "viewer", me: samID, admin) == [])
         // Editors and viewers get nothing, not even on admins.
         let plain = state(canManage: false, owner: joID)
         for me in [editor, viewer] {

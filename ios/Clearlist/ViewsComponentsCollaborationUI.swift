@@ -26,6 +26,10 @@ struct ActivityEntry: Identifiable {
         /// A trip admin was added or removed (`admin_added` / `admin_removed`, written by the server); `target` is the member.
         case adminAdded(target: String)
         case adminRemoved(target: String)
+        /// Ownership was transferred (`owner_changed`); `target` is the new owner.
+        case ownerChanged(target: String)
+        /// The owner left and this member took over (`became_owner`, written by the server).
+        case becameOwner
     }
 
     let id = UUID()
@@ -46,6 +50,8 @@ struct ActivityEntry: Identifiable {
         case .left:                               return "left the list"
         case .adminAdded(let target):             return TripAIText.madeAdminPhrase(target)
         case .adminRemoved(let target):           return TripAIText.removedAdminPhrase(target)
+        case .ownerChanged(let target):           return TripAIText.madeOwnerPhrase(target)
+        case .becameOwner:                        return TripAIText.becameOwnerPhrase
         }
     }
 }
