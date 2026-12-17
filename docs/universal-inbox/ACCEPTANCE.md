@@ -37,7 +37,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.23 | Confirm, correct, dismiss and undo | S1-06, S1-11, S1-12 | RPC tests plus applier tests | todo |
 | §1.24 | Deep links into the existing feature | S1-12 | Route test | todo |
 | §1.25 | Existing typography, colours, components, accessibility and localisation | S1-12 | `ios/CLAUDE.md` rules; identifiers; Dynamic Type UI test | blocked: B1 (UI run) |
-| §1.26 | Setting: one-time AI and privacy consent | S1-01, S1-12 | Consent RPC test; worker refuses without consent | todo |
+| §1.26 | Setting: one-time AI and privacy consent | S1-01, S1-12 | Consent RPC test; worker refuses without consent | partial: S1-01 part done |
 | §1.27 | Setting: enable smart filing | S1-12 | Toggle gates the inbox share path | todo |
 | §1.28 | Setting: default instant or overnight | S1-12, S1-02 | Lane honoured in the ledger test | todo |
 | §1.29 | Setting: optional daily digest | S2-13 | `inbox-notify` test | todo |
@@ -78,8 +78,8 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §3.14 | Durable queue; workers run without the foreground app | S1-02, S1-08 | Queue tests; cron and pg_net schedule | todo |
 | §3.15 | Local upload state reconciled with backend status | S1-11 | `InboxStoreTests` | todo |
 | §3.16 | Existing sync boundaries used; no competing source of truth | S1-11 | Device applies; server keeps only drafts | todo |
-| §3.17 | Entities: imports, attachments, extraction versions, actions, rules, audit, ledger, jobs | S1-01, S1-02, S2-01 | Schema test | todo |
-| §3.18 | Metadata, owner, hash, timestamps, status, versions, evidence and destination ids stored | S1-01 | Schema test | todo |
+| §3.17 | Entities: imports, attachments, extraction versions, actions, rules, audit, ledger, jobs | S1-01, S1-02, S2-01 | Schema test | partial: S1-01 part done |
+| §3.18 | Metadata, owner, hash, timestamps, status, versions, evidence and destination ids stored | S1-01 | Schema test | done (S1-01) |
 | §3.19 | Idempotency, atomic reservation, transactional writes, backoff, leases, dead letters | S1-02 | `inbox-queue`, `inbox-ledger` | todo |
 | §3.20 | Statuses cover local pending, received, queued, processing, needs review, filed, failed, quota held | S1-01, S1-04 | Check constraint plus status model | partial: status model (S1-04) |
 | §3.21 | Replays never duplicate writes or charge twice | S1-02, S1-07 | Replay tests | todo |
@@ -129,15 +129,15 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §4.26 | Benchmark per type and model: tokens, retries, escalation, batch, storage and egress, cost per success; typical 20-task and worst 40-task months | S2-15 | `BENCHMARK.md` from real calls | blocked: B4 |
 | §4.27 | Configurable hard money limits and a global circuit breaker; values proposed to the owner | S1-02, S2-15 | Caps tests; proposal in `BENCHMARK.md` | todo |
 | §4.28 | No unverified model name, price or escalation rate assumed | S1-05, S2-15 | Model ids from config; prices re-checked live | todo |
-| §5.1 | Private storage and short-lived signed URLs | S1-01, S1-07 | Storage and signed-URL tests | todo |
-| §5.2 | Tenant isolation through RLS; least-privilege service access | S1-01, S1-14 | RLS matrix; review | todo |
+| §5.1 | Private storage and short-lived signed URLs | S1-01, S1-07 | Storage and signed-URL tests | partial: S1-01 part done |
+| §5.2 | Tenant isolation through RLS; least-privilege service access | S1-01, S1-14 | RLS matrix; review | partial: RLS and the cross-tenant matrix done (S1-01); S1-14 review pending |
 | §5.3 | Server-side entitlement checks; secret management | S1-02, S2-16 | Ledger tests; secrets checklist | todo |
 | §5.4 | Secure webhook authentication | n/a | — | n/a: Part 1 has no inbound webhook (Batches results are polled) |
 | §5.5 | MIME, file-signature and size validation; sandboxed parsing | S1-03, S1-07 | Sniff vectors; no server parser | partial: sniff vectors done (S1-03); route checks in S1-07 |
 | §5.6 | SSRF protection (redirects, private IPs, DNS rebinding) | S1-09 | Reuses the link-preview vectors | todo |
 | §5.7 | Prompt-injection defence, schema allowlists, redacted logs, audit history | S1-05, S1-07 | Injection and log tests; events | todo |
 | §5.8 | Consent enforced before external AI processing | S1-08 | `consent_held` test | todo |
-| §5.9 | Retention, deletion and export; data removed on account deletion | S2-12, S2-14, S1-01 | Retention, export and deletion tests | todo |
+| §5.9 | Retention, deletion and export; data removed on account deletion | S2-12, S2-14, S1-01 | Retention, export and deletion tests | partial: S1-01 part done |
 | §5.10 | Apple privacy and UK GDPR checked; owner review materials prepared | S2-17 | `PRIVACY_REVIEW.md` | blocked: B7 (approval) |
 | §5.11 | Fixtures for each capture type, OCR and extraction (multi-page, handwritten, amended, cancelled) | S1-05, S2-03, S2-15 | Fixture set | todo |
 | §5.12 | Tests: correct fields, no hallucination, ambiguity, abstention, rule precedence, undo | S1-05, S1-09, S2-01 | Named tests | todo |
@@ -151,7 +151,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.20 | Gate: extraction and auto-filing precision and coverage reported per type; thresholds validated before auto-filing | S2-15 | `BENCHMARK.md` | blocked: B4 |
 | §5.21 | Gate: cost ceilings and retry behaviour verified | S1-02, S1-08, S2-15 | Caps and retry tests | todo |
 | §5.22 | Gate: physical iPhone checks before production, never taken from simulator evidence | O | Owner device log | blocked: B2 |
-| §5.23 | Ops: flags per channel and domain; staged rollout; rollback; kill switch | S1-01, S2-16, S2-17 | Flag tests; runbooks | todo |
+| §5.23 | Ops: flags per channel and domain; staged rollout; rollback; kill switch | S1-01, S2-16, S2-17 | Flag tests; runbooks | partial: S1-01 part done |
 | §5.24 | Ops: queue health and dead-letter alerts; access-controlled cost dashboard | S2-12 | Views are service-only (test) | todo |
 | §5.25 | Ops: structured redacted logs and runbooks | S1-07, S2-17 | Log test; `RUNBOOKS.md` | todo |
 | §5.26 | No uncontrolled production changes; migrations, backup and restore, deploy and incident recovery documented | S2-16, S2-17 | Docs; `ROLLOUT.md` entries | todo |
