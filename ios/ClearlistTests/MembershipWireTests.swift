@@ -71,6 +71,7 @@ import Testing
         #expect(message("23514", "owner") == "The owner's role can't be changed.")
         #expect(message("23514", "not_member") == "Ada isn't on this trip any more.")
         #expect(message("23514", "not_member", trip: false) == "Ada isn't on this list any more.")
+        #expect(message("23514", "not_member", name: nil) == "They aren't on this trip any more.")
         #expect(refusal("23514", "self") == .selfRemoval)
         #expect(message("23514", "sole_member") == "You're the only one on this trip. Stop sharing or delete it instead.")
         #expect(message("23514", "sole_member", trip: false) == "You're the only one on this list. Stop sharing or delete it instead.")

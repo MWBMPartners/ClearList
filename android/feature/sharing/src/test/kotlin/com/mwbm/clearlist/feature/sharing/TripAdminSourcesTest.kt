@@ -16,6 +16,7 @@ class TripAdminSourcesTest {
     private val strings: Map<String, String> by lazy { AndroidStrings.read() }
     private val words: String by lazy { IosSources.swift("UtilitiesTripAIText.swift") }
     private val sheet: String by lazy { IosSources.swift("ViewsShareListSheet.swift") }
+    private val membership: String by lazy { IosSources.swift("ServicesMembership.swift") }
     private val code: String by lazy { File("src/main/kotlin/com/mwbm/clearlist/feature/sharing/ShareListSheet.kt").readText() }
 
     private val table =
@@ -55,9 +56,14 @@ class TripAdminSourcesTest {
             assertTrue("iOS names $id", "\"$id\"" in sheet)
             assertTrue("$id is a testTag", "\"$id\"" in code)
         }
-        // `trip-admin-\(action)` is the case's name: make, remove, stepDown.
-        assertTrue("\"trip-admin-\\(action)\"" in sheet)
-        for (id in listOf("trip-admin-make", "trip-admin-remove", "trip-admin-stepDown")) assertTrue("$id is a testTag", "\"$id\"" in code)
+        // The menu buttons' identifiers are `MembershipRules.identifier(action)` (ServicesMembership.swift), which the sheet applies.
+        assertTrue("MembershipRules.identifier(action)" in sheet)
+        val identifiers = membership.substringAfter("static func identifier(_ action: Action) -> String {")
+        val actions = mapOf("makeAdmin" to "trip-admin-make", "removeAdmin" to "trip-admin-remove", "stepDown" to "trip-admin-stepDown")
+        for ((case, id) in actions) {
+            assertTrue("iOS names $id for $case", "case .$case: return \"$id\"" in identifiers)
+            assertTrue("$id is a testTag", "\"$id\"" in code)
+        }
     }
 
     @Test

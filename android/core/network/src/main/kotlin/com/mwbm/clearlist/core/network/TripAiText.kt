@@ -284,6 +284,11 @@ public object TripAiText {
 
     public fun removedAdminPhrase(member: String): String = "removed $member as a trip admin"
 
+    /** Ownership moved (`owner_changed`, `became_owner`): the actor made `member` the owner / is now the owner. */
+    public fun madeOwnerPhrase(member: String): String = "made $member the owner"
+
+    public const val BECAME_OWNER_PHRASE: String = "is now the owner"
+
     public fun makeAdminTitle(name: String): String = "Make $name a Trip Admin?"
 
     public fun removeAdminTitle(name: String): String = "Remove $name as Trip Admin?"

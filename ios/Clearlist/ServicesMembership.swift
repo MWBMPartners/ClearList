@@ -218,7 +218,7 @@ nonisolated enum MembershipWire {
         case .ownerOnly: return "Only the owner can do that."
         case .invalidRequest, .selfRemoval: return "Something went wrong. Try again."
         case .owner: return "The owner's role can't be changed."
-        case .notMember: return "\(name ?? "They") isn't on this \(noun) any more."
+        case .notMember: return name.map { "\($0) isn't on this \(noun) any more." } ?? "They aren't on this \(noun) any more."
         case .soleMember: return "You're the only one on this \(noun). Stop sharing or delete it instead."
         case .forbidden, .deleted, .accountUnavailable: return nil
         case .other: return nil

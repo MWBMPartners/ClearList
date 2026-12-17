@@ -34,10 +34,13 @@ public object MembershipText {
 
     public const val OWNER: String = "Owner"
 
+    /** Who the owner's Leave names when the successor has no display name (iOS `?? "Someone"`). */
+    public const val SOMEONE: String = "Someone"
+
     public fun notMember(
         name: String?,
         trip: Boolean,
-    ): String = "${name ?: "They"} ${if (name == null) "aren't" else "isn't"} on this ${noun(trip)} any more."
+    ): String = name?.let { "$it isn't on this ${noun(trip)} any more." } ?: "They aren't on this ${noun(trip)} any more."
 
     public fun soleMember(trip: Boolean): String = "You're the only one on this ${noun(trip)}. Stop sharing or delete it instead."
 
@@ -77,9 +80,9 @@ public object MembershipText {
     public fun deleteButton(trip: Boolean): String = if (trip) "Delete Trip" else "Delete List"
 
     /** The feed's phrases: the actor's name shows apart (iOS `TripAIText.madeOwnerPhrase`, `becameOwnerPhrase`). */
-    public fun madeOwnerPhrase(member: String): String = "made $member the owner"
+    public fun madeOwnerPhrase(member: String): String = TripAiText.madeOwnerPhrase(member)
 
-    public const val BECAME_OWNER_PHRASE: String = "is now the owner"
+    public const val BECAME_OWNER_PHRASE: String = TripAiText.BECAME_OWNER_PHRASE
 }
 
 /** A member of the members state (`members[]`). */

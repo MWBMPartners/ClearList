@@ -381,7 +381,7 @@ internal fun ShareListSheet(
         )
     } else if (confirmingLeave) {
         val viewer = state.viewer
-        val successor = state.successor?.displayName ?: stringResource(R.string.share_member)
+        val successor = state.successor?.displayName ?: MembershipText.SOMEONE
         when {
             // The owner's: names the successor the server has now (read just before this opened). If it has gone, the dialog goes.
             viewer.isOwner && state.leave == MembershipRules.Leave.Enabled -> {
