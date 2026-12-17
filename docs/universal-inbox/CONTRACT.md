@@ -125,7 +125,7 @@ An action is a proposal the device applies once. Each payload carries `new_ids` 
 
 | Kind | Payload |
 | --- | --- |
-| `trip.add_plans` | `new_ids {trip?, plans[]}`, optional `new_trip {title, destination?, start_date?, end_date?}`, `plans[1..20] {kind: flight\|hotel\|train\|event\|other, title, starts_at?, ends_at?, place?, reference?}`. `new_ids.plans` has one UUID per plan. `new_trip` and `new_ids.trip` appear together or not at all. |
+| `trip.add_plans` | `new_ids {trip?, plans[]}`, optional `new_trip {title, destination?, start_date?, end_date?}`, `plans[1..20] {kind: flight\|hotel\|train\|event\|other, title, starts_at?, ends_at?, start_date?, end_date?, place?, reference?}`. A plan prints a time (`starts_at`, `ends_at`: a timestamp with offset) or only a day (`start_date`, `end_date`: YYYY-MM-DD), never both for the same end; a date-only plan is untimed, and no midnight is invented. `new_ids.plans` has one UUID per plan. `new_trip` and `new_ids.trip` appear together or not at all. |
 | `receipt.create` | `new_ids {receipt, items[]}`, `merchant`, `purchased_on` (YYYY-MM-DD), `currency` (ISO 4217, upper case), `total_minor` (integer minor units), `items[0..200] {name, quantity?, total_minor}`. One UUID per line. |
 | `recipe.create` | `new_ids {recipe}`, `title`, optional `source_url`, `servings`, `ingredients[]`, `steps[]`, `suggested_items[] {name, status: on_list\|not_on_list}`. There is no "in the pantry" status. |
 | `list.add_link` | `new_ids {item}`, `url` (http or https), optional `title`, `list_hint`. |
