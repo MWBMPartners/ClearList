@@ -30,7 +30,7 @@ Until you do that, `xcrun simctl` waits on the same installer. `<scratchpad>/loo
   - **1.49:** on the closed iPhone Duo (iOS 27), Save disappeared from forms while typing. Bars no longer minimise.
   - **1.50:** at the largest text size, the stop agenda overflowed the screen and Accept was off screen.
   - **Rename:** pressing Return in Item Details' name field no longer stores a newline.
-- **AI trip itineraries:** complete on server, iOS and Android, behind a server switch that is **off**.
+- **AI trip itineraries:** complete on server, iOS and Android. The server switch is **on** since 17 December, but no released app build has the AI screens yet.
   - Delegated trip admins, consent (Allow Once / Always Allow / revoke), a fixed questionnaire, and background generation through Claude.
   - Apple Maps places and travel times, a scheduler, and shared drafts with accept, edit, discard, undo and polls.
   - Drafts never reach calendars, Now/Next, reminders, widgets, Live Activities or the Watch.
@@ -72,7 +72,7 @@ Still failing or undiagnosed when the simulators were lost:
   - Who's in the beta.
   - Confirm the live sign-up and anonymous-auth settings.
   - Run the concurrency checks on staging.
-- **Deployed on 17 December:** the `20261216150000_trip_ai` migration is in production, with the switch off, and every Edge function is current (ROLLOUT's opening note). Still needed from you: the Apple Maps and WeatherKit keys. Without them, place search, weather and the AI's travel times answer "not configured".
+- **Deployed on 17 December:** the `20261216150000_trip_ai` migration is in production and the AI switch is **on** (your request), and every Edge function is current (ROLLOUT's opening note). Still needed from you: the Apple Maps and WeatherKit keys. Without them, place search, weather and the AI's travel times answer "not configured".
 - **Arabic digits:** prices and plural counts come out Arabic-Indic, but plain counts stay Latin, on both apps. Localise all digits?
 - **iPhone Duo:** the first tap right after typing is sometimes ignored in the simulator, while the sheet is still settling. It may be the simulator, not the app; check on a device.
 - **Earlier items:** the website's `SFTP_*` secrets (PR #6 isn't merged), F8 §8's questions, and the device-only checks in `android/STATUS.md`.
