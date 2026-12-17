@@ -892,6 +892,67 @@ public class InboxApplier(
         return ClearList(name = SAVED_LINKS_NAME, emoji = "🔗", createdAt = now, updatedAt = now)
     }
 
+    // MARK: What the sheet asks
+
+    /** A trip a booking could belong to (the review sheet's question offers each by name). */
+    public data class TripCandidate(
+        val id: UUID,
+        val name: String,
+    )
+
+    /** Where an applied action's result is on this device (iOS `InboxDestination`). */
+    public sealed interface Destination {
+        /** A list, or a trip by its root. */
+        public data class ListOrTrip(
+            val id: UUID,
+        ) : Destination
+
+        public data class ReceiptDetail(
+            val id: UUID,
+        ) : Destination
+    }
+
+    /**
+     * The trips an ambiguous booking could belong to, worked out the way [apply] will; empty for anything that isn't a proposal for
+     * several trips.
+     */
+    public suspend fun tripCandidates(row: InboxActionRow): List<TripCandidate> {
+        if (row.kind != "trip.add_plans" || row.state != "proposed") return emptyList()
+        val payload = runCatching { InboxPayloads.trip(row.payload) }.getOrNull() ?: return emptyList()
+        val account = row.accountScope.ifEmpty { scope() }
+        val all = allLists(account)
+        val items = allItems(account)
+        val resolution = InboxTripMatcher.resolve(payload, all, { items[it.key].orEmpty() }, account, emptySet(), null, zone())
+        val ids = (resolution as? InboxTripMatcher.Resolution.Ambiguous)?.trips ?: return emptyList()
+        return ids.mapNotNull { id -> all.firstOrNull { it.id == id }?.let { TripCandidate(id, it.name) } }
+    }
+
+    /** Looks the new records up by the ids the server allocated (the same on every device); null for an action not applied here. */
+    public suspend fun destination(row: InboxActionRow): Destination? {
+        if (row.state != "applied") return null
+        val kind = InboxActionKind.fromRaw(row.kind) ?: return null
+        val account = row.accountScope.ifEmpty { scope() }
+        val all = allLists(account)
+        val items = allItems(account)
+
+        fun listOf(item: UUID): ClearList? = items.entries.firstOrNull { (_, rows) -> rows.any { it.id == item } }?.key?.let { key -> all.firstOrNull { it.key == key } }
+        return try {
+            when (kind) {
+                InboxActionKind.TRIP_ADD_PLANS -> {
+                    val payload = InboxPayloads.trip(row.payload)
+                    payload.tripId?.let { id -> all.firstOrNull { it.id == id }?.let { return Destination.ListOrTrip(it.treeRootId) } }
+                    payload.planIds.firstNotNullOfOrNull { listOf(it) }?.let { Destination.ListOrTrip(it.treeRootId) }
+                }
+                InboxActionKind.RECEIPT_CREATE -> InboxPayloads.receipt(row.payload).receiptId.takeIf { receipts.contains(it) }?.let { Destination.ReceiptDetail(it) }
+                // A recipe the inbox makes belongs to no list, so there is nowhere to open.
+                InboxActionKind.RECIPE_CREATE -> null
+                InboxActionKind.LIST_ADD_LINK -> listOf(InboxPayloads.link(row.payload).itemId)?.let { Destination.ListOrTrip(it.id) }
+            }
+        } catch (_: InboxPayloadException) {
+            null
+        }
+    }
+
     // MARK: Undo (compensation)
 
     /** The ids a creating action's payload allocates (`new_ids`); null when the payload doesn't parse. */

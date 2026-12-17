@@ -78,6 +78,8 @@ if (androidSdkAvailable) {
         ":feature:settings",
         // The share target (iOS ClearlistShare): text and links shared from other apps.
         ":feature:share",
+        // The Smart Inbox's review sheet (iOS ViewsInboxSheet.swift, ViewsInboxRow.swift).
+        ":feature:inbox",
         // The home-screen widget (Glance) and its Select List screen.
         ":widget",
         ":app",
