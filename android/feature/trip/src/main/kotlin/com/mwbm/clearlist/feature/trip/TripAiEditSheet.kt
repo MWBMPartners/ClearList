@@ -337,7 +337,7 @@ private fun travelModeName(id: String): String =
 
 /** A row showing the choice and, opened, a row per option (id, words, chosen) with a tick on the chosen one. */
 @Composable
-private fun pickerRows(
+internal fun pickerRows(
     title: String,
     value: String,
     open: Boolean,

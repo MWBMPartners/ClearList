@@ -447,4 +447,116 @@
     <string name="trip_ai_travel_drive">Drive</string>
     <!-- UtilitiesTripAIText.swift:199 -->
     <string name="trip_ai_travel_transit">Public Transport</string>
+    <!-- AI trips A3: the Suggest Itinerary sheet (iOS TripAIText); pinned by TripAiSheetSourcesTest -->
+    <!-- UtilitiesTripAIText.swift:16 -->
+    <string name="ai_sheet_generate">Suggest Itinerary</string>
+    <!-- UtilitiesTripAIText.swift:17 -->
+    <string name="ai_sheet_title">Suggest Itinerary</string>
+    <!-- UtilitiesTripAIText.swift:23 -->
+    <string name="ai_sheet_next">Next</string>
+    <!-- UtilitiesTripAIText.swift:24 -->
+    <string name="ai_sheet_done">Done</string>
+    <!-- UtilitiesTripAIText.swift:83 -->
+    <string name="ai_sheet_start">Generate Suggestions</string>
+    <!-- UtilitiesTripAIText.swift:35 -->
+    <string name="ai_sheet_scope_title">What should we plan?</string>
+    <!-- UtilitiesTripAIText.swift:27 -->
+    <string name="ai_sheet_scope_whole_trip">Whole Trip</string>
+    <!-- UtilitiesTripAIText.swift:28 -->
+    <string name="ai_sheet_scope_this_stop">This Stop</string>
+    <!-- UtilitiesTripAIText.swift:29 -->
+    <string name="ai_sheet_scope_this_day">This Day</string>
+    <!-- UtilitiesTripAIText.swift:30 -->
+    <string name="ai_sheet_scope_selected_days">Selected Days</string>
+    <!-- UtilitiesTripAIText.swift:36 -->
+    <string name="ai_sheet_scope_day_prompt">Day</string>
+    <!-- UtilitiesTripAIText.swift:37 -->
+    <string name="ai_sheet_scope_days_header">Days</string>
+    <!-- UtilitiesTripAIText.swift:31 -->
+    <string name="ai_sheet_scope_too_many_days">Choose up to 7 days.</string>
+    <!-- UtilitiesTripAIText.swift:39 -->
+    <string name="ai_sheet_waiting_to_sync">Waiting for your changes to sync</string>
+    <!-- UtilitiesTripAIText.swift:43 -->
+    <string name="ai_sheet_syncing_note">Suggestions use the trip as everyone sees it. This continues when your changes have synced.</string>
+    <!-- UtilitiesTripAIText.swift:40 -->
+    <string name="ai_sheet_fix_stops_title">Some stops need dates or a place</string>
+    <!-- UtilitiesTripAIText.swift:41 -->
+    <string name="ai_sheet_fix_stops_detail">Add dates and a place to these stops so suggestions fit the right days.</string>
+    <!-- UtilitiesTripAIText.swift:42 -->
+    <string name="ai_sheet_fix_stop">Edit Details</string>
+    <!-- UtilitiesTripAIText.swift:64 -->
+    <string name="ai_sheet_consent_title">Share This Trip With AI?</string>
+    <!-- UtilitiesTripAIText.swift:65 -->
+    <string name="ai_sheet_consent_body">To suggest places, ClearList sends this trip\'s stop names, dates, places and plan names and times to Anthropic, who write the suggestions, and place searches to Apple Maps. Notes, booking references, costs, links and who is assigned are never sent.</string>
+    <!-- UtilitiesTripAIText.swift:50 -->
+    <string name="ai_sheet_consent_shared_note">Everyone on the trip can see the suggestions and vote.</string>
+    <!-- UtilitiesTripAIText.swift:66 -->
+    <string name="ai_sheet_consent_retention">Suggestions are kept for 30 days unless you accept them. Revoking permission can\'t recall data already sent.</string>
+    <!-- UtilitiesTripAIText.swift:67 -->
+    <string name="ai_sheet_view_data">View Data Being Shared</string>
+    <!-- UtilitiesTripAIText.swift:68 -->
+    <string name="ai_sheet_allow_once">Allow Once</string>
+    <!-- UtilitiesTripAIText.swift:69 -->
+    <string name="ai_sheet_always_allow">Always Allow for This Trip</string>
+    <!-- UtilitiesTripAIText.swift:44 -->
+    <string name="ai_sheet_preview_title">Data Being Shared</string>
+    <!-- UtilitiesTripAIText.swift:45 -->
+    <string name="ai_sheet_preview_note">Only this is sent. Notes, booking references, costs, links and who is assigned are never included.</string>
+    <!-- UtilitiesTripAIText.swift:46 -->
+    <string name="ai_sheet_preview_trip">Trip</string>
+    <!-- UtilitiesTripAIText.swift:47 -->
+    <string name="ai_sheet_preview_stop">Stop</string>
+    <!-- UtilitiesTripAIText.swift:48 -->
+    <string name="ai_sheet_preview_plan">Plan</string>
+    <!-- UtilitiesTripAIText.swift:49 -->
+    <string name="ai_sheet_preview_empty">Nothing to share yet.</string>
+    <!-- UtilitiesTripAIText.swift:72 -->
+    <string name="ai_sheet_q_interests">What are you into?</string>
+    <!-- UtilitiesTripAIText.swift:73 -->
+    <string name="ai_sheet_q_transport">How will you get around?</string>
+    <!-- UtilitiesTripAIText.swift:74 -->
+    <string name="ai_sheet_q_pace">Pace</string>
+    <!-- UtilitiesTripAIText.swift:75 -->
+    <string name="ai_sheet_q_budget">Budget</string>
+    <!-- UtilitiesTripAIText.swift:76 -->
+    <string name="ai_sheet_q_hours">Daily hours</string>
+    <!-- UtilitiesTripAIText.swift:51 -->
+    <string name="ai_sheet_q_hours_start">Start</string>
+    <!-- UtilitiesTripAIText.swift:52 -->
+    <string name="ai_sheet_q_hours_end">End</string>
+    <!-- UtilitiesTripAIText.swift:77 -->
+    <string name="ai_sheet_q_walking">Longest walk</string>
+    <!-- UtilitiesTripAIText.swift:54 -->
+    <string name="ai_sheet_q_walk_none">No walking</string>
+    <!-- UtilitiesTripAIText.swift:78 -->
+    <string name="ai_sheet_q_avoid">Avoid</string>
+    <!-- UtilitiesTripAIText.swift:79 -->
+    <string name="ai_sheet_q_needs">Also</string>
+    <!-- UtilitiesTripAIText.swift:53 -->
+    <string name="ai_sheet_q_need_interest">Choose at least one interest.</string>
+    <!-- UtilitiesTripAIText.swift:80 -->
+    <string name="ai_sheet_needs_children">Travelling with children</string>
+    <!-- UtilitiesTripAIText.swift:81 -->
+    <string name="ai_sheet_needs_step_free">Step-free access</string>
+    <!-- UtilitiesTripAIText.swift:82 -->
+    <string name="ai_sheet_needs_meals">Include meal breaks</string>
+    <!-- UtilitiesTripAIText.swift:150 -->
+    <string name="ai_sheet_replace">Replace Unaccepted Suggestions</string>
+    <!-- UtilitiesTripAIText.swift:151 -->
+    <string name="ai_sheet_replace_note">These suggestions will be replaced when the new ones are ready.</string>
+    <!-- UtilitiesTripAIText.swift:138 -->
+    <string name="ai_sheet_cancel_generation">Cancel Generation</string>
+    <!-- UtilitiesTripAIText.swift:153 -->
+    <string name="ai_sheet_progress_note">You can close this. Suggestions appear on the trip when they\'re ready.</string>
+    <!-- UtilitiesTripAIText.swift:154 -->
+    <string name="ai_sheet_try_again">Try Again</string>
+    <!-- UtilitiesTripAIText.swift:158 -->
+    <string name="ai_sheet_ready_note">They appear on the trip as AI suggestions. Nothing is added until an admin accepts it.</string>
+    <string name="ai_sheet_back">Back</string>
+    <!-- ViewsTripAISheet.swift:123 -->
+    <string name="ai_sheet_stage_done">Done</string>
+    <!-- ViewsTripAISheet.swift:577 -->
+    <string name="ai_sheet_stage_current">In progress</string>
+    <!-- ViewsTripAISheet.swift:577 -->
+    <string name="ai_sheet_stage_waiting">Waiting</string>
 </resources>

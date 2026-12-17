@@ -26,10 +26,29 @@ public object TripAiText {
     public const val SCOPE_THIS_DAY: String = "This Day"
     public const val SCOPE_SELECTED_DAYS: String = "Selected Days"
     public const val SCOPE_TOO_MANY_DAYS: String = "Choose up to 7 days."
+    public const val SCOPE_TOO_MANY_STOPS: String = "Choose fewer stops. A run can plan up to 10."
+    public const val SCOPE_NO_DAYS: String = "There are no days to plan yet. Add dates to the stops first."
+    public const val SCOPE_NOTHING_CHOSEN: String = "Choose at least one day."
+    public const val SCOPE_TITLE: String = "What should we plan?"
+    public const val SCOPE_DAY_PROMPT: String = "Day"
+    public const val SCOPE_DAYS_HEADER: String = "Days"
     public const val WAITING_TO_SYNC: String = "Waiting for your changes to sync"
     public const val FIX_STOPS_TITLE: String = "Some stops need dates or a place"
     public const val FIX_STOPS_DETAIL: String = "Add dates and a place to these stops so suggestions fit the right days."
     public const val FIX_STOP: String = "Edit Details"
+    public const val SYNCING_NOTE: String = "Suggestions use the trip as everyone sees it. This continues when your changes have synced."
+    public const val CONSENT_PREVIEW_TITLE: String = "Data Being Shared"
+    public const val CONSENT_PREVIEW_NOTE: String =
+        "Only this is sent. Notes, booking references, costs, links and who is assigned are never included."
+    public const val CONSENT_PREVIEW_TRIP: String = "Trip"
+    public const val CONSENT_PREVIEW_STOP: String = "Stop"
+    public const val CONSENT_PREVIEW_PLAN: String = "Plan"
+    public const val CONSENT_PREVIEW_EMPTY: String = "Nothing to share yet."
+    public const val CONSENT_SHARED_NOTE: String = "Everyone on the trip can see the suggestions and vote."
+    public const val QUESTIONS_HOURS_START: String = "Start"
+    public const val QUESTIONS_HOURS_END: String = "End"
+    public const val QUESTIONS_NEED_INTEREST: String = "Choose at least one interest."
+    public const val QUESTIONS_WALK_NONE: String = "No walking"
 
     // Consent
     public const val CONSENT_TITLE: String = "Share This Trip With AI?"
@@ -62,6 +81,12 @@ public object TripAiText {
     public const val SOMEONE_ELSE_IS_GENERATING: String = "Someone else is generating suggestions"
     public const val REPLACE_UNACCEPTED: String = "Replace Unaccepted Suggestions"
     public const val REPLACE_WOULD_REPLACE: String = "These suggestions will be replaced when the new ones are ready."
+    public const val REPLACE_NONE: String = "Nothing to replace."
+    public const val PROGRESS_NOTE: String = "You can close this. Suggestions appear on the trip when they're ready."
+    public const val TRY_AGAIN_BUTTON: String = "Try Again"
+    public const val READY_NOTE: String = "They appear on the trip as AI suggestions. Nothing is added until an admin accepts it."
+    public const val STAGES_HEADER: String = "Progress"
+    public const val COULDNT_START: String = "Couldn't Suggest an Itinerary"
 
     // Cards and decisions
     public const val ACCEPT: String = "Accept"
@@ -115,6 +140,15 @@ public object TripAiText {
     public const val ADMIN_POWERS: String = "Trip admins can suggest itineraries with AI and accept, edit or discard suggestions."
     public const val VIEWER_BECOMES_EDITOR: String = "They'll also be able to edit plans."
     public const val PLANNING_PRIVACY: String = "AI Planning Privacy"
+    public const val PLANNING_PRIVACY_DETAIL: String = "You always allow sharing this trip to suggest itineraries."
+    public const val REVOKE_TITLE: String = "Revoke AI Planning Permission?"
+    public const val COULDNT_CHANGE_ADMIN: String = "Couldn't Change Admin"
+    public const val COULDNT_REVOKE: String = "Couldn't Revoke Permission"
+    public const val REMOVE_ADMIN_NOTE: String =
+        "They won't be able to suggest itineraries or decide on suggestions any more. They can still edit plans."
+    public const val STEP_DOWN_TITLE: String = "Step Down as Admin?"
+    public const val STEP_DOWN_NOTE: String =
+        "You won't be able to suggest itineraries or decide on suggestions any more. You can still edit plans."
     public const val REVOKE: String = "Revoke"
     public const val REVOKE_NOTE: String = "This stops future sharing for this trip. It can't recall data already sent."
 
@@ -238,12 +272,40 @@ public object TripAiText {
     public fun madeAdmin(
         actor: String,
         member: String,
-    ): String = "$actor made $member a trip admin"
+    ): String = "$actor ${madeAdminPhrase(member)}"
 
     public fun removedAdmin(
         actor: String,
         member: String,
-    ): String = "$actor removed $member as a trip admin"
+    ): String = "$actor ${removedAdminPhrase(member)}"
+
+    /** The activity feed shows the actor's name apart, so it reads the rest. */
+    public fun madeAdminPhrase(member: String): String = "made $member a trip admin"
+
+    public fun removedAdminPhrase(member: String): String = "removed $member as a trip admin"
+
+    public fun makeAdminTitle(name: String): String = "Make $name a Trip Admin?"
+
+    public fun removeAdminTitle(name: String): String = "Remove $name as Trip Admin?"
+
+    public fun scopeWholeTripTooLong(days: Int): String = "This trip has $days days. Choose up to 7, or pick days."
+
+    public fun walkMinutes(minutes: Int): String = "$minutes min"
+
+    public fun suggestionsReady(count: Int): String = if (count == 1) "1 suggestion is ready" else "$count suggestions are ready"
+
+    /** A whole hour in the reader's short time format, as iOS's `hour(_:locale:)` (`9:00 AM`, `09:00`): the zone never matters. */
+    public fun hour(
+        hour: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String =
+        java.time.LocalTime
+            .of(hour.coerceIn(0, 23), 0)
+            .format(
+                java.time.format.DateTimeFormatter
+                    .ofLocalizedTime(java.time.format.FormatStyle.SHORT)
+                    .withLocale(locale),
+            )
 
     /** What a run's `error` says (iOS `runError`). */
     public fun runError(code: String?): String =

@@ -66,6 +66,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.TravelPoint
+import com.mwbm.clearlist.core.featureslogic.TripAiSheetRules
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripStay
@@ -373,6 +374,7 @@ private fun TripNodeScreen(
     var sheetTarget by rememberSaveable { mutableStateOf(node.id.toString()) }
     var reordering by rememberSaveable { mutableStateOf(false) }
     var showShare by rememberSaveable { mutableStateOf(false) }
+    var showAi by rememberSaveable { mutableStateOf(false) }
     var showActivity by rememberSaveable { mutableStateOf(false) }
     var showImportBooking by rememberSaveable { mutableStateOf(false) }
     var bookingToast by remember { mutableStateOf<String?>(null) }
@@ -428,6 +430,17 @@ private fun TripNodeScreen(
                             { showShare = true },
                             Modifier.testTag("trip-share"),
                         )
+                        // Owner or admin on a server that has it, signed in: nothing otherwise (AI trips A3; iOS `TripAIButton`).
+                        if (actions.ai.sheet != null &&
+                            TripAiSheetRules.showsSparkle(state.ai.signedIn, state.ai.isAvailable, state.ai.state, state.readOnly)
+                        ) {
+                            StyleIconButton(
+                                "sparkles",
+                                stringResource(R.string.ai_sheet_generate),
+                                { showAi = true },
+                                Modifier.testTag("trip-ai-generate"),
+                            )
+                        }
                         MoreMenu(
                             node,
                             root,
@@ -510,6 +523,23 @@ private fun TripNodeScreen(
                         symbol = if (toast == TripMuteResult.FAILED) "exclamationmark.triangle" else "checkmark.circle.fill",
                     )
                 }
+            }
+        }
+        // The Suggest Itinerary sheet; "Edit Details" on a stop opens that stop's editor over it (drawn after it, so on top).
+        val aiPorts = actions.ai.sheet
+        if (showAi && aiPorts != null) {
+            key(node.id) {
+                TripAiSheetHost(
+                    aiPorts,
+                    root.id,
+                    node.id.takeIf { node.isStop },
+                    lists = state.lists to state.items,
+                    onFixStop = {
+                        sheetTarget = it.toString()
+                        sheet = TripSheet.EDIT_STOP.name
+                    },
+                    onDismiss = { showAi = false },
+                )
             }
         }
         val target = state.list(UUID.fromString(sheetTarget))

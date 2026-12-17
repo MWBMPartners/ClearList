@@ -73,6 +73,8 @@ iosSourceInputs(
     "UtilitiesPlanVotes.swift",
     // AI trip suggestions on the trip screens (AI trips A2): the card's words and identifiers, the placement's rules, the edit form.
     "UtilitiesTripAI*.swift",
+    // The Suggest Itinerary sheet (AI trips A3): its state machine, steps and words.
+    "ServicesTripAISheetModel.swift",
 )
 
 tasks.withType<Test>().configureEach {

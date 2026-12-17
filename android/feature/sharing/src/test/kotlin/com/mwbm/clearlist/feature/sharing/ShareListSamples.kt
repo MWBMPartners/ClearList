@@ -7,6 +7,9 @@ import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.TripAiConsent
+import com.mwbm.clearlist.core.network.TripAiMode
+import com.mwbm.clearlist.core.network.TripAiState
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -90,5 +93,45 @@ internal object ShareListSamples {
     fun tripMember(): ShareListState =
         member().copy(
             list = lisbon.copy(isSharedRemotely = true, sharedAccountScope = ALEX, shareRole = ShareRole.EDITOR, shareOwnerId = OWNER),
+        )
+
+    // Trip admins (AI trips A3): the trip's AI planning as its sheet reads it, over [members] (Sam owns it, Alex is an admin, Jo views).
+
+    private fun id(raw: String): UUID = UUID.fromString(raw)
+
+    fun aiState(
+        admins: List<UUID> = listOf(id(ALEX)),
+        always: Boolean = false,
+        available: Boolean = true,
+        canManage: Boolean = true,
+        isOwner: Boolean = true,
+    ): TripAiState =
+        TripAiState(
+            tripId = lisbon.id,
+            mode = TripAiMode.SHARED,
+            available = available,
+            isOwner = isOwner,
+            canManage = canManage,
+            ownerId = id(OWNER),
+            adminIds = admins,
+            memberCount = 3,
+            consent = TripAiConsent(always, if (always) now else null),
+            serverTime = now,
+        )
+
+    /** The owner's People: Sam "Owner · Admin", Alex "Admin", Jo a viewer; "AI Planning Privacy" with Revoke while Sam always allows. */
+    fun tripAdmins(): ShareListState = tripOwner().copy(ai = TripAiShareUi(true, aiState(always = true)), invites = emptyList())
+
+    /** Alex's People: an admin who isn't the owner. */
+    fun tripAdminView(): ShareListState =
+        tripMember().copy(ai = TripAiShareUi(true, aiState(isOwner = false)), invites = emptyList(), recentActivity = emptyList())
+
+    /** Jo's People: a viewer sees the badges and no actions. */
+    fun tripViewerView(): ShareListState =
+        tripMember().copy(
+            myUserId = JO,
+            ai = TripAiShareUi(true, aiState(canManage = false, isOwner = false)),
+            invites = emptyList(),
+            recentActivity = emptyList(),
         )
 }

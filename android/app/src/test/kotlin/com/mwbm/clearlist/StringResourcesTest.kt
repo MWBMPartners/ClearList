@@ -523,6 +523,7 @@ class StringResourcesTest {
                 "bill_currency_no_results" to "iOS's ContentUnavailableView.search(text:), whose words are the system's",
                 "currency_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
                 "back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
+                "ai_sheet_back" to "The data preview's back button, which UIKit's navigation bar labels \"Back\" itself (AI trips A3)",
                 "currency_close_search" to "iOS 26's search field ends a search with its own button",
                 "share_cancel" to "iOS's confirmationDialog adds its own Cancel",
                 "stores_delete" to "iOS's onDelete swipe labels itself \"Delete\"",
