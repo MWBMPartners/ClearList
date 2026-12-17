@@ -15,7 +15,7 @@ import {
   ANTHROPIC_TIMEOUT_MS, EFFORT, INTERESTS, MAX_CANDIDATES, MAX_RUN_NODES, MAX_TOKENS, MODEL, PACE_PER_DAY, PROVIDER_BACKOFF_MS,
   PROVIDER_RETRIES,
 } from "./limits.ts";
-import { incoming, outgoing } from "./sanitize.ts";
+import { incoming, outgoing, personal } from "./sanitize.ts";
 import type { Interest, Preferences, RunErrorCode, Usage } from "./types.ts";
 
 /** Trip text sent: trip, stop and place names, plan names, and how many plans at most. */
@@ -45,9 +45,9 @@ Rules for your reply:
 - "query" is what to search for on a map to find it: its name and its town, at most 80 characters.
 - "category" is the one category from the schema that fits best.
 - "durationMinutes" is the typical length of a visit, from ${MIN_DURATION} to ${MAX_DURATION} minutes.
-- "reason" is one short plain sentence, at most 200 characters, saying why it suits these preferences.
+- "reason" describes the place itself in one short plain sentence, at most 200 characters: what it is and why it is worth a visit. Every member of the trip reads it, so never mention the traveller, their needs or preferences, health, mobility, age, children or diet, or any other person.
 - Spread the activities across the stops and days given. Don't propose a plan the trip already has, or the same place twice.
-- Respect the preferences: the interests, the budget, the pace, everything in the avoid list, and the needs (children, step-free access, meal breaks).
+- Respect the preferences: the interests, the budget, the pace, everything in the avoid list, and the needs (children, step-free access, meal breaks). The needs are private: use them only to choose, and never write about them.
 - Never write links, e-mail addresses, phone numbers, prices, booking or ticket claims, opening hours, times of day, HTML or Markdown, and never mention ids, accounts, people or permissions.`;
 
 /** The task, the first block of the user turn; the trip's JSON document is the second. */
@@ -195,7 +195,8 @@ const exactly = (o: Record<string, unknown>, keys: readonly string[]) =>
  *  long, any field or key outside the schema, a wrong type, a category outside the taxonomy, more than
  *  MAX_CANDIDATES activities. Dropped one by one: a stop index this run doesn't have, a duration outside
  *  15-240 minutes, a name or query that is empty or isn't plain text, a reason that isn't plain text, and a repeat of
- *  an earlier activity's name on the same stop. [listIds] is promptOf's. */
+ *  an earlier activity's name on the same stop. A reason that mentions a person's needs is blanked (sanitize.ts
+ *  `personal`). [listIds] is promptOf's. */
 export function readCandidates(text: string | null, listIds: string[]): Candidate[] {
   let reply: unknown;
   try {
@@ -223,7 +224,9 @@ export function readCandidates(text: string | null, listIds: string[]): Candidat
     const key = `${stop}\u0000${name.toLocaleLowerCase("en")}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ listId: listIds[stop], name, query, category: a.category as Interest, durationMinutes: minutes, reason });
+    // Every member reads the reason: one that mentions someone's accessibility, children or diet is blanked, whoever
+    // it was meant for (F1 review L3); the activity stays.
+    out.push({ listId: listIds[stop], name, query, category: a.category as Interest, durationMinutes: minutes, reason: personal(reason) ? "" : reason });
   }
   return out;
 }

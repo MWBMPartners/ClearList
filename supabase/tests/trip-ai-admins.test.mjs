@@ -32,6 +32,7 @@ const INTERNAL = ["clearlist_trip_ai_generation_allowed(uuid)", "clearlist_trip_
   "clearlist_trip_ai_suggestion_json(uuid,uuid)", "clearlist_utc_z(timestamp with time zone)", "list_shares_release_trip_ai()",
   "clearlist_trip_ai_begin(uuid,uuid,uuid,jsonb,uuid[],text)", "clearlist_trip_ai_cancel(uuid,uuid,uuid)", "clearlist_trip_ai_checkpoint(uuid,text)",
   "clearlist_trip_ai_cleanup()", "clearlist_trip_ai_consent_ok(uuid)", "clearlist_trip_ai_count(jsonb)",
+  "clearlist_trip_ai_always(uuid,uuid,text)", "clearlist_trip_ai_consent_live(uuid,uuid,text)",
   "clearlist_trip_ai_end_run(uuid,text,text,jsonb)", "clearlist_trip_ai_fail(uuid,text,jsonb)", "clearlist_trip_ai_free_stale(uuid,text,uuid)",
   "clearlist_trip_ai_hash(jsonb)", "clearlist_trip_ai_is_day(text)", "clearlist_trip_ai_open_run(uuid,uuid,text)",
   "clearlist_trip_ai_own_run(uuid,uuid,text,uuid)", "clearlist_trip_ai_prepare(uuid,uuid,jsonb)",
@@ -39,6 +40,7 @@ const INTERNAL = ["clearlist_trip_ai_generation_allowed(uuid)", "clearlist_trip_
   "clearlist_trip_ai_snapshot(uuid)",
   "clearlist_trip_ai_accept(uuid,uuid,jsonb,text,jsonb)", "clearlist_trip_ai_edit(uuid,uuid,uuid,integer,jsonb,jsonb,text,jsonb)",
   "clearlist_trip_ai_lock_trip(uuid)", "clearlist_trip_ai_decision_snapshot(text,uuid,jsonb)",
+  "clearlist_trip_ai_lock_actor(uuid,uuid)", "clearlist_trip_ai_recheck(uuid,uuid,text)",
   "clearlist_trip_ai_own_drafts(uuid,uuid,text,uuid[])", "clearlist_trip_ai_drafts(uuid,uuid,uuid[])",
   "clearlist_trip_ai_conflict(jsonb,uuid,date,timestamp with time zone,timestamp with time zone,tstzrange[])"];
 // SECURITY INVOKER: the feed guard reads current_user; the formatters and checks read no table of the app.
@@ -52,7 +54,7 @@ const CONSTRAINTS = {
   clearlist_trip_ai_settings: ["generation_values", "one_row", "pkey", "policy_version_range"],
   list_activity: [],
   trip_admins: ["granted_by_fkey", "pkey", "trip_id_fkey", "user_id_fkey"],
-  trip_ai_consents: ["pkey", "policy_version_range", "user_id_fkey"],
+  trip_ai_consents: ["mode_values", "pkey", "policy_version_range", "user_id_fkey"],
   trip_ai_runs: ["apple_calls_range", "attempts_range", "consent_values", "error_code_format", "input_tokens_range", "mode_values",
     "model_length", "output_tokens_range", "pkey", "policy_version_range", "preferences_object", "replace_ids_count", "scope_object",
     "snapshot_hash_format", "stage_values", "status_values", "user_id_fkey"],
@@ -83,7 +85,7 @@ const INDEXES = [
   "trip_admins:trip_admins_granted_by:CREATE INDEX trip_admins_granted_by ON public.trip_admins USING btree (granted_by) WHERE (granted_by IS NOT NULL)",
   "trip_admins:trip_admins_pkey:CREATE UNIQUE INDEX trip_admins_pkey ON public.trip_admins USING btree (trip_id, user_id)",
   "trip_admins:trip_admins_user:CREATE INDEX trip_admins_user ON public.trip_admins USING btree (user_id)",
-  "trip_ai_consents:trip_ai_consents_pkey:CREATE UNIQUE INDEX trip_ai_consents_pkey ON public.trip_ai_consents USING btree (trip_id, user_id)",
+  "trip_ai_consents:trip_ai_consents_pkey:CREATE UNIQUE INDEX trip_ai_consents_pkey ON public.trip_ai_consents USING btree (trip_id, user_id, mode)",
   "trip_ai_consents:trip_ai_consents_user:CREATE INDEX trip_ai_consents_user ON public.trip_ai_consents USING btree (user_id)",
   "trip_ai_runs:trip_ai_runs_one_live_local:CREATE UNIQUE INDEX trip_ai_runs_one_live_local ON public.trip_ai_runs USING btree (trip_id, user_id) WHERE ((status = 'generating'::text) AND (mode = 'local'::text))",
   "trip_ai_runs:trip_ai_runs_one_live_shared:CREATE UNIQUE INDEX trip_ai_runs_one_live_shared ON public.trip_ai_runs USING btree (trip_id) WHERE ((status = 'generating'::text) AND (mode = 'shared'::text))",

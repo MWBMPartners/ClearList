@@ -26,6 +26,14 @@ const MARKUP = /<\s*[a-z!/?][^>]*>|&(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);|\]\(/iu
 
 const BLANK = "…";
 
+// A person's needs or circumstances: accessibility, children, diet, health. A draft's reason is read by every member of
+// the trip, viewers included, so it must never carry them, whoever they were meant for (F1 review L3; design §4: shared
+// output need not disclose why a sensitive preference was selected).
+const PERSONAL = new RegExp(String.raw`\b(?:step[\s-]*free|wheel[\s-]*chairs?|accessib(?:le|ility)|mobility|disab(?:led|ility|ilities)`
+  + String.raw`|impair(?:ed|ments?)|kids?|child(?:ren)?|toddlers?|bab(?:y|ies)|infants?|prams?|pushchairs?|strollers?|buggy|buggies`
+  + String.raw`|families|family[\s-]*friendly|vegetarians?|vegans?|gluten|coeliacs?|celiacs?|lactose|halal|kosher|allerg(?:y|ies|ic|ens?)`
+  + String.raw`|diet(?:s|ary)?|pregnan(?:t|cy)|elderly|seniors?|your\s+needs|your\s+preferences)\b`, "iu");
+
 /** [text] with every e-mail address, link, phone or card number and id replaced by an ellipsis. */
 function blankOut(text: string): string {
   return text.replace(EMAIL, BLANK).replace(LINK, BLANK).replace(PHONE, BLANK)
@@ -72,4 +80,10 @@ export function plain(raw: unknown, max: number): string | null {
   if (typeof raw !== "string") return null;
   const text = cutCodePoints(clean(cutCodePoints(raw, max * 2 + 64)), max).trim();
   return text === "" ? null : text;
+}
+
+/** Whether [text] (model text, already cleaned) mentions a person's needs or circumstances: accessibility, children,
+ *  diet or health. Folded with NFKC first, as `unsafe`. */
+export function personal(text: string): boolean {
+  return PERSONAL.test(text.normalize("NFKC").replace(HIDDEN, ""));
 }

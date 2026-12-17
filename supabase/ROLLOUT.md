@@ -595,6 +595,10 @@ or removed member's draft votes and consent on that trip. Drafts never touch
 nothing until an admin accepts a draft (a later batch). A trip with no
 memberships, or an id the server doesn't hold as a list, is "local": its
 drafts are private to the account that asked, keyed by account and trip id.
+So is any id the account isn't on (F1 review L1): another account's trip,
+shared or not, answers exactly as an id that doesn't exist, so ids can't be
+probed, and consent is kept per account, trip and mode, so nothing given for a
+local trip counts once that id is a shared trip the account joins.
 None of this needs the switch: with it `off`, nothing creates drafts yet.
 B2a adds only functions (all service-only: the `trip-ai` Edge function, a
 later batch, calls them) and one cron job. `clearlist_trip_ai_snapshot` and
@@ -605,9 +609,12 @@ canonical vectors are `ios/ClearlistTests/TripAISnapshotVectors.json`);
 `…_checkpoint`, `…_publish`, `…_fail` and `…_cancel` run a session from
 consent to published drafts (API_CONTRACT §2.16). Generation quotas are counted
 in `clearlist_api_usage` under the new endpoint `trip-ai-generation` (one row
-per attempt, no content; refunded when it fails): 5 per account a rolling day,
-20 a UTC month, 10 failed attempts a day, 8 per trip a day, and a spend cap of
-200 for everyone per UTC day, all flagged for the owner; the receipt allowance,
+per attempt, no content; refunded to its account when it fails): 5 per account
+a rolling day, 20 a UTC month, 10 failed (refunded or dead) attempts a day, 8
+per trip a day, and a spend cap of 200 attempts for everyone per UTC day that
+counts every attempt, refunded ones included (an attempt cancelled or failed
+after its model call was still paid for; F1 review M1), all flagged for the
+owner; the receipt allowance,
 the link-preview limit and the Apple limits count only their own endpoints.
 `clearlist_reserve_apple_call` is replaced in place (same signature, security,
 grants and replies) with one more service, `trip-ai`: 60 calls a minute, 120 an
@@ -619,8 +626,11 @@ where `20261128180000` installed it) and schedules `cleanup-trip-ai` daily at
 03:45 UTC (`SELECT public.clearlist_trip_ai_cleanup()`; idempotent: an existing
 job of that name is unscheduled first): runs 30 days after they end, discarded
 and superseded drafts after 30 days, local drafts after 30 days, accepted
-drafts after 90, a deleted trip's drafts and runs, revoked consents after 30
-days. Check it after the push with
+drafts after 90, a deleted trip's drafts and runs, the drafts of a trip that
+isn't shared any more 30 days after their last change, revoked consents after
+30 days and any "Always allow" 12 months after it was given (it lapses then
+unless given again; F1 review L5). An admin's "Always allow" also goes when
+they are downgraded or lose admin rights. Check it after the push with
 `SELECT jobname, schedule FROM cron.job WHERE jobname = 'cleanup-trip-ai';`. The
 Edge function's model will be `claude-sonnet-5-5` (decided 16 December 2026,
 about half the cost of Opus; flagged for the owner), recorded per attempt in
@@ -629,9 +639,11 @@ B2b adds service-only functions for the Edge function's `accept` and `edit`
 (API_CONTRACT §2.16): `clearlist_trip_ai_accept`, `clearlist_trip_ai_edit`, the
 trip lock `clearlist_trip_ai_lock_trip` and three internal helpers. They take
 no lock on any ordinary write path and add no trigger: only an accept or a
-material edit locks one trip's lists and live plans (`FOR UPDATE`, in id
-order) for the length of its own transaction, so a plan edit or insert on that
-trip waits a moment behind it. Accepting a draft on a shared trip is **the
+material edit locks one trip's lists and plans, deleted ones too (`FOR UPDATE`,
+in id order), for the length of its own transaction, so a plan edit, insert or
+restore on that trip waits a moment behind it; before that it locks the
+deciding admin's membership and grant `FOR SHARE`, so a downgrade or removal
+of that admin waits too, and then reads their rights again (F1 review L6). Accepting a draft on a shared trip is **the
 only write the AI functions make to `list_items`**: one new ordinary row per
 draft (no column, policy or trigger change), written as
 the admin who accepted it (`user_id`, `last_modified_by`, `added_by` from
@@ -1113,8 +1125,14 @@ before a launch spike.
 AI trip generations (`trip-ai`, below) bill the same key: one Messages call
 per generation attempt (`claude-sonnet-5-5` at medium effort, at most 16 000
 output tokens, server-side fallback), plus one retry after a 429, 529 or 5xx,
-so at most two calls an attempt and 200 charged generations a day for
-everyone (`clearlist_trip_ai_begin`'s cap); size the limit for both.
+so at most two calls an attempt and 200 attempts a day for everyone
+(`clearlist_trip_ai_begin`'s cap, which counts refunded attempts too: at most
+400 model calls a day); size the limit for both. The cap is global, so many
+accounts together can use up the day's 200 and leave everyone else
+`budget_exhausted` until midnight UTC: that is its purpose, but confirm with the
+owner that the live project's sign-up settings (anonymous sign-ins, e-mail
+sign-up) make accounts costly enough, since the per-account limits are only as
+strong as account creation is expensive.
 
 ## Booking import (`parse-receipt` mode `booking`, M9b)
 
@@ -1203,7 +1221,13 @@ with `generation = 'off'` (a generation already running isn't stopped: it
 publishes, or ends at a checkpoint if its consent or the requester's rights are
 gone). A generation runs after the 202 through `EdgeRuntime.waitUntil` with a
 140-second deadline; the project's background wall-clock limit must allow it
-(measure it on staging before the beta). The model stage (B4,
+(measure it on staging before the beta). Also on staging, with two connections
+(PGlite has one, so these are reasoned and staged in tests, not raced): an
+accept or material edit racing (a) the owner downgrading or removing the
+deciding admin, which must wait for the decision or refuse it, and (b) an app
+restoring a deleted plan of the trip (`deleted_at` back to null), which must
+wait for the decision (F1 review L6); and a material edit racing another
+admin's name-only edit, which must keep the new name (L7). The model stage (B4,
 `trip-ai/anthropic.ts`) makes one Anthropic Messages call with a 90-second
 deadline of its own (every try and the 2-second wait before the one retry,
 after a 429, 529 or 5xx); it sends fixed instructions and a cleaned JSON
@@ -1217,7 +1241,11 @@ HTTP statuses and run error codes.
 Apple (B5b, `trip-ai/apple.ts`, `planner.ts`, `decide.ts`): after the model
 stage, each activity's query is searched near its stop and a place is kept
 only when the match is close (50 km) and plausible; then the routes the
-scheduler needs are asked as ETA matrices. Every Apple call is reserved first
+scheduler needs are asked as ETA matrices (each activity with its stop, the six
+nearest plans of its stop on the scope's days and the other activities; at most
+480 pairs, and only the legs the run's remaining calls can carry, so a trip's
+size never adds CPU work: a 500-plan upload's places stage takes milliseconds,
+F1 review M2). Every Apple call is reserved first
 under the `trip-ai` service of `clearlist_reserve_apple_call` (60 a minute,
 120 an hour, 240 a day per account, and the shared Maps budget of 20,000 a
 day), at most 48 a generation and 12 an accept or edit; the account's own
@@ -1232,7 +1260,10 @@ and edit check each draft against the trip as it is (the hard rules SQL checks
 again, and the travel from the plan before it and to the one after), answer
 `409 conflict` or `422 checks_required` (the admin confirms with
 `acknowledgeChecks`), and check once more if the trip changes before the
-commit. Measure on staging before the beta: the search-match rate (places
+commit. They ask Apple about the trip's places only while the deciding admin's
+own consent holds ("Always allow", or a live "Allow once" session); otherwise
+every leg is unverified and nothing of the trip goes to Apple (F1 review L2), so
+an admin who never consented confirms each timed decision. Measure on staging before the beta: the search-match rate (places
 found per activity), the share of drafts that need checking, Apple calls per
 generation, and the SMOKE TEST fields `places` already lists (the ETA
 coordinate echo and transit ETAs), which these routes rely on too.
@@ -1244,13 +1275,17 @@ coordinate echo and transit ETAs), which these routes rely on too.
   generations count against the requester (as built) or the owner.
 - O1, the quotas (plan §2.6; in `clearlist_trip_ai_begin`, `clearlist_trip_ai_open_run` and `supabase/functions/trip-ai/limits.ts`):
   5 generations per account a rolling day, 20 a UTC month, 8 per trip a rolling day, 10 failed attempts a rolling
-  day (refunded), 200 for everyone per UTC day (the spend cap), 20 consent sessions per account an hour, 2 attempts
+  day (refunded or dead), 200 attempts for everyone per UTC day (the spend cap, refunded attempts included), 20
+  consent sessions per account an hour, 2 attempts
   per session; the run deadline (140 s), the model's timeout (90 s), the heartbeat (240 s), 48 Apple calls a
   generation and 12 an accept or edit; the trip's 120-draft limit.
 - O2, packaging: a free allowance or a subscription, and who funds a shared trip (design §11).
 - O3, the planning horizon: 7 days and 10 stops per run, or more.
-- O4, retention (30 days for runs, discarded and superseded and local drafts; 90 for accepted drafts) and the consent
-  and privacy wording, including Anthropic's data handling and the mapping provider's terms.
+- O4, retention (30 days for runs, discarded and superseded and local drafts; 90 for accepted drafts; 30 days after
+  their last change for the drafts of a trip that isn't shared any more; "Always allow" lapses after 12 months unless
+  given again, F1 review L5) and the consent and privacy wording, including Anthropic's data handling and the mapping
+  provider's terms. The consent text should say that decisions (accept, edit) ask Apple for travel times only while
+  the deciding admin's own consent holds (F1 review L2).
 - O5, whether and when to start ownership transfer (plan §2.4; not in version one).
 - O6, the opening-hours provider (none yet: every draft says "Opening hours not checked").
 - O7, rollout: the beta allowlist, when to switch `generation` to `on`, and a staging project for the
@@ -1258,6 +1293,21 @@ coordinate echo and transit ETAs), which these routes rely on too.
 - O8, whether to keep or drop the `dd4cfaf7` toolchain edits (saved as a patch by batch B0).
 - O9, whether local-only trips ship in version one (plan: yes; they need a signed-in account, and the snapshot
   leaves the device only after consent).
+- L4 (F1 security review), by design and kept: **delegated admins can raise viewers to editors.** Making a viewer a
+  trip admin makes them an editor (design §2), and removing admin leaves them an editor, so an admin, not only the
+  owner, can permanently give a viewer edit rights. Confirm it, or restrict making a viewer an admin to the owner (or
+  restore the viewer role when a non-owner removes the grant).
+- Residual risks from the same review, for the owner to accept (no code change):
+  - I1: an editor who isn't an admin can copy what they can read of a shared trip into a "local" trip of their own and
+    generate on it; the server can't tell a copy from a device trip. The admin gate controls shared drafts, not what a
+    member may send to the model from their own device.
+  - I2: plan, stop, place and trip names go to Anthropic as typed (e-mail addresses, links, phone and card numbers and
+    ids are blanked), so they may carry people's names or booking references. The apps' "View data being shared"
+    preview must show exactly the document `promptOf` builds.
+  - I4: accepts and edits spend the product-wide Maps budget (20,000 a day, shared with `places`) even while generation
+    is off: at most 12 calls a request and 240 a day per account, and now only with the deciding admin's consent.
+  - I5: every `begin` queues on one global lock and counts today's usage rows across all endpoints; fine for the beta,
+    but add an index on `clearlist_api_usage (endpoint, called_at)` (a new migration) before switching to `on`.
 
 ## Smoke and lifecycle checks
 

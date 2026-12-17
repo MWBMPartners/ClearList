@@ -16,6 +16,12 @@
 -- Apple 'trip-ai' service and retention.
 -- Part 4 (batch B2b): accepting and editing drafts under the trip lock; and
 -- (batch B5b) the drafts the Edge function reads to check their travel first.
+-- The F1 security review's fixes are marked "F1 review" where they are: the
+-- daily cap counting refunded attempts (M1), every id a caller isn't on as
+-- their own local trip and consents kept per mode (L1), consent before a
+-- decision's Apple calls (L2), consent and draft retention (L5), rights read
+-- again under the decision's locks (L6, L7), plain draft names (L8) and a
+-- published row's day within its own stop (I3).
 --
 -- A trip keeps one owner and its owner / editor / viewer memberships. A
 -- delegated trip admin is a grant on the trip's root (trip_admins) held by a
@@ -160,11 +166,18 @@ CREATE TRIGGER list_shares_release_trip_admin AFTER DELETE ON public.list_shares
 -- editor again later doesn't make them an admin again. A membership row
 -- moved to another person or list (only the owner can write those columns)
 -- takes it too. WHEN compares the stored rows, so re-sending the same
--- editor role fires nothing.
+-- editor role fires nothing. An editor's demotion or a moved row also takes
+-- their "Always allow" for the shared trip: it was only usable while they
+-- managed it, and must not come back with a later promotion (F1 review L5;
+-- design §4). The function is defined before trip_ai_consents exists;
+-- plpgsql reads the table when the trigger runs.
 CREATE FUNCTION public.list_shares_demote_trip_admin() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   DELETE FROM public.trip_admins a WHERE a.trip_id = OLD.list_id AND a.user_id = OLD.user_id;
+  IF OLD.role = 'editor' OR NEW.user_id IS DISTINCT FROM OLD.user_id OR NEW.list_id IS DISTINCT FROM OLD.list_id THEN
+    DELETE FROM public.trip_ai_consents c WHERE c.trip_id = OLD.list_id AND c.user_id = OLD.user_id AND c.mode = 'shared';
+  END IF;
   RETURN NULL;
 END;
 $$;
@@ -175,7 +188,8 @@ CREATE TRIGGER list_shares_demote_trip_admin AFTER UPDATE OF role, user_id, list
   EXECUTE FUNCTION public.list_shares_demote_trip_admin();
 
 -- A trip root that stops being one (moved under another trip, or its layout
--- changed) or whose owner changes drops every grant on it. WHEN reads the
+-- changed) or whose owner changes drops every grant on it, and every
+-- "Always allow" for it as a shared trip (F1 review L5). WHEN reads the
 -- stored rows, so only an actual change to a trip root fires it: M5's guard
 -- keeps a non-owner's shape, and full-row writes of other lists or of an
 -- unchanged trip fire nothing. Deleting the trip (deleted_at) keeps the
@@ -185,6 +199,7 @@ CREATE FUNCTION public.grocery_lists_release_trip_admins() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   DELETE FROM public.trip_admins a WHERE a.trip_id = NEW.id;
+  DELETE FROM public.trip_ai_consents c WHERE c.trip_id = NEW.id AND c.mode = 'shared';
   RETURN NULL;
 END;
 $$;
@@ -256,7 +271,9 @@ CREATE TRIGGER list_activity_admin_actions BEFORE INSERT ON public.list_activity
 -- after it) or has committed before (and this call sees it).
 --
 -- Enabling a viewer makes them an editor in the same transaction (the
--- design's §2); removing admin leaves the role alone. One activity row is
+-- design's §2); removing admin leaves the role alone (both by design: a
+-- delegated admin can raise a viewer to editor, an owner decision in
+-- ROLLOUT), and takes the member's "Always allow" for the trip. One activity row is
 -- written only when the grant changed, authored by the caller (named from
 -- their profile, as list_activity_author_name names end users) with the
 -- member's name (their membership's display name, else their profile's) as
@@ -314,6 +331,8 @@ BEGIN
   ELSE
     DELETE FROM public.trip_admins a WHERE a.trip_id = p_trip AND a.user_id = p_member;
     v_changed := FOUND;
+    -- Their "Always allow" was only usable while they managed the trip (F1 review L5).
+    DELETE FROM public.trip_ai_consents c WHERE c.trip_id = p_trip AND c.user_id = p_member AND c.mode = 'shared';
   END IF;
 
   IF v_changed THEN
@@ -346,24 +365,32 @@ GRANT EXECUTE ON FUNCTION public.clearlist_set_trip_admin(uuid, uuid, boolean) T
 -- every draft and its poll tallies; only the owner and admins decide. A trip
 -- with no memberships (or not on the server at all) is "local": its drafts
 -- are private to the account that asked for them, keyed by that account and
--- the trip id, so nobody can claim another account's trip id. None of the
+-- the trip id, so nobody can claim another account's trip id. So is any id
+-- the caller isn't on (F1 review L1): another account's trip, shared or not,
+-- answers exactly as an id that doesn't exist, the caller's own local trip,
+-- and nothing done under it ever reaches that trip. None of the
 -- four tables is readable by clients: the apps go through the RPCs below,
 -- which return one state shape (API_CONTRACT §3.22). Nothing here is
 -- published for realtime; the apps poll.
 
 -- ── Consent ("Always allow" for one trip) ───────────────────────────────────
 
--- One row per account and trip, for "Always allow for this trip"; "Allow
--- once" lives on the run. Revoking keeps the row with revoked_at, so a later
--- grant is a new decision. No foreign key on trip_id: local trips aren't on
--- the server. A member leaving a shared trip loses it (trigger below).
+-- One row per account, trip and mode, for "Always allow for this trip";
+-- "Allow once" lives on the run. Revoking keeps the row with revoked_at, so a
+-- later grant is a new decision. No foreign key on trip_id: local trips
+-- aren't on the server. The mode keeps an account's local trip of an id and
+-- the shared trip of that id apart (F1 review L1): consent given for one never
+-- counts for the other, so a trip that becomes shared, or that its holder
+-- joins, asks again. A member leaving a shared trip, or no longer managing
+-- it, loses it (triggers below).
 CREATE TABLE public.trip_ai_consents (
   trip_id uuid NOT NULL,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  mode text NOT NULL CONSTRAINT trip_ai_consents_mode_values CHECK (mode IN ('shared', 'local')),
   policy_version integer NOT NULL CONSTRAINT trip_ai_consents_policy_version_range CHECK (policy_version >= 1),
   granted_at timestamptz NOT NULL DEFAULT now(),
   revoked_at timestamptz,
-  PRIMARY KEY (trip_id, user_id)
+  PRIMARY KEY (trip_id, user_id, mode)
 );
 CREATE INDEX trip_ai_consents_user ON public.trip_ai_consents (user_id);
 
@@ -417,7 +444,10 @@ CREATE UNIQUE INDEX trip_ai_runs_one_live_local ON public.trip_ai_runs (trip_id,
 -- times, a local day in its zone and at most 8 hours; an untimed one is an
 -- Idea. revision counts material edits; votes belong to one revision. A
 -- shared draft belongs to the trip; a local one also to its owner_user_id.
--- Text is plain: no control characters.
+-- Text is plain: no control characters, and no bidi or invisible format
+-- character (the ones the Edge function's cleaning removes; the zero-width
+-- joiners emoji and some scripts need are kept), so an edited name can't
+-- spoof its own reading order (F1 review L8).
 CREATE TABLE public.trip_ai_suggestions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   trip_id uuid NOT NULL,
@@ -426,9 +456,11 @@ CREATE TABLE public.trip_ai_suggestions (
   owner_user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,
   list_id uuid NOT NULL,
   name text NOT NULL CONSTRAINT trip_ai_suggestions_name_text
-    CHECK (char_length(name) BETWEEN 1 AND 200 AND name !~ '[\u0001-\u001f\u007f-\u009f]'),
+    CHECK (char_length(name) BETWEEN 1 AND 200 AND name !~ '[\u0001-\u001f\u007f-\u009f]'
+           AND name !~ '[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]'),
   reason text NOT NULL CONSTRAINT trip_ai_suggestions_reason_text
-    CHECK (char_length(reason) <= 500 AND reason !~ '[\u0001-\u001f\u007f-\u009f]'),
+    CHECK (char_length(reason) <= 500 AND reason !~ '[\u0001-\u001f\u007f-\u009f]'
+           AND reason !~ '[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]'),
   category text NOT NULL CONSTRAINT trip_ai_suggestions_category_values
     CHECK (category IN ('food', 'culture', 'history', 'nature', 'shopping', 'nightlife', 'relaxation')),
   day_date date CONSTRAINT trip_ai_suggestions_day_date_range CHECK (day_date BETWEEN DATE '1970-01-01' AND DATE '9999-12-31'),
@@ -533,7 +565,8 @@ REVOKE ALL ON FUNCTION public.clearlist_utc_z(timestamptz) FROM PUBLIC, anon, au
 -- How AI planning treats p_trip: 'shared' for a live trip root with at least
 -- one membership; 'local' for a live trip root with none, or an id that
 -- isn't a list on the server (a trip kept on the device); 'invalid' for any
--- other list (a stop, a list that isn't a trip, a deleted list).
+-- other list (a stop, a list that isn't a trip, a deleted list). What it means
+-- for a given account is clearlist_trip_ai_access's answer.
 CREATE FUNCTION public.clearlist_trip_ai_mode(p_trip uuid) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT CASE
@@ -547,9 +580,12 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_mode(uuid) FROM PUBLIC, anon, au
 GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_mode(uuid) TO service_role;
 
 -- p_user's access to p_trip: 'shared' or 'local', or the contract's refusal
--- (API_CONTRACT §3.22). The hint is the Edge function's error code. Someone
--- off a shared trip, or off a stop or list they name, gets "Not a member"
--- whatever the id is, so ids can't be probed; a member naming a stop or a
+-- (API_CONTRACT §3.22). The hint is the Edge function's error code. An id
+-- the caller isn't on (owner or member of its live tree) is the caller's own
+-- local trip of that id, whatever it is on the server: another account's
+-- trip, shared or not, its stop, a list, a deleted list, or nothing at all.
+-- One answer for all, so ids can't be probed, and everything a local trip
+-- holds is keyed by the caller (F1 review L1). A member naming a stop or a
 -- list that isn't a trip gets "Invalid". On a local trip the caller manages
 -- their own drafts. p_manage asks for the owner or an admin.
 CREATE FUNCTION public.clearlist_trip_ai_access(p_user uuid, p_trip uuid, p_manage boolean)
@@ -564,12 +600,12 @@ BEGIN
   IF p_trip IS NULL THEN
     RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
   END IF;
+  IF public.clearlist_bill_list_role(p_trip, p_user) IS NULL THEN
+    RETURN 'local';
+  END IF;
   v_mode := public.clearlist_trip_ai_mode(p_trip);
   IF v_mode = 'local' THEN
     RETURN 'local';
-  END IF;
-  IF public.clearlist_bill_list_role(p_trip, p_user) IS NULL THEN
-    RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
   END IF;
   IF v_mode = 'invalid' THEN
     RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
@@ -596,6 +632,22 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_members(uuid) FROM PUBLIC, anon, authenticated;
+
+-- When p_user's "Always allow" for p_trip in p_mode was granted, while it
+-- holds: unrevoked, under the current data-policy version, and granted (or
+-- granted again) in the last 12 months (CONSENT_MONTHS, flagged for the
+-- owner: "Always" lapses after a year unless renewed, and the daily clean-up
+-- deletes it; F1 review L5); else null. The one reading of a consent row:
+-- the state, a run's checkpoints and a decision's Apple calls all go
+-- through it.
+CREATE FUNCTION public.clearlist_trip_ai_always(p_user uuid, p_trip uuid, p_mode text) RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT c.granted_at FROM public.trip_ai_consents c
+  WHERE c.trip_id = p_trip AND c.user_id = p_user AND c.mode = p_mode AND c.revoked_at IS NULL
+    AND c.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1)
+    AND c.granted_at > now() - interval '12 months';
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_always(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 
 -- One draft as the contract's Suggestion object, for p_user: tallies count
 -- the current members' votes on the current revision; myVote is p_user's.
@@ -667,7 +719,7 @@ DECLARE
   v_mode text := public.clearlist_trip_ai_access(p_user, p_trip, false);
   v_owner uuid;
   v_run uuid;
-  v_granted timestamptz;
+  v_granted timestamptz := public.clearlist_trip_ai_always(p_user, p_trip, v_mode);
   v_policy integer := COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1);
 BEGIN
   IF v_mode = 'shared' THEN
@@ -685,8 +737,6 @@ BEGIN
     WHERE r.trip_id = p_trip AND r.mode = v_mode AND r.user_id = p_user AND r.created_at >= now() - interval '1 hour'
     ORDER BY r.created_at DESC, r.id DESC LIMIT 1;
   END IF;
-  SELECT c.granted_at INTO v_granted FROM public.trip_ai_consents c
-  WHERE c.trip_id = p_trip AND c.user_id = p_user AND c.revoked_at IS NULL AND c.policy_version = v_policy;
 
   RETURN json_build_object(
     'tripId', p_trip,
@@ -739,8 +789,9 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_state(uuid) TO authenticated;
 
 -- The caller's draft p_suggestion, checked as the contract says: an unknown
 -- id or someone else's local draft is "Not a member" (one answer); a shared
--- draft needs the caller on its trip (and an admin with p_manage). Returns
--- the draft's trip and mode. Nothing is locked: callers lock afterwards.
+-- draft needs the caller on its still-shared trip (and an admin with
+-- p_manage): access answering 'local' means they aren't. Returns the draft's
+-- trip and mode. Nothing is locked: callers lock afterwards.
 CREATE FUNCTION public.clearlist_trip_ai_draft_access(p_user uuid, p_suggestion uuid, p_manage boolean)
 RETURNS TABLE (trip_id uuid, mode text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -755,8 +806,8 @@ BEGIN
      OR (v_s.mode = 'shared' AND public.clearlist_trip_ai_mode(v_s.trip_id) <> 'shared') THEN
     RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
   END IF;
-  IF v_s.mode = 'shared' THEN
-    PERFORM public.clearlist_trip_ai_access(p_user, v_s.trip_id, p_manage);
+  IF v_s.mode = 'shared' AND public.clearlist_trip_ai_access(p_user, v_s.trip_id, p_manage) <> 'shared' THEN
+    RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
   END IF;
   RETURN QUERY SELECT v_s.trip_id, v_s.mode;
 END;
@@ -953,7 +1004,7 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_restore(uuid, integer) TO aut
 -- ── Revoking consent ────────────────────────────────────────────────────────
 
 -- §3.27: any signed-in account withdraws its own consent for p_trip: its
--- "Always allow" is revoked, and its sessions on the trip end (consent
+-- "Always allow" is revoked (in either mode), and its sessions on the trip end (consent
 -- expired; a questionnaire or a generation still running is cancelled with
 -- error consent_revoked and stops at its next checkpoint). It touches only
 -- the caller's rows, so it needs no membership: someone who left can still
@@ -1007,8 +1058,10 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_revoke_consent(uuid) TO authe
 --     'trip-ai-generation' (no content; the Apple calls have their own
 --     endpoint 'trip-ai'): 5 per account in a rolling 24 hours and 20 per UTC
 --     calendar month, successful or running; 8 per trip in a rolling 24
---     hours, anyone's; 10 failed attempts per account in a rolling 24 hours;
---     200 for everyone per UTC day (the spend cap). A failed run is refunded.
+--     hours, anyone's; 10 failed attempts (refunded or dead) per account in a
+--     rolling 24 hours; 200 attempts for everyone per UTC day (the spend cap:
+--     kept, refunded or dead alike, since each may have paid for a model
+--     call). A failed run is refunded to its requester's allowance only.
 --   a run: 2 attempts; 1-10 stops and 1-7 days; at most 16 drafts published
 --     at once and 120 suggested drafts per trip; a heartbeat older than 240
 --     seconds is dead.
@@ -1019,7 +1072,10 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_revoke_consent(uuid) TO authe
 --     account, spending the shared Maps budget.
 --   retention (daily job cleanup-trip-ai, 03:45 UTC): runs 30 days after they
 --     end; discarded and superseded drafts 30 days; local drafts 30 days;
---     accepted drafts 90 days; revoked consents 30 days.
+--     accepted drafts 90 days; a shared trip's drafts 30 days after their
+--     last change once the trip isn't shared any more; revoked consents 30
+--     days; any "Always allow" 12 months after it was given, unless given
+--     again (it stops counting then too).
 
 -- ── The trip snapshot ───────────────────────────────────────────────────────
 
@@ -1104,8 +1160,9 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_hash(jsonb) TO service_role;
 -- A planning stage's view of p_trip for p_actor, who must manage it: the
 -- mode, the snapshot (a shared trip's from the server; a local trip's is
 -- p_local, the Edge function's validated upload, required there and refused
--- for a shared trip), its hash, and the nodes without days (no zone or no
--- start: the trip_incomplete ones, sorted).
+-- for a shared trip), its hash, the nodes without days (no zone or no
+-- start: the trip_incomplete ones, sorted), and whether p_actor's consent
+-- holds now (clearlist_trip_ai_consent_live: a decision asks Apple only then).
 CREATE FUNCTION public.clearlist_trip_ai_prepare(p_actor uuid, p_trip uuid, p_local jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -1126,7 +1183,8 @@ BEGIN
   END IF;
   RETURN jsonb_build_object('mode', v_mode, 'snapshot', v_snapshot, 'hash', public.clearlist_trip_ai_hash(v_snapshot),
     'incomplete', COALESCE((SELECT jsonb_agg(n->>'id' ORDER BY n->>'id') FROM jsonb_array_elements(v_snapshot->'nodes') n
-                            WHERE n->>'startDate' IS NULL OR n->>'zone' IS NULL), '[]'::jsonb));
+                            WHERE n->>'startDate' IS NULL OR n->>'zone' IS NULL), '[]'::jsonb),
+    'consent', public.clearlist_trip_ai_consent_live(p_actor, p_trip, v_mode));
 END;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_prepare(uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
@@ -1147,17 +1205,33 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_is_day(text) FROM PUBLIC, anon, 
 
 -- Whether a run's consent still holds: its session hasn't expired, it was
 -- given under the current data-policy version, and an "always" session's
--- consent row is unrevoked.
+-- consent still holds (clearlist_trip_ai_always).
 CREATE FUNCTION public.clearlist_trip_ai_consent_ok(p_run uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT COALESCE((
     SELECT r.consent_expires_at > now()
        AND r.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1)
-       AND (r.consent = 'once' OR EXISTS (SELECT 1 FROM public.trip_ai_consents c
-             WHERE c.trip_id = r.trip_id AND c.user_id = r.user_id AND c.revoked_at IS NULL AND c.policy_version = r.policy_version))
+       AND (r.consent = 'once' OR public.clearlist_trip_ai_always(r.user_id, r.trip_id, r.mode) IS NOT NULL)
     FROM public.trip_ai_runs r WHERE r.id = p_run), false);
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_consent_ok(uuid) FROM PUBLIC, anon, authenticated;
+
+-- Whether p_user's consent to p_trip's data leaving the server (in mode
+-- p_mode) holds now: their "Always allow" (clearlist_trip_ai_always), or an
+-- "Allow once" session of theirs on the trip whose consent hasn't ended,
+-- under the current data-policy version. A decision (accept, edit) asks
+-- Apple about the trip's places only then; otherwise its travel is
+-- unverified and the admin confirms it (F1 review L2; design §4: consent
+-- blocks every external planning call until it is given).
+CREATE FUNCTION public.clearlist_trip_ai_consent_live(p_user uuid, p_trip uuid, p_mode text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT public.clearlist_trip_ai_always(p_user, p_trip, p_mode) IS NOT NULL
+      OR EXISTS (SELECT 1 FROM public.trip_ai_runs r
+                 WHERE r.trip_id = p_trip AND r.user_id = p_user AND r.mode = p_mode AND r.consent = 'once'
+                   AND r.consent_expires_at > now()
+                   AND r.policy_version = COALESCE((SELECT s.policy_version FROM public.clearlist_trip_ai_settings s WHERE s.id), 1));
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_consent_live(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 
 -- A whole number from a JSON value, or null (usage figures).
 CREATE FUNCTION public.clearlist_trip_ai_count(p jsonb) RETURNS integer
@@ -1256,7 +1330,9 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_own_run(uuid, uuid, text, uuid) 
 -- on the trip expire. While a generation is live on the trip (anyone's on a
 -- shared trip) it is run_active: the state shows that run instead. At most
 -- 20 sessions per account an hour (rate_limited, DETAIL {"retryAfter":
--- seconds}). Returns the state, whose run is the new questionnaire.
+-- seconds}). Returns the state, whose run is the new questionnaire. The
+-- consent row is the trip's in this mode (an account's local trip of an id
+-- and the shared trip of that id never share one).
 CREATE FUNCTION public.clearlist_trip_ai_open_run(p_actor uuid, p_trip uuid, p_consent text) RETURNS json
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -1288,9 +1364,9 @@ BEGIN
   INSERT INTO public.trip_ai_runs (trip_id, user_id, mode, consent, policy_version, consent_expires_at)
   VALUES (p_trip, p_actor, v_mode, p_consent, v_policy, now() + interval '30 minutes');
   IF p_consent = 'always' THEN
-    INSERT INTO public.trip_ai_consents AS c (trip_id, user_id, policy_version, granted_at, revoked_at)
-    VALUES (p_trip, p_actor, v_policy, now(), NULL)
-    ON CONFLICT (trip_id, user_id) DO UPDATE SET policy_version = EXCLUDED.policy_version, granted_at = now(), revoked_at = NULL;
+    INSERT INTO public.trip_ai_consents AS c (trip_id, user_id, mode, policy_version, granted_at, revoked_at)
+    VALUES (p_trip, p_actor, v_mode, v_policy, now(), NULL)
+    ON CONFLICT (trip_id, user_id, mode) DO UPDATE SET policy_version = EXCLUDED.policy_version, granted_at = now(), revoked_at = NULL;
   END IF;
   RETURN public.clearlist_trip_ai_state_for(p_actor, p_trip);
 END;
@@ -1379,8 +1455,10 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_set_scope(uuid, uuid, uuid, j
 -- Quotas, in clearlist_api_usage rows of endpoint 'trip-ai-generation' (one
 -- per attempt: PENDING while it runs, kept when it publishes, refunded when
 -- it fails; a PENDING row older than 15 minutes is dead): per account 5 in a
--- rolling 24 hours, 20 in the UTC month, 10 refunded in a rolling 24 hours;
--- per trip 8 in a rolling 24 hours; for everyone 200 per UTC day. Raises
+-- rolling 24 hours and 20 in the UTC month (kept or running), 10 failed in a
+-- rolling 24 hours (refunded or dead); per trip 8 in a rolling 24 hours (kept
+-- or running); for everyone 200 attempts per UTC day, whatever became of
+-- them (each may have paid for a model call; a refund never reopens it). Raises
 -- for access (as clearlist_trip_ai_access), run_not_found / consent_required
 -- (not the caller's run), and invalid_request (no scope yet, bad arguments).
 -- Begins queue on one lock, so no quota can be passed by sending requests
@@ -1446,8 +1524,11 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
       'retry_after', greatest(1, ceil(extract(epoch FROM v_month + interval '1 month' - now())))::int, 'run', NULL);
   END IF;
+  -- Failed attempts: refunded ones, and dead reservations (a generation that never settled may well have paid for
+  -- its model call; it is refunded from the allowance above, not from this cap).
   SELECT a.called_at INTO v_at FROM public.clearlist_api_usage a
-  WHERE a.user_id = p_actor AND a.endpoint = 'trip-ai-generation' AND a.called_at > now() - interval '24 hours' AND NOT a.success
+  WHERE a.user_id = p_actor AND a.endpoint = 'trip-ai-generation' AND a.called_at > now() - interval '24 hours'
+    AND (NOT a.success OR (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes'))
   ORDER BY a.called_at DESC OFFSET c_failed_day - 1 LIMIT 1;
   IF FOUND THEN
     RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
@@ -1463,10 +1544,10 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'reason', 'rate_limited',
       'retry_after', greatest(1, ceil(extract(epoch FROM v_at + interval '24 hours' - now())))::int, 'run', NULL);
   END IF;
-  -- Everyone: the day's spend cap.
+  -- Everyone: the day's spend cap bounds paid model calls, so it counts every attempt started today, kept,
+  -- refunded, running or dead: a refund gives the requester's allowance back, never the day's money (F1 review M1).
   SELECT count(*) INTO v_n FROM public.clearlist_api_usage a
-  WHERE a.endpoint = 'trip-ai-generation' AND a.called_at >= v_midnight
-    AND a.success AND NOT (COALESCE(a.error_code, '') = 'PENDING' AND a.called_at < now() - interval '15 minutes');
+  WHERE a.endpoint = 'trip-ai-generation' AND a.called_at >= v_midnight;
   IF v_n >= c_global_day THEN
     RETURN jsonb_build_object('allowed', false, 'reason', 'budget_exhausted',
       'retry_after', greatest(1, ceil(extract(epoch FROM v_midnight + interval '1 day' - now())))::int, 'run', NULL);
@@ -1539,7 +1620,8 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_checkpoint(uuid, text) TO ser
 -- and dayDate, startAt, endAt, place {name, address, lat, lng, tz, mapsId},
 -- travelMinutes, routeSource, routeCheckedAt (optional, may be null). A row
 -- must be on a stop and day of the run's scope; on a shared trip its stop
--- must be in the trip and its zone the stop's; a timed row's start falls on
+-- must be in the trip, its zone the stop's and its day one of the stop's own
+-- days (F1 review I3); a timed row's start falls on
 -- its day in its zone; every table CHECK holds; the trip may hold at most 120
 -- suggested drafts afterwards. Any failure raises (invalid_rows, or too_many
 -- with hint too_many) and publishes nothing. Then the run's replace_ids that
@@ -1593,7 +1675,9 @@ BEGIN
       IF v_run.mode = 'shared' THEN
         v_node := NULL;
         SELECT n INTO v_node FROM jsonb_array_elements(v_snapshot->'nodes') n WHERE n->>'id' = v_row->>'listId';
-        IF v_node IS NULL OR v_node->>'zone' IS DISTINCT FROM v_row->>'zone' THEN
+        IF v_node IS NULL OR v_node->>'zone' IS DISTINCT FROM v_row->>'zone'
+           OR (jsonb_typeof(v_row->'dayDate') = 'string'
+               AND NOT COALESCE(v_row->>'dayDate' BETWEEN v_node->>'startDate' AND v_node->>'endDate', false)) THEN
           RAISE EXCEPTION 'invalid row';
         END IF;
       END IF;
@@ -1772,8 +1856,12 @@ GRANT EXECUTE ON FUNCTION public.clearlist_reserve_apple_call(uuid, text, intege
 -- more than 30 days ago go (their drafts keep run_id null); discarded and
 -- superseded drafts 30 days after they were set aside; local drafts 30 days
 -- after they were made; accepted drafts 90 days after the decision; shared
--- drafts and runs of a trip that no longer exists; revoked consents after 30
--- days. Votes go with their drafts. Returns what it removed, by kind.
+-- drafts and runs of a trip that no longer exists; shared drafts of a trip
+-- that isn't shared any more (Stop Sharing, deleted, or no longer a trip
+-- root: nobody can see them) 30 days after their last change; revoked
+-- consents after 30 days, and any consent 12 months after it was given (F1
+-- review L5; the constants are flagged for the owner). Votes go with their
+-- drafts. Returns what it removed, by kind.
 CREATE FUNCTION public.clearlist_trip_ai_cleanup() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -1797,13 +1885,14 @@ BEGIN
   WHERE (s.status IN ('discarded', 'superseded') AND COALESCE(s.decided_at, s.updated_at) < now() - interval '30 days')
      OR (s.mode = 'local' AND s.created_at < now() - interval '30 days')
      OR (s.status = 'accepted' AND s.decided_at < now() - interval '90 days')
-     OR (s.mode = 'shared' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = s.trip_id));
+     OR (s.mode = 'shared' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = s.trip_id))
+     OR (s.mode = 'shared' AND s.updated_at < now() - interval '30 days' AND public.clearlist_trip_ai_mode(s.trip_id) <> 'shared');
   GET DIAGNOSTICS v_drafts = ROW_COUNT;
   DELETE FROM public.trip_ai_runs r
   WHERE (r.status NOT IN ('questions', 'generating') AND COALESCE(r.finished_at, r.updated_at) < now() - interval '30 days')
      OR (r.mode = 'shared' AND r.status <> 'generating' AND NOT EXISTS (SELECT 1 FROM public.grocery_lists l WHERE l.id = r.trip_id));
   GET DIAGNOSTICS v_runs = ROW_COUNT;
-  DELETE FROM public.trip_ai_consents c WHERE c.revoked_at < now() - interval '30 days';
+  DELETE FROM public.trip_ai_consents c WHERE c.revoked_at < now() - interval '30 days' OR c.granted_at <= now() - interval '12 months';
   GET DIAGNOSTICS v_consents = ROW_COUNT;
   RETURN jsonb_build_object('expired', v_expired, 'interrupted', v_interrupted, 'runs', v_runs, 'drafts', v_drafts,
     'consents', v_consents);
@@ -1836,23 +1925,54 @@ SELECT cron.schedule('cleanup-trip-ai', '45 3 * * *', $$SELECT public.clearlist_
 -- its extras ({"conflicts": [{"suggestionId", "reason"}]}).
 
 -- The trip lock: the trip's lists (root, stops, sub-stops, deleted ones
--- too), then its live plans, each FOR UPDATE in id order; then the trip's
--- snapshot, read after the locks. Held to the end of the transaction, it
--- makes every plan update wait, and every plan insert into the trip and
--- every stop added under it too (their foreign keys take KEY SHARE on the
--- locked list rows), so the snapshot can't change before the decision
--- commits. Ordinary writes never take it: only accept and edit do.
+-- too), then its plans (deleted ones too), each FOR UPDATE in id order; then
+-- the trip's snapshot, read after the locks. Held to the end of the
+-- transaction, it makes every plan update wait, restoring a deleted plan
+-- included (an undo, or an old app sending a stale row: F1 review L6), and
+-- every plan insert into the trip and every stop added under it too (their
+-- foreign keys take KEY SHARE on the locked list rows), so the snapshot
+-- can't change before the decision commits. Ordinary writes never take it:
+-- only accept and edit do.
 CREATE FUNCTION public.clearlist_trip_ai_lock_trip(p_trip uuid) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM 1 FROM public.grocery_lists l WHERE l.id = p_trip OR l.root_list_id = p_trip ORDER BY l.id FOR UPDATE;
   PERFORM 1 FROM public.list_items i
   WHERE i.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = p_trip OR l.root_list_id = p_trip)
-    AND i.deleted_at IS NULL
   ORDER BY i.id FOR UPDATE;
   RETURN public.clearlist_trip_ai_snapshot(p_trip);
 END;
 $$;
+
+-- The deciding account's standing on a shared trip, for the rest of the
+-- decision (F1 review L6): their membership and their admin grant are locked
+-- FOR SHARE, so a downgrade, a removal, leaving or losing admin waits for the
+-- decision, or has committed before and is seen. Taken before the trip lock,
+-- as clearlist_set_trip_admin and membership writes take memberships before
+-- anything that touches the trip's lists, so no lock cycle forms. The
+-- caller then reads the account's rights again (clearlist_trip_ai_recheck).
+CREATE FUNCTION public.clearlist_trip_ai_lock_actor(p_trip uuid, p_actor uuid) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  PERFORM 1 FROM public.list_shares s WHERE s.list_id = p_trip AND s.user_id = p_actor FOR SHARE;
+  PERFORM 1 FROM public.trip_admins a WHERE a.trip_id = p_trip AND a.user_id = p_actor FOR SHARE;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_lock_actor(uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+-- p_actor's rights on p_trip read again under the decision's locks: still
+-- the owner or an admin, of a trip still in mode p_mode (the refusals of
+-- clearlist_trip_ai_access; a member who left reads as someone not on the
+-- trip, "Not a member of this trip").
+CREATE FUNCTION public.clearlist_trip_ai_recheck(p_actor uuid, p_trip uuid, p_mode text) RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF public.clearlist_trip_ai_access(p_actor, p_trip, true) IS DISTINCT FROM p_mode THEN
+    RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_recheck(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_lock_trip(uuid) FROM PUBLIC, anon, authenticated;
 
 -- The hard rules a draft must meet to be accepted, or after an edit, against
@@ -1957,9 +2077,12 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_own_drafts(uuid, uuid, text, uui
 -- repeated id), all or nothing. Order of the answers:
 --   1. Access (as clearlist_trip_ai_access), the arguments (invalid_request;
 --      p_snapshot_hash is required), the upload (as prepare).
---   2. The trip lock (a shared trip) and the snapshot; then every draft must
---      be p_actor's to decide on this trip (else 42501 forbidden), and is
---      locked FOR UPDATE in id order.
+--   2. On a shared trip, p_actor's membership and grant (lock_actor), then the
+--      trip lock and the snapshot, then p_actor's rights read again under
+--      them (recheck: a demotion or removal that committed meanwhile refuses
+--      the call; F1 review L6); then every draft must be p_actor's to decide
+--      on this trip (else 42501 forbidden), and is locked FOR UPDATE in id
+--      order.
 --   3. Each draft, in the request's order: at another revision
 --      (revision_changed); already accepted at this revision (kept: its item
 --      id is answered again, nothing is written); discarded or superseded
@@ -2013,7 +2136,11 @@ BEGIN
   IF cardinality(v_ids) <> jsonb_array_length(p_items) THEN
     RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
   END IF;
+  IF v_mode = 'shared' THEN
+    PERFORM public.clearlist_trip_ai_lock_actor(p_trip, p_actor);
+  END IF;
   v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
+  PERFORM public.clearlist_trip_ai_recheck(p_actor, p_trip, v_mode);
   PERFORM public.clearlist_trip_ai_own_drafts(p_actor, p_trip, v_mode, v_ids);
   PERFORM 1 FROM public.trip_ai_suggestions s WHERE s.id = ANY(v_ids) ORDER BY s.id FOR UPDATE;
 
@@ -2095,9 +2222,15 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_accept(uuid, uuid, jsonb, tex
 -- becomes the stop's, the transport follows the mode (walk, transit; drive
 -- keeps car or taxi, else car), and validation and the route come from
 -- p_checks (without them: needs_checking, no route). A name-only change
--- keeps the revision, the poll and the votes, and needs no lock or hash.
+-- keeps the revision, the poll and the votes, and needs no trip lock or hash.
 -- Another revision is revision_changed, a decided draft not_suggested (both
 -- as conflicts). Returns the state.
+-- Locks, in accept's order: on a shared trip p_actor's standing
+-- (lock_actor); the trip lock when p_changes names the stop, the day, the
+-- times or the mode (whether they differ is only known from the locked
+-- draft); then the draft FOR UPDATE. p_actor's rights are read again under
+-- them (F1 review L6), and the new draft is built from the locked row, so a
+-- name another admin changed meanwhile is never written back (L7).
 CREATE FUNCTION public.clearlist_trip_ai_edit(p_actor uuid, p_trip uuid, p_suggestion uuid, p_revision integer, p_changes jsonb,
   p_checks jsonb, p_snapshot_hash text, p_local jsonb)
 RETURNS json
@@ -2107,6 +2240,7 @@ DECLARE
   v_uuid CONSTANT text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   v_instant CONSTANT text := '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$';
   v_times boolean := p_changes ?| ARRAY['dayDate', 'startAt', 'endAt'];
+  v_placement boolean := p_changes ?| ARRAY['listId', 'travelMode', 'dayDate', 'startAt', 'endAt'];
   v_material boolean;
   v_snapshot jsonb;
   v_old public.trip_ai_suggestions;
@@ -2137,7 +2271,16 @@ BEGIN
   END IF;
   PERFORM public.clearlist_trip_ai_own_drafts(p_actor, p_trip, v_mode, ARRAY[p_suggestion]);
 
-  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion;
+  IF v_mode = 'shared' THEN
+    PERFORM public.clearlist_trip_ai_lock_actor(p_trip, p_actor);
+  END IF;
+  IF v_placement THEN
+    v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
+  ELSIF v_mode = 'shared' AND p_local IS NOT NULL THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
+  END IF;
+  PERFORM public.clearlist_trip_ai_recheck(p_actor, p_trip, v_mode);
+  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion FOR UPDATE;
   v_new := v_old;
   IF p_changes ? 'name' THEN
     v_new.name := p_changes->>'name';
@@ -2155,8 +2298,9 @@ BEGIN
     v_new.start_at := (p_changes->>'startAt')::timestamptz;
     v_new.end_at := (p_changes->>'endAt')::timestamptz;
   END IF;
-  -- The draft's own rules (its table CHECKs), before any lock or placement check.
+  -- The draft's own rules (its table CHECKs), before any placement check.
   IF char_length(v_new.name) NOT BETWEEN 1 AND 200 OR v_new.name ~ '[\u0001-\u001f\u007f-\u009f]'
+     OR v_new.name ~ '[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]'
      OR (v_new.start_at IS NULL) <> (v_new.end_at IS NULL)
      OR (v_new.start_at IS NOT NULL AND (v_new.day_date IS NULL OR v_new.end_at <= v_new.start_at
                                          OR v_new.end_at > v_new.start_at + interval '8 hours')) THEN
@@ -2166,12 +2310,6 @@ BEGIN
                 IS DISTINCT FROM (v_old.list_id, v_old.day_date, v_old.start_at, v_old.end_at, v_old.travel_mode);
 
   -- A material change is checked against the trip under its lock, as an accept is.
-  IF v_material THEN
-    v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
-  ELSIF v_mode = 'shared' AND p_local IS NOT NULL THEN
-    RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
-  END IF;
-  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion FOR UPDATE;
   v_reason := CASE WHEN v_old.revision <> p_revision THEN 'revision_changed' WHEN v_old.status <> 'suggested' THEN 'not_suggested' END;
   IF v_reason IS NULL AND v_material THEN
     v_reason := public.clearlist_trip_ai_conflict(v_snapshot, v_new.list_id, v_new.day_date, v_new.start_at, v_new.end_at, '{}');

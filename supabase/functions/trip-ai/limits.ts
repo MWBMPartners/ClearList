@@ -34,6 +34,11 @@ export const APPLE_STAGE_MS = 30_000;
 export const APPLE_DECISION_MS = 10_000;
 export const APPLE_CALL_TIMEOUT_MS = 8_000;
 export const APPLE_PARALLEL = 4;
+/** The routes a generation may ask about (F1 review M2): each candidate with at most [ROUTE_PLANS_PER_CANDIDATE] of
+ *  its stop's plans on the scope's days (the nearest), and at most [ROUTE_PAIRS_MAX] pairs in all (the run's 48 calls of
+ *  ten destinations), so a trip's size never costs the places stage more work than its Apple calls can use. */
+export const ROUTE_PLANS_PER_CANDIDATE = 6;
+export const ROUTE_PAIRS_MAX = 480;
 /** Place search: the results kept (Apple's order), their language, and how far apart two equally good matches must
  *  be for the search to count as ambiguous (metres). */
 export const SEARCH_RESULTS = 5;

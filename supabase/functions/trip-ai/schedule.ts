@@ -20,7 +20,7 @@
 
 import type { Candidate, Planner, RunInput } from "./generate.ts";
 import { legTransport } from "./generate.ts";
-import { BUFFERS, MAX_CANDIDATES, PACE_PER_DAY, STAY_MIN_HOURS } from "./limits.ts";
+import { BUFFERS, MAX_CANDIDATES, PACE_PER_DAY, ROUTE_PAIRS_MAX, ROUTE_PLANS_PER_CANDIDATE, STAY_MIN_HOURS } from "./limits.ts";
 import type { DraftPlace, DraftRow, SnapshotNode, SnapshotPlan, Transport, TravelMode } from "./types.ts";
 
 const MIN = 60_000;
@@ -37,6 +37,9 @@ export const WALK_LEG_MAX_MINUTES = 20;
 export const SAME_PLACE_METRES = 50;
 /** Unknown plan length, in minutes. */
 export const UNKNOWN_PLAN_MINUTES = 60;
+/** How far outside a local day an item can still matter to a slot in it: more than the widest buffer and the shortest
+ *  leg (45 + 5 minutes). */
+const DAY_MARGIN = 2 * 3_600_000;
 /** Meal windows (minutes after local midnight) kept free of non-food drafts when `needs.meals`. */
 export const MEAL_WINDOWS = [[12 * 60, 13 * 60 + 30], [18 * 60 + 30, 20 * 60]] as const;
 
@@ -199,13 +202,16 @@ export interface Item {
 }
 
 /** The pair of legs the routes of a run may need, most useful first (B5b asks Apple for these, within its budget): each
- *  candidate's place with its stop's base and with the plans of its stop on the scope's days, then candidate with
- *  candidate. Deduplicated, in a stable order. */
-export function routePairs(input: RunInput, resolved: Pick<Resolved, "candidates" | "places">): { from: LatLng; to: LatLng }[] {
+ *  candidate's place with its stop's base, then with the timed plans of its stop on the scope's days (in the stop's
+ *  zone; the [perCandidate] nearest distinct places), then candidate with candidate. Deduplicated, in a stable order,
+ *  at most [max] pairs. Linear in the trip's plans (F1 review M2): they are read once, and a candidate only looks at
+ *  its own stop's plans of those days. */
+export function routePairs(input: RunInput, resolved: Pick<Resolved, "candidates" | "places">, max = ROUTE_PAIRS_MAX,
+  perCandidate = ROUTE_PLANS_PER_CANDIDATE): { from: LatLng; to: LatLng }[] {
   const out: { from: LatLng; to: LatLng }[] = [];
   const seen = new Set<string>();
   const add = (a: LatLng | null, b: LatLng | null) => {
-    if (!a || !b) return;
+    if (!a || !b || out.length >= max) return;
     const k = routeKey("drive", a, b);
     if (!seen.has(k)) { seen.add(k); out.push({ from: a, to: b }); }
   };
@@ -215,10 +221,30 @@ export function routePairs(input: RunInput, resolved: Pick<Resolved, "candidates
     const base = point(nodes.get(c.listId)?.place);
     add(base, p); add(p, base);
   }
+  // The places of the timed plans on the candidates' stops on the scope's days, by stop.
+  const days = new Set(input.scope.days);
+  const stops = new Set(cands.map(x => x.c.listId));
+  const byStop = new Map<string, LatLng[]>();
+  for (const plan of input.snapshot.plans) {
+    if (plan.startAt === null || !stops.has(plan.listId)) continue;
+    const q = point(plan.place);
+    const zone = nodes.get(plan.listId)?.zone ?? null;
+    const start = Date.parse(plan.startAt);
+    if (!q || !Number.isFinite(start)) continue;
+    const day = validZone(zone) ? localDay(start, zone) : plan.dayDate;
+    if (day === null || !days.has(day)) continue;
+    const list = byStop.get(plan.listId);
+    if (list) list.push(q); else byStop.set(plan.listId, [q]);
+  }
   for (const { c, p } of cands) {
-    for (const plan of input.snapshot.plans) {
-      if (plan.listId !== c.listId || plan.startAt === null) continue;
-      const q = point(plan.place);
+    if (!p) continue;
+    const near = (byStop.get(c.listId) ?? []).map(q => ({ q, d: metres(p, q) })).sort((a, b) => a.d - b.d);
+    const taken = new Set<string>();
+    for (const { q } of near) {
+      if (taken.size >= perCandidate) break;
+      const k = `${q.lat.toFixed(4)},${q.lng.toFixed(4)}`;
+      if (taken.has(k)) continue;
+      taken.add(k);
       add(q, p); add(p, q);
     }
   }
@@ -251,6 +277,9 @@ export function schedule(input: RunInput, resolved: Resolved): DraftRow[] {
   const planItems = snapshot.plans.map(p => ({ plan: p, item: busyOf(p) }));
   const fixed: Item[] = planItems.flatMap(x => x.item && !x.item.stay ? [x.item] : []);
   const stays = planItems.flatMap(x => x.item?.stay ? [{ plan: x.plan, item: x.item }] : []);
+  const stayPlans = new Set(stays.map(x => x.plan));
+  // Each plan's stop, normalised name and place, read once: every candidate's duplicate check scans them.
+  const planKeys = snapshot.plans.map(x => ({ list: x.listId, name: normalizeName(x.name), place: point(x.place) }));
   const placed: Item[] = [];
   /** Drafts and timed plans on each stop-day, and walking minutes spent. */
   const used = new Map<string, number>();
@@ -270,7 +299,10 @@ export function schedule(input: RunInput, resolved: Resolved): DraftRow[] {
     const dayEnd = localInstant(addDays(day, 1), 0, zone);
     const base = point(stays.find(x => x.plan.listId === c.listId && x.item.s < dayEnd && x.item.e > dayStart && x.item.place)?.item.place)
       ?? point(node.place);
-    const all = [...fixed, ...placed].sort((a, b) => a.s - b.s || a.e - b.e);
+    // Only what can touch this local day (F1 review M2: the slot scans below are bounded by the day's items, not the
+    // trip's): an item that ends two hours before it or starts two hours after it can't overlap a slot inside it, keep
+    // a buffer from one (at most 45 minutes and the shortest leg), or be its neighbour.
+    const all = [...fixed, ...placed].filter(i => i.e > dayStart - DAY_MARGIN && i.s < dayEnd + DAY_MARGIN).sort((a, b) => a.s - b.s || a.e - b.e);
     const meals = prefs.needs.meals && c.category !== "food" ? MEAL_WINDOWS.map(([a, b]) => [localInstant(day, a, zone), localInstant(day, b, zone)]) : [];
     const walkLeft = prefs.maxWalkMinutes - (walked.get(key) ?? 0);
     const step = BUFFERS.step * MIN;
@@ -313,7 +345,7 @@ export function schedule(input: RunInput, resolved: Resolved): DraftRow[] {
     const norm = normalizeName(c.name);
 
     // Duplicates: a plan or an earlier draft with the same name on the stop, the same place, or the same Apple place.
-    const duplicate = snapshot.plans.some(x => (x.listId === c.listId && normalizeName(x.name) === norm) || near(target, point(x.place)))
+    const duplicate = planKeys.some(x => (x.list === c.listId && x.name === norm) || near(target, x.place))
       || taken.some(x => (x.list === c.listId && x.name === norm) || near(target, x.place) || (p?.mapsId != null && p.mapsId === x.mapsId));
     if (duplicate) continue;
     taken.push({ name: norm, list: c.listId, place: target, mapsId: p?.mapsId ?? null });
@@ -331,7 +363,7 @@ export function schedule(input: RunInput, resolved: Resolved): DraftRow[] {
       if (!used.has(key)) {
         const dayStart = localInstant(day, 0, zone);
         const dayEnd = localInstant(addDays(day, 1), 0, zone);
-        used.set(key, snapshot.plans.filter(x => x.listId === c.listId && x.startAt !== null && !stays.some(s => s.plan === x)
+        used.set(key, snapshot.plans.filter(x => x.listId === c.listId && x.startAt !== null && !stayPlans.has(x)
           && Date.parse(x.startAt) >= dayStart && Date.parse(x.startAt) < dayEnd).length);
       }
       if ((used.get(key) ?? 0) >= pace) continue;

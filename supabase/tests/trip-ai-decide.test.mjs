@@ -54,8 +54,14 @@ const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.
 const conflicts = (r, pairs) => refused(r, "conflict", { conflicts: pairs.map(([suggestionId, reason]) => ({ suggestionId, reason })) });
 
 /** The handler on the fixture with [stub] as Apple, Colosseum (p1) on Rome's 2 March from 09:00 to 10:00 UTC unless [plan] is false. */
-async function decideFixture(stub = apple(), { plan = true, ...options } = {}) {
+async function decideFixture(stub = apple(), { plan = true, consent = true, ...options } = {}) {
   const h = await edgeFixture({ apple: stub, ...options });
+  // The deciders' "Always allow": a decision asks Apple about the trip's places only while the decider's own consent
+  // holds (F1 review L2; deciding without it is tested in trip-ai-security.test.mjs).
+  if (consent) {
+    await h.db.query(`INSERT INTO trip_ai_consents(trip_id, user_id, mode, policy_version) VALUES ($1, $2, 'shared', 1), ($1, $3, 'shared', 1),
+      ($4, $5, 'local', 1)`, [R, owner, tripAdmin, LT, editor]);
+  }
   if (plan) await setPlan(h, p1, "09:00", "10:00", "colosseum");
   h.accept = (uid, items, extra = {}) => h.send(uid, { op: "accept", tripId: R, items, ...extra });
   h.edit = (uid, sid, revision, changes, extra = {}) => h.send(uid, { op: "edit", tripId: R, suggestionId: sid, revision, changes, ...extra });
@@ -401,17 +407,23 @@ test("edge decision matrix through the handler and SQL: editors, viewers, strang
     const [a] = await h.seedDrafts(draftAt("borghese", "10:30", "11:30"));
     const [theirs] = await h.seedDrafts({ trip_id: XR, list_id: XS, zone: "Europe/Madrid", name: "Prado" });
     const REFUSED = { editor: "forbidden", viewer: "forbidden", stranger: "forbidden", other: "forbidden", removed: "forbidden", deleting: "account_unavailable" };
+    // Anyone not on R names their own local trip of that id (F1 review L1): with their own upload, R's draft isn't
+    // theirs (forbidden, as for an id that doesn't exist); without one, their trip can't be checked at all.
+    const OUTSIDERS = new Set(["stranger", "other", "removed"]);
+    const theirsOfR = { nodes: [{ id: R, parentId: null, name: "Italy", zone: null, startDate: null, endDate: null, place: null }], plans: [] };
     for (const [name, uid] of ACTORS.filter(([n]) => REFUSED[n])) {
-      refused(await h.accept(uid, [item(a)], { acknowledgeChecks: true }), REFUSED[name]);
-      refused(await h.edit(uid, a, 1, times("10:45", "11:45"), { acknowledgeChecks: true }), REFUSED[name]);
-      refused(await h.edit(uid, a, 1, { name: "Mine now" }), REFUSED[name]);
+      const upload = OUTSIDERS.has(name) ? { localSnapshot: theirsOfR } : {};
+      refused(await h.accept(uid, [item(a)], { acknowledgeChecks: true, ...upload }), REFUSED[name]);
+      refused(await h.edit(uid, a, 1, times("10:45", "11:45"), { acknowledgeChecks: true, ...upload }), REFUSED[name]);
+      refused(await h.edit(uid, a, 1, { name: "Mine now" }, upload), REFUSED[name]);
+      if (OUTSIDERS.has(name)) refused(await h.accept(uid, [item(a)], { acknowledgeChecks: true }), "snapshot_required");
     }
     // An admin with another trip's draft, an unknown id, or a mix: forbidden for the whole call.
     for (const ids of [[theirs], [randomUUID()], [a, theirs]]) {
       refused(await h.accept(tripAdmin, ids.map(x => item(x)), { acknowledgeChecks: true }), "forbidden");
     }
     refused(await h.edit(tripAdmin, theirs, 1, { name: "Ours" }), "forbidden");
-    refused(await h.edit(other, theirs, 1, { name: "Ours" }), "forbidden", undefined);
+    refused(await h.edit(other, theirs, 1, { name: "Ours" }, { localSnapshot: theirsOfR }), "forbidden", undefined);
     assert.deepEqual([(await h.draft(a)).status, (await h.draft(a)).revision, stub.calls.length], ["suggested", 1, 0]);
     // A demoted admin loses it at once.
     await h.as(owner, "UPDATE list_shares SET role='viewer' WHERE list_id=$1 AND user_id=$2", [R, tripAdmin]);

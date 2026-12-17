@@ -220,9 +220,10 @@ test("a shared trip refuses a local snapshot; a local trip requires one for ques
 test("edge authorisation matrix through the handler and the real SQL: consent, questions and cancel for owner, admin, editor, viewer, stranger, removed admin, account being deleted, with forged run ids from another trip or user", async () => {
   const h = await edgeFixture();
   try {
-    const REFUSED = { editor: "forbidden", viewer: "forbidden", stranger: "forbidden", other: "forbidden", removed: "forbidden", deleting: "account_unavailable" };
+    const REFUSED = { editor: "forbidden", viewer: "forbidden", deleting: "account_unavailable" };
     const olives = await session(h, owner);
-    const before = (await h.db.query("SELECT id, status FROM trip_ai_runs ORDER BY id")).rows;
+    const shared = async () => (await h.db.query("SELECT id, status FROM trip_ai_runs WHERE mode = 'shared' ORDER BY id")).rows;
+    const before = await shared();
     for (const [name, uid] of ACTORS.filter(([n]) => REFUSED[n])) {
       refused(await h.send(uid, { op: "consent", tripId: R, mode: "once" }), REFUSED[name]);
       refused(await h.send(uid, { op: "questions", tripId: R, runId: olives, scope: SCOPE }), REFUSED[name]);
@@ -230,7 +231,17 @@ test("edge authorisation matrix through the handler and the real SQL: consent, q
       refused(await h.send(uid, { op: "cancel", tripId: R, runId: olives }), REFUSED[name]);
       refused(await h.send(uid, { op: "accept", tripId: R, items: [{ suggestionId: randomUUID(), revision: 1 }] }), REFUSED[name]);
     }
-    assert.deepEqual((await h.db.query("SELECT id, status FROM trip_ai_runs ORDER BY id")).rows, before);
+    // Anyone not on R names their own local trip of that id (F1 review L1), as for an id that doesn't exist: a session
+    // of their own, which needs their own upload, and in which Olive's run doesn't exist.
+    for (const uid of [stranger, other, removed]) {
+      const own = ok(await h.send(uid, { op: "consent", tripId: R, mode: "once" }));
+      assert.deepEqual([own.mode, own.ownerId, own.run.mine, own.suggestions], ["local", uid, true, []]);
+      refused(await h.send(uid, { op: "questions", tripId: R, runId: olives, scope: SCOPE }), "snapshot_required");
+      refused(await h.send(uid, { op: "generate", tripId: R, runId: olives, preferences: PREFS }), "snapshot_required");
+      refused(await h.send(uid, { op: "cancel", tripId: R, runId: olives }), "run_not_found");
+      refused(await h.send(uid, { op: "accept", tripId: R, items: [{ suggestionId: randomUUID(), revision: 1 }] }), "snapshot_required");
+    }
+    assert.deepEqual(await shared(), before);
     // Ada is an admin: her own session works; Olive's run is not hers to answer or generate.
     const adas = ok(await h.send(tripAdmin, { op: "consent", tripId: R, mode: "always" })).run;
     assert.deepEqual([adas.mine, adas.status], [true, "questions"]);
@@ -578,7 +589,9 @@ test("the drafts a generation publishes are ordinary shared drafts every member 
     ok(await h.send(owner, { op: "generate", tripId: R, runId: run, preferences: PREFS }), 202);
     await h.settle();
     for (const uid of [owner, tripAdmin, editor, viewer]) assert.equal((await h.state(uid)).data.suggestions.length, 1, uid);
-    for (const uid of [stranger, removed, pending]) assert.equal((await h.state(uid)).ok, false, uid);
+    // Anyone else: their own empty local trip of that id; an account being deleted: nothing.
+    for (const uid of [stranger, removed]) assert.deepEqual([(await h.state(uid)).data.mode, (await h.state(uid)).data.suggestions], ["local", []], uid);
+    assert.equal((await h.state(pending)).ok, false);
     assert.deepEqual((await h.db.query("SELECT * FROM list_items ORDER BY id")).rows, plans);
   } finally { await h.db.close(); }
 });
