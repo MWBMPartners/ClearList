@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -290,6 +291,37 @@ private fun ChoiceRow(
     }
 }
 
+/** A full-width bordered button, 48 dp tall at least: iOS's `.bordered` (Always Allow for This Trip, Cancel Generation). */
+@Composable
+private fun OutlineButton(
+    title: String,
+    tag: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val tint = if (destructive) ClearlistTheme.tokens.system.red else colors.accent
+    val shape = RoundedCornerShape(MinTouch)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouch)
+            .border(BorderStroke(1.dp, tint.copy(alpha = if (enabled) 0.6f else 0.25f)), shape)
+            .clip(shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            title,
+            style = formBody(if (enabled) tint else formSecondaryText(), FontWeight.SemiBold).copy(textAlign = TextAlign.Center),
+        )
+    }
+}
+
 @Composable
 private fun FailureText(
     text: String?,
@@ -507,13 +539,10 @@ private fun TripAiConsentStep(
             Modifier.heightIn(min = MinTouch).testTag("trip-ai-allow-once"),
             enabled = !model.working,
         )
-        TripAiButton(
+        OutlineButton(
             stringResource(R.string.ai_sheet_always_allow),
-            "checkmark",
             "trip-ai-allow-always",
-            colors.accent,
-            model.working,
-            Modifier.fillMaxWidth(),
+            enabled = !model.working,
         ) { launch { model.allow(TripAiConsentMode.ALWAYS) } }
     }
 }
@@ -909,13 +938,10 @@ private fun TripAiProgressStep(
         }
         BasicText(stringResource(R.string.ai_sheet_progress_note), style = appText(14f, colors.textSecondary))
         FailureText(model.failure)
-        TripAiButton(
+        OutlineButton(
             stringResource(R.string.ai_sheet_cancel_generation),
-            "xmark.circle",
             "trip-ai-cancel-generation",
-            colors.accent,
-            model.working,
-            Modifier.fillMaxWidth(),
+            enabled = !model.working,
             destructive = true,
         ) { launch { model.cancelGeneration() } }
     }
