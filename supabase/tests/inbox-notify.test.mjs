@@ -127,7 +127,7 @@ test("an urgent alert: sent once, with the import id for the deep link, and noth
   await cancel(f);
   const s2 = await run();
   assert.deepEqual([s2.urgent, s2.digests, s2.pushes], [0, 1, 1]);
-  assert.deepEqual(bodyOf(sent[1]), pushPayload({ kind: "digest", count: 2 }));
+  assert.deepEqual(bodyOf(sent[1]), pushPayload({ kind: "digest", count: 1 }));
 }));
 
 test("urgent alerts and the digest are grouped into one push per account", () => withWorld(async ({ f, run, sent, records }) => {

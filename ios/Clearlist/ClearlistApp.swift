@@ -21,6 +21,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
         // Smart Inbox: listens for a rejected capture key (nothing is read or sent until smart filing is on).
         InboxStore.shared.start()
+        // Smart Inbox: the background pull of inbox state (BGAppRefresh), registered before launch finishes.
+        InboxBackgroundRefresh.register()
         return true
     }
 
@@ -40,7 +42,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// Travel times answered a moment ago are written before the app is suspended or ends.
-    func applicationDidEnterBackground(_ application: UIApplication) { TravelCache.flushAll() }
+    func applicationDidEnterBackground(_ application: UIApplication) {
+        TravelCache.flushAll()
+        InboxBackgroundRefresh.schedule()
+    }
     func applicationWillTerminate(_ application: UIApplication) { TravelCache.flushAll() }
 
     /// Shared-list alerts reach this device through this token.
@@ -65,7 +70,13 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// 10 min" reminder (M9a §2.6) names the trip day it opens.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard let route = AlertRoute(userInfo: response.notification.request.content.userInfo) else { return }
+        let userInfo = response.notification.request.content.userInfo
+        // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
+        if let inbox = InboxNotifyRoute(userInfo: userInfo) {
+            await MainActor.run { inbox.store(in: .standard) }
+            return
+        }
+        guard let route = AlertRoute(userInfo: userInfo) else { return }
         await MainActor.run { route.store(in: .standard) }
     }
 }
