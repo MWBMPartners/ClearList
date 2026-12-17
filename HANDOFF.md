@@ -83,11 +83,10 @@ Still failing or undiagnosed when the simulators were lost:
   - Who's in the beta.
   - Confirm the live sign-up and anonymous-auth settings.
   - Run the concurrency checks on staging.
-- **Not deployed: the membership migration** `20261217120000_membership_succession`. As agreed, it ships together with app builds that carry the new wording.
-  - It changes account deletion: an owner's shared lists now pass to a successor instead of being deleted for everyone. The new apps' deletion screens say so.
-  - Older apps keep working against it (ROLLOUT, "Compatibility").
-  - No Edge function needs redeploying.
-  - To deploy, follow ROLLOUT's "Membership authority, leaving and succession", which includes a staging race check first.
+- **Deployed on 17 December at 15:19 UTC: the membership migration** `20261217120000_membership_succession`. You asked once the app release with the new wording was out.
+  - Account deletion has changed: an owner's shared lists now pass to a successor instead of being deleted for everyone.
+  - Checked afterwards: the five new membership functions are live and refuse callers without a session.
+  - There's no staging project, so the two-people-at-once race checks weren't run. The check query is in ROLLOUT.
 - **Deployed on 17 December:** the `20261216150000_trip_ai` migration is in production and the AI switch is **on** (your request), and every Edge function is current (ROLLOUT's opening note). Still needed from you: the Apple Maps and WeatherKit keys. Without them, place search, weather and the AI's travel times answer "not configured".
 - **Arabic digits:** prices and plural counts come out Arabic-Indic, but plain counts stay Latin, on both apps. Localise all digits?
 - **iPhone Duo:** the first tap right after typing is sometimes ignored in the simulator, while the sheet is still settling. It may be the simulator, not the app; check on a device.

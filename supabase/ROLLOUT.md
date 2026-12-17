@@ -19,10 +19,13 @@
 > secrets (`MAPS_KEY_ID`, `MAPS_PRIVATE_KEY`, `WEATHERKIT_*`) aren't set yet, so places, weather and trip-ai's
 > generation answer 503 "unconfigured" until the owner adds them. `ANTHROPIC_API_KEY` is set.
 >
-> **`20261217120000_membership_succession` is NOT applied to any database.** Written on 17 December 2026 after the
-> push above (branch `local/loop-members`), it is the only pending step A file. Push it only with the app builds that
-> use it, or before them; see "Membership authority, leaving and succession" below. No Edge function needs
-> redeploying for it, but it changes what the deployed delete-account does to an owner's shared lists.
+> **`20261217120000_membership_succession` was applied to production on 17 December 2026 at 15:19 UTC.**
+> - The owner asked once the app builds with the new wording had been released.
+> - It was pushed from a staged copy without the drop file; the dry run listed only it, and the history records it under its own version.
+> - The day's backup (03:22 UTC) had completed first.
+> - Afterwards, all five new RPCs (`clearlist_list_members`, `_set_member_role`, `_remove_member`, `_leave_list`, `_transfer_ownership`) answer 401 `42501` without a session, while an unknown name answers 404 `PGRST202`.
+> - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
+> - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
@@ -91,7 +94,7 @@ any managed upgrade and restore verification separately; none was performed here
 Pending migrations go out in two pushes. Step A has thirty-one files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
-The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
+The thirty-first, `20261217120000_membership_succession`, was applied on 17 December 2026 (see
 "Membership authority, leaving and succession"). Step B, the one destructive
 file, waits for the legacy-table export. Twenty-two step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
@@ -128,9 +131,9 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last are live (trip_ai since
-# 17 December 2026), so the dry run now lists only
-# 20261217120000_membership_succession:
+# Expected: these files in this order. All are live (membership_succession since
+# 17 December 2026), so the dry run now lists nothing. A new step A file is the
+# only thing it should ever list:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -682,9 +685,9 @@ them); it locks and writes nothing.
 
 `20261217120000_membership_succession` (the owner's rules of 17 December 2026;
 API_CONTRACT §2.3, §3.28, §3.31–§3.35; tests `members-authority.test.mjs`,
-`members-succession.test.mjs`) is **NOT applied to any database**. Everything
-up to and including `20261216150000` is live and untouched: this file only
-adds and replaces by name, and can be re-run.
+`members-succession.test.mjs`) was **applied to production on 17 December 2026
+at 15:19 UTC**, after the app release carrying its wording. This file only adds and
+replaces by name, and can be re-run.
 
 What it does:
 - **Authority.** The owner (the trip's or list's "senior admin") and, on a trip,
