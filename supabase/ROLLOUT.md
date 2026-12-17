@@ -69,6 +69,12 @@
 > `20261218110100_inbox_reconcile` first; push it with the other inbox migrations, only with the owner's approval (B6
 > item 1); see "Smart Inbox remaining domains" below.
 >
+> **`20261218110400_inbox_domains_more` is NOT applied to any database.** Smart Inbox batch S2-10 (branch
+> `local/inbox-adapters-more`, 18 December 2026): the receipt line `quantity` bound (a whole number from 1 to 999) in the
+> SQL payload check, and each import's typed drafts in the UK GDPR export. It replaces two earlier functions in place. It
+> needs `20261218110200_inbox_ops` and `20261218110300_inbox_domains` first; push it with the other inbox migrations,
+> only with the owner's approval (B6 item 1); see "Smart Inbox remaining domains" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -145,7 +151,8 @@ The thirty-first, `20261217120000_membership_succession`, is not applied yet (se
 `20261218110000_inbox_rules` (see "Smart Inbox learned rules"), the thirty-seventh,
 `20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation") and the thirty-eighth,
 `20261218110200_inbox_ops` (see "Smart Inbox operations and retention") and the thirty-ninth,
-`20261218110300_inbox_domains` (see "Smart Inbox remaining domains"). Step B, the one destructive
+`20261218110300_inbox_domains` (see "Smart Inbox remaining domains") and the fortieth,
+`20261218110400_inbox_domains_more` (the same section). Step B, the one destructive
 file, waits for the legacy-table export. Thirty step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
@@ -183,7 +190,7 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last nine are live (trip_ai since
+# Expected: these files in this order. All but the last ten are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
 # 20261217120000_membership_succession, 20261218100000_inbox_core,
 # 20261218100100_inbox_queue_ledger, 20261218100200_inbox_device_rpcs,
@@ -229,6 +236,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218110100_inbox_reconcile
 #   20261218110200_inbox_ops
 #   20261218110300_inbox_domains
+#   20261218110400_inbox_domains_more
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1730,6 +1738,20 @@ nothing to refuse.
 Rollback, before any inbox data exists: drop `inbox_worker_write_drafts`, the table `inbox_typed_drafts` and
 `inbox_typed_draft_error`, put back `inbox_actions_review_only` with only `trip.cancel_plans` and `receipt.refund`, and
 restore `inbox_action_payload_error` from `20261218110100`. Evidence: `supabase/tests/inbox-extract-more.test.mjs`.
+
+### `20261218110400_inbox_domains_more` (S2-10)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-10. It needs
+`20261218110200_inbox_ops` and `20261218110300_inbox_domains`. What applying it does:
+
+- replaces `inbox_action_payload_error` with `20261218110300`'s body, except that a `receipt.create` line's `quantity`
+  must be a whole number from 1 to 999 (message: "quantity must be a whole number from 1 to 999."), the same rule
+  `contract.ts` `validateActionPayload` now has (S1-L4, server half). Every other payload gets the same answer;
+- replaces `clearlist_inbox_export` with `20261218110200`'s body plus `typed_drafts` in each import's entry (every
+  `inbox_typed_drafts` row of the owner for that import, held or superseded).
+
+It changes no table, column, grant or policy. Rollback, before any inbox data exists: restore the two functions from the
+earlier files. Evidence: `supabase/tests/inbox-adapters-more.test.mjs`, `inbox-device-rpcs.test.mjs`.
 
 ## Smoke and lifecycle checks
 

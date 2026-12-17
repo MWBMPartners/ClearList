@@ -462,7 +462,8 @@ export function validateActionPayload(kind: string, payload: unknown): InboxResu
     if (!minor(payload.total_minor)) return bad("total_minor must be a non-negative integer of minor units.");
     for (const i of payload.items) {
       if (!isObject(i) || unknownKey(i, ["name", "quantity", "total_minor"]) || !str(i.name, 300) || !minor(i.total_minor)) return bad("A receipt line is not valid.");
-      if (i.quantity !== undefined && (typeof i.quantity !== "number" || !(i.quantity > 0) || !Number.isFinite(i.quantity))) return bad("quantity must be positive.");
+      // S2-10 (S1-L4, server half): a whole number from 1 to 999, the bound the receipt schema and a draft split's lines keep.
+      if (i.quantity !== undefined && (typeof i.quantity !== "number" || !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > 999)) return bad("quantity must be a whole number from 1 to 999.");
     }
   } else if (kind === "recipe.create") {
     if (unknownKey(payload, ["new_ids", "title", "source_url", "servings", "ingredients", "steps", "suggested_items"]) || unknownKey(ids, ["recipe"])) return bad("Unknown field in recipe.create.");

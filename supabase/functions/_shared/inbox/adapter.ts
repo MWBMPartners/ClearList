@@ -3,8 +3,8 @@
 // them before any model. Pure TypeScript: no network, no database, no logs.
 
 import type {
-  InboxActionKind, InboxEnvelope, InboxItem, InboxMime, ListAddLinkPayload, PlaceCategory, ReceiptCreatePayload, RecipeCreatePayload,
-  TripAddPlansPayload,
+  BillDraftSplitPayload, ExpenseCreatePayload, InboxActionKind, InboxEnvelope, InboxItem, InboxMime, ListAddItemsPayload,
+  ListAddLinkPayload, PlaceCategory, ReceiptCreatePayload, RecipeCreatePayload, TripAddPlansPayload, TypedDraft, TypedDraftKind,
 } from "./contract.ts";
 import { ALLOWED_MIMES, normalizeMime } from "./contract.ts";
 
@@ -79,7 +79,12 @@ function utf8(base64: string): string | null {
 
 // ---------------------------------------------------------------- validated drafts (schemas.ts builds them)
 
-export type Endpoint = { date: string | null; time: string | null; place: string | null; time_zone: string | null };
+export type Endpoint = {
+  date: string | null; time: string | null; place: string | null; time_zone: string | null;
+  /** S2-10, present only when read: the UTC offset a printed time carries ("+01:00"), kept so the instant is exact. Only a
+   *  deterministic parser sets it, and only when the offset is in its evidence; a model's reply can't. */
+  utc_offset?: string;
+};
 export type Money = { amount_minor: number; currency: string };
 export type BookingItem = {
   kind: BookingKind; title: string | null; reference: string | null; number: string | null;
@@ -130,7 +135,10 @@ export type AbstainReason = "no_evidence" | "invalid" | "out_of_range" | "unsafe
 /** A hard check that failed. Any issue sends the draft to review and, when the policy allows, triggers escalation. */
 export type IssueCode =
   | "shape" | "unexpected_field" | "too_many" | "totals_mismatch" | "end_before_start" | "no_draft";
-export type Flag = "injection_suspected" | "truncated" | "unverifiable_source" | "sensitive";
+/** `zone_assumed`, `recurrence_ignored` and `not_booked` (S2-10) are set by the deterministic parsers: a time with no zone
+ *  was read in the capture's zone, a recurring event's later dates were not added, and a page that lists an event is not
+ *  a booking. Each keeps the import in review. */
+export type Flag = "injection_suspected" | "truncated" | "unverifiable_source" | "sensitive" | "zone_assumed" | "recurrence_ignored" | "not_booked";
 
 /** Evidence for one kept field, by path ("bookings[0].start.date"): the printed text it rests on. `verified` is false
  *  only when the source has no text to check against (an image or a PDF without a sidecar). */
@@ -150,14 +158,23 @@ export type Validated<D> = { draft: D | null; evidence: EvidenceMap; validation:
 
 /** What a deterministic parser read: a raw draft in the same shape the model's schema returns (schemas.ts), and the
  *  text it read it from (for JSON-LD, the values themselves), so the same validator checks both paths. */
-export type DeterministicResult = { raw: unknown; evidence: string };
+export type DeterministicResult = { raw: unknown; evidence: string; /** Flags the parser itself sets (S2-10). */ flags?: Flag[] };
 
 /** Actions v1 payloads before the server allocates `new_ids` (contract.ts). */
 export type ProposedAction =
   | { kind: "trip.add_plans"; payload: Omit<TripAddPlansPayload, "new_ids">; newIds: { trip: boolean; plans: number } }
   | { kind: "receipt.create"; payload: Omit<ReceiptCreatePayload, "new_ids">; newIds: { items: number } }
   | { kind: "recipe.create"; payload: Omit<RecipeCreatePayload, "new_ids">; newIds: Record<string, never> }
-  | { kind: "list.add_link"; payload: Omit<ListAddLinkPayload, "new_ids">; newIds: Record<string, never> };
+  | { kind: "list.add_link"; payload: Omit<ListAddLinkPayload, "new_ids">; newIds: Record<string, never> }
+  /** S2-10: a restaurant bill or a paid invoice as a personal expense. `newIds` is empty: the server allocates the bill
+   *  and the line, and the bill is shared with a `bill.draft_split` of the same import. */
+  | { kind: "expense.create"; payload: Omit<ExpenseCreatePayload, "new_ids">; newIds: Record<string, never> }
+  | { kind: "bill.draft_split"; payload: Omit<BillDraftSplitPayload, "new_ids">; newIds: { lines: number } }
+  | { kind: "list.add_items"; payload: Omit<ListAddItemsPayload, "new_ids">; newIds: { items: number } };
+
+/** A typed draft a validated draft yields (S2-10), as `inbox_worker_write_drafts` takes it once the worker adds the slot:
+ *  kind, the flag it waits behind, and the closed draft (`validateTypedDraft` has checked it). */
+export type TypedDraftProposal = { kind: TypedDraftKind; flag: string; draft: TypedDraft };
 
 /**
  * One slice domain's server-side handling. S1-09 implements it; S1-08 calls the router (router.ts), which calls
@@ -171,6 +188,11 @@ export interface DomainAdapter<K extends ExtractDomain = SliceDomain> {
   deterministic(input: ExtractionInput): DeterministicResult | null;
   /** The action a validated draft proposes, or null when it proposes nothing (the import then goes to review). */
   propose(draft: DraftFor<K>, input: ExtractionInput): ProposedAction | null;
+  /** Every action the draft proposes, in ordinal order, when it proposes more than one (S2-10: a restaurant bill is an
+   *  `expense.create` and a `bill.draft_split`, alternatives that share one bill id). Absent: `[propose()]`. */
+  proposeAll?(draft: DraftFor<K>, input: ExtractionInput): ProposedAction[];
+  /** The typed drafts it also yields, in the order the policy lists them (S2-10). Absent: none. */
+  typedDrafts?(draft: DraftFor<K>, input: ExtractionInput): TypedDraftProposal[];
 }
 
 export type AdapterRegistry = { [K in ExtractDomain]?: DomainAdapter<K> };

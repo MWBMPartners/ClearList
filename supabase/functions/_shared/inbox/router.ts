@@ -138,6 +138,7 @@ function deterministic(run: Run): RouteResult | null {
     const evidence = prepareSource({ ...run.input, kind: "text", text: found.evidence, title: null, url: null, file: null });
     const flags = new Set(run.flags);
     if (evidence.suspectLines > 0) flags.add("injection_suspected");
+    for (const f of found.flags ?? []) flags.add(f);
     const v = validateDraft(adapter.domain, found.raw, validationContext(run, evidence.hasText ? evidence.evidence : "", flags));
     if (v.draft === null) continue;
     run.domain = adapter.domain;
