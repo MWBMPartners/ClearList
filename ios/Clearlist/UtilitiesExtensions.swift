@@ -129,22 +129,55 @@ extension UIImage {
 
 #if canImport(UIKit) && !os(watchOS)
 extension View {
-    /// Decimal and number pads have no return key; this adds a Done button
-    /// above the keyboard. Apply once per screen: every instance in the
-    /// hierarchy contributes its own button.
+    /// Decimal and number pads have no return key; this stands a Done button
+    /// just above the keyboard while it is up. Apply once per screen.
+    ///
+    /// The screen draws it in its own bottom inset rather than as a
+    /// `.keyboard` toolbar. That toolbar is a UIKit input accessory, and on
+    /// iOS 26 a keyboard carrying one is reported, as it goes, hidden to a
+    /// frame still 82 pt on screen (the bar and the home indicator). SwiftUI
+    /// then takes those 82 pt off the next keyboard, on any screen, until a
+    /// keyboard goes down normally: a new list's focused add bar, or any add
+    /// bar after Item Details closed with its keyboard up, sat under the
+    /// keyboard's suggestion bar.
     @available(iOSApplicationExtension, unavailable)
     func keyboardDoneButton() -> some View {
-        toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") {
-                    UIApplication.shared.sendAction(
-                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
-                    )
+        modifier(KeyboardDoneBar())
+    }
+}
+
+/// `keyboardDoneButton()`'s Done, at the trailing edge just above the
+/// keyboard, where the system puts a keyboard toolbar's.
+@available(iOSApplicationExtension, unavailable)
+private struct KeyboardDoneBar: ViewModifier {
+    @State private var keyboardUp = false
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if keyboardUp {
+                    HStack {
+                        Spacer()
+                        Button("Done") {
+                            UIApplication.shared.sendAction(
+                                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+                            )
+                        }
+                        .fontWeight(.semibold)
+                        .buttonStyle(.glass)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .transition(.opacity)
                 }
-                .fontWeight(.semibold)
             }
-        }
+            .animation(.easeOut(duration: 0.2), value: keyboardUp)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardUp = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardUp = false
+            }
     }
 }
 
