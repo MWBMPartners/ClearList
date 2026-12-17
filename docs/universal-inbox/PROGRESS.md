@@ -20,6 +20,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 
 | Date | Batch | Model | Commit | Proof run | Result | Notes and blockers |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-17 | S1-03 | Sonnet | `ff913ded` (merge `c1a911a8`) | BE, DENO | BE 890/890 (106 inbox); deno clean | `email` and `test_synthetic` refused on the public route (403 `channel_disabled`), accepted on the trusted route |
 
 ## iOS tests awaiting the simulator (B1)
 

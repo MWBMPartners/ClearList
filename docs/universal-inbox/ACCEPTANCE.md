@@ -62,14 +62,14 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §2.13 | Provisioning inspected: signing, App Groups, APNs, Supabase, secrets | S2-16 | Checklist in `RUNBOOKS.md` | todo |
 | §2.14 | Infrastructure as code and staging deploy scripts | S2-16 | Scripts pass `bash -n` and a dry run (staging = PGlite + deno) | todo |
 | §2.15 | Owner asked only for unavoidable items; no plaintext secrets | All | `BLOCKERS.md`; secret scan of the diff | todo |
-| §3.1 | Versioned, provider-neutral contract | S1-03 | `CONTRACT.md`; contract tests | todo |
-| §3.2 | Owner taken from auth; a client owner id is never trusted | S1-03, S1-07 | Owner field gets 400; RLS tests | todo |
+| §3.1 | Versioned, provider-neutral contract | S1-03 | `CONTRACT.md`; contract tests | done (S1-03) |
+| §3.2 | Owner taken from auth; a client owner id is never trusted | S1-03, S1-07 | Owner field gets 400; RLS tests | partial: contract half done (S1-03); RLS half in S1-07 |
 | §3.3 | Returns a durable import id and status | S1-07 | Ingest test | todo |
 | §3.4 | Internal trusted-service entry; no privileged endpoint exposed | S1-02, S1-07 | Service-only EXECUTE test; no route | todo |
 | §3.5 | Classification, quota, dedupe, storage, notify, policy and filing all sit downstream of the contract | S1-08 | Pipeline test | todo |
 | §3.6 | Contract tests with a synthetic second adapter | S1-13 | `inbox-channel-contract.test.mjs` | todo |
-| §3.7 | Version, auth boundary, limits, errors and idempotency documented | S1-03 | `CONTRACT.md`, `API_CONTRACT.md` | todo |
-| §3.8 | Part 2 can reuse the exact contract | S1-03 | `email` reserved in the trusted entry; test | todo |
+| §3.7 | Version, auth boundary, limits, errors and idempotency documented | S1-03 | `CONTRACT.md`, `API_CONTRACT.md` | done (S1-03) |
+| §3.8 | Part 2 can reuse the exact contract | S1-03 | `email` reserved in the trusted entry; test | done (S1-03) |
 | §3.9 | No Cloudflare, MX, inbound email, aliases, sender verification, email settings, email UI or live email tests | G2 | Repo search shows none | todo |
 | §3.10 | No email credentials asked for; no placeholder email screens | G2 | `BLOCKERS.md`; UI review | todo |
 | §3.11 | Mail apps can still share PDFs through the share sheet | S1-10 | Activation rule takes PDF; DEV | blocked: B2 |
@@ -133,7 +133,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §5.2 | Tenant isolation through RLS; least-privilege service access | S1-01, S1-14 | RLS matrix; review | todo |
 | §5.3 | Server-side entitlement checks; secret management | S1-02, S2-16 | Ledger tests; secrets checklist | todo |
 | §5.4 | Secure webhook authentication | n/a | — | n/a: Part 1 has no inbound webhook (Batches results are polled) |
-| §5.5 | MIME, file-signature and size validation; sandboxed parsing | S1-03, S1-07 | Sniff vectors; no server parser | todo |
+| §5.5 | MIME, file-signature and size validation; sandboxed parsing | S1-03, S1-07 | Sniff vectors; no server parser | partial: sniff vectors done (S1-03); route checks in S1-07 |
 | §5.6 | SSRF protection (redirects, private IPs, DNS rebinding) | S1-09 | Reuses the link-preview vectors | todo |
 | §5.7 | Prompt-injection defence, schema allowlists, redacted logs, audit history | S1-05, S1-07 | Injection and log tests; events | todo |
 | §5.8 | Consent enforced before external AI processing | S1-08 | `consent_held` test | todo |
