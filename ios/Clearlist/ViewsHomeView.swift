@@ -47,6 +47,9 @@ struct HomeView: View {
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
     @State private var showArchive = false
+    /// Smart Inbox: the icon shows once smart filing is on (or the inbox holds something); the sheet is its one surface.
+    @State private var showInbox = false
+    @AppStorage(InboxSmartFiling.defaultsKey, store: UserDefaults(suiteName: AppGroup.identifier)) private var smartFilingOn = false
     /// The open list: beside Lists on a wide screen, pushed over it on a narrow one.
     @State private var selectedList: ClearList?
     /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
@@ -360,6 +363,9 @@ struct HomeView: View {
         .sheet(isPresented: $showArchive) {
             ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
         }
+        .sheet(isPresented: $showInbox) {
+            InboxSheet(store: InboxStore.shared) { openListID = $0.uuidString.lowercased() }
+        }
         .searchable(text: $searchText, prompt: "Search lists and items")
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
             dropUnavailableListReferences()
@@ -418,6 +424,9 @@ struct HomeView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         if theme.style == .native {
+            if inboxShown {
+                ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
+            }
             if archivedCount > 0 {
                 ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
             }
@@ -431,6 +440,10 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
+            if inboxShown {
+                ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
+                    .sharedBackgroundVisibility(.hidden)
+            }
             if archivedCount > 0 {
                 ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
                     .sharedBackgroundVisibility(.hidden)
@@ -440,6 +453,9 @@ struct HomeView: View {
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
+        if inboxShown {
+            ToolbarItem(placement: .automatic) { inboxButton(theme) }
+        }
         if archivedCount > 0 {
             ToolbarItem(placement: .automatic) { archiveButton(theme, archivedCount: archivedCount) }
         }
@@ -453,6 +469,7 @@ struct HomeView: View {
             StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
+        if inboxShown { inboxButton(theme) }
         if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
     }
@@ -466,6 +483,29 @@ struct HomeView: View {
         } else {
             StyleIconButton(systemName: "slider.horizontal.3", label: "Settings") { showSettings = true }
         }
+    }
+
+    /// Smart Inbox: nothing for someone who hasn't turned it on and has nothing in it.
+    private var inboxShown: Bool {
+        InboxSheetModel.showsToolbarButton(smartFilingEnabled: smartFilingOn, rowCount: InboxStore.shared.rows.count)
+    }
+
+    /// The Archive pattern: an icon that opens a sheet. Its count is what needs the person, and nothing else.
+    @ViewBuilder
+    private func inboxButton(_ theme: Theme) -> some View {
+        let unresolved = InboxStore.shared.unresolvedCount
+        Group {
+            if theme.style == .native {
+                Button { showInbox = true } label: { BarIcon("Inbox", systemImage: "tray") }
+                    .tint(theme.accent)
+                    .accessibilityLabel(InboxSheetModel.buttonLabel)
+            } else {
+                StyleIconButton(systemName: "tray", label: InboxSheetModel.buttonLabel) { showInbox = true }
+            }
+        }
+        .accessibilityValue(InboxSheetModel.buttonValue(unresolved: unresolved) ?? "")
+        .accessibilityIdentifier("inbox-button")
+        .overlay(alignment: .topTrailing) { InboxBadge(count: unresolved) }
     }
 
     @ViewBuilder

@@ -19,6 +19,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // A store-arrival relaunch delivers its region event to the location
         // manager, which must exist (with a context) before any view appears.
         LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
+        // Smart Inbox: listens for a rejected capture key (nothing is read or sent until smart filing is on).
+        InboxStore.shared.start()
         return true
     }
 
@@ -29,9 +31,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         if !InboxUploader.handleBackgroundEvents(identifier: identifier, completion: completionHandler) { completionHandler() }
     }
 
-    /// Smart Inbox: each time the app comes to the foreground it sends what the outbox is holding.
+    /// Smart Inbox: each time the app comes to the foreground it sends what the outbox is holding and reads the
+    /// inbox's state (only once smart filing is on).
     func applicationDidBecomeActive(_ application: UIApplication) {
-        InboxUploader.drainOnForeground(scope: try? AppGroupService.activeAccountScope())
+        let scope = try? AppGroupService.activeAccountScope()
+        InboxUploader.drainOnForeground(scope: scope)
+        InboxStore.foregroundIfEnabled(scope: scope)
     }
 
     /// Travel times answered a moment ago are written before the app is suspended or ends.

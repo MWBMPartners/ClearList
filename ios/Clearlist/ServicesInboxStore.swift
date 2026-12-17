@@ -63,6 +63,8 @@ nonisolated struct InboxRow: Identifiable, Equatable, Sendable {
     var textPreview: String?
     var capturedAt: String?
     var lastError: String?
+    /// `{attachment_id, mime, byte_size, page_count}` while the server still keeps the original document.
+    var original: InboxJSON?
     /// The live (not superseded) actions, in order.
     var actions: [InboxActionRow]
     var isLocalOnly: Bool { importID == nil }
@@ -114,6 +116,14 @@ final class InboxStore {
     static let maxPages = 50
 
     private convenience init() {
+        #if DEBUG
+        // UI tests only (`-clearlist.uiTestSeedInbox YES`): a fake server and its own account, nothing real.
+        if UITestInboxSeed.isActive {
+            self.init(api: InboxAPI(transport: UITestInboxSeed.server), scope: { UITestInboxSeed.scope },
+                      cacheDirectory: UITestInboxSeed.cacheDirectory)
+            return
+        }
+        #endif
         let supabase = SupabaseManager.shared
         let api = InboxAPI(transport: SupabaseInboxTransport(supabase: supabase))
         self.init(api: api, scope: { supabase.accountScope }, outbox: { InboxOutbox.appGroup() },
@@ -395,7 +405,8 @@ final class InboxStore {
                 serverStatus: row.status, status: status,
                 title: row.source?["title"]?.string ?? item?.title ?? item?.fileName,
                 url: row.url ?? row.source?["url"]?.string, textPreview: row.textPreview,
-                capturedAt: row.capturedAt, lastError: row.lastError, actions: live[row.id] ?? [])))
+                capturedAt: row.capturedAt, lastError: row.lastError, original: Self.keptOriginal(row.original),
+                actions: live[row.id] ?? [])))
         }
         let known = Set(itemsByImport.values.map(\.id))
         var localUnresolved = 0
@@ -405,10 +416,16 @@ final class InboxStore {
             built.append((stamp, InboxRow(id: item.id, importID: nil, outboxItemID: item.id, kind: item.kind.rawValue,
                                           channel: item.channel, serverStatus: nil, status: item.status,
                                           title: item.title ?? item.fileName, url: item.url, textPreview: nil,
-                                          capturedAt: stamp, lastError: item.lastError, actions: [])))
+                                          capturedAt: stamp, lastError: item.lastError, original: nil, actions: [])))
         }
         rows = built.sorted { $0.sort > $1.sort }.map(\.row)
         unresolvedCount = serverUnresolved + localUnresolved
+    }
+
+    /// The original, or nil for `null` (purged, or never kept).
+    private static func keptOriginal(_ json: InboxJSON?) -> InboxJSON? {
+        if case .object = json { return json }
+        return nil
     }
 
     // MARK: Cache

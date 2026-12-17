@@ -126,6 +126,7 @@ struct SettingsView: View {
                     accountSection
                     if supabase.isAuthenticated { ListAlertsSection() }
                     if supabase.isAuthenticated { PaymentLinksSection() }
+                    if supabase.isAuthenticated { InboxSettingsSection() }
                     appearanceSection
                     listsSection
                     shoppingSection
@@ -197,6 +198,8 @@ struct SettingsView: View {
                     Task {
                         // This phone stops getting the account's shared-list alerts.
                         await ListAlerts.shared.forgetDevice()
+                        // Smart Inbox: revoke this device's capture key while the session is still valid.
+                        await InboxStore.shared.willSignOut()
                         do { try supabase.signOut() }
                         catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                     }
