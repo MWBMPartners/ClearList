@@ -18,7 +18,8 @@ const SEEDED = { inbox_imports: ["imports", "id"], inbox_attachments: ["attachme
 /** A column each table has, for a no-op UPDATE. */
 const SOME_COLUMN = { inbox_imports: "status", inbox_attachments: "byte_size", inbox_extractions: "version", inbox_actions: "state",
   inbox_events: "event", inbox_settings: "digest", inbox_capture_keys: "label", clearlist_inbox_flags: "state",
-  clearlist_inbox_beta_users: "added_at", clearlist_inbox_ops: "breaker_open", inbox_jobs: "state", inbox_batches: "state" };
+  clearlist_inbox_beta_users: "added_at", clearlist_inbox_ops: "breaker_open", inbox_jobs: "state", inbox_batches: "state",
+  inbox_entities: "state", inbox_entity_versions: "relation", inbox_entity_refs: "ref_kind" };
 const denied = e => e.code === "42501";
 const unavailable = e => e.code === "42501" && e.hint === "account_unavailable";
 const invalid = e => e.code === "22023" && e.hint === "invalid_request";

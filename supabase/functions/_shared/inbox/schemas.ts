@@ -19,9 +19,9 @@ import {
   type Flag, type IssueCode, type LinkDraft, type Money, type ReceiptDraft, type RecipeDraft, SENSITIVE_CLASSES, SLICE_DOMAINS,
   type SliceDomain, type Validated, type Validation,
 } from "./adapter.ts";
-import { norm, type PromptTask } from "./prompts.ts";
+import { norm, type PromptTask, suspectLine } from "./prompts.ts";
 
-export const SCHEMA_VERSION = "inbox-schemas-v1";
+export const SCHEMA_VERSION = "inbox-schemas-v2";
 /** A reply longer than this is refused unread. */
 export const MAX_REPLY_CHARS = 64_000;
 export const LIMITS = { bookings: 20, receiptItems: 200, recipeLines: 200, quoteChars: 300 } as const;
@@ -59,8 +59,18 @@ export const LINK_SCHEMA = obj({
 });
 /** For a file with no text: what it is and its draft, in one pass. Only the object `domain` names is read. */
 export const COMBINED_SCHEMA = obj({ ...CLASS_FIELDS, booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA });
+/** A notice about something the person already has (S2-03): an amendment, a cancellation (with any refund it states)
+ *  or a refund, the references it prints and the sentence that says so. Validated by `validateChange`. */
+export const CHANGE_SCHEMA = obj({
+  kind: enumOf(["amendment", "cancellation", "refund", "none"]),
+  references: { type: "array", items: STR },
+  statement: STR,
+  cancellation: obj({ scope: enumOf(["all", "part", "unknown"]), numbers: { type: "array", items: STR } }),
+  refund: obj({ amount: NUM, currency: STR, quote: STR, date: obj({ value: STR, quote: STR }) }),
+});
 export const SCHEMAS: Readonly<Record<PromptTask, Schema>> = {
-  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA,
+  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, change: CHANGE_SCHEMA, booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA,
+  recipe: RECIPE_SCHEMA, link: LINK_SCHEMA,
 };
 
 /** Where `value` leaves `schema` (the subset these schemas use), or null when it conforms. */
@@ -524,4 +534,118 @@ export function validateDraft(domain: SliceDomain, raw: unknown, ctx: Validation
   const bad = conforms(raw, SCHEMAS[domain]);
   if (bad) return rejected(ctx, bad);
   return VALIDATORS[domain](raw as Record<string, unknown>, ctx);
+}
+
+// ---------------------------------------------------------------- change notices (S2-03, reconcile.ts)
+
+export const CHANGE_KINDS = ["amendment", "cancellation", "refund"] as const;
+export type ChangeKind = (typeof CHANGE_KINDS)[number];
+/** A validated change notice. `statement` is the printed sentence that says what happened (it holds a cue of `kind`);
+ *  every reference, number, amount and date rests on evidence like any other field. */
+export type ChangeDraft = {
+  kind: ChangeKind;
+  references: string[];
+  statement: string;
+  cancellation: { scope: "all" | "part" | "unknown"; numbers: string[] } | null;
+  refund: { amount_minor: number; currency: string; refunded_on: string | null } | null;
+};
+
+/**
+ * Printed words that say a booking or an order was changed, cancelled or refunded, matched on normalised text (`norm`).
+ * Narrow on purpose: a confirmation's "free cancellation until", "cancellation policy", "change your booking online",
+ * "non-refundable" or "return within 28 days for a refund" is not a notice.
+ */
+export const CHANGE_CUES: Readonly<Record<ChangeKind, RegExp>> = {
+  cancellation: new RegExp([
+    String.raw`\b(?:has|have) been cancell?ed\b`,
+    String.raw`\b(?:is|was|are|were) (?:now )?cancell?ed\b`,
+    String.raw`\b(?:booking|reservation|ticket|tickets|order|flight|train|journey|stay|event|performance|trip) (?:is |was |has been )?cancell?ed\b`,
+    String.raw`\bcancell?ation (?:confirm(?:ed|ation)|notice)\b`,
+    String.raw`\bwe(?: have|'ve)? cancell?ed\b`,
+    String.raw`\bwill not (?:go ahead|take place|run)\b`,
+  ].join("|"), "u"),
+  refund: new RegExp([
+    String.raw`\brefund(?:ed)?\s*(?::|of\b|amount\b|total\b)`,
+    String.raw`\b(?:has|have) been refunded\b`,
+    String.raw`\brefunded in full\b`,
+    String.raw`\bwe(?: have|'ve)? refunded\b`,
+    String.raw`\brefund (?:issued|processed|confirm(?:ed|ation)|due)\b`,
+    String.raw`\b(?:full|partial) refund\b`,
+  ].join("|"), "u"),
+  amendment: new RegExp([
+    String.raw`\b(?:booking|reservation|itinerary|schedule|flight|train|journey|stay|event|performance|order|time|times|date|dates) (?:has been |have been |was |were |is )?(?:amended|changed|updated|rescheduled|moved)\b`,
+    String.raw`\b(?:has|have) been (?:amended|changed|updated|rescheduled|moved)\b`,
+    String.raw`\bamend(?:ed|ment)\b`,
+    String.raw`\bschedule change\b`,
+    String.raw`\breplaces? your (?:earlier|previous|original)\b`,
+    String.raw`\bnew (?:departure|arrival|check-?in|check-?out|start) (?:time|date)\b`,
+    String.raw`\brescheduled\b`,
+  ].join("|"), "u"),
+};
+
+/** The change kinds `text` prints a cue for, strongest first (a cancellation, then a refund, then an amendment). Lines
+ *  that read as instructions to a model are skipped: an injected line can't make a notice. */
+export function changeCues(text: string | null): ChangeKind[] {
+  const lines = (text ?? "").split(/\r\n|\r|\n|\f/u).filter((l) => !suspectLine(l)).map(norm);
+  return (["cancellation", "refund", "amendment"] as const).filter((k) => lines.some((l) => CHANGE_CUES[k].test(l)));
+}
+
+const REFUND_PAST_DAYS = 730, REFUND_FUTURE_DAYS = 1;
+
+/**
+ * Validates a change notice (a model's `change` reply, or reconcile.ts's deterministic reading of one). Nothing is kept
+ * without evidence: the statement must be an exact quote from the source that holds a cue of its kind, so a notice
+ * whose wording doesn't say it was changed, cancelled or refunded is no notice (draft null). References and flight or
+ * train numbers must be printed; a refund's amount and currency must be in a printed refund line.
+ */
+export function validateChange(raw: unknown, ctx: ValidationContext): Validated<ChangeDraft> {
+  const bad = conforms(raw, CHANGE_SCHEMA);
+  if (bad) return rejected(ctx, bad);
+  const r = raw as Record<string, unknown>;
+  const c = collector(ctx);
+  if (r.kind === "none") return finish<ChangeDraft>(c, null);
+  const kind = r.kind as ChangeKind;
+  const statement = quoteOf(c, r.statement);
+  if (statement === null) { abstain(c, "statement", "no_evidence"); return finish<ChangeDraft>(c, null); }
+  if (!CHANGE_CUES[kind].test(norm(statement))) { abstain(c, "statement", "inconsistent"); return finish<ChangeDraft>(c, null); }
+  keep(c, "statement", statement);
+
+  const references: string[] = [];
+  for (const v of (r.references as unknown[]).slice(0, 10)) {
+    const ref = code(c, `references[${references.length}]`, v, 40);
+    if (ref !== null && !references.includes(ref)) references.push(ref);
+  }
+
+  const cx = r.cancellation as { scope: "all" | "part" | "unknown"; numbers: unknown[] };
+  let cancellation: ChangeDraft["cancellation"] = null;
+  if (kind === "cancellation") {
+    const numbers: string[] = [];
+    for (const v of cx.numbers.slice(0, 20)) {
+      const n = code(c, `cancellation.numbers[${numbers.length}]`, v, 12);
+      if (n !== null && !numbers.includes(n)) numbers.push(n);
+    }
+    cancellation = { scope: cx.scope, numbers };
+  } else if (cx.scope !== "unknown" || cx.numbers.length > 0) abstain(c, "cancellation", "inconsistent");
+
+  const rf = r.refund as Record<string, unknown>;
+  let refund: ChangeDraft["refund"] = null;
+  const printed = !blank(rf.amount) || !blank(rf.currency) || !blank(rf.quote);
+  if (printed && kind === "amendment") abstain(c, "refund", "inconsistent");
+  else if (printed) {
+    const quote = quoteOf(c, rf.quote);
+    if (quote === null) abstain(c, "refund", "no_evidence");
+    else if (!CHANGE_CUES.refund.test(norm(quote))) abstain(c, "refund", "inconsistent");
+    else {
+      const currency = currencyField(c, "refund.currency", rf.currency);
+      const amount = amountField(c, "refund.amount_minor", rf.amount, quote, currency ? exponent(currency) : null);
+      const d = rf.date as Record<string, unknown>;
+      const refunded_on = dateField(c, "refund.refunded_on", d.value, d.quote, windowAround(ctx.capturedDay, REFUND_PAST_DAYS, REFUND_FUTURE_DAYS));
+      if (currency !== null && amount !== null && amount > 0) refund = { amount_minor: amount, currency, refunded_on };
+      else {
+        for (const k of Object.keys(c.evidence)) if (k.startsWith("refund.")) delete c.evidence[k];
+        abstain(c, "refund", "inconsistent");
+      }
+    }
+  }
+  return finish(c, { kind, references, statement, cancellation, refund });
 }

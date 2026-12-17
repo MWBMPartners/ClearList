@@ -1781,6 +1781,156 @@
             }
           ]
         }
+      },
+      {
+        "name": "trip.update_plans moving a flight's times",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "starts_at",
+                  "from": "2027-03-20T08:15:00+00:00",
+                  "to": "2027-03-20T09:40:00+00:00"
+                },
+                {
+                  "field": "ends_at",
+                  "from": "2027-03-20T10:50:00+01:00",
+                  "to": "2027-03-20T12:15:00+01:00"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans giving a date-only plan a time, and moving a hotel's dates",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "start_date",
+                  "from": "2027-05-05",
+                  "to": null
+                },
+                {
+                  "field": "starts_at",
+                  "from": null,
+                  "to": "2027-05-05T11:05:00+01:00"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000603",
+              "changes": [
+                {
+                  "field": "end_date",
+                  "from": "2027-04-12",
+                  "to": "2027-04-13"
+                },
+                {
+                  "field": "place",
+                  "from": null,
+                  "to": "The Quay House, Falmouth"
+                },
+                {
+                  "field": "title",
+                  "from": "Hotel",
+                  "to": "The Quay House"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.cancel_plans with a refund",
+        "kind": "trip.cancel_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "title": "Westway Trains"
+            }
+          ],
+          "refund": {
+            "amount_minor": 5280,
+            "currency": "GBP"
+          }
+        }
+      },
+      {
+        "name": "trip.cancel_plans of two legs, titles left out",
+        "kind": "trip.cancel_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000603"
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt.refund with the guarded total",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200,
+          "refunded_on": "2026-12-15",
+          "changes": [
+            {
+              "field": "total_minor",
+              "from": 4150,
+              "to": 2950
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt.refund with no total change",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200
+        }
       }
     ],
     "invalid": [
@@ -2035,6 +2185,518 @@
               "start_date": "2027-02-30"
             }
           ]
+        }
+      },
+      {
+        "name": "trip.update_plans with new_ids",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {
+            "plans": [
+              "00000000-0000-4000-8000-000000000602"
+            ]
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "starts_at",
+                  "from": "2027-03-20T08:15:00+00:00",
+                  "to": "2027-03-20T09:40:00+00:00"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans without a target",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "starts_at",
+                  "from": "2027-03-20T08:15:00+00:00",
+                  "to": "2027-03-20T09:40:00+00:00"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans targeting no UUID",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "ZK4M9P"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "starts_at",
+                  "from": "2027-03-20T08:15:00+00:00",
+                  "to": "2027-03-20T09:40:00+00:00"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans with no plans",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": []
+        }
+      },
+      {
+        "name": "trip.update_plans naming a plan twice",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "starts_at",
+                  "from": "2027-03-20T08:15:00+00:00",
+                  "to": "2027-03-20T09:40:00+00:00"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "place",
+                  "from": null,
+                  "to": "EDI"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans with no change",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": []
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans with a change missing from",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "place",
+                  "to": "EDI"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans changing an unknown field",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "reference",
+                  "from": "ZK4M9P",
+                  "to": "ZK4M9Q"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans changing a field twice",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "place",
+                  "from": null,
+                  "to": "EDI"
+                },
+                {
+                  "field": "place",
+                  "from": "EDI",
+                  "to": "GLA"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans with a bad day",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "start_date",
+                  "from": "2027-02-30",
+                  "to": "2027-03-01"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans with a time without a zone",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "starts_at",
+                  "from": null,
+                  "to": "2027-03-20T09:40:00"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans clearing the title",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "title",
+                  "from": "Bluebird Airways",
+                  "to": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans changing nothing",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "place",
+                  "from": "EDI",
+                  "to": "EDI"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.update_plans setting a time and a day for the start",
+        "kind": "trip.update_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "changes": [
+                {
+                  "field": "starts_at",
+                  "from": null,
+                  "to": "2027-05-05T11:05:00+01:00"
+                },
+                {
+                  "field": "start_date",
+                  "from": null,
+                  "to": "2027-05-05"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.cancel_plans with an unknown field",
+        "kind": "trip.cancel_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "title": "Westway Trains"
+            }
+          ],
+          "reason": "weather"
+        }
+      },
+      {
+        "name": "trip.cancel_plans with a bad plan id",
+        "kind": "trip.cancel_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "plan-1"
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.cancel_plans with an empty title",
+        "kind": "trip.cancel_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "title": ""
+            }
+          ]
+        }
+      },
+      {
+        "name": "trip.cancel_plans with a zero refund",
+        "kind": "trip.cancel_plans",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "plans": [
+            {
+              "id": "00000000-0000-4000-8000-000000000602",
+              "title": "Westway Trains"
+            }
+          ],
+          "refund": {
+            "amount_minor": 0,
+            "currency": "GBP"
+          }
+        }
+      },
+      {
+        "name": "receipt.refund without a line id",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {},
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200
+        }
+      },
+      {
+        "name": "receipt.refund without the receipt id",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200
+        }
+      },
+      {
+        "name": "receipt.refund in a lower-case currency",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "gbp",
+          "amount_minor": 1200
+        }
+      },
+      {
+        "name": "receipt.refund of nothing",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "GBP",
+          "amount_minor": 0
+        }
+      },
+      {
+        "name": "receipt.refund with a bad day",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200,
+          "refunded_on": "15/12/2026"
+        }
+      },
+      {
+        "name": "receipt.refund changing another field",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200,
+          "changes": [
+            {
+              "field": "merchant",
+              "from": "A",
+              "to": "B"
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt.refund with a total that doesn't change",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200,
+          "changes": [
+            {
+              "field": "total_minor",
+              "from": 4150,
+              "to": 4150
+            }
+          ]
+        }
+      },
+      {
+        "name": "receipt.refund naming an owner",
+        "kind": "receipt.refund",
+        "payload": {
+          "new_ids": {
+            "line": "00000000-0000-4000-8000-000000000605"
+          },
+          "target": {
+            "action": "00000000-0000-4000-8000-000000000601",
+            "receipt": "00000000-0000-4000-8000-000000000604",
+            "owner_id": "00000000-0000-4000-8000-000000000609"
+          },
+          "currency": "GBP",
+          "amount_minor": 1200
         }
       }
     ]

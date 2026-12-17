@@ -61,6 +61,18 @@ export const WORKER_SERVICE_RPCS = ["inbox_worker_load(uuid,uuid)", "inbox_worke
 CLIENT_RPCS.push(...DEVICE_RPCS);
 SERVICE_RPCS.push(...DEVICE_SERVICE_RPCS, ...WORKER_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...DEVICE_TRIGGER_FUNCTIONS);
+// S2-03 (20261218110100_inbox_reconcile) adds these; they join the lists above too, so the S1-01 catalog, write,
+// boundary and deletion tests cover them. The reconciliation tables are service-only (like the queue's).
+export const RECONCILE_VERSION = "20261218110100";
+/** Entities, their version history and their keyed-hash references: RLS on, the restrictive policy, no client privilege. */
+export const RECONCILE_TABLES = ["inbox_entities", "inbox_entity_versions", "inbox_entity_refs"];
+/** The owner's history read (EXECUTE to authenticated only). */
+export const RECONCILE_CLIENT_RPCS = ["inbox_entity_history(uuid)"];
+/** What the worker calls (EXECUTE to service_role only). */
+export const RECONCILE_SERVICE_RPCS = ["inbox_reconcile_lookup(uuid,uuid,jsonb)", "inbox_reconcile_record(uuid,uuid,jsonb)"];
+INBOX_TABLES.push(...RECONCILE_TABLES);
+CLIENT_RPCS.push(...RECONCILE_CLIENT_RPCS);
+SERVICE_RPCS.push(...RECONCILE_SERVICE_RPCS);
 /** The import statuses the unresolved count includes (the rest it never counts). */
 export const UNRESOLVED_STATUSES = ["needs_review", "failed", "quota_held", "consent_held"];
 /** Every inbox_imports.status. */

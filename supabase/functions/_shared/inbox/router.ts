@@ -25,7 +25,9 @@ import {
   buildPrompt, localDay, MAX_OUTPUT_TOKENS, minimalText, type PreparedSource, prepareSource, PROMPT_VERSION, type PromptContent,
   type PromptTask,
 } from "./prompts.ts";
-import { parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateDraft, type ValidationContext } from "./schemas.ts";
+import {
+  type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
+} from "./schemas.ts";
 
 export type CallRecord = {
   role: ModelRole; task: PromptTask; model: string; mode: CallMode;
@@ -415,4 +417,64 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
     return batchStep(run, state.task, content, "escalate", run.models.escalate, { model: attempt.model, domain: attempt.domain, validated: attempt.validated });
   }
   return { kind: "done", result: settle(run, best) };
+}
+
+// ---------------------------------------------------------------- change notices (S2-03)
+
+export type ChangeRouteReason =
+  | "extracted" | "no_change" | "sensitive" | "unreadable" | "over_ceiling" | "model_refused" | "model_error" | "invalid_config"
+  | "validation_failed";
+
+/** What `routeChange` read. `change` holds the validated notice (draft null: no notice the evidence supports). */
+export type ChangeRoute = {
+  /** read: a validated notice to reconcile; review: nothing to act on, a person decides; failed: try again later. */
+  status: "read" | "review" | "failed";
+  reason: ChangeRouteReason;
+  change: Validated<ChangeDraft> | null;
+  model: string | null;
+  flags: Flag[];
+  calls: CallRecord[];
+  costMicroUsd: number;
+  /** A model reading that produced a notice is a task (D2), like an extraction. */
+  charge: boolean;
+  retryable: boolean;
+  retryAfterS: number | null;
+};
+
+/**
+ * Reads a change notice (an amendment, a cancellation or a refund) with the typed `change` schema, for reconcile.ts:
+ * the worker calls it only when `reconcile` answers `next: "read_change"` (a cue and a matching reference were found,
+ * but the rules couldn't read the notice). Text only, one standard call under the lane's ceiling, no escalation; the
+ * reply is validated against the source like any draft (schemas.ts `validateChange`). A sensitive item is never sent.
+ */
+export async function routeChange(input: ExtractionInput, deps: RouterDeps, lane: Lane = "instant"): Promise<ChangeRoute> {
+  const opened = open(input, deps, lane);
+  const result = (run: Run | null, status: ChangeRoute["status"], reason: ChangeRouteReason, change: Validated<ChangeDraft> | null = null,
+    model: string | null = null, failure?: ModelFailure): ChangeRoute => ({
+    status, reason, change, model,
+    flags: [...new Set([...(run?.flags ?? []), ...(change?.validation.flags ?? [])])],
+    calls: run?.calls ?? [], costMicroUsd: (run?.calls ?? []).reduce((s, c) => s + c.costMicroUsd, 0),
+    charge: status === "read", retryable: failure?.retryable ?? false, retryAfterS: failure?.retryAfterS ?? null,
+  });
+  if (!("source" in opened)) return result(null, "failed", "invalid_config");
+  const run = opened;
+  if (scanSensitive(run.source.text)) return result(run, "review", "sensitive");
+  if (!run.source.hasText) return result(run, "review", "unreadable");
+  const p = await plan(run, "change", "extract", run.models.extract, "standard", { kind: "text", text: run.source.text });
+  if (!p) return result(run, "review", "over_ceiling");
+  const r = await run.deps.client.send(p.body);
+  if (!r.ok) { record(run, p, r, "failed"); return result(run, "failed", "model_error", null, null, r); }
+  if (r.reply.stopReason === "refusal") { record(run, p, r, "refused"); return result(run, "review", "model_refused"); }
+  const ctx = validationContext(run, run.source.evidence);
+  if (p.trimmed) ctx.flags.push("truncated");
+  let v: Validated<ChangeDraft>;
+  if (r.reply.toolUse) v = rejected(ctx, { code: "unexpected_field", path: "tool_use" });
+  else if (r.reply.stopReason !== "end_turn") v = rejected(ctx, { code: "shape", path: "stop_reason" });
+  else {
+    const parsed = parseReply("change", r.reply.text);
+    v = parsed.ok ? validateChange(parsed.raw, ctx) : rejected(ctx, parsed.issue);
+  }
+  record(run, p, r, v.validation.issues.length ? (r.reply.stopReason === "max_tokens" ? "truncated" : "invalid") : "ok");
+  if (v.draft === null) return result(run, "review", v.validation.issues.length ? "validation_failed" : "no_change", v, r.reply.model);
+  return result(run, "read", "extracted", v, r.reply.model);
 }

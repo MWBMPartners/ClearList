@@ -284,8 +284,18 @@ export function checkFileBytes(declaredMime: string, head: Uint8Array): InboxRes
 
 // ---------------------------------------------------------------- Actions v1
 
-export const ACTION_KINDS = ["trip.add_plans", "receipt.create", "recipe.create", "list.add_link"] as const;
+export const ACTION_KINDS = [
+  "trip.add_plans", "receipt.create", "recipe.create", "list.add_link", "trip.update_plans", "trip.cancel_plans", "receipt.refund",
+] as const;
 export type InboxActionKind = (typeof ACTION_KINDS)[number];
+/** Reconciliation (S2-03): kinds that change records an earlier action created, named by that action's server ids. */
+export const RECONCILE_ACTION_KINDS = ["trip.update_plans", "trip.cancel_plans", "receipt.refund"] as const;
+/** Kinds the worker never writes as auto: a cancellation or a refund always waits for the person (a CHECK on
+ *  inbox_actions refuses policy auto for them). */
+export const REVIEW_ONLY_ACTION_KINDS = ["trip.cancel_plans", "receipt.refund"] as const;
+/** The plan fields an amendment may change. */
+export const PLAN_FIELDS = ["title", "starts_at", "ends_at", "start_date", "end_date", "place"] as const;
+export type PlanField = (typeof PLAN_FIELDS)[number];
 
 export type PlanKind = "flight" | "hotel" | "train" | "event" | "other";
 export type TripPlanDraft = {
@@ -310,7 +320,34 @@ export type ListAddLinkPayload = {
   new_ids: { item: string };
   url: string; title?: string; list_hint?: string;
 };
-export type InboxActionPayload = TripAddPlansPayload | ReceiptCreatePayload | RecipeCreatePayload | ListAddLinkPayload;
+/** A field-level guard: the device sets `field` to `to` only while the record still holds `from` (null: unset). */
+export type FieldChange<F extends string, V> = { field: F; from: V | null; to: V | null };
+/** An amendment of plans an earlier `trip.add_plans` created. Nothing is created, so `new_ids` is empty. */
+export type TripUpdatePlansPayload = {
+  new_ids: Record<string, never>;
+  /** The action whose apply created the plans. */
+  target: { action: string };
+  /** `id` is the plan's id: the target action's `new_ids.plans[i]`. */
+  plans: { id: string; changes: FieldChange<PlanField, string>[] }[];
+};
+/** A cancellation of plans an earlier `trip.add_plans` created: the device marks them cancelled, never deletes them. */
+export type TripCancelPlansPayload = {
+  new_ids: Record<string, never>;
+  target: { action: string };
+  plans: { id: string; title?: string }[];
+  /** A refund the notice states, shown with the cancellation. */
+  refund?: { amount_minor: number; currency: string };
+};
+/** A refund of a receipt an earlier `receipt.create` created: one refund line, and the guarded new total. */
+export type ReceiptRefundPayload = {
+  new_ids: { line: string };
+  target: { action: string; receipt: string };
+  currency: string; amount_minor: number; refunded_on?: string;
+  changes?: FieldChange<"total_minor", number>[];
+};
+export type InboxActionPayload =
+  | TripAddPlansPayload | ReceiptCreatePayload | RecipeCreatePayload | ListAddLinkPayload
+  | TripUpdatePlansPayload | TripCancelPlansPayload | ReceiptRefundPayload;
 
 const str = (v: unknown, max: number, min = 1): v is string => typeof v === "string" && chars(v) >= min && chars(v) <= max;
 const optStr = (v: unknown, max: number) => v === undefined || str(v, max);
@@ -318,8 +355,34 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v
 const uuidList = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every(isUuid) && new Set(v.map((x) => (x as string).toLowerCase())).size === v.length;
 const optTimestamp = (v: unknown) => v === undefined || (typeof v === "string" && TIMESTAMP.test(v) && !Number.isNaN(Date.parse(v)));
 const minor = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+const positiveMinor = (v: unknown): v is number => minor(v) && v >= 1;
+const currencyCode = (v: unknown) => typeof v === "string" && /^[A-Z]{3}$/.test(v);
+/** `target` holds exactly `keys`, each a UUID (the server ids of the action being reconciled). */
+const targetOf = (v: unknown, keys: readonly string[]) => isObject(v) && !unknownKey(v, keys) && keys.every((k) => isUuid(v[k]));
 
 const PLAN_KINDS = ["flight", "hotel", "train", "event", "other"];
+
+/** A plan field's value in a change: null (unset), or what `trip.add_plans` accepts for that field. */
+function planValue(field: string, v: unknown): boolean {
+  if (v === null) return true;
+  if (field === "title") return str(v, 200);
+  if (field === "place") return str(v, 300);
+  if (field === "start_date" || field === "end_date") return typeof v === "string" && validCalendarDay(v);
+  return typeof v === "string" && TIMESTAMP.test(v) && !Number.isNaN(Date.parse(v));
+}
+
+/** The plans of a reconciling payload: 1 to 20, each an object of `keys` with a distinct UUID `id`; the message for
+ *  the first that isn't, or null. */
+function reconciledPlans(plans: unknown, keys: readonly string[], shape: string): string | null {
+  if (!Array.isArray(plans) || plans.length < 1 || plans.length > 20) return "plans must hold 1 to 20 plans.";
+  const seen = new Set<string>();
+  for (const p of plans) {
+    if (!isObject(p) || unknownKey(p, keys) || !isUuid(p.id)) return `A plan must be ${shape} with a UUID id.`;
+    if (seen.has(p.id.toLowerCase())) return "Each plan appears once.";
+    seen.add(p.id.toLowerCase());
+  }
+  return null;
+}
 
 /**
  * Validate an action payload against its v1 schema. The server calls this
@@ -379,11 +442,53 @@ export function validateActionPayload(kind: string, payload: unknown): InboxResu
       const s = payload.suggested_items;
       if (!Array.isArray(s) || s.length > 200 || !s.every((x) => isObject(x) && !unknownKey(x, ["name", "status"]) && str(x.name, 200) && (x.status === "on_list" || x.status === "not_on_list"))) return bad("suggested_items is not valid.");
     }
-  } else {
+  } else if (kind === "list.add_link") {
     if (unknownKey(payload, ["new_ids", "url", "title", "list_hint"]) || unknownKey(ids, ["item"])) return bad("Unknown field in list.add_link.");
     if (!isUuid(ids.item)) return bad("new_ids.item must be a UUID.");
     if (typeof payload.url !== "string" || !validUrl(payload.url)) return bad("url must be an http or https URL.");
     if (!optStr(payload.title, 500) || !optStr(payload.list_hint, 200)) return bad("title or list_hint is not valid.");
+  } else if (kind === "trip.update_plans") {
+    if (unknownKey(payload, ["new_ids", "target", "plans"]) || unknownKey(ids, [])) return bad("Unknown field in trip.update_plans.");
+    if (!targetOf(payload.target, ["action"])) return bad("target.action must be a UUID.");
+    const shape = reconciledPlans(payload.plans, ["id", "changes"], "{id, changes}");
+    if (shape) return bad(shape);
+    for (const p of payload.plans as Record<string, unknown>[]) {
+      const changes = p.changes;
+      if (!Array.isArray(changes) || changes.length < 1 || changes.length > 6) return bad("A plan holds 1 to 6 changes.");
+      const fields = new Set<string>();
+      for (const c of changes) {
+        if (!isObject(c) || unknownKey(c, ["field", "from", "to"]) || !Object.hasOwn(c, "from") || !Object.hasOwn(c, "to")) return bad("A change is {field, from, to}.");
+        if (typeof c.field !== "string" || !(PLAN_FIELDS as readonly string[]).includes(c.field)) return bad("A change names a plan field.");
+        if (fields.has(c.field)) return bad("A field changes once per plan.");
+        fields.add(c.field);
+        if (!planValue(c.field, c.from) || !planValue(c.field, c.to)) return bad("A change value is not valid for its field.");
+        if (c.field === "title" && c.to === null) return bad("A plan keeps its title.");
+        if (c.from === c.to) return bad("A change must change the value.");
+      }
+      const to = (field: string) => (changes as Record<string, unknown>[]).find((c) => c.field === field)?.to ?? null;
+      if ((to("starts_at") !== null && to("start_date") !== null) || (to("ends_at") !== null && to("end_date") !== null)) return bad("A plan has a time or a date, not both.");
+    }
+  } else if (kind === "trip.cancel_plans") {
+    if (unknownKey(payload, ["new_ids", "target", "plans", "refund"]) || unknownKey(ids, [])) return bad("Unknown field in trip.cancel_plans.");
+    if (!targetOf(payload.target, ["action"])) return bad("target.action must be a UUID.");
+    const shape = reconciledPlans(payload.plans, ["id", "title"], "{id, title?}");
+    if (shape) return bad(shape);
+    if (!(payload.plans as Record<string, unknown>[]).every((p) => optStr(p.title, 200))) return bad("A plan title is not valid.");
+    if (payload.refund !== undefined) {
+      const r = payload.refund;
+      if (!isObject(r) || unknownKey(r, ["amount_minor", "currency"]) || !positiveMinor(r.amount_minor) || !currencyCode(r.currency)) return bad("refund is not valid.");
+    }
+  } else {
+    if (unknownKey(payload, ["new_ids", "target", "currency", "amount_minor", "refunded_on", "changes"]) || unknownKey(ids, ["line"])) return bad("Unknown field in receipt.refund.");
+    if (!isUuid(ids.line)) return bad("new_ids.line must be a UUID.");
+    if (!targetOf(payload.target, ["action", "receipt"])) return bad("target.action and target.receipt must be UUIDs.");
+    if (!currencyCode(payload.currency)) return bad("currency must be an ISO 4217 code.");
+    if (!positiveMinor(payload.amount_minor)) return bad("amount_minor must be a positive integer of minor units.");
+    if (payload.refunded_on !== undefined && (typeof payload.refunded_on !== "string" || !validCalendarDay(payload.refunded_on))) return bad("refunded_on must be YYYY-MM-DD.");
+    if (payload.changes !== undefined) {
+      const c = payload.changes;
+      if (!Array.isArray(c) || c.length > 1 || !c.every((x) => isObject(x) && !unknownKey(x, ["field", "from", "to"]) && x.field === "total_minor" && minor(x.from) && minor(x.to) && x.from !== x.to)) return bad("changes is not valid.");
+    }
   }
   return { ok: true, value: payload as unknown as InboxActionPayload };
 }
