@@ -89,6 +89,11 @@
 > owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see "Smart Inbox digest and urgent alerts"
 > below.
 >
+> **`20261218120300_inbox_delete_my_data` is NOT applied to any database.** Smart Inbox batch S2-14 (branch
+> `local/inbox-settings`, 18 December 2026): one owner-only RPC, `inbox_delete_my_data()`, behind Settings > Smart Inbox >
+> Delete Smart Inbox Data. It needs `20261218110200_inbox_ops`; push it with the other inbox migrations, only with the
+> owner's approval (B6 item 1); see "Smart Inbox delete my data" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -168,7 +173,7 @@ The thirty-first, `20261217120000_membership_succession`, is not applied yet (se
 `20261218110300_inbox_domains` (see "Smart Inbox remaining domains"), the fortieth,
 `20261218110400_inbox_domains_more` (the same section) and the forty-first,
 `20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups") and the forty-second,
-`20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts"). Step B, the one destructive
+`20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts") and `20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data"). Step B, the one destructive
 file, waits for the legacy-table export. Thirty-three step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
@@ -177,7 +182,7 @@ file, waits for the legacy-table export. Thirty-three step A files sort after th
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
-`20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`), so production applies
+`20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`, `20261218120300`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -255,6 +260,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218110400_inbox_domains_more
 #   20261218120000_inbox_s1_fixes
 #   20261218120100_inbox_notify
+#   20261218120300_inbox_delete_my_data
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1824,6 +1830,24 @@ Rollback, before any inbox data exists: restore the replaced functions from `202
 (`clearlist_inbox_retention_purge`); drop the trigger `inbox_imports_retention`, the new functions and the two tables;
 put back the two kind CHECKs and drop `inbox_imports.body_purged_at`. Evidence: `supabase/tests/inbox-review-fixes.test.mjs`,
 `inbox-e2e.test.mjs` and the updated `inbox-ledger`, `inbox-caps`, `inbox-queue` and `inbox-retention` tests.
+
+## Smart Inbox delete my data (`20261218120300_inbox_delete_my_data`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-14 (wire contract:
+`docs/universal-inbox/CONTRACT.md` §16.4 and §16.5; retention is the existing `retention_days` setting, 0, 30 or 90, saved
+with `inbox_set_settings`). It needs `20261218110200_inbox_ops` (the purge queue). Push it with the inbox migrations, only
+when the owner approves them (`BLOCKERS.md` B6 item 1). No Edge function changes.
+
+- **What applying it does.** Adds `inbox_delete_my_data()`, EXECUTE to `authenticated` only. It changes no existing row,
+  table, policy or grant.
+- **What a call does.** For the signed-in person only: queues every object under their `inbox-private` prefix in
+  `inbox_storage_purge` (the worker's next pass removes the bytes), then deletes their imports (attachments, extractions,
+  actions, drafts, jobs and entity history cascade), account-level events, learned rules and evidence, entity records and
+  notification records. It keeps what was already filed into lists and trips, settings and notification preferences,
+  capture keys and the AI cost ledger. It answers counts, and a second call answers zeros.
+- **Rollout check.** After applying, delete test data from a beta account and confirm `inbox_storage_purge` drains.
+- **Rollback.** `DROP FUNCTION public.inbox_delete_my_data();` (nothing else depends on it). Rows it deleted don't come back.
+  Evidence: `supabase/tests/inbox-delete-my-data.test.mjs`.
 
 ## Smoke and lifecycle checks
 
