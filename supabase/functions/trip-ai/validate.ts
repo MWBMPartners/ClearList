@@ -5,6 +5,7 @@
 
 import { epochDay, isObject } from "../_shared/json.ts";
 import { TripAIError } from "./errors.ts";
+import { incoming } from "./sanitize.ts";
 import {
   ACCEPT_BATCH_MAX, AVOID, BUDGETS, INTERESTS, MAX_DEPTH, MAX_RUN_DAYS, MAX_RUN_NODES, MAX_SNAPSHOT_NODES, MAX_SNAPSHOT_PLANS, PACES,
   REPLACE_MAX, TRANSPORT,
@@ -62,9 +63,8 @@ export function zoneName(v: unknown): v is string {
   }
 }
 const scalars = (s: string) => Array.from(s).length;
-/** A string of [min]-[max] Unicode scalars; [plain] also refuses control characters and blank text. */
-const text = (v: unknown, min: number, max: number, plain = false): v is string =>
-  typeof v === "string" && scalars(v) >= min && scalars(v) <= max && (!plain || (!CONTROL.test(v) && v.trim() !== ""));
+/** A string of [min]-[max] Unicode scalars. */
+const text = (v: unknown, min: number, max: number): v is string => typeof v === "string" && scalars(v) >= min && scalars(v) <= max;
 const int = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 const real = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
 const has = (o: Record<string, unknown>, k: string) => Object.hasOwn(o, k);
@@ -176,16 +176,21 @@ export function itemsOf(v: unknown): AcceptItem[] {
   return items;
 }
 
-/** edit's changes: a non-empty object of name, listId, travelMode and the time group (dayDate, startAt, endAt: all
- *  three or none; times both or neither, end after start, at most 8 hours, a timed draft has a day). */
+/** edit's changes: a non-empty object of name (plain text, cleaned as the model's names are), listId, travelMode and
+ *  the time group (dayDate, startAt, endAt: all three or none; times both or neither, end after start, at most 8
+ *  hours, a timed draft has a day). */
 export function changesOf(v: unknown): Changes {
   if (!isObject(v) || Object.keys(v).length === 0 || !exactly(v, [], ["name", "listId", "travelMode", "dayDate", "startAt", "endAt"])) {
     throw invalid();
   }
   const out: Changes = {};
   if (has(v, "name")) {
-    if (!text(v.name, 1, 200, true)) throw invalid();
-    out.name = v.name;
+    // No control character, as before; then the model text's rules (F1 review L8; sanitize.ts `incoming`): plain
+    // text, so no link, e-mail address, phone or card number, id or markup; bidi and zero-width characters removed;
+    // 1-200 code points after that.
+    const name = text(v.name, 1, 200) && !CONTROL.test(v.name) ? incoming(v.name, 1, 200) : null;
+    if (name === null) throw invalid();
+    out.name = name;
   }
   if (has(v, "listId")) {
     if (!uuid(v.listId)) throw invalid();

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resetMapsToken } from "../functions/places/maps.ts";
+import { readCandidates, TRIP_AI_SYSTEM } from "../functions/trip-ai/anthropic.ts";
 import { tripAIMaps } from "../functions/trip-ai/apple.ts";
 import { applePlanner, modesFor } from "../functions/trip-ai/planner.ts";
 import { localDay, routePairs, schedule } from "../functions/trip-ai/schedule.ts";
 import { makeStore, testKey, testKeys } from "./apple-fixtures.mjs";
-import { applePlace, appleStub, edgeFixture, fakeGenerator } from "./trip-ai-harness.mjs";
-import { other, owner, R, S1, tripAdmin } from "./trip-ai-fixture.mjs";
+import { activity, anthropicStub, applePlace, appleStub, claudeMessage, edgeFixture, fakeGenerator, stubbedGenerator } from "./trip-ai-harness.mjs";
+import { other, owner, R, S1, tripAdmin, viewer } from "./trip-ai-fixture.mjs";
 
 // Regressions for the F1 security review of the AI trips backend (run notes f1-security-review.md; the reviewer's
 // probes, ported): each test failed before its fix. Against the real handler, store and SQL (the AI trip fixture's
@@ -179,3 +180,69 @@ test("M1: a generation that never settled (a dead reservation) counts as a faile
   assert.deepEqual([full.status, full.body.code], [503, "budget_exhausted"]);
 });
 
+// ---------- L3: reasons never reveal the requester's sensitive needs ----------
+
+/** Reasons that would tell every member, viewers included, about someone's accessibility, children or diet. */
+const REVEALING = [
+  "Step-free paths, so it works with your mobility needs and the children.", // the reviewer's probe
+  "Wheelchair accessible throughout.", "Great for kids, with a playground.", "A toddler-friendly café with high chairs for babies.",
+  "Pram friendly paths along the river.", "Plenty of vegetarian and vegan dishes.", "Gluten-free menu for coeliacs.",
+  "Halal and kosher options nearby.", "Quiet, suits your dietary needs.", "Ideal for families with small children.",
+];
+
+test("L3: the instructions ask for reasons about the place, never about the traveller's needs or preferences", () => {
+  assert.ok(!/suits these preferences/.test(TRIP_AI_SYSTEM), "reasons are no longer justified by the preferences");
+  assert.ok(TRIP_AI_SYSTEM.includes("\"reason\" describes the place itself"), "reasons describe the place");
+  assert.ok(TRIP_AI_SYSTEM.includes("never mention the traveller, their needs or preferences"), "and never the traveller");
+  assert.ok(TRIP_AI_SYSTEM.includes("never mention ids, accounts, people or permissions"));
+});
+
+test("L3: a reason that mentions accessibility, children or diet is blanked; the activity and a plain reason are kept", () => {
+  const reply = { activities: REVEALING.map((reason, i) => activity(0, { name: `Place ${i}`, query: `Place ${i} Rome`, reason }))
+    .concat([activity(0, { name: "Galleria Borghese", reason: "Bernini's sculptures in a villa garden." })]) };
+  const kept = readCandidates(JSON.stringify(reply), [S1]);
+  assert.equal(kept.length, REVEALING.length + 1, "no activity is dropped for its reason");
+  assert.deepEqual(kept.slice(0, -1).map(c => c.reason), REVEALING.map(() => ""));
+  assert.equal(kept.at(-1).reason, "Bernini's sculptures in a villa garden.");
+});
+
+test("L3: through a generation with every need set, the draft every member sees carries no reason that reveals them", async () => {
+  const reply = { activities: [activity(0, { reason: REVEALING[0] }), activity(0, { name: "Pantheon", query: "Pantheon Rome", reason: "A Roman temple with an open dome." })] };
+  const stub = anthropicStub(claudeMessage(reply));
+  const h = await edgeFixture({ generator: stubbedGenerator(stub) });
+  const run = await session(h);
+  ok(await h.send(owner, { op: "generate", tripId: R, runId: run, preferences: { ...PREFS, needs: { children: true, stepFree: true, meals: true } } }), 202);
+  await h.settle();
+  // The model was told the needs (to choose), and told never to write about them.
+  assert.deepEqual(JSON.parse(stub.calls[0].body.messages[0].content[1].text).preferences.needs, { children: true, stepFree: true, meals: true });
+  const seen = (await h.state(viewer)).data.suggestions.map(d => [d.name, d.reason]).sort();
+  assert.deepEqual(seen, [["Galleria Borghese", ""], ["Pantheon", "A Roman temple with an open dome."]]);
+});
+
+// ---------- L8: an admin's draft name follows the model text's rules ----------
+
+test("L8: an edited name with a link, an e-mail address, a phone number or markup is refused; bidi and zero-width characters are removed", async () => {
+  const h = await edgeFixture();
+  const [d] = await h.seedDrafts({});
+  const rename = name => h.send(tripAdmin, { op: "edit", tripId: R, suggestionId: d, revision: 1, changes: { name } });
+  for (const name of ["Book at https://evil.example/pay \u202egnp.exe", "Pay at evil-pay.com", "Mail bob@mail.example", "Call +39 06 1234 5678",
+    "<b>Pantheon</b>", "[Pantheon](https://evil.example)", "\u200b\u202e"]) {
+    const r = await rename(name);
+    assert.deepEqual([r.status, r.body.code], [422, "invalid_request"], JSON.stringify(name));
+  }
+  assert.equal((await h.state(viewer)).data.suggestions.find(s => s.id === d).name, "Pantheon", "nothing changed");
+  // The reviewer's spoof without its link: the override is removed, so nobody sees reversed text.
+  ok(await rename("Pantheon \u202egnp.exe\u200b"));
+  assert.equal((await h.state(viewer)).data.suggestions.find(s => s.id === d).name, "Pantheon gnp.exe");
+});
+
+test("L8: SQL refuses a draft name with bidi or zero-width characters, from an edit or a publication", async () => {
+  const h = await edgeFixture();
+  const [d] = await h.seedDrafts({});
+  const hash = (await h.serviceCall("clearlist_trip_ai_prepare", { p_actor: owner, p_trip: R, p_local: null })).hash;
+  for (const name of ["Pantheon \u202egnp.exe", "Pan\u200btheon", "Pan\u2066theon", "\ufeffPantheon"]) {
+    await assert.rejects(h.serviceCall("clearlist_trip_ai_edit", { p_actor: owner, p_trip: R, p_suggestion: d, p_revision: 1,
+      p_changes: JSON.stringify({ name }), p_checks: null, p_snapshot_hash: hash, p_local: null }), e => e.code === "22023" && e.hint === "invalid_request", JSON.stringify(name));
+    await assert.rejects(h.seedDrafts({ name }), e => e.code === "23514", JSON.stringify(name));
+  }
+});

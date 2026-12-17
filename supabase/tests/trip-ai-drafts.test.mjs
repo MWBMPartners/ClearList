@@ -527,7 +527,12 @@ test("hostile text round-trips as plain JSON strings", async () => {
   const f = await draftsFixture();
   try {
     const hostile = ["<script>alert('x')</script><img src=x onerror=alert(1)>", "[Book now](https://evil.example/?a=1) **free**", "\"},{\"status\":\"accepted",
-      "\u202Eevil\u202C", "zero\u200Bwidth\uFEFF", "😀".repeat(200), "'; DROP TABLE list_items; --", "\\u0000 not a null"];
+      "😀".repeat(200), "👨\u200D👩\u200D👧 family", "'; DROP TABLE list_items; --", "\\u0000 not a null"];
+    // Bidi overrides and invisible characters never get in at all (F1 review L8): no draft can spoof its reading order.
+    for (const bad of ["\u202Eevil\u202C", "zero\u200Bwidth\uFEFF"]) {
+      await assert.rejects(f.seedDrafts({ name: bad }), /trip_ai_suggestions_name_text/);
+      await assert.rejects(f.seedDrafts({ reason: bad }), /trip_ai_suggestions_reason_text/);
+    }
     const ids = await f.seedDrafts(...hostile.map(name => ({ name, reason: name.slice(0, 500), place_name: name.slice(0, 200), place_lat: 1, place_lng: 1 })));
     const st = (await f.state(viewer)).data;
     for (const [i, sid] of ids.entries()) {

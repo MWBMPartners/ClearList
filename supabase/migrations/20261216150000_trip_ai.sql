@@ -417,7 +417,10 @@ CREATE UNIQUE INDEX trip_ai_runs_one_live_local ON public.trip_ai_runs (trip_id,
 -- times, a local day in its zone and at most 8 hours; an untimed one is an
 -- Idea. revision counts material edits; votes belong to one revision. A
 -- shared draft belongs to the trip; a local one also to its owner_user_id.
--- Text is plain: no control characters.
+-- Text is plain: no control characters, and no bidi or invisible format
+-- character (the ones the Edge function's cleaning removes; the zero-width
+-- joiners emoji and some scripts need are kept), so an edited name can't
+-- spoof its own reading order (F1 review L8).
 CREATE TABLE public.trip_ai_suggestions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   trip_id uuid NOT NULL,
@@ -426,9 +429,11 @@ CREATE TABLE public.trip_ai_suggestions (
   owner_user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,
   list_id uuid NOT NULL,
   name text NOT NULL CONSTRAINT trip_ai_suggestions_name_text
-    CHECK (char_length(name) BETWEEN 1 AND 200 AND name !~ '[\u0001-\u001f\u007f-\u009f]'),
+    CHECK (char_length(name) BETWEEN 1 AND 200 AND name !~ '[\u0001-\u001f\u007f-\u009f]'
+           AND name !~ '[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]'),
   reason text NOT NULL CONSTRAINT trip_ai_suggestions_reason_text
-    CHECK (char_length(reason) <= 500 AND reason !~ '[\u0001-\u001f\u007f-\u009f]'),
+    CHECK (char_length(reason) <= 500 AND reason !~ '[\u0001-\u001f\u007f-\u009f]'
+           AND reason !~ '[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]'),
   category text NOT NULL CONSTRAINT trip_ai_suggestions_category_values
     CHECK (category IN ('food', 'culture', 'history', 'nature', 'shopping', 'nightlife', 'relaxation')),
   day_date date CONSTRAINT trip_ai_suggestions_day_date_range CHECK (day_date BETWEEN DATE '1970-01-01' AND DATE '9999-12-31'),
@@ -2164,6 +2169,7 @@ BEGIN
   END IF;
   -- The draft's own rules (its table CHECKs), before any lock or placement check.
   IF char_length(v_new.name) NOT BETWEEN 1 AND 200 OR v_new.name ~ '[\u0001-\u001f\u007f-\u009f]'
+     OR v_new.name ~ '[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]'
      OR (v_new.start_at IS NULL) <> (v_new.end_at IS NULL)
      OR (v_new.start_at IS NOT NULL AND (v_new.day_date IS NULL OR v_new.end_at <= v_new.start_at
                                          OR v_new.end_at > v_new.start_at + interval '8 hours')) THEN
