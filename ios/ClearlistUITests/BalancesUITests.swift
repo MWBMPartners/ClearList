@@ -102,6 +102,8 @@ final class BalancesUITests: XCTestCase {
         XCTAssertTrue(summary.waitForExistence(timeout: 10))
         XCTAssertTrue(summary.isHittable, "The summary is on screen")
         let transfer = element(app, "balances-transfer-Sam-You-GBP")
+        // On the closed Duo the summary fills the screen at this size, so the first row is one scroll below it (a lazy row isn't built yet).
+        reveal(transfer, in: app)
         XCTAssertTrue(transfer.waitForExistence(timeout: 5))
         XCTAssertTrue(transfer.isHittable, "The first row is on screen")
         capture("Balances at the largest text size", app: app)
@@ -163,13 +165,16 @@ final class BalancesUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["create-list"].tap()
+        let create = app.buttons["create-list"]
+        create.tap()
+        // The sheet can still be settling on the narrow Duo and swallow the tap, leaving Create List on screen: tap it once more.
+        if !app.textFields["add-item"].waitForExistence(timeout: 5), create.exists { create.tap() }
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
         app.buttons["More options"].firstMatch.tap()
         let add = element(app, "list-add-expense")
         scrollMenu(to: add, in: app)
         XCTAssertTrue(add.waitForExistence(timeout: 5), "A personal list can add an expense")
-        add.tap()
+        tapMenuItem(add, opening: app.textFields["expense-name"])
     }
 
     /// A dimmed Save says why, once the field has been visited: an amount of 0 names what is allowed. (An amount past the
@@ -207,14 +212,17 @@ final class BalancesUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["create-list"].tap()
+        let create = app.buttons["create-list"]
+        create.tap()
+        // The sheet can still be settling on the narrow Duo and swallow the tap, leaving Create List on screen: tap it once more.
+        if !app.textFields["add-item"].waitForExistence(timeout: 5), create.exists { create.tap() }
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
 
         app.buttons["More options"].firstMatch.tap()
         let add = element(app, "list-add-expense")
         scrollMenu(to: add, in: app)
         XCTAssertTrue(add.waitForExistence(timeout: 5), "A personal list can add an expense")
-        add.tap()
+        tapMenuItem(add, opening: app.textFields["expense-name"])
         let what = app.textFields["expense-name"]
         XCTAssertTrue(what.waitForExistence(timeout: 10))
         what.tap()
@@ -229,13 +237,26 @@ final class BalancesUITests: XCTestCase {
             let input = app.alerts.textFields.firstMatch
             XCTAssertTrue(input.waitForExistence(timeout: 5))
             input.typeText(guest)
+            // The alert can still be settling on the narrow Duo and swallow the tap, leaving it open: tap Add once more.
+            let alert = app.alerts.firstMatch
             app.alerts.buttons["Add"].tap()
+            if !alert.waitForNonExistence(timeout: 3), alert.exists { app.alerts.buttons["Add"].tap() }
         }
         let save = element(app, "expense-save")
-        XCTAssertTrue(waitUntil { save.isEnabled }, "Save is on once there's a name, an amount and people")
+        // The closed Duo's cover-screen toolbar drops Save while the keyboard is up, so the form is dragged down first.
+        if !save.waitForExistence(timeout: 2) { app.dismissKeyboardByDragging() }
+        XCTAssertTrue(waitUntil { save.exists && save.isEnabled }, "Save is on once there's a name, an amount and people")
         capture("Add Expense", app: app)
         save.tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 10), "The sheet closes")
+    }
+
+    /// Taps a More menu row. A popover menu on the narrow Duo can swallow the first tap while it settles and stays open, so the
+    /// row is tapped once more if what it opens hasn't appeared.
+    @MainActor
+    private func tapMenuItem(_ item: XCUIElement, opening opened: XCUIElement) {
+        item.tap()
+        if !opened.waitForExistence(timeout: 4), item.exists { item.tap() }
     }
 
     @MainActor
