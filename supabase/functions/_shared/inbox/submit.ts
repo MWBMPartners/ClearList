@@ -82,37 +82,43 @@ export interface PreparedFile {
 
 const SNIFF_BYTES = 8192;
 
+/** The first buffer a file's bytes are copied into; it then doubles, never past the declared size. */
+const FIRST_BUFFER_BYTES = 64 * 1024;
+
 /**
  * Checks one file's bytes as they stream in, against its envelope item: never more than the declared size (a part
  * over it is 413 at once, the rest unread), the leading bytes against the declared type (415 as soon as 8 KiB
  * are in), then the exact size and SHA-256 at the end. The server's own hash is what the core stores.
+ *
+ * Every chunk is copied into one buffer of at most the declared size (docs/universal-inbox/SECURITY_REVIEW_S1.md,
+ * S1-M1). Keeping the chunks themselves would keep the arrays they are views into alive: a body sent one byte at a time
+ * cost about 500 bytes of memory per file byte. And the bytes kept are the bytes hashed, even if the caller reuses its
+ * buffer afterwards.
  */
 export class FileVerifier {
   readonly item: InboxFileItem;
-  private chunks: Uint8Array[] = [];
+  private bytes = new Uint8Array(0);
   private size = 0;
-  private head = new Uint8Array(0);
   private sniffed: string | null = null;
   private hash = createHash("sha256");
   constructor(item: InboxFileItem) { this.item = item; }
 
   write(chunk: Uint8Array): void {
-    this.size += chunk.byteLength;
-    if (this.size > this.item.byte_size) throw new InboxAbort(refusal("too_large", "A file is larger than its declared size."));
+    const end = this.size + chunk.byteLength;
+    if (end > this.item.byte_size) throw new InboxAbort(refusal("too_large", "A file is larger than its declared size."));
     this.hash.update(chunk);
-    this.chunks.push(chunk);
-    if (this.sniffed === null && this.head.byteLength < SNIFF_BYTES) {
-      const room = SNIFF_BYTES - this.head.byteLength;
-      const next = new Uint8Array(this.head.byteLength + Math.min(room, chunk.byteLength));
-      next.set(this.head);
-      next.set(chunk.subarray(0, room), this.head.byteLength);
-      this.head = next;
-      if (this.head.byteLength >= SNIFF_BYTES) this.sniff();
+    if (end > this.bytes.byteLength) {
+      const grown = new Uint8Array(Math.min(this.item.byte_size, Math.max(end, this.bytes.byteLength * 2, FIRST_BUFFER_BYTES)));
+      grown.set(this.bytes.subarray(0, this.size));
+      this.bytes = grown;
     }
+    this.bytes.set(chunk, this.size);
+    this.size = end;
+    if (this.sniffed === null && this.size >= SNIFF_BYTES) this.sniff();
   }
 
   private sniff(): void {
-    const r = checkFileBytes(this.item.declared_mime, this.head);
+    const r = checkFileBytes(this.item.declared_mime, this.bytes.subarray(0, Math.min(this.size, SNIFF_BYTES)));
     if (!r.ok) throw new InboxAbort(r);
     this.sniffed = r.value;
   }
@@ -122,16 +128,14 @@ export class FileVerifier {
     if (this.size !== this.item.byte_size) throw new InboxAbort(refusal("invalid_envelope", "A file's size does not match byte_size."));
     const sha256 = this.hash.digest("hex");
     if (sha256 !== this.item.sha256) throw new InboxAbort(refusal("invalid_envelope", "A file's SHA-256 does not match sha256."));
-    const chunks = this.chunks;
-    let taken = false;
+    let bytes: Uint8Array | null = this.bytes.subarray(0, this.size);
+    this.bytes = new Uint8Array(0);
     return {
       item_id: this.item.item_id, part: this.item.part, sniffed_mime: this.sniffed as string, byte_size: this.size, sha256,
       take() {
-        if (taken) throw new Error("File bytes already taken");
-        taken = true;
-        const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
-        let at = 0;
-        for (const c of chunks.splice(0)) { out.set(c, at); at += c.byteLength; }
+        if (bytes === null) throw new Error("File bytes already taken");
+        const out = bytes;
+        bytes = null;
         return out;
       },
     };

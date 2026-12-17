@@ -28,8 +28,8 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 
 | Id | Severity | Area | Title | Status |
 | --- | --- | --- | --- | --- |
-| S1-H1 | High | Worker, safe-fetch | A hostile web page stalls the shared worker for minutes, and other users' jobs are dead-lettered | Fixing (S1-14) |
-| S1-M1 | Medium | Ingest | Tiny body chunks multiply ingest memory about 500 times | Fixing (S1-14) |
+| S1-H1 | High | Worker, safe-fetch | A hostile web page stalls the shared worker for minutes, and other users' jobs are dead-lettered | Fixed, `5c53065c` |
+| S1-M1 | Medium | Ingest | Tiny body chunks multiply ingest memory about 500 times | Fixed, final S1-14 commit |
 | S1-M2 | Medium | Worker | The worker's door is one shared secret with no limit on concurrent passes | S1-15 |
 | S1-M3 | Medium | iOS | Smart Inbox markers are pruned at every launch, so Undo does nothing after a relaunch | S1-15 |
 | S1-M4 | Medium | iOS | A reused `new_ids.trip` is never looked up, so two trips can share one id | S1-15 |
@@ -47,7 +47,7 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 | S1-L11 | Low | SQL | A device decision between the worker's write and its completion is overwritten | S1-15 |
 | S1-L12 | Low | API | `inbox_import_json` isn't scoped to the caller | S1-15 |
 | S1-L13 | Low | Ingest | A text holding U+0000 gets a retryable 503 forever | S1-15 |
-| S1-L14 | Low | Tests | The "`submitTrusted` has no route" test misses `inbox-worker` and transitive imports | Fixing (S1-14) |
+| S1-L14 | Low | Tests | The "`submitTrusted` has no route" test misses `inbox-worker` and transitive imports | Fixed (test only), `d33a04ad` |
 | S1-L15 | Low | Capture key | A stolen capture key can spend its owner's month, and a key lives a year whatever its use | S1-15 |
 | S1-I1 to S1-I5 | Info | | See "Information" | |
 
@@ -72,11 +72,12 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
   - Cross-tenant availability and lost imports, at no cost to the attacker: high.
 - **Fix:**
   - `structured.ts` now finds tags with `indexOf`. A tag that never closes ends the scan, the first `>` and `</title>` are cached, and the only regexes left run on one tag at a time.
-  - Each scan returns exactly what the regex it replaces returned. 20,000 random pages built from tag fragments gave identical results, and the regression test keeps that comparison.
+  - Each scan returns exactly what the regex it replaces returned. A one-off run on 20,000 random pages built from tag fragments gave identical results, and the regression test keeps the comparison (4,000 random pages plus the edge cases: upper case, `<metadata>`, a tag inside a tag, an unclosed block before a closed one, a title 2,000 and 2,001 characters long).
 - **Test:** `supabase/tests/inbox-security.test.mjs`:
-  - every hostile shape (`<meta`, `<script`, `<title`, a JSON-LD tag that never closes) at 1 MiB, inside a time budget the old code misses by orders of magnitude;
-  - the old regexes and the new scans compared on random pages and on the recipe vectors.
-- **Status:** fixing in S1-14.
+  - six hostile shapes (`<meta`, `<META`, `<script`, `<title`, a JSON-LD tag that never closes, a `</title>` too far away), 256 to 512 KiB each, must be read within 1 s. The fix reads each in under 6 ms. The old code took 2.9 s (JSON-LD), 5.7 s (`<title`) and 9.7 s (`<script`) and failed; `<meta` takes minutes;
+  - a 1 MiB page of every shape at once is read within 1 s (4 ms);
+  - the comparison with the old regexes.
+- **Status:** fixed in `5c53065c`.
 
 ## Medium
 
@@ -99,8 +100,11 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
   - `FileVerifier` copies each chunk into one buffer of the declared size (the size check runs first, so the buffer never grows), and `take()` hands that buffer over.
   - The envelope sink copies into one buffer of at most 64 KiB.
   - Bytes the server hashed can no longer change afterwards either: a reader that reuses its buffer can't alter what gets stored.
-- **Test:** `inbox-security.test.mjs`: a verifier fed 1-byte views of a buffer that is then overwritten still hands over the bytes it hashed. The old code handed over the overwritten ones.
-- **Status:** fixing in S1-14.
+- **Test:** `inbox-security.test.mjs`:
+  - a verifier fed 1-byte views of a buffer that is then overwritten still hands over the bytes it hashed; the old code handed over the overwritten ones and failed;
+  - the size and type checks still hold at any chunking;
+  - a whole capture streamed into `inbox-ingest` one byte at a time is received (202), and the stored original is the one sent.
+- **Status:** fixed in the final S1-14 commit.
 
 ### S1-M2. The worker's door is one shared secret with no limit on concurrent passes
 
@@ -229,8 +233,8 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 - **S1-L14. The "`submitTrusted` has no route" test misses `inbox-worker` and transitive imports.**
   - `inbox-ingest.test.mjs:458` read only the files in `inbox-ingest/` and `inbox-api/`. `inbox-worker` is a public URL too, and an import of an import would have passed.
   - Nothing reaches it today.
-  - **Fix:** `inbox-security.test.mjs` walks the import graph from every `supabase/functions/*/index.ts` and fails if any of them reaches `_shared/inbox/trusted.ts`.
-  - **Status:** fixing in S1-14.
+  - **Fix:** `inbox-security.test.mjs` walks the import graph from every `supabase/functions/*/index.ts` and fails if any of them reaches `_shared/inbox/trusted.ts`. Checked: it fails when `inbox-worker/store.ts` imports `trusted.ts`.
+  - **Status:** fixed in `d33a04ad` (a test; no code needed changing).
 - **S1-L15. A stolen capture key can spend its owner's month, and a key lives a year whatever its use.**
   - A key is submit-only, so a thief can't read anything. It can still submit 60 items an hour as its owner, using up their tasks (4 on Free, 40 on Pro) and filling their inbox, until the owner revokes it or registers a new key on that device.
   - Keys expire after 365 days, used or not (`20261218100000:271`).
@@ -241,7 +245,7 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 
 - **S1-I1. pg_net holds the worker secret while a request is queued.**
   - `clearlist_inbox_kick` puts the bearer secret in a pg_net request; it sits in `net.http_request_queue` until sent.
-  - The `net` schema must stay out of PostgREST's exposed schemas (it is today), and the Vault secret is readable only by the cron owner.
+  - The `net` schema must stay out of PostgREST's exposed schemas (it isn't exposed by default), and no client role may read `vault.decrypted_secrets`. Check both on staging.
 - **S1-I2. Error messages repeat client field names.**
   - `contract.ts:157-164` echoes an unknown or owner-like key in `message`, against CONTRACT §7's "never contains user content".
   - The message goes back to the caller only and is never logged.
@@ -259,7 +263,7 @@ Batch S1-14 of `PLAN.md` §9, 17 December 2026, worktree `local/inbox-sec` (from
 
 PGlite is real Postgres compiled to WebAssembly. Grants, RLS (the tests switch to `anon`, `authenticated` and `service_role` with `SET ROLE`), definer rights and the catalog behave as they do on a server. What it can't do is run two connections. So the definers, grants and RLS were reviewed for their real-Postgres meaning, and the races by reasoning.
 
-**Definer functions.** The four files define 57 functions, and each one was checked mechanically.
+**Definer functions.** The four files define 56 functions, and each one was checked mechanically.
 - Every client or service entry point is `SECURITY DEFINER` with `SET search_path = ''`.
 - Every internal helper and trigger function has EXECUTE revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`. Firing a trigger, and calling from a definer (run as its owner), need no EXECUTE.
 - EXECUTE is revoked from `PUBLIC`, the Postgres default, and from `anon` and `authenticated`, Supabase's default privileges. Each function is then granted to exactly one role.

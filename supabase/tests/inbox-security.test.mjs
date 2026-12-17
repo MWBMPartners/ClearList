@@ -1,5 +1,6 @@
 // Regression tests for the Smart Inbox slice security review (docs/universal-inbox/SECURITY_REVIEW_S1.md, batch S1-14):
 //   S1-H1   reading a hostile web page's structured data is linear, and returns what the old regexes returned;
+//   S1-M1   ingest keeps its own copy of the bytes it hashed, whatever size the body's chunks come in;
 //   S1-L14  no Edge function's entry point reaches the trusted-service entry (submitTrusted), directly or not;
 //   risk 1  every inbox function that takes an advisory lock or writes is VOLATILE (a fresh snapshot per statement);
 //   risk 3  the SQL payload check never accepts what contract.ts refuses (thousands of mutated payloads).
@@ -9,9 +10,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import test from "node:test";
 import { validateActionPayload } from "../functions/_shared/inbox/contract.ts";
+import { FileVerifier } from "../functions/_shared/inbox/submit.ts";
 import { extractJsonLdBlocks, extractStructured } from "../functions/_shared/safe-fetch/structured.ts";
 import { decodeEntities } from "../functions/link-preview/parse.ts";
 import { inboxDeviceFixture } from "./inbox-fixture.mjs";
+import { envelope, fileOf, ingestFixture, multipartBody, owner } from "./inbox-ingest-harness.mjs";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 
@@ -122,6 +125,62 @@ test("S1-H1: the linear scans return exactly what the old regexes returned, on r
     assert.deepEqual(extractJsonLdBlocks(html), reference.blocks(html), html.slice(0, 300));
     assert.deepEqual(extractStructured(html), reference.structured(html), html.slice(0, 300));
   }
+});
+
+// ---------------------------------------------------------------- S1-M1: ingest memory
+
+test("S1-M1: FileVerifier keeps its own copy of the bytes it hashed, fed one byte at a time from a buffer that is then reused", () => {
+  const bytes = Buffer.from("Booking reference QX7RTZ, a plain text file of several dozen bytes.\n");
+  const item = { item_id: randomUUID(), kind: "file", part: "file-0", name: "a.txt", declared_mime: "text/plain", byte_size: bytes.length,
+    sha256: sha256(bytes) };
+  // The reader's array: each chunk is a one-byte view into it, and it is overwritten once the chunks are written.
+  const parent = new Uint8Array(64 * 1024);
+  parent.set(bytes, 1000);
+  const verifier = new FileVerifier(item);
+  for (let i = 0; i < bytes.length; i++) verifier.write(parent.subarray(1000 + i, 1001 + i));
+  parent.fill(0x41);
+  const prepared = verifier.finish();
+  assert.equal(prepared.sha256, item.sha256);
+  assert.equal(prepared.sniffed_mime, "text/plain");
+  const kept = prepared.take();
+  assert.equal(kept.byteLength, bytes.length);
+  assert.equal(kept.buffer.byteLength <= 64 * 1024, true, "the copy is no bigger than the first buffer");
+  assert.deepEqual(Buffer.from(kept), bytes, "what is stored is what was hashed");
+  assert.throws(() => prepared.take(), /already taken/);
+});
+
+test("S1-M1: FileVerifier still refuses a part over its declared size, and sniffs once 8 KiB are in, whatever the chunking", () => {
+  const big = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(20000, 0x20)]);
+  const item = { item_id: randomUUID(), kind: "file", part: "file-0", name: "a.pdf", declared_mime: "application/pdf", byte_size: big.length,
+    sha256: sha256(big) };
+  const v = new FileVerifier(item);
+  for (let at = 0; at < big.length; at += 7) v.write(big.subarray(at, Math.min(at + 7, big.length)));
+  assert.deepEqual(Buffer.from(v.finish().take()), big);
+  const over = new FileVerifier({ ...item, byte_size: 10 });
+  assert.throws(() => over.write(big.subarray(0, 11)), e => e.failure?.body?.error === "too_large");
+  const spoof = new FileVerifier({ ...item, declared_mime: "image/png" });
+  assert.throws(() => spoof.write(big.subarray(0, 9000)), e => e.failure?.body?.error === "unsupported_type");
+});
+
+test("S1-M1: a capture whose body arrives one byte at a time is received, and the stored original is the one sent", async () => {
+  const f = await ingestFixture();
+  try {
+    const bytes = Buffer.concat([Buffer.from("%PDF-1.7\n% one byte at a time\n"), Buffer.alloc(3000, 0x2e), Buffer.from("\n%%EOF\n")]);
+    const item = fileOf(bytes);
+    const env = envelope([item]);
+    const m = multipartBody({ env, files: { "file-0": bytes } });
+    let at = 0;
+    const body = new ReadableStream({ pull(controller) {
+      if (at >= m.body.length) { controller.close(); return; }
+      controller.enqueue(new Uint8Array(m.body.subarray(at, at + 1)));
+      at += 1;
+    } });
+    const r = await f.post(owner, env, {}, { raw: { body, contentType: m.contentType } });
+    assert.equal(r.res.status, 202, r.text);
+    const [attachment] = (await f.db.query("SELECT object_path, sha256 FROM inbox_attachments")).rows;
+    assert.equal(attachment.sha256, sha256(bytes));
+    assert.deepEqual(Buffer.from(await f.deps.storage.download(attachment.object_path)), bytes);
+  } finally { await f.db.close(); }
 });
 
 // ---------------------------------------------------------------- S1-L14: no route to the trusted entry

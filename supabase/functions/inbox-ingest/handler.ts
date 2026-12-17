@@ -86,18 +86,19 @@ async function ingest(req: Request, deps: IngestDeps): Promise<Response> {
   const seen = new Set<string>();
 
   const envelopeSink = (): PartSink => {
-    const chunks: Uint8Array[] = [];
+    // Copied into one buffer, never kept as views into the reader's arrays (SECURITY_REVIEW_S1.md, S1-M1).
+    let buffer: Uint8Array | null = null;
     let size = 0;
     return {
       write(chunk) {
+        if (size + chunk.byteLength > INBOX_LIMITS.maxEnvelopeBytes) throw new InboxAbort(refusal("too_large", "The envelope is over 64 KiB."));
+        buffer ??= new Uint8Array(INBOX_LIMITS.maxEnvelopeBytes);
+        buffer.set(chunk, size);
         size += chunk.byteLength;
-        if (size > INBOX_LIMITS.maxEnvelopeBytes) throw new InboxAbort(refusal("too_large", "The envelope is over 64 KiB."));
-        chunks.push(chunk);
       },
       end() {
-        const bytes = new Uint8Array(size);
-        let at = 0;
-        for (const c of chunks) { bytes.set(c, at); at += c.byteLength; }
+        const bytes = buffer === null ? new Uint8Array(0) : buffer.subarray(0, size);
+        buffer = null;
         let text: string;
         try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
         catch { throw new InboxAbort(refusal("invalid_envelope", "The envelope is not valid UTF-8.")); }
