@@ -1891,23 +1891,54 @@ SELECT cron.schedule('cleanup-trip-ai', '45 3 * * *', $$SELECT public.clearlist_
 -- its extras ({"conflicts": [{"suggestionId", "reason"}]}).
 
 -- The trip lock: the trip's lists (root, stops, sub-stops, deleted ones
--- too), then its live plans, each FOR UPDATE in id order; then the trip's
--- snapshot, read after the locks. Held to the end of the transaction, it
--- makes every plan update wait, and every plan insert into the trip and
--- every stop added under it too (their foreign keys take KEY SHARE on the
--- locked list rows), so the snapshot can't change before the decision
--- commits. Ordinary writes never take it: only accept and edit do.
+-- too), then its plans (deleted ones too), each FOR UPDATE in id order; then
+-- the trip's snapshot, read after the locks. Held to the end of the
+-- transaction, it makes every plan update wait, restoring a deleted plan
+-- included (an undo, or an old app sending a stale row: F1 review L6), and
+-- every plan insert into the trip and every stop added under it too (their
+-- foreign keys take KEY SHARE on the locked list rows), so the snapshot
+-- can't change before the decision commits. Ordinary writes never take it:
+-- only accept and edit do.
 CREATE FUNCTION public.clearlist_trip_ai_lock_trip(p_trip uuid) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM 1 FROM public.grocery_lists l WHERE l.id = p_trip OR l.root_list_id = p_trip ORDER BY l.id FOR UPDATE;
   PERFORM 1 FROM public.list_items i
   WHERE i.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = p_trip OR l.root_list_id = p_trip)
-    AND i.deleted_at IS NULL
   ORDER BY i.id FOR UPDATE;
   RETURN public.clearlist_trip_ai_snapshot(p_trip);
 END;
 $$;
+
+-- The deciding account's standing on a shared trip, for the rest of the
+-- decision (F1 review L6): their membership and their admin grant are locked
+-- FOR SHARE, so a downgrade, a removal, leaving or losing admin waits for the
+-- decision, or has committed before and is seen. Taken before the trip lock,
+-- as clearlist_set_trip_admin and membership writes take memberships before
+-- anything that touches the trip's lists, so no lock cycle forms. The
+-- caller then reads the account's rights again (clearlist_trip_ai_recheck).
+CREATE FUNCTION public.clearlist_trip_ai_lock_actor(p_trip uuid, p_actor uuid) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  PERFORM 1 FROM public.list_shares s WHERE s.list_id = p_trip AND s.user_id = p_actor FOR SHARE;
+  PERFORM 1 FROM public.trip_admins a WHERE a.trip_id = p_trip AND a.user_id = p_actor FOR SHARE;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_lock_actor(uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+-- p_actor's rights on p_trip read again under the decision's locks: still
+-- the owner or an admin, of a trip still in mode p_mode (the refusals of
+-- clearlist_trip_ai_access; a member who left reads as someone not on the
+-- trip, "Not a member of this trip").
+CREATE FUNCTION public.clearlist_trip_ai_recheck(p_actor uuid, p_trip uuid, p_mode text) RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF public.clearlist_trip_ai_access(p_actor, p_trip, true) IS DISTINCT FROM p_mode THEN
+    RAISE EXCEPTION 'Not a member of this trip' USING ERRCODE = '42501', HINT = 'forbidden';
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_trip_ai_recheck(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.clearlist_trip_ai_lock_trip(uuid) FROM PUBLIC, anon, authenticated;
 
 -- The hard rules a draft must meet to be accepted, or after an edit, against
@@ -2012,9 +2043,12 @@ REVOKE ALL ON FUNCTION public.clearlist_trip_ai_own_drafts(uuid, uuid, text, uui
 -- repeated id), all or nothing. Order of the answers:
 --   1. Access (as clearlist_trip_ai_access), the arguments (invalid_request;
 --      p_snapshot_hash is required), the upload (as prepare).
---   2. The trip lock (a shared trip) and the snapshot; then every draft must
---      be p_actor's to decide on this trip (else 42501 forbidden), and is
---      locked FOR UPDATE in id order.
+--   2. On a shared trip, p_actor's membership and grant (lock_actor), then the
+--      trip lock and the snapshot, then p_actor's rights read again under
+--      them (recheck: a demotion or removal that committed meanwhile refuses
+--      the call; F1 review L6); then every draft must be p_actor's to decide
+--      on this trip (else 42501 forbidden), and is locked FOR UPDATE in id
+--      order.
 --   3. Each draft, in the request's order: at another revision
 --      (revision_changed); already accepted at this revision (kept: its item
 --      id is answered again, nothing is written); discarded or superseded
@@ -2068,7 +2102,11 @@ BEGIN
   IF cardinality(v_ids) <> jsonb_array_length(p_items) THEN
     RAISE EXCEPTION 'Invalid trip AI request' USING ERRCODE = '22023', HINT = 'invalid_request';
   END IF;
+  IF v_mode = 'shared' THEN
+    PERFORM public.clearlist_trip_ai_lock_actor(p_trip, p_actor);
+  END IF;
   v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
+  PERFORM public.clearlist_trip_ai_recheck(p_actor, p_trip, v_mode);
   PERFORM public.clearlist_trip_ai_own_drafts(p_actor, p_trip, v_mode, v_ids);
   PERFORM 1 FROM public.trip_ai_suggestions s WHERE s.id = ANY(v_ids) ORDER BY s.id FOR UPDATE;
 
@@ -2150,9 +2188,15 @@ GRANT EXECUTE ON FUNCTION public.clearlist_trip_ai_accept(uuid, uuid, jsonb, tex
 -- becomes the stop's, the transport follows the mode (walk, transit; drive
 -- keeps car or taxi, else car), and validation and the route come from
 -- p_checks (without them: needs_checking, no route). A name-only change
--- keeps the revision, the poll and the votes, and needs no lock or hash.
+-- keeps the revision, the poll and the votes, and needs no trip lock or hash.
 -- Another revision is revision_changed, a decided draft not_suggested (both
 -- as conflicts). Returns the state.
+-- Locks, in accept's order: on a shared trip p_actor's standing
+-- (lock_actor); the trip lock when p_changes names the stop, the day, the
+-- times or the mode (whether they differ is only known from the locked
+-- draft); then the draft FOR UPDATE. p_actor's rights are read again under
+-- them (F1 review L6), and the new draft is built from the locked row, so a
+-- name another admin changed meanwhile is never written back (L7).
 CREATE FUNCTION public.clearlist_trip_ai_edit(p_actor uuid, p_trip uuid, p_suggestion uuid, p_revision integer, p_changes jsonb,
   p_checks jsonb, p_snapshot_hash text, p_local jsonb)
 RETURNS json
@@ -2162,6 +2206,7 @@ DECLARE
   v_uuid CONSTANT text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   v_instant CONSTANT text := '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$';
   v_times boolean := p_changes ?| ARRAY['dayDate', 'startAt', 'endAt'];
+  v_placement boolean := p_changes ?| ARRAY['listId', 'travelMode', 'dayDate', 'startAt', 'endAt'];
   v_material boolean;
   v_snapshot jsonb;
   v_old public.trip_ai_suggestions;
@@ -2192,7 +2237,16 @@ BEGIN
   END IF;
   PERFORM public.clearlist_trip_ai_own_drafts(p_actor, p_trip, v_mode, ARRAY[p_suggestion]);
 
-  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion;
+  IF v_mode = 'shared' THEN
+    PERFORM public.clearlist_trip_ai_lock_actor(p_trip, p_actor);
+  END IF;
+  IF v_placement THEN
+    v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
+  ELSIF v_mode = 'shared' AND p_local IS NOT NULL THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
+  END IF;
+  PERFORM public.clearlist_trip_ai_recheck(p_actor, p_trip, v_mode);
+  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion FOR UPDATE;
   v_new := v_old;
   IF p_changes ? 'name' THEN
     v_new.name := p_changes->>'name';
@@ -2210,7 +2264,7 @@ BEGIN
     v_new.start_at := (p_changes->>'startAt')::timestamptz;
     v_new.end_at := (p_changes->>'endAt')::timestamptz;
   END IF;
-  -- The draft's own rules (its table CHECKs), before any lock or placement check.
+  -- The draft's own rules (its table CHECKs), before any placement check.
   IF char_length(v_new.name) NOT BETWEEN 1 AND 200 OR v_new.name ~ '[\u0001-\u001f\u007f-\u009f]'
      OR v_new.name ~ '[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]'
      OR (v_new.start_at IS NULL) <> (v_new.end_at IS NULL)
@@ -2222,12 +2276,6 @@ BEGIN
                 IS DISTINCT FROM (v_old.list_id, v_old.day_date, v_old.start_at, v_old.end_at, v_old.travel_mode);
 
   -- A material change is checked against the trip under its lock, as an accept is.
-  IF v_material THEN
-    v_snapshot := public.clearlist_trip_ai_decision_snapshot(v_mode, p_trip, p_local);
-  ELSIF v_mode = 'shared' AND p_local IS NOT NULL THEN
-    RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
-  END IF;
-  SELECT * INTO v_old FROM public.trip_ai_suggestions s WHERE s.id = p_suggestion FOR UPDATE;
   v_reason := CASE WHEN v_old.revision <> p_revision THEN 'revision_changed' WHEN v_old.status <> 'suggested' THEN 'not_suggested' END;
   IF v_reason IS NULL AND v_material THEN
     v_reason := public.clearlist_trip_ai_conflict(v_snapshot, v_new.list_id, v_new.day_date, v_new.start_at, v_new.end_at, '{}');

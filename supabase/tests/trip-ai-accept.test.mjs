@@ -540,20 +540,24 @@ test("accepted plans are valid rows for older apps", async () => {
 test("the lock is taken on the trip's lists then plans in id order", async () => {
   const f = await acceptFixture();
   try {
-    // The order, from the bodies: lists, then live plans, then the snapshot; accept locks the trip before the drafts,
+    // The order, from the bodies: lists, then plans (deleted ones too, so restoring one waits: F1 review L6), then the
+    // snapshot; accept locks the admin's standing, then the trip, reads their rights again, then locks the drafts,
     // checks them, then the hash, then writes.
     const body = async fn => (await f.db.query("SELECT pg_get_functiondef($1::regprocedure) AS d", [fn])).rows[0].d;
     const order = (text, patterns) => {
       const at = patterns.map(p => { const m = p.exec(text); assert.ok(m, `${p}`); return m.index; });
       assert.deepEqual([...at].sort((a, b) => a - b), at, JSON.stringify(at));
     };
-    order(await body("public.clearlist_trip_ai_lock_trip(uuid)"), [/FROM public\.grocery_lists l WHERE l\.id = p_trip OR l\.root_list_id = p_trip ORDER BY l\.id FOR UPDATE/,
-      /AND i\.deleted_at IS NULL\s+ORDER BY i\.id FOR UPDATE/, /RETURN public\.clearlist_trip_ai_snapshot\(p_trip\)/]);
-    order(await body("public.clearlist_trip_ai_accept(uuid,uuid,jsonb,text,jsonb)"), [/clearlist_trip_ai_decision_snapshot\(v_mode, p_trip, p_local\)/,
+    const lockTrip = await body("public.clearlist_trip_ai_lock_trip(uuid)");
+    order(lockTrip, [/FROM public\.grocery_lists l WHERE l\.id = p_trip OR l\.root_list_id = p_trip ORDER BY l\.id FOR UPDATE/,
+      /l\.root_list_id = p_trip\)\s+ORDER BY i\.id FOR UPDATE/, /RETURN public\.clearlist_trip_ai_snapshot\(p_trip\)/]);
+    assert.ok(!/deleted_at/.test(lockTrip), "deleted plans are locked too");
+    order(await body("public.clearlist_trip_ai_accept(uuid,uuid,jsonb,text,jsonb)"), [/clearlist_trip_ai_lock_actor\(p_trip, p_actor\)/,
+      /clearlist_trip_ai_decision_snapshot\(v_mode, p_trip, p_local\)/, /clearlist_trip_ai_recheck\(p_actor, p_trip, v_mode\)/,
       /clearlist_trip_ai_own_drafts\(/, /WHERE s\.id = ANY\(v_ids\) ORDER BY s\.id FOR UPDATE/, /clearlist_trip_ai_conflict\(/,
       /HINT = 'conflict'/, /HINT = 'trip_changed'/, /INSERT INTO public\.list_items/]);
-    // Inside one transaction: exactly the trip's lists (a deleted one too) and its live plans are locked; another trip's,
-    // a deleted plan and the drafts' tables' neighbours aren't.
+    // Inside one transaction: exactly the trip's lists (a deleted one too) and its plans (a deleted one too) are locked;
+    // another trip's and the drafts' tables' neighbours aren't.
     await f.db.query("UPDATE list_items SET deleted_at=now() WHERE id=$1", [pT]);
     const [d] = await f.seedDrafts(slot("2027-03-02", "09:00", "10:00"));
     const hash = await f.hashOf();
@@ -565,7 +569,7 @@ test("the lock is taken on the trip's lists then plans in id order", async () =>
       const txid = (await f.db.query("SELECT txid_current()::text AS t")).rows[0].t;
       const locked = async table => (await f.db.query(`SELECT id FROM ${table} WHERE xmax::text = $1 ORDER BY id`, [txid])).rows.map(r => r.id);
       assert.deepEqual(await locked("grocery_lists"), [R, S1, S2, T1].sort());
-      assert.deepEqual(await locked("list_items"), [pR, p1, p2].sort());
+      assert.deepEqual(await locked("list_items"), [pR, p1, p2, pT].sort());
       assert.ok(!(await locked("list_items")).includes(px));
       const modes = (await f.db.query(`SELECT c.relname, l.mode FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
         WHERE l.locktype = 'relation' AND c.relname IN ('grocery_lists', 'list_items') AND l.mode = 'RowShareLock' ORDER BY 1`)).rows;

@@ -636,9 +636,11 @@ B2b adds service-only functions for the Edge function's `accept` and `edit`
 (API_CONTRACT §2.16): `clearlist_trip_ai_accept`, `clearlist_trip_ai_edit`, the
 trip lock `clearlist_trip_ai_lock_trip` and three internal helpers. They take
 no lock on any ordinary write path and add no trigger: only an accept or a
-material edit locks one trip's lists and live plans (`FOR UPDATE`, in id
-order) for the length of its own transaction, so a plan edit or insert on that
-trip waits a moment behind it. Accepting a draft on a shared trip is **the
+material edit locks one trip's lists and plans, deleted ones too (`FOR UPDATE`,
+in id order), for the length of its own transaction, so a plan edit, insert or
+restore on that trip waits a moment behind it; before that it locks the
+deciding admin's membership and grant `FOR SHARE`, so a downgrade or removal
+of that admin waits too, and then reads their rights again (F1 review L6). Accepting a draft on a shared trip is **the
 only write the AI functions make to `list_items`**: one new ordinary row per
 draft (no column, policy or trigger change), written as
 the admin who accepted it (`user_id`, `last_modified_by`, `added_by` from
@@ -1216,7 +1218,13 @@ with `generation = 'off'` (a generation already running isn't stopped: it
 publishes, or ends at a checkpoint if its consent or the requester's rights are
 gone). A generation runs after the 202 through `EdgeRuntime.waitUntil` with a
 140-second deadline; the project's background wall-clock limit must allow it
-(measure it on staging before the beta). The model stage (B4,
+(measure it on staging before the beta). Also on staging, with two connections
+(PGlite has one, so these are reasoned and staged in tests, not raced): an
+accept or material edit racing (a) the owner downgrading or removing the
+deciding admin, which must wait for the decision or refuse it, and (b) an app
+restoring a deleted plan of the trip (`deleted_at` back to null), which must
+wait for the decision (F1 review L6); and a material edit racing another
+admin's name-only edit, which must keep the new name (L7). The model stage (B4,
 `trip-ai/anthropic.ts`) makes one Anthropic Messages call with a 90-second
 deadline of its own (every try and the 2-second wait before the one retry,
 after a 429, 529 or 5xx); it sends fixed instructions and a cleaned JSON

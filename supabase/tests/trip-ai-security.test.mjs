@@ -371,3 +371,90 @@ test("L2: on a local trip, an accept after revoking consent sends the upload's p
   assert.deepEqual([r.status, r.body.code], [422, "checks_required"]);
   assert.equal(apple.calls.length, 0);
 });
+
+// ---------- L6, L7: decisions under the trip lock ----------
+
+/** Replaces internal function [fn] (its whole CREATE OR REPLACE statement) for the rest of this fixture: a hook that
+ *  stands in for another connection's write landing at that moment (PGlite has one connection, so the race is staged). */
+const hook = (h, sql) => h.db.exec(sql);
+
+/** decision_snapshot, as the migration defines it, with [before] run first: what commits while a decision waits for the
+ *  trip lock. */
+const snapshotHook = before => `CREATE OR REPLACE FUNCTION public.clearlist_trip_ai_decision_snapshot(p_mode text, p_trip uuid, p_local jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $f$
+BEGIN
+  ${before}
+  IF p_mode = 'shared' THEN
+    IF p_local IS NOT NULL THEN
+      RAISE EXCEPTION 'clearlist_trip_ai: a shared trip is read from the server' USING ERRCODE = '22023', HINT = 'snapshot_not_allowed';
+    END IF;
+    RETURN public.clearlist_trip_ai_lock_trip(p_trip);
+  END IF;
+  IF p_local IS NULL OR jsonb_typeof(p_local) <> 'object' OR jsonb_typeof(p_local->'nodes') <> 'array'
+     OR jsonb_typeof(p_local->'plans') <> 'array' THEN
+    RAISE EXCEPTION 'clearlist_trip_ai: a local trip needs its snapshot' USING ERRCODE = '22023', HINT = 'snapshot_required';
+  END IF;
+  RETURN p_local;
+END;
+$f$;`;
+const demoteAda = `UPDATE public.list_shares SET role = 'viewer' WHERE list_id = p_trip AND user_id = '${tripAdmin}';`;
+const prepared = async h => (await h.serviceCall("clearlist_trip_ai_prepare", { p_actor: owner, p_trip: R, p_local: null })).hash;
+const sqlAccept = async (h, actor, d) => h.serviceCall("clearlist_trip_ai_accept", { p_actor: actor, p_trip: R,
+  p_items: JSON.stringify([{ suggestionId: d, revision: 1 }]), p_snapshot_hash: await prepared(h), p_local: null });
+const sqlEdit = async (h, actor, d, changes) => h.serviceCall("clearlist_trip_ai_edit", { p_actor: actor, p_trip: R, p_suggestion: d, p_revision: 1,
+  p_changes: JSON.stringify(changes), p_checks: null, p_snapshot_hash: await prepared(h), p_local: null });
+
+test("L6: an admin demoted while their accept waits for the trip lock can't accept: rights are read again under the lock", async () => {
+  const h = await edgeFixture();
+  const [d] = await h.seedDrafts({});
+  const plans = (await h.db.query("SELECT count(*)::int AS n FROM list_items")).rows[0].n;
+  await hook(h, snapshotHook(demoteAda));
+  await assert.rejects(sqlAccept(h, tripAdmin, d), e => e.code === "42501" && e.hint === "forbidden");
+  assert.equal((await h.db.query("SELECT count(*)::int AS n FROM list_items")).rows[0].n, plans, "no plan written");
+  assert.equal((await h.db.query("SELECT status FROM trip_ai_suggestions WHERE id=$1", [d])).rows[0].status, "suggested");
+});
+
+test("L6: a material edit and a name-only edit re-read the admin's rights under their locks too", async () => {
+  // Material: the demotion lands while the edit waits for the trip lock.
+  const h = await edgeFixture();
+  const [d] = await h.seedDrafts({});
+  await hook(h, snapshotHook(demoteAda));
+  await assert.rejects(sqlEdit(h, tripAdmin, d, { travelMode: "transit" }), e => e.code === "42501" && e.hint === "forbidden");
+  // Name only (no trip lock): the demotion lands before the draft is locked.
+  const h2 = await edgeFixture();
+  const [d2] = await h2.seedDrafts({});
+  await hook(h2, `CREATE OR REPLACE FUNCTION public.clearlist_trip_ai_own_drafts(p_actor uuid, p_trip uuid, p_mode text, p_ids uuid[]) RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $f$
+    BEGIN
+      UPDATE public.list_shares SET role = 'viewer' WHERE list_id = p_trip AND user_id = '${tripAdmin}';
+    END;
+    $f$;`.replace("STABLE", "VOLATILE"));
+  await assert.rejects(sqlEdit(h2, tripAdmin, d2, { name: "Ada's pick" }), e => e.code === "42501" && e.hint === "forbidden");
+  assert.equal((await h2.db.query("SELECT name FROM trip_ai_suggestions WHERE id=$1", [d2])).rows[0].name, "Pantheon");
+});
+
+test("L6: the trip lock takes the trip's deleted plans too, so restoring one waits for the decision", async () => {
+  const h = await edgeFixture();
+  await h.db.query("UPDATE list_items SET deleted_at = now() WHERE id=$1", [p1]);
+  const live = (await h.db.query("SELECT id FROM list_items WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM grocery_lists WHERE id=$1 OR root_list_id=$1) LIMIT 1", [R])).rows[0].id;
+  // In one transaction: take the lock, then read each row's locker (xmax is the locking transaction while it holds it).
+  await h.db.exec("BEGIN");
+  try {
+    await h.db.query("SELECT public.clearlist_trip_ai_lock_trip($1)", [R]);
+    const xmax = async id => (await h.db.query("SELECT xmax::text AS x FROM list_items WHERE id=$1", [id])).rows[0].x;
+    const mine = (await h.db.query("SELECT pg_current_xact_id()::text AS x")).rows[0].x;
+    assert.equal(await xmax(live), mine, "a live plan is locked");
+    assert.equal(await xmax(p1), mine, "a deleted plan is locked too");
+  } finally { await h.db.exec("ROLLBACK"); }
+});
+
+test("L7: a material edit never writes back a name another admin changed while it waited", async () => {
+  const h = await edgeFixture();
+  const [d] = await h.seedDrafts({});
+  // Olive renames the draft (a name-only edit takes no trip lock) while Ada's material edit waits for the trip lock.
+  await hook(h, snapshotHook(`UPDATE public.trip_ai_suggestions SET name = 'Pantheon at dusk', updated_at = now() WHERE trip_id = p_trip;`));
+  await sqlEdit(h, tripAdmin, d, { travelMode: "transit" });
+  const row = (await h.db.query("SELECT name, travel_mode, revision FROM trip_ai_suggestions WHERE id=$1", [d])).rows[0];
+  assert.deepEqual(row, { name: "Pantheon at dusk", travel_mode: "transit", revision: 2 });
+});
+
