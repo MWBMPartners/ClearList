@@ -22,6 +22,7 @@ import type { InboxEnvelope, InboxItem } from "../_shared/inbox/contract.ts";
 import { callCostMicroUsd, estimateInputTokens, worstCaseMicroUsd } from "../_shared/inbox/cost.ts";
 import { type Candidate, factsOf, matchDraft, type MatchResult, matchRecord, tripFacts } from "../_shared/inbox/match.ts";
 import { type BatchPoll, type MessagesBody, MODEL_TIMEOUT_MS, type ModelClient, type ModelResult } from "../_shared/inbox/model.ts";
+import { decideRules, scopesOf } from "../_shared/inbox/rules.ts";
 import { allocateIds, decide, fromRoute, type PolicyInput } from "../_shared/inbox/policy.ts";
 import { SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
 import { type Extraction, type RouteResult, routeImport } from "../_shared/inbox/router.ts";
@@ -381,8 +382,19 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   const typed: PolicyInput["typedDrafts"] = [];
   if (draft && route.domain === "receipt") { const t = budgetDraft(draft as never); if (t) typed.push({ kind: t.kind, flag: t.flag }); }
   if (draft && route.domain === "link") { const t = placeDraft(draft as never); if (t) typed.push({ kind: t.kind, flag: t.flag }); }
+  // Learned rules (S2-02): read only for an action the policy might propose, and never for sensitive or held items.
+  const autoFile = loaded.settings.smart_filing && loaded.settings.auto_file;
+  let rule: PolicyInput["rule"] = null;
+  if (action && loaded.consent && !route.sensitive) {
+    const owned = await store.rulesFor(job.owner_id);
+    // The page a capture was shared from is stored as `source_url` (inbox_submit_core); `url` is what the rules seed uses.
+    const src = loaded.import.source ?? {};
+    const sourceUrl = typeof src.source_url === "string" ? src.source_url : typeof src.url === "string" ? src.url : null;
+    const scopes = scopesOf(action.kind, action.payload, loaded.import.url ?? sourceUrl);
+    rule = decideRules(scopes, owned.rules, { automation: autoFile && loaded.flags.auto_file === true, now: deps.now() });
+  }
   let decision = decide({
-    ...fromRoute(route), action, duplicate: false, consent: loaded.consent, quota: "ok",
+    ...fromRoute(route), action, rule, duplicate: false, consent: loaded.consent, quota: "ok",
     autoFile: loaded.settings.smart_filing && loaded.settings.auto_file, flagsOn, thresholdMet: deps.thresholdMet === true,
     match, typedDrafts: typed,
   });
@@ -414,11 +426,17 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     ordinal: 0, kind: allocated.kind, payload: allocated.payload,
     match: {
       ...matchRecord(match ?? EMPTY_MATCH), policy_reasons: reasons, field_flags: decision.fieldFlags, show_both: decision.showBoth,
+      ...(decision.rule ? { rule: decision.rule } : {}),
       possible_amendment: amendment, review_only_fields: decision.reviewOnlyFields, suggestion_only: decision.suggestionOnly,
     },
     question: decision.question, policy: decision.policy, state: decision.policy === "auto" && decision.status === "ready" ? "approved" : "proposed",
   }];
   const written = await store.write(job, extractionRow as ExtractionRow | null, actions, route.domain, null);
+
+  // A rule that filed something by itself is noted as used, once the approved action is stored. Bookkeeping only.
+  if (decision.rule?.rule_id && decision.rule.automated && decision.policy === "auto" && written.actions.some((a) => a.state === "approved")) {
+    try { await store.ruleUsed(job.owner_id, decision.rule.rule_id); } catch { log(deps, { event: "rule_used_failed" }); }
+  }
 
   // The status follows the actions as stored (an approval whose payload fails the database's check was stored as a proposal).
   let status: "needs_review" | "ready" | "duplicate" | "consent_held";

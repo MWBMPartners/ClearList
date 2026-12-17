@@ -2644,6 +2644,8 @@ The full rules are `docs/universal-inbox/CONTRACT.md` §14 (`20261218110000_inbo
 - **`inbox_rule_reset(p_rule uuid, p_version int)`** answers `{rule_id, evidence}` and forgets the rule and its evidence. A repeat is `not_found`: treat it as done.
 - **`inbox_rules_reset()`** answers `{rules, evidence}` and forgets everything.
 - **`inbox_rule_from_action(p_action uuid, p_outcome text, p_fields jsonb = {})`** answers `{rule}`: "always do this" for an action. The server picks the scope; `no_scope` (P0001) when the item has nothing to match.
+
+S2-02: an action's `match.rule` is `{source, rule_id, origin, label, applied, automated, explanation}` when a rule decided it, is only suggested, or conflicts (show "Filed by your rule: …" when `automated` and the action isn't `proposed`). `match.policy_reasons` gains `rule_dismiss`, `rule_conflict` and `rule_not_automated`. Rules that disagree give `question` `{kind: "which_rule", prompt, options: [{id, label, origin}], allow_new: false}`; a client that doesn't know the kind treats the action as a plain proposal. Full text: `docs/universal-inbox/CONTRACT.md` §14.4.
 - **Errors:** branch on `hint`: `account_unavailable` (42501), `invalid_request` (22023), `not_found` (P0002, also for another account's rule), `stale_version` (P0001, `details` `{"version","state"}`), `no_scope` (P0001).
 
 ### 11.3 Reconciliation: amendments, cancellations and refunds (S2-03)

@@ -9,7 +9,8 @@
 //  Identifiers (kebab-case, `<id>` is the lower-case import or action id): `inbox-row-<id>`, `inbox-status-<id>`,
 //  `inbox-confirm-<id>`, `inbox-edit-<id>`, `inbox-save-<id>`, `inbox-cancel-edit-<id>`, `inbox-dismiss-<id>`,
 //  `inbox-undo-<id>`, `inbox-kept-<id>`, `inbox-question-<id>`, `inbox-option-<trip id>`, `inbox-new-trip-<id>`,
-//  `inbox-open-<id>`, `inbox-original-<id>`, `inbox-note-<id>`, `inbox-field-<id>-<field>`.
+//  `inbox-open-<id>`, `inbox-original-<id>`, `inbox-note-<id>`, `inbox-field-<id>-<field>`; S2-02 rules:
+//  `inbox-rules-note-<id>` ("Filed by your rule: …"), `inbox-rules-always-<id>` and `inbox-rules-saved-<id>`.
 //
 
 import SwiftData
@@ -76,6 +77,8 @@ struct InboxRowView: View {
     @State private var note: String?
     /// The device's trips an ambiguous booking could belong to, by action.
     @State private var candidates: [UUID: [(id: UUID, name: String)]] = [:]
+    /// What a rule made from an action says, by action ("Always do this").
+    @State private var ruleSaved: [UUID: String] = [:]
 
     private var rowID: String { row.id.uuidString.lowercased() }
 
@@ -146,6 +149,13 @@ struct InboxRowView: View {
                 .appFont(size: 15)
                 .fixedSize(horizontal: false, vertical: true)
             fieldList(action, id: id)
+            if let ruleNote = InboxRulesText.ruleNote(action) {
+                Text(ruleNote)
+                    .appFont(size: 13)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("inbox-rules-note-\(id)")
+            }
             switch action.state {
             case "proposed": proposalControls(action, id: id)
             case "approved", "applying":
@@ -274,6 +284,11 @@ struct InboxRowView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("inbox-open-\(id)")
             }
+            if InboxRulesText.canOfferAlways(action) && ruleSaved[action.id] == nil {
+                Button("Always Do This") { Task { await alwaysDo(action) } }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("inbox-rules-always-\(id)")
+            }
             if InboxSheetModel.canUndo(action) {
                 Button("Undo") { Task { await undo(action) } }
                     .buttonStyle(.bordered)
@@ -282,6 +297,13 @@ struct InboxRowView: View {
         }
         .frame(minHeight: 44)
         .disabled(working)
+        if let saved = ruleSaved[action.id] {
+            Text(saved)
+                .appFont(size: 13)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("inbox-rules-saved-\(id)")
+        }
     }
 
     // MARK: Doing things
@@ -315,6 +337,23 @@ struct InboxRowView: View {
         working = true
         defer { working = false }
         finish(await store.undo(action), announce: "Undone")
+    }
+
+    /// Makes a rule of what the person just confirmed: from now on, items like this one are filed the same way. The
+    /// server decides what "like this" means (a receipt's merchant, a link's site) and writes the explanation.
+    private func alwaysDo(_ action: InboxActionRow) async {
+        working = true
+        defer { working = false }
+        do {
+            let rule = try await InboxRulesAPI.live.fromAction(action.id, fields: InboxRulesText.fieldsFor(action))
+            ruleSaved[action.id] = rule.explanation.isEmpty ? "Saved as a rule." : rule.explanation
+            note = nil
+            AccessibilityNotification.Announcement("Rule saved").post()
+        } catch let error as InboxAPIError {
+            note = InboxRulesText.message(for: error)
+        } catch {
+            note = InboxRulesText.message(for: .offline)
+        }
     }
 
     private func finish(_ outcome: InboxDecisionOutcome, announce: String) {

@@ -4,12 +4,12 @@
 //
 //  Settings ▸ Smart Inbox (S1-12): the one-time AI and privacy consent, the switch for smart filing, the default
 //  lane (straight away or overnight) and the opt-in for automatic filing, which is off until the person turns it on.
-//  Saved on the server, so every device follows. Stage 2 adds rules, a digest and retention.
+//  Saved on the server, so every device follows. Learned Rules (S2-02) opens from here; Stage 2 adds a digest and retention.
 //
 //  OWNER REVIEW: the consent wording below (`consentTitle`, `consentMessage`) and the footer are drafts. They are
 //  marked here and listed in the S1-12 hand-off; nothing else in the section is legal or privacy copy.
 //
-//  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`.
+//  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`, `inbox-rules-link`.
 //
 
 import SwiftUI
@@ -46,6 +46,9 @@ struct InboxSettingsSection: View {
                 Toggle("File Low-Risk Items Automatically", isOn: autoFile)
                     .disabled(model.isSaving || !model.settings.autoFileAvailable)
                     .accessibilityIdentifier("inbox-auto-file")
+            }
+            if model.settings.smartFiling {
+                InboxRulesLink()
             }
             if model.settings.consentGiven {
                 Button("Withdraw Consent", role: .destructive) { confirmWithdraw = true }

@@ -10,6 +10,7 @@ import type { Flag, InboxDomain, ProposedAction, SensitiveClass, Validation } fr
 import { type InboxActionPayload, type InboxResult, validateActionPayload } from "./contract.ts";
 import { type MatchResult, type Question, questionFor } from "./match.ts";
 import type { RouteResult } from "./router.ts";
+import { type RuleDecision, withRuleFields } from "./rules.ts";
 
 /** Domains the matrix names beyond the four slice domains. */
 export type PolicyDomain = InboxDomain | "invoice" | "restaurant_split" | "payment" | "shopping_list" | "place";
@@ -18,7 +19,7 @@ export type ReviewReason =
   | "duplicate" | "consent_missing" | "quota_held" | "sensitive" | "external_action" | "ambiguous_target" | "shared_target"
   | "conflict" | "user_edited" | "validation_failed" | "low_evidence" | "no_action" | "extraction_failed" | "payment"
   | "invoice" | "split" | "link_needs_list" | "possible_duplicate" | "recipe_not_structured" | "totals_unchecked"
-  | "not_opted_in" | "auto_file_off" | "threshold_not_met" | "unanchored";
+  | "not_opted_in" | "auto_file_off" | "threshold_not_met" | "unanchored" | "rule_conflict" | "rule_dismiss" | "rule_not_automated";
 
 export type PolicyInput = {
   domain: PolicyDomain;
@@ -50,8 +51,30 @@ export type PolicyInput = {
   edit?: { previous: Record<string, unknown>; edited: string[] };
   /** The item asks for an external action (book, pay, message, invite). Never done: a text suggestion only. */
   external?: boolean;
+  /** The learned-rules decision for this action (S2-02; rules.ts `decideRules`). A rule only ever adds to the policy: it
+   *  sets the fields it owns and may hold an item back, but it never lifts a hard gate. Null when rules weren't read. */
+  rule?: RuleDecision | null;
   /** Read for nothing. The model's self-reported confidence never decides (PLAN §8). */
   modelConfidence?: number;
+};
+
+/** What the device shows as "Filed by your rule: ..." (stored in `inbox_actions.match.rule`). */
+export type RuleNote = {
+  source: RuleDecision["source"];
+  /** The rule that decided, or the one that is only suggested or paused; null for a conflict. */
+  rule_id: string | null;
+  origin: "explicit" | "learned" | null;
+  label: string | null;
+  /** The rule's target decided this item (its fields are in the payload). */
+  applied: boolean;
+  /** The rule let the item be filed without review. */
+  automated: boolean;
+  explanation: string;
+};
+
+/** The one focused question for rules that disagree: which of them should decide. */
+export type RuleQuestion = {
+  kind: "which_rule"; prompt: string; options: { id: string; label: string; origin: "explicit" | "learned" }[]; allow_new: false;
 };
 
 export type Decision = {
@@ -61,7 +84,9 @@ export type Decision = {
   policy: "auto" | "review";
   reasons: ReviewReason[];
   /** One focused question, when several trips match. */
-  question: Question | null;
+  question: Question | RuleQuestion | null;
+  /** The rule that decided, suggested or conflicted, for the explanation the device shows. */
+  rule: RuleNote | null;
   /** Paths of fields to flag in review (a failed total, a currency or date). */
   fieldFlags: string[];
   /** Review shows the new values next to what exists (a conflict, or a user-edited field). */
@@ -155,11 +180,20 @@ function validationFlags(v: Validation | null): string[] {
 
 function base(input: PolicyInput): Decision {
   return {
-    status: "needs_review", policy: "review", reasons: [], question: null, fieldFlags: [], showBoth: false, suggestionOnly: false,
+    status: "needs_review", policy: "review", reasons: [], question: null, rule: null, fieldFlags: [], showBoth: false, suggestionOnly: false,
     reuseTripId: null, reviewOnlyFields: [],
     typedDrafts: (input.typedDrafts ?? []).map((t) => ({ ...t, enabled: input.flagsOn.includes(t.flag) })),
     action: input.action,
   };
+}
+
+/** The note and, for rules that disagree, the focused question; null note when no rule has anything to say. */
+function ruleNote(r: RuleDecision | null | undefined): RuleNote | null {
+  if (!r) return null;
+  if (r.rule) return { source: r.source, rule_id: r.rule.id, origin: r.rule.origin, label: r.rule.label, applied: true, automated: r.automate, explanation: r.explanation };
+  if (r.conflict.length > 0) return { source: "inference", rule_id: null, origin: r.conflict[0].origin, label: null, applied: false, automated: false, explanation: r.explanation };
+  if (r.suggestion) return { source: "inference", rule_id: r.suggestion.rule.id, origin: r.suggestion.rule.origin, label: r.suggestion.rule.label, applied: false, automated: false, explanation: r.explanation };
+  return null;
 }
 const review = (d: Decision, ...reasons: ReviewReason[]): Decision => ({ ...d, status: "needs_review", policy: "review", reasons: [...d.reasons, ...reasons] });
 const held = (d: Decision, status: "duplicate" | "consent_held" | "quota_held", reason: ReviewReason): Decision =>
@@ -195,12 +229,25 @@ export function decide(input: PolicyInput): Decision {
   if (m?.outcome === "abstain") d = { ...d, showBoth: true, reasons: [...d.reasons, "conflict"] };
   if (target?.ref.kind === "import" && target.tripId && input.domain === "booking") d = { ...d, reuseTripId: target.tripId };
 
+  // Rules (S2-02): explicit, then learned, then this inference. They sit below every gate above: they set fields, hold an
+  // item back or ask which rule wins, and never file anything the gates would not.
+  const rule = input.rule ?? null;
+  d = { ...d, rule: ruleNote(rule) };
+  if (rule && rule.conflict.length > 0) {
+    const options = rule.conflict.map((c) => ({ id: c.id, label: c.label, origin: c.origin }));
+    return review({ ...d, question: { kind: "which_rule", prompt: "Two of your rules disagree about this. Which one should decide?", options, allow_new: false } }, "rule_conflict");
+  }
+  if (rule && rule.source !== "inference") {
+    if (rule.outcome === "dismiss") d = { ...d, reasons: [...d.reasons, "rule_dismiss"] };
+    else d = { ...d, action: { ...input.action, payload: withRuleFields(input.action.kind, input.action.payload as Record<string, unknown>, rule) } as ProposedAction };
+  }
+
   // A re-extraction never overwrites what the user edited.
   if (input.edit && input.action) {
-    const next = input.action.payload as Record<string, unknown>;
+    const next = (d.action ?? input.action).payload as Record<string, unknown>;
     const hit = overwrittenEdits(input.edit.previous, next, input.edit.edited);
     if (input.edit.edited.length > 0) {
-      d = { ...d, action: { ...input.action, payload: preserveEdits(input.edit.previous, next, input.edit.edited) } as ProposedAction };
+      d = { ...d, action: { ...(d.action ?? input.action), payload: preserveEdits(input.edit.previous, next, input.edit.edited) } as ProposedAction };
     }
     if (hit.length > 0) d = { ...d, showBoth: true, fieldFlags: [...d.fieldFlags, ...hit], reasons: [...d.reasons, "user_edited"] };
   }
@@ -216,6 +263,7 @@ export function decide(input: PolicyInput): Decision {
   if (d.reasons.length > 0) return review(d);
 
   // Auto-file gates (§8): every one must hold.
+  if (rule && rule.source !== "inference" && !rule.automate) return review(d, "rule_not_automated");
   if (!input.autoFile) return review(d, "not_opted_in");
   if (!input.flagsOn.includes("auto_file")) return review(d, "auto_file_off");
   if (!input.thresholdMet) return review(d, "threshold_not_met");

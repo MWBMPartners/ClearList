@@ -117,4 +117,17 @@ final class InboxUITests: XCTestCase {
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.linkImport)").exists }, "An undone item leaves the inbox")
         XCTAssertTrue(element(app, "inbox-row-\(receiptImport)").exists, "The other item is untouched")
     }
+
+    @MainActor
+    func testAlwaysDoThisOnAConfirmedItemMakesARule() {
+        let app = launch(seeded: true)
+        openSheet(app)
+        XCTAssertFalse(element(app, "inbox-rules-always-\(linkAction)").exists, "Nothing to make a rule from until the item is confirmed")
+        element(app, "inbox-confirm-\(linkAction)").tap()
+        let always = element(app, "inbox-rules-always-\(linkAction)")
+        XCTAssertTrue(always.waitForExistence(timeout: 20), "A confirmed item offers Always Do This")
+        always.tap()
+        XCTAssertTrue(element(app, "inbox-rules-saved-\(linkAction)").waitForExistence(timeout: 20), "The rule's explanation shows")
+        XCTAssertFalse(always.exists, "The offer goes once the rule is made")
+    }
 }
