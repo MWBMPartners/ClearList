@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -252,6 +254,34 @@ class TripAiCardTest {
         compose.onNodeWithTag("trip-ai-accept-$walk").assertIsDisplayed()
         tap("trip-ai-accept-$walk")
         assertEquals(1, h.aiActions.size)
+    }
+
+    /**
+     * AI trips A4 (iOS found Accept at x = -22, width 250 on a 2x-wide agenda, so not hittable, at the largest text): at font scale 2 the
+     * card and its Accept are wholly inside the screen, side to side, and a tap on Accept decides.
+     */
+    @Test
+    @Config(qualifiers = "en-rGB-w402dp-h874dp", fontScale = 2.0f)
+    fun `accept is fully on screen and clickable at the largest text size`() {
+        val h = harness()
+        open(h, "day-chip-${TripGallery.day(0)}")
+        compose.onNodeWithTag("trip-ai-accept-$walk").performScrollTo()
+        compose.waitForIdle()
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (tag in listOf("trip-ai-suggestion-$walk", "trip-ai-accept-$walk")) {
+            val bounds = checkNotNull(node(tag)) { "no $tag" }.boundsInRoot
+            assertTrue("$tag is inside the screen: $bounds in $screen", bounds.left >= screen.left && bounds.right <= screen.right)
+            assertTrue("$tag has width: $bounds", bounds.width > 0f && bounds.height > 0f)
+        }
+        val accept = checkNotNull(node("trip-ai-accept-$walk")).boundsInRoot
+        assertTrue("Accept is not cut off at the bottom: $accept in $screen", accept.top >= screen.top && accept.bottom <= screen.bottom)
+        compose
+            .onNodeWithTag("trip-ai-accept-$walk")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assertHeightIsAtLeast(48.dp)
+        tap("trip-ai-accept-$walk")
+        assertEquals(listOf<TripAiAction>(TripAiAction.Accept(listOf(TripAiItem(TripAiGallery.id(1), 1)), false)), h.aiActions)
     }
 
     private fun textOf(tag: String): String? = node(tag)?.config?.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }

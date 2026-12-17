@@ -238,6 +238,27 @@ internal class TripHarness(
     var aiBegins = 0
     var aiEnds = 0
 
+    /** Whether an accepted draft of a local trip becomes a plan, as [com.mwbm.clearlist.core.data.TripAiLocalApply] makes it (AI trips A4). */
+    var aiApplies = false
+
+    private fun applyAccepted(state: TripAiState) {
+        for (draft in state.suggestions) {
+            val id = draft.acceptedItemId ?: continue
+            if (draft.status != "accepted" || items.values.any { all -> all.any { it.id == id } }) continue
+            val here = items[draft.listId].orEmpty()
+            val plan =
+                ListItem(
+                    id = id,
+                    name = draft.name,
+                    sortOrder = (here.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+                    dayDate = draft.dayDate,
+                    startAt = draft.startAt,
+                    endAt = draft.endAt,
+                )
+            items = items + (draft.listId to here + plan)
+        }
+    }
+
     /** The decisions the screens made, in order. */
     val aiActions = mutableListOf<TripAiAction>()
 
@@ -369,6 +390,7 @@ internal class TripHarness(
                                 TripAiResult.Skipped
                             } else {
                                 aiState = TripAiGallery.after(held, action).first
+                                if (aiApplies && action is TripAiAction.Accept) applyAccepted(aiState!!)
                                 TripAiResult.Done
                             }
                         }
