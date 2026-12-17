@@ -86,6 +86,53 @@ nonisolated enum InboxLimits {
 
 // MARK: - Multipart writer
 
+/// The sidecar's bounds, and the cut that applies them.
+nonisolated enum InboxTextSidecar {
+    /// CONTRACT.md: `text` on a file item, in characters (code points).
+    static let maxCharacters = 50_000
+    /// The sidecar's JSON-encoded size, so one item always fits the envelope (56 KiB budget) with room for its other fields.
+    static let maxEncodedBytes = 40_000
+    /// Less than this many letters or digits is noise (a blank scan), not a text.
+    static let minUsefulCharacters = 8
+
+    /// `text` tidied and cut to the bounds, or nil when nothing useful is left.
+    static func bounded(_ raw: String) -> String? {
+        var lines: [Substring] = []
+        var blank = 0
+        for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { blank += 1; if blank == 1, !lines.isEmpty { lines.append("") }; continue }
+            blank = 0
+            lines.append(Substring(trimmed))
+        }
+        var text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Control characters other than tab, LF are noise (and JSON would escape them to six bytes).
+        text = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0 == "\t" || $0 == "\n" || $0.value >= 32 }))
+        if text.unicodeScalars.count > maxCharacters {
+            text = String(String.UnicodeScalarView(text.unicodeScalars.prefix(maxCharacters)))
+        }
+        // Halve the overshoot until the encoded form fits (escapes and multi-byte letters make it larger than the count).
+        while encodedBytes(text) > maxEncodedBytes {
+            let scalars = text.unicodeScalars
+            let keep = max(1, scalars.count * maxEncodedBytes / max(encodedBytes(text), 1) - 1)
+            text = String(String.UnicodeScalarView(scalars.prefix(keep)))
+        }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let useful = text.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.count
+        return useful >= minUsefulCharacters ? text : nil
+    }
+
+    /// True when `text` is within both bounds.
+    static func fits(_ text: String) -> Bool {
+        text.unicodeScalars.count <= maxCharacters && encodedBytes(text) <= maxEncodedBytes
+    }
+
+    /// Bytes of `text` as a JSON string (quotes included).
+    static func encodedBytes(_ text: String) -> Int {
+        (try? JSONEncoder().encode(text).count) ?? Int.max
+    }
+}
+
 nonisolated struct InboxFilePart: Equatable, Sendable {
     /// `file-0` ... `file-99`, matching the envelope item's `part`.
     let part: String
@@ -235,7 +282,14 @@ nonisolated enum InboxEnvelopeBuilder {
             guard let payload = outbox.payloadURL(for: item), FileManager.default.fileExists(atPath: payload.path)
             else { return .failure(Failure(code: "payload_missing")) }
             let mime = InboxLimits.normalizeMime(item.mimeType)
-            return fileItem(item, payload: payload, id: id, name: item.fileName ?? "file", mime: mime)
+            var result = fileItem(item, payload: payload, id: id, name: item.fileName ?? "file", mime: mime)
+            // The device's text for a PDF or image (S2-07), when it fits the envelope: the server then skips the image path.
+            if case .success(var value) = result, mime != "text/plain" {
+                if let text = outbox.sidecarText(for: item), InboxTextSidecar.fits(text) { value.item.text = text }
+                value.item.pages = item.pages
+                result = .success(value)
+            }
+            return result
         }
     }
 

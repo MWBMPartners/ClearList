@@ -50,6 +50,8 @@ nonisolated struct InboxOutboxItem: Codable, Identifiable, Equatable, Sendable {
     var updatedAt: Date
     /// The envelope `channel` (`ios_share`, `ios_app`, ...). nil reads as `ios_share`, which is what S1-04 wrote.
     var channel: String?
+    /// Page count of a PDF or scan, sent as the envelope's `pages`. nil when unknown.
+    var pages: Int?
 }
 
 nonisolated struct InboxOutbox: Sendable {
@@ -110,7 +112,8 @@ nonisolated struct InboxOutbox: Sendable {
     /// as soon as it passes the size cap.
     @discardableResult
     func enqueueFile(copying source: URL, name: String? = nil, mimeType: String?, scope: String, captureID: UUID,
-                     itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
+                     itemID: UUID = UUID(), channel: String = "ios_share", sidecar: String? = nil,
+                     pages: Int? = nil) throws -> InboxOutboxItem {
         try prepareDirectories()
         let part = filesDirectory.appendingPathComponent("\(itemID.uuidString).part")
         FileManager.default.createFile(atPath: part.path, contents: nil, attributes: Self.fileAttributes)
@@ -136,9 +139,27 @@ nonisolated struct InboxOutbox: Sendable {
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .file,
                                    fileName: Self.safeName(name ?? source.lastPathComponent), mimeType: mimeType,
                                    byteCount: total, sha256: Self.hex(hasher.finalize()), status: .localPending,
-                                   attempts: 0, createdAt: .now, updatedAt: .now, channel: channel)
-        return try commit(item, part: part)
+                                   attempts: 0, createdAt: .now, updatedAt: .now, channel: channel, pages: pages)
+        // The device's text for the file (S2-07) is written before the index entry, so an upload never
+        // sees the file without it. A sidecar that can't be written is dropped: the file still goes.
+        let sidecarFile = sidecarURL(forID: itemID)
+        var wroteSidecar = false
+        if let sidecar, !sidecar.isEmpty {
+            wroteSidecar = (try? Data(sidecar.utf8).write(to: sidecarFile, options: Self.writeOptions)) != nil
+        }
+        do { return try commit(item, part: part) } catch {
+            if wroteSidecar { try? FileManager.default.removeItem(at: sidecarFile) }
+            throw error
+        }
     }
+
+    /// The device-read text stored beside a file item, if any (never more than the contract's sidecar bound is written).
+    func sidecarText(for item: InboxOutboxItem) -> String? {
+        guard item.kind == .file, let data = try? Data(contentsOf: sidecarURL(forID: item.id)) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private func sidecarURL(forID id: UUID) -> URL { filesDirectory.appendingPathComponent("\(id.uuidString).text") }
 
     private func commit(_ item: InboxOutboxItem, part: URL?) throws -> InboxOutboxItem {
         do {
@@ -215,6 +236,7 @@ nonisolated struct InboxOutbox: Sendable {
             guard let index = state.items.firstIndex(where: { $0.id == id && $0.accountScope == scope }) else { return false }
             state.items.remove(at: index)
             try? FileManager.default.removeItem(at: payloadURL(forID: id))
+            try? FileManager.default.removeItem(at: sidecarURL(forID: id))
             return true
         }
     }
@@ -224,6 +246,7 @@ nonisolated struct InboxOutbox: Sendable {
         try access(write: true) { state in
             for item in state.items where item.accountScope == scope {
                 try? FileManager.default.removeItem(at: payloadURL(forID: item.id))
+                try? FileManager.default.removeItem(at: sidecarURL(forID: item.id))
             }
             state.items.removeAll { $0.accountScope == scope }
         }
@@ -234,7 +257,10 @@ nonisolated struct InboxOutbox: Sendable {
     func sweepFiled(olderThan age: TimeInterval = 7 * 86_400, now: Date = .now) throws -> Int {
         try access(write: true) { state in
             let stale = state.items.filter { $0.status == .filed && now.timeIntervalSince($0.updatedAt) > age }
-            for item in stale { try? FileManager.default.removeItem(at: payloadURL(forID: item.id)) }
+            for item in stale {
+                try? FileManager.default.removeItem(at: payloadURL(forID: item.id))
+                try? FileManager.default.removeItem(at: sidecarURL(forID: item.id))
+            }
             let ids = Set(stale.map(\.id))
             state.items.removeAll { ids.contains($0.id) }
             return stale.count
