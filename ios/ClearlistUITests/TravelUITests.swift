@@ -25,9 +25,7 @@ final class TravelUITests: XCTestCase {
 
     @MainActor
     private func openDay(_ offset: Int, in app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["list-Spring tour"].waitForExistence(timeout: 15))
-        app.revealOnLists(app.buttons["list-Spring tour"])
-        app.buttons["list-Spring tour"].tap()
+        app.listRow("Spring tour").tap()
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
@@ -135,9 +133,7 @@ final class TravelUITests: XCTestCase {
     @MainActor
     func testStopAgendaShowsGapRows() {
         let app = launch()
-        XCTAssertTrue(app.buttons["list-Spring tour"].waitForExistence(timeout: 15))
-        app.revealOnLists(app.buttons["list-Spring tour"])
-        app.buttons["list-Spring tour"].tap()
+        app.listRow("Spring tour").tap()
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()

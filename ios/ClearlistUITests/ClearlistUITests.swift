@@ -595,8 +595,9 @@ final class ClearlistUITests: XCTestCase {
 
     /// Opens a fresh grocery list and pastes a link into it (signed out: the item is named after the host).
     @MainActor
-    private func listWithAddedLink(_ app: XCUIApplication) {
+    private func listWithAddedLink(_ app: XCUIApplication, undoWindow: Int? = nil) {
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+            + (undoWindow.map { ["-clearlist.uiTestUndoWindow", "\($0)"] } ?? [])
         app.launch()
         let create = app.buttons["new-list"]
         XCTAssertTrue(create.waitForExistence(timeout: 10))
@@ -673,7 +674,8 @@ final class ClearlistUITests: XCTestCase {
     @MainActor
     func testDeletingFromItemDetailsOffersTheListsUndo() {
         let app = XCUIApplication()
-        listWithAddedLink(app)
+        // The item's Undo toast closes after 4 s, and a loaded simulator spends that between the steps below: widen the window.
+        listWithAddedLink(app, undoWindow: 60)
         app.closeKeyboard()
         app.staticTexts["example.com"].firstMatch.tap()
         let delete = app.buttons["Delete Item"]

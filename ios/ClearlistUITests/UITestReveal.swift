@@ -89,6 +89,20 @@ extension XCUIApplication {
                       file: file, line: line)
     }
 
+    /// The row of a seeded list or trip on Lists, ready to tap. Every test that opens a seeded list from Lists goes through this,
+    /// never `waitForExistence` on the row: Lists keeps every list the earlier tests made, so the row can be off screen, under the
+    /// bottom bar or not built yet, and the same test passes alone and fails in a full run. It waits for Lists itself to be up
+    /// (its search field, or the row), then `revealOnLists` searches for the row by name.
+    @MainActor
+    func listRow(_ name: String, timeout: TimeInterval = 60, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let row = buttons["list-\(name)"].firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        let search = searchFields["Search lists and items"]
+        while !row.exists && !search.exists && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        revealOnLists(row, named: name, timeout: timeout, file: file, line: line)
+        return row
+    }
+
     /// Drags the content `distance` points (up when negative) and holds still before lifting, so it stops where the
     /// finger does. The drag runs down the left margin (clear of the back-swipe edge), beside the rows rather than on their controls.
     @MainActor

@@ -2072,10 +2072,20 @@ struct ListDetailView: View {
         AccessibilityNotification.Announcement("\(message). Undo available.").post()
         undoTask?.cancel()
         undoTask = Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(Self.undoWindow))
             guard !Task.isCancelled else { return }
             await MainActor.run { commitPendingDelete() }
         }
+    }
+
+    /// How long a deleted item can be brought back, in seconds. UI tests only (`-clearlist.uiTestUndoWindow <seconds>`): on a busy
+    /// simulator each XCUITest step takes a second, so the 4 s window can close before the test has looked for Undo.
+    private static var undoWindow: Double {
+        #if DEBUG
+        let override = UserDefaults.standard.double(forKey: "clearlist.uiTestUndoWindow")
+        if override > 0 { return override }
+        #endif
+        return 4
     }
 
     /// The Undo toast's words for a deleted item, as a deleted list's ("Deleted “Milk”").
