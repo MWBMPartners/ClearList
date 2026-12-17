@@ -194,6 +194,7 @@ final class InboxStore {
     func forget(scope: String) {
         try? FileManager.default.removeItem(at: cacheURL(scope))
         InboxPendingAcks.removeAll(scope: scope, defaults: .standard)
+        InboxReconcileReports.removeAll(scope: scope, defaults: .standard)
         if self.scope == scope { activate("guest") }
     }
 

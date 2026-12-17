@@ -53,6 +53,13 @@ enum InboxDestination {
             if let list = (try? context.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })))?.first?.list { return .list(list.id) }
         case "list.add_link":
             if let id = uuid(ids?["item"]), let list = item(id)?.list { return .list(list.id) }
+        case "trip.update_plans", "trip.cancel_plans":
+            for plan in action.payload["plans"]?.array ?? [] {
+                if let id = uuid(plan["id"]), let list = item(id)?.list { return .list(list.treeRootID) }
+            }
+        case "receipt.refund":
+            guard let id = uuid(action.payload["target"]?["receipt"]) else { return nil }
+            if let receipt = (try? context.fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })))?.first { return .receipt(receipt) }
         default:
             break
         }
@@ -145,7 +152,8 @@ struct InboxRowView: View {
             Label(InboxSheetModel.destination(action), systemImage: icon(for: action.kind))
                 .appFont(size: 15)
                 .fixedSize(horizontal: false, vertical: true)
-            fieldList(action, id: id)
+            if InboxActionKind(rawValue: action.kind)?.isReconciling == true { InboxReconcileDetail(action: action, id: id) }
+            else { fieldList(action, id: id) }
             switch action.state {
             case "proposed": proposalControls(action, id: id)
             case "approved", "applying":
@@ -165,6 +173,9 @@ struct InboxRowView: View {
         case "receipt.create": return "receipt"
         case "recipe.create": return "fork.knife"
         case "list.add_link": return "link"
+        case "trip.update_plans": return "arrow.triangle.2.circlepath"
+        case "trip.cancel_plans": return "xmark.circle"
+        case "receipt.refund": return "arrow.uturn.backward.circle"
         default: return "tray"
         }
     }
@@ -212,7 +223,7 @@ struct InboxRowView: View {
                 questionControls(action, id: id, question: question, trips: trips)
             }
             HStack {
-                if trips.isEmpty {
+                if trips.isEmpty && !InboxReconcileReports.holdsForReview(action) {
                     Button("Confirm") { Task { await decide(action, .confirm) } }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("inbox-confirm-\(id)")

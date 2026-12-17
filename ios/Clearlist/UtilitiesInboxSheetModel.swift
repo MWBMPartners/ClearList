@@ -153,7 +153,7 @@ nonisolated enum InboxSheetModel {
         case "dismissed", "undone", "duplicate": return nil
         default: break
         }
-        if row.actions.contains(where: { $0.state == "proposed" && question(of: $0) != nil }) { return .questions }
+        if row.actions.contains(where: { $0.state == "proposed" && (question(of: $0) != nil || reconcileQuestion(of: $0) != nil) }) { return .questions }
         if row.hasProposal || row.isUnresolved { return .needsYou }
         if row.status == .filed || row.actions.contains(where: { $0.state == "applied" }) { return .organised }
         return .onItsWay
@@ -215,6 +215,8 @@ nonisolated enum InboxSheetModel {
         case "receipt.create": return "Receipt"
         case "recipe.create": return "Recipe"
         case "list.add_link": return "List"
+        case "trip.update_plans", "trip.cancel_plans": return "Trip"
+        case "receipt.refund": return "Receipt"
         default: return "Other"
         }
     }
@@ -233,6 +235,13 @@ nonisolated enum InboxSheetModel {
         case "list.add_link":
             if let hint = payload["list_hint"]?.string, !hint.isEmpty { return "The list \u{201C}\(hint)\u{201D}" }
             return "A list"
+        case "trip.update_plans":
+            let count = payload["plans"]?.array?.count ?? 0
+            return count == 1 ? "Updates 1 plan on your trip" : "Updates \(count) plans on your trip"
+        case "trip.cancel_plans":
+            let count = payload["plans"]?.array?.count ?? 0
+            return count == 1 ? "Marks 1 plan on your trip as cancelled" : "Marks \(count) plans on your trip as cancelled"
+        case "receipt.refund": return "Adds a refund to a receipt"
         default: return "Held for review"
         }
     }
@@ -259,8 +268,9 @@ nonisolated enum InboxSheetModel {
         return (Double(minor) / scale).formatted(.currency(code: currency))
     }
 
-    /// The lines to show, in order. Those with `isEditable` can be changed; the rest are for reading.
-    static func fields(_ action: InboxActionRow) -> [InboxField] {
+    /// The lines to show, in order. Those with `isEditable` can be changed; the rest are for reading. `names` maps
+    /// a plan's id (lower case) to the name it has on this device, for the reconciling kinds.
+    static func fields(_ action: InboxActionRow, names: [String: String] = [:]) -> [InboxField] {
         let payload = action.payload
         var out: [InboxField] = []
         func add(_ id: String, _ label: String, _ value: String?, editable: Bool = false) {
@@ -296,6 +306,8 @@ nonisolated enum InboxSheetModel {
         case "list.add_link":
             add("title", "Title", payload["title"]?.string, editable: true)
             add("url", "Link", payload["url"]?.string)
+        case "trip.update_plans", "trip.cancel_plans", "receipt.refund":
+            return reconcileFields(action, names: names)
         default:
             break
         }

@@ -1,0 +1,763 @@
+{
+  "note": "Cases for the field-guard rule (CONTRACT section 8). `expect` is what applyGuarded and compensateGuarded in _shared/inbox/reconcile.ts return; the iOS copy (ios/ClearlistTests/InboxReconcileGuardCases.json) is identical and InboxReconcileApplyTests checks the Swift guard against it. Records drop null fields.",
+  "apply": [
+    {
+      "name": "one untouched field changes",
+      "record": {
+        "title": "BA 501",
+        "place": "Heathrow"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "BA 501",
+          "to": "BA 501 to Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "BA 501 to Lisbon",
+          "place": "Heathrow"
+        },
+        "applied": [
+          "title"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "a field the person edited is kept",
+      "record": {
+        "title": "My own name",
+        "place": "Heathrow"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "BA 501",
+          "to": "BA 501 to Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "My own name",
+          "place": "Heathrow"
+        },
+        "applied": [],
+        "already": [],
+        "kept": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "a field that already holds the new value is done",
+      "record": {
+        "title": "BA 501 to Lisbon"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "BA 501",
+          "to": "BA 501 to Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "BA 501 to Lisbon"
+        },
+        "applied": [],
+        "already": [
+          "title"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "a field the change set does not name is never touched",
+      "record": {
+        "title": "BA 501",
+        "place": "My choice"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "BA 501",
+          "to": "BA 502"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "BA 502",
+          "place": "My choice"
+        },
+        "applied": [
+          "title"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "a place is set where it was unset",
+      "record": {
+        "title": "Hotel"
+      },
+      "changes": [
+        {
+          "field": "place",
+          "from": null,
+          "to": "Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "Hotel",
+          "place": "Lisbon"
+        },
+        "applied": [
+          "place"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "a place is cleared where it still holds from",
+      "record": {
+        "title": "Hotel",
+        "place": "Lisbon"
+      },
+      "changes": [
+        {
+          "field": "place",
+          "from": "Lisbon",
+          "to": null
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "Hotel"
+        },
+        "applied": [
+          "place"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "an explicit null holds the same as a missing field",
+      "record": {
+        "title": "Hotel",
+        "place": null
+      },
+      "changes": [
+        {
+          "field": "place",
+          "from": null,
+          "to": "Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "Hotel",
+          "place": "Lisbon"
+        },
+        "applied": [
+          "place"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "start and end move together when both guards hold",
+      "record": {
+        "starts_at": "2026-12-20T09:30:00Z",
+        "ends_at": "2026-12-20T12:45:00Z"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": "2026-12-20T11:00:00Z"
+        },
+        {
+          "field": "ends_at",
+          "from": "2026-12-20T12:45:00Z",
+          "to": "2026-12-20T14:15:00Z"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T11:00:00Z",
+          "ends_at": "2026-12-20T14:15:00Z"
+        },
+        "applied": [
+          "starts_at",
+          "ends_at"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "a start pair moves nothing when one half was edited",
+      "record": {
+        "starts_at": "2026-12-20T09:30:00Z",
+        "start_date": "2026-12-21"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": "2026-12-20T11:00:00Z"
+        },
+        {
+          "field": "start_date",
+          "from": "2026-12-20",
+          "to": null
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T09:30:00Z",
+          "start_date": "2026-12-21"
+        },
+        "applied": [],
+        "already": [],
+        "kept": [
+          "starts_at",
+          "start_date"
+        ]
+      }
+    },
+    {
+      "name": "a timed start becomes a date-only start together",
+      "record": {
+        "starts_at": "2026-12-20T09:30:00Z"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": null
+        },
+        {
+          "field": "start_date",
+          "from": null,
+          "to": "2026-12-20"
+        }
+      ],
+      "expect": {
+        "record": {
+          "start_date": "2026-12-20"
+        },
+        "applied": [
+          "starts_at",
+          "start_date"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "a date-only start becomes a timed start together",
+      "record": {
+        "start_date": "2026-12-20"
+      },
+      "changes": [
+        {
+          "field": "start_date",
+          "from": "2026-12-20",
+          "to": null
+        },
+        {
+          "field": "starts_at",
+          "from": null,
+          "to": "2026-12-20T09:30:00Z"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T09:30:00Z"
+        },
+        "applied": [
+          "start_date",
+          "starts_at"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "a pair already at the new values is done",
+      "record": {
+        "starts_at": "2026-12-20T11:00:00Z",
+        "ends_at": "2026-12-20T14:15:00Z"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": "2026-12-20T11:00:00Z"
+        },
+        {
+          "field": "ends_at",
+          "from": "2026-12-20T12:45:00Z",
+          "to": "2026-12-20T14:15:00Z"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T11:00:00Z",
+          "ends_at": "2026-12-20T14:15:00Z"
+        },
+        "applied": [],
+        "already": [
+          "starts_at",
+          "ends_at"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "the end moves while the edited start is kept",
+      "record": {
+        "starts_at": "2026-12-20T20:00:00Z",
+        "ends_at": "2026-12-20T12:45:00Z"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": "2026-12-20T11:00:00Z"
+        },
+        {
+          "field": "ends_at",
+          "from": "2026-12-20T12:45:00Z",
+          "to": "2026-12-20T14:15:00Z"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T20:00:00Z",
+          "ends_at": "2026-12-20T14:15:00Z"
+        },
+        "applied": [
+          "ends_at"
+        ],
+        "already": [],
+        "kept": [
+          "starts_at"
+        ]
+      }
+    },
+    {
+      "name": "a pair is kept when only its second field was edited",
+      "record": {
+        "starts_at": "2026-12-20T09:30:00Z",
+        "start_date": "2026-12-25"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": null
+        },
+        {
+          "field": "start_date",
+          "from": null,
+          "to": "2026-12-20"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T09:30:00Z",
+          "start_date": "2026-12-25"
+        },
+        "applied": [],
+        "already": [],
+        "kept": [
+          "starts_at",
+          "start_date"
+        ]
+      }
+    },
+    {
+      "name": "a mix of applied, done and kept fields",
+      "record": {
+        "title": "A",
+        "place": "P",
+        "starts_at": "2026-12-20T20:00:00Z"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "A",
+          "to": "B"
+        },
+        {
+          "field": "place",
+          "from": "Q",
+          "to": "P"
+        },
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": "2026-12-20T11:00:00Z"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "B",
+          "place": "P",
+          "starts_at": "2026-12-20T20:00:00Z"
+        },
+        "applied": [
+          "title"
+        ],
+        "already": [
+          "place"
+        ],
+        "kept": [
+          "starts_at"
+        ]
+      }
+    },
+    {
+      "name": "a receipt total changes where it is unchanged",
+      "record": {
+        "total_minor": 5000
+      },
+      "changes": [
+        {
+          "field": "total_minor",
+          "from": 5000,
+          "to": 3750
+        }
+      ],
+      "expect": {
+        "record": {
+          "total_minor": 3750
+        },
+        "applied": [
+          "total_minor"
+        ],
+        "already": [],
+        "kept": []
+      }
+    },
+    {
+      "name": "a receipt total the person edited is kept",
+      "record": {
+        "total_minor": 4800
+      },
+      "changes": [
+        {
+          "field": "total_minor",
+          "from": 5000,
+          "to": 3750
+        }
+      ],
+      "expect": {
+        "record": {
+          "total_minor": 4800
+        },
+        "applied": [],
+        "already": [],
+        "kept": [
+          "total_minor"
+        ]
+      }
+    },
+    {
+      "name": "a receipt total already at the new value is done",
+      "record": {
+        "total_minor": 3750
+      },
+      "changes": [
+        {
+          "field": "total_minor",
+          "from": 5000,
+          "to": 3750
+        }
+      ],
+      "expect": {
+        "record": {
+          "total_minor": 3750
+        },
+        "applied": [],
+        "already": [
+          "total_minor"
+        ],
+        "kept": []
+      }
+    }
+  ],
+  "compensate": [
+    {
+      "name": "a field still holding the new value goes back",
+      "record": {
+        "title": "BA 501 to Lisbon",
+        "place": "Heathrow"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "BA 501",
+          "to": "BA 501 to Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "BA 501",
+          "place": "Heathrow"
+        },
+        "restored": [
+          "title"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "a field the person edited since is kept",
+      "record": {
+        "title": "Mine"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "BA 501",
+          "to": "BA 501 to Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "Mine"
+        },
+        "restored": [],
+        "kept": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "a field that was unset goes back to unset",
+      "record": {
+        "place": "Lisbon"
+      },
+      "changes": [
+        {
+          "field": "place",
+          "from": null,
+          "to": "Lisbon"
+        }
+      ],
+      "expect": {
+        "record": {},
+        "restored": [
+          "place"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "a field the change set does not name is never touched",
+      "record": {
+        "title": "BA 502",
+        "place": "Mine"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "BA 501",
+          "to": "BA 502"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "BA 501",
+          "place": "Mine"
+        },
+        "restored": [
+          "title"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "a pair goes back together",
+      "record": {
+        "starts_at": "2026-12-20T11:00:00Z",
+        "ends_at": "2026-12-20T14:15:00Z"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": "2026-12-20T11:00:00Z"
+        },
+        {
+          "field": "ends_at",
+          "from": "2026-12-20T12:45:00Z",
+          "to": "2026-12-20T14:15:00Z"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T09:30:00Z",
+          "ends_at": "2026-12-20T12:45:00Z"
+        },
+        "restored": [
+          "starts_at",
+          "ends_at"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "a pair is kept when one half was edited",
+      "record": {
+        "starts_at": "2026-12-20T11:00:00Z",
+        "start_date": "2026-12-21"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": "2026-12-20T11:00:00Z"
+        },
+        {
+          "field": "start_date",
+          "from": null,
+          "to": "2026-12-20"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T11:00:00Z",
+          "start_date": "2026-12-21"
+        },
+        "restored": [],
+        "kept": [
+          "starts_at",
+          "start_date"
+        ]
+      }
+    },
+    {
+      "name": "a date-only start goes back to a timed start",
+      "record": {
+        "start_date": "2026-12-20"
+      },
+      "changes": [
+        {
+          "field": "starts_at",
+          "from": "2026-12-20T09:30:00Z",
+          "to": null
+        },
+        {
+          "field": "start_date",
+          "from": null,
+          "to": "2026-12-20"
+        }
+      ],
+      "expect": {
+        "record": {
+          "starts_at": "2026-12-20T09:30:00Z"
+        },
+        "restored": [
+          "starts_at",
+          "start_date"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "a receipt total goes back while unchanged",
+      "record": {
+        "total_minor": 3750
+      },
+      "changes": [
+        {
+          "field": "total_minor",
+          "from": 5000,
+          "to": 3750
+        }
+      ],
+      "expect": {
+        "record": {
+          "total_minor": 5000
+        },
+        "restored": [
+          "total_minor"
+        ],
+        "kept": []
+      }
+    },
+    {
+      "name": "a receipt total edited since is kept",
+      "record": {
+        "total_minor": 3000
+      },
+      "changes": [
+        {
+          "field": "total_minor",
+          "from": 5000,
+          "to": 3750
+        }
+      ],
+      "expect": {
+        "record": {
+          "total_minor": 3000
+        },
+        "restored": [],
+        "kept": [
+          "total_minor"
+        ]
+      }
+    },
+    {
+      "name": "a mix of restored and kept fields",
+      "record": {
+        "title": "B",
+        "place": "Mine",
+        "ends_at": "2026-12-20T14:15:00Z"
+      },
+      "changes": [
+        {
+          "field": "title",
+          "from": "A",
+          "to": "B"
+        },
+        {
+          "field": "place",
+          "from": "P",
+          "to": "Q"
+        },
+        {
+          "field": "ends_at",
+          "from": "2026-12-20T12:45:00Z",
+          "to": "2026-12-20T14:15:00Z"
+        }
+      ],
+      "expect": {
+        "record": {
+          "title": "A",
+          "place": "Mine",
+          "ends_at": "2026-12-20T12:45:00Z"
+        },
+        "restored": [
+          "ends_at",
+          "title"
+        ],
+        "kept": [
+          "place"
+        ]
+      }
+    }
+  ]
+}

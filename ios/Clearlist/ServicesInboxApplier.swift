@@ -15,8 +15,10 @@
 //       finds the marker claims the action again and acknowledges (`{}` when it has no map).
 //  A second `apply` of the same action is a no-op: no new records, no second claim for the data.
 //
-//  Kinds (CONTRACT section 8): `trip.add_plans`, `receipt.create`, `recipe.create`, `list.add_link`. Typed
-//  drafts (`budget.expense`, `place.save`, ...) are never applied here.
+//  Kinds (CONTRACT section 8): `trip.add_plans`, `receipt.create`, `recipe.create`, `list.add_link`, and the
+//  reconciling `trip.update_plans`, `trip.cancel_plans`, `receipt.refund` (`ServicesInboxReconcile.swift`: guarded
+//  field changes, cancelled = crossed out, a refund line). Typed drafts (`budget.expense`, `place.save`, ...) are
+//  never applied here.
 //
 //  Personal targets (PLAN decision 5, deterministic, nothing guessed):
 //    • An exact booking reference that is already on a personal trip's plan is a duplicate: no new record.
@@ -41,6 +43,12 @@ nonisolated enum InboxActionKind: String, Sendable {
     case receiptCreate = "receipt.create"
     case recipeCreate = "recipe.create"
     case listAddLink = "list.add_link"
+    case tripUpdatePlans = "trip.update_plans"
+    case tripCancelPlans = "trip.cancel_plans"
+    case receiptRefund = "receipt.refund"
+
+    /// The kinds that change what an earlier action made (CONTRACT section 8; `ServicesInboxReconcile.swift`).
+    var isReconciling: Bool { self == .tripUpdatePlans || self == .tripCancelPlans || self == .receiptRefund }
 }
 
 nonisolated struct InboxPayloadError: Error, Equatable, Sendable { let reason: String }
@@ -304,6 +312,8 @@ nonisolated enum InboxIgnoreReason: Equatable, Sendable {
     case notApplicable
     /// Not approved (still a proposal, or already finished).
     case notApproved
+    /// A reconciling action whose target action isn't applied on this device: left unclaimed until it is.
+    case targetNotApplied
 }
 
 nonisolated enum InboxApplyOutcome: Equatable, Sendable {
@@ -616,6 +626,20 @@ final class InboxApplier {
             } else if kind == .listAddLink, row.state == "approved" {
                 let payload = try InboxPayloads.link(row.payload)
                 if case .ambiguous = chooseList(for: payload, in: context) { return await sendToReview(row, done: done) }
+            } else if kind.isReconciling {
+                let payload = try InboxReconcilePayloads.parse(kind, row.payload)
+                if row.state == "approved" {
+                    let applied = hasMarker(payload.targetAction, scope: account)
+                    switch InboxReconcileWriter.readiness(payload, targetApplied: applied, in: context) {
+                    case .ready: break
+                    case .waiting: return done(.ignored(.targetNotApplied))
+                    case .review(let note):
+                        var report = InboxReconcileReport()
+                        report.review = note
+                        InboxReconcileReports(defaults: defaults, scope: account).set(report, for: row.id)
+                        return await sendToReview(row, done: done)
+                    }
+                }
             } else {
                 try validate(kind, row.payload)
             }
@@ -670,6 +694,7 @@ final class InboxApplier {
         case .receiptCreate: _ = try InboxPayloads.receipt(payload)
         case .recipeCreate: _ = try InboxPayloads.recipe(payload)
         case .listAddLink: _ = try InboxPayloads.link(payload)
+        case .tripUpdatePlans, .tripCancelPlans, .receiptRefund: _ = try InboxReconcilePayloads.parse(kind, payload)
         }
     }
 
@@ -680,6 +705,7 @@ final class InboxApplier {
         var created = 0
         var duplicates = 0
         var suggestions: [InboxSuggestedItem] = []
+        var report: InboxReconcileReport?
     }
 
     private enum WriteFailure: Error { case ambiguous, save }
@@ -692,9 +718,20 @@ final class InboxApplier {
         case .receiptCreate: written = try writeReceipt(try InboxPayloads.receipt(payload), in: context)
         case .recipeCreate: written = try writeRecipe(try InboxPayloads.recipe(payload), in: context)
         case .listAddLink: written = try writeLink(try InboxPayloads.link(payload), in: context)
+        case .tripUpdatePlans, .tripCancelPlans, .receiptRefund:
+            let outcome = InboxReconcileWriter.write(try InboxReconcilePayloads.parse(kind, payload), in: context)
+            written.fingerprints = outcome.fingerprints
+            written.created = outcome.created
+            written.duplicates = outcome.already
+            written.report = outcome.report
         }
         addMarker(actionID, scope: scope, in: context)
-        do { try context.save() } catch { throw WriteFailure.save }
+        let reports = InboxReconcileReports(defaults: defaults, scope: scope)
+        if let report = written.report { reports.set(report, for: actionID) }
+        do { try context.save() } catch {
+            if written.report != nil { reports.clear(actionID) }
+            throw WriteFailure.save
+        }
         return written
     }
 
@@ -952,6 +989,17 @@ final class InboxApplier {
         }.sorted { $0.id.uuidString < $1.id.uuidString }
 
         func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> T? { (try? context.fetch(descriptor))?.first }
+        // A reconciling action changed existing records: put back only what its apply wrote, under the guards.
+        if let kind = InboxActionKind(rawValue: row.kind), kind.isReconciling {
+            guard let payload = try? InboxReconcilePayloads.parse(kind, row.payload) else { return nil }
+            let reports = InboxReconcileReports(defaults: defaults, scope: account)
+            let fingerprints = Dictionary(uniqueKeysWithValues: recorded.map { ($0.id.uuidString.lowercased(), $0.fingerprint) })
+            report = InboxReconcileWriter.compensate(payload, report: reports.report(for: row.id), recorded: fingerprints, in: context)
+            addMarker(undoID, scope: account, in: context)
+            do { try context.save() } catch { context.rollback(); return nil }
+            undoReports[row.id] = report
+            return report
+        }
         // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it.
         var trips: [(UUID, String, ClearList)] = []
         for (id, fingerprint) in recorded {
