@@ -29,6 +29,9 @@ test("guarded bootstrap restores snapshot, exact history, auth trigger, publicat
       CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role',true),'') $$;
       CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,owner uuid,owner_id text);
       ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+      CREATE TABLE storage.buckets(id text PRIMARY KEY,name text NOT NULL UNIQUE,owner uuid,owner_id text,public boolean DEFAULT false,
+        file_size_limit bigint,allowed_mime_types text[],created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
+      ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
       GRANT USAGE ON SCHEMA auth TO anon,authenticated,service_role;
     `);
     await db.exec("BEGIN;" + sql + "COMMIT;");

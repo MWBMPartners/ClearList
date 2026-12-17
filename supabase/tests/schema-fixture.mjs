@@ -85,6 +85,12 @@ export async function buildDb({ skip = [] } = {}) {
     ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
     GRANT SELECT ON storage.objects TO authenticated;
     CREATE POLICY "test storage own" ON storage.objects FOR SELECT TO authenticated USING(owner_id = auth.uid()::text);
+    -- Supabase's bucket table, with the columns a migration sets (20261218100000 creates inbox-private). As on
+    -- the platform, RLS is on with no client policy. Objects have no foreign key to it here, so tests may
+    -- still seed objects in buckets no migration creates.
+    CREATE TABLE storage.buckets(id text PRIMARY KEY, name text NOT NULL UNIQUE, owner uuid, owner_id text, public boolean DEFAULT false,
+      file_size_limit bigint, allowed_mime_types text[], created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+    ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
   `);
   await db.exec(snapshot);
   await db.exec(SESSION);
