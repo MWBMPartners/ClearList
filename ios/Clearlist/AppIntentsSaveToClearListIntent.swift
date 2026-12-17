@@ -102,7 +102,7 @@ struct CaptureWithClearListIntent: AppIntent {
 }
 
 /// Hooks the intents leave for the app (read on foreground, then cleared by the reader).
-enum InboxIntentRequest {
+nonisolated enum InboxIntentRequest {
     /// `cameraValue` asks the app to open the in-app camera or scanner. S2-07 consumes it.
     static let captureKey = "clearlist.inbox.captureRequest"
     static let cameraValue = "camera"

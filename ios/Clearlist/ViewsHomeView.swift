@@ -49,6 +49,8 @@ struct HomeView: View {
     @State private var showArchive = false
     /// Smart Inbox: the icon shows once smart filing is on (or the inbox holds something); the sheet is its one surface.
     @State private var showInbox = false
+    @State private var launchInboxScanner = false
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(InboxSmartFiling.defaultsKey, store: UserDefaults(suiteName: AppGroup.identifier)) private var smartFilingOn = false
     /// The open list: beside Lists on a wide screen, pushed over it on a narrow one.
     @State private var selectedList: ClearList?
@@ -366,7 +368,14 @@ struct HomeView: View {
             ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
         }
         .sheet(isPresented: $showInbox) {
-            InboxSheet(store: InboxStore.shared) { openListID = $0.uuidString.lowercased() }
+            InboxSheet(store: InboxStore.shared, openList: { openListID = $0.uuidString.lowercased() },
+                       launchScanner: $launchInboxScanner)
+        }
+        // "Scan with ClearList" leaves a request; read it at launch and on every foreground, then clear it.
+        .onChange(of: scenePhase, initial: true) {
+            guard scenePhase == .active, InboxCaptureRequest.consumeCamera() else { return }
+            launchInboxScanner = true
+            showInbox = true
         }
         .searchable(text: $searchText, prompt: "Search lists and items")
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in

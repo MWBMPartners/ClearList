@@ -1,0 +1,158 @@
+import Foundation
+import PDFKit
+import Testing
+import UIKit
+import UniformTypeIdentifiers
+@testable import Clearlist
+
+struct InboxOCRTests {
+    private func temp(_ ext: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("ocr-\(UUID().uuidString).\(ext)")
+    }
+
+    private func outbox() -> InboxOutbox {
+        InboxOutbox(directory: FileManager.default.temporaryDirectory.appendingPathComponent("ocr-outbox-\(UUID().uuidString)"))
+    }
+
+    private static let sample = "Booking confirmation\nHotel Alba Madrid\nCheck in 14 March 2027\nReference ABC123XYZ"
+
+    /// A white PNG with the sample text rendered large and dark.
+    private func renderedImage() throws -> URL {
+        let size = CGSize(width: 1400, height: 700)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            (Self.sample as NSString).draw(in: CGRect(x: 40, y: 40, width: 1320, height: 620), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 80, weight: .semibold), .foregroundColor: UIColor.black,
+            ])
+        }
+        let url = temp("png")
+        try #require(image.pngData()).write(to: url)
+        return url
+    }
+
+    private func generatedPDF() throws -> URL {
+        let url = temp("pdf")
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
+        try renderer.writePDF(to: url) { context in
+            context.beginPage()
+            (Self.sample as NSString).draw(in: CGRect(x: 40, y: 40, width: 532, height: 700),
+                                           withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
+            context.beginPage()
+            ("Second page total 42.50 EUR" as NSString).draw(at: CGPoint(x: 40, y: 40),
+                                                             withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
+        }
+        return url
+    }
+
+    @Test func recognisesTextInARenderedImage() async throws {
+        let url = try renderedImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = await InboxOCR.read(url, mime: "image/png")
+        let text = try #require(result.text)
+        #expect(text.localizedCaseInsensitiveContains("ABC123XYZ"))
+        #expect(text.localizedCaseInsensitiveContains("Madrid"))
+    }
+
+    @Test func extractsTextFromAGeneratedPDF() async throws {
+        let url = try generatedPDF()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = await InboxOCR.read(url, mime: "application/pdf")
+        let text = try #require(result.text)
+        #expect(text.contains("ABC123XYZ"))
+        #expect(text.contains("42.50"))
+        #expect(result.pages == 2)
+    }
+
+    @Test func nonImageOrPDFHasNoSidecarAndGarbageFailsQuietly() async throws {
+        let notes = temp("txt")
+        try Data("hello there".utf8).write(to: notes)
+        let broken = temp("png")
+        try Data("not an image".utf8).write(to: broken)
+        defer { try? FileManager.default.removeItem(at: notes); try? FileManager.default.removeItem(at: broken) }
+        #expect(await InboxOCR.read(notes, mime: "text/plain") == InboxOCRResult())
+        #expect(await InboxOCR.read(broken, mime: "image/png").text == nil)
+    }
+
+    @Test func sidecarIsBoundedToTheContractLimits() {
+        let long = String(repeating: "Total 12.50 EUR for the order\n", count: 5_000)
+        let cut = InboxTextSidecar.bounded(long)
+        #expect(cut != nil)
+        #expect(cut!.unicodeScalars.count <= InboxTextSidecar.maxCharacters)
+        #expect(InboxTextSidecar.fits(cut!))
+        // Multi-byte text is cut by encoded size too.
+        let wide = InboxTextSidecar.bounded(String(repeating: "合計金額 ", count: 20_000))
+        #expect(wide != nil && InboxTextSidecar.fits(wide!))
+        // Blank and noise give nothing.
+        #expect(InboxTextSidecar.bounded("  \n\n  ") == nil)
+        #expect(InboxTextSidecar.bounded("- . ,") == nil)
+        // Blank-line runs collapse.
+        #expect(InboxTextSidecar.bounded("Alpha beta gamma\n\n\n\n\nDelta epsilon")! == "Alpha beta gamma\n\nDelta epsilon")
+    }
+
+    @Test func enqueueStoresTheSidecarAndTheEnvelopeCarriesIt() throws {
+        let box = outbox()
+        let source = temp("pdf")
+        defer { try? FileManager.default.removeItem(at: box.directory); try? FileManager.default.removeItem(at: source) }
+        try Data("%PDF-1.4 fake".utf8).write(to: source)
+        let item = try box.enqueueFile(copying: source, name: "Booking.pdf", mimeType: "application/pdf", scope: "alice",
+                                       captureID: UUID(), channel: "ios_app", sidecar: "Hotel Alba ABC123XYZ", pages: 3)
+        #expect(item.channel == "ios_app" && item.pages == 3)
+        #expect(box.sidecarText(for: item) == "Hotel Alba ABC123XYZ")
+        let plans = InboxEnvelopeBuilder.plans(for: [item], outbox: box, deviceID: UUID())
+        let envelopeItem = try #require(plans.first?.envelope.items.first)
+        #expect(envelopeItem.text == "Hotel Alba ABC123XYZ")
+        #expect(envelopeItem.pages == 3)
+        #expect(plans.first?.envelope.channel == "ios_app")
+        // Removing the item removes its sidecar.
+        try box.remove(id: item.id, scope: "alice")
+        #expect(box.sidecarText(for: item) == nil)
+        // Without a sidecar the item has no text.
+        let plain = try box.enqueueFile(copying: source, mimeType: "application/pdf", scope: "alice", captureID: UUID())
+        let plan = InboxEnvelopeBuilder.plans(for: [plain], outbox: box, deviceID: UUID())
+        #expect(plan.first?.envelope.items.first?.text == nil)
+    }
+
+    @Test func appCaptureEnqueuesWithTheReadersTextAndFallsBackWithoutIt() async throws {
+        let box = outbox()
+        let one = temp("png"), two = temp("png")
+        defer { [one, two].forEach { try? FileManager.default.removeItem(at: $0) }; try? FileManager.default.removeItem(at: box.directory) }
+        try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: one)
+        try Data([0x89, 0x50, 0x4E, 0x47, 4, 5, 6]).write(to: two)
+        let capture = InboxAppCapture(outbox: box, scope: { "alice" }, smartFilingEnabled: { true },
+                                      reader: { url, _ in url == one ? InboxOCRResult(text: "Receipt Tesco 12.50") : InboxOCRResult() })
+        let result = await capture.save([.file(one, name: "a.png", type: .png), .file(two, name: "b.png", type: .png),
+                                         .text("ignored")])
+        #expect(result.savedCount == 2 && result.unsupported == 1)
+        #expect(result.message.hasPrefix("Saved 2 items on device."))
+        let items = try box.pendingUpload(scope: "alice")
+        #expect(items.allSatisfy { $0.channel == "ios_app" && Set($0.captureID.uuidString).count > 1 })
+        #expect(Set(items.map(\.captureID)).count == 1)
+        let texts = items.map { box.sidecarText(for: $0) }
+        #expect(texts.contains("Receipt Tesco 12.50") && texts.contains(nil))
+    }
+
+    @Test func smartFilingOffSavesNothing() async throws {
+        let box = outbox()
+        defer { try? FileManager.default.removeItem(at: box.directory) }
+        let capture = InboxAppCapture(outbox: box, scope: { "alice" }, smartFilingEnabled: { false })
+        let result = await capture.save([.file(URL(fileURLWithPath: "/nonexistent.png"), name: nil, type: .png)])
+        #expect(result.smartFilingOff && result.savedCount == 0)
+        #expect(try box.pendingUpload(scope: "alice").isEmpty)
+    }
+
+    @Test func cameraRequestIsConsumedOnce() throws {
+        let suite = "InboxOCRTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(InboxCaptureRequest.consumeCamera(defaults) == false)
+        defaults.set(InboxIntentRequest.cameraValue, forKey: InboxIntentRequest.captureKey)
+        #expect(InboxCaptureRequest.consumeCamera(defaults) == true)
+        #expect(defaults.string(forKey: InboxIntentRequest.captureKey) == nil)
+        #expect(InboxCaptureRequest.consumeCamera(defaults) == false)
+        // An unknown value is cleared and opens nothing.
+        defaults.set("other", forKey: InboxIntentRequest.captureKey)
+        #expect(InboxCaptureRequest.consumeCamera(defaults) == false)
+        #expect(defaults.string(forKey: InboxIntentRequest.captureKey) == nil)
+    }
+}

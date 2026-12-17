@@ -39,12 +39,15 @@ struct InboxSheet: View {
     let store: InboxStore
     /// Opens a list or trip on Home; the sheet has closed by then.
     let openList: (UUID) -> Void
+    /// A pending camera request (S2-06's "Scan with ClearList"): the sheet opens the scanner once.
+    @Binding var launchScanner: Bool
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @State private var receipt: Receipt?
     @State private var headsUp: [InboxFinding] = []
+    @State private var capture = InboxCaptureModel()
 
     var body: some View {
         NavigationStack {
@@ -55,11 +58,16 @@ struct InboxSheet: View {
                     content
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) { InboxCaptureStatus(model: capture) }
+            .inboxCapturePresentations(capture, launchScanner: $launchScanner)
             .navigationTitle("Inbox")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    InboxAddButton(model: capture)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
                         .accessibilityIdentifier("inbox-done")
