@@ -15,6 +15,8 @@
  *           approved. Without them the model client is simulated: every request is answered with an empty reply, so every
  *           import goes to review and nothing is charged.
  *           SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (through _shared/supabase.ts).
+ *           APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY and APNS_BUNDLE_ID (optional, as list-notify): the Smart Inbox digest and
+ *           urgent alerts (notify.ts, CONTRACT §16.6). Without them nothing is sent or recorded.
  * PASSES    bounded (S1-15): at most 2 instant and 1 of each batch mode at once, with a gap between starts
  *           (inbox_worker_pass_begin); an instant pass also drains the retention purge queue through Storage.
  * LOGS      one line per request (status, mode) and per pass (counts). Never text, names, URLs, ids, headers or model replies.
@@ -26,7 +28,9 @@ import { drainStoragePurge } from "../_shared/inbox/purge.ts";
 import { supabaseInboxStorage } from "../_shared/inbox/storage.ts";
 import { denoNet } from "../_shared/safe-fetch/deno-net.ts";
 import { fetchStructuredPage } from "../_shared/safe-fetch/structured.ts";
+import { configured } from "../_shared/apple.ts";
 import { createWorkerHandler } from "./handler.ts";
+import { createThrottledNotify, supabaseNotifyStore } from "./notify.ts";
 import { WorkerStore } from "./store.ts";
 
 // Deno's types don't declare EdgeRuntime; Supabase's runtime defines it. Without it (local serve) the pass runs unawaited.
@@ -36,6 +40,14 @@ const key = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const live = Deno.env.get("INBOX_MODEL_MODE") === "live" && key.length > 0;
 // One client for the isolate: a simulated batch lives in it.
 const client: ModelClient = live ? createModelClient({ mode: "live", apiKey: key, fetch: (...a) => fetch(...a) }) : createModelClient({ mode: "simulated", batchPollsUntilEnded: 0 });
+
+// The daily digest and urgent alerts (S2-13): APNs from the same secrets as list-notify; without them nothing is claimed or sent.
+const env = (name: string) => Deno.env.get(name) ?? "";
+const apns = configured({ teamID: env("APNS_TEAM_ID"), keyID: env("APNS_KEY_ID"), privateKey: env("APNS_PRIVATE_KEY"), bundleID: env("APNS_BUNDLE_ID") });
+const notify = createThrottledNotify(() => ({
+  store: supabaseNotifyStore(serviceAdapter), push: apns ? { config: apns, fetcher: (...a) => fetch(...a) } : null, now: () => Date.now(),
+  log: line => console.log(JSON.stringify(line)),
+}));
 
 Deno.serve(createWorkerHandler({
   secret: Deno.env.get("INBOX_WORKER_SECRET") ?? "",
@@ -50,5 +62,6 @@ Deno.serve(createWorkerHandler({
     log: line => console.log(JSON.stringify(line)),
     // Retention's storage half: each instant pass removes the objects the hourly retention pass queued.
     purge: () => drainStoragePurge(serviceAdapter, serviceClient.storage),
+    notify,
   }),
 }));

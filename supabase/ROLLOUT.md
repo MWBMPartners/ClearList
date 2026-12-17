@@ -83,6 +83,12 @@
 > every earlier inbox file; push it with them, only with the owner's approval (B6 item 1), and deploy `inbox-worker`,
 > `inbox-ingest` and `inbox-api` from the same commit; see "Smart Inbox review follow-ups" below.
 >
+> **`20261218120100_inbox_notify` is NOT applied to any database.** Smart Inbox batch S2-13 (branch `local/inbox-notify`,
+> 18 December 2026): two service-role reads for the notifier, `inbox_notify_context` and `inbox_notify_owners`. It needs
+> `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`; push it with the other inbox migrations, only with the
+> owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see "Smart Inbox digest and urgent alerts"
+> below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -161,8 +167,9 @@ The thirty-first, `20261217120000_membership_succession`, is not applied yet (se
 `20261218110200_inbox_ops` (see "Smart Inbox operations and retention"), the thirty-ninth,
 `20261218110300_inbox_domains` (see "Smart Inbox remaining domains"), the fortieth,
 `20261218110400_inbox_domains_more` (the same section) and the forty-first,
-`20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups"). Step B, the one destructive
-file, waits for the legacy-table export. Thirty-two step A files sort after the drop
+`20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups") and the forty-second,
+`20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts"). Step B, the one destructive
+file, waits for the legacy-table export. Thirty-three step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -170,7 +177,7 @@ file, waits for the legacy-table export. Thirty-two step A files sort after the 
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
-`20261218110300`, `20261218110400`, `20261218120000`), so production applies
+`20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -247,6 +254,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218110300_inbox_domains
 #   20261218110400_inbox_domains_more
 #   20261218120000_inbox_s1_fixes
+#   20261218120100_inbox_notify
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2077,6 +2085,23 @@ put back the two kind CHECKs and drop `inbox_imports.body_purged_at`. Evidence: 
   editor/viewer/revoked access behaves as in embedded regression tests.
 - Verify backups and a restore in an isolated environment, realtime publication
   delivery and app account-switch isolation on physical Apple devices.
+
+
+## Smart Inbox digest and urgent alerts (`20261218120100_inbox_notify`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-13 (wire contract:
+`docs/universal-inbox/CONTRACT.md` §16.6). It needs `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`. Push it
+with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1), and deploy `inbox-worker` from the
+same commit. `list-notify` is unchanged (its APNs code moved to `_shared/push.ts`; redeploy it with the next release).
+
+- **What applying it does.** Adds `inbox_notify_context(p_owner)` and `inbox_notify_owners(p_limit)`, both EXECUTE to
+  `service_role` only. They read; they change no row, policy or grant.
+- **What the worker does with them.** An instant pass runs the notifier at most once in five minutes per isolate
+  (`inbox-worker/notify.ts`). It sends only when the `notify:digest` or `notify:urgent` flag is on for the account and the
+  APNs secrets (`APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID`) are set on `inbox-worker`; without
+  them nothing is claimed. Both flags are off as seeded. Android devices are skipped until A-05.
+- **Rollout check.** Turn `notify:urgent` on for the beta first, set the secrets, and watch the worker's `notify` log line
+  (counts only).
 
 Configure website release URL and pinned SFTP host keys separately per
 [web/README.md](../web/README.md). Neither placeholder URLs nor absent Apple
