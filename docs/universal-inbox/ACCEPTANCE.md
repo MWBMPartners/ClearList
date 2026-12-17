@@ -31,14 +31,14 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.17 | No per-import category, destination or mode prompt | S1-10 | Extension source and UI test: no picker on the inbox path | built, compiles; tests and device checks pending (S1-10) |
 | §1.18 | Control returns right after a durable local enqueue | S1-10 | `completeRequest` after the outbox write; IOS-T | blocked: B1 |
 | §1.19 | "Saved on Device", "Received" and "Organised" are distinct; nothing claims an upload before confirmation | S1-04, S1-12 | Status-model tests; UI test | partial: status model (S1-04) |
-| §1.20 | No new tab; a discreet toolbar icon | S1-12 | `ViewsHomeView` diff; UI test `inbox-button` | todo |
+| §1.20 | No new tab; a discreet toolbar icon | S1-12 | `ViewsHomeView` diff; UI test `inbox-button` | partial: iOS UI built (S1-12); tests await the simulator |
 | §1.21 | The count shows unresolved items only | S1-06, S1-12 | RPC count test; sheet model test | partial: server RPCs done (S1-06); iOS UI pending (S1-11, S1-12) |
-| §1.22 | Review sheet: source, destination, status, fields, original | S1-12 | `InboxSheetModelTests`; screenshot | todo |
+| §1.22 | Review sheet: source, destination, status, fields, original | S1-12 | `InboxSheetModelTests`; screenshot | partial: iOS UI built (S1-12); tests await the simulator |
 | §1.23 | Confirm, correct, dismiss and undo | S1-06, S1-11, S1-12 | RPC tests plus applier tests | partial: server RPCs done (S1-06); iOS UI pending (S1-11, S1-12) |
-| §1.24 | Deep links into the existing feature | S1-12 | Route test | todo |
+| §1.24 | Deep links into the existing feature | S1-12 | Route test | partial: iOS UI built (S1-12); tests await the simulator |
 | §1.25 | Existing typography, colours, components, accessibility and localisation | S1-12 | `ios/CLAUDE.md` rules; identifiers; Dynamic Type UI test | blocked: B1 (UI run) |
 | §1.26 | Setting: one-time AI and privacy consent | S1-01, S1-12 | Consent RPC test; worker refuses without consent | partial: S1-01 part done |
-| §1.27 | Setting: enable smart filing | S1-12 | Toggle gates the inbox share path | todo |
+| §1.27 | Setting: enable smart filing | S1-12 | Toggle gates the inbox share path | partial: iOS UI built (S1-12); tests await the simulator |
 | §1.28 | Setting: default instant or overnight | S1-12, S1-02 | Lane honoured in the ledger test | partial: queue and ledger SQL done and tested (S1-02); worker and e2e pending |
 | §1.29 | Setting: optional daily digest | S2-13 | `inbox-notify` test | todo |
 | §1.30 | Setting: urgent exception alerts | S2-13 | `inbox-notify` test | todo |
@@ -46,7 +46,7 @@ Every criterion in `BRIEF.md` has one row, in the brief's order (§ is the brief
 | §1.32 | Setting: capture shortcuts | S2-14 | Settings entry builds | todo |
 | §1.33 | Setting: data retention and deletion | S2-14 | Retention purge test; export test | todo |
 | §1.34 | Default: private drafts and review; auto-filing is opt-in and low-risk only | S1-09 | Policy matrix test; `auto_file` flag off | partial: server side done (S1-05/S1-09); device and e2e pending |
-| §1.35 | No interruptions for routine success; non-urgent questions grouped | S1-12, S2-13 | Suppression test; grouped sheet | todo |
+| §1.35 | No interruptions for routine success; non-urgent questions grouped | S1-12, S2-13 | Suppression test; grouped sheet | partial: iOS UI built (S1-12); tests await the simulator |
 | §2.1 | Share extension takes text, URLs, images, screenshots, PDFs and multiple attachments | S1-10 | Activation rule; `ShareCapture` tests; DEV | blocked: B2 (DEV); code built and compiling, unit tests written (S1-10) |
 | §2.2 | App Group and a durable local outbox | S1-04 | `InboxOutboxTests` | written, awaiting the simulator (S1-04 `InboxOutboxTests`) |
 | §2.3 | Background URLSession, session handling, bounded resources, cancel, retry | S1-10 | `InboxUploaderTests`; DEV | blocked: B2 (DEV); code built and compiling, unit tests written (S1-10) |

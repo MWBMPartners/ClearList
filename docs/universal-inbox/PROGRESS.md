@@ -31,6 +31,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-17 | S1-02 | Opus | `a2d5cb7c`, `2d7520bc`, `e58c6068` | BE | BE 1096/1096 on the merged branch (33 new); ROLLOUT, API_CONTRACT and fixture conflicts with S1-06 resolved by keeping both | Restarted from an interrupted draft. Holds are `quota_held` with `last_error` `quota_exhausted` or `spend_cap`, kept 45 days. Spend caps are in `clearlist_plan_tiers` (Pro 70p, Free 12p), with a CHECK that the worst month fits. Per-call `clearlist_ai_call_begin`/`_end`. The overnight lane falls back to instant. Real multi-connection concurrency isn't tested (PGlite) |
 | 2026-12-17 | S1-07 | Sonnet | `d6ac4c46`, `61f777f3` | BE, DENO | BE 1121/1121 (25 new); deno clean | `kickInstantWorker()` is a stub in `_shared/inbox/kick.ts` (S1-08 fills it in). Storage failure after submit: 503 plus an `import.upload_failed` event; the client's retry is a 200 replay that uploads only missing objects; the worker defers on a missing object. Signed URL lives 60 s |
 | 2026-12-17 | S1-11 | Sonnet | `f5bcf4a1` | IOS | build-for-testing and Release OK | `InboxStore.shared` (@Observable). `consentHeld` added to `InboxStatus`. Recipe vectors copied. NOT WIRED yet (S1-12 wires start, foreground and sign-out). Confirm: unmatched links go to a new "Saved Links" list; plans with no trip go to a private "Imported plans" trip |
+| 2026-12-17 | S1-12 | Sonnet | `28b25b22` | IOS | build-for-testing and Release OK; `check.sh` syntax OK | Toolbar `inbox-button` and `inbox-badge` (hidden unless smart filing is on or rows exist); sheet groups Questions, Needs You, On Its Way and Organised; Settings section; launch, foreground and sign-out wiring. FIXED an S1-11 bug: a "which trip" answer was never used (`InboxTripChoices`); Android A-03 needs the same. Copy marked OWNER REVIEW in `ViewsInboxSettingsSection.swift` and `UtilitiesInboxSheetModel.swift` |
 
 ## iOS tests awaiting the simulator (B1)
 
@@ -39,6 +40,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | S1-04 | `ios/ClearlistTests/InboxOutboxTests.swift` (11 tests) | `694c0ec3` | not run (B1) |
 | S1-10 | `InboxUploaderTests.swift`, `InboxContractVectorTests.swift` | `a3c70a2c` | not run (B1) |
 | S1-11 | `InboxApplierTests`, `InboxStoreTests`, `InboxRecipeParityTests`, plus registration and wire tests | `f5bcf4a1` | not run (B1) |
+| S1-12 | `InboxSheetModelTests` (18), `InboxUITests` (5, in `check.sh`) | `28b25b22` | not run (B1) |
 
 ## Device checks awaiting the owner (B2)
 
