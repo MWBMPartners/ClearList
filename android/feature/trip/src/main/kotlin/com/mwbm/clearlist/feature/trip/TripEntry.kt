@@ -214,4 +214,5 @@ internal fun TripViewModel.actions(): TripActions =
         dismissBillPick = ::dismissBillPick,
         setAlertsMuted = ::setAlertsMuted,
         dismissMuteResult = ::dismissMuteResult,
+        ai = TripAiActions(::aiBegin, ::aiEnd, ::aiPerform),
     )

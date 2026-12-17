@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TripAiAction
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -45,6 +46,10 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.network.TripAiConflict
+import com.mwbm.clearlist.core.network.TripAiError
+import com.mwbm.clearlist.core.network.TripAiItem
+import com.mwbm.clearlist.core.network.TripAiMode
 import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.feature.analytics.ExportFiles
@@ -130,6 +135,7 @@ class TripViewModelRoomTest {
         val votes: FakeTripVotes,
         val personal: RoomBillStore,
         val backend: FakeBackend,
+        val ai: FakeTripAi,
     ) {
         val state get() = vm.state.value
 
@@ -207,6 +213,7 @@ class TripViewModelRoomTest {
         val personal = RoomBillStore(db) { now }
         val bills = FakeTripBills(personal, settings, account)
         val votes = FakeTripVotes()
+        val ai = FakeTripAi()
         val vm =
             TripViewModel(
                 seed.root.id,
@@ -225,9 +232,10 @@ class TripViewModelRoomTest {
                 files,
                 bills,
                 votes,
+                ai,
             )
         runCurrent()
-        Trip(vm, store, files, bills, votes, personal, backend).body()
+        Trip(vm, store, files, bills, votes, personal, backend, ai).body()
     }
 
     private fun sharing(
@@ -912,6 +920,112 @@ class TripViewModelRoomTest {
                 settle()
                 assertEquals(VoteTally(0, false), state.votes.tally(london.id, thames.id))
                 assertEquals(listOf(Triple(true, thames.id, london.id), Triple(false, thames.id, london.id)), votes.sent)
+            }
+        }
+
+    /**
+     * AI suggestions (AI trips A2; iOS `TripAIScreen.state`): nothing shows until the probe says the server has the feature AND the state is
+     * available (or already holds drafts), and the stop's drafts are the state's visible ones.
+     */
+    @Test
+    fun `AI suggestions show only when the server has the feature and the switch is on`() =
+        runTest {
+            trip {
+                val drafts = TripAiGallery.londonDrafts(london.id)
+                ai.availability.value = null
+                ai.held.value = mapOf(state.rootId to TripAiGallery.state(state.rootId, drafts))
+                settle()
+                assertNull("the probe hasn't answered", state.ai.state)
+                assertTrue(state.ai.drafts(london.id).isEmpty())
+                ai.availability.value = false
+                settle()
+                assertNull("a server without the feature", state.ai.state)
+                ai.availability.value = true
+                settle()
+                assertEquals(listOf("Walk in Hyde Park", "Greenwich Market", "Sky Garden"), state.ai.drafts(london.id).map { it.name })
+                assertTrue("none of them belong to Paris", state.ai.drafts(paris.id).isEmpty())
+                // The switch off for this caller, with nothing to show: nothing; with drafts already there: they stay.
+                ai.held.value = mapOf(state.rootId to TripAiGallery.state(state.rootId, emptyList(), available = false))
+                settle()
+                assertNull(state.ai.state)
+                ai.held.value = mapOf(state.rootId to TripAiGallery.state(state.rootId, drafts, available = false))
+                settle()
+                assertEquals(3, state.ai.drafts(london.id).size)
+                ai.busy.value = setOf(state.rootId)
+                settle()
+                assertTrue(state.ai.busy)
+            }
+        }
+
+    /** What a decision came to is what the card reads: done, `checks_required` to ask, a refusal to tell, or nothing. */
+    @Test
+    fun `a decision goes to the store and comes back as what the card reads`() =
+        runTest {
+            trip {
+                val drafts = TripAiGallery.londonDrafts(london.id)
+                ai.held.value = mapOf(state.rootId to TripAiGallery.state(state.rootId, drafts))
+                settle()
+                val accept = TripAiAction.Accept(listOf(TripAiItem(drafts[0].id, 1)), false)
+                var result: TripAiResult? = null
+                val ask = { action: TripAiAction ->
+                    backgroundScope.launch { result = vm.aiPerform(action) }
+                    settle()
+                    result
+                }
+                assertEquals(TripAiResult.Done, ask(accept))
+                assertEquals(listOf<TripAiAction>(accept), ai.performed)
+                assertEquals(
+                    "accepted",
+                    ai.held.value
+                        .getValue(state.rootId)
+                        .suggestions
+                        .first { it.id == drafts[0].id }
+                        .status,
+                )
+                // The server wants the unchecked travel acknowledged: the same request comes back to be sent again.
+                ai.failWith = TripAiError.ChecksRequired(listOf(drafts[1].id))
+                val second = TripAiAction.Accept(listOf(TripAiItem(drafts[1].id, 1)), false)
+                assertEquals(TripAiResult.ChecksRequired(second), ask(second))
+                assertEquals(second.acknowledgingChecks, TripAiAction.Accept(listOf(TripAiItem(drafts[1].id, 1)), true))
+                // A conflict is a refusal to tell; the store has read the state again.
+                ai.failWith = TripAiError.Conflict(listOf(TripAiConflict(drafts[1].id, "overlap")))
+                assertEquals(TripAiResult.Failed(ai.failWith!!), ask(second))
+                // A re-sent accept that already happened answers as success: the server returns the same ids.
+                ai.failWith = null
+                assertEquals(TripAiResult.Done, ask(second))
+                assertEquals(TripAiResult.Done, ask(second))
+            }
+        }
+
+    /** A local trip's snapshot goes with an accept or an edit, and with nothing else. */
+    @Test
+    fun `a local trip sends its snapshot with an accept`() =
+        runTest {
+            trip {
+                val drafts = TripAiGallery.londonDrafts(london.id)
+                ai.local = true
+                ai.held.value = mapOf(state.rootId to TripAiGallery.state(state.rootId, drafts, mode = TripAiMode.LOCAL))
+                settle()
+                backgroundScope.launch { vm.aiPerform(TripAiAction.Accept(listOf(TripAiItem(drafts[0].id, 1)), false)) }
+                settle()
+                val snapshot = ai.snapshots.single()!!
+                assertTrue("the trip's stops are in it", snapshot.toString().contains("London") && snapshot.toString().contains("Paris"))
+                backgroundScope.launch { vm.aiPerform(TripAiAction.Discard(listOf(TripAiItem(drafts[1].id, 1)))) }
+                settle()
+                assertEquals("a discard sends no snapshot", 1, ai.snapshots.size)
+            }
+        }
+
+    /** The screens' lifecycle starts and stops the polling, and the first read happens once on appear. */
+    @Test
+    fun `the trip screens poll through the store while they show`() =
+        runTest {
+            trip {
+                vm.aiBegin()
+                settle()
+                vm.aiEnd()
+                assertEquals(listOf("start ${state.rootId}", "stop ${state.rootId}"), ai.polling)
+                assertEquals(listOf(state.rootId), ai.opened)
             }
         }
 

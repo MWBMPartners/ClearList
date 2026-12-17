@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TravelMatrix
+import com.mwbm.clearlist.core.data.TripAiAction
 import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
@@ -30,6 +31,8 @@ import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripAiPlacement
+import com.mwbm.clearlist.core.featureslogic.TripAiSnapshot
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripStay
@@ -56,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -76,6 +80,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 import java.time.Clock
 import java.time.ZoneId
 import java.util.Locale
@@ -116,6 +121,7 @@ public class TripViewModel
         private val exportFiles: ExportFiles,
         private val billsSource: ListBillsSource,
         private val votesSource: TripVotesSource,
+        private val aiSource: TripAiSource,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -175,6 +181,17 @@ public class TripViewModel
 
         private fun voteShape(lists: List<ClearList>): List<Any?> = lists.map { listOf(it.id, it.isSharedRemotely, it.shareRole) }
 
+        /**
+         * The trip's AI state when AI suggestions show at all (iOS `TripAIScreen.state`: the probe says present and the state is
+         * available, or it already holds drafts to show), and whether an action is under way.
+         */
+        private val aiUi: Flow<TripAiUi> =
+            combine(aiSource.isAvailable, aiSource.state(rootId), aiSource.isBusy(rootId)) { available, held, busy ->
+                TripAiUi(held?.takeIf { TripAiPlacement.shows(available, it) }, busy)
+            }.distinctUntilChanged()
+
+        private val extras: Flow<Pair<TripVotes, TripAiUi>> = combine(votes, aiUi, ::Pair)
+
         public val state: StateFlow<TripState> =
             combine(
                 combine(tree, plans, ::Pair),
@@ -190,9 +207,10 @@ public class TripViewModel
                     settings.flow(AppSetting.DEFAULT_TRAVEL_MODE),
                     travel.revision,
                     zoneChanges.changes().onStart { emit(Unit) },
-                    votes,
-                ) { travelMode, travelRevision, _, votes -> Triple(travelMode, travelRevision, votes) },
-            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, votes) ->
+                    extras,
+                ) { travelMode, travelRevision, _, (votes, ai) -> Triple(travelMode, travelRevision, votes to ai) },
+            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, voteAndAi) ->
+                val (votes, ai) = voteAndAi
                 val byId = lists.associateBy { it.id }
                 val uis =
                     lists
@@ -234,6 +252,7 @@ public class TripViewModel
                     alert = overlay.alert,
                     activity = activity[byId[rootId]?.id ?: rootId].orEmpty(),
                     votes = votes,
+                    ai = ai,
                     isGone = lists.none { it.id == rootId },
                     now = clock.instant(),
                     deviceZone = zone,
@@ -840,6 +859,37 @@ public class TripViewModel
             val stop = current.list(stopId) ?: return
             if (!current.showsVotes(stop)) return
             viewModelScope.launch { votesSource.setVote(voted, itemId, stopId) }
+        }
+
+        /**
+         * A trip screen appeared (or the app came back to the foreground): the trip's AI state is polled, one poller however many
+         * screens ask, and read once now (iOS `TripAIVisibility.begin`).
+         */
+        public fun aiBegin() {
+            aiSource.startPolling(rootId)
+            viewModelScope.launch { aiSource.open(rootId) }
+        }
+
+        public fun aiEnd() {
+            aiSource.stopPolling(rootId)
+        }
+
+        /**
+         * A decision on the trip's drafts (iOS `TripAIDraftRow.run`): the store does it online and holds the state it leaves; a
+         * local trip's snapshot goes with an accept or an edit. The server step outlives the screen, as iOS's `Task` does. A refusal
+         * has made the store read the state again; `checks_required` is the question to put to the person.
+         */
+        internal suspend fun aiPerform(action: TripAiAction): TripAiResult =
+            work
+                .async {
+                    val outcome = aiSource.perform(action, rootId) { aiSnapshot() }
+                    TripAiResult.of(action, outcome, if (outcome == null) aiSource.error(rootId) else null)
+                }.await()
+
+        private fun aiSnapshot(): JsonObject? {
+            val current = state.value
+            val root = current.root ?: return null
+            return TripAiSnapshot.make(root, current.lists, current.items)
         }
 
         /** The pick banner's close button: hidden for that bill for good (iOS `BillBannerStore.dismiss`). */

@@ -81,6 +81,31 @@ public object TripAiText {
     public const val CONFLICT_TITLE: String = "Can't accept yet"
     public const val IDEA_LABEL: String = "Idea"
 
+    // Edit sheet
+    public const val EDIT_TITLE: String = "Edit Suggestion"
+    public const val SAVE: String = "Save"
+    public const val FIELD_NAME: String = "Name"
+    public const val FIELD_STOP: String = "Stop"
+    public const val FIELD_DAY: String = "Day"
+    public const val NO_DAY: String = "No Day (Idea)"
+    public const val FIELD_TIMED: String = "Set a Time"
+    public const val FIELD_STARTS: String = "Starts"
+    public const val FIELD_ENDS: String = "Ends"
+    public const val FIELD_TRAVEL: String = "Getting There"
+    public const val EDIT_NOTE: String = "Changing the day, time, stop or travel mode starts a new round of votes."
+    public const val PROBLEM_NAME: String = "Give it a name."
+    public const val PROBLEM_ENDS: String = "It must end after it starts."
+    public const val PROBLEM_LONG: String = "It can last at most 8 hours."
+    public const val PROBLEM_DAY: String = "Choose a day this stop has."
+
+    // Cards and sections
+    public const val DISCARDED_LABEL: String = "Discarded"
+    public const val AI_SUGGESTIONS: String = "AI Suggestions"
+    public const val VOTE: String = "Vote"
+    public const val YOUR_VOTE: String = "Your vote"
+    public const val COULDNT_DECIDE: String = "Couldn't Update Suggestion"
+    public const val OK: String = "OK"
+
     // Admins and privacy
     public const val OWNER_ADMIN: String = "Owner · Admin"
     public const val ADMIN: String = "Admin"
@@ -167,6 +192,16 @@ public object TripAiText {
     ): String = "$interested interested · $notInterested not for me · $notVoted haven't voted"
 
     public fun accepted(by: String): String = "Accepted by $by"
+
+    public fun discardedName(name: String): String = "Discarded: $name"
+
+    public fun travelMode(id: String): String =
+        when (id) {
+            "walk" -> "Walk"
+            "drive" -> "Drive"
+            "transit" -> "Public Transport"
+            else -> capitalized(id)
+        }
 
     public fun cardLabel(
         name: String,

@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.data.TravelCache
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TravelMatrix
 import com.mwbm.clearlist.core.data.TravelQuota
+import com.mwbm.clearlist.core.data.TripAiAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.InPlacePrompts
@@ -42,6 +43,7 @@ import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.network.HttpResponse
+import com.mwbm.clearlist.core.network.TripAiState
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -215,7 +217,19 @@ internal class TripHarness(
     private val optimiseLoads: Boolean = false,
     /** The ideas board's votes the screens read (M9c); the actions below keep this account's vote in it as the store does. */
     initialVotes: TripVotes = TripVotes(),
+    /** AI suggestions (AI trips A2): the state the screens read (null: nothing shows). Decisions answer as the server does ([TripAiGallery.after]). */
+    initialAi: TripAiState? = null,
 ) {
+    var aiState by mutableStateOf(initialAi)
+    var aiBusy by mutableStateOf(false)
+    var aiBegins = 0
+    var aiEnds = 0
+
+    /** The decisions the screens made, in order. */
+    val aiActions = mutableListOf<TripAiAction>()
+
+    /** A result for the next decisions instead of the server's (`checks_required`, a refusal): given the action, null to answer as the server does. */
+    var aiScript: (TripAiAction) -> TripAiResult? = { null }
     var votes by mutableStateOf(initialVotes)
     val votesShownFor = mutableListOf<UUID>()
     var lists by mutableStateOf(seeded.lists)
@@ -272,6 +286,7 @@ internal class TripHarness(
                 travelRevision = travelRevision,
                 readOnly = readOnly,
                 votes = votes,
+                ai = TripAiUi(aiState, aiBusy),
                 undo = undo,
                 optimise = optimise,
                 optimiseUndo = optimiseUndo,
@@ -318,6 +333,23 @@ internal class TripHarness(
                 ids.forEach { id -> update(stop) { TripPlanEdits.move(it, id, day, zone(stop), shiftLater) } }
                 ids.isNotEmpty()
             },
+            ai =
+                TripAiActions(
+                    begin = { aiBegins++ },
+                    end = { aiEnds++ },
+                    perform = { action ->
+                        aiActions += action
+                        aiScript(action) ?: run {
+                            val held = aiState
+                            if (held == null) {
+                                TripAiResult.Skipped
+                            } else {
+                                aiState = TripAiGallery.after(held, action).first
+                                TripAiResult.Done
+                            }
+                        }
+                    },
+                ),
             votesShown = { votesShownFor += it },
             setVote = { stop, item, voted ->
                 calls += "vote $item $voted"

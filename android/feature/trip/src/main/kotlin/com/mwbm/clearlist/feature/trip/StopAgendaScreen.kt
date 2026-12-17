@@ -92,6 +92,8 @@ import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.StopAgendaSelection
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
 import com.mwbm.clearlist.core.featureslogic.TripAddBar
+import com.mwbm.clearlist.core.featureslogic.TripAiPlacement
+import com.mwbm.clearlist.core.featureslogic.TripAiRow
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.TripText
@@ -100,6 +102,7 @@ import com.mwbm.clearlist.core.featureslogic.TripToday
 import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.TripAiSuggestion
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
 import java.util.UUID
@@ -161,6 +164,25 @@ private sealed interface AgendaRow {
         override val key: String = "now-next-$day"
     }
 
+    /** The Ideas section's AI drafts get their own small label (AI trips A2). */
+    data object AiIdeasHeader : AgendaRow {
+        override val key: String = "ai-ideas"
+    }
+
+    /** An AI draft, in Ideas or on a day among the plans (AI trips A2). */
+    data class AiDraft(
+        val draft: TripAiSuggestion,
+    ) : AgendaRow {
+        override val key: String = "ai-draft-${draft.id}"
+    }
+
+    /** Accept Day, Discard Remaining and Undo Discard above a day's drafts (AI trips A2). */
+    data class AiDayActions(
+        val day: String,
+    ) : AgendaRow {
+        override val key: String = "ai-day-$day"
+    }
+
     /** An empty day's ideas, one tap from it (F4 §3). */
     data class DayIdeas(
         val day: String,
@@ -201,12 +223,22 @@ private fun agendaRows(
     today: String,
     offered: List<ListItem>,
     ideasTip: Boolean,
+    /** The stop's visible AI drafts (AI trips A2): the untimed ones go to Ideas, the timed ones among their day's plans. */
+    drafts: List<TripAiSuggestion> = emptyList(),
 ): List<AgendaRow> =
     buildList {
         if (view == null || view == StopAgendaSelection.Ideas || view == StopAgendaSelection.All) {
             add(AgendaRow.IdeasHeader)
             if (ideas.isEmpty() && ideasTip) add(AgendaRow.IdeasEmpty)
             ideas.forEach { add(AgendaRow.Plan(it, true)) }
+            // AI suggestions with no time (or a day this stop no longer has), under their own label (iOS `ideasBody`).
+            val suggestions = TripAiPlacement.ideaDrafts(drafts, days)
+            if (suggestions.isNotEmpty()) {
+                add(AgendaRow.AiIdeasHeader)
+                TripAiPlacement.rows(emptyList(), suggestions, null).forEach { row ->
+                    if (row is TripAiRow.Draft) add(AgendaRow.AiDraft(row.draft))
+                }
+            }
         }
         val shown =
             when (view) {
@@ -219,13 +251,21 @@ private fun agendaRows(
             val plans = TripPlanEdits.plans(items, day)
             // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row and gap.
             if (day == today && plans.any { it.startAt != null && !it.isCrossedOut }) add(AgendaRow.NowNext(day))
-            if (plans.isEmpty()) add(AgendaRow.DayEmpty(day))
+            val timedDrafts = drafts.any { it.dayDate == day && it.startAt != null }
+            if (plans.isEmpty() && !timedDrafts) add(AgendaRow.DayEmpty(day))
+            if (timedDrafts) add(AgendaRow.AiDayActions(day))
             if (plans.isEmpty() && view is StopAgendaSelection.Day && offered.isNotEmpty()) add(AgendaRow.DayIdeas(day, offered))
             val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
             val byId = plans.associateBy { it.id.toString() }
-            plans.forEach { plan ->
-                add(AgendaRow.Plan(plan, false))
-                gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
+            TripAiPlacement.rows(plans.map(TripPlanEdits::timedPlan), drafts, day).forEach { row ->
+                when (row) {
+                    is TripAiRow.Draft -> add(AgendaRow.AiDraft(row.draft))
+                    is TripAiRow.Plan ->
+                        byId[row.id]?.let { plan ->
+                            add(AgendaRow.Plan(plan, false))
+                            gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
+                        }
+                }
             }
         }
     }
@@ -277,6 +317,9 @@ internal fun StopAgenda(
     var focusAddBar by remember(node.id) { mutableStateOf(false) }
     LaunchedEffect(node.id) { if (TripStart.takeFresh(node.id)) focusAddBar = true }
     val context = LocalContext.current
+    // AI suggestions (AI trips A2; iOS `.tripAIVisible`): the trip's state is read and polled while this screen shows.
+    TripAiVisibility(actions.ai)
+    val drafts = remember(state.ai.state, node.id) { state.ai.drafts(node.id) }
     LaunchedEffect(node.id, state.wantsWeather(node), state.days(node)) { actions.loadWeather(node.id) }
     // Votes (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`): the cached ones show, then they're pulled.
     LaunchedEffect(node.id, state.readOnly) { if (!state.readOnly) actions.votesShown(node.id) }
@@ -320,7 +363,11 @@ internal fun StopAgenda(
                     actions,
                     nodeActions,
                     view,
-                    agendaRows(view, ideas, items, days, tripDays, today, offered, ideasTip = state.access.allowsDrag),
+                    // Worked out once per change of what it reads, never per scroll: the day in view (`dayInView`, `ideasAtTop`) is
+                    // written by the list's scroll and read below by the add bar, and must not take the drafts' placement with it.
+                    remember(view, ideas, items, days, tripDays, today, offered, state.access.allowsDrag, drafts) {
+                        agendaRows(view, ideas, items, days, tripDays, today, offered, ideasTip = state.access.allowsDrag, drafts = drafts)
+                    },
                     ideas.size,
                     byVotes,
                     showsVotes,
@@ -470,6 +517,9 @@ private fun AgendaList(
                         )
                     }
                 is AgendaRow.Gap -> item(key = row.key) { TravelGapRow(row.from, row.to, node, zone, state, actions) }
+                AgendaRow.AiIdeasHeader -> item(key = row.key) { TripAiIdeasHeader(Modifier.padding(horizontal = 16.dp)) }
+                is AgendaRow.AiDraft -> item(key = row.key) { TripAiDraftRow(row.draft, state, zone, accent) }
+                is AgendaRow.AiDayActions -> item(key = row.key) { TripAiDayActions(state, node.id, row.day, accent) }
                 is AgendaRow.DayHeader ->
                     stickyHeader(key = row.key) {
                         DayHeader(row.number, row.day, weather[row.day], access.allowsDrag, { onOpenDay(row.day) }) { payloads ->

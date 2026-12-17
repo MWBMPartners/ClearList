@@ -81,6 +81,8 @@ class TripAiSourcesTest {
         pin("pace", TripAiText::pace)
         pin("budget", TripAiText::budget)
         pin("conflictReason", TripAiText::conflictReason, "can't be accepted")
+        pin("travelMode", TripAiText::travelMode)
+        assertEquals("Zzz", TripAiText.travelMode("zzz"))
         pin("runError", TripAiText::runError, "Something went wrong. Try again.")
         pin("stage", TripAiText::stage, "Getting started")
         // An id nobody knows is shown as words, as Swift's `capitalized` does.
@@ -98,6 +100,8 @@ class TripAiSourcesTest {
         assertEquals("2 interested · 1 not for me · 3 haven't voted", TripAiText.tallies(2, 1, 3))
         assertTrue("\"Accepted by \\(name)\"" in text)
         assertEquals("Accepted by Sam", TripAiText.accepted("Sam"))
+        assertTrue("\"Discarded: \\(name)\"" in text)
+        assertEquals("Discarded: Louvre", TripAiText.discardedName("Louvre"))
         assertTrue("\"\\(aiSuggestion), \\(name), \\(time ?? ideaLabel), \\(notConfirmed)\"" in text)
         assertEquals("AI suggestion, Louvre, Idea, not confirmed", TripAiText.cardLabel("Louvre", null))
         assertEquals("AI suggestion, Louvre, 09:00, not confirmed", TripAiText.cardLabel("Louvre", "09:00"))
