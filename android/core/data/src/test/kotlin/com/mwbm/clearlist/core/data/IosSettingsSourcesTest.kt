@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyFlag
+import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
+import com.mwbm.clearlist.core.data.inbox.InboxRetrySchedule
+import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
@@ -51,6 +55,13 @@ class IosSettingsSourcesTest {
             // ServicesNowNext.swift (M9a T2b): Android's NowNextNotices keeps the same two ledgers in prefs, with the same keys and JSON.
             NowNextNotices.SCHEDULED_KEY to "NowNextNotices scheduled ledger (iOS leaveScheduled)",
             NowNextNotices.FIRED_KEY to "NowNextNotices fired ledger (iOS leaveFired)",
+            // ServicesInboxUploader.swift (A-01): the Smart Inbox's device id, the keys flagged for re-registration, each item's retry
+            // time and the smart-filing switch. Android keeps the first three in the sync preferences under the same keys
+            // (InboxDeviceId, InboxCaptureKeyFlag, InboxRetrySchedule) and the switch as an internal AppSetting (InboxSmartFiling).
+            InboxDeviceId.KEY to "InboxDeviceId, this device's Smart Inbox id (sync-state preferences)",
+            InboxCaptureKeyFlag.KEY to "InboxCaptureKeyFlag, accounts whose capture key must be registered again",
+            InboxRetrySchedule.KEY to "InboxRetrySchedule, when each waiting item may be sent again",
+            InboxSmartFiling.KEY to "InboxSmartFiling, an AppSetting outside AppSetting.ALL until the Smart Inbox settings (A-04)",
             // Notification request identifiers, not stored values.
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
@@ -150,16 +161,19 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
             // ViewsStopDetailsSheet.swift (F8 §4): widens the stop confirmation's Undo window; Android's test drives the clock.
             "clearlist.uiTestUndoWindow" to "iOS UI-test launch flag",
-            // Smart Inbox (docs/universal-inbox; ServicesInboxOutbox, ServicesInboxApplier, ViewsInboxSettingsSection): the device
-            // id, the capture key's state, retry timing, unsent acknowledgements, trip answers and the smart-filing switch are the
-            // iOS client's. Android has no Smart Inbox yet; its port decides each key then.
-            "clearlist.inbox.deviceID" to "Smart Inbox, not on Android yet",
-            "clearlist.inbox.keyNeedsRegistration" to "Smart Inbox, not on Android yet",
-            "clearlist.inbox.notBefore" to "Smart Inbox, not on Android yet",
-            "clearlist.inbox.pendingAcks." to "Smart Inbox, not on Android yet",
-            "clearlist.inbox.smartFiling" to "Smart Inbox, not on Android yet",
-            "clearlist.inbox.tripChoices" to "Smart Inbox, not on Android yet",
-            "clearlist.inboxCaptureKeyRejected" to "Smart Inbox, not on Android yet",
+            // Smart Inbox (docs/universal-inbox; ServicesInboxOutbox, ServicesInboxApplier, ViewsInboxSettingsSection): the answers to a
+            // trip question and the unsent acknowledgements are the iOS applier's; Android's decide them with the applier (A-03).
+            "clearlist.inbox.pendingAcks." to "Smart Inbox applier, not on Android yet (A-03)",
+            "clearlist.inbox.tripChoices" to "Smart Inbox applier, not on Android yet (A-03)",
+            "clearlist.inbox.appliedLedger." to "Smart Inbox applier, not on Android yet (A-03)",
+            "clearlist.inbox.reconcileReports." to "Smart Inbox reconciliation, not on Android yet (A-05)",
+            // AppIntentsSaveToClearListIntent.swift (S2-06): the Save to ClearList intent's capture and its "open Settings" request,
+            // both read from the App Group when the app opens. Android's shortcuts run in-process (PLAN §2.3); its port decides them (A-05).
+            "clearlist.inbox.captureRequest" to "Save to ClearList intent, not on Android yet (A-05)",
+            "clearlist.openSettingsRequest" to "Save to ClearList intent, not on Android yet (A-05)",
+            // ServicesInboxUploader.swift: a notification name; Android reports a rejected key through InboxUploader's onKeyRejected hook
+            // (and the flag that survives a restart), not a broadcast.
+            "clearlist.inboxCaptureKeyRejected" to "notification name",
             "clearlist.uiTestSeedInbox" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
@@ -204,8 +218,9 @@ class IosSettingsSourcesTest {
             declarations.map { it.second }.toSet() -
                 AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
         // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
-        // ViewsListDetailView.swift:178, `clearlist.openBillID`).
-        assertEquals(24, declared.size, declarations.joinToString { it.first })
+        // ViewsListDetailView.swift:178, `clearlist.openBillID`); 25 with the Settings request the Save to ClearList intent makes
+        // (ViewsHomeView.swift:161, `clearlist.openSettingsRequest`, iOS only above).
+        assertEquals(25, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
             if (key in iosOnly) continue

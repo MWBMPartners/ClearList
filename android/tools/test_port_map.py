@@ -284,6 +284,8 @@ plannerUpdatesWhenTheDateMovesAndLeavesAnUnchangedOneAlone = N activity
 plannerRestartsWhenTheFixedAttributesDiffer = N activity
 ## FoldLayout
 * = N fold
+## InboxOutbox
+captureKeyRoundTripsInTheKeychain = P EncryptedInboxCaptureKeyStoreTest › capture key round trips in the Keystore
 ## IntentPerform
 aiOffThrowsBeforeReading = P ClearlistIntentsTest › with AI and Automation off every intent but Start Shopping is refused, in iOS's words
 aSubPermissionTurnedOffNamesTheAction = P ClearlistIntentsTest › each switch an intent needs refuses it alone, naming its action

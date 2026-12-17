@@ -10,12 +10,15 @@ import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
+import com.mwbm.clearlist.core.platform.InboxUploadRuntime
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import com.mwbm.clearlist.widget.WidgetUpdates
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -44,6 +47,9 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var widgetLists: WidgetLists
 
+    // Built when the first upload runs, not at launch.
+    @Inject lateinit var inboxUploader: Lazy<InboxUploader>
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -55,6 +61,8 @@ class ClearlistApp : Application() {
         AppLocales.setDefault(this)
         // An error shown as a plain sentence keeps its raw text in the log (iOS `ErrorText`, Logger category "Errors").
         ErrorText.log = { Log.w("ClearlistErrors", it) }
+        // The Smart Inbox's background upload (WorkManager makes its worker by class name) finds the uploader here.
+        InboxUploadRuntime.install { inboxUploader.get() }
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
         // The kinds of notification, each with its own switch in Android's settings.

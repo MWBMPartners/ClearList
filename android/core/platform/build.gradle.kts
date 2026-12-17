@@ -13,6 +13,8 @@ dependencies {
     api(project(":core:data"))
     // Notification channels and posting (NotificationCompat, NotificationManagerCompat), alarms (AlarmManagerCompat).
     implementation(libs.androidx.core.ktx)
+    // The Smart Inbox upload worker (InboxUploadWork): network-constrained, with backoff.
+    implementation(libs.androidx.work.runtime)
     // Asking for POST_NOTIFICATIONS from a screen.
     implementation(libs.androidx.activity.compose)
     // Store arrival alerts (M12i): geofences around saved stores and the position a store is saved at.
@@ -20,6 +22,9 @@ dependencies {
     // Opening an item's link in Custom Tabs (M1, LinkOpener), as iOS opens it in SFSafariViewController.
     implementation(libs.androidx.browser)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.work.testing)
+    // InMemoryInboxCaptureKeyStore.
+    testImplementation(testFixtures(project(":core:network")))
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
