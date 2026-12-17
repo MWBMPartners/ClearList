@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { baseDb, patch } from "./schema-fixture.mjs";
 import { ACTORS, attachmentsOf, catalog, envelope, fileItem, LEDGER_CLIENT_RPCS, LEDGER_INTERNAL, LEDGER_RPCS, LEDGER_TABLES, objectPath, other,
-  owner, pending, QUEUE_LEDGER, QUEUE_RPCS, QUEUE_TABLES, queueFixture, sha256, textItem, tripAiFixture, urlItem } from "./inbox-fixture.mjs";
+  owner, pending, QUEUE_LEDGER, WORKER_RPCS_VERSION, QUEUE_RPCS, QUEUE_TABLES, queueFixture, sha256, textItem, tripAiFixture, urlItem } from "./inbox-fixture.mjs";
 
 async function withFixture(fn) {
   const f = await queueFixture();
@@ -85,7 +85,7 @@ test("no client can call a queue or ledger service function, nor write a queue o
 }));
 
 test("non-destructive: the file only adds (every existing object, definition, policy and grant is unchanged)", async () => {
-  const before = await tripAiFixture({ skip: [QUEUE_LEDGER] });
+  const before = await tripAiFixture({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];
@@ -516,7 +516,7 @@ test("schedules: the sweep runs from pg_cron every minute; the worker kicks are 
 }));
 
 test("guards: the file applies cleanly where neither pg_cron nor pg_net exists, and schedules nothing there", async () => {
-  const { db } = await baseDb({ skip: [QUEUE_LEDGER] });
+  const { db } = await baseDb({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION] });
   try {
     await db.exec("DROP SCHEMA cron CASCADE");
     await db.exec(patch(QUEUE_LEDGER));

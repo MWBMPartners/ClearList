@@ -1,0 +1,137 @@
+/** The worker's database calls (docs/universal-inbox/PLAN.md §3): the queue and ledger RPCs of 20261218100100 and the
+ *  worker RPCs of 20261218100300, behind one small typed class. The client is rpc-only, so this module, the handler and
+ *  the pipeline run unchanged on PGlite in node tests and on the service client in production. Nothing here logs. */
+
+import type { StructuredData } from "../_shared/inbox/adapter.ts";
+import type { MessagesBody } from "../_shared/inbox/model.ts";
+
+export interface RpcClient {
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
+}
+
+/** An RPC refused or failed. `hint` is the database's error code (`stale_lease`, `invalid_request`), when it gave one. */
+export class StoreError extends Error {
+  readonly fn: string; readonly hint: string | null; readonly code: string | null;
+  constructor(fn: string, error: unknown) {
+    const e = (error ?? {}) as { hint?: unknown; code?: unknown };
+    super(`${fn} failed`);
+    this.name = "StoreError";
+    this.fn = fn;
+    this.hint = typeof e.hint === "string" ? e.hint : null;
+    this.code = typeof e.code === "string" ? e.code : null;
+  }
+  /** The job isn't leased under that token any more: someone else owns it now. */
+  get stale(): boolean { return this.hint === "stale_lease"; }
+}
+
+export type Job = {
+  job_id: string; lease_token: string; import_id: string; owner_id: string; task_id: string | null; lane: "instant" | "overnight";
+  stage: string; attempts: number; leased_until: string;
+};
+
+export type Json = Record<string, unknown>;
+
+/** What `inbox_worker_load` answers (only the fields the pipeline reads). */
+export type Loaded = {
+  job: { id: string; attempts: number; lane: "instant" | "overnight"; carry: Carry | null };
+  import: {
+    id: string; owner_id: string; kind: "text" | "url" | "file"; channel: string; status: string; lane: string; content_hash: string;
+    text_body: string | null; url: string | null; source: Json; captured_at: string | null; created_at: string;
+  };
+  attachment: {
+    id: string; object_path: string; sniffed_mime: string; declared_mime: string; byte_size: number; page_count: number | null;
+    sidecar_text: string | null;
+  } | null;
+  consent: boolean;
+  settings: { smart_filing: boolean; auto_file: boolean };
+  flags: Record<string, boolean>;
+  ops: { breaker_open: boolean; model_classify: string; model_extract: string; model_escalate: string | null; usd_per_gbp: number | string };
+  task: { id: string; state: string; lane: "instant" | "overnight"; ceiling_micro_usd: number; cost_micro_usd: number; ceiling_pence: number | string | null } | null;
+  extraction: {
+    version: number; kind: "det" | "model"; model: string | null; prompt_version: string | null; schema_version: string; domain: string;
+    draft: unknown; evidence: unknown; validation: Json & { job_id?: string };
+  } | null;
+  actions: { ordinal: number; kind: string; state: string; payload: Json }[];
+  related: Related[];
+  shared_trips: { id: string; name: string; stops: string[]; plans: string[] }[];
+};
+
+export type Related = {
+  id: string; status: string; content_hash: string; url: string | null; created_at: string; domain: string | null;
+  draft: unknown; evidence: unknown; trip_id: string | null;
+};
+
+/** What an overnight job keeps between the batch submit and the batch result (inbox_jobs.carry). */
+export type Carry = { v: 1; batch_id: string; custom_id: string; spend_id: number; state: unknown; model: string; worst_micro_usd: number };
+
+export type ActionRow = { ordinal: number; kind: string; payload: unknown; match: unknown; question: unknown; policy: "auto" | "review"; state: "proposed" | "approved" };
+export type ExtractionRow = {
+  kind: "det" | "model"; model: string | null; prompt_version: string | null; schema_version: string; domain: string;
+  draft: unknown; evidence: unknown; validation: unknown; tokens_in: number; tokens_out: number; cost_micro_usd: number;
+};
+
+export type BatchRow = { batch_id: string; provider_batch_id: string | null; job_ids: string[]; created_at: string };
+
+export type { MessagesBody, StructuredData };
+
+export class WorkerStore {
+  constructor(private readonly client: RpcClient) {}
+
+  private async call<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+    let r: { data: unknown; error: unknown };
+    try { r = await this.client.rpc(fn, args); } catch (e) { throw new StoreError(fn, e); }
+    if (r.error) throw new StoreError(fn, r.error);
+    return r.data as T;
+  }
+
+  async claim(lane: "instant" | "overnight", limit: number, leaseSeconds: number): Promise<Job[]> {
+    return (await this.call<Job[] | null>("inbox_claim_jobs", { p_lane: lane, p_limit: limit, p_lease_s: leaseSeconds })) ?? [];
+  }
+  load(job: Pick<Job, "job_id" | "lease_token">): Promise<Loaded> {
+    return this.call("inbox_worker_load", { p_job: job.job_id, p_token: job.lease_token });
+  }
+  write(job: Pick<Job, "job_id" | "lease_token">, extraction: ExtractionRow | null, actions: ActionRow[], domain: string | null, duplicateOf: string | null): Promise<{ version: number | null; actions: { ordinal: number; id: string; state: string }[] }> {
+    return this.call("inbox_worker_write", {
+      p_job: job.job_id, p_token: job.lease_token, p_extraction: extraction, p_actions: actions, p_domain: domain, p_duplicate_of: duplicateOf,
+    });
+  }
+  complete(job: Pick<Job, "job_id" | "lease_token">, status: string, charge: boolean, error: string | null): Promise<{ task_state: string | null }> {
+    return this.call("inbox_complete_job", { p_job: job.job_id, p_token: job.lease_token, p_status: status, p_charge: charge, p_error: error });
+  }
+  fail(job: Pick<Job, "job_id" | "lease_token">, error: string, retryable: boolean, retryAfterS: number | null): Promise<{ state: string }> {
+    return this.call("inbox_fail_job", { p_job: job.job_id, p_token: job.lease_token, p_error: error, p_retryable: retryable, p_retry_after_s: retryAfterS });
+  }
+  defer(job: Pick<Job, "job_id" | "lease_token">, reason: string, delayS: number): Promise<unknown> {
+    return this.call("inbox_defer_job", { p_job: job.job_id, p_token: job.lease_token, p_reason: reason, p_delay_s: delayS });
+  }
+  sweep(): Promise<unknown> { return this.call("inbox_sweep"); }
+  event(owner: string, importId: string, event: string, detail: Json): Promise<unknown> {
+    return this.call("inbox_record_event", { p_owner: owner, p_import: importId, p_actor: "system", p_event: event, p_detail: detail });
+  }
+
+  // The ledger.
+  begin(task: string, model: string, mode: "standard" | "batch", maxCostMicroUsd: number): Promise<{ allowed: boolean; spend_id: number | null; reason: string | null; remaining_micro_usd: number }> {
+    return this.call("clearlist_ai_call_begin", { p_task: task, p_model: model, p_mode: mode, p_max_cost_micro_usd: Math.max(1, Math.ceil(maxCostMicroUsd)) });
+  }
+  end(spend: number, usage: { tokensIn: number; tokensOut: number; cacheRead: number; cacheWrite: number }, costMicroUsd: number | null): Promise<unknown> {
+    return this.call("clearlist_ai_call_end", {
+      p_spend: spend, p_tokens_in: usage.tokensIn, p_tokens_out: usage.tokensOut, p_cache_read_tokens: usage.cacheRead,
+      p_cache_write_tokens: usage.cacheWrite, p_cost_micro_usd: costMicroUsd === null ? null : Math.ceil(costMicroUsd),
+    });
+  }
+
+  // The overnight lane.
+  setCarry(job: Pick<Job, "job_id" | "lease_token">, carry: Carry | null): Promise<void> {
+    return this.call("inbox_worker_set_carry", { p_job: job.job_id, p_token: job.lease_token, p_carry: carry });
+  }
+  batchOpen(jobIds: string[]): Promise<string> { return this.call("inbox_worker_batch_open", { p_job_ids: jobIds }); }
+  batchMark(batch: string, state: "submitted" | "ended" | "failed", providerBatchId: string | null = null): Promise<void> {
+    return this.call("inbox_worker_batch_mark", { p_batch: batch, p_state: state, p_provider_batch_id: providerBatchId });
+  }
+  async batchList(state: "preparing" | "submitted"): Promise<BatchRow[]> {
+    return (await this.call<BatchRow[] | null>("inbox_worker_batch_list", { p_state: state })) ?? [];
+  }
+  async batchJobs(batch: string): Promise<(Job & { carry: Carry | null })[]> {
+    return (await this.call<(Job & { carry: Carry | null })[] | null>("inbox_worker_batch_jobs", { p_batch: batch })) ?? [];
+  }
+}
