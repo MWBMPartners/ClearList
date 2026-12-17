@@ -36,6 +36,9 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-17 | S1-13 | Sonnet | see the Slice gate section | BE, DENO, IOS, AND, website | BE 1184/1184 (15 new); deno clean; iOS build-for-testing and Release OK; Android check green; port map `--check` OK; website 58/58 and build OK | Adds `inbox-e2e`, `inbox-channel-contract`, `inbox-gate-harness`. Android parity gates needed bookkeeping for the iOS inbox (see below). Rewrote every `ACCEPTANCE.md` status |
 | 2026-12-17 | S2-01 | Opus | `73e8869b`, `62df585e`, `68f1e15c` | BE, DENO | BE 1200/1200 on the merged branch (16 new); 7 deliberate breakages each caught | Migration `20261218110000_inbox_rules`. Suggested after 3 consistent choices; acts alone at 5, and only with auto-file plus the operator flag on; a contrary choice pauses; 180-day expiry; daily sweep. Evidence comes from an AFTER UPDATE trigger, owner session only. Adds `inbox_rule_from_action` for explicit "always do this" rules. CONTRACT §14 (renumbered from §13 at merge) |
 | 2026-12-17 | S2-03 | Opus | `d8f5bc86`…`30d8f3ab` | BE, DENO | BE 1249/1249 on the merged branch (49 new); vectors identical | Migration `20261218110100_inbox_reconcile`; kinds `trip.update_plans`, `trip.cancel_plans` and `receipt.refund` (a CHECK blocks auto-filing cancellations and refunds); keyed-hash references; `inbox_entity_history`. NOT WIRED into the worker yet: call `reconcile()` before `routeImport`/`routeOvernight` (CONTRACT §15, renumbered at merge; Android §11.3). iOS apply is S2-04. `BENCHMARK.md` regenerated |
+| 2026-12-17 | S1-14 | Opus | `d9b129e8`, `5c53065c`, `d33a04ad` and the final fix commit | BE, DENO (iOS untouched) | BE 1198/1198 (14 new in `inbox-security`); deno clean | `SECURITY_REVIEW_S1.md`: 0 critical, 1 high, 5 medium, 15 low, 5 info. FIXED: S1-H1 (a hostile page's HTML made the worker's regexes quadratic, stalling passes and dead-lettering other users' jobs), S1-M1 (ingest memory with tiny chunks), S1-L14 (the `submitTrusted` route test is now transitive). No database fix was needed, so no `20261218120000` migration. S1-15: the other mediums (the worker secret's blast radius, iOS undo markers pruned at launch, trip id reuse, retention of action-less imports) and the lows. Gaps: neither is a security or billing hole (both fail closed); the fixes are recommended in the review |
+| 2026-12-17 | S2-02 | Sonnet | `9ad88703` (merge `a5dfbf28`) | BE, DENO, IOS | BE 1260/1260 merged (11 new); iOS bft and Release OK | Rules in `policy.ts` and the worker (a rule never lifts a hard gate); `ViewsInboxRulesView`; "Always Do This". The pipeline accepts `source.source_url` as well as the contract's `source.url` (S1-15b to drop it) |
+| 2026-12-17 | S2-04 | Sonnet | `0e1c5ec6` (merge `1a9141fe`) | IOS, BE | BE 1289/1289 and iOS bft on the merged tree (ViewsInboxRow conflict with S2-02 resolved) | A cancel uses `crossedOutAt` and never deletes; guarded updates; refund line; shared guard cases `inbox-reconcile-guard-cases.json` (TS and Swift) |
 
 ## iOS tests awaiting the simulator (B1)
 
@@ -45,6 +48,8 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | S1-10 | `InboxUploaderTests.swift`, `InboxContractVectorTests.swift` | `a3c70a2c` | not run (B1) |
 | S1-11 | `InboxApplierTests`, `InboxStoreTests`, `InboxRecipeParityTests`, plus registration and wire tests | `f5bcf4a1` | not run (B1) |
 | S1-12 | `InboxSheetModelTests` (18), `InboxUITests` (5, in `check.sh`) | `28b25b22` | not run (B1) |
+| S2-02 | `InboxRulesTests` (14), `InboxUITests.testAlwaysDoThisOnAConfirmedItemMakesARule` | `9ad88703` | not run (B1) |
+| S2-04 | `InboxReconcileApplyTests` (12) | `0e1c5ec6` | not run (B1) |
 
 ## Device checks awaiting the owner (B2)
 
