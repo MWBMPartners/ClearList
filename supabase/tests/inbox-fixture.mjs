@@ -9,7 +9,8 @@
 //
 // Later batches build on it: S1-02 (queue and ledger) uses enable(), consent(), seedImport() and the storage
 // stand-in; S1-06 (device RPCs) uses seedImport(), seedExtraction(), seedAction() and the ACTORS matrix;
-// S1-07 (ingest) uses register(), resolve(), storage and serviceClient().
+// S1-07 (ingest) uses register(), resolve(), storage and serviceClient(). queueFixture() (at the end) adds S1-02's
+// queue, ledger, tiers and grants (20261218100100): envelopes, submit, claim, complete, fail, sweep, grants and calls.
 import { createHash, randomUUID } from "node:crypto";
 import { other, owner, pending, tripAiFixture } from "./trip-ai-fixture.mjs";
 
@@ -25,15 +26,21 @@ export const OWNER_TABLES = ["inbox_imports", "inbox_attachments", "inbox_extrac
   "inbox_settings", "inbox_capture_keys"];
 /** The operator's tables: no client privilege at all. */
 export const OPERATOR_TABLES = ["clearlist_inbox_flags", "clearlist_inbox_beta_users", "clearlist_inbox_ops"];
-export const INBOX_TABLES = [...OWNER_TABLES, ...OPERATOR_TABLES];
+/** The queue's tables (20261218100100): no client privilege at all either; only the worker uses them. */
+export const QUEUE_TABLES = ["inbox_jobs", "inbox_batches"];
+export const INBOX_TABLES = [...OWNER_TABLES, ...OPERATOR_TABLES, ...QUEUE_TABLES];
 /** What a client may read of inbox_capture_keys: every column but key_hash. */
 export const KEY_COLUMNS = "id, owner_id, platform, device_id, label, created_at, expires_at, last_used_at, revoked_at";
 /** The authenticated clients' RPCs (EXECUTE to authenticated only). */
 export const CLIENT_RPCS = ["inbox_get_settings()", "inbox_set_settings(jsonb)", "inbox_grant_consent(integer)", "inbox_revoke_consent()",
   "inbox_register_capture_key(text,uuid,text)", "inbox_revoke_capture_key(uuid)"];
+/** The queue's and the submit core's (20261218100100; EXECUTE to service_role only). */
+export const QUEUE_RPCS = ["inbox_submit_core(uuid,text,jsonb,jsonb,uuid)", "inbox_claim_jobs(text,integer,integer)",
+  "inbox_complete_job(uuid,uuid,text,boolean,text)", "inbox_fail_job(uuid,uuid,text,boolean,integer)",
+  "inbox_defer_job(uuid,uuid,text,integer)", "inbox_sweep()"];
 /** The service role's (EXECUTE to service_role only). */
 export const SERVICE_RPCS = ["inbox_flag_on(text,uuid)", "inbox_consent_ok(uuid)", "inbox_record_event(uuid,uuid,text,text,jsonb)",
-  "inbox_settings_json(uuid)", "inbox_resolve_capture_key(text)"];
+  "inbox_settings_json(uuid)", "inbox_resolve_capture_key(text)", ...QUEUE_RPCS];
 /** The trigger functions that keep a row's owner and import (EXECUTE to nobody). */
 export const TRIGGER_FUNCTIONS = ["inbox_keep_import()", "inbox_keep_owner()"];
 /** The flags the migration seeds, all 'off'. */
@@ -268,4 +275,112 @@ export async function inboxFixture({ skip = [] } = {}) {
 
   return { ...f, insert, seedImport, seedAttachment, seedExtraction, seedAction, seedEvent, seedSettings, seedKey, world,
     setFlag, enable, addBeta, setOps, ops, register, revoke, resolve, settings, setSettings, consent, rowsOf };
+}
+
+// ── S1-02: the queue, the ledger, tiers and grants (20261218100100) ─────────────────────────────────────────────
+
+export const QUEUE_LEDGER = "20261218100100";
+/** The ledger's tables: tiers (clients read), grants and tasks (owners read their own), spend (nobody). */
+export const LEDGER_TABLES = ["clearlist_plan_tiers", "clearlist_plan_grants", "clearlist_ai_tasks", "clearlist_ai_spend"];
+/** The ledger's service RPCs (EXECUTE to service_role only). */
+export const LEDGER_RPCS = ["clearlist_plan_tier(uuid)", "clearlist_ai_reserve(uuid,text,text,text)", "clearlist_ai_settle(uuid)",
+  "clearlist_ai_release(uuid,text)", "clearlist_ai_call_begin(uuid,text,text,bigint)",
+  "clearlist_ai_call_end(bigint,integer,integer,integer,integer,bigint)"];
+/** The signed-in client's (EXECUTE to authenticated only). */
+export const LEDGER_CLIENT_RPCS = ["clearlist_ai_balance()"];
+/** Internal helpers: EXECUTE to nobody (the definers above and pg_cron call them as the owner). */
+export const LEDGER_INTERNAL = ["clearlist_ai_pence_micro_usd(numeric)", "clearlist_ai_spent_since(timestamp with time zone)",
+  "clearlist_inbox_backoff(integer)", "clearlist_ai_usage(uuid)", "clearlist_inbox_leased(uuid,uuid)", "clearlist_inbox_bury(uuid,text)",
+  "clearlist_inbox_resume_holds(uuid)", "clearlist_inbox_kick(text)", "clearlist_inbox_schedule()"];
+/** Micro-USD in a penny at the ops row's default rate (1.25 USD to the pound). */
+export const PENNY = 12500;
+
+/** A text item of an envelope. */
+export const textItem = (text, item_id = randomUUID()) => ({ item_id, kind: "text", text });
+/** A url item of an envelope. */
+export const urlItem = (url, item_id = randomUUID()) => ({ item_id, kind: "url", url });
+/** A file item of an envelope whose bytes are [bytes] (a string): a PDF unless [row] says otherwise. */
+export const fileItem = (bytes = randomUUID(), row = {}) => ({ item_id: randomUUID(), kind: "file", name: "Booking.pdf",
+  declared_mime: "application/pdf", byte_size: Buffer.byteLength(bytes), sha256: sha256(bytes), ...row });
+/** A v1 envelope (CONTRACT §2) of [items] on ios_share; file items get parts file-0, file-1... unless they name one. */
+export const envelope = (items, row = {}) => {
+  let n = 0;
+  return { v: 1, capture_id: randomUUID(), channel: "ios_share", device_id: randomUUID(), captured_at: "2026-12-18T09:30:00Z",
+    time_zone: "Europe/London", locale: "en_GB", ...row,
+    items: items.map(it => it.kind === "file" && it.part === undefined ? { ...it, part: `file-${n++}` } : it) };
+};
+/** What ingest learned from each file item's bytes, as inbox_submit_core takes it: the declared type, size and hash. */
+export const attachmentsOf = env => env.items.filter(it => it.kind === "file")
+  .map(it => ({ item_id: it.item_id, sniffed_mime: it.declared_mime.split(";")[0].trim().toLowerCase(), byte_size: it.byte_size, sha256: it.sha256 }));
+
+/** The inbox world plus S1-02's helpers, on every pending migration not in [skip]. */
+export async function queueFixture({ skip = [] } = {}) {
+  const f = await inboxFixture({ skip });
+  const client = serviceClient(f);
+  /** public.[fn] as the service role: {ok: true, data} or {ok: false, code, message, hint, detail}. */
+  const svc = async (fn, args = {}) => {
+    const { data, error } = await client.rpc(fn, args);
+    return error ? { ok: false, code: error.code, message: error.message, hint: error.hint, detail: error.details } : { ok: true, data };
+  };
+  /** The same, throwing a refusal; the data. */
+  const must = async (fn, args = {}) => {
+    const r = await svc(fn, args);
+    if (!r.ok) throw Object.assign(new Error(`${fn}: ${r.message}`), r);
+    return r.data;
+  };
+  /** The inbox open for submissions: ingest, every channel and 'ai' on; global caps [cap] pence a day and a month. */
+  const open = async ({ cap = 100000 } = {}) => {
+    await f.enable("ingest", "ai", ...CHANNELS.map(c => `channel:${c}`));
+    await f.setOps({ global_daily_cap_pence: cap, global_monthly_cap_pence: cap });
+  };
+  /** [uid] submits [env] (an envelope, or items to wrap in one) through the submit core ({ok, data} or the refusal). */
+  const submit = (uid, env, { attachments, channel, key = null } = {}) => {
+    const e = Array.isArray(env) ? envelope(env, channel ? { channel } : {}) : env;
+    return svc("inbox_submit_core", { p_owner: uid, p_channel: channel ?? e.channel, p_envelope: e, p_attachments: attachments ?? attachmentsOf(e),
+      p_capture_key: key });
+  };
+  /** [uid] submits [n] text items, at most 10 a capture; every import's entry, in order. */
+  const submitTexts = async (uid, n, prefix = "item") => {
+    const out = [];
+    for (let i = 0; i < n; i += 10) {
+      const items = Array.from({ length: Math.min(10, n - i) }, (_, k) => textItem(`${prefix} ${i + k} ${randomUUID()}`));
+      const r = await submit(uid, items);
+      if (!r.ok) throw Object.assign(new Error(r.message), r);
+      out.push(...r.data.imports);
+    }
+    return out;
+  };
+  /** A plan grant of [uid] (Pro for a tester, live from now, unless [row] says otherwise). */
+  const grant = (uid, row = {}) => f.insert("clearlist_plan_grants", { user_id: uid, tier: "pro", reason: "tester", granted_by: "owner", ...row });
+  /** [uid]'s tasks, oldest first. */
+  const tasks = async uid => (await f.db.query("SELECT * FROM clearlist_ai_tasks WHERE user_id = $1 ORDER BY reserved_at, id", [uid])).rows;
+  /** Import [id]'s row. */
+  const importRow = async id => (await f.db.query("SELECT * FROM inbox_imports WHERE id = $1", [id])).rows[0];
+  /** Import [id]'s jobs, oldest first. */
+  const jobsOf = async id => (await f.db.query("SELECT * FROM inbox_jobs WHERE import_id = $1 ORDER BY created_at, id", [id])).rows;
+  /** Leases up to [limit] ready jobs of [lane] for [lease] seconds; the claimed rows. */
+  const claim = (lane = "instant", limit = 5, lease = 180) => must("inbox_claim_jobs", { p_lane: lane, p_limit: limit, p_lease_s: lease });
+  const complete = (job, token, status, charge = false, error = null) =>
+    svc("inbox_complete_job", { p_job: job, p_token: token, p_status: status, p_charge: charge, p_error: error });
+  const fail = (job, token, error = "provider_5xx", retryable = true, retryAfter = null) =>
+    svc("inbox_fail_job", { p_job: job, p_token: token, p_error: error, p_retryable: retryable, p_retry_after_s: retryAfter });
+  const defer = (job, token, reason = "breaker_open", delay = 300) =>
+    svc("inbox_defer_job", { p_job: job, p_token: token, p_reason: reason, p_delay_s: delay });
+  const sweep = () => must("inbox_sweep");
+  /** Before a model call of task [task] costing at most [max] micro-USD. */
+  const begin = (task, max, { model = "claude-sonnet-5-5", mode = "standard" } = {}) =>
+    svc("clearlist_ai_call_begin", { p_task: task, p_model: model, p_mode: mode, p_max_cost_micro_usd: max });
+  /** After call [spend]: what it cost (null: unknown, the maximum stays). */
+  const end = (spend, cost = null, { tokensIn = 1000, tokensOut = 200 } = {}) =>
+    svc("clearlist_ai_call_end", { p_spend: spend, p_tokens_in: tokensIn, p_tokens_out: tokensOut, p_cost_micro_usd: cost });
+  /** What [uid]'s model calls cost, in micro-USD (every call; a running one at its maximum). */
+  const spent = async uid => Number((await f.db.query(`SELECT COALESCE(sum(CASE WHEN state = 'pending' THEN max_cost_micro_usd ELSE cost_micro_usd END), 0) AS n
+    FROM clearlist_ai_spend WHERE user_id = $1`, [uid])).rows[0].n);
+  /** [uid]'s meters (clearlist_ai_balance: {ok, data} or the refusal). */
+  const balance = uid => f.call(uid, "clearlist_ai_balance");
+  /** Makes job [id] ready now, or its lease run out. */
+  const due = id => f.db.query("UPDATE inbox_jobs SET run_after = now() - interval '1 second' WHERE id = $1", [id]);
+  const expire = id => f.db.query("UPDATE inbox_jobs SET leased_until = now() - interval '1 second' WHERE id = $1", [id]);
+  return { ...f, client, svc, must, open, submit, submitTexts, grant, tasks, importRow, jobsOf, claim, complete, fail, defer, sweep, begin, end,
+    spent, balance, due, expire };
 }
