@@ -4,13 +4,16 @@
  * The Smart Inbox worker (docs/universal-inbox/PLAN.md §0 decision 2, §1, §3; CONTRACT.md §13). One POST starts one pass and
  * answers 202 at once; the pass runs in the background. Auth is a shared secret, so the gateway runs with verify_jwt = false
  * (pg_net sends the secret as a bearer token, which the gateway's JWT check would refuse):
- *   Authorization: Bearer <INBOX_WORKER_SECRET>
+ *   Authorization: Bearer <INBOX_CRON_SECRET or INBOX_WORKER_SECRET>
  * Who calls it (a lost call only delays work: the sweep and the next call run every job):
  *   - pg_cron through pg_net every minute (instant), at 01:00 UTC (batch-submit) and every 15 minutes (batch-poll), once the
- *     owner enables pg_net and puts the URL and the secret in Vault ('inbox_worker_url', 'inbox_worker_secret');
+ *     owner enables pg_net and puts the URL and the secret in Vault ('inbox_worker_url', 'inbox_cron_secret'; the old
+ *     'inbox_worker_secret' is used until the cron secret exists);
  *   - inbox-ingest and inbox-api after an import joins the instant lane (_shared/inbox/kick.ts);
  *   - the app, when it comes to the foreground, through inbox-api {"op":"kick"}.
- * SECRETS   INBOX_WORKER_SECRET (required: without it every call is 503 unconfigured).
+ * SECRETS   INBOX_WORKER_SECRET (the kick secret of inbox-ingest and inbox-api) and INBOX_CRON_SECRET (pg_cron's): at least one
+ *           is required, or every call is 503 unconfigured. Once INBOX_CRON_SECRET is set, INBOX_WORKER_SECRET starts
+ *           `instant` passes only (S1-M2 step 3); until then it starts any mode.
  *           INBOX_MODEL_MODE=live and ANTHROPIC_API_KEY (optional, both needed): live model calls, only once budget B4 is
  *           approved. Without them the model client is simulated: every request is answered with an empty reply, so every
  *           import goes to review and nothing is charged.
@@ -39,6 +42,7 @@ const client: ModelClient = live ? createModelClient({ mode: "live", apiKey: key
 
 Deno.serve(createWorkerHandler({
   secret: Deno.env.get("INBOX_WORKER_SECRET") ?? "",
+  cronSecret: Deno.env.get("INBOX_CRON_SECRET") ?? "",
   background: start => { const task = start(); if (edge) edge.waitUntil(task); },
   worker: () => ({
     store: new WorkerStore(serviceAdapter),

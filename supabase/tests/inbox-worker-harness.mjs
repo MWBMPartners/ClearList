@@ -92,9 +92,9 @@ export async function workerFixture({ simulator = recordedSimulator, consent = t
 }
 
 /** The worker handler over a fixture, with [secret]; the requests it started are awaited by [settled]. */
-export function handlerFor(w, { secret = "s3cret" } = {}) {
+export function handlerFor(w, { secret = "s3cret", cronSecret } = {}) {
   const started = [];
-  const handler = createWorkerHandler({ secret, worker: () => w.deps(), background: (start) => { started.push(start()); } });
+  const handler = createWorkerHandler({ secret, cronSecret, worker: () => w.deps(), background: (start) => { started.push(start()); } });
   const call = (body, { auth = `Bearer ${secret}`, method = "POST" } = {}) => handler(new Request("https://project.supabase.co/functions/v1/inbox-worker", {
     method, headers: { "Content-Type": "application/json", ...(auth === null ? {} : { Authorization: auth }) }, ...(method === "POST" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) }));
   return { call, started, settled: () => Promise.all(started.splice(0)) };

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { ACTORS, catalog, editor, OPS_CLIENT_RPCS, OPS_FLAGS, OPS_INTERNAL, OPS_OWNER_TABLES, OPS_SERVICE_RPCS, OPS_TABLES,
-  OPS_TRIGGER_FUNCTIONS, OPS_VERSION, S1_FIXES_VERSION, other, owner, pending, queueFixture, textItem, tripAiFixture } from "./inbox-fixture.mjs";
+  OPS_TRIGGER_FUNCTIONS, OPS_VERSION, S1_FIXES_VERSION, LOOSE_ENDS_VERSION, other, owner, pending, queueFixture, textItem, tripAiFixture } from "./inbox-fixture.mjs";
 import { baseDb, patch } from "./schema-fixture.mjs";
 import { flightLd, pageWith, workerFixture } from "./inbox-worker-harness.mjs";
 
@@ -103,7 +103,7 @@ test("non-destructive: the file only adds, and applies where pg_cron is missing"
   } finally { await before.db.close(); await after.db.close(); }
   // 20261218120000 (S1-15) replaces this file's retention pass in place, so a database that applies this file last has
   // neither.
-  const { db } = await baseDb({ skip: [OPS_VERSION, S1_FIXES_VERSION] });
+  const { db } = await baseDb({ skip: [OPS_VERSION, S1_FIXES_VERSION, LOOSE_ENDS_VERSION] });
   try {
     await db.exec("DROP SCHEMA cron CASCADE");
     await db.exec(patch(OPS_VERSION));
@@ -324,7 +324,7 @@ test("recall: approvals no device has claimed go back to review (one domain or a
 
 // ── Dead letters ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("requeue: an operator sends dead jobs back with a fresh task and an operator event; anything else is skipped with its reason", () => withFixture(async f => {
+test("requeue: an operator sends dead jobs back lazily (no task until the first model call) and an operator event; anything else is skipped with its reason", () => withFixture(async f => {
   await f.open();
   const r = await f.submit(owner, [textItem("Dies"), textItem("Finishes")]);
   assert.equal(r.ok, true, r.message);
@@ -353,9 +353,9 @@ test("requeue: an operator sends dead jobs back with a fresh task and an operato
       { job_id: fileJob.id, reason: "original_purged" }],
   });
   const [job] = await f.jobsOf(dead.import_id);
-  assert.deepEqual([job.state, job.attempts, job.last_error, job.task_id, job.lease_token], ["pending", 0, null, dead.task_id, null]);
+  assert.deepEqual([job.state, job.attempts, job.last_error, job.task_id, job.lease_token], ["pending", 0, null, null, null], "lazy: no task yet");
   const after = (await f.tasks(owner)).find(t => t.id === dead.task_id);
-  assert.deepEqual([after.state, after.release_reason], ["reserved", null], "the released task is reserved again in place");
+  assert.deepEqual([after.state, after.release_reason], ["released", "dead"], "the released task stays released until the worker reserves");
   const imp = await f.importRow(dead.import_id);
   assert.deepEqual([imp.status, imp.last_error], ["queued", null]);
   const [event] = (await f.db.query("SELECT actor, detail FROM inbox_events WHERE import_id = $1 AND event = 'job.requeued'", [dead.import_id])).rows;
@@ -367,6 +367,9 @@ test("requeue: an operator sends dead jobs back with a fresh task and an operato
   assert.deepEqual(ok(await f.svc("inbox_requeue_dead", { p_jobs: [dead.job_id], p_actor: ACTOR })).skipped, [{ job_id: dead.job_id, reason: "not_dead" }]);
   const [again] = await f.claim();
   assert.equal(again.job_id, dead.job_id);
+  await f.reserveJob(again);
+  const reserved = (await f.tasks(owner)).find(t => t.id === dead.task_id);
+  assert.deepEqual([reserved.state, reserved.release_reason], ["reserved", null], "the worker's reservation takes the import's task again, in place");
   assert.equal(ok(await f.complete(again.job_id, again.lease_token, "needs_review")).status, "needs_review");
 
   for (const args of [{ p_jobs: [] }, { p_jobs: null }, { p_jobs: [dead.job_id], p_actor: null }, { p_jobs: Array.from({ length: 501 }, randomUUID) }]) {

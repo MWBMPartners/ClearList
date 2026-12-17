@@ -262,11 +262,19 @@ private func groceriesWithMilkCollected() throws -> (ModelContext, ClearList) {
         #expect(predicate.evaluate(with: share([["public.jpeg"], ["com.adobe.pdf"]])), "a PDF among other attachments")
     }
 
-    @Test func theActivationRuleLeavesPhotosAndFileLinksAlone() throws {
-        let predicate = NSPredicate(format: try activationRule())
-        #expect(!predicate.evaluate(with: share([["public.jpeg", "public.image"]])), "a photo")
-        #expect(!predicate.evaluate(with: share([["public.png"]])), "a screenshot")
+    /// The rule today (S1-10, the Smart Inbox brief): a PDF, plain text, an image (a photo or a screenshot) or a web link
+    /// that isn't a file link. Anything else, a file link on its own, and a share of nothing are left alone.
+    @Test func theActivationRuleOffersImagesAndLeavesFileLinksAndOtherFilesAlone() throws {
+        let rule = try activationRule()
+        #expect(rule.contains("public.image"), "images are in the rule")
+        let predicate = NSPredicate(format: rule)
+        #expect(predicate.evaluate(with: share([["public.jpeg", "public.image"]])), "a photo")
+        #expect(predicate.evaluate(with: share([["public.png"]])), "a screenshot")
+        #expect(predicate.evaluate(with: share([["public.heic"]])), "a HEIC photo")
+        #expect(predicate.evaluate(with: share([["public.file-url", "public.url"], ["public.png"]])), "a file link beside an image")
         #expect(!predicate.evaluate(with: share([["public.file-url", "public.url"]])), "a file link alone")
+        #expect(!predicate.evaluate(with: share([["public.mpeg-4", "public.movie"]])), "a video")
+        #expect(!predicate.evaluate(with: share([["public.mp3"]])), "audio")
         #expect(!predicate.evaluate(with: share([])), "nothing shared")
     }
 }

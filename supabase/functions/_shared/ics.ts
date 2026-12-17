@@ -21,9 +21,12 @@ export type IcsBooking = {
   price: { amount: null; currency: ""; quote: "" };
 };
 export type IcsRead =
-  | { kind: "events"; bookings: IcsBooking[]; evidence: string; flags: IcsFlag[] }
-  /** A cancellation notice, for reconciliation (CONTRACT §15): no plan. `uid_present`: the event names its UID. */
-  | { kind: "notice"; notice: { kind: "cancellation"; uid_present: boolean } };
+  /** `uids`: the UID of each returned event that has one, at most 50, each at most 255 characters: the keys a later
+   *  cancellation or update of the same calendar entry is matched by (CONTRACT §15; hashed, never stored raw). */
+  | { kind: "events"; bookings: IcsBooking[]; evidence: string; flags: IcsFlag[]; uids: string[] }
+  /** A cancellation notice (`METHOD:CANCEL`, or every event `STATUS:CANCELLED`), for reconciliation (CONTRACT §15): no
+   *  plan. `uid_present`: an event names its UID. `uids`: the UIDs it names (at most 50, each at most 255 characters). */
+  | { kind: "notice"; notice: { kind: "cancellation"; uid_present: boolean; uids: string[] } };
 
 // ---------------------------------------------------------------- detection and lexing
 
@@ -185,7 +188,11 @@ function endpointOf(ms: number, zone: string, place: string, named: boolean): Ra
 const dayEndpoint = (day: string, place: string): RawEndpoint => ({ date: day, time: "", quote: day, place, time_zone: "", offset: "" });
 const NONE: RawEndpoint = { date: "", time: "", quote: "", place: "", time_zone: "", offset: "" };
 
-type Event = { sort: number; booking: IcsBooking; lines: string[]; assumed: boolean; recurring: boolean };
+type Event = { sort: number; booking: IcsBooking; lines: string[]; assumed: boolean; recurring: boolean; uid: string };
+
+/** The event's UID, trimmed (empty when it has none or it is longer than 255 characters). */
+const uidOf = (p: Parsed): string => { const u = p.props.get("UID")?.[0]?.value.trim() ?? ""; return u.length <= 255 ? u : ""; };
+const uniqueUids = (uids: string[]) => [...new Set(uids.filter((u) => u !== ""))].slice(0, 50);
 
 function eventOf(p: Parsed, captureZone: string): Event | null {
   const first = (name: string) => p.props.get(name)?.[0];
@@ -232,7 +239,7 @@ function eventOf(p: Parsed, captureZone: string): Event | null {
   lines.push(`Starts: ${[from.quote, place].filter(Boolean).join(" ")}`);
   if (to.quote) lines.push(`Ends: ${to.quote}`);
   return {
-    sort: start.ms, assumed, recurring, lines,
+    sort: start.ms, assumed, recurring, lines, uid: uidOf(p),
     booking: { kind: "event", title: title || "Event", reference: "", number: "", start: from, end: to, price: { amount: null, currency: "", quote: "" } },
   };
 }
@@ -260,6 +267,7 @@ export function readIcs(text: string | null | undefined, ctx: { timeZone: string
   let method = "";
   let current: Parsed | null = null;
   let seen = 0, cancelled = false, anyUid = false;
+  const noticeUids: string[] = [];
   const events: Event[] = [];
   for (const raw of unfolded) {
     if (raw.trim() === "") continue;
@@ -278,6 +286,7 @@ export function readIcs(text: string | null | undefined, ctx: { timeZone: string
         current = null;
         seen++;
         anyUid ||= (p.props.get("UID")?.[0]?.value.trim() ?? "") !== "";
+        if (seen <= ICS_LIMITS.events) noticeUids.push(uidOf(p));
         if (seen > ICS_LIMITS.events) flags.add("truncated");
         else if (!p.props.has("RECURRENCE-ID")) {
           const status = p.props.get("STATUS")?.[0]?.value.trim().toUpperCase();
@@ -299,7 +308,7 @@ export function readIcs(text: string | null | undefined, ctx: { timeZone: string
   }
 
   if (method === "CANCEL" || (cancelled && events.length === 0)) {
-    return { kind: "notice", notice: { kind: "cancellation", uid_present: anyUid } };
+    return { kind: "notice", notice: { kind: "cancellation", uid_present: anyUid, uids: uniqueUids(noticeUids) } };
   }
   if (events.length === 0) return null;
   events.sort((a, b) => a.sort - b.sort);
@@ -307,6 +316,6 @@ export function readIcs(text: string | null | undefined, ctx: { timeZone: string
   const kept = events.slice(0, ICS_LIMITS.plans);
   if (kept.some((e) => e.assumed)) flags.add("zone_assumed");
   if (kept.some((e) => e.recurring)) flags.add("recurrence_ignored");
-  return { kind: "events", bookings: kept.map((e) => e.booking), evidence: kept.flatMap((e) => e.lines).join("\n"), flags: [...flags] };
+  return { kind: "events", bookings: kept.map((e) => e.booking), evidence: kept.flatMap((e) => e.lines).join("\n"), flags: [...flags], uids: uniqueUids(kept.map((e) => e.uid)) };
 }
 

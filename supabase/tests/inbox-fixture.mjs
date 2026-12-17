@@ -566,13 +566,13 @@ TRIGGER_FUNCTIONS.push(...RULE_TRIGGER_FUNCTIONS);
 export async function rulesFixture({ skip = [] } = {}) {
   const f = await inboxDeviceFixture({ skip });
   /**
-   * A proposal of [uid]: an import (its url, or the page it was shared from as source.url), extraction 1
+   * A proposal of [uid]: an import (its url, or the page it was shared from as source.source_url, the key inbox_submit_core stores), extraction 1
    * ('det' unless [extraction] says otherwise) and one action of [kind] with [payload] (new_ids added).
    */
   const propose = async (uid, { kind = "list.add_link", payload = {}, url = null, sourceUrl = null, extraction = "det", state = "proposed",
     policy = "review" } = {}) => {
     const imp = await f.seedImport(uid, { status: state === "proposed" ? "needs_review" : "ready",
-      ...(url ? { kind: "url", url } : { kind: "file" }), ...(sourceUrl ? { source: { url: sourceUrl } } : {}) });
+      ...(url ? { kind: "url", url } : { kind: "file" }), ...(sourceUrl ? { source: { source_url: sourceUrl } } : {}) });
     await f.seedExtraction(imp, extraction === "model" ? { kind: "model", model: "claude-sonnet-5-5", domain: "receipt", schema_version: "receipt-v1" } : {});
     const newIds = kind === "trip.add_plans" ? { plans: (payload.plans ?? [{}]).map(() => randomUUID()) }
       : kind === "receipt.create" ? { receipt: randomUUID(), items: (payload.items ?? []).map(() => randomUUID()) }
@@ -665,6 +665,8 @@ FLAGS.push(...OPS_FLAGS);
 // ── S1-15: the slice review's follow-ups (20261218120000_inbox_s1_fixes) ───────────────────────────────────────────
 
 export const S1_FIXES_VERSION = "20261218120000";
+/** S2-20: replaces three earlier functions in place and the kick (so a test of an earlier file alone skips it too). */
+export const LOOSE_ENDS_VERSION = "20261218120200";
 /** The guards' limits and the worker's pass leases: service-only, RLS on, the restrictive policy. */
 export const S1_FIX_TABLES = ["clearlist_inbox_guards", "inbox_worker_passes"];
 /** The client RPCs it adds (EXECUTE to authenticated only). */

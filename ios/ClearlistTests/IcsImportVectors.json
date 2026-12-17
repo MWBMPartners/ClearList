@@ -1,5 +1,5 @@
 {
-  "about": "ICS import vectors (Smart Inbox S2-10; docs/universal-inbox/PARSERS.md section 1). Read by supabase/tests/inbox-adapters-more.test.mjs, and by ios/ClearlistTests when the iOS reader is written (S2-11): the two copies must stay identical. Each case: a calendar text, the capture's instant and IANA zone, and what the reader must give: plans as proposeBookings writes them for trip.add_plans (earliest first, at most 20), the flags it raises (zone_assumed, recurrence_ignored, truncated), or only a cancellation notice, or null when the text is not read. Times are the exact instant with its offset; a day-only plan has no time. No attendee, organizer, e-mail address or phone number may appear in a plan.",
+  "about": "ICS import vectors (Smart Inbox S2-10; docs/universal-inbox/PARSERS.md section 1). Read by supabase/tests/inbox-adapters-more.test.mjs, and by ios/ClearlistTests when the iOS reader is written (S2-11): the two copies must stay identical. Each case: a calendar text, the capture's instant and IANA zone, and what the reader must give: plans as proposeBookings writes them for trip.add_plans (earliest first, at most 20), the flags it raises (zone_assumed, recurrence_ignored, truncated), or only a cancellation notice (with the UIDs it names, for reconciliation: CONTRACT section 15), or null when the text is not read. Times are the exact instant with its offset; a day-only plan has no time. No attendee, organizer, e-mail address or phone number may appear in a plan.",
   "vectors": [
     {
       "name": "one all-day event",
@@ -262,7 +262,10 @@
       "expect": {
         "notice": {
           "kind": "cancellation",
-          "uid_present": true
+          "uid_present": true,
+          "uids": [
+            "u1@example.test"
+          ]
         }
       }
     },
@@ -274,7 +277,10 @@
       "expect": {
         "notice": {
           "kind": "cancellation",
-          "uid_present": true
+          "uid_present": true,
+          "uids": [
+            "u1@example.test"
+          ]
         }
       }
     },
@@ -600,6 +606,66 @@
         ],
         "flags": [],
         "notice": null
+      }
+    },
+    {
+      "name": "METHOD:CANCEL names every UID it cancels, once each",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:CANCEL\nBEGIN:VEVENT\nUID:a1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nUID:a2@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nEND:VEVENT\nBEGIN:VEVENT\nUID:a1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "a1@example.test",
+            "a2@example.test"
+          ]
+        }
+      }
+    },
+    {
+      "name": "STATUS:CANCELLED with no UID names none",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": false,
+          "uids": []
+        }
+      }
+    },
+    {
+      "name": "a cancellation's UID is trimmed, and one over 255 characters is not named",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:CANCEL\nBEGIN:VEVENT\nUID:  b1@example.test  \nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nUID:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "b1@example.test"
+          ]
+        }
+      }
+    },
+    {
+      "name": "every event STATUS:CANCELLED in a calendar of two names both UIDs",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:c1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nUID:c2@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "c1@example.test",
+            "c2@example.test"
+          ]
+        }
       }
     }
   ]

@@ -27,7 +27,7 @@ Written by S2-09 for S2-10, which builds the parsers (`_shared/ics.ts`, the adap
 ### 1.3 Components
 
 - Only `VEVENT` inside `VCALENDAR` makes plans. `VALARM` inside a `VEVENT` is ignored. `VTIMEZONE` is read only for its `TZID` (never for its rules). `VTODO`, `VJOURNAL` and `VFREEBUSY` are ignored.
-- `METHOD:CANCEL` on the calendar, or `STATUS:CANCELLED` on an event, is not a plan: it is a cancellation notice for reconciliation (CONTRACT §15), keyed by the event's `UID`. `STATUS:TENTATIVE` and `CONFIRMED` are plans.
+- `METHOD:CANCEL` on the calendar, or `STATUS:CANCELLED` on an event, is not a plan: it is a cancellation notice for reconciliation (CONTRACT §15), keyed by the event's `UID` (S2-20: `reconcile.ts` reads it in the preflight and cancels the entity those UIDs name; an ICS plan's own UIDs are recorded as verified references when it is proposed, so the notice finds it). `STATUS:TENTATIVE` and `CONFIRMED` are plans.
 - A `VEVENT` with `RECURRENCE-ID` (one changed occurrence of a series) is skipped.
 
 ### 1.4 One event, one plan
@@ -59,7 +59,7 @@ The raw draft is the booking schema's: `{bookings: [{kind: "event", title, refer
 
 ### 1.7 Vectors (`IcsImportVectors.json`, S2-10)
 
-Shared by `supabase/tests` and `ios/ClearlistTests`, identical copies. Each entry: `{name, ics, captured_at, time_zone, expect}`, where `expect` is `{plans: [TripPlanDraft as proposeBookings writes it], flags: [], notice: null}`, or `{notice: {kind: "cancellation", uid_present: true}}`, or `null` (not read). At least:
+Shared by `supabase/tests` and `ios/ClearlistTests`, identical copies. Each entry: `{name, ics, captured_at, time_zone, expect}`, where `expect` is `{plans: [TripPlanDraft as proposeBookings writes it], flags: [], notice: null}`, or `{notice: {kind: "cancellation", uid_present: true, uids: ["..."]}}` (the UIDs the calendar names, trimmed, each at most 255 characters, at most 50; reconciliation matches them, CONTRACT section 15), or `null` (not read). At least:
 
 | Case | Expect |
 | --- | --- |

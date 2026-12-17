@@ -24,6 +24,7 @@ import { placeWords } from "./match.ts";
 import { localDay, norm, prepareSource, suspectLine } from "./prompts.ts";
 import type { RouteResult } from "./router.ts";
 import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, validateChange, type ValidationContext } from "./schemas.ts";
+import { looksLikeIcs, readIcs } from "../ics.ts";
 import { proposeBookings } from "./adapters/booking.ts";
 import { proposeReceipt } from "./adapters/receipt.ts";
 
@@ -86,6 +87,16 @@ function mentionsNumber(text: string, number: string): boolean {
   const parts = number.match(/[A-Z]+|\d+/g);
   if (!parts) return false;
   return new RegExp(`(?<![A-Za-z0-9])${parts.join("[\\s-]?")}(?![A-Za-z0-9])`, "iu").test(text);
+}
+
+/** The calendar an item carries, as the booking adapter reads it: the structured `ics`, else the text when it is one. */
+const calendarOf = (input: ExtractionInput): string | null => input.structured?.ics ?? (looksLikeIcs(input.text) ? input.text : null);
+
+/** The UIDs of the calendar `input` carries: events it would file, or a cancellation it names (none when it is no calendar). */
+function icsUidsOf(input: ExtractionInput): string[] {
+  const calendar = calendarOf(input);
+  const read = calendar ? readIcs(calendar, { timeZone: input.timeZone }) : null;
+  return read?.kind === "events" ? read.uids : read?.kind === "notice" ? read.notice.uids : [];
 }
 
 // ---------------------------------------------------------------- what the server knows (inbox_reconcile_lookup)
@@ -386,12 +397,24 @@ async function preflight(input: ReconcileInput, deps: ReconcileDeps): Promise<Re
     decision("preflight", "continue", { next: "extract", reasons, entity: e ? entityRef(e) : null });
   if (!text || !text.trim()) return extract();
   const cues = changeCues(text);
-  const k = await keysFor(input.owner, text, printedReferences(text));
+  // A calendar that only cancels (METHOD:CANCEL, or every event STATUS:CANCELLED) names its events by UID: they are the
+  // references, beside any printed one. The rules read it; no model is called.
+  const calendar = calendarOf(input.input);
+  const notice = calendar ? readIcs(calendar, { timeZone: input.input.timeZone }) : null;
+  const cancelsCalendar = notice?.kind === "notice";
+  const k = await keysFor(input.owner, text, [...(cancelsCalendar ? notice.notice.uids : []), ...printedReferences(text)]);
   const found = await deps.lookup(k.keys);
   const repeat = repeatOf(found);
   if (repeat?.dismissed) return extract(["origin_dismissed"], repeat.e);
   if (repeat) return duplicate("preflight", input, repeat.e, "content_repeat", k.keys, repeat.import);
   const known = byRef(found);
+  if (cancelsCalendar) {
+    // Which events of a known booking it cancels isn't recorded, so a booking of several is the person's to say
+    // (`which_legs`); one event is cancelled whole. Always review, never auto: changeDecision's rule for any cancellation.
+    const change: ChangeDraft = { kind: "cancellation", references: notice.notice.uids, statement: "Calendar event cancelled",
+      cancellation: { scope: "part", numbers: [] }, refund: null };
+    return changeDecision("preflight", input, deps, change, found, k);
+  }
   if (cues.includes("cancellation") || cues.includes("refund")) {
     const det = readChange(input.input);
     const read = det ? validateChange(det.raw, noticeContext(input.input)) : null;
@@ -635,6 +658,9 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
     if (!r || r.length < MIN_REFERENCE) return;
     (evidence[`bookings[${i}].reference`]?.verified === true ? verified : unverified).add(r);
   });
+  // A calendar's UIDs are read by rules from the file, so they are verified references: a later cancellation (or the same
+  // entry sent again) is matched by them.
+  for (const uid of icsUidsOf(input.input).map(normalizeReference)) if (uid.length >= MIN_REFERENCE) verified.add(uid);
   const k = await keysFor(input.owner, input.input.text, [...verified, ...unverified, ...printedReferences(input.input.text)]);
   const found = await deps.lookup(k.keys);
   const provider = uniq(items.flatMap((b) => placeWords(b.title)));
