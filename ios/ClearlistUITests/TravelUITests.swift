@@ -130,7 +130,8 @@ final class TravelUITests: XCTestCase {
         capture("Late warning cleared by driving", app: app)
     }
 
-    /// The stop agenda has the same rows.
+    /// The stop agenda has the same rows, and a row on screen asks for its time (the agenda builds every row at once, so a
+    /// row asks only while it's on screen: docs/IOS_RECOMMENDED_CHANGES.md 1.47).
     @MainActor
     func testStopAgendaShowsGapRows() {
         let app = launch()
@@ -142,6 +143,8 @@ final class TravelUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(gap(app, "walking to Lunch at Dishoom").waitForExistence(timeout: 10))
         XCTAssertTrue(gap(app, "walking to Tower of London").exists, "Across the crossed-out picnic, as on the Day screen")
+        XCTAssertTrue(gap(app, "10 minutes walking to Lunch at Dishoom").waitForExistence(timeout: 10),
+                      "The row on screen has its travel time: \(gap(app, "walking to Lunch at Dishoom").label)")
         capture("Stop agenda, travel gaps", app: app)
     }
 }

@@ -95,6 +95,47 @@ final class TripAIUITests: XCTestCase {
         XCTAssertTrue(element(app, "trip-ai-vote-yes-\(poll)").isSelected, "My vote reads as selected")
     }
 
+    /// All (the continuous agenda) with AI cards in it settles: opening it, scrolling it end to end, discarding a card
+    /// and undoing it each let the app go idle again. These used to put the agenda into a layout loop that never ended
+    /// (docs/IOS_RECOMMENDED_CHANGES.md 1.47): a hang here fails at the test's time limit. The day under the top keeps
+    /// its header there, and the header still takes taps.
+    @MainActor
+    func testAllWithCardsSettlesWhileScrollingAndDeciding() {
+        let app = launch(ai: true, votes: "editor")
+        openLondon(in: app, showing: .all)
+        XCTAssertTrue(element(app, "day-chip-all").isSelected, "All is on screen")
+        let field = app.textFields["add-plan"]
+        XCTAssertEqual(field.placeholderValue, "Add an idea…", "Ideas are at the top")
+
+        // Into the first day: its header reaches the top (the add bar turns to the day) and stays there as the day moves.
+        for _ in 0..<12 where field.placeholderValue == "Add an idea…" { nudge(app) }
+        XCTAssertTrue(field.placeholderValue?.hasPrefix("Add a plan to ") == true, "Scrolled into the first day: \(field.placeholderValue ?? "")")
+        let header = element(app, "day-header-\(day(0))")
+        let museum = named(app, "British Museum")
+        let headerTop = header.frame.minY, museumTop = museum.frame.minY
+        nudge(app)
+        XCTAssertLessThan(museum.frame.minY, museumTop - 50, "The day's plans moved up")
+        XCTAssertEqual(header.frame.minY, headerTop, accuracy: 2, "The day's header stayed at the top")
+        XCTAssertTrue(element(app, "day-open-\(day(0))").isHittable, "The header at the top still takes taps")
+
+        for _ in 0..<6 { app.swipeUp() }
+        XCTAssertTrue(field.placeholderValue?.hasPrefix("Add a plan to ") == true, "Scrolled into a day: \(field.placeholderValue ?? "")")
+        for _ in 0..<8 where field.placeholderValue != "Add an idea…" { app.swipeDown() }
+        XCTAssertTrue(waitUntil { field.placeholderValue == "Add an idea…" }, "Back at the top: \(field.placeholderValue ?? "")")
+
+        _ = reveal(app, "trip-ai-discard-\(walk)", band: 150...560)
+        element(app, "trip-ai-discard-\(walk)").tap()
+        let undo = element(app, "trip-ai-undo-\(walk)")
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "The card turns into its Undo Discard row")
+        for _ in 0..<6 { app.swipeUp() }
+        for _ in 0..<6 { app.swipeDown() }
+        _ = reveal(app, "trip-ai-undo-\(walk)", band: 150...560)
+        element(app, "trip-ai-undo-\(walk)").tap()
+        XCTAssertTrue(waitUntil { self.element(app, "trip-ai-accept-\(self.walk)").exists }, "Back as a suggestion")
+        for _ in 0..<6 { app.swipeUp() }
+        XCTAssertTrue(element(app, "day-chip-all").isSelected, "Still All, and still answering")
+    }
+
     /// Without the seed (and so without the feature) nothing about AI shows.
     @MainActor
     func testNothingShowsWithoutTheFeature() {

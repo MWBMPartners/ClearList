@@ -337,8 +337,9 @@ struct TripAIDraftCard: View {
     }
 }
 
-/// Buttons laid out left to right, wrapping to the next line when they don't fit. A plain `Layout` (not a lazy grid): a
-/// lazy grid inside the agenda's lazy stack never settled its size (the update loop of IOS_RECOMMENDED_CHANGES 1.45).
+/// Buttons laid out left to right, wrapping to the next line when they don't fit. A plain `Layout`, not a lazy grid: a lazy
+/// container guesses the size of what it hasn't built, and the agenda's lazy stack never settled with these cards in it
+/// (docs/IOS_RECOMMENDED_CHANGES.md 1.47; the agenda is a plain stack now).
 struct TripAIFlow: Layout {
     var spacing: CGFloat = 8
 
