@@ -234,8 +234,7 @@ final class BookingUITests: XCTestCase {
     private func openImport(in app: XCUIApplication) {
         if !element(app, "trip-overview").exists {
             let row = app.buttons["list-Spring tour"]
-            XCTAssertTrue(row.waitForExistence(timeout: 45), "The seeded trip is listed")
-            app.revealOnLists(row)
+            app.revealOnLists(row, named: "Spring tour", timeout: 45)
             row.tap()
             XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         }

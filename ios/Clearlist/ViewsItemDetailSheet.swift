@@ -76,6 +76,17 @@ struct ItemDetailSheet: View {
         })
     }
 
+    /// The name field wraps long names (vertical axis), where Return would insert a newline. Return ends editing instead and
+    /// no newline is ever stored, however it arrives (typed, pasted).
+    private var nameBinding: Binding<String> {
+        let base = editableBinding(\.name)
+        return Binding(get: { base.wrappedValue }, set: { value in
+            guard value.contains(where: \.isNewline) else { base.wrappedValue = value; return }
+            base.wrappedValue = value.split(whereSeparator: \.isNewline).joined(separator: " ")
+            nameFocused = false
+        })
+    }
+
     private static let notesScrollID = "item-notes-field"
     @FocusState private var notesFocused: Bool
     @State private var linkTarget: LinkTarget?
@@ -280,7 +291,7 @@ struct ItemDetailSheet: View {
                     .hidden()
                     .accessibilityHidden(true)
                     .overlay {
-                        TextField("Item name", text: editableBinding(\.name), selection: $nameSelection, axis: .vertical)
+                        TextField("Item name", text: nameBinding, selection: $nameSelection, axis: .vertical)
                             .lineLimit(1...3)
                             .appFont(size: 24, weight: .bold)
                             .multilineTextAlignment(.center)

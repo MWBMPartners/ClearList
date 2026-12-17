@@ -82,6 +82,9 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testIconAndColourChangesAListsIcon \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testItemEmojiIsPickedRememberedAndForgotten \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testItemNotesStayAboveKeyboard \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testItemNotesEditingTheMiddleKeepsPosition \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testCompactQuickAddAddsToThePickedList \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testNewListSuggestsAKindFromItsName \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testStylePickerRestylesTheWholeApp \
     -derivedDataPath "$check_output/DerivedData" \

@@ -176,9 +176,18 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.backToLists()
         let created = app.buttons["list-\(title)"]
+        // Lists keeps every list the earlier tests made, and at this text size the banners leave room for a row or two.
+        app.revealOnLists(created, named: title)
         XCTAssertTrue(created.waitForExistence(timeout: 5))
         XCTAssertTrue(created.isHittable)
         let settings = app.buttons["Settings"]
+        // The search that found the row hides the bar's buttons until it ends.
+        // iOS 26 draws its end-search button as a round X ("Close"; "Cancel" on older systems) at the top, beside the field.
+        let endSearch = app.buttons.matching(NSPredicate(format: "label IN {'Close','Cancel'}")).allElementsBoundByIndex
+            .first { $0.frame.minY < 200 && $0.isHittable }
+        endSearch?.tap()
+        let back = NSPredicate(format: "isHittable == true")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: settings)], timeout: 5), .completed)
         XCTAssertTrue(settings.isHittable)
         settings.tap()
         let done = app.buttons["Done"]
@@ -187,7 +196,9 @@ final class ClearlistUITests: XCTestCase {
         // Confirm the opt-in row remains accessible after scrolling at the
         // largest text size; do not enable it or trigger system photo access.
         let photoOptIn = app.switches["auto-detect-receipts"]
-        for _ in 0..<20 where !photoOptIn.isHittable {   // in Receipt AI, below Lists, Travel and Features
+        // In Receipt AI, below Account, Appearance, Lists, Shopping, Travel and Features: at this text size that is
+        // a long way down, and each drag moves about half a screen.
+        for _ in 0..<50 where !photoOptIn.isHittable {
             app.dragContent(below: app.navigationBars["Settings"], by: -0.5)
         }
         XCTAssertTrue(photoOptIn.exists)
@@ -195,6 +206,8 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertEqual(photoOptIn.value as? String, "0")
         capture("Dark mode accessibility text settings", app: app)
         done.tap()
+        // Back on Lists, which has every list the earlier tests made (the new one may be a few rows down).
+        app.revealOnLists(created, named: title)
         XCTAssertTrue(created.waitForExistence(timeout: 5))
     }
 
@@ -951,16 +964,19 @@ final class ClearlistUITests: XCTestCase {
     @MainActor
     private func openDetail(_ card: XCUIElement, store: String, in app: XCUIApplication) {
         card.tap()
-        let detail = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", store)).firstMatch
+        // The detail's bar reads "Receipt"; the store's name is in the header card, and "Items" heads the lines.
+        let detail = app.navigationBars["Receipt"]
         XCTAssertTrue(detail.waitForExistence(timeout: 5), "\(store) didn't open on the first tap")
-        XCTAssertTrue(app.staticTexts["ITEMS"].exists)
+        let header = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", store)).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 5), "\(store)'s header card")
+        // `.textCase(.uppercase)` may reach accessibility as "ITEMS", so match either case.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Items")).firstMatch.waitForExistence(timeout: 5))
     }
 
     /// Scrolls a receipt's detail a screen further down.
     @MainActor
     private func scrollDetail(of store: String, in app: XCUIApplication) {
-        let bar = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", store)).firstMatch
-        app.dragContent(below: bar, by: -0.5)
+        app.dragContent(below: app.navigationBars["Receipt"], by: -0.5)
     }
 
     @MainActor
