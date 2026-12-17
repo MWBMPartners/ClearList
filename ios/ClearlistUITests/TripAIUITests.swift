@@ -207,13 +207,77 @@ final class TripAIUITests: XCTestCase {
     func testAcceptIsReachableAtTheLargestTextSize() {
         let app = launch(ai: true, votes: nil, extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         openLondon(in: app, showing: .day(0))
-        _ = reveal(app, "trip-ai-suggestion-\(walk)")
+        XCTAssertTrue(element(app, "trip-ai-suggestion-\(walk)").waitForExistence(timeout: 20))
         let accept = element(app, "trip-ai-accept-\(walk)")
-        for _ in 0..<8 where !(accept.exists && accept.frame.maxY < app.windows.firstMatch.frame.height - 200) { app.swipeUp() }
+        let screen = app.windows.firstMatch.frame
+        func bring(_ button: XCUIElement) { scrollBelowPinnedHeader(app, button) }
+        bring(accept)
         XCTAssertTrue(accept.exists, "Accept is reachable by scrolling")
         XCTAssertGreaterThanOrEqual(accept.frame.height, 44, "and stays a 44 pt target")
         capture("AI suggestion at the largest size", app: app)
+        let width = screen.width
+        for id in ["accept", "edit", "discard"] {
+            let button = element(app, "trip-ai-\(id)-\(walk)")
+            bring(button)
+            XCTAssertTrue(button.exists, id)
+            XCTAssertGreaterThanOrEqual(button.frame.minX, 0, "\(id) starts on screen: \(button.frame)")
+            XCTAssertLessThanOrEqual(button.frame.maxX, width, "\(id) ends on screen: \(button.frame)")
+            XCTAssertTrue(button.isHittable, "\(id) is hittable: \(button.frame)")
+        }
+        bring(accept)
+        XCTAssertTrue(accept.isHittable, "Accept is hittable before the tap: \(accept.frame)")
+        let card = element(app, "trip-ai-card-\(walk)")
+        XCTAssertGreaterThanOrEqual(card.frame.minX, 0, "The card starts on screen: \(card.frame)")
+        XCTAssertLessThanOrEqual(card.frame.maxX, width, "The card ends on screen: \(card.frame)")
+        accept.tap()
+        capture("After Accept at the largest size", app: app)
+        XCTAssertTrue(waitUntil { !self.element(app, "trip-ai-suggestion-\(self.walk)").exists }, "Tapping Accept worked (Accept was at \(accept.frame))")
+        XCTAssertTrue(waitUntil { self.named(app, "Walk in Hyde Park").exists }, "and made a plan")
+    }
 
+    /// Scrolls in small steps until the element sits below the pinned day header (about 500 pt down at the largest text size)
+    /// and above the add bar and tab bar.
+    @MainActor
+    private func scrollBelowPinnedHeader(_ app: XCUIApplication, _ button: XCUIElement) {
+        let screen = app.windows.firstMatch.frame
+        for _ in 0..<12 {
+            guard button.exists else { app.swipeUp(); continue }
+            let frame = button.frame
+            if frame.minY > 500 && frame.maxY < screen.height - 140 { return }
+            // Move it to about 600 pt down: a drag of that many points, the other way.
+            let delta = max(-0.3, min(0.45, (frame.minY - 600) / screen.height))
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: delta > 0 ? 0.75 : 0.6))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (delta > 0 ? 0.75 : 0.6) - delta)))
+        }
+    }
+
+    /// At the largest text size an editor's four buttons, Ask Group to Vote among them, wrap and stay on screen and hittable.
+    @MainActor
+    func testAnEditorsButtonsAndThePollFitAtTheLargestTextSize() {
+        let app = launch(ai: true, votes: "editor", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        openLondon(in: app, showing: .day(0))
+        XCTAssertTrue(element(app, "trip-ai-suggestion-\(walk)").waitForExistence(timeout: 20))
+        let width = app.windows.firstMatch.frame.width
+        for id in ["accept", "edit", "discard", "poll"] {
+            let button = element(app, "trip-ai-\(id)-\(walk)")
+            scrollBelowPinnedHeader(app, button)
+            XCTAssertTrue(button.exists, id)
+            XCTAssertGreaterThanOrEqual(button.frame.minX, 0, "\(id) starts on screen: \(button.frame)")
+            XCTAssertLessThanOrEqual(button.frame.maxX, width, "\(id) ends on screen: \(button.frame)")
+            XCTAssertTrue(button.isHittable, "\(id) is hittable: \(button.frame)")
+        }
+        let askGroup = element(app, "trip-ai-poll-\(walk)")
+        scrollBelowPinnedHeader(app, askGroup)
+        askGroup.tap()
+        XCTAssertTrue(waitUntil { self.element(app, "trip-ai-poll-\(self.walk)").label == "Close Voting" })
+        for value in ["yes", "no"] {
+            let vote = element(app, "trip-ai-vote-\(value)-\(walk)")
+            scrollBelowPinnedHeader(app, vote)
+            XCTAssertGreaterThanOrEqual(vote.frame.minX, 0, "\(value) starts on screen: \(vote.frame)")
+            XCTAssertLessThanOrEqual(vote.frame.maxX, width, "\(value) ends on screen: \(vote.frame)")
+            XCTAssertTrue(vote.isHittable, "\(value) vote is hittable: \(vote.frame)")
+        }
+        capture("Poll open at the largest size", app: app)
     }
 
     // MARK: Helpers
