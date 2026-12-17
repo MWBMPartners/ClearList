@@ -157,6 +157,8 @@ struct HomeView: View {
 
     /// Written by ContentView when a widget or deep link targets a specific list.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
+    /// Set by "Save to ClearList" when smart filing is off and the user accepts the offer to open Settings.
+    @AppStorage("clearlist.openSettingsRequest") private var openSettingsRequest = false
 
     // MARK: Body
 
@@ -374,6 +376,11 @@ struct HomeView: View {
         // onChange, not only the task: a request made while a list covers this
         // screen (a list started from a template, a widget tap) must still open.
         .onChange(of: openListID, initial: true) { openRequestedList() }
+        .onChange(of: openSettingsRequest, initial: true) {
+            guard openSettingsRequest else { return }
+            openSettingsRequest = false
+            showSettings = true
+        }
         .task(id: openListID) {
             // The list may still be arriving (join import, CloudKit): each save
             // retries, and an unresolved request expires rather than lingering.

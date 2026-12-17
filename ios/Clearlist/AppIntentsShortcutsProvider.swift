@@ -109,5 +109,16 @@ struct ClearlistShortcutsProvider: AppShortcutsProvider {
             shortTitle: "Pack for Trip",
             systemImageName: "suitcase.fill"
         )
+
+        // 10th and last App Shortcut (Apple's limit). Smart Inbox capture (S2-06).
+        AppShortcut(
+            intent: SaveToClearListIntent(),
+            phrases: [
+                "Save to \(.applicationName)",
+                "Save this in \(.applicationName)"
+            ],
+            shortTitle: "Save to ClearList",
+            systemImageName: "tray.and.arrow.down"
+        )
     }
 }
