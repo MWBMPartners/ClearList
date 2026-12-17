@@ -554,7 +554,10 @@ function readAdjustments(c: Collector, raw: unknown, e: number | null): Adjustme
     if (q === null) { c.abstained.push({ path: "adjustments", reason: "no_evidence" }); continue; }
     if (!ADJUSTMENT_CUES[kind].test(norm(q))) { c.abstained.push({ path: "adjustments", reason: "inconsistent" }); continue; }
     const negative = typeof a.amount === "number" && a.amount < 0;
-    if (negative && (kind !== "rounding" || !/-\s*\p{Sc}?\s*\d/u.test(norm(q)))) { c.abstained.push({ path: "adjustments", reason: "invalid" }); continue; }
+    const minus = /-\s*\p{Sc}?\s*\d/u.test(norm(q));
+    if (negative && (kind !== "rounding" || !minus)) { c.abstained.push({ path: "adjustments", reason: "invalid" }); continue; }
+    // A rounding printed with a minus takes money off: read as a positive amount, it would add it.
+    if (kind === "rounding" && !negative && minus) { c.abstained.push({ path: "adjustments", reason: "inconsistent" }); continue; }
     const amount = amountField(ac, "amount_minor", negative ? -(a.amount as number) : a.amount, q, e);
     if (amount === null) { c.abstained.push({ path: "adjustments", reason: ac.abstained[0]?.reason ?? "no_evidence" }); continue; }
     if (kind === "rounding" && amount > maxRounding(e ?? 2)) { c.abstained.push({ path: "adjustments", reason: "out_of_range" }); continue; }
