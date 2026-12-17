@@ -73,7 +73,7 @@ test("legacy join links accept and refuse the invite-token vectors shared with t
 
 // Every function folder is deployed with a config.toml block, so a new function
 // can't ship on the defaults, and only the functions that must be public skip the JWT check.
-test("config.toml has a [functions.<name>] block for every function, and only join, delete-account and inbox-ingest (capture-key auth in code) skip verify_jwt", async () => {
+test("config.toml has a [functions.<name>] block for every function, and only join, delete-account, inbox-ingest (capture-key auth in code) and inbox-worker (shared-secret auth in code) skip verify_jwt", async () => {
   const config = await readFile(new URL("../config.toml", import.meta.url), "utf8");
   const blocks = new Map([...config.matchAll(/^\[functions\.([\w-]+)\]\s*\n((?:(?!\[).*\n?)*)/gm)].map(m => [m[1], m[2]]));
   const folders = (await readdir(new URL("../functions/", import.meta.url), { withFileTypes: true }))
@@ -85,5 +85,5 @@ test("config.toml has a [functions.<name>] block for every function, and only jo
     assert.ok(setting, `${name} sets verify_jwt explicitly`);
     if (setting === "false") jwtOff.push(name);
   }
-  assert.deepEqual(jwtOff.sort(), ["delete-account", "inbox-ingest", "join"]);
+  assert.deepEqual(jwtOff.sort(), ["delete-account", "inbox-ingest", "inbox-worker", "join"]);
 });
