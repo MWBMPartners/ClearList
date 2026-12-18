@@ -82,7 +82,8 @@ test("sync: with a cursor, only later changes come back, a tombstone among them,
     assert.deepEqual((await pull(f.as, viewer, list, cursor)).rows, [], "nothing newer");
     const some = first.rows.slice(0, 3).map(r => r.id);
     await f.as(editor, "UPDATE list_items SET name = 'Edited' WHERE id = $1", [some[0]]);
-    await f.as(editor, "UPDATE list_items SET deleted_at = now() WHERE id = $1", [some[1]]);
+    // The owner removes it: since 20261219100100 (D20) an editor removes an unticked item only if they added it.
+    await f.as(owner, "UPDATE list_items SET deleted_at = now() WHERE id = $1", [some[1]]);
     await f.as(owner, "UPDATE list_items SET is_checked = true WHERE id = $1", [some[2]]);
     const delta = await pull(f.as, viewer, list, cursor);
     assert.deepEqual(delta.rows.map(r => r.id).sort(), [...some].sort());

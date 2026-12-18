@@ -342,10 +342,11 @@ test("changes to one trip's admins queue on a lock and read the caller's rights 
   try {
     const body = (await f.db.query("SELECT pg_get_functiondef('public.clearlist_set_trip_admin(uuid,uuid,boolean)'::regprocedure) AS d")).rows[0].d;
     const at = pattern => { const m = pattern.exec(body); assert.ok(m, `${pattern}`); return m.index; };
-    const firstCheck = at(/clearlist_trip_ai_manager\(p_trip, v_uid\)/);
+    // 20261219100000 (list groups, P2) reads the caller's rights as clearlist_member_admin: on a trip, the same answer.
+    const firstCheck = at(/clearlist_member_admin\(p_trip, v_uid\)/);
     const tripLock = at(/pg_advisory_xact_lock\(hashtextextended\('trip-admins:' \|\| p_trip::text, 0\)\)/);
     const rowLocks = at(/s\.user_id IN \(v_uid, p_member\) ORDER BY s\.id FOR UPDATE/);
-    const recheck = body.indexOf("clearlist_trip_ai_manager(p_trip, v_uid)", firstCheck + 1);
+    const recheck = body.indexOf("clearlist_member_admin(p_trip, v_uid)", firstCheck + 1);
     const write = at(/INSERT INTO public\.trip_admins/);
     assert.ok(firstCheck < tripLock && tripLock < rowLocks && rowLocks < recheck && recheck < write, JSON.stringify({ firstCheck, tripLock, rowLocks, recheck, write }));
     // A call holds the trip's lock until its transaction ends.
@@ -493,7 +494,7 @@ test("deleting an account removes its grants and keeps others' grants (grantor s
   } finally { await f.db.close(); }
 });
 
-test("a stop id, a non-trip list and a deleted trip are refused", async () => {
+test("a stop id and a deleted trip are refused; a plain shared list takes admins too (lead decision P2)", async () => {
   const f = await tripAiFixture();
   try {
     const before = await snapshot(f);
@@ -501,8 +502,8 @@ test("a stop id, a non-trip list and a deleted trip are refused", async () => {
     for (const uid of [owner, tripAdmin, editor, viewer]) {
       for (const list of [S1, T1]) refused(await setAdmin(f, uid, editor, true, list), "22023", INVALID, undefined);
     }
-    // A plain shared list, for its members; Ada isn't on it.
-    for (const uid of [owner, editor, viewer]) refused(await setAdmin(f, uid, editor, true, L), "22023", INVALID);
+    // A plain shared list (20261219100000, P2): only its owner appoints; its members aren't admins; Ada isn't on it.
+    for (const uid of [editor, viewer]) refused(await setAdmin(f, uid, editor, true, L), "42501", ADMINS_ONLY, "forbidden");
     refused(await setAdmin(f, tripAdmin, editor, true, L), "42501", NOT_MEMBER);
     // Olive's personal trip: its stop is no root; the root has no member to appoint.
     refused(await setAdmin(f, owner, editor, true, PS), "22023", INVALID);
@@ -512,6 +513,12 @@ test("a stop id, a non-trip list and a deleted trip are refused", async () => {
       for (const list of [R, S1, T1, L, P, PS, randomUUID()]) refused(await setAdmin(f, uid, editor, true, list), "42501", NOT_MEMBER);
     }
     for (const uid of [owner, tripAdmin]) refused(await setAdmin(f, uid, editor, true, randomUUID()), "42501", NOT_MEMBER);
+    assert.deepEqual(await snapshot(f), before);
+    // The owner of the plain list appoints Eddie (P2), and removes him again.
+    const made = await setAdmin(f, owner, editor, true, L);
+    assert.deepEqual(made, { ok: true, data: { tripId: L, adminIds: [editor], memberRole: "editor" } });
+    assert.deepEqual((await setAdmin(f, owner, editor, false, L)).data, { tripId: L, adminIds: [], memberRole: "editor" });
+    await f.db.query("DELETE FROM list_activity WHERE list_id=$1 AND action IN ('admin_added', 'admin_removed')", [L]);
     // Missing arguments.
     for (const uid of [owner, stranger]) {
       for (const args of [{ p_trip: null, p_member: editor, p_enabled: true }, { p_trip: R, p_member: null, p_enabled: true },
