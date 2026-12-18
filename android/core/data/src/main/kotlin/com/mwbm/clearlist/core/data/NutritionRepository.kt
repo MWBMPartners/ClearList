@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.model.NutritionCache
 import com.mwbm.clearlist.core.network.OffSearchResult
 import com.mwbm.clearlist.core.network.OpenFoodFacts
@@ -55,7 +56,9 @@ public class NutritionRepository(
 
         suspend fun fallback(): NutritionCache? = cached?.takeIf { !it.isEmptyResult && store.contains(it.id) }
 
-        return when (val result = search(name)) {
+        // Open Food Facts gets the generic product name ("semi skimmed milk"), never the printed line ("TESCO FINEST SEMI SKIM 2L"),
+        // as iOS does (GDPR sweep DEV-08). The cache stays keyed by the item name.
+        return when (val result = search(ProductName.canonical(name).ifEmpty { name })) {
             OffSearchResult.Failed -> fallback()
             is OffSearchResult.Found -> {
                 val fresh = OpenFoodFacts.cacheRow(result.products, name, clock())

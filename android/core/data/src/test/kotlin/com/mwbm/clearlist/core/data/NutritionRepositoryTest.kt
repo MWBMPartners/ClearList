@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.model.NutritionCache
 import com.mwbm.clearlist.core.network.OffNutriments
 import com.mwbm.clearlist.core.network.OffProduct
@@ -101,6 +102,21 @@ class NutritionRepositoryTest {
             reply = found(null)
             assertNull(repository.nutrition("rocks"))
             assertTrue(store.rows.single { it.normalizedItemName == "rocks" }.isEmptyResult)
+        }
+
+    @Test
+    fun `Open Food Facts gets the generic product name, not the printed line`() =
+        runBlocking<Unit> {
+            reply = found(46.0)
+            val printed = "TESCO FINEST Semi Skimmed Milk 2L"
+            assertEquals(46.0, repository.nutrition(printed)?.caloriesPer100g)
+            val sent = searches.single()
+            assertEquals(ProductName.canonical(printed.lowercase().trim()), sent)
+            assertTrue("tesco" !in sent && "finest" !in sent && "2l" !in sent, sent)
+            // The row is still kept under the item's own name, so the next lookup is served from the cache.
+            assertTrue(store.rows.any { it.normalizedItemName == printed.lowercase() })
+            repository.nutrition(printed)
+            assertEquals(1, searches.size)
         }
 
     @Test

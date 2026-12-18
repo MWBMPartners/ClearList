@@ -25,6 +25,14 @@
 			</array>
 		</dict>
 	</array>
+	<!--
+	  Third parties that receive data straight from the app, never through us. A manifest has no
+	  place to name a recipient, so they are recorded here and in the App Store privacy answers:
+	  - Open Food Facts (nutrition lookups): the generic product name (ProductName.canonical,
+	    for example "semi skimmed milk", never the printed line) or a scanned barcode number,
+	    with the device's IP address. No account, no identifier of ours. Not "collected" by us.
+	  - Apple MapKit (place search and directions): see the Coarse location row below.
+	-->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>
@@ -139,7 +147,10 @@
 			<!-- Weather sends a place rounded to two decimal places
 			     (ServicesWeatherService.swift WeatherRequest.rounded). That is coarser
 			     than Apple's three-decimal precise threshold, so it is coarse location.
-			     Place search stays in MapKit on the device and is not this row. -->
+			     Place search is not this row: MapKit sends the words typed (and the map
+			     area) to Apple, not to us, and Apple's directions requests send their
+			     start and end points to Apple the same way. Apple receives them, so they
+			     are covered by Apple's own privacy policy, not by this manifest. -->
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeCoarseLocation</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>

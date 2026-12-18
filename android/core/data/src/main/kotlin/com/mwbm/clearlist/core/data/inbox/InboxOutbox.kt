@@ -150,15 +150,19 @@ public class InboxOutbox(
         return commit(item, part)
     }
 
-    /** Saves an http or https link of at most 2,048 characters. */
+    /**
+     * Saves an http or https link of at most 2,048 characters, without its fragment or its tracking and secret parameters
+     * ([InboxUrlSanitizer], GDPR sweep DEV-07).
+     */
     public fun enqueueUrl(
-        url: String,
+        link: String,
         scope: String,
         captureId: UUID,
         title: String? = null,
         itemId: UUID = UUID.randomUUID(),
         channel: String = InboxEnvelope.CHANNEL_SHARE,
     ): InboxOutboxItem {
+        val url = InboxUrlSanitizer.clean(link)
         val scheme = runCatching { URI(url).scheme?.lowercase() }.getOrNull()
         if (url.length > MAX_URL || (scheme != "http" && scheme != "https")) throw InboxOutboxException(InboxOutboxError.INVALID_INPUT)
         val now = clock()
@@ -219,6 +223,19 @@ public class InboxOutbox(
                 }
             }
             if (total == 0L) throw InboxOutboxException(InboxOutboxError.INVALID_INPUT)
+            // A photo or screenshot loses its EXIF, GPS, XMP and maker notes before anything is hashed or sent (DEV-03), and the
+            // size and SHA-256 are those of the stripped file, which the envelope and the server's check then carry.
+            if (mimeType == null || mimeType.startsWith("image/", ignoreCase = true)) {
+                val original = part.readBytes()
+                val stripped = InboxImageMetadata.strip(original)
+                if (stripped !== original) {
+                    if (stripped.size > MAX_FILE_BYTES) throw InboxOutboxException(InboxOutboxError.TOO_LARGE)
+                    part.writeBytes(stripped)
+                    total = stripped.size.toLong()
+                    digest.reset()
+                    digest.update(stripped)
+                }
+            }
         } catch (e: Throwable) {
             part.delete()
             throw e

@@ -153,7 +153,9 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				ModelsInboxStatus.swift,
+				ServicesInboxImageMetadata.swift,
 				ServicesInboxOutbox.swift,
+				ServicesInboxURLSanitizer.swift,
 				ServicesInboxShareCapture.swift,
 				ServicesInboxUploader.swift,
 				ServicesTravelParsing.swift,
@@ -192,7 +194,9 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				ModelsInboxStatus.swift,
+				ServicesInboxImageMetadata.swift,
 				ServicesInboxOutbox.swift,
+				ServicesInboxURLSanitizer.swift,
 				ServicesInboxSafariCapture.swift,
 				ServicesInboxShareCapture.swift,
 				ServicesInboxUploader.swift,

@@ -74,7 +74,8 @@ class ClearlistApp : Application() {
         // Dates, numbers and money in English with the person's region, as on iOS (M14b): the JVM modules format with
         // the default locale, which Android sets from the device's.
         AppLocales.setDefault(this)
-        // An error shown as a plain sentence keeps its raw text in the log (iOS `ErrorText`, Logger category "Errors").
+        // An error shown as a plain sentence leaves its class name in the log, never its text, which can hold a host or a person's words
+        // (iOS `ErrorText`, Logger category "Errors"; GDPR sweep DEV-09). `ErrorText` passes only the class, in every build.
         ErrorText.log = { Log.w("ClearlistErrors", it) }
         // The Smart Inbox's background upload (WorkManager makes its worker by class name) finds the uploader here.
         InboxUploadRuntime.install { inboxUploader.get() }
