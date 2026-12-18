@@ -5,7 +5,7 @@ support and account deletion (`/delete-account`) pages. `/privacy` and
 `/delete-account` are the URLs entered in Google Play's Data safety form
 (`android/docs/PLAY_CONSOLE_ANSWERS.md`); the developer name they show is
 `developerName` in `src/lib/config.ts`. Invitations open `clearlist://joinList?token=…` in the native app;
-the website never redeems them or exposes private list contents. Browser
+the website never redeems them or exposes private list contents. A group's invite link adds `layout=group&lists=N` (the app writes it), and the page then says "You’re invited to join a group" with the count; it makes no request for it, and shows nothing else about the group (OWNER REVIEW). Browser
 registration and editing are withdrawn pending verification of their complete
 account lifecycle. Existing browser sessions retain sign-out and account-support
 access, including a documented deletion route for legacy email accounts. The
