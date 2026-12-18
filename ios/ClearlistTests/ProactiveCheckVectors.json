@@ -569,6 +569,35 @@
       "expected": []
     },
     {
+      "name": "gap: a trip over a year isn't walked night by night (S2-18)",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Alps",
+            "plans": [
+              {
+                "id": "h1",
+                "title": "Chalet Bellevue",
+                "kind": "hotel",
+                "start_date": "2026-06-01",
+                "end_date": "2026-06-03"
+              },
+              {
+                "id": "e",
+                "title": "Museum",
+                "start_date": "2027-06-05"
+              }
+            ],
+            "start_date": "2026-06-01",
+            "end_date": "2027-06-05"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
       "name": "missing: a flight out and no way back (digest)",
       "input": {
         "today": "2026-03-10",

@@ -41,6 +41,9 @@ export const CHECK_LIMITS = {
   recipeWindowDays: 7,
   recipeMinIngredients: 3,
   titleChars: 40,
+  /** S2-18 (P1-M1): the nights check walks a trip night by night only when it spans at most this many days. A longer one
+   *  has a mistyped or far-off date, not a missing hotel, and a plan dated 9999 made the walk take minutes. */
+  nightsSpanDays: 366,
 } as const;
 
 export type CheckPlan = {
@@ -277,7 +280,7 @@ function gapFinding(v: TripView, today: number): Finding | null {
 
   // A night with no stay, when every stay has known days.
   const known = stays.length > 0 && stays.every((s) => s.startDay !== null && s.endDay !== null && s.endDay > s.startDay!);
-  if (known) {
+  if (known && v.last - v.first <= CHECK_LIMITS.nightsSpanDays) {
     const nights: number[] = [];
     for (let d = v.first; d < v.last; d++) {
       const covered = stays.some((s) => s.startDay! <= d && d < s.endDay!);
@@ -285,9 +288,11 @@ function gapFinding(v: TripView, today: number): Finding | null {
       if (!covered && !travelling) nights.push(d);
     }
     if (nights.length > 0) {
+      // The first run of consecutive nights: `nights` is ascending, so walk it (a search per night was quadratic).
       const runStart = nights[0]!;
-      let runEnd = runStart;
-      while (nights.includes(runEnd + 1)) runEnd++;
+      let k = 0;
+      while (k + 1 < nights.length && nights[k + 1] === nights[k] + 1) k++;
+      const runEnd = nights[k]!;
       const where = runStart === runEnd ? `the night of ${dayLabel(runStart)}` : `the nights of ${dayLabel(runStart)} to ${dayLabel(runEnd)}`;
       const more = nights.length - (runEnd - runStart + 1);
       const tail = more > 0 ? `, and ${more} more night${more === 1 ? "" : "s"}` : "";
