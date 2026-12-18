@@ -132,11 +132,7 @@ test("link fetches: a browser-like request with no cookie, credential or identif
   assert.ok(!raw.includes(P.ava.userId) && !raw.includes("session=secret") && !raw.includes(val("ava", "ip")) && !raw.includes("Bearer"));
   for (const l of leaksOf(raw)) found.add(`link: ${l}`);
   for (const q of ["email=", "mc_eid=", "utm_source=", "token="]) if (raw.includes(q)) found.add(`link: ${q} forwarded`);
-  ratchet(found, new Set([
-    // 3P-01: the page is fetched at the exact URL the person shared, so a tracking or login parameter in it (e-mail address,
-    // newsletter id, token) reaches that site. Stripping parameters can break a fetch, so this stays a finding (owner decision).
-    "link: ava/email", "link: ava/name", "link: email= forwarded", "link: mc_eid= forwarded", "link: utm_source= forwarded", "link: token= forwarded",
-  ]), "link");
+  ratchet(found, new Set(), "link");
 });
 
 // ── Push: APNs and FCM ──────────────────────────────────────────────────────────────────────────────────────────────
