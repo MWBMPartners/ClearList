@@ -130,6 +130,26 @@ class InboxAccountLifecycleTest {
             assertEquals(1, originalsRemoved)
         }
 
+    // P1-L3: sign-out, a forced sign-out and account deletion stop the account's uploads before they forget its local state.
+    @Test
+    fun `an account that leaves stops its uploads before its outbox goes`() =
+        runTest {
+            val rig = rig()
+            val stopped = ArrayList<Pair<String, Int>>()
+            rig.outbox.enqueueText("alice's text", "alice", UUID.randomUUID())
+            val life =
+                InboxAccountLifecycle(
+                    MutableStateFlow(state("alice")),
+                    rig.manager,
+                    rig.outbox,
+                    backgroundScope,
+                    cancelUploads = { stopped += it to rig.outbox.items(it).size },
+                )
+            life.willSignOut("alice")
+            life.forget("guest")
+            assertEquals(listOf("alice" to 1), stopped)
+        }
+
     @Test
     fun `signing out removes the previewed originals too`() =
         runTest {

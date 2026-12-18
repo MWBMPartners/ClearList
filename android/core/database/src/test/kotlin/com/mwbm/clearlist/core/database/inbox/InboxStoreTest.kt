@@ -49,6 +49,7 @@ class InboxStoreTest {
         pageSize: Int = 100,
         keys: InboxCaptureKeyManager? = null,
         clearSwitch: suspend () -> Unit = {},
+        stop: suspend (String) -> Unit = {},
     ) {
         val phone = InboxPhone(scope).also { phones += it }
         val outbox = InboxOutbox(directory("inbox-box"))
@@ -64,6 +65,7 @@ class InboxStoreTest {
                 keys,
                 pageSize,
                 clearSmartFiling = clearSwitch,
+                cancelUploads = stop,
             )
     }
 
@@ -109,6 +111,17 @@ class InboxStoreTest {
             // Another account's data is not touched.
             assertEquals(1, rig.outbox.items(BOB).size)
             assertNotNull(keystore.load(BOB))
+        }
+
+    // S2-22 (P1-L3): iOS forgettingAnAccountStopsItsUploadsInFlight.
+    @Test
+    fun `forgetting an account stops its uploads in flight`() =
+        runTest {
+            val stopped = ArrayList<String>()
+            val rig = Rig(this, stop = { stopped += it })
+            rig.store.forget(ALICE)
+            rig.store.stopCurrentUploads()
+            assertEquals(listOf(ALICE, ALICE), stopped)
         }
 
     // P1-M2 (S2-18; iOS InboxStoreTests): the switch is the signed-in account's opt-in, so an account that leaves turns it off.

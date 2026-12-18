@@ -546,6 +546,8 @@ public class InboxDataModel(
     /** A folder the share sheet's file provider can serve (the app's `cacheDir/exports`). */
     private val tempDirectory: File,
     private val forgetDevice: suspend () -> Unit,
+    /** Stops the account's uploads in flight before the server is called (P1-L3, iOS `stopUploads`). */
+    private val stopUploads: suspend () -> Unit = {},
 ) {
     public enum class Phase { IDLE, EXPORTING, DELETING }
 
@@ -614,6 +616,8 @@ public class InboxDataModel(
         isFailure = false
         try {
             exportFinished()
+            // None may land after the server's delete and recreate what it removed (P1-L3).
+            stopUploads()
             try {
                 api.deleteMyData()
             } catch (e: CancellationException) {

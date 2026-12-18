@@ -124,7 +124,9 @@ internal class InboxSettingsViewModel
         private val settings = InboxSettingsModel(settingsApi) { on -> InboxSmartFiling.setEnabled(appSettings, on) }
         private val notify = InboxNotifyModel(notifyApi)
         private val data =
-            InboxDataModel(exportApi, originals, File(context.cacheDir, ExportFileProvider.DIRECTORY)) { store.forgetCurrentAccount() }
+            InboxDataModel(exportApi, originals, File(context.cacheDir, ExportFileProvider.DIRECTORY), { store.forgetCurrentAccount() }) {
+                store.stopCurrentUploads()
+            }
         private val mutable = MutableStateFlow(InboxSettingsState())
         val state: StateFlow<InboxSettingsState> = mutable.asStateFlow()
         private val gate = Mutex()

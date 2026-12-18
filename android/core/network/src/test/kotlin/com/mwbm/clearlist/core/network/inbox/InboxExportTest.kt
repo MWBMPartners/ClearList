@@ -463,11 +463,30 @@ class InboxExportTest {
                     },
                     server::edge,
                 )
-            val m = InboxDataModel(api, null, scratch()) { order += "device" }
+            val m = InboxDataModel(api, null, scratch(), { order += "device" })
             m.deleteAll()
             assertEquals(listOf("server", "device"), order)
             assertEquals(listOf("inbox_delete_my_data"), server.calls.map { it.first })
             assertTrue(!m.isFailure && m.message?.contains("deleted") == true && !m.isBusy)
+        }
+
+    // S2-22 (P1-L3): iOS deleteStopsUploadsInFlightBeforeItCallsTheServer.
+    @Test
+    fun `delete stops uploads in flight before it calls the server`() =
+        runBlocking {
+            val server = Server()
+            val order = ArrayList<String>()
+            val api =
+                InboxExportApi(
+                    InboxTransport { name, body ->
+                        order += "server"
+                        server.transport.rpc(name, body)
+                    },
+                    server::edge,
+                )
+            val m = InboxDataModel(api, null, scratch(), { order += "device" }) { order += "uploads" }
+            m.deleteAll()
+            assertEquals(listOf("uploads", "server", "device"), order)
         }
 
     @Test
@@ -476,7 +495,7 @@ class InboxExportTest {
             val server = Server()
             server.deleteStatus = 500
             var forgot = false
-            val m = InboxDataModel(server.api(), null, scratch()) { forgot = true }
+            val m = InboxDataModel(server.api(), null, scratch(), { forgot = true })
             m.deleteAll()
             assertTrue(!forgot && m.isFailure && m.message != null)
         }

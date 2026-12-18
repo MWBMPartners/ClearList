@@ -739,11 +739,11 @@ pdfWithATextLayerGoesAsTextNeverAsBytes = P BookingImporterTest › a pdf with u
 pdfWithNoUsableTextGoesAsAPhotoOfPageOne = P BookingImporterTest › a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes
 textLayerThresholds = P BookingImporterTest › the text-layer threshold needs enough characters that are mostly letters and digits
 ## InboxExport
-deleteStopsUploadsInFlightBeforeItCallsTheServer = G other | Android has no stop for uploads in flight: delete calls the server then the device (InboxExportTest), and nothing cancels a running send first
+deleteStopsUploadsInFlightBeforeItCallsTheServer = P InboxExportTest › delete stops uploads in flight before it calls the server
 ## InboxStore
-forgettingAnAccountStopsItsUploadsInFlight = G other | Android's forget clears the outbox, cache and key (InboxStoreTest) but does not stop a send already running
+forgettingAnAccountStopsItsUploadsInFlight = P InboxStoreTest › forgetting an account stops its uploads in flight
 ## InboxUploader
-cancelAllStopsOnlyThatAccountsSendsAndRemovesTheirBodyFiles = G other | Android has no cancel-all for an account's sends; only one item's cancel (InboxUploaderTest, cancel stops the upload)
+cancelAllStopsOnlyThatAccountsSendsAndRemovesTheirBodyFiles = P InboxUploaderTest › cancel all stops only that accounts sends and removes their body files
 ## InboxOCR
 aCaptureRefusedWhileAnotherRunsRemovesItsCopiesAtOnce = G other | Android has no in-app capture (Add: Files, Photos, Scan; the `android_app` channel is unbuilt), so no busy gate or temporary copies to test
 theCaptureStaysBusyWhileThePickersFilesAreCopied = G other | Android has no in-app capture (the `android_app` channel is unbuilt)
