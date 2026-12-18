@@ -452,8 +452,6 @@ export const KNOWN_LEAKS = {
     "h2-notes-athens::dimitra/nickname",
   ],
 };
-
-/** A needed value that no longer reaches the provider (over-redaction), or a needed identifier missing after restore. */
 export const KNOWN_LOSSES = {
   "inbox.extract.text": [
     "h2-coworking::receipt=20261204-0093",
@@ -495,7 +493,6 @@ export const KNOWN_LOSSES = {
     "h2-nif-invoice::merchant_tax=NIF 503 118 442",
     "h2-nif-invoice::tax=IVA 23%",
     "h2-nif-invoice::venue_address=Rua do Almada 77",
-    "h2-turkish-order::merchant=PAZARIM.COM",
     "h2-turkish-order::order=7788-3321-0094",
   ],
   "receipt.booking": [
