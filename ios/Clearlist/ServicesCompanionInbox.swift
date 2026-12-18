@@ -320,11 +320,12 @@ final class CompanionInboxApplier {
 
     // MARK: - Lists
 
-    /// This account's open lists (not archived, not templates) in Home order, so
+    /// This account's open lists (not archived, not templates, and not a group root, which holds no items; docs/groups/DESIGN.md
+    /// D40) in Home order, so
     /// companions show them as Home does and unchanged data encodes identically.
     static func activeLists(in context: ModelContext, accountScope: String) -> [ClearList] {
         let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { !$0.isArchived && !$0.isTemplate })
-        return ClearList.inHomeOrder(((try? context.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) && $0.isEverydayList })
+        return ClearList.inHomeOrder(((try? context.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) && $0.isEverydayList && !$0.isGroup })
     }
 
     /// The list Siri, widgets and the Watch treat as groceries — this device's own

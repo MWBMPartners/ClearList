@@ -859,6 +859,22 @@ enum ItemAttribution {
         if isNew, let server = SupabaseTimestamp.parse(remote.createdAt) {
             item.createdAt = createdAt(server: server, insertedAt: insertedAt)
         }
+        receiveRuleFields(remote, into: item)
+    }
+
+    /// The columns only the server writes (docs/groups/DESIGN.md D25, D33): who added it, who ticked it, and a tick
+    /// waiting for an admin. Always the server's, each written only when it changes. Servers before 20261219100100
+    /// send none of them, which leaves the item as it was.
+    static func receiveRuleFields(_ remote: RemoteListItem, into item: ListItem) {
+        if let added = remote.userId?.lowercased(), item.addedByUserID != added { item.addedByUserID = added }
+        let ticker = remote.isChecked ? remote.checkedById?.lowercased() : nil
+        if item.checkedByUserID != ticker, remote.isChecked || item.checkedByUserID != nil { item.checkedByUserID = ticker }
+        let pendingBy = remote.isChecked ? nil : remote.tickPendingBy?.lowercased()
+        if item.tickPendingBy != pendingBy { item.tickPendingBy = pendingBy }
+        let pendingAt = pendingBy == nil ? nil : SupabaseTimestamp.parse(remote.tickPendingAt)
+        if item.tickPendingAt != pendingAt { item.tickPendingAt = pendingAt }
+        let pendingName = pendingBy == nil ? nil : remote.tickPendingName
+        if item.tickPendingName != pendingName { item.tickPendingName = pendingName }
     }
 
     /// The server's creation time to the second, so every member reads the

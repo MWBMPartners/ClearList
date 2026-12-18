@@ -14,12 +14,16 @@ struct ListEntity: AppEntity {
     let id:    String   // ClearList UUID string
     let name:  String
     let emoji: String
+    /// The group it is in, shown as "in {group}" under the name (docs/groups/DESIGN.md D40); nil outside a group.
+    var groupName: String? = nil
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "List"
     static let defaultQuery = ListEntityQuery()
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(emoji) \(name)")
+        // OWNER REVIEW: the subtitle.
+        groupName.map { DisplayRepresentation(title: "\(emoji) \(name)", subtitle: "in \($0)") }
+            ?? DisplayRepresentation(title: "\(emoji) \(name)")
     }
 }
 
@@ -29,17 +33,17 @@ struct ListEntityQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [ListEntity] {
         AppGroupService.readWidgetData()
             .filter { identifiers.contains($0.id) }
-            .map    { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji) }
+            .map    { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji, groupName: $0.groupName) }
     }
 
     func suggestedEntities() async throws -> [ListEntity] {
         AppGroupService.readWidgetData()
-            .map { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji) }
+            .map { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji, groupName: $0.groupName) }
     }
 
     func defaultResult() async -> ListEntity? {
         WidgetListSnapshot.primary(in: AppGroupService.readWidgetData(), groceryID: AppGroupService.readGroceryListID())
-            .map { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji) }
+            .map { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji, groupName: $0.groupName) }
     }
 }
 
