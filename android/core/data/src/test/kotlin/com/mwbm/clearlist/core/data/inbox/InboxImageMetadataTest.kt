@@ -98,7 +98,7 @@ class InboxImageMetadataTest {
     ) = String(bytes, Charsets.ISO_8859_1).contains(text)
 
     @Test
-    fun `a jpeg with gps comes out without it and with the same pixel size`() {
+    fun aJPEGWithGPSComesOutWithoutIt() {
         val plain = picture(format = "jpg")
         val tagged = withMetadata(plain)
         assertTrue(has(tagged, "CanaryPhone") && has(tagged, "CanaryXmp") && has(tagged, "CanaryIptc"))
@@ -113,7 +113,7 @@ class InboxImageMetadataTest {
     }
 
     @Test
-    fun `a rotated jpeg keeps only its orientation`() {
+    fun aRotatedJPEGKeepsItsPixelsAndOrientation() {
         val out = InboxImageMetadata.strip(withMetadata(picture(format = "jpg"), orientation = 6))
         assertFalse(has(out, "CanaryPhone"))
         // SOI, then one 34-byte EXIF block that holds the orientation and nothing else.
@@ -155,7 +155,7 @@ class InboxImageMetadataTest {
     }
 
     @Test
-    fun `a png loses its text exif and time chunks and keeps its pixels`() {
+    fun aPNGWithMetadataComesOutWithoutIt() {
         val plain = picture(format = "png")
         // Insert after IHDR (8 byte signature + 25 byte chunk).
         val extra =
@@ -192,7 +192,7 @@ class InboxImageMetadataTest {
             .array()
 
     @Test
-    fun `a heic loses its exif and xmp items and keeps its length and image bytes`() {
+    fun aHEICWithGPSComesOutWithoutIt() {
         val image = ByteArray(64) { (it + 1).toByte() }
         val exif = "\u0000\u0000\u0000\u0006Exif\u0000\u0000MM\u0000*CanaryHeicGps".toByteArray(Charsets.ISO_8859_1)
         val xmp = "<x:xmpmeta>CanaryHeicXmp</x:xmpmeta>".toByteArray()
@@ -245,7 +245,7 @@ class InboxImageMetadataTest {
     }
 
     @Test
-    fun `bytes that are not the image they claim come back unchanged`() {
+    fun bytesThatAreNotAReadableImageAreStoredAsTheyCame() {
         val pngStub = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4)
         assertContentEquals(pngStub, InboxImageMetadata.strip(pngStub))
         val gif = "GIF89a".toByteArray()
@@ -267,10 +267,22 @@ class InboxImageMetadataTest {
             assertTrue(tagged.size > stored.size)
             assertEquals(MessageDigest.getInstance("SHA-256").digest(stored).joinToString("") { "%02x".format(it) }, item.sha256)
             assertEquals(item.sha256, box.items("alice").single().sha256)
-            // A PDF is stored byte for byte.
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aPDFAndTextAreStoredByteForByte() {
+        val dir = createTempDirectory("inbox-pdf").toFile()
+        try {
+            val box = InboxOutbox(dir)
             val pdf = "%PDF-1.7 Exif GPS".toByteArray()
             val doc = box.enqueueFile(ByteArrayInputStream(pdf), "a.pdf", "application/pdf", "alice", UUID.randomUUID())
             assertContentEquals(pdf, checkNotNull(box.payloadFile(doc)).readBytes())
+            val text = "Exif GPS CanaryPhone".toByteArray()
+            val note = box.enqueueFile(ByteArrayInputStream(text), "a.txt", "text/plain", "alice", UUID.randomUUID())
+            assertContentEquals(text, checkNotNull(box.payloadFile(note)).readBytes())
         } finally {
             dir.deleteRecursively()
         }
