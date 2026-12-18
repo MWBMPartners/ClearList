@@ -967,11 +967,7 @@ private fun ThroughGroupSection(
         }
     GroupedSection(
         header =
-            if (groupName != null) {
-                stringResource(R.string.share_through_group, groupName)
-            } else {
-                stringResource(R.string.share_through_plain)
-            },
+            groupName?.let { stringResource(R.string.share_through_group, it) },
         first = false,
         rows = rows,
     )
@@ -1298,7 +1294,7 @@ private fun DangerSection(
         // The owner of a list in a group leaves or hands over the group, not the list (iOS `GroupText.leaveViaGroup`; OWNER REVIEW).
         rows +=
             { position ->
-                GroupedRow(position, Modifier.testTag("share-leave-via-group")) {
+                GroupedRow(position) {
                     BasicText(GroupAdminText.LEAVE_VIA_GROUP, style = appText(13f, ClearlistTheme.colors.textSecondary))
                 }
             }

@@ -68,8 +68,9 @@ class ClearlistIconsTest {
         // 275 with M9b's five (bus.fill, ferry.fill, bed.double.fill, ticket.fill, calendar.badge.plus), 276 with M9a's one
         // (arrow.triangle.turn.up.right.diamond.fill), 277 with M9.10's None capsule and menu entry (minus.circle),
         // 278 with the AI trip itineraries' exclamationmark.circle, 280 with the Smart Inbox capture menu's folder and
-        // doc.viewfinder (S2-07).
-        assertEquals(280, ClearlistIcons.symbols.size)
+        // doc.viewfinder (S2-07), 285 with the list groups' five (arrow.uturn.backward.circle, clock.badge.checkmark,
+        // folder.badge.plus, rectangle.badge.minus, rectangle.badge.plus).
+        assertEquals(285, ClearlistIcons.symbols.size)
     }
 
     @Test
