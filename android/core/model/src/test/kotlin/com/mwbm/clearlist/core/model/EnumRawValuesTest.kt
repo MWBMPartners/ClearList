@@ -90,7 +90,7 @@ class EnumRawValuesTest {
         assertEquals(listOf("editor", "viewer"), InviteRole.entries.map { it.raw })
         assertEquals(listOf("going", "maybe", "not_going"), RsvpStatus.entries.map { it.raw })
         assertEquals("Can't Go", RsvpStatus.NOT_GOING.label)
-        assertEquals(listOf("collected", "given", "noted", "shopping"), ListAlertKind.entries.map { it.raw })
+        assertEquals(listOf("collected", "given", "noted", "shopping", "reviewed"), ListAlertKind.entries.map { it.raw })
         assertEquals(
             listOf(
                 "added",

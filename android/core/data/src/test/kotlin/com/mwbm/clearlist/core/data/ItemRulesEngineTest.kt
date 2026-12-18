@@ -314,4 +314,26 @@ class ItemRulesEngineTest {
     private object ItemRuleTextFor {
         val delete = com.mwbm.clearlist.core.featureslogic.ItemRuleText.ONLY_ADMINS_DELETE
     }
+
+    @Test
+    fun `the feed reads the new actions and still drops unknown ones`() {
+        fun row(
+            action: String,
+            count: Int? = null,
+            item: String? = null,
+        ) = com.mwbm.clearlist.core.network.ListActivityRow(
+            id = UUID.randomUUID().toString(),
+            userId = me,
+            userName = "Sam",
+            action = action,
+            itemName = item,
+            createdAt = "2026-12-18T09:00:00+00:00",
+            itemCount = count,
+        )
+        assertEquals("cleared 6 ticked items", ActivityEntry.from(row("cleared", 6))!!.description)
+        assertEquals("approved 2 ticks", ActivityEntry.from(row("tick_confirmed", 2))!!.description)
+        assertEquals("changed the list rules", ActivityEntry.from(row("rules_changed", item = "chores"))!!.description)
+        assertEquals("emptied the history", ActivityEntry.from(row("history_emptied"))!!.description)
+        assertNull(ActivityEntry.from(row("from_the_future")))
+    }
 }

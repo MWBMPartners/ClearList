@@ -81,6 +81,7 @@ public class GroupError(
         HAS_CHILDREN,
         HAS_BILLS,
         TOO_MANY,
+        DELETED,
 
         /** `PGRST202`: the server lacks the feature (the migrations aren't applied yet). */
         UNAVAILABLE,
@@ -97,7 +98,7 @@ public class GroupError(
             Reason.IN_GROUP -> GroupText.IN_GROUP
             Reason.NOT_A_GROUP -> GroupText.NOT_A_GROUP
             Reason.IN_OTHER_GROUP -> GroupText.IN_OTHER_GROUP
-            Reason.GROUP_MISSING -> GroupText.GROUP_GONE
+            Reason.GROUP_MISSING, Reason.DELETED -> GroupText.GROUP_GONE
             Reason.OTHER_OWNER -> GroupText.OTHER_OWNER
             Reason.HAS_BILLS -> GroupText.HAS_BILLS
             Reason.TOO_MANY -> GroupText.TOO_MANY
@@ -141,6 +142,7 @@ public class GroupError(
                             "has_children" -> Reason.HAS_CHILDREN
                             "has_bills" -> Reason.HAS_BILLS
                             "too_many" -> Reason.TOO_MANY
+                            "deleted" -> Reason.DELETED
                             else -> Reason.OTHER
                         }
                     else -> Reason.OTHER

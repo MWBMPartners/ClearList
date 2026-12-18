@@ -675,6 +675,10 @@ public class SharedListSyncEngine(
         val fields = SyncedItemFields.from(item.fitServerBounds())
         val baseline = itemPushCoordinator.sentFields[item.id] ?: serverFields[item.id]
         noteAlerts(item, list, fields, baseline)
+        // Under approval a member's tick shows as waiting at once, until the server's reply settles it (§5.2 "Ticks").
+        if (fields.isChecked && baseline?.isChecked != true && list.rules.tickApproval && !itemActor(list).isAdmin) {
+            optimisticPending.value = optimisticPending.value + item.id
+        }
         itemJournal.record(item.id, list.id, fields, baseline)
         // Journal before starting I/O: the process may die before the request fails.
         enqueueUpsert(item.id)
@@ -739,7 +743,7 @@ public class SharedListSyncEngine(
                     launch { alerts.itemCollected(list.id, ListStats(store.items(list.id, list.copyScope), null).allCollected) }
                 ListAlertKind.GIVEN -> alerts.itemGiven(item.id, list.id)
                 ListAlertKind.NOTED -> alerts.itemNoted(item.id, list.id)
-                ListAlertKind.SHOPPING -> Unit
+                ListAlertKind.SHOPPING, ListAlertKind.REVIEWED -> Unit
             }
         }
     }
@@ -1615,6 +1619,8 @@ public class SharedListSyncEngine(
     ): ReviewReply =
         withLease {
             val reply = backend.reviewTicks(listId, items, action)
+            // The ticker is told by the server from this call (P6); a withdraw sends nothing.
+            if (action != ReviewAction.WITHDRAW) alerts?.tellReviewed(listId)
             optimisticPending.value = optimisticPending.value - items.toSet()
             resync(listId)
             reply

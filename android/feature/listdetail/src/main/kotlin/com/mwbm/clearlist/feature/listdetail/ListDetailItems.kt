@@ -688,7 +688,7 @@ internal fun ItemRowFor(
         }
     ItemRow(
         name = item.name,
-        isChecked = item.isChecked,
+        isChecked = item.isChecked && !pending,
         listColorHex = content.accentColorHex,
         onToggle = onToggle,
         isPending = pending,
