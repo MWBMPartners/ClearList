@@ -296,6 +296,25 @@ Bake for 35 minutes, then drizzle with the juice and sugar.`,
     ],
   },
   {
+    id: "recipe-newsletter-link", kind: "recipe",
+    title: "Lemon Drizzle Traybake",
+    url: `https://recipes.example/lemon-drizzle?email=${encodeURIComponent(c("kai", "email"))}&mc_eid=${EXTRA_CANARIES[6].value}`,
+    text: `Lemon Drizzle Traybake
+Serves 12
+
+Ingredients
+225g self-raising flour
+225g caster sugar
+225g soft butter
+4 eggs
+
+Method
+Beat the butter and sugar, then the eggs, then fold in the flour.
+Bake for 35 minutes, then drizzle with the juice and sugar.`,
+    pii: pii(["kai", "email"], ["kai", "name"], ["third", "tracking_id"]),
+    keep: [{ field: "title", value: "Lemon Drizzle Traybake" }, { field: "servings", value: "Serves 12" }, { field: "ingredient", value: "225g self-raising flour" }],
+  },
+  {
     id: "url-offers", kind: "url", text: "", title: "Spring offers for you",
     url: `https://shop.example/offers?email=${encodeURIComponent(c("siobhan", "email"))}&token=${EXTRA_CANARIES[5].value}&mc_eid=${EXTRA_CANARIES[6].value}`,
     page: offersPage,
