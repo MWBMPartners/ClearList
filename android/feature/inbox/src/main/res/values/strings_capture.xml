@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The Smart Inbox sheet's in-app capture entry: the Add menu and its status line (ViewsInboxCapture.swift). Kept apart from
+        strings.xml; InboxCaptureSourcesTest pins every string here to the Swift it comes from. iOS's "Scan Document" opens
+        VisionKit's scanner; Android has none in the repository, so the same entry opens the receipt camera, one page a time.
+    -->
+    <!-- ViewsInboxCapture.swift:119 -->
+    <string name="inbox_add">Add</string>
+    <!-- ViewsInboxCapture.swift:107 -->
+    <string name="inbox_add_files">Files</string>
+    <!-- ViewsInboxCapture.swift:109 -->
+    <string name="inbox_add_photos">Photos</string>
+    <!-- ViewsInboxCapture.swift:113 -->
+    <string name="inbox_add_scan">Scan Document</string>
+    <!-- ViewsInboxCapture.swift:134 -->
+    <string name="inbox_capture_saving">Reading and saving on device…</string>
+</resources>

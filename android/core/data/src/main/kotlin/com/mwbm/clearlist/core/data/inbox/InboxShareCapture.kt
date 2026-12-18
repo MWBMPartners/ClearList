@@ -269,6 +269,17 @@ public class InboxShareCapture(
 
         private fun fileMime(declared: String): String? = declared.takeIf { it in EXTENSIONS }
 
+        /**
+         * Whether a file's declared type is one a PDF or image capture goes on with: a type the inbox takes, or none usable (the
+         * bytes then decide). The in-app capture ([InboxAppCapture]) turns every other type away, text included.
+         */
+        internal fun takesFileType(declared: String): Boolean =
+            fileMime(declared) != null ||
+                declared.isEmpty() ||
+                declared == "application/octet-stream" ||
+                declared == "*/*" ||
+                declared == "image/*"
+
         /** A file's type from its first bytes, for a sender that gave no usable one (the server checks them again). */
         internal fun sniff(
             head: ByteArray,

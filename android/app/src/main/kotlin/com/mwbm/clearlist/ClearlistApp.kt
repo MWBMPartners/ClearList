@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
@@ -87,6 +88,8 @@ class ClearlistApp : Application() {
             removeStaleInboxExports(this@ClearlistApp)
             // P1-L4: a previewed original a closed app left in the cache.
             inboxOriginals.get().removeAll()
+            // S2-22: at launch no capture is running, so every copy the in-app capture left (a crash, a kill) goes, and nothing else.
+            InboxCaptureTemp.sweep(cacheDir)
         }
         // The app in front reads the inbox's state (iOS ContentView, scenePhase .active): register a key, send the outbox, poll.
         ProcessLifecycleOwner.get().lifecycle.addObserver(

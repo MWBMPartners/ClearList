@@ -209,6 +209,9 @@ public interface InboxHost {
     /** False for a suggestion with nowhere to go (a recipe that isn't in a list). */
     public fun canOpenHeadsUp(finding: InboxFinding): Boolean = true
 
+    /** The in-app capture (the Add menu: Files, Photos, Scan Document); null shows no Add button, as a screenshot's stand-in has none. */
+    public val capture: InboxCaptureModel? get() = null
+
     /** Whether the host makes rules ("Always Do This"); a screenshot's stand-in doesn't, so only the app's own host shows the button. */
     public val supportsRules: Boolean get() = false
 
@@ -295,10 +298,14 @@ public fun InboxSheetContent(
     // Suggestions from the proactive checks on this device's own data, recomputed when the sheet opens and when the rows change.
     var headsUp by remember { mutableStateOf<List<InboxFinding>>(emptyList()) }
     LaunchedEffect(host, state.rows) { headsUp = host.headsUp() }
+    val capture = host.capture
+    val captureActions = capture?.let { rememberInboxCaptureActions(it) }
+    val captureState = capture?.state?.collectAsStateWithLifecycle()?.value ?: InboxCaptureState.Idle
     Column(Modifier.fillMaxSize().testTag(INBOX_SHEET_TAG).semantics { paneTitle = title }) {
         SheetBar(
             title = title,
             height = 64.dp,
+            leading = captureActions?.let { actions -> { InboxAddButton(captureState != InboxCaptureState.Saving, actions) } },
             trailing = {
                 SheetButton(
                     stringResource(R.string.inbox_done),
@@ -308,6 +315,7 @@ public fun InboxSheetContent(
                 )
             },
         )
+        InboxCaptureStatus(captureState)
         if (groups.isEmpty() && headsUp.isEmpty()) {
             InboxEmptyState(Modifier.weight(1f))
         } else {
