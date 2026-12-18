@@ -199,7 +199,7 @@ enum InboxListMatcher {
     /// Personal everyday lists this account can add to (never a shared list, a trip, a template or another account's).
     static func candidates(in lists: [ClearList], scope: String) -> [ClearList] {
         let live = lists.filter { list in
-            !list.isDeleted && list.isEverydayList && !list.isTemplate && !list.isSharedRemotely && !list.isItinerary
+            !list.isDeleted && list.isEverydayList && !list.isGroup && !list.isTemplate && !list.isSharedRemotely && !list.isItinerary
                 && (list.backupAccountScope == nil || list.backupAccountScope == AccountDataMigration.unassignedBackup
                     || list.backupAccountScope == scope)
         }

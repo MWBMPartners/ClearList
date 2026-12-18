@@ -30,6 +30,15 @@ struct ActivityEntry: Identifiable {
         case ownerChanged(target: String)
         /// The owner left and this member took over (`became_owner`, written by the server).
         case becameOwner
+        // Item rules and history (docs/groups/DESIGN.md D28; OWNER REVIEW for every phrase below).
+        /// A bulk clear: one row for `count` ticked items.
+        case cleared(count: Int)
+        case restoredItem(emoji: String, name: String)
+        case rulesChanged
+        /// An admin approved or rejected waiting ticks; `count` is how many.
+        case ticksApproved(count: Int)
+        case ticksRejected(count: Int)
+        case historyEmptied
     }
 
     let id = UUID()
@@ -52,6 +61,12 @@ struct ActivityEntry: Identifiable {
         case .adminRemoved(let target):           return TripAIText.removedAdminPhrase(target)
         case .ownerChanged(let target):           return TripAIText.madeOwnerPhrase(target)
         case .becameOwner:                        return TripAIText.becameOwnerPhrase
+        case .cleared(let count):                 return "cleared \(count) ticked \(count == 1 ? "item" : "items")"
+        case .restoredItem(let emoji, let name):  return "restored \(emoji) \(name)"
+        case .rulesChanged:                       return "changed the list rules"
+        case .ticksApproved(let count):           return "approved \(count) \(count == 1 ? "tick" : "ticks")"
+        case .ticksRejected(let count):           return "rejected \(count) \(count == 1 ? "tick" : "ticks")"
+        case .historyEmptied:                     return "emptied the history"
         }
     }
 }

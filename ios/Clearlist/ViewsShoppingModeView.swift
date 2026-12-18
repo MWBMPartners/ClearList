@@ -110,7 +110,8 @@ enum ShoppingTrip {
                 in: context
             )
         }
-        for list in lists where list.isPermanent && !list.isSharedViewer {
+        for list in lists where list.isPermanent && !list.isSharedViewer
+            && (!list.isSharedRemotely || ItemRules.canClearTicked(SharedListSyncEngine.shared.itemActor(for: list), list.rules)) {
             PermanentListCycle.archiveTripAndClear(list, in: context) { item in
                 SharedListSyncEngine.shared.itemWillBeDeleted(item, from: list)
             }

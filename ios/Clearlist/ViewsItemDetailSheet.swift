@@ -717,7 +717,23 @@ struct ItemDetailSheet: View {
 
     // MARK: - Delete
 
+    /// What the list's rules let this person remove (docs/groups/DESIGN.md D20); every item on a personal list.
+    private var canRemoveByRules: Bool {
+        guard let list = item.list else { return true }
+        return SharedListSyncEngine.shared.canRemove(item, from: list)
+    }
+
+    @ViewBuilder
     private var deleteSection: some View {
+        if canRemoveByRules { deleteButton } else {
+            Text(ItemRules.deleteRefusal)   // OWNER REVIEW
+                .appFont(size: 12)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var deleteButton: some View {
         Button(role: .destructive) {
             if let onDelete {
                 guard !isReadOnly else { return }

@@ -32,6 +32,8 @@ struct PlanActions {
     var setTime: ((Int?) -> Void)? = nil
     /// F2 §9.1: today, in the stop's zone, when it's one of `days` (`TripToday.day`), for "Move to Today"; else nil.
     var today: String? = nil
+    /// The person may not remove this plan (the item rules, docs/groups/DESIGN.md D27): the move is offered as a copy.
+    var movesAsCopy = false
 }
 
 /// An Idea card's vote on the ideas board (M9c §A6): the tally and what a tap does.
@@ -371,7 +373,7 @@ struct PlanMoveMenus: View {
                 ForEach(actions.stops, id: \.id) { stop in
                     Button(stop.name) { actions.moveToStop(stop) }
                 }
-            } label: { Label("Move to Stop", systemImage: "arrow.right.circle") }
+            } label: { Label(ItemMove.stopTitle(asCopy: actions.movesAsCopy), systemImage: "arrow.right.circle") }
         }
     }
 }
@@ -399,7 +401,7 @@ private struct PlanAccessibilityActions: ViewModifier {
                     }
                     if item.dayDate != nil { Button("Move to Ideas") { actions.moveToIdeas() } }
                     ForEach(actions.stops, id: \.id) { stop in
-                        Button("Move to \(stop.name)") { actions.moveToStop(stop) }
+                        Button("\(ItemMove.verb(asCopy: actions.movesAsCopy)) to \(stop.name)") { actions.moveToStop(stop) }
                     }
                     Button("Delete") { actions.delete() }
                 }

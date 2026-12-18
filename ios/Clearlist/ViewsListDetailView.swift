@@ -59,6 +59,12 @@ struct ListDetailView: View {
     // ── Undo delete ───────────────────────────────────────────────────
     @State private var pendingDelete: ListItem?
     @State private var showUndoToast      = false
+    @State private var showHistory = false
+    @State private var showRules = false
+    @State private var showPendingSheet = false
+    /// A bulk clear waiting out its Undo window (the items are off the list, not yet deleted).
+    @State private var pendingClear: [ListItem] = []
+    @State private var clearTask: Task<Void, Never>?
     @State private var undoTask: Task<Void, Never>?
 
     // ── Empty state ───────────────────────────────────────────────────
@@ -108,6 +114,16 @@ struct ListDetailView: View {
     }
 
     /// True when the current user can only view this shared list.
+    // MARK: Item rules (docs/groups/DESIGN.md D20, D32; ModelsGroups.swift)
+
+    /// This account's standing for the rules (the owner and admins can do everything).
+    private var ruleActor: ItemActor { syncEngine.itemActor(for: list) }
+    /// Press and hold ▸ Delete, swipe, clear: what the rules let this person remove.
+    private func canDelete(_ item: ListItem) -> Bool { !isReadOnlyShare && ItemRules.canRemove(ruleActor, list.rules, item.ruleFacts) }
+    private var canClearTicked: Bool { !isReadOnlyShare && !list.isTemplate && ItemRules.canClearTicked(ruleActor, list.rules) }
+    private var canAddItems: Bool { !list.isSharedRemotely || ItemRules.canAdd(ruleActor, list.rules) }
+    private var pendingTickCount: Int { list.isSharedRemotely ? list.items.filter(\.isTickPending).count : 0 }
+
     private var isReadOnlyShare: Bool {
         !ListViewSafety.isAvailable(list, in: modelContext) || list.isSharedViewer
     }
@@ -468,6 +484,20 @@ struct ListDetailView: View {
                 ListEventCard(list: list, replies: eventReplies, accentColor: accentColor) { showEventSheet = true }
             }
 
+            if ruleActor.isAdmin, pendingTickCount > 0 {
+                PendingTicksBanner(count: pendingTickCount) { showPendingSheet = true }
+                    .padding(.vertical, 6)
+            }
+            if list.isSharedRemotely, let note = ItemRules.footnote(ruleActor, list.rules) {
+                Text(note)
+                    .appFont(size: 12)
+                    .foregroundStyle(Theme.current.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 4)
+                    .accessibilityIdentifier("rules-footnote")
+            }
+
             if let request = WeatherRequest.forList(list) {
                 WeatherStrip(request: request, placeName: list.effectivePlace?.name ?? "", accentColor: accentColor) { weatherDay = $0 }
             }
@@ -578,7 +608,7 @@ struct ListDetailView: View {
             CombinedShoppingModeView(session: session)
         }
         .sheet(isPresented: $showShareListSheet) {
-            ShareListSheet(list: list, onLeave: { dismiss() })
+            ShareEntrySheet(list: list, onLeave: { dismiss() })
         }
         .sheet(isPresented: $showScheduleSheet) {
             ListScheduleSheet(list: list)
@@ -619,6 +649,7 @@ struct ListDetailView: View {
             hideLinkToast()
             tapGate.cancel()
             commitPendingDelete()
+            commitPendingClear()
             if let id = subscribedListID {
                 syncEngine.unsubscribe(from: id)
                 subscribedListID = nil
@@ -636,6 +667,8 @@ struct ListDetailView: View {
                  ? "They're removed for everyone on this list. Items still to get stay put."
                  : "They're removed from this list. Items still to get stay put.")
         }
+        .modifier(ListRulesSheets(list: list, showHistory: $showHistory, showRules: $showRules,
+                                  showPending: $showPendingSheet, toast: { showTemplateToast($0) }))
         .sheet(isPresented: $showActivityFeed) {
             ActivityFeedSheet(entries: syncEngine.activityByList[list.id] ?? [])
         }
@@ -928,7 +961,7 @@ struct ListDetailView: View {
                     count: items.count,
                     isExpanded: $isCollectedExpanded,
                     // A template's ticked items are part of the template, not a finished shop.
-                    onClear: isReadOnlyShare || list.isTemplate ? nil : { showClearCollectedConfirm = true }
+                    onClear: !canClearTicked ? nil : { showClearCollectedConfirm = true }
                 )
                 .modifier(DetailTitleChrome(padded: false))
                 if isCollectedExpanded {
@@ -1002,7 +1035,7 @@ struct ListDetailView: View {
         }
         // Swipe left → delete with undo (full swipe enabled)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            if !isReadOnlyShare {
+            if canDelete(item) {
                 Button(role: .destructive) {
                     deleteWithUndo(item)
                 } label: {
@@ -1026,7 +1059,7 @@ struct ListDetailView: View {
                     Label(item.isChecked ? "Uncollect" : "Collect",
                           systemImage: item.isChecked ? "circle" : "checkmark.circle")
                 }
-                if !item.isChecked {
+                if canCrossOut(item) {
                     Button { toggleCrossOut(item) } label: {
                         Label(item.isCrossedOut ? "Restore" : "Cross Out",
                               systemImage: item.isCrossedOut ? "arrow.uturn.backward" : "strikethrough")
@@ -1046,9 +1079,16 @@ struct ListDetailView: View {
                         Label("Who's Getting It", systemImage: "person.crop.circle")
                     }
                 }
-                Divider()
-                Button(role: .destructive) { deleteWithUndo(item) } label: {
-                    Label("Delete", systemImage: "trash")
+                if canDelete(item) {
+                    Divider()
+                    Button(role: .destructive) { deleteWithUndo(item) } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+                if item.isTickPending, item.tickPendingBy == syncEngine.myUserIDForRules {
+                    Button { Task { try? await syncEngine.reviewTicks([item], in: list, action: .withdraw) } } label: {
+                        Label("Withdraw Tick", systemImage: "arrow.uturn.backward")   // OWNER REVIEW
+                    }
                 }
             }
         }
@@ -1339,6 +1379,15 @@ struct ListDetailView: View {
                     Button { showActivityFeed = true } label: {
                         Label("Activity", systemImage: "clock.arrow.circlepath")
                     }
+                    // OWNER REVIEW: "Done and removed" and "List Rules".
+                    Button { showHistory = true } label: {
+                        Label("Done and removed", systemImage: "arrow.uturn.backward.circle")
+                    }
+                    .accessibilityIdentifier("list-history")
+                    Button { showRules = true } label: {
+                        Label("List Rules", systemImage: "slider.horizontal.3")
+                    }
+                    .accessibilityIdentifier("list-rules")
                     Button { setAlertsMuted(!alertsMuted) } label: {
                         Label(alertsMuted ? "Unmute Alerts" : "Mute Alerts",
                               systemImage: alertsMuted ? "bell" : "bell.slash")
@@ -1349,7 +1398,7 @@ struct ListDetailView: View {
             // The clears, last and on their own: each asks first.
             if !isReadOnlyShare && !list.isTemplate {
                 Section {
-                    if !list.collectedItems.isEmpty {
+                    if !list.collectedItems.isEmpty && canClearTicked {
                         Button(role: .destructive) {
                             showClearCollectedConfirm = true
                         } label: {
@@ -1470,18 +1519,63 @@ struct ListDetailView: View {
         }
     }
 
+    /// Clear ticked items: every editor may when the rules allow, an admin always (scope 14). The items leave the list at
+    /// once and the toast offers Undo for a few seconds; then each is removed on its own (so it lands in "Done and
+    /// removed", one feed row for the lot, D28).
     private func clearCollected() {
-        guard !isReadOnlyShare, !list.isTemplate else { return }
+        guard canClearTicked else { return }
         commitPendingDelete()
+        commitPendingClear()
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
-        let list = list
+        let items = list.collectedItems.filter { ListViewSafety.isAvailable($0, in: modelContext) }
+        guard !items.isEmpty else { return }
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            CollectedItems.clear(from: list, in: modelContext) { item in
-                syncEngine.itemWillBeDeleted(item, from: list)
-            }
+            for item in items { list.removeItem(item) }
+            list.completedAt = nil
+            list.markAsUpdated()
             isCollectedExpanded = false
+        }
+        pendingClear = items
+        AccessibilityNotification.Announcement("\(Self.clearedMessage(items.count)). Undo available.").post()
+        clearTask?.cancel()
+        clearTask = Task {
+            try? await Task.sleep(for: .seconds(Self.undoWindow))
+            guard !Task.isCancelled else { return }
+            await MainActor.run { commitPendingClear() }
+        }
+    }
+
+    /// "Cleared 6 ticked items" (the bulk clear's Undo toast).
+    static func clearedMessage(_ count: Int) -> String {
+        "Cleared \(count) ticked \(count == 1 ? "item" : "items")"   // OWNER REVIEW
+    }
+
+    private func commitPendingClear() {
+        clearTask?.cancel()
+        clearTask = nil
+        let items = pendingClear
+        pendingClear = []
+        guard !items.isEmpty else { return }
+        var sent = 0
+        for item in items where ListViewSafety.isAvailable(item, in: modelContext) {
+            syncEngine.itemWillBeDeleted(item, from: list, logsFeed: false)
+            modelContext.delete(item)
+            sent += 1
+        }
+        syncEngine.itemsCleared(count: sent, in: list)
+    }
+
+    private func undoClear() {
+        clearTask?.cancel()
+        clearTask = nil
+        let items = pendingClear
+        pendingClear = []
+        withAnimation {
+            for item in items where ListViewSafety.isAvailable(item, in: modelContext) && !list.items.contains(where: { $0 === item }) {
+                list.items.append(item)
+            }
         }
     }
 
@@ -1512,7 +1606,7 @@ struct ListDetailView: View {
             }
 
             // Quick Add chips (all list types, hidden while keyboard is up)
-            if !addBarFocused && !isReadOnlyShare {
+            if !addBarFocused && !isReadOnlyShare && canAddItems {
                 QuickAddChipsRow(
                     chips: visibleChips,
                     tappedChips: tappedChips,
@@ -1537,6 +1631,19 @@ struct ListDetailView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
+            } else if !canAddItems {
+                bottomToasts
+                Divider()
+                HStack(spacing: 6) {
+                    Image(systemName: "lock")
+                        .appFont(size: 13, weight: .semibold)
+                    Text(ItemRules.addRefusal)   // OWNER REVIEW
+                        .appFont(size: 13, weight: .medium)
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .accessibilityIdentifier("add-refused-note")
             } else {
                 AddItemPanel(
                     listType: list.listType,
@@ -1623,6 +1730,14 @@ struct ListDetailView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+
+        if !pendingClear.isEmpty {
+            ToastBar(message: Self.clearedMessage(pendingClear.count), action: undoClear)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .accessibilityIdentifier("clear-undo-toast")
         }
 
         // Undo toast (never reads a pending item a remote change has deleted
@@ -1917,7 +2032,12 @@ struct ListDetailView: View {
     private var crossOutGesture: CrossOutGesture { .from(crossOutGestureRaw) }
 
     /// Only an unchecked item, on a list you can edit.
-    private func canCrossOut(_ item: ListItem) -> Bool { !isReadOnlyShare && !item.isChecked }
+    private func canCrossOut(_ item: ListItem) -> Bool {
+        guard !isReadOnlyShare, !item.isChecked else { return false }
+        guard list.isSharedRemotely else { return true }
+        return item.isCrossedOut ? ItemRules.canRestoreCrossOut(ruleActor, list.rules, item.ruleFacts)
+                                 : ItemRules.canCrossOut(ruleActor, list.rules, item.ruleFacts)
+    }
 
     /// Double Tap mode defers the row's single tap; collected rows, viewers and edit mode stay instant.
     private func usesDoubleTap(_ item: ListItem) -> Bool {
@@ -1947,6 +2067,18 @@ struct ListDetailView: View {
     private func toggleCheck(_ item: ListItem) {
         guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
         let wasChecked = item.isChecked
+        if list.isSharedRemotely {
+            // The rules (docs/groups/DESIGN.md D32): a tick the server would drop isn't sent.
+            let allowed = wasChecked
+                ? ItemRules.canUntick(ruleActor, list.rules, item.ruleFacts)
+                : ItemRules.tick(ruleActor, list.rules, item.ruleFacts) != .refused
+            guard allowed else { showTemplateToast(ItemRules.tickRefusal); return }
+            if item.isTickPending {
+                // Waiting for an admin: an admin's tap approves it; the ticker withdraws from the row's menu.
+                if ruleActor.isAdmin { Task { try? await syncEngine.reviewTicks([item], in: list, action: .confirm) } }
+                return
+            }
+        }
         #if canImport(UIKit)
         HapticFeedback.impact(.medium)
         #endif
@@ -2057,6 +2189,7 @@ struct ListDetailView: View {
 
     private func deleteWithUndo(_ item: ListItem) {
         guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        guard canDelete(item) else { showTemplateToast(ItemRules.deleteRefusal); return }
         commitPendingDelete()          // commit any previous pending delete
         hideLinkToast()                // the newest toast wins
         #if canImport(UIKit)

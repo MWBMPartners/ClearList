@@ -384,6 +384,12 @@ struct ContentView: View {
         AIExportService.write(lists: aiLists, sections: aiReceiptSections, accountScope: accountScope)
     }
 
+    /// Group roots' names by id, for the "in {group}" line under a list in companion pickers.
+    private func groupNamesByID() -> [UUID: String] {
+        let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        return Dictionary(all.filter { $0.isGroup && !$0.isDeleted }.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
     private func activeLists() -> [ClearList] {
         CompanionInboxApplier.activeLists(in: modelContext, accountScope: accountScope)
     }
@@ -391,7 +397,8 @@ struct ContentView: View {
     /// What widgets, the Watch and Siri see of `lists`, in list order. Crossed-out
     /// items are left out (decision D3), so every companion row and count ignores
     /// them with no change to the snapshot format or to older Watch builds.
-    static func widgetSnapshots(of lists: [ClearList], accountScope: String) -> [WidgetListSnapshot] {
+    static func widgetSnapshots(of lists: [ClearList], accountScope: String,
+                                groupNames: [UUID: String] = [:]) -> [WidgetListSnapshot] {
         lists.map { list in
             WidgetListSnapshot(
                 id:             list.id.uuidString,
@@ -415,7 +422,8 @@ struct ContentView: View {
                     )
                 },
                 accountScope: accountScope,
-                isReadOnly: list.isSharedViewer
+                isReadOnly: list.isSharedViewer,
+                groupName: list.groupID.flatMap { groupNames[$0] }
             )
         }
     }
@@ -429,7 +437,7 @@ struct ContentView: View {
         }, accountScope: accountScope)
 
         // Full snapshots — widget rendering
-        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope)
+        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID())
 
         // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
         let primary = CompanionInboxApplier.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)

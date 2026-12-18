@@ -308,6 +308,7 @@ struct ShareListSheet: View {
                     inviteSection
                 }
                 membersSection
+                throughGroupSection
                 if showsAdmins, TripAIAdminRules.showsPrivacyRow(isAvailable: ai.isAvailable, state: aiState) {
                     privacySection
                 }
@@ -450,6 +451,37 @@ struct ShareListSheet: View {
     private func send(_ invite: ShareInvite) {
         guard let link = invite.joinURLString, ListViewSafety.isAvailable(list, in: modelContext) else { return }
         OutgoingShare.present(urlString: link, message: "Tap to join \(list.name) on ClearList:")
+    }
+
+    // ── Through the group (a list in a group; docs/groups/DESIGN.md §5.3 6) ──
+
+    /// The group this list is in, when this device has it: only people who can see the group get its name.
+    @Query private var everyList: [ClearList]
+    private var groupOfList: ClearList? {
+        list.groupID.flatMap { id in everyList.first { $0.id == id && $0.isGroup } }
+    }
+
+    /// The people who reach this list through its group, read-only, after the list's own members.
+    @ViewBuilder private var throughGroupSection: some View {
+        if let state = membersState, !state.groupMembers.isEmpty {
+            Section {
+                ForEach(state.groupMembers, id: \.userId) { person in
+                    HStack(spacing: 12) {
+                        AvatarCircle(name: person.displayName ?? "Member",
+                                     colorHex: Collaborator.avatarColorHex(for: person.userId), size: 28)
+                        Text(person.displayName ?? "Member").appFont(size: 15)
+                        Spacer(minLength: 6)
+                        Text(roleLabel(person.role)).appFont(size: 12).foregroundStyle(Theme.current.textSecondary)
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("group-member-\(person.displayName ?? person.userId)")
+                }
+            } header: {
+                // A list-only member sees no heading (the group isn't theirs to read): OWNER REVIEW.
+                if let group = groupOfList { Text("Through \(group.name)") }
+            }
+        }
     }
 
     // ── Members ────────────────────────────────────────────────────────────
@@ -663,7 +695,9 @@ struct ShareListSheet: View {
 
     private var adminDialog: (title: String, message: String, button: String) {
         guard let change = adminChange else { return ("", "", "") }
-        let text = TripAIAdminRules.confirmation(change.action, name: change.member.displayName ?? "Member", role: change.member.role)
+        let name = change.member.displayName ?? "Member"
+        let text = isTrip ? TripAIAdminRules.confirmation(change.action, name: name, role: change.member.role)
+                          : GroupText.confirmation(change.action, name: name, role: change.member.role)
         return (text.title, text.message, TripAIAdminRules.title(change.action))
     }
 
@@ -673,6 +707,13 @@ struct ShareListSheet: View {
         adminChange = nil
         Task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            guard isTrip else {
+                // Admins on a plain shared list or a group (docs/groups/DESIGN.md P2): the same RPC, no AI state.
+                do { try await SupabaseManager.shared.setListAdmin(listID: list.id, member: member, enabled: enabled) }
+                catch { fail(LocalizedStringKey(TripAIText.couldntChangeAdmin), error) }
+                try? await engine.refreshMembers(listID: list.id)
+                return
+            }
             if await ai.perform(.setAdmin(member: member, enabled: enabled), trip: list.id) == nil {
                 fail(LocalizedStringKey(TripAIText.couldntChangeAdmin), ai.error(list.id)?.message ?? TripAIText.tryAgain)
             }

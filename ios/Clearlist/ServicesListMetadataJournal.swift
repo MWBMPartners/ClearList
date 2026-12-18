@@ -22,10 +22,14 @@ struct SyncedListMetadata: Codable, Equatable {
     var parentListID: String? = nil
     var rootListID: String? = nil
     var sortOrderInParent: Int? = nil
+    /// The group the list is in (`group_id`, 20261219100000): the fifth structure column, owner-only like the
+    /// other four (docs/groups/DESIGN.md D15). Lowercased. Journals written before groups decode it as nil.
+    var groupID: String? = nil
 
     init(name: String, emoji: String, accentColorHex: String, budget: Double?,
          eventAt: Int? = nil, eventPlace: String? = nil, eventEndAt: Int? = nil, place: Place? = nil,
-         layout: String? = nil, parentListID: String? = nil, rootListID: String? = nil, sortOrderInParent: Int? = nil) {
+         layout: String? = nil, parentListID: String? = nil, rootListID: String? = nil, sortOrderInParent: Int? = nil,
+         groupID: String? = nil) {
         self.name = name; self.emoji = emoji
         self.accentColorHex = accentColorHex; self.budget = ServerBounds.amount(budget)
         self.eventAt = eventAt; self.eventPlace = eventPlace
@@ -33,6 +37,7 @@ struct SyncedListMetadata: Codable, Equatable {
         self.layout = ServerBounds.layout(layout)
         self.parentListID = parentListID?.lowercased(); self.rootListID = rootListID?.lowercased()
         self.sortOrderInParent = ServerBounds.sortOrderInParent(sortOrderInParent)
+        self.groupID = groupID?.lowercased()
     }
 
     init(_ list: ClearList) {
@@ -47,6 +52,7 @@ struct SyncedListMetadata: Codable, Equatable {
         parentListID = list.parentListID?.uuidString.lowercased()
         rootListID = list.rootListID?.uuidString.lowercased()
         sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent)
+        groupID = list.groupID?.uuidString.lowercased()
     }
 
     /// Remote places are re-bounded (unlike `event_place`): rounding is idempotent,
@@ -64,6 +70,7 @@ struct SyncedListMetadata: Codable, Equatable {
         parentListID = list.parentListID?.lowercased()
         rootListID = list.rootListID?.lowercased()
         sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent)
+        groupID = list.groupID?.lowercased()
     }
 
     /// Field by field; `eventPlace` scalar by scalar (`ClearList.sameText`), not by Swift's canonical equivalence,
@@ -76,14 +83,16 @@ struct SyncedListMetadata: Codable, Equatable {
 
     // MARK: Structure (M5)
 
-    /// The four structure fields are equal.
+    /// The five structure fields are equal.
     func hasSameStructure(as other: Self) -> Bool {
         layout == other.layout && parentListID == other.parentListID && rootListID == other.rootListID
-            && sortOrderInParent == other.sortOrderInParent
+            && sortOrderInParent == other.sortOrderInParent && groupID == other.groupID
     }
 
     /// Whether any structure field is set (a trip, or a list in one).
-    var hasStructure: Bool { layout != nil || parentListID != nil || rootListID != nil || sortOrderInParent != nil }
+    var hasStructure: Bool {
+        layout != nil || parentListID != nil || rootListID != nil || sortOrderInParent != nil || groupID != nil
+    }
 
     /// A copy with `other`'s four structure fields (members always take the server's shape; a refused or
     /// corrected shape snaps back to it).
@@ -91,6 +100,7 @@ struct SyncedListMetadata: Codable, Equatable {
         var copy = self
         copy.layout = other.layout; copy.parentListID = other.parentListID
         copy.rootListID = other.rootListID; copy.sortOrderInParent = other.sortOrderInParent
+        copy.groupID = other.groupID
         return copy
     }
 
@@ -102,6 +112,7 @@ struct SyncedListMetadata: Codable, Equatable {
         var copy = self
         copy.layout = ServerBounds.layout(shape.layout); copy.parentListID = shape.parentListID?.lowercased()
         copy.rootListID = shape.rootListID?.lowercased(); copy.sortOrderInParent = ServerBounds.sortOrderInParent(shape.sortOrderInParent)
+        copy.groupID = shape.groupID?.lowercased()
         return copy
     }
 
@@ -120,11 +131,12 @@ struct SyncedListMetadata: Codable, Equatable {
         ["layout": layout.map { $0 as Any } ?? NSNull(),
          "parent_list_id": parentListID.map { $0 as Any } ?? NSNull(),
          "root_list_id": rootListID.map { $0 as Any } ?? NSNull(),
-         "sort_order_in_parent": sortOrderInParent.map { $0 as Any } ?? NSNull()]
+         "sort_order_in_parent": sortOrderInParent.map { $0 as Any } ?? NSNull(),
+         "group_id": groupID.map { $0 as Any } ?? NSNull()]
     }
 
     /// The structure columns a patch carries (`patchListMetadataRow` asks for the stored shape back).
-    static let structureColumnNames: Set<String> = ["layout", "parent_list_id", "root_list_id", "sort_order_in_parent"]
+    static let structureColumnNames: Set<String> = ["layout", "parent_list_id", "root_list_id", "sort_order_in_parent", "group_id"]
 
     /// The event columns for a full row, only those that are set: `event_at`,
     /// `event_end_at`, `event_place`, and the six `place_*` (explicit nulls for its
@@ -249,6 +261,8 @@ struct SyncedListMetadata: Codable, Equatable {
         let root = rootListID.flatMap(UUID.init(uuidString:))
         if list.rootListID != root { list.rootListID = root }
         if list.sortOrderInParent != sortOrderInParent { list.sortOrderInParent = sortOrderInParent }
+        let group = groupID.flatMap(UUID.init(uuidString:))
+        if list.groupID != group { list.groupID = group }
     }
 }
 
