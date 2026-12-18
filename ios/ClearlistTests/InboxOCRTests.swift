@@ -352,3 +352,47 @@ struct InboxShareSidecarTests {
         #expect(try box.pendingUpload(scope: "alice").count == 2)
     }
 }
+
+// DV-03 follow-up: when the share extension reads a photo itself, and when it holds it.
+struct InboxReadPolicyTests {
+    private let url = URL(fileURLWithPath: "/tmp/x.jpg")
+    private let enough = InboxReadPolicy.minHeadroomBytes
+
+    @Test func headroomDecidesWhetherToRead() {
+        #expect(InboxReadPolicy.minHeadroomBytes == 60 * 1024 * 1024)
+        #expect(InboxReadPolicy.shouldRead(headroom: enough))
+        #expect(!InboxReadPolicy.shouldRead(headroom: enough - 1))
+        #expect(!InboxReadPolicy.shouldRead(headroom: 0))
+        #expect(!InboxReadPolicy.shouldRead(headroom: nil))
+    }
+
+    @Test func theTimeBudgetAndAnEmptyReadingHold() {
+        #expect(InboxReadPolicy.budget == 4)
+        #expect(InboxReadPolicy.canSend(text: "Hotel Alba", elapsed: 3.9))
+        #expect(InboxReadPolicy.canSend(text: "Hotel Alba", elapsed: 4))
+        #expect(!InboxReadPolicy.canSend(text: "Hotel Alba", elapsed: 4.1))
+        #expect(!InboxReadPolicy.canSend(text: nil, elapsed: 0.1))
+        #expect(!InboxReadPolicy.canSend(text: "", elapsed: 0.1))
+    }
+
+    @Test func aPhotoIsReadWhenThereIsRoomAndHeldOtherwise() {
+        var reads = 0
+        let ok = InboxShareSidecar.plan(for: url, mime: "image/jpeg", headroom: { enough }, imageReader: { _ in reads += 1; return "Receipt Tesco 12.50" })
+        #expect(ok == .init(text: "Receipt Tesco 12.50", pages: nil, hold: false) && reads == 1)
+        let low = InboxShareSidecar.plan(for: url, mime: "image/jpeg", headroom: { enough - 1 }, imageReader: { _ in reads += 1; return "x" })
+        #expect(low.hold && low.text == nil && reads == 1, "no headroom: Vision is not even started")
+        let unknown = InboxShareSidecar.plan(for: url, mime: "image/png", headroom: { nil }, imageReader: { _ in reads += 1; return "x" })
+        #expect(unknown.hold && reads == 1)
+        let nothing = InboxShareSidecar.plan(for: url, mime: "image/png", headroom: { enough }, imageReader: { _ in nil })
+        #expect(nothing.hold && nothing.text == nil)
+        var clock = Date(timeIntervalSince1970: 0)
+        let slow = InboxShareSidecar.plan(for: url, mime: "image/png", headroom: { enough },
+                                          imageReader: { _ in clock = clock.addingTimeInterval(5); return "late" }, now: { clock })
+        #expect(slow.hold && slow.text == nil, "over the 4 s budget: held, not sent")
+    }
+
+    @Test func theRefreshComesSoonWhileAFileWaits() {
+        #expect(InboxReadPolicy.refreshInterval(hasHeldItems: true) == 15 * 60)
+        #expect(InboxReadPolicy.refreshInterval(hasHeldItems: false) == 4 * 60 * 60)
+    }
+}

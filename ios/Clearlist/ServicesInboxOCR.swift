@@ -15,6 +15,7 @@
 //
 
 import Foundation
+import ImageIO
 import PDFKit
 import Vision
 
@@ -99,6 +100,39 @@ nonisolated enum InboxOCR {
     }
 
     // MARK: Images
+
+    /// For the share extension and App Intents (DV-03): one photo, read on the calling thread. A copy of at most
+    /// `InboxReadPolicy.longestSide` px is made with ImageIO (the full image is never decoded), then Vision reads it, accurate.
+    /// Nil when the copy can't be made, nothing is read, or `budget` runs out (the request is cancelled).
+    static func recognizeForExtension(imageAt url: URL, budget: TimeInterval = InboxReadPolicy.budget) -> String? {
+        let deadline = Date().addingTimeInterval(budget)
+        return autoreleasepool { () -> String? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: InboxReadPolicy.longestSide,
+            ]
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            guard Date() < deadline else { return nil }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.automaticallyDetectsLanguage = true
+            let done = DispatchSemaphore(value: 0)
+            nonisolated(unsafe) var succeeded = false
+            DispatchQueue.global(qos: .userInitiated).async {
+                autoreleasepool { succeeded = (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])) != nil }
+                done.signal()
+            }
+            if done.wait(timeout: .now() + max(0.1, deadline.timeIntervalSinceNow)) == .timedOut {
+                request.cancel()
+                return nil
+            }
+            guard succeeded else { return nil }
+            return InboxTextSidecar.bounded(lines(from: request.results ?? []))
+        }
+    }
 
     /// Vision text recognition, accurate and language-corrected, from the image's own file (Vision reads it itself).
     static func recognize(imageAt url: URL) async -> String? {

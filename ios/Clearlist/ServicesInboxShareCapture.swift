@@ -13,6 +13,7 @@
 //
 
 import Foundation
+import os
 import PDFKit
 import UniformTypeIdentifiers
 
@@ -83,8 +84,22 @@ nonisolated enum InboxShareSidecar {
         return Plan(text: layer.text, pages: layer.pages, hold: layer.text == nil)
     }
 
-    static func plan(for url: URL, mime: String) -> Plan {
-        plan(mime: mime, layer: mime == "application/pdf" ? InboxPDFTextLayer.read(url) : nil)
+    /// A photo is read here when there is room (`InboxReadPolicy`): its text becomes the sidecar and the upload can start at
+    /// once. With too little memory, a failed or slow reading, it is held for the app. A PDF: the text layer, else held.
+    static func plan(for url: URL, mime: String,
+                     headroom: () -> Int? = { Int(os_proc_available_memory()) },
+                     imageReader: (URL) -> String? = { InboxOCR.recognizeForExtension(imageAt: $0) },
+                     now: () -> Date = Date.init) -> Plan {
+        guard mime.hasPrefix("image/") else {
+            return plan(mime: mime, layer: mime == "application/pdf" ? InboxPDFTextLayer.read(url) : nil)
+        }
+        guard InboxReadPolicy.shouldRead(headroom: headroom()) else { return Plan(text: nil, pages: nil, hold: true) }
+        let started = now()
+        let text = imageReader(url)
+        guard InboxReadPolicy.canSend(text: text, elapsed: now().timeIntervalSince(started)) else {
+            return Plan(text: nil, pages: nil, hold: true)
+        }
+        return Plan(text: text, pages: nil, hold: false)
     }
 }
 
