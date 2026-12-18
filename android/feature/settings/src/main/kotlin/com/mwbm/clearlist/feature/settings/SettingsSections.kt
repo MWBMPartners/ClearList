@@ -196,7 +196,7 @@ private fun accountSection(
  * style's text colour, Sign Out and Delete Account too (settings-account-*). Signed out, none.
  */
 @Composable
-private fun accountActionsSection(
+internal fun accountActionsSection(
     rows: AccountRows,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
