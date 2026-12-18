@@ -112,10 +112,17 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await put("list_items", { list_id: ids.shared, user_id: a, name: `Milk for ${name}, ${cv("address")}`, notes: cv("special"), added_by: name, last_modified_by: a });
   await put("list_items", { list_id: ids.shared, user_id: k, name: `kai typed: cake for ${name}`, added_by: KAI.displayName, last_modified_by: k });
   // Kai's items that Ava ticked and crossed out last: checked_by and crossed_out_by carry her name with no id beside it.
-  await put("list_items", { list_id: ids.shared, user_id: k, name: "Bread", added_by: KAI.displayName, is_checked: true, checked_at: new Date().toISOString(),
-    checked_by: name, last_modified_by: a });
+  // Since 20261219100100 the server also keeps who ticked by id (checked_by_id).
+  const bread = (await put("list_items", { list_id: ids.shared, user_id: k, name: "Bread", added_by: KAI.displayName, is_checked: true, checked_at: new Date().toISOString(),
+    checked_by: name, checked_by_id: a, last_modified_by: a })).id;
   await put("list_items", { list_id: ids.shared, user_id: k, name: "Eggs", added_by: KAI.displayName, crossed_out_at: new Date().toISOString(), crossed_out_by: name,
     last_modified_by: a });
+  // List Rules (20261219100100): Kai's items Ava removed and has a pending tick on, and Kai's review of her tick (P6).
+  await put("list_items", { list_id: ids.shared, user_id: k, name: "Jam", added_by: KAI.displayName, deleted_at: new Date().toISOString(),
+    removed_at: new Date().toISOString(), removed_by: a, removed_kind: "removed", last_modified_by: k });
+  await put("list_items", { list_id: ids.shared, user_id: k, name: "Tea", added_by: KAI.displayName, tick_pending_by: a, tick_pending_at: new Date().toISOString(),
+    tick_pending_name: name, last_modified_by: k });
+  await put("clearlist_tick_reviews", { list_id: ids.shared, item_id: bread, ticker_id: a, reviewer_id: k, outcome: "confirmed" });
   await put("share_invites", { list_id: ids.shared, invited_by: k, token_hash: sha("kai-invite"), role: "editor", used_by: a, used_at: new Date().toISOString(), expires_at: new Date(Date.now() + 864e5).toISOString() })
     .catch(e => w.skipped.push(e.message));
   // Ava's own list, shared with nobody.

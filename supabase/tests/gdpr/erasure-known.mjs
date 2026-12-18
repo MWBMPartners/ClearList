@@ -148,6 +148,7 @@ export const EXPORT_KNOWN = {
   "public.clearlist_profiles": "yes",
   "public.clearlist_push_device_keys": "no", // a device's sealed-push key: a secret, never exported
   "public.clearlist_push_devices": "yes",
+  "public.clearlist_tick_reviews": "yes",
   "public.clearlist_trip_ai_beta_users": "yes",
   "public.grocery_lists": "yes",
   "public.inbox_actions": "yes",

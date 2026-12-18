@@ -8,8 +8,10 @@ import { fcmAccessToken, isDeadFcmToken, sendFcmMessage, type FcmConfig } from "
 import { isObject } from "../_shared/json.ts";
 import { type AlertContent, apnsPayloadFor, deliveryFor, fcmMessageFor, lookupKeys, parseKeys, type PushPolicy } from "../_shared/push-e2e.ts";
 
-export type Kind = "collected" | "given" | "shopping" | "noted" | "bill" | "settlement";
-const KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "bill", "settlement"];
+export type Kind = "collected" | "given" | "shopping" | "noted" | "bill" | "settlement" | "pending" | "reviewed";
+const KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "bill", "settlement", "pending", "reviewed"];
+/** The kinds clearlist_prepare_list_notification prepares (and may answer with in its "kind"). */
+const LIST_KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "pending", "reviewed"];
 
 /** Kind "settlement" (clearlist_prepare_settlement_notification): which step of a payment, and its amount. */
 export interface SettlementNotice {
@@ -48,12 +50,17 @@ export interface Batch {
   all_done: boolean;
   /** "noted": the first note, trimmed. */
   note: string | null;
+  /** "reviewed" (20261219100100): what the admin did with this person's pending ticks. */
+  outcome?: "confirmed" | "rejected";
   devices: PushDevice[];
 }
 
 /** clearlist_prepare_list_notification result (see 20261018120000_shared_list_push). */
 export type Prepared =
   | { status: "send"; actor: string; list: { name: string; emoji: string; type: string }; batches: Batch[];
+      /** The kind the database prepared, when it says (20261219100100): an older app's "collected" on a list whose
+       *  rules ask for approval comes back as "pending". */
+      kind?: Kind;
       /** Kind "bill" only (clearlist_prepare_bill_notification). */
       bill?: { id: string; merchant: string | null; source: "scan" | "manual" };
       /** Kind "settlement" only. */
@@ -100,6 +107,7 @@ function prepared(value: unknown): Prepared {
       names: b.names.filter((n): n is string => typeof n === "string"),
       all_done: b.all_done === true,
       note: typeof b.note === "string" && b.note.trim() ? b.note.trim() : null,
+      ...(b.outcome === "confirmed" || b.outcome === "rejected" ? { outcome: b.outcome as "confirmed" | "rejected" } : {}),
       devices: b.devices.flatMap((raw): PushDevice[] => {
         const d = raw as Record<string, unknown>;
         const environment = d.environment === "production" || d.environment === "sandbox" ? d.environment as ApnsEnvironment : null;
@@ -123,8 +131,9 @@ function prepared(value: unknown): Prepared {
         currency: rawSettlement.currency, converted: rawSettlement.converted === true,
         payer: typeof rawSettlement.payer === "string" ? rawSettlement.payer : null }
     : undefined;
+  const kind = typeof p.kind === "string" && LIST_KINDS.includes(p.kind) ? p.kind as Kind : undefined;
   return {
-    status: "send", actor: p.actor, batches, ...(bill ? { bill } : {}), ...(settlement ? { settlement } : {}),
+    status: "send", actor: p.actor, batches, ...(kind ? { kind } : {}), ...(bill ? { bill } : {}), ...(settlement ? { settlement } : {}),
     list: { name: list.name, emoji: typeof list.emoji === "string" ? list.emoji : "", type: typeof list.type === "string" ? list.type : "" },
   };
 }
@@ -213,6 +222,11 @@ export function message(kind: Kind, send: Extract<Prepared, { status: "send" }>,
     return { title, body: settlementBody(actor, send.settlement) };
   }
   const items = itemPhrase(batch.count, batch.names);
+  // OWNER REVIEW: the approval wording (docs/groups/DESIGN.md §3.3, lead decision P6).
+  if (kind === "pending") return { title, body: `${actor} ticked ${items}. Tap to approve.` };
+  if (kind === "reviewed") {
+    return { title, body: batch.outcome === "rejected" ? `${actor} didn't approve ${items}` : `${actor} approved ${items}` };
+  }
   if (kind === "shopping") return { title, body: `${actor} is at the shop. Add anything you need now.` };
   if (kind === "given") return { title, body: `${actor} gave you ${items}` };
   if (kind === "noted") {
@@ -242,7 +256,7 @@ function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[]
   return { listID: b.listId.toLowerCase(), kind, itemIDs: itemIDs.map(id => (id as string).toLowerCase()) };
 }
 
-/** POST { listId, kind: "collected" | "shopping" | "given" | "noted", itemIds? }, { listId, kind: "bill", billId } or
+/** POST { listId, kind: "collected" | "shopping" | "pending" | "reviewed" | "given" | "noted", itemIds? }, { listId, kind: "bill", billId } or
  *  { listId, kind: "settlement", settlementId } as the acting member. */
 export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetcher: typeof fetch = fetch) {
   return postHandler(async req => {
@@ -278,8 +292,10 @@ export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetc
     const opens: Record<string, string> | null = body.billID ? { billID: body.billID }
       : body.settlementID ? { settlementID: body.settlementID } : null;
     // One alert per batch, sent to each of its devices: sealed for a device with a key (docs/gdpr/PUSH_E2E.md).
+    // The database may prepare another kind than was asked for ("collected" under approval is "pending").
+    const kind = batch.kind ?? body.kind;
     const sends = batch.batches.flatMap(b => {
-      const alert = message(body.kind, batch, b);
+      const alert = message(kind, batch, b);
       const content: AlertContent = { category: "list", ...alert, thread: body.listID, data: { listID: body.listID, ...(opens ?? {}) } };
       return b.devices.map(device => ({ device, content }));
     });
