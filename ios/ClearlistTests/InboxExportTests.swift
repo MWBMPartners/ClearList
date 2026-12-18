@@ -16,6 +16,9 @@ private final class ExportFakeServer {
     var pages: [[String: Any]] = []
     var status = 200
     var deleteStatus = 200
+    /// The account export's pages, by cursor index. Empty means the server lacks the RPC (404 PGRST202).
+    var accountPages: [[String: Any]] = []
+    var accountStatus = 200
     /// Every link the export downloaded, in order, and what each answers (status 200 and these bytes unless listed).
     private(set) var downloads: [URL] = []
     var downloadStatus: [String: Int] = [:]
@@ -35,9 +38,27 @@ private final class ExportFakeServer {
     func send(_ path: String, _ body: [String: Any]) async throws -> (status: Int, data: Data) {
         calls.append((path, body))
         if path.hasSuffix("inbox_delete_my_data") { return (deleteStatus, Data("{}".utf8)) }
+        if path.hasSuffix("clearlist_account_export") {
+            if accountPages.isEmpty { return (404, Data(#"{"code":"PGRST202","message":"no function"}"#.utf8)) }
+            if accountStatus != 200 { return (accountStatus, Data(#"{"code":"XX000"}"#.utf8)) }
+            let cursor = body["p_cursor"] as? String
+            return (200, try JSONSerialization.data(withJSONObject: accountPages[Int(cursor ?? "0") ?? 0]))
+        }
         if status != 200 { return (status, Data(#"{"hint":"unknown"}"#.utf8)) }
         let index = body["cursor"] as? String == nil ? 0 : Int((body["cursor"] as? String) ?? "0") ?? 0
         return (200, try JSONSerialization.data(withJSONObject: pages[index]))
+    }
+
+    /// Two account pages: `lists` on both, `items` and an unknown section on one; `account` on the first only.
+    func twoAccountPages(inbox: Bool) {
+        accountPages = [
+            ["v": 1, "generated_at": "2026-12-18T10:00:00Z", "user_id": "u1", "cursor": "1", "more": true,
+             "account": ["profile": ["id": "u1"], "betas": ["smart_inbox": inbox ? ["user_id": "u1"] : NSNull(), "trip_ai": NSNull()],
+                         "inbox": ["imports": inbox ? 3 : 0]],
+             "sections": ["lists": [["id": "l1"]], "items": [["id": "i1"], ["id": "i2"]]]],
+            ["v": 1, "generated_at": "2026-12-18T10:00:01Z", "user_id": "u1", "cursor": NSNull(), "more": false, "account": NSNull(),
+             "sections": ["lists": [["id": "l2"]], "future_section": [["x": 1]]]],
+        ]
     }
 
     /// Three pages of one import each; the middle cursor is "1", then "2".
@@ -232,6 +253,109 @@ private final class ExportFakeServer {
         await model.export()
         #expect(model.shareFiles == nil && model.isFailure && model.message != nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: base.path).isEmpty)
+    }
+
+    // MARK: Download My Data (GDPR E-01)
+
+    /// What the download's folder holds (the zip is made from it), built as the model builds it.
+    private func folderFor(_ server: ExportFakeServer, in base: URL) async throws -> (names: Set<String>, readme: String, calls: [String]) {
+        let folders = try InboxExportFiles.makeFolders(in: base)
+        var account: AccountExportBuilder.Built?
+        do { account = try await AccountExportBuilder.build(api: server.api) } catch AccountExportError.unavailable { account = nil }
+        let built = (account?.inboxEnabled ?? true) ? try await InboxExportBuilder.build(api: server.api, folder: folders.content) : nil
+        try InboxExportFiles.writeFiles(json: built?.json, accountJSON: account?.json, unavailable: account == nil,
+                                        missing: built?.missing ?? [], content: folders.content)
+        let names = Set(try FileManager.default.contentsOfDirectory(atPath: folders.content.path))
+        let readme = try String(contentsOf: folders.content.appendingPathComponent(InboxExportFiles.readmeName), encoding: .utf8)
+        return (names, readme, server.calls.map(\.path))
+    }
+
+    @Test func theAccountExportPagesWithTheCursorAndJoinsTheSections() async throws {
+        let server = ExportFakeServer()
+        server.twoAccountPages(inbox: false)
+        let built = try await AccountExportBuilder.build(api: server.api)
+        #expect(server.calls.map { $0.path } == Array(repeating: "/rest/v1/rpc/clearlist_account_export", count: 2))
+        #expect(server.calls.map { $0.body["p_cursor"] as? String } == [nil, "1"])
+        #expect(server.calls.allSatisfy { $0.body["p_limit"] as? Int == 500 })
+        #expect(built.pages == 2 && built.rows == 5 && !built.inboxEnabled)
+        let document = try #require(try JSONSerialization.jsonObject(with: built.json) as? [String: Any])
+        #expect(document["user_id"] as? String == "u1" && (document["account"] as? [String: Any])?["profile"] != nil)
+        let sections = try #require(document["sections"] as? [String: [[String: Any]]])
+        #expect(sections["lists"]?.map { $0["id"] as? String } == ["l1", "l2"])
+        #expect(sections["items"]?.count == 2)
+        // A section this app doesn't know is kept.
+        #expect(sections["future_section"]?.count == 1)
+    }
+
+    @Test func aMissingRPCIsUnavailableAndACursorThatStaysStopsTheExport() async throws {
+        let server = ExportFakeServer()
+        await #expect(throws: AccountExportError.unavailable) { try await AccountExportBuilder.build(api: server.api) }
+        server.accountPages = [["more": true, "cursor": "0", "sections": [String: Any]()]]
+        await #expect(throws: InboxAPIError.self) { try await AccountExportBuilder.build(api: server.api) }
+        #expect(server.calls.count == 3)
+    }
+
+    @Test func theDownloadIsOneZipWithTheAccountJSONTheInboxFilesAndAReadmeForBoth() async throws {
+        let base = try scratch()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let server = ExportFakeServer.threePages()
+        server.twoAccountPages(inbox: true)
+        let model = InboxDataModel(api: server.api, tempDirectory: base, forgetDevice: {})
+        await model.export()
+        let files = try #require(model.shareFiles)
+        #expect(files.urls.map(\.lastPathComponent) == [InboxExportFiles.zipName])
+        #expect(try Data(contentsOf: files.urls[0]).prefix(2) == Data("PK".utf8))
+        model.exportFinished()
+        let probe = ExportFakeServer.threePages()
+        probe.twoAccountPages(inbox: true)
+        let folder = try await folderFor(probe, in: base)
+        #expect(folder.names == [InboxExportFiles.accountJSONName, InboxExportFiles.jsonName, InboxExportFiles.readmeName, "originals"])
+        #expect(folder.readme.contains(InboxExportFiles.accountJSONName) && folder.readme.contains(InboxExportFiles.jsonName)
+                && !folder.readme.contains("can't produce it yet"))
+    }
+
+    @Test func anAccountWithoutTheInboxGetsNoInboxFilesAndNoInboxCall() async throws {
+        let base = try scratch()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let server = ExportFakeServer.threePages()
+        server.twoAccountPages(inbox: false)
+        let folder = try await folderFor(server, in: base)
+        #expect(folder.names == [InboxExportFiles.accountJSONName, InboxExportFiles.readmeName])
+        #expect(!folder.calls.contains { $0.hasSuffix("inbox-api") })
+        #expect(!folder.readme.contains(InboxExportFiles.jsonName))
+    }
+
+    @Test func aServerWithoutTheRPCFallsBackToTheInboxOnlyZipAndTheReadmeSaysSo() async throws {
+        let base = try scratch()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let folder = try await folderFor(ExportFakeServer.threePages(), in: base)
+        #expect(folder.names == [InboxExportFiles.jsonName, InboxExportFiles.readmeName, "originals"])
+        #expect(folder.readme.contains("can't produce it yet"))
+        let model = InboxDataModel(api: ExportFakeServer.threePages().api, tempDirectory: base, forgetDevice: {})
+        await model.export()
+        #expect(model.shareFiles != nil && !model.isFailure)
+        model.exportFinished()
+    }
+
+    @Test func anAccountExportFailureThatIsNotMissingStopsTheDownload() async throws {
+        let base = try scratch()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let server = ExportFakeServer.threePages()
+        server.twoAccountPages(inbox: true)
+        server.accountStatus = 503
+        let model = InboxDataModel(api: server.api, tempDirectory: base, forgetDevice: {})
+        await model.export()
+        #expect(model.shareFiles == nil && model.isFailure)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: base.path).isEmpty)
+    }
+
+    @Test func theReadmeNamesEachFilePresent() {
+        let both = InboxExportFiles.readme(parts: .init(account: true, inbox: true))
+        #expect(both.contains("clearlist-account-export.json") && both.contains("clearlist-smart-inbox-export.json"))
+        let accountOnly = InboxExportFiles.readme(parts: .init(account: true, inbox: false))
+        #expect(!accountOnly.contains("clearlist-smart-inbox-export.json"))
+        let missing = [InboxExportMissing(importID: "i", attachmentID: "a", reason: .failed)]
+        #expect(InboxExportFiles.readme(parts: .init(account: true, inbox: true, missing: missing)).contains("attachment a"))
     }
 
     @Test func deleteCallsTheServerThenTheDevice() async {

@@ -2,7 +2,7 @@
 //  ServicesInboxExport.swift
 //  Clearlist
 //
-//  Settings ▸ Smart Inbox ▸ Export and Delete (S2-14; CONTRACT 16.5, BRIEF 5, UK GDPR).
+//  Settings ▸ Smart Inbox ▸ Download My Data and Delete (S2-14; CONTRACT 16.5, BRIEF 5, UK GDPR).
 //
 //  Export pages through `inbox-api` `{"op":"export"}` (25 imports a page) and joins the pages into one JSON file. The
 //  server adds a signed link to each retained original (valid 600 seconds), so each page's originals are downloaded
@@ -10,6 +10,10 @@
 //  dropped before the JSON is written. The folder (JSON, README and `originals/`) is bundled into ONE zip with
 //  `NSFileCoordinator`'s `.forUploading` reading option (no third-party zip), handed to the share sheet, and removed with
 //  everything else when the sheet closes.
+//
+//  GDPR sweep E-01: "Download My Data" first pages `clearlist_account_export` (API_CONTRACT section 12) into
+//  `clearlist-account-export.json`, then adds the inbox files when the account has the inbox. A server without the
+//  RPC (`404 PGRST202`) gets today's inbox-only zip, and the README says the account data isn't there yet.
 //
 //  The download is bounded (`maxTotalBytes`, `maxOriginalBytes`). An original that can't be fetched, has no link or
 //  doesn't fit is listed in the README by its ids, and the rest of the export carries on. Nothing in this file logs the
@@ -63,12 +67,88 @@ struct InboxExportAPI {
         return object
     }
 
+    /// One page of the account export (`clearlist_account_export`, API_CONTRACT section 12). A server without the
+    /// migration answers `404 PGRST202`: that is `AccountExportError.unavailable`, not a failure.
+    func accountPage(cursor: String?, limit: Int) async throws -> [String: Any] {
+        let reply: (status: Int, data: Data)
+        let body: [String: Any] = ["p_cursor": cursor ?? NSNull(), "p_limit": limit]
+        do { reply = try await send("/rest/v1/rpc/clearlist_account_export", body) }
+        catch { throw InboxAPIError.from(thrown: error) }
+        if reply.status == 404, BillWire.errorCode(reply.data) == "PGRST202" { throw AccountExportError.unavailable }
+        guard (200..<300).contains(reply.status) else { throw InboxAPIError.from(status: reply.status, data: reply.data) }
+        guard let object = (try? JSONSerialization.jsonObject(with: reply.data)) as? [String: Any], object["sections"] is [String: Any]
+        else { throw InboxAPIError.malformed }
+        return object
+    }
+
     /// Removes the person's server-side inbox data (`inbox_delete_my_data`).
     func deleteMyData() async throws {
         let reply: (status: Int, data: Data)
         do { reply = try await send("/rest/v1/rpc/inbox_delete_my_data", [:]) }
         catch { throw InboxAPIError.from(thrown: error) }
         guard (200..<300).contains(reply.status) else { throw InboxAPIError.from(status: reply.status, data: reply.data) }
+    }
+}
+
+/// The account export is not on this server yet (`PGRST202`, before the migration is applied).
+enum AccountExportError: Error, Equatable { case unavailable }
+
+/// Pages `clearlist_account_export` and joins the pages into one document.
+@MainActor
+enum AccountExportBuilder {
+    static let pageSize = 500
+    /// A stop against a server that never ends the list.
+    static let maxPages = 2000
+
+    struct Built {
+        var json: Data
+        var pages: Int
+        var rows: Int
+        /// Whether the account has the Smart Inbox (a beta row, or imports): the inbox export is then part of the download.
+        var inboxEnabled: Bool
+    }
+
+    /// Every page, joined: sections' rows are appended in page order, unknown sections kept, `account` from the first page.
+    static func build(api: InboxExportAPI) async throws -> Built {
+        var cursor: String?
+        var first: [String: Any] = [:]
+        var order: [String] = []
+        var sections: [String: [Any]] = [:]
+        var rows = 0
+        for page in 0..<maxPages {
+            let object = try await api.accountPage(cursor: cursor, limit: pageSize)
+            if page == 0 { first = object }
+            for (name, value) in (object["sections"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
+                guard let list = value as? [Any] else { continue }
+                if sections[name] == nil { order.append(name); sections[name] = [] }
+                sections[name]?.append(contentsOf: list)
+                rows += list.count
+            }
+            guard object["more"] as? Bool == true else {
+                let account = first["account"] ?? NSNull()
+                let document: [String: Any] = [
+                    "v": first["v"] ?? 1,
+                    "generated_at": first["generated_at"] ?? ISO8601DateFormatter().string(from: Date()),
+                    "user_id": first["user_id"] ?? NSNull(),
+                    "account": account,
+                    "sections": sections,
+                ]
+                let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
+                return Built(json: data, pages: page + 1, rows: rows, inboxEnabled: inboxEnabled(account: account))
+            }
+            // The next cursor must move, or the loop would never end.
+            guard let next = object["cursor"] as? String, !next.isEmpty, next != cursor else { throw InboxAPIError.malformed }
+            cursor = next
+        }
+        throw InboxAPIError.malformed
+    }
+
+    static func inboxEnabled(account: Any) -> Bool {
+        guard let account = account as? [String: Any] else { return false }
+        let beta = (account["betas"] as? [String: Any])?["smart_inbox"]
+        if let beta, !(beta is NSNull) { return true }
+        let imports = ((account["inbox"] as? [String: Any])?["imports"] as? NSNumber)?.intValue ?? 0
+        return imports > 0
     }
 }
 
@@ -203,12 +283,64 @@ enum InboxExportBuilder {
 struct InboxExportFiles: Equatable {
     static let folderPrefix = "clearlist-inbox-export-"
     static let jsonName = "clearlist-smart-inbox-export.json"
+    static let accountJSONName = "clearlist-account-export.json"
     static let readmeName = "README.txt"
-    /// The folder the zip holds (and so the zip's own name).
-    static let contentName = "ClearList Smart Inbox export"
+    /// The folder the zip holds (and so the zip's own name). OWNER REVIEW: name of the download.
+    static let contentName = "ClearList data export"
     static var zipName: String { contentName + ".zip" }
 
-    /// One short note that travels with the file. `missing` adds the originals that couldn't be included.
+    /// What a download holds, for its README.
+    struct Parts: Equatable {
+        /// The account JSON is in the zip.
+        var account = false
+        /// The Smart Inbox files are in the zip.
+        var inbox = true
+        /// The server has no account export yet (`PGRST202`), so only the inbox files are here.
+        var accountUnavailable = false
+        var missing: [InboxExportMissing] = []
+    }
+
+    /// One short note that travels with the files, saying what each is. OWNER REVIEW: wording.
+    static func readme(parts: Parts) -> String {
+        var text = "ClearList data export\n"
+        if parts.account {
+            text += """
+
+
+            clearlist-account-export.json is plain JSON: a copy of the data ClearList holds for your account. "account" is your profile, sign-in details, notification settings, devices (without their tokens), plans and betas. "sections" holds your lists, trips, items, activity, bills, recipes, trip planning and usage records, each as the rows stored for you. Other people appear only where you already see them on your own rows.
+            """
+        }
+        if parts.accountUnavailable {
+            text += """
+
+
+            Your account data (lists, items, bills and so on) isn't included, because ClearList's server can't produce it yet. Only your Smart Inbox data is here. Download again later to get the rest.
+            """
+        }
+        if parts.inbox {
+            text += "\n\n" + inboxParagraph
+        }
+        text += "\n\nKeep these files somewhere private. They can contain personal details\(parts.inbox ? ", the full text of what you sent and your original files" : "")."
+        text += missingText(parts.missing)
+        return text
+    }
+
+    private static let inboxParagraph = """
+    clearlist-smart-inbox-export.json is plain JSON: the Smart Inbox data ClearList holds for your account, which is what you sent, what ClearList read from it, what it proposed and what you decided, your Smart Inbox settings and the rules it learned. "imports" lists everything you sent. "originals" lists the files ClearList still keeps. Each one saved here has a "file" path inside the "originals" folder next to it.
+
+    Records already filed into your lists and trips are not part of the Smart Inbox file; they are in the account file.
+    """
+
+    private static func missingText(_ missing: [InboxExportMissing]) -> String {
+        guard !missing.isEmpty else { return "" }
+        var text = "\n\nOriginals not included (\(missing.count)). Each is marked \"not_included\" in the JSON. Download again later to try once more.\n"
+        for item in missing {
+            text += "\n- import \(item.importID), attachment \(item.attachmentID): \(item.reason.rawValue)"
+        }
+        return text
+    }
+
+    /// The inbox-only note (before the account export existed). `missing` adds the originals that couldn't be included.
     static func readme(missing: [InboxExportMissing] = []) -> String {
         var text = """
         ClearList Smart Inbox export
@@ -221,12 +353,7 @@ struct InboxExportFiles: Equatable {
 
         Keep this file somewhere private. It can contain the full text of what you sent, and your original files.
         """
-        if !missing.isEmpty {
-            text += "\n\nOriginals not included (\(missing.count)). Each is marked \"not_included\" in the JSON. Export again later to try once more.\n"
-            for item in missing {
-                text += "\n- import \(item.importID), attachment \(item.attachmentID): \(item.reason.rawValue)"
-            }
-        }
+        text += missingText(missing)
         return text
     }
 
@@ -247,13 +374,22 @@ struct InboxExportFiles: Equatable {
     }
 
     /// Writes the JSON and README into `content`, bundles `content` into one zip beside it and removes `content`.
-    static func bundle(json: Data, missing: [InboxExportMissing], container: URL, content: URL) throws -> InboxExportFiles {
-        try json.write(to: content.appendingPathComponent(jsonName), options: [.atomic, .completeFileProtection])
-        try Data(readme(missing: missing).utf8).write(to: content.appendingPathComponent(readmeName), options: [.atomic, .completeFileProtection])
+    static func bundle(json: Data?, accountJSON: Data? = nil, unavailable: Bool = false, missing: [InboxExportMissing],
+                       container: URL, content: URL) throws -> InboxExportFiles {
+        try writeFiles(json: json, accountJSON: accountJSON, unavailable: unavailable, missing: missing, content: content)
         let zip = container.appendingPathComponent(zipName)
         try zipFolder(content, to: zip)
         try? FileManager.default.removeItem(at: content)
         return InboxExportFiles(directory: container, urls: [zip])
+    }
+
+    /// The JSON files and the README, written into `content` (which may already hold `originals/`).
+    static func writeFiles(json: Data?, accountJSON: Data?, unavailable: Bool, missing: [InboxExportMissing], content: URL) throws {
+        if let json { try json.write(to: content.appendingPathComponent(jsonName), options: [.atomic, .completeFileProtection]) }
+        if let accountJSON { try accountJSON.write(to: content.appendingPathComponent(accountJSONName), options: [.atomic, .completeFileProtection]) }
+        let parts = Parts(account: accountJSON != nil, inbox: json != nil, accountUnavailable: unavailable, missing: missing)
+        let note = (accountJSON == nil && !unavailable) ? readme(missing: missing) : readme(parts: parts)
+        try Data(note.utf8).write(to: content.appendingPathComponent(readmeName), options: [.atomic, .completeFileProtection])
     }
 
     /// One zip of a folder, made by the system: reading a directory with `.forUploading` gives a zip of it.
@@ -317,8 +453,14 @@ final class InboxDataModel {
         do {
             let folders = try InboxExportFiles.makeFolders(in: tempDirectory)
             container = folders.container
-            let built = try await InboxExportBuilder.build(api: api, folder: folders.content)
-            shareFiles = try InboxExportFiles.bundle(json: built.json, missing: built.missing, container: folders.container, content: folders.content)
+            // The account export first; a server without it (PGRST202) falls back to the inbox-only download.
+            var account: AccountExportBuilder.Built?
+            do { account = try await AccountExportBuilder.build(api: api) }
+            catch AccountExportError.unavailable { account = nil }
+            let withInbox = account?.inboxEnabled ?? true
+            let built = withInbox ? try await InboxExportBuilder.build(api: api, folder: folders.content) : nil
+            shareFiles = try InboxExportFiles.bundle(json: built?.json, accountJSON: account?.json, unavailable: account == nil,
+                                                     missing: built?.missing ?? [], container: folders.container, content: folders.content)
         } catch {
             if let container { try? FileManager.default.removeItem(at: container) }
             fail("ClearList couldn't prepare your export. Check your connection and try again.")

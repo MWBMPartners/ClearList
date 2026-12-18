@@ -89,7 +89,8 @@ struct InboxSettingsSection: View {
             }
             InboxCaptureHelpLink()
             Button { Task { await data.export() } } label: {
-                Label("Export Smart Inbox Data", systemImage: "square.and.arrow.up")
+                // OWNER REVIEW: row title (was "Export Smart Inbox Data").
+                Label("Download My Data", systemImage: "square.and.arrow.up")
             }
             .disabled(data.isBusy)
             .accessibilityIdentifier("inbox-settings-export")
