@@ -189,7 +189,7 @@ How a case is matched: **same name** (case, spaces and punctuation ignored: a ba
 ### other (48)
 
 - `AIScanNoticeTests` › `forgettingTheChoiceBringsTheNoticeBack`: no Android test found
-- `AIScanNoticeTests` › `wordingNamesWhatIsSentAndTheOtherChoice`: no Android test found
+- `AIScanNoticeTests` › `wordingNamesWhatIsSentAndPromisesNoRemoval`: no Android test found
 - `InboxExportTests` › `deleteStopsUploadsInFlightBeforeItCallsTheServer`: no Android test found
 - `InboxOCRTests` › `aCaptureRefusedWhileAnotherRunsRemovesItsCopiesAtOnce`: no Android test found
 - `InboxOCRTests` › `aFileOverTheLimitIsTurnedAwayBeforeItIsRead`: no Android test found
@@ -244,7 +244,7 @@ How a case is matched: **same name** (case, spaces and punctuation ignored: a ba
 | iOS case | Status | How | Android test or reason |
 |---|---|---|---|
 | `forgettingTheChoiceBringsTheNoticeBack` | **GAP** | gap (other) | no Android test found |
-| `wordingNamesWhatIsSentAndTheOtherChoice` | **GAP** | gap (other) | no Android test found |
+| `wordingNamesWhatIsSentAndPromisesNoRemoval` | **GAP** | gap (other) | no Android test found |
 | `neededUntilAcceptedPerAccount` | ported | same name, other class | AiScanNoticeTest › needed until accepted, per account |
 | `notShownSignedOut` | ported | same name, other class | AiScanNoticeTest › not shown signed out |
 
