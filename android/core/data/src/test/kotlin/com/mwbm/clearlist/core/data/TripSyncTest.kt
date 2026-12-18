@@ -119,7 +119,9 @@ private val PLAN_KEYS =
         "currency",
         "travel_mode_to_next",
     )
-private val STRUCTURE_KEYS = setOf("layout", "parent_list_id", "root_list_id", "sort_order_in_parent")
+
+// Five columns since list groups (docs/groups/DESIGN.md D15).
+private val STRUCTURE_KEYS = setOf("layout", "parent_list_id", "root_list_id", "sort_order_in_parent", "group_id")
 
 /**
  * Trips in sync (holiday plan M5, docs/plans/designs/M5-trips.md §1.7, §4, §4.11): plan fields as merge groups, the

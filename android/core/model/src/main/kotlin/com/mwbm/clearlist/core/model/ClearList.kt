@@ -42,6 +42,17 @@ public data class ClearList(
     val rootListId: UUID? = null,
     /** Order among the parent's stops; null reads as 0 (ModelsList.swift:166-167). */
     val sortOrderInParent: Int? = null,
+    /**
+     * The group this list is in; null for none (iOS `ClearList.groupID`; docs/groups/DESIGN.md D1). A plain id: a list-only
+     * member can't read the group, and then this list shows as a normal one.
+     */
+    val groupId: UUID? = null,
+    /** The effective List Rules, read from the list row (D29). Server-written; the app never sends them. */
+    val rules: ListRules = ListRules.EVERYDAY,
+    /** In a group: the list follows the group's rules (D31). Meaningful on a grouped list. */
+    val rulesFollowGroup: Boolean = true,
+    /** Counts every change to the rules. */
+    val rulesRev: Int = 0,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     /** Lives in Supabase as a shared list; this is the local working copy. */
@@ -82,6 +93,12 @@ public data class ClearList(
     public fun isEligibleForBackup(scope: String): Boolean = scope != GUEST_SCOPE && !isSharedRemotely && backupAccountScope == scope
 
     // Trips (holiday plan M5; iOS ModelsTrip.swift:32-64)
+
+    /** A group: a top-level row whose layout is "group" (D1). It holds no items in new apps (D4). */
+    val isGroup: Boolean get() = layout == GroupLayout.GROUP && parentListId == null
+
+    /** In a group (D1): a top-level list with a `group_id`. */
+    val isGrouped: Boolean get() = groupId != null && parentListId == null && !isGroup
 
     /** A trip or a stop. Any other [layout] reads as a plain list (ModelsTrip.swift:33-34). */
     val isItinerary: Boolean get() = layout == TripLayout.ITINERARY

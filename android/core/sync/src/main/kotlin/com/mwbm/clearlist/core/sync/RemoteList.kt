@@ -33,6 +33,15 @@ public data class RemoteList(
     @SerialName("parent_list_id") val parentListId: String? = null,
     @SerialName("root_list_id") val rootListId: String? = null,
     @SerialName("sort_order_in_parent") val sortOrderInParent: Int? = null,
+    // List groups and List Rules (docs/groups/DESIGN.md §4): servers before 20261219100000 send none of them.
+    @SerialName("group_id") val groupId: String? = null,
+    @SerialName("rule_members_add") val ruleMembersAdd: Boolean? = null,
+    @SerialName("rule_members_tick") val ruleMembersTick: Boolean? = null,
+    @SerialName("rule_tick_approval") val ruleTickApproval: Boolean? = null,
+    @SerialName("rule_members_clear") val ruleMembersClear: Boolean? = null,
+    @SerialName("rule_members_delete_own") val ruleMembersDeleteOwn: Boolean? = null,
+    @SerialName("rules_follow_group") val rulesFollowGroup: Boolean? = null,
+    @SerialName("rules_rev") val rulesRev: Int? = null,
 )
 
 /**
@@ -46,9 +55,10 @@ public data class RemoteListShape(
     @SerialName("parent_list_id") val parentListId: String? = null,
     @SerialName("root_list_id") val rootListId: String? = null,
     @SerialName("sort_order_in_parent") val sortOrderInParent: Int? = null,
+    @SerialName("group_id") val groupId: String? = null,
 ) {
     public companion object {
         /** The `select` that returns it. */
-        public const val SELECT: String = "id,layout,parent_list_id,root_list_id,sort_order_in_parent"
+        public const val SELECT: String = "id,layout,parent_list_id,root_list_id,sort_order_in_parent,group_id"
     }
 }

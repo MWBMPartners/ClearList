@@ -59,4 +59,16 @@ public data class RemoteListItem(
     @SerialName("link_price_currency") val linkPriceCurrency: String? = null,
     @SerialName("link_price_at") val linkPriceAt: String? = null,
     @SerialName("link_price_key") val linkPriceKey: String? = null,
+    // Item rules and history (docs/groups/DESIGN.md §4): servers before 20261219100100 send none of them. `user_id` is the
+    // author (D20), `checked_by_id` the server-stamped ticker (D25), `tick_pending_*` an unconfirmed tick (D33), and
+    // `removed_*` stamp a removal (D19), the 30-day history.
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("checked_by_id") val checkedById: String? = null,
+    @SerialName("tick_pending_by") val tickPendingBy: String? = null,
+    @SerialName("tick_pending_at") val tickPendingAt: String? = null,
+    @SerialName("tick_pending_name") val tickPendingName: String? = null,
+    @SerialName("removed_at") val removedAt: String? = null,
+    @SerialName("removed_by") val removedBy: String? = null,
+    @SerialName("removed_kind") val removedKind: String? = null,
+    @SerialName("purged_at") val purgedAt: String? = null,
 )

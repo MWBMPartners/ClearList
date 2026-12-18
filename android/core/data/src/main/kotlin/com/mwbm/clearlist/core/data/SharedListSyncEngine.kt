@@ -43,6 +43,7 @@ import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import com.mwbm.clearlist.core.sync.RemoteListShape
 import com.mwbm.clearlist.core.sync.SerialItemPushCoordinator
+import com.mwbm.clearlist.core.sync.ServerRules
 import com.mwbm.clearlist.core.sync.SharedPullCursor
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
@@ -2524,7 +2525,7 @@ public class SharedListSyncEngine(
                 existing == null -> incoming
                 else -> incoming.merging(local, serverFields[itemId])
             }
-        store.saveItem(list.id, merged.applyTo(received), list.copyScope)
+        store.saveItem(list.id, ServerRules.apply(remote, merged.applyTo(received)), list.copyScope)
         serverFields[itemId] = incoming
         itemJournal.remember(incoming, itemId, list.id)
         queueWriter.request()
@@ -2576,7 +2577,7 @@ public class SharedListSyncEngine(
                 }
             val merged = listMetadataJournal.receive(incoming, local, current.id)
             // is_pinned and is_archived are personal: never applied from the server.
-            var applied = merged.applyTo(current)
+            var applied = ServerRules.apply(remote, merged.applyTo(current))
             if (applied.parentListId != current.parentListId) {
                 // Filed when it joined a trip, an everyday list again when it left one.
                 applied = TripTreeSync.refile(applied, wasStop = current.isStop)

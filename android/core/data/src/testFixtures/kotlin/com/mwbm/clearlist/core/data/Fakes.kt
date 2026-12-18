@@ -265,6 +265,7 @@ public class FakeBackend : SharedListBackend {
             text("parent_list_id"),
             text("root_list_id"),
             text("sort_order_in_parent")?.toInt(),
+            text("group_id"),
         )
     }
 
