@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -450,5 +451,191 @@ class PersonalBackupTest {
             assertEquals("user-b", auth.accountScope)
             assertNull(prefs.getString(PersonalBackup.ledgerKey("user-a")))
             assertNull(prefs.getString(PersonalBackup.ledgerKey("user-b")))
+        }
+
+    // GDPR DEV-05: clearlist_backup_prune (API_CONTRACT 8.1)
+
+    private class PruneServer {
+        val calls = ArrayList<Pair<List<JsonObject>, List<String>>>()
+        var status = 200
+        var body = "{}"
+        var throwing = false
+        val pruner =
+            PersonalBackup.Pruner { lists, forget ->
+                calls += lists to forget
+                if (throwing) throw IOException("offline")
+                HttpResponse(status, body)
+            }
+    }
+
+    private fun uploadedOf(snaps: List<PersonalBackup.Snapshot>) = snaps.associate { it.listId to it.fingerprint }
+
+    private fun ids(entry: JsonObject) = (entry["item_ids"] as JsonArray).map { (it as JsonPrimitive).content }
+
+    @Test
+    fun `a run whose list lost an item sends that list's remaining ids lowercase`() =
+        runTest {
+            val snaps = snapshots(1, itemsEach = 2)
+            val server = PruneServer()
+            val pending = PersonalBackup.PrunePending()
+            PersonalBackup.prune(snaps, uploadedOf(snaps), listOf(snaps[0].listId), pending, server.pruner)
+            val entry = server.calls.single().first.single()
+            assertEquals(setOf("list_id", "item_ids"), entry.keys)
+            assertEquals(JsonPrimitive(snaps[0].listId.lowercase()), entry["list_id"])
+            assertEquals(snaps[0].items.map { (it["id"] as JsonPrimitive).content.lowercase() }.sorted(), ids(entry))
+            assertTrue(pending.lists.isEmpty() && pending.forget.isEmpty())
+        }
+
+    @Test
+    fun `a list that did not land is never pruned`() =
+        runTest {
+            val snaps = snapshots(2)
+            val server = PruneServer()
+            val pending = PersonalBackup.PrunePending()
+            PersonalBackup.prune(snaps, mapOf(snaps[0].listId to snaps[0].fingerprint), snaps.map { it.listId }, pending, server.pruner)
+            assertEquals(listOf(JsonPrimitive(snaps[0].listId.lowercase())), server.calls.single().first.map { it["list_id"] })
+            val none = PruneServer()
+            PersonalBackup.prune(snaps, emptyMap(), emptyList(), PersonalBackup.PrunePending(), none.pruner)
+            assertTrue(none.calls.isEmpty())
+        }
+
+    @Test
+    fun `a deleted list is forgotten once and dropped from the pending set after two hundred`() =
+        runTest {
+            val server = PruneServer()
+            val pending = PersonalBackup.PrunePending(forget = (0 until 1100).map { UUID.randomUUID().toString() }.toSet())
+            PersonalBackup.prune(emptyList(), emptyMap(), emptyList(), pending, server.pruner)
+            assertEquals(listOf(500, 500, 100), server.calls.map { it.second.size })
+            assertTrue(server.calls.all { it.first.isEmpty() })
+            assertTrue(pending.forget.isEmpty())
+            PersonalBackup.prune(emptyList(), emptyMap(), emptyList(), pending, server.pruner)
+            assertEquals(3, server.calls.size)
+        }
+
+    @Test
+    fun `lists go in chunks of two hundred`() =
+        runTest {
+            val snaps = snapshots(450, itemsEach = 0)
+            val server = PruneServer()
+            PersonalBackup.prune(snaps, uploadedOf(snaps), snaps.map { it.listId }, PersonalBackup.PrunePending(), server.pruner)
+            assertEquals(listOf(200, 200, 50), server.calls.map { it.first.size })
+        }
+
+    @Test
+    fun `a failure keeps the pending ids for the next run and sends nothing more`() =
+        runTest {
+            val snaps = snapshots(1)
+            val forgotten = UUID.randomUUID().toString()
+            for (failure in listOf(503, 403)) {
+                val server = PruneServer().apply { status = failure }
+                val pending = PersonalBackup.PrunePending(forget = setOf(forgotten))
+                PersonalBackup.prune(snaps, uploadedOf(snaps), listOf(snaps[0].listId), pending, server.pruner)
+                assertEquals(setOf(forgotten), pending.forget)
+                assertEquals(setOf(snaps[0].listId.lowercase()), pending.lists)
+            }
+            val offline = PruneServer().apply { throwing = true }
+            val pending = PersonalBackup.PrunePending(forget = setOf(forgotten))
+            PersonalBackup.prune(snaps, uploadedOf(snaps), listOf(snaps[0].listId), pending, offline.pruner)
+            assertEquals(setOf(forgotten), pending.forget)
+            assertEquals(1, offline.calls.size)
+            // The next run, online, retries the same ids even though nothing landed this time.
+            val online = PruneServer()
+            PersonalBackup.prune(snaps, uploadedOf(snaps), emptyList(), pending, online.pruner)
+            assertEquals(listOf(forgotten), online.calls.single().second)
+            assertTrue(pending.forget.isEmpty() && pending.lists.isEmpty())
+        }
+
+    @Test
+    fun `an older server keeps the pending set and sends nothing more this run`() =
+        runTest {
+            val server = PruneServer().apply {
+                status = 404
+                body = """{"code":"PGRST202"}"""
+            }
+            val pending = PersonalBackup.PrunePending(forget = (0 until 600).map { UUID.randomUUID().toString() }.toSet())
+            PersonalBackup.prune(emptyList(), emptyMap(), emptyList(), pending, server.pruner)
+            assertEquals(1, server.calls.size)
+            assertEquals(600, pending.forget.size)
+        }
+
+    @Test
+    fun `an invalid request is dropped so it is not resent every run`() =
+        runTest {
+            val server = PruneServer().apply {
+                status = 400
+                body = """{"code":"22023"}"""
+            }
+            val pending = PersonalBackup.PrunePending(forget = setOf(UUID.randomUUID().toString()))
+            PersonalBackup.prune(emptyList(), emptyMap(), emptyList(), pending, server.pruner)
+            assertEquals(1, server.calls.size)
+            assertTrue(pending.forget.isEmpty())
+        }
+
+    @Test
+    fun `only a list gone from the device is forgotten, not an archived, template, shared or re-scoped one`() {
+        val archived = ClearList(name = "Archived", isArchived = true)
+        val template = ClearList(name = "Template", isTemplate = true)
+        val shared = ClearList(name = "Shared", isSharedRemotely = true)
+        val rescoped = ClearList(name = "Rescoped", backupAccountScope = "someone-else")
+        val kept = ClearList(name = "Kept")
+        val local = listOf(archived, template, shared, rescoped, kept)
+        val deleted = UUID.randomUUID().toString()
+        val before = local.map { it.id.toString().lowercase() }.toSet() + deleted
+        assertEquals(setOf(deleted), PersonalBackup.forgetting(emptySet(), before, local))
+        // An id that is back on the device leaves the pending set.
+        assertEquals(setOf(deleted), PersonalBackup.forgetting(setOf(kept.id.toString(), deleted), emptySet(), listOf(kept)))
+    }
+
+    @Test
+    fun `the forget keys are scoped per account and survive a round trip`() {
+        val prefs = InMemoryPreferenceStore()
+        PersonalBackup.PrunePending(setOf("a"), setOf("b")).save(prefs, "acct")
+        val loaded = PersonalBackup.PrunePending.load(prefs, "acct")
+        assertEquals(setOf("a") to setOf("b"), loaded.lists to loaded.forget)
+        assertTrue(PersonalBackup.PrunePending.load(prefs, "other").let { it.lists.isEmpty() && it.forget.isEmpty() })
+        assertEquals("clearlist.backup.acct.forget", PersonalBackup.forgetKey("acct"))
+    }
+
+    @Test
+    fun `upload reports which lists landed`() =
+        runTest {
+            val snaps = snapshots(2)
+            assertEquals(snaps.map { it.listId }.toSet(), PersonalBackup.upload(snaps, mutableMapOf(), Server().uploader).toSet())
+            val failing = Server().apply { failure = { IOException("offline") } }
+            assertTrue(PersonalBackup.upload(snaps, mutableMapOf(), failing.uploader).isEmpty())
+        }
+
+    @Test
+    fun `a run prunes after its upload and a deleted list is forgotten the run after it goes`() =
+        runTest {
+            val store = InMemoryStore()
+            val mine = ClearList(name = "Mine", backupAccountScope = "user-a")
+            store.put(mine, ListItem(name = "Milk"), ListItem(name = "Eggs"))
+            val prefs = InMemoryPreferenceStore()
+            val auth =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    HttpTransport { _, _ -> throw IllegalStateException("no network") },
+                    InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
+                    backgroundScope,
+                )
+            val server = PruneServer()
+            PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({}, {}), server.pruner)
+            assertEquals(1, server.calls.size)
+            assertEquals(2, ids(server.calls[0].first.single()).size)
+            // Nothing changed and nothing is pending: no call.
+            PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({}, {}), server.pruner)
+            assertEquals(1, server.calls.size)
+            // The list is deleted on the device; the next run forgets it, and the pending key holds it until the call answers.
+            store.lists.remove(mine.id)
+            server.status = 503
+            PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({}, {}), server.pruner)
+            assertEquals(listOf(mine.id.toString().lowercase()), server.calls[1].second)
+            assertNotNull(prefs.getString(PersonalBackup.forgetKey("user-a")))
+            assertTrue(mine.id.toString().lowercase() in prefs.getString(PersonalBackup.forgetKey("user-a")).orEmpty())
+            server.status = 200
+            PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({}, {}), server.pruner)
+            assertEquals(listOf(mine.id.toString().lowercase()), server.calls[2].second)
+            assertEquals("[]", prefs.getString(PersonalBackup.forgetKey("user-a")))
         }
 }

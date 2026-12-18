@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.isTreeRefusal
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -16,11 +17,13 @@ import com.mwbm.clearlist.core.sync.fitServerBounds
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
@@ -155,6 +158,7 @@ public object PersonalBackup {
         store: SharedListStore,
         prefs: PreferenceStore,
         uploader: Uploader,
+        pruner: Pruner? = null,
     ) {
         val lease = currentCoroutineContext()[AccountOperation]?.lease ?: auth.accountLease
         if (!isCurrent(auth, lease)) return
@@ -181,8 +185,10 @@ public object PersonalBackup {
                             }
                         if (eligible && !bounded.isTemplate) Snapshot.of(bounded, items, userId, uploaded[bounded.id.toString()]) else null
                     }
+            val before = uploaded.keys.mapTo(HashSet()) { it.lowercase() }
+            val landed: List<String>
             try {
-                upload(snapshots, uploaded, uploader)
+                landed = upload(snapshots, uploaded, uploader)
             } catch (_: CancellationException) {
                 // A request refused because the account changed (iOS's `catch { return }`); a real cancellation ends here.
                 currentCoroutineContext().ensureActive()
@@ -191,6 +197,141 @@ public object PersonalBackup {
             // An account switch mid-upload must not write this ledger, nor any under the next account.
             if (!isCurrent(auth, lease)) return@withContext
             prefs.putString(key, SyncJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), uploaded))
+            // GDPR DEV-05 (API_CONTRACT 8.1): after the uploads, prune what this device no longer holds.
+            if (pruner != null) {
+                val pending = PrunePending.load(prefs, lease.scope)
+                pending.forget = forgetting(pending.forget, before, all)
+                try {
+                    prune(snapshots, uploaded, landed, pending, pruner)
+                } finally {
+                    if (isCurrent(auth, lease)) pending.save(prefs, lease.scope)
+                }
+            }
+        }
+    }
+
+    /** The prune call (`clearlist_backup_prune`): any status comes back; a lost connection is an exception. */
+    public fun interface Pruner {
+        public suspend fun call(
+            lists: List<JsonObject>,
+            forget: List<String>,
+        ): HttpResponse
+    }
+
+    /**
+     * What the server still has to be told, per account (lowercase ids): [lists] to prune to their sent item ids, [forget] lists
+     * gone from this device. Kept in `clearlist.backup.<scope>.prune` and `.forget`, so a failed call retries on the next run.
+     */
+    public class PrunePending(
+        public var lists: Set<String> = emptySet(),
+        public var forget: Set<String> = emptySet(),
+    ) {
+        public fun save(
+            prefs: PreferenceStore,
+            scope: String,
+        ) {
+            prefs.putString(forgetKey(scope), encode(forget))
+            prefs.putString(pruneKey(scope), encode(lists))
+        }
+
+        public companion object {
+            public fun load(
+                prefs: PreferenceStore,
+                scope: String,
+            ): PrunePending = PrunePending(decode(prefs.getString(pruneKey(scope))), decode(prefs.getString(forgetKey(scope))))
+
+            private fun encode(ids: Set<String>): String = SyncJson.encodeToString(ListSerializer(String.serializer()), ids.sorted())
+
+            private fun decode(saved: String?): Set<String> =
+                saved
+                    ?.let {
+                        try {
+                            SyncJson.decodeFromString(ListSerializer(String.serializer()), it).toSet()
+                        } catch (_: IllegalArgumentException) {
+                            null
+                        }
+                    }.orEmpty()
+        }
+    }
+
+    public fun forgetKey(scope: String): String = "clearlist.backup.$scope.forget"
+
+    public fun pruneKey(scope: String): String = "clearlist.backup.$scope.prune"
+
+    public const val PRUNE_LISTS_PER_CALL: Int = 200
+    public const val PRUNE_FORGET_PER_CALL: Int = 500
+    public const val PRUNE_ITEMS_PER_LIST: Int = 10_000
+
+    /**
+     * The pending forget set after a run: the lists this device backed up before ([backedUpBefore]) that are gone from the
+     * local store. A list that is archived, a template, shared or in another account's scope still exists, so it is never
+     * forgotten (it merely stops being backed up); an id that is back on the device leaves the set.
+     */
+    public fun forgetting(
+        pending: Set<String>,
+        backedUpBefore: Set<String>,
+        lists: List<ClearList>,
+    ): Set<String> {
+        val existing = lists.mapTo(HashSet()) { it.id.toString().lowercase() }
+        return (pending + backedUpBefore) - existing
+    }
+
+    /**
+     * Sends the prune for lists whose rows landed (this run, or an earlier run whose prune failed) and for the forgotten
+     * ones. Never for a list whose current rows aren't on the server ([uploaded] doesn't hold its fingerprint), so the server
+     * never loses an item it hasn't been sent. Quiet: a failure keeps the pending ids for the next run, `PGRST202` (no RPC
+     * yet) sends nothing more, and only a code is ever logged (nothing here logs at all).
+     */
+    public suspend fun prune(
+        snapshots: List<Snapshot>,
+        uploaded: Map<String, String>,
+        landed: List<String>,
+        pending: PrunePending,
+        pruner: Pruner,
+    ) {
+        val current = snapshots.mapTo(HashSet()) { it.listId.lowercase() }
+        pending.lists = (pending.lists + landed.map { it.lowercase() }).filterTo(HashSet()) { it in current }
+        val entries =
+            snapshots
+                .filter { it.listId.lowercase() in pending.lists && uploaded[it.listId] == it.fingerprint }
+                .mapNotNull { snapshot ->
+                    val ids = snapshot.items.mapNotNull { (it["id"] as? JsonPrimitive)?.content?.lowercase() }.distinct().sorted()
+                    if (ids.size > PRUNE_ITEMS_PER_LIST) {
+                        null
+                    } else {
+                        snapshot.listId.lowercase() to
+                            JsonObject(mapOf("list_id" to JsonPrimitive(snapshot.listId.lowercase()), "item_ids" to JsonArray(ids.map(::JsonPrimitive))))
+                    }
+                }
+        val forget = pending.forget.sorted()
+        if (entries.isEmpty() && forget.isEmpty()) return
+        val listChunks = entries.chunked(PRUNE_LISTS_PER_CALL)
+        val forgetChunks = forget.chunked(PRUNE_FORGET_PER_CALL)
+        for (index in 0 until maxOf(listChunks.size, forgetChunks.size)) {
+            val lists = listChunks.getOrElse(index) { emptyList() }
+            val ids = forgetChunks.getOrElse(index) { emptyList() }
+            val reply =
+                try {
+                    pruner.call(lists.map { it.second }, ids)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return // offline, signed out or refused: the next run retries
+                }
+            if (reply.status in 200..299) {
+                pending.lists = pending.lists - lists.map { it.first }.toSet()
+                pending.forget = pending.forget - ids.toSet()
+                continue
+            }
+            val code = SupabaseError.http(reply.status, reply.body).code
+            if (reply.status == 404 && code == "PGRST202") return
+            if (reply.status == 400 && code == "22023") {
+                // A client bug: the whole call was refused. Drop it so it isn't resent every run.
+                pending.lists = pending.lists - lists.map { it.first }.toSet()
+                pending.forget = pending.forget - ids.toSet()
+                continue
+            }
+            return
         }
     }
 
@@ -215,35 +356,42 @@ public object PersonalBackup {
      * bulk upsert per table and records what landed. A bulk statement is all or
      * nothing, so when the server rejects it (4xx: one bad row) each list is
      * retried on its own ([sendAlone]); offline or a server error stops the run
-     * until the next foreground. Lists that no longer exist leave the ledger.
+     * until the next foreground. Lists that no longer exist leave the ledger. Returns the ids of the lists whose rows landed in
+     * this run (for the prune).
      */
     public suspend fun upload(
         snapshots: List<Snapshot>,
         uploaded: MutableMap<String, String>,
         uploader: Uploader,
-    ) {
+    ): List<String> {
         val current = snapshots.mapTo(HashSet()) { it.listId }
         uploaded.keys.retainAll(current)
         val changed = snapshots.filter { uploaded[it.listId] != it.fingerprint }
-        if (changed.isEmpty()) return
+        if (changed.isEmpty()) return emptyList()
+        val landed = ArrayList<String>()
         try {
             send(changed, uploader)
-            changed.forEach { uploaded[it.listId] = it.fingerprint }
+            changed.forEach {
+                uploaded[it.listId] = it.fingerprint
+                landed += it.listId
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isRejection(e)) return
+            if (!isRejection(e)) return landed
             for (snapshot in changed) {
                 try {
                     sendAlone(snapshot, uploader)
                     uploaded[snapshot.listId] = snapshot.fingerprint
+                    landed += snapshot.listId
                 } catch (inner: CancellationException) {
                     throw inner
                 } catch (inner: Exception) {
-                    if (!isRejection(inner)) return
+                    if (!isRejection(inner)) return landed
                 }
             }
         }
+        return landed
     }
 
     /**

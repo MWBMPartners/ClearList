@@ -29,7 +29,8 @@
     <!-- ViewsInboxSettingsSection.swift:30 -->
     <string name="inbox_settings_retention_note">ClearList removes the originals and text you shared after this time. Records already filed stay in ClearList.</string>
     <!-- ViewsInboxSettingsSection.swift:92, :97, :108 -->
-    <string name="inbox_settings_export">Export Smart Inbox Data</string>
+    <!-- OWNER REVIEW: row title (was "Export Smart Inbox Data"); iOS says the same. -->
+    <string name="inbox_settings_export">Download My Data</string>
     <string name="inbox_settings_delete">Delete Smart Inbox Data</string>
     <string name="inbox_settings_withdraw">Withdraw Consent</string>
     <!-- ViewsInboxSettingsSection.swift:122-123 -->

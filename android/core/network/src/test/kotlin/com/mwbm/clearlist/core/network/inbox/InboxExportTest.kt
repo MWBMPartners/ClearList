@@ -29,6 +29,10 @@ class InboxExportTest {
         var status = 200
         var deleteStatus = 200
 
+        /** The account export's pages, by cursor index. Empty means the server lacks the RPC (404 PGRST202). */
+        var accountPages: List<JsonObject> = emptyList()
+        var accountStatus = 200
+
         suspend fun edge(
             name: String,
             body: JsonObject,
@@ -43,8 +47,63 @@ class InboxExportTest {
         val transport =
             InboxTransport { name, body ->
                 calls += name to body
-                HttpResponse(deleteStatus, "{}")
+                when {
+                    name != "clearlist_account_export" -> HttpResponse(deleteStatus, "{}")
+                    accountPages.isEmpty() -> HttpResponse(404, """{"code":"PGRST202","message":"no function"}""")
+                    accountStatus != 200 -> HttpResponse(accountStatus, """{"code":"XX000"}""")
+                    else -> HttpResponse(200, accountPages[(body["p_cursor"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0].toString())
+                }
             }
+
+        /** Two account pages: `lists` on both, `items` and an unknown section on one; `account` on the first only. */
+        fun twoAccountPages(inbox: Boolean) {
+            accountPages =
+                listOf(
+                    buildJsonObject {
+                        put("v", 1)
+                        put("generated_at", "2026-12-18T10:00:00Z")
+                        put("user_id", "u1")
+                        put("cursor", "1")
+                        put("more", true)
+                        put(
+                            "account",
+                            buildJsonObject {
+                                put("profile", buildJsonObject { put("id", "u1") })
+                                put(
+                                    "betas",
+                                    buildJsonObject {
+                                        put("smart_inbox", if (inbox) buildJsonObject { put("user_id", "u1") } else JsonNull)
+                                        put("trip_ai", JsonNull)
+                                    },
+                                )
+                                put("inbox", buildJsonObject { put("imports", if (inbox) 3 else 0) })
+                            },
+                        )
+                        put(
+                            "sections",
+                            buildJsonObject {
+                                put("lists", JsonArray(listOf(buildJsonObject { put("id", "l1") })))
+                                put("items", JsonArray(listOf(buildJsonObject { put("id", "i1") }, buildJsonObject { put("id", "i2") })))
+                            },
+                        )
+                    },
+                    buildJsonObject {
+                        put("v", 1)
+                        put("generated_at", "2026-12-18T10:00:01Z")
+                        put("user_id", "u1")
+                        put("cursor", JsonNull)
+                        put("more", false)
+                        put("account", JsonNull)
+                        put(
+                            "sections",
+                            buildJsonObject {
+                                put("lists", JsonArray(listOf(buildJsonObject { put("id", "l2") })))
+                                put("future_section", JsonArray(listOf(buildJsonObject { put("x", 1) })))
+                            },
+                        )
+                    },
+                )
+        }
 
         fun api() = InboxExportApi(transport, ::edge)
 
@@ -417,4 +476,114 @@ class InboxExportTest {
             m.deleteAll()
             assertTrue(!forgot && m.isFailure && m.message != null)
         }
+
+    // GDPR E-01: Download My Data
+
+    @Test
+    fun `the account export pages with the cursor and joins the sections`() =
+        runBlocking {
+            val server = Server()
+            server.twoAccountPages(inbox = false)
+            val built = AccountExportBuilder.build(server.api())
+            assertEquals(listOf("clearlist_account_export", "clearlist_account_export"), server.calls.map { it.first })
+            assertEquals(listOf(null, "1"), server.calls.map { (it.second["p_cursor"] as? JsonPrimitive)?.contentOrNull })
+            assertTrue(server.calls.all { (it.second["p_limit"] as JsonPrimitive).content == "500" })
+            assertEquals(2, built.pages)
+            assertEquals(5, built.rows)
+            assertFalse(built.inboxEnabled)
+            val document = Json.parseToJsonElement(built.json.decodeToString()) as JsonObject
+            assertEquals("u1", (document["user_id"] as JsonPrimitive).content)
+            assertNotNull((document["account"] as JsonObject)["profile"])
+            val sections = document["sections"] as JsonObject
+            assertEquals(listOf("l1", "l2"), (sections["lists"] as JsonArray).map { ((it as JsonObject)["id"] as JsonPrimitive).content })
+            assertEquals(2, (sections["items"] as JsonArray).size)
+            // A section this app doesn't know is kept.
+            assertEquals(1, (sections["future_section"] as JsonArray).size)
+        }
+
+    @Test
+    fun `a missing RPC is unavailable and a cursor that stays stops the export`() =
+        runBlocking {
+            val server = Server()
+            assertFailsWith<AccountExportUnavailable> { AccountExportBuilder.build(server.api()) }
+            server.accountPages =
+                listOf(
+                    buildJsonObject {
+                        put("more", true)
+                        put("cursor", "0")
+                        put("sections", JsonObject(emptyMap()))
+                    },
+                )
+            assertFailsWith<InboxApiError> { AccountExportBuilder.build(server.api()) }
+            assertEquals(3, server.calls.size)
+        }
+
+    @Test
+    fun `the download is one zip with the account JSON the inbox files and a readme for both`() =
+        runBlocking {
+            val base = scratch()
+            val server = Server.threePages()
+            server.twoAccountPages(inbox = true)
+            val m = model(server, base)
+            m.export()
+            val files = assertNotNull(m.shareFiles)
+            assertEquals(InboxExportFiles.ZIP_NAME, files.zip.name)
+            val entries = zipText(files.zip)
+            assertTrue(InboxExportFiles.ACCOUNT_JSON_NAME in entries && InboxExportFiles.JSON_NAME in entries)
+            assertEquals(3, entries.keys.count { it.startsWith("originals/") })
+            val readme = entries.getValue(InboxExportFiles.README_NAME)
+            assertTrue(InboxExportFiles.ACCOUNT_JSON_NAME in readme && InboxExportFiles.JSON_NAME in readme && "can't produce it yet" !in readme)
+            m.exportFinished()
+            assertTrue(base.listFiles().orEmpty().isEmpty())
+        }
+
+    @Test
+    fun `an account without the inbox gets no inbox files and no inbox call`() =
+        runBlocking {
+            val server = Server.threePages()
+            server.twoAccountPages(inbox = false)
+            val m = model(server, scratch())
+            m.export()
+            val entries = zipText(assertNotNull(m.shareFiles).zip)
+            assertEquals(setOf(InboxExportFiles.ACCOUNT_JSON_NAME, InboxExportFiles.README_NAME), entries.keys)
+            assertTrue(server.calls.none { it.first == InboxOriginalLinks.FUNCTION })
+            assertFalse(InboxExportFiles.JSON_NAME in entries.getValue(InboxExportFiles.README_NAME))
+            m.exportFinished()
+        }
+
+    @Test
+    fun `a server without the RPC falls back to the inbox-only zip and the readme says so`() =
+        runBlocking {
+            val m = model(Server.threePages(), scratch())
+            m.export()
+            val entries = zipText(assertNotNull(m.shareFiles).zip)
+            assertFalse(InboxExportFiles.ACCOUNT_JSON_NAME in entries)
+            assertTrue(InboxExportFiles.JSON_NAME in entries)
+            assertTrue("can't produce it yet" in entries.getValue(InboxExportFiles.README_NAME))
+            assertFalse(m.isFailure)
+            m.exportFinished()
+        }
+
+    @Test
+    fun `an account export failure that is not missing stops the download`() =
+        runBlocking {
+            val base = scratch()
+            val server = Server.threePages()
+            server.twoAccountPages(inbox = true)
+            server.accountStatus = 503
+            val m = model(server, base)
+            m.export()
+            assertNull(m.shareFiles)
+            assertTrue(m.isFailure && m.message == InboxDataModel.EXPORT_FAILED)
+            assertTrue(base.listFiles().orEmpty().isEmpty())
+        }
+
+    @Test
+    fun `the readme names each file present`() {
+        val both = InboxExportFiles.readme(InboxExportFiles.Parts(account = true, inbox = true))
+        assertTrue("clearlist-account-export.json" in both && "clearlist-smart-inbox-export.json" in both)
+        assertFalse("clearlist-smart-inbox-export.json" in InboxExportFiles.readme(InboxExportFiles.Parts(account = true, inbox = false)))
+        val missing = listOf(InboxExportMissing("i", "a", InboxExportMissing.Reason.FAILED))
+        assertTrue("attachment a" in InboxExportFiles.readme(InboxExportFiles.Parts(account = true, inbox = true, missing = missing)))
+    }
 }
