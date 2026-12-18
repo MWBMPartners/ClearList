@@ -318,7 +318,7 @@ Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that re
 | `in_group` | a grouped list would become a trip or a stop |
 | `not_a_group` | `group_id` names a row that isn't a live top-level group |
 | `in_other_group` | moving from one group straight to another |
-| `group_missing` | the group is soft-deleted |
+| `group_missing` | moving a list into a soft-deleted group (an INSERT naming one is stored outside the group instead, GB-01) |
 | `deleted` | `clearlist_group_add_list` on a deleted list |
 
 Existing hints reused: `other_owner`, `has_children` (also: a list with stops can't become a group), `has_bills` (also: an owner's direct write moving a list out of its group) and `too_many`.
