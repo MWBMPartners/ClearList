@@ -744,8 +744,11 @@ The build commit pastes these into the contract next to the sections named. They
 | `not_a_group` | `group_id` names a row that isn't a live top-level group |
 | `in_other_group` | moving from one group straight to another |
 | `group_missing` | the group is soft-deleted |
+| `deleted` | `clearlist_group_add_list` on a deleted list (GB-01) |
 
-Existing hints reused: `other_owner`, `has_children`, `has_bills` and `too_many`.
+Existing hints reused: `other_owner`, `has_children` (also: a list with stops can't become a group), `has_bills` (also: an owner's direct write moving a list out of its group, GB-01) and `too_many`.
+
+A group admin who isn't the owner can't create a list straight into the group (`other_owner`): they create their own list and call §3.36, which hands it to the group's owner (GB-01).
 
 **Triggers.**
 - `grocery_lists_group_guard`, `grocery_lists_group_delete` and `grocery_lists_group_release` (§3.1 2–4).
@@ -790,29 +793,37 @@ Every accepted-but-changed write bumps `updated_at`, so the sender's next pull b
 - New actions: `cleared` (client-posted, one per bulk clear), `restored`, `rules_changed` (`item_name` = the preset key), `tick_confirmed`, `tick_rejected` and `history_emptied`. The last five are server-only; a client insert gets 42501.
 - Trigger `list_activity_rules_gate` skips client rows for refused or pending actions.
 
-**§3.1 and §3.2.** The `accept_invite` reply gains `"layout"`. The `preview_invite` reply gains `"layout"` and `"list_count"` (groups).
+**§3.1 and §3.2.** Both `accept_invite` success replies (new member and `already_member`) gain `"layout"` (the root's: `null`, `"itinerary"` or `"group"`). A new join is refused once the root holds 50 memberships, the owner's row included (P3; nobody already on it is affected): `{"error":"This list already has 50 members"}` or, for a group, `{"error":"This group already has 50 members"}`. The `preview_invite` reply gains `"layout"` and `"list_count"`: a group's live lists, `null` for anything else (P5).
 
 **§3.7.** To mute a group, pass the group's id. For a grouped list, a person counts as muted if their row on the list or on its group is muted.
 
 **§3.12 `list-notify`.**
-- New kind `pending` (`{"listId","kind":"pending"}`): to the list's admins.
+- New kind `pending` (`{"listId","kind":"pending"}`): to the list's admins. "Sam ticked Bins. Tap to approve." (OWNER REVIEW)
 - `collected` from a non-admin on an approval list is treated as `pending`.
+- New kind `reviewed` (P6, `{"listId","kind":"reviewed"}`), sent by an admin's app after §3.39 confirms or rejects: one alert per person whose ticks the caller reviewed since their last such batch, "Olive approved Bins" or "Olive didn't approve Bins" (OWNER REVIEW). A ticker's own withdraw sends nothing.
 - Audiences include group members.
 
-**§3.28.** `clearlist_set_trip_admin` accepts a group root too (any live root with `layout` `itinerary` or `group`).
+**§3.28.** `clearlist_set_trip_admin` accepts any live top-level list that isn't in a group: a trip, a group, or a plain shared list (P2). A stop or a grouped list gets 22023 `invalid_request` (a grouped list's admins are its group's). The caller must manage the list's members (`clearlist_member_admin`; on a trip the same answer as before); the reply is unchanged. Trip AI powers stay with trips (`clearlist_trip_ai_manager` still reads `layout = 'itinerary'`).
 
-**§3.31–§3.35.** New reply keys: `isGroup`, `groupId` and `groupMembers` (each in the `members` shape). For a grouped list: `canManageAdmins` and `successorId` follow the group; `successorId` is null.
+**§3.31–§3.35.** New reply keys, on every reply: `isGroup`; `groupId` (the list's group, only when the caller has a role on the group, else `null`); `groupMembers` (for a grouped list, the group's memberships in the `members` shape, `isAdmin` included; `[]` otherwise). Changed keys (GB-01): `isAdmin` is computed on every root (P2); `canManageAdmins` and `canTransfer` are true for the owner of any root that isn't in a group, and false on a grouped list (its admins and its owner are its group's: manage them through the group's own reply and §3.28 on the group); `successorId` is `null` on a grouped list.
+- `clearlist_leave_list` by the owner of a grouped list: 23514 `clearlist_members: leave the group instead`, hint `in_group`.
+- `clearlist_transfer_ownership` on a grouped list: after the `owner_only` check, 23514 `clearlist_members: transfer the group instead`, hint `in_group`.
 
-**§3.36 `clearlist_group_add_list(p_group uuid, p_list uuid) → json`** and **§3.37 `clearlist_group_remove_list(p_list uuid) → json`**: §3.1 13, refusals D13 and D14. Reply: `{"groupId","listId","ownerId","moved"}`.
+**§3.36 `clearlist_group_add_list(p_group uuid, p_list uuid) → json`** and **§3.37 `clearlist_group_remove_list(p_list uuid) → json`**: §3.1 13, refusals D13 and D14. Reply: `{"groupId","listId","ownerId","moved"}`; `moved` is false when nothing changed (already in that group; not in a group). For §3.37, `groupId` is the group the list left (`null` when it wasn't in one).
+- §3.36 refusals, in order: 22023 `invalid_request` (a null argument); 42501 `forbidden` (no role on the list); 42501 `owner_only` (not the list's owner); 42501 `forbidden` (no role on the group); 23514 `not_a_group`, `group_missing`; 42501 `not_admin`; 23514 `deleted` (the list is deleted); then the guard's `in_group`, `group_top_level`, `in_other_group`, `has_children`, `has_bills`, `too_many`.
+- §3.37 refusals: 22023 `invalid_request`; 42501 `forbidden` (no role on the list); 42501 `not_admin`; 23514 `has_bills`.
 
 **§3.38 `clearlist_set_list_rules(p_list uuid, p_rules jsonb, p_follow_group bool) → json`**. Example:
 ```json
 {"p_list":"…","p_rules":{"membersAdd":true,"membersTick":true,"tickApproval":true,"membersClear":false,"membersDeleteOwn":false}}
 → {"listId":"…","rules":{…},"followGroup":false,"inGroup":false,"groupId":null,"rev":3,"preset":"chores"}
 ```
-Reset a grouped list with `{"p_list":"…","p_follow_group":true}`.
+Reset a grouped list with `{"p_list":"…","p_follow_group":true}`. `listId` is the root whose rules were set (a stop's: its trip). `preset` describes the stored values (`everyday`, `chores` or `custom`); the feed row of a reset says `group`. `followGroup` is true only for a grouped list that follows its group; `groupId` is the list's group. A null `p_follow_group` is 22023 `invalid_request`.
 
-**§3.39 `clearlist_review_ticks(p_list, p_items, p_action)`**, **§3.40 `clearlist_item_history(p_list, p_before, p_limit)`**, **§3.41 `clearlist_restore_items(p_list, p_items)`** and **§3.42 `clearlist_empty_item_history(p_list)`**: shapes as in §3.2 10.
+**§3.39 `clearlist_review_ticks(p_list, p_items, p_action)`**, **§3.40 `clearlist_item_history(p_list, p_before, p_limit)`**, **§3.41 `clearlist_restore_items(p_list, p_items)`** and **§3.42 `clearlist_empty_item_history(p_list)`**: shapes as in §3.2 10, with (GB-01):
+- §3.39: a ticker's `withdraw` writes no feed row; `target_name` is the ticker's pending name. Reply ids are sorted.
+- §3.40: the cursor is `"<removed_at as YYYY-MM-DDTHH:MM:SS.ffffffZ>|<id>"`; pass it back verbatim. Times in entries are whole-second `Z`.
+- §3.42: the `history_emptied` row is written only when something was scrubbed.
 
 **§5.7 Soft-delete (new apps).**
 - Request: `PATCH list_items?id=eq.{id}&select=id,deleted_at` (`Prefer: return=representation`).
@@ -840,7 +851,7 @@ Reset a grouped list with `{"p_list":"…","p_follow_group":true}`.
 - A group root is sent whenever any of its lists is.
 - **Prune:** a list is personal only if neither its root nor its group has a membership.
 
-**§12 Export.** The `items` section also covers rows the person removed, ticked or has pending, on lists they are still on. Lists include the rule columns.
+**§12 Export.** The `items` section also covers rows the person removed, ticked or has pending, on lists they are still on. Lists include the rule columns. A new last section `tick_reviews` holds the reviews of their pending ticks and those they made (server-only table `clearlist_tick_reviews`, kept a day for the `reviewed` alert).
 
 ---
 
@@ -1146,6 +1157,36 @@ None blocks the build: every decision above has a safe default. The lead should 
 | P5 | Accepted | The web invite page says "Join the group … (N lists)". The copy follows the no-promises rule and is marked OWNER REVIEW. |
 | P6 | Accepted | The person who ticked gets a "reviewed" alert when an admin confirms or rejects, with a new list-notify kind. |
 | P7 | Rejected | Not asked for. Sharing stays by invite link, as today. SCOPE lines 5–6 read "invite link". |
+
+## Build notes (GB-01)
+
+GB-01 built the backend on `local/groups-backend` (from `claude/list-groups`), 18–19 December 2026: `20261219100000_list_groups.sql` and `20261219100100_item_rules_history.sql` (both **NOT APPLIED**), `list-notify`, and the tests of §6. Where the design met the real code, these were decided; §4 above is kept accurate (changes there are marked GB-01).
+
+**Lead decisions built.**
+- **P2 (admins on plain lists).** `clearlist_delegated_admin` accepts a grant on any top-level root that isn't in a group. `clearlist_set_trip_admin` takes trips, groups and plain lists (a stop or a grouped list: `invalid_request`), and its caller check is `clearlist_member_admin`. `grocery_lists_release_trip_admins` now fires for every root: when it becomes a stop, changes layout, changes owner or joins a group. A transfer makes the previous owner a delegated admin on trips and groups only, as designed; on a plain list they stay an editor. Trip AI keeps its own `layout = 'itinerary'` check, so no new admin gets AI powers.
+- **P3 (50 members per root).** `accept_invite` counts the root's memberships (the owner's row included) under its own advisory key (`members-cap:<root>`, taken only there, after the invite lock, so it can't deadlock with the membership locks) and refuses the 51st with a plain error string (§4 §3.1). Members already on a list are never touched.
+- **P5.** `preview_invite` returns `layout` and `list_count` (null except for a group). The web page wording is the client agent's.
+- **P6 (the "reviewed" alert).** A pending tick that is rejected leaves no trace of who ticked, so `clearlist_review_ticks` records each confirm and reject in a server-only table `clearlist_tick_reviews` (no client access; rows go after a day with the hourly purge, and with the item, the list or either account through their foreign keys). list-notify's kind `reviewed` reads it: one batch per ticker and outcome. The table is in the account export (`tick_reviews`) and the GDPR world.
+
+**Decisions where the design was silent or met the code differently.**
+1. **Client or server, inside a definer trigger.** A `SECURITY DEFINER` function always sees its owner as `current_user`, so `grocery_lists_group_guard` runs from two triggers with complementary `WHEN (current_user …)` clauses, passing `'client'` or `'server'` as its argument. The item and list rule triggers use `WHEN` as designed.
+2. **The handover writes a whole group in one statement**, in no set order. The guard skips its checks for a grouped list whose `group_id` doesn't change while `clearlist.owner_transfer` names the group (the stamp trigger accepts the group id as the handover name too).
+3. **Group key before list key** is a helper, `clearlist_group_key_lock`, called first by every membership RPC and by `clearlist_succeed`. `clearlist_leave_list` keeps the exact statement the membership race test pins.
+4. **The scrub can't run as the emptier.** `list_items_added_by` and the stamp trigger pin `added_by`, `user_id` and `last_modified_by` whenever a JWT is present. `clearlist_scrub_items` names itself in the transaction-local `clearlist.item_scrub`, and both triggers let only definer code (never a client role) through with it, as `clearlist.owner_transfer` does.
+5. **The pending tick is whole.** `list_items_tick_pending_whole` ties all three columns (by, at, name), as §4 says, not just by and at; a name alone can't be stored.
+6. **Renames.** Re-sending a tick or a cross-out on an item that already has one only renames `checked_by` / `crossed_out_by`. Someone who may not tick the item can't rename either (kept as stored).
+7. **The collected alert** leaves out items whose `checked_by_id` is someone else (a refused untick leaves the item ticked and last modified by the refused member).
+8. **Withdraw** writes no feed row; `empty_item_history` writes `history_emptied` only when it scrubbed something.
+9. **A group with stops.** A list with stops can't become a group (`has_children`), so no live stop ever sits under a group.
+10. **Moving out with bills.** `clearlist_group_remove_list` refuses it, and so does the guard for an owner's direct write of `group_id = NULL`. Server paths (a group's delete, a handover that takes a grouped list out of its group) aren't refused: a deleted group's lists always leave it.
+11. **Payment links** (`clearlist_payment_links`) include the group's members: bill access follows the effective role (D41). Bill and settlement alert mutes still read the root only (unchanged, D41); a group-level mute doesn't silence a grouped list's bill alert.
+12. **Release on leaving.** `list_shares_release_assignments` clears only where the leaver has no role left (D14). For a list outside a group this also keeps the owner's own assignments when they Stop Sharing (they still own the list); before, those were cleared too.
+13. **RSVPs on a stop.** `clearlist_set_rsvp` reads the effective role, so members of a trip may now RSVP on a stop id as well as on the trip (no app does).
+14. **Restoring a deleted grouped list** whose group was deleted meanwhile leaves `group_id` set (deleted lists keep it, D17). No app restores deleted lists today; if one ever does, the list should be taken out of the group first.
+
+**Tests.** `groups-rls`, `item-rules` (the removal and tick matrices: 10 rule sets × 9 actors × 4 item states, and × 4 actions), `list-rules`, `groups-old-app`, `groups-move`, `groups-membership`, `groups-account-deletion`, `history-purge` and `list-notify-groups`. PGlite has one connection, so the race of §6.2 is staged in both serial orders, and the decision is pinned to `OLD` (no second read). As for the membership file, two sessions in staging should also run a tick and a removal on one item at once before the owner applies (ROLLOUT).
+
+**Existing tests updated to the owner's new rules** (never weakened): `sync` (an editor no longer removes an unticked item someone else added), `plan-votes` and `trips-rls` (no client hard-deletes an item of a shared list, D26), `members-authority` and `trip-ai-admins` (P2), `trip-ai-accept` (eight new `list_items` columns), and the GDPR world (`gdpr/db-world.mjs`, `erasure-known.mjs`, the erasure and export tests seed and check the new columns and table). `full-schema` and `trips-rls` leave the two new files out where they rebuild an older schema on purpose.
 
 ## 9. Scope line → design section
 
