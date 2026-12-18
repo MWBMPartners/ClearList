@@ -217,6 +217,45 @@ class GroupRealtimeTest {
         }
 
     @Test
+    fun `the group's own row pulls the group even when this account wrote it`() =
+        runTest(UnconfinedTestDispatcher()) {
+            joined()
+            server.remoteLists[food] = row(food, "Food")
+            val engine = engine()
+            engine.configure()
+            runCurrent()
+            engine.reconcileAllShared()
+            runCurrent()
+            engine.subscribe(store.lists.getValue(groupId))
+            runCurrent()
+            assertEquals(ShareRole.EDITOR, store.lists.getValue(food).shareRole)
+
+            // Another device of this account takes Food out: the group's row arrives stamped with this account.
+            server.remoteLists.remove(food)
+            val echo =
+                RealtimePostgresChange(
+                    RealtimePostgresChange.Kind.UPDATE,
+                    "grocery_lists",
+                    JsonObject(
+                        mapOf(
+                            "id" to JsonPrimitive(groupId.toString()),
+                            "user_id" to JsonPrimitive(owner),
+                            "name" to JsonPrimitive("Holiday"),
+                            "emoji" to JsonPrimitive("📝"),
+                            "list_type" to JsonPrimitive("general"),
+                            "accent_color_hex" to JsonPrimitive("#007AFF"),
+                            "updated_at" to JsonPrimitive("2026-12-18T09:00:00+00:00"),
+                            "last_modified_by" to JsonPrimitive(me),
+                        ),
+                    ),
+                    JsonObject(emptyMap()),
+                )
+            engine.handleRemoteChange(echo, groupId)
+            runCurrent()
+            assertEquals(ShareRole.REVOKED, store.lists.getValue(food).shareRole)
+        }
+
+    @Test
     fun `a rules change on a list of the group shows at once`() =
         runTest(UnconfinedTestDispatcher()) {
             joined()

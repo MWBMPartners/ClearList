@@ -374,6 +374,11 @@ private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 
     // MARK: Server replies
 
+    @Test func theGroupsOwnRowPullsTheGroupEvenOnOurOwnEcho() {
+        #expect(SharedListSyncEngine.pullsGroupOnRootEvent(isGroup: true))
+        #expect(!SharedListSyncEngine.pullsGroupOnRootEvent(isGroup: false))
+    }
+
     @Test func theAddAndRemoveRepliesAreRead() {
         let added = GroupWire.addListReply(Data(#"{"groupId":"G1","listId":"L1","ownerId":"O1","moved":false}"#.utf8))
         #expect(added == GroupWire.AddListReply(groupID: "g1", listID: "l1", ownerID: "o1", moved: false))
