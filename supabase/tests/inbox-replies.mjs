@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { DEFAULT_MODEL_CONFIG, MODEL_CATALOG } from "../functions/_shared/inbox/cost.ts";
 import { cannedMessage, createModelClient, messagesBody, requestKey } from "../functions/_shared/inbox/model.ts";
-import { buildPrompt, MAX_OUTPUT_TOKENS, minimalText, prepareSource } from "../functions/_shared/inbox/prompts.ts";
+import { buildPrompt, MAX_OUTPUT_TOKENS, minimalText, placeholdered, prepareSource } from "../functions/_shared/inbox/prompts.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 
 const dir = new URL("./inbox-fixtures/", import.meta.url);
@@ -28,10 +28,12 @@ export async function fixture(id, over = {}) {
   };
 }
 
-/** The request the router sends for `task` on `input`, untrimmed (fallbacks don't change a recording's key). */
+/** The request the router sends for `task` on `input`, untrimmed (fallbacks don't change a recording's key): its text
+ *  placeholdered as the router does it (G-D1). */
 export function bodyFor(input, task, model = SONNET) {
   const source = prepareSource(input);
-  const content = task === "classify" ? { kind: "text", text: minimalText(source) } : { kind: "text", text: source.text };
+  const pii = placeholdered(source, input.knownNames);
+  const content = task === "classify" ? { kind: "text", text: minimalText(source, pii) } : { kind: "text", text: pii.text };
   const ctx = { capturedAt: input.capturedAt, timeZone: input.timeZone, locale: input.locale };
   return messagesBody(buildPrompt(task, content, ctx), SCHEMAS[task], model, MAX_OUTPUT_TOKENS[task], false);
 }

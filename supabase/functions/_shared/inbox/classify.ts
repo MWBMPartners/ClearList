@@ -29,6 +29,8 @@ const SENSITIVE_RULES: Record<SensitiveClass, Rule[]> = {
     { re: /\bnhs (?:number|no\.?)\b/u, weight: 2 }, { re: /\b(?:medical|health) records?\b/u, weight: 2 },
     { re: /\b(?:diagnos(?:is|ed)|prescription|prescribed|test results?|blood tests?|discharge summary)\b/u, weight: 2 },
     { re: /\b(?:patient|clinic|consultant|dosage|medication|symptoms|gp surgery|hospital number)\b/u, weight: 1 },
+    // G-D1: an Article 9 placeholder (an allergy, a medication) still counts as a weak sign of a health document.
+    { re: /⟦health_\d{1,4}⟧/u, weight: 1 },
   ],
   identity: [
     { re: /(?:^|\s)p<[a-z]{3}[a-z<]{5,}/u, weight: 2 }, // a passport's machine-readable zone
@@ -49,16 +51,37 @@ const SENSITIVE_RULES: Record<SensitiveClass, Rule[]> = {
   ],
 };
 
-/** The sensitive class the whole text shows, or null. Reads every line, suspect ones too. */
-export function scanSensitive(text: string): SensitiveClass | null {
+function scores(text: string): Record<SensitiveClass, number> | null {
   const t = norm(text);
   if (!t) return null;
-  let best: SensitiveClass | null = null, bestScore = 1;
-  for (const cls of SENSITIVE_CLASSES) {
-    const score = SENSITIVE_RULES[cls].reduce((s, r) => s + (r.re.test(t) ? r.weight : 0), 0);
-    if (score > bestScore) { best = cls; bestScore = score; }
-  }
-  return best;
+  return Object.fromEntries(SENSITIVE_CLASSES.map((cls) => [cls, SENSITIVE_RULES[cls].reduce((s, r) => s + (r.re.test(t) ? r.weight : 0), 0)])) as Record<SensitiveClass, number>;
+}
+
+const best = (score: Partial<Record<SensitiveClass, number>>): SensitiveClass | null => {
+  let out: SensitiveClass | null = null, top = 1;
+  for (const cls of SENSITIVE_CLASSES) if ((score[cls] ?? 0) > top) { out = cls; top = score[cls]!; }
+  return out;
+};
+
+/** The sensitive class the whole text shows, or null. Reads every line, suspect ones too. */
+export function scanSensitive(text: string): SensitiveClass | null {
+  const score = scores(text);
+  return score ? best(score) : null;
+}
+
+/**
+ * The sensitive gate once personal values are placeholders (G-D1, AI-07). Identity and legal describe what the document
+ * is, so they are read from the original as before. Bank and health are read from what the model would see: a payee's
+ * IBAN or sort code, now a placeholder, no longer makes an invoice a bank document, and one medication on a shopping
+ * list, now ⟦HEALTH_1⟧, no longer makes it a health record. The words that make a document one (a statement's balances,
+ * "NHS number", "diagnosis", "patient") are never placeholders, so a statement, a prescription receipt or a letter
+ * from a clinic is still stopped; an Article 9 placeholder still counts as a weak health sign.
+ */
+export function sensitiveGate(original: string, placeheld: string): SensitiveClass | null {
+  const before = scores(original);
+  if (!before) return null;
+  const after = scores(placeheld) ?? { health: 0, identity: 0, bank: 0, legal: 0 };
+  return best({ identity: before.identity, legal: before.legal, bank: after.bank, health: after.health });
 }
 
 // ---------------------------------------------------------------- domains
@@ -74,9 +97,10 @@ const WORDS: Record<BookingKind | "receipt" | "recipe" | "invoice", RegExp[]> = 
   invoice: [/\binvoice\b/, /\bamount due\b/, /\bdue date\b/, /\bpayment terms\b/, /\bbill to\b/, /\bremittance\b/, /\boverdue\b/],
 };
 
-/** How the rules read the domain: decided when one domain has at least 3 distinct words and twice the runner-up. */
-export function classifyByRules(input: ExtractionInput, source: PreparedSource): Classification | null {
-  const sensitive = scanSensitive(source.text);
+/** How the rules read the domain: decided when one domain has at least 3 distinct words and twice the runner-up.
+ *  [gate] is the sensitive class the router's gate already settled (`sensitiveGate`); by default the scan runs here. */
+export function classifyByRules(input: ExtractionInput, source: PreparedSource, gate?: SensitiveClass | null): Classification | null {
+  const sensitive = gate === undefined ? scanSensitive(source.text) : gate;
   // A shared link with no page text is a link: PLAN §7 reads it without a model.
   if (input.kind === "url" && !source.hasText) return { domain: "link", bookingKind: null, sensitive, by: "rules", evidence: ["url"] };
   const text = norm(source.text.split("\n").filter((l) => !suspectLine(l)).join("\n"));

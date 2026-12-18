@@ -4,7 +4,7 @@ import { error as jsonError, json, postHandler } from "../_shared/http.ts";
 import { BILL_MODE } from "./bill-scan.ts";
 import { BOOKING_MODE } from "./booking-scan.ts";
 import { scanWithMode, UNEXPECTED_FORMAT, type ModeSpec } from "./mode-scan.ts";
-import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
+import { authenticate, jwtUserWithNames, type ServiceClient } from "../_shared/auth.ts";
 import { isObject } from "../_shared/json.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
@@ -31,7 +31,8 @@ export interface ScanOutcome {
 // Structural dependency boundary: the production handler and store adapter
 // run in tests without remote SDK imports. index.ts supplies the real client.
 export interface ReceiptStore {
-  user(jwt: string): Promise<{ id: string } | null>;
+  /** The caller; `knownNames` (their display name and e-mail, from Auth) help the placeholders find them (G-D1). */
+  user(jwt: string): Promise<{ id: string; knownNames?: string[] } | null>;
   reserve(userID: string): Promise<ScanQuota>;
   /** Records the outcome once; a failure gives the scan back. */
   finish(reservationID: string, userID: string, outcome: ScanOutcome): Promise<void>;
@@ -63,7 +64,7 @@ function quota(value: unknown): ScanQuota {
 
 export function supabaseReceiptStore(client: ServiceClient): ReceiptStore {
   return {
-    user: jwt => jwtUser(client, jwt),
+    user: jwt => jwtUserWithNames(client, jwt),
     async reserve(userID) {
       const { data, error } = await client.rpc("clearlist_reserve_receipt_scan", { p_user: userID });
       if (error) throw new Error("Scan reservation failed");
@@ -143,7 +144,8 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
     }
     if (!q.allowed) return denied(q);
 
-    const run = <B>(spec: ModeSpec<B>, mode: B) => scanWithMode(store, user.id, q, mode, config.anthropicKey, fetcher, spec);
+    const run = <B>(spec: ModeSpec<B>, mode: B) =>
+      scanWithMode(store, user.id, q, mode, config.anthropicKey, fetcher, spec, { knownNames: user.knownNames });
     if (body.mode === "bill") return await run(BILL_MODE, body);
     if (body.mode === "booking") return await run(BOOKING_MODE, body);
     return await run(GROCERY_MODE, body);

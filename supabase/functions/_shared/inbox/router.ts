@@ -17,16 +17,17 @@ import {
   type AdapterRegistry, type BookingKind, type DomainDraft, type EvidenceMap, type ExtractDomain, type ExtractionInput, type Flag,
   type InboxDomain, type SensitiveClass, SLICE_DOMAINS, type Validated, type Validation,
 } from "./adapter.ts";
-import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive } from "./classify.ts";
+import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive, sensitiveGate } from "./classify.ts";
 import {
   type CallMode, callCostMicroUsd, type CostPolicy, estimateInputTokens, guardCall, type InboxModelConfig, type Lane,
   maxInputTokens, modelConfigFrom, type ModelRole,
 } from "./cost.ts";
 import { messagesBody, type MessagesBody, type ModelClient, type ModelFailure, type ModelResult } from "./model.ts";
 import {
-  buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, type PreparedSource, prepareSource, PROMPT_VERSION,
-  type PromptContent, type PromptTask,
+  buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, placeholdered, type PreparedSource, prepareSource,
+  PROMPT_VERSION, type PromptContent, type PromptTask,
 } from "./prompts.ts";
+import { restore, restoreJson, type Tokenised } from "../pii/tokenise.ts";
 import {
   type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
 } from "./schemas.ts";
@@ -90,16 +91,30 @@ export type RouterDeps = {
 
 type Run = {
   input: ExtractionInput; deps: RouterDeps; models: InboxModelConfig; lane: Lane; source: PreparedSource; flags: Set<Flag>;
+  /** The source as the model reads it: personal values as placeholders, and the map that restores them. In memory for
+   *  this invocation only: never logged, stored or sent (G-D1). */
+  pii: Tokenised;
   /** The task's spend so far, earlier invocations included; `calls` are this invocation's only. */
   spent: number; calls: CallRecord[];
   domain: InboxDomain; bookingKind: BookingKind | null; sensitive: SensitiveClass | null;
 };
 
+/** A short digest of [text] (two FNV-1a 32-bit hashes): enough to tell that a rebuilt request differs. */
+function digest(text: string): string {
+  let a = 0x811c9dc5, b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    a = Math.imul(a ^ ch, 0x01000193) >>> 0;
+    b = Math.imul(b ^ ch, 0x5bd1e995) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+}
+
 function open(input: ExtractionInput, deps: RouterDeps, lane: Lane, carried?: { spent: number; flags: Flag[] }): Run | RouteResult {
   const source = prepareSource(input);
   const spent = carried?.spent ?? Math.max(0, deps.spentMicroUsd ?? 0);
   const run: Run = {
-    input, deps, models: deps.models, lane, source, flags: new Set(carried?.flags ?? []), spent, calls: [],
+    input, deps, models: deps.models, lane, source, pii: placeholdered(source, input.knownNames), flags: new Set(carried?.flags ?? []), spent, calls: [],
     domain: "unknown", bookingKind: null, sensitive: null,
   };
   const models = modelConfigFrom(deps.models);
@@ -162,7 +177,7 @@ type Planned = { body: MessagesBody; task: PromptTask; role: ModelRole; mode: Ca
 /** What the model reads for an extraction: the cleaned text when there is any, else the file when the API reads its
  *  type, else nothing (the item can't be read without a model it can't have). */
 function extractionContent(run: Run): PromptContent | null {
-  if (run.source.hasText) return { kind: "text", text: run.source.text };
+  if (run.source.hasText) return { kind: "text", text: run.pii.text };
   const file = run.input.file;
   if (!file?.base64) return null;
   if (file.mime === "application/pdf") return { kind: "pdf", base64: file.base64 };
@@ -239,7 +254,8 @@ type Attempt =
   | { kind: "failed"; failure: ModelFailure };
 
 /** Reads an extraction reply as untrusted data: a tool call, a cut-off or a refused reply is never read as a draft.
- *  A one-pass reply is read for its classification first: sensitive or unknown content keeps nothing. */
+ *  A one-pass reply is read for its classification first: sensitive or unknown content keeps nothing. The reply's
+ *  placeholders are restored first (G-D1), so every value and quote is checked against the original text. */
 function interpret(run: Run, task: ExtractTask, p: Planned, r: ModelResult): Attempt {
   if (!r.ok) { record(run, p, r, "failed"); return { kind: "failed", failure: r }; }
   const reply = r.reply;
@@ -254,9 +270,9 @@ function interpret(run: Run, task: ExtractTask, p: Planned, r: ModelResult): Att
   else {
     const parsed = parseReply(task, reply.text);
     if (!parsed.ok) validated = rejected(ctx, parsed.issue);
-    else if (!onePassTask(task)) validated = validateDraft(task, parsed.raw, ctx);
+    else if (!onePassTask(task)) validated = validateDraft(task, restore(parsed.raw, run.pii.map), ctx);
     else {
-      const raw = parsed.raw as Record<string, unknown> & { domain: ExtractDomain | "unknown"; booking_kind: string; sensitive: string };
+      const raw = restore(parsed.raw, run.pii.map) as Record<string, unknown> & { domain: ExtractDomain | "unknown"; booking_kind: string; sensitive: string };
       record(run, p, r, "ok");
       if (raw.sensitive !== "none") { run.sensitive = raw.sensitive as SensitiveClass; return { kind: "classified", reason: "sensitive" }; }
       if (raw.domain === "unknown") return { kind: "classified", reason: "unknown_domain" };
@@ -309,11 +325,13 @@ const hasExtractor = (run: Run, domain: ExtractDomain) => (SLICE_DOMAINS as read
 type Classified = { ok: true; task: ExtractTask; content: PromptContent; onePass: boolean } | { ok: false; result: RouteResult };
 
 async function classify(run: Run): Promise<Classified> {
-  run.sensitive = scanSensitive(run.source.text);
+  // The gate reads the placeholdered text for bank and health (AI-07): an invoice's payee details or a shopping list's
+  // medication, once placeholders, no longer stop it; a statement or a prescription record still does.
+  run.sensitive = sensitiveGate(run.source.text, run.pii.text);
   if (run.sensitive) return { ok: false, result: done(run, "review", "sensitive") };
 
   const content = extractionContent(run);
-  const cls: Classification | null = classifyByRules(run.input, run.source);
+  const cls: Classification | null = classifyByRules(run.input, run.source, run.sensitive);
   if (!cls && !run.source.hasText) {
     // A file with no text is read once: classified and extracted in the same call.
     return content ? { ok: true, task: "combined", content, onePass: false } : { ok: false, result: done(run, "review", "unreadable") };
@@ -329,14 +347,17 @@ async function classify(run: Run): Promise<Classified> {
 
 /** The model classifies a minimal excerpt (contact details, links and ids blanked out), then the domain's prompt reads it. */
 async function classifyByModel(run: Run, content: PromptContent | null): Promise<Classified> {
-  const excerpt = minimalText(run.source);
+  const excerpt = minimalText(run.source, run.pii);
   if (!excerpt) return { ok: false, result: done(run, "review", "unknown_domain") };
   const p = await plan(run, "classify", "classify", run.models.classify, "standard", { kind: "text", text: excerpt });
   if (!p) return { ok: false, result: done(run, "review", "over_ceiling") };
   const r = await run.deps.client.send(p.body);
   if (!r.ok) { record(run, p, r, "failed"); return { ok: false, result: done(run, "failed", "model_error", { failure: r }) }; }
   const usable = !r.reply.toolUse && r.reply.stopReason === "end_turn";
-  const cls: Classification = usable ? readClassification(r.reply.text, excerpt) : { domain: "unknown", bookingKind: null, sensitive: null, by: "model", evidence: [] };
+  // The quote is checked against the excerpt with its placeholders restored, as a draft's quotes are (G-D1).
+  const cls: Classification = usable
+    ? readClassification(restoreJson(r.reply.text, run.pii.map), restore(excerpt, run.pii.map))
+    : { domain: "unknown", bookingKind: null, sensitive: null, by: "model", evidence: [] };
   record(run, p, r, r.reply.stopReason === "refusal" ? "refused" : usable && parseReply("classify", r.reply.text).ok ? "ok" : "invalid");
   return classified(run, cls, content);
 }
@@ -413,6 +434,10 @@ export type OvernightState = {
   trimmed: boolean;
   /** The first reply, kept to compare with an escalation's. */
   previous: { model: string; domain: InboxDomain; validated: Validated<DomainDraft> } | null;
+  /** A digest of the placeholdered text the request carried (G-D1). The map itself is never kept: the resume rebuilds
+   *  it from the stored item, and this check refuses to restore with a map that would differ (a detector changed by a
+   *  deploy in between). Absent on states written before G-D1. */
+  pii?: string;
 };
 
 /** `calls` on a batch step are the calls this invocation made before it (a model classification), for the ledger. */
@@ -451,7 +476,7 @@ async function batchStep(run: Run, task: ExtractTask, content: PromptContent, ro
 function batchOf(run: Run, p: Planned, task: ExtractTask, role: "extract" | "escalate", previous: OvernightState["previous"]): OvernightStep {
   return {
     kind: "batch", body: p.body, calls: run.calls,
-    state: { v: 1, task, domain: run.domain, bookingKind: run.bookingKind, role, spentMicroUsd: run.spent, flags: [...run.flags], worstMicroUsd: p.worst, trimmed: p.trimmed, previous },
+    state: { v: 1, task, domain: run.domain, bookingKind: run.bookingKind, role, spentMicroUsd: run.spent, flags: [...run.flags], worstMicroUsd: p.worst, trimmed: p.trimmed, previous, pii: digest(run.pii.text) },
   };
 }
 
@@ -466,6 +491,9 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   const run = opened;
   run.domain = state.domain;
   run.bookingKind = state.bookingKind;
+  // The map is rebuilt from the same stored text; if the placeholders could differ from those sent, nothing is restored
+  // with it: the item goes to a person, uncharged.
+  if (typeof state.pii === "string" && state.pii !== digest(run.pii.text)) return { kind: "done", result: done(run, "review", "validation_failed") };
   const model = state.role === "extract" ? run.models.extract : run.models.escalate ?? run.models.extract;
   const content = extractionContent(run);
   if (!content) return { kind: "done", result: done(run, "review", "unreadable") };
@@ -525,9 +553,9 @@ export async function routeChange(input: ExtractionInput, deps: RouterDeps, lane
   });
   if (!("source" in opened)) return result(null, "failed", "invalid_config");
   const run = opened;
-  if (scanSensitive(run.source.text)) return result(run, "review", "sensitive");
+  if (sensitiveGate(run.source.text, run.pii.text)) return result(run, "review", "sensitive");
   if (!run.source.hasText) return result(run, "review", "unreadable");
-  const p = await plan(run, "change", "extract", run.models.extract, "standard", { kind: "text", text: run.source.text });
+  const p = await plan(run, "change", "extract", run.models.extract, "standard", { kind: "text", text: run.pii.text });
   if (!p) return result(run, "review", "over_ceiling");
   const r = await run.deps.client.send(p.body);
   if (!r.ok) { record(run, p, r, "failed"); return result(run, "failed", "model_error", null, null, r); }
@@ -539,7 +567,7 @@ export async function routeChange(input: ExtractionInput, deps: RouterDeps, lane
   else if (r.reply.stopReason !== "end_turn") v = rejected(ctx, { code: "shape", path: "stop_reason" });
   else {
     const parsed = parseReply("change", r.reply.text);
-    v = parsed.ok ? validateChange(parsed.raw, ctx) : rejected(ctx, parsed.issue);
+    v = parsed.ok ? validateChange(restore(parsed.raw, run.pii.map), ctx) : rejected(ctx, parsed.issue);
   }
   record(run, p, r, v.validation.issues.length ? (r.reply.stopReason === "max_tokens" ? "truncated" : "invalid") : "ok");
   if (v.draft === null) return result(run, "review", v.validation.issues.length ? "validation_failed" : "no_change", v, r.reply.model);

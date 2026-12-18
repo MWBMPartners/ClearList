@@ -1,9 +1,13 @@
 /** Text going to and coming from the model stage (design §5; AI trips plan B4). Trip text is untrusted: before it is
- *  sent it is stripped of control and invisible characters, its contact details, links and ids are blanked out, and it
- *  is cut short. Model text is untrusted too: it must be plain text, so a value holding a link, an e-mail address, a
- *  phone or card number, an id or markup is refused (its activity dropped), and what is kept is cleaned and cut. */
+ *  sent it is stripped of control and invisible characters, every personal value the shared detector finds (names,
+ *  addresses, contact details, references, ids, health phrases: `_shared/pii`) and every link and long number are
+ *  blanked out, and it is cut short. Nothing is restored: the reply proposes new places and never needs a value from
+ *  the trip, so no map is kept (docs/gdpr/PII_LAYER.md). Model text is untrusted too: it must be plain text, so a value
+ *  holding a link, an e-mail address, a phone or card number, an id or markup is refused (its activity dropped), and
+ *  what is kept is cleaned and cut. */
 
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
+import { blank } from "../_shared/pii/tokenise.ts";
 
 // Default-ignorable code points cleanText keeps (a payload can ride on them), as parse-receipt's booking validation.
 // VS16 (U+FE0F) stays: emoji need it.
@@ -48,13 +52,21 @@ function clean(raw: string): string {
   return cleanText(raw.normalize("NFC").replace(HIDDEN, ""));
 }
 
-/** Trip text for the model: cleaned, contact details, links and ids blanked out, at most [max] code points (cut at a
- *  grapheme boundary). Never empty-handed: a value that isn't a string is "". */
+/** Trip text for the model: cleaned, personal values (the shared detector), contact details, links and ids blanked
+ *  out, at most [max] code points (cut at a grapheme boundary). Never empty-handed: a value that isn't a string is "". */
 export function outgoing(raw: unknown, max: number): string {
   if (typeof raw !== "string") return "";
-  // Bounded before any pattern runs (a 1000-scalar plan name at most), so no pattern sees long input.
-  const text = blankOut(clean(cutCodePoints(raw, max * 2 + 64)));
+  // Bounded before any pattern runs (a 1000-scalar plan name at most), so no pattern sees long input. The shared
+  // detector runs first, on the whole value (it knows a name by its context); the older rules then catch what it
+  // leaves (a bare host, a long number).
+  const text = blankOut(blank(clean(cutCodePoints(raw, max * 2 + 64)), {}, BLANK));
   return cutCodePoints(text, max).trim();
+}
+
+/** [raw] cleaned (as `plain`), its links blanked out and cut to at most [max] code points: the inbox classifier's
+ *  excerpt, whose personal values are already placeholders. */
+export function withoutLinks(raw: string, max: number): string {
+  return cutCodePoints(clean(cutCodePoints(raw, max * 2 + 64)).replace(LINK, BLANK), max).trim();
 }
 
 /** Whether model text holds anything that isn't plain display text: a link, an e-mail address, a phone or card

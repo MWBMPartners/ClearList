@@ -10,6 +10,7 @@ import { abstainingSimulator, cannedMessage, createModelClient } from "../functi
 import { supabaseInboxStorage } from "../functions/_shared/inbox/storage.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { BUCKET, envelope, fileItem, other, owner, queueFixture, textItem, urlItem } from "./inbox-fixture.mjs";
+import { tokenise } from "../functions/_shared/pii/tokenise.ts";
 import { CLASSIFY_REPLIES, fixture, manifest, REPLIES, spy } from "./inbox-replies.mjs";
 
 export { BUCKET, envelope, fileItem, other, owner, textItem, urlItem };
@@ -27,7 +28,8 @@ export function recordedSimulator(body) {
   const task = SCHEMA_TASK.get(body.output_config.format.schema);
   const squash = (t) => t.replace(/\s+/g, " ").trim();
   const text = squash(requestText(body));
-  const id = [...TEXTS].find(([, t]) => text.includes(squash(t).slice(0, 60)))?.[0];
+  // The router sends the fixture's text with its personal values as placeholders (G-D1): either form is recognised.
+  const id = [...TEXTS].find(([, t]) => text.includes(squash(t).slice(0, 60)) || text.includes(squash(tokenise(t).text).slice(0, 60)))?.[0];
   const payload = task === "classify" ? CLASSIFY_REPLIES[id] : task && id ? REPLIES[id] : undefined;
   return payload === undefined ? abstainingSimulator(body) : cannedMessage(body, payload);
 }
