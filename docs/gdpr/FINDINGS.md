@@ -8,13 +8,13 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | fixed | 42 | 6 | 19 | 2 | 15 | 0 |
 | open | 0 | 0 | 0 | 0 | 0 | 0 |
-| accepted | 5 | 0 | 0 | 0 | 4 | 1 |
-| owner | 7 | 1 | 2 | 0 | 3 | 1 |
+| accepted | 6 | 0 | 1 | 0 | 4 | 1 |
+| owner | 6 | 1 | 1 | 0 | 3 | 1 |
 | **Total** | **54** | **7** | **21** | **2** | **22** | **2** |
 
 - Eight fixed rows still carry an owner step (DEV-01, DEV-02, DEV-06, DEV-08, 3P-04, AI-07, DB-05, DB-07). They count as fixed; the steps are in `docs/gdpr/OWNER_CHECKLIST.md`.
 - AI-06 counts as fixed for its names and addresses; its coordinates and opted-in flags are accepted.
-- The seven owner rows: WEB-01 (high); WEB-02 and DB-02 (medium); WEB-04, WEB-05 and DB-09 (low); DB-10 (info).
+- The six owner rows: WEB-01 (high); WEB-02 (medium); DB-02 was decided (keep, admins delete) on 18 Dec; WEB-04, WEB-05 and DB-09 (low); DB-10 (info).
 
 One row per finding. Severity: **high** (personal data reaches a third party or survives erasure with no need), **medium** (more than the feature needs, or a right not fully met), **low** (hardening, wording). Status: open, fixed (commit), accepted (reason), owner (needs the owner's or a lawyer's answer).
 
@@ -56,12 +56,12 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | AI-07 | S-AI | medium | The sensitive gate holds back a sole trader's invoice (payee IBAN) and a shopping note naming a medication | fixed for the invoice (`01c7de0f`); statements and pharmacy receipts still held, as they should be. Owner: the invoice schema has no payee-bank field |
 | AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | fixed for every path a phone can read (`bf0ca5f0`, `1e827233`); see IMAGE_REDACTION §13 |
 | DB-01 | S-DB | medium | A deleted person's display name stays on other people's list items and feed rows | fixed `b6974096` (`20261218150000`: names and ids become NULL; both apps already render NULL) |
-| DB-02 | S-DB | medium | Text a leaver typed into shared trips, lists and bills stays whole with the group, including special-category notes | owner: keep (the group's content), scrub identifiers in it, or offer the leaver a choice |
+| DB-02 | S-DB | medium | Text a leaver typed into shared trips, lists and bills stays whole with the group, including special-category notes | decided (owner, 18 Dec 2026): keep. A leaver's items stay with the group, and only admins and the owner can delete them; everyone else deletes only items they added (built with list groups, `claude/list-groups`) |
 | DB-03 | S-DB | low | A deleted person's user id stays in `last_modified_by` on lists and items | fixed `b6974096` |
 | DB-04 | S-DB | low | Account deletion misses owner-less storage objects outside `inbox-private` | fixed `b6974096` (every bucket) |
 | DB-05 | S-DB | medium | Derived inbox data (evidence, drafts, payloads, snapshots) outlives the retention purge, even at 0 days (P1-M3) | fixed `b6974096` (`20261218150100`: at the purge, derived data shrinks to what matching, reconciliation and undo read; quotes, validation, questions and typed drafts go). Applied-action payloads stay for undo: owner may choose a second clock (P1-M3) |
 | DB-06 | S-DB | low | `inbox_jobs.carry` and `inbox_events.detail` run on their own clocks; events.detail held content | fixed `b6974096` (carry purged with the body; events.detail kept to ids, codes and counts on every write) |
-| DB-07 | S-DB | medium | No account-wide export: access and portability are met for the inbox only | fixed: server `22994c68`, apps `956091b1` (E-01: "Download My Data" in Settings ▸ Smart Inbox, shown to every signed-in person; one zip with the account export, the inbox export and a README). Owner: consider moving the row to the Account section so it is easier to find |
+| DB-07 | S-DB | medium | No account-wide export: access and portability are met for the inbox only | fixed: server `22994c68`, apps `956091b1`. The owner chose to move "Download My Data" to Settings ▸ Account (in progress on `claude/list-groups`) |
 | DB-08 | S-DB | low | The Apple Maps cache can hold an address for up to 24 hours after deletion | accepted: the cache key is an HMAC with the functions' secret, so no row links to a person; entries expire in 24 h |
 | DB-09 | S-DB | low | Capture-key and plan-grant labels survive "Delete Smart Inbox Data" by design | owner: say so in the sheet's wording |
 | DB-10 | S-DB | info | Supabase Auth internals, Edge logs and backups can't be measured here | owner: ask Supabase |
