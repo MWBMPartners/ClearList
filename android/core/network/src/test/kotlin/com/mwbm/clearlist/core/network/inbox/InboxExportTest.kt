@@ -51,7 +51,11 @@ class InboxExportTest {
                     name != "clearlist_account_export" -> HttpResponse(deleteStatus, "{}")
                     accountPages.isEmpty() -> HttpResponse(404, """{"code":"PGRST202","message":"no function"}""")
                     accountStatus != 200 -> HttpResponse(accountStatus, """{"code":"XX000"}""")
-                    else -> HttpResponse(200, accountPages[(body["p_cursor"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0].toString())
+                    else ->
+                        HttpResponse(
+                            200,
+                            accountPages[(body["p_cursor"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0].toString(),
+                        )
                 }
             }
 
@@ -532,7 +536,9 @@ class InboxExportTest {
             assertTrue(InboxExportFiles.ACCOUNT_JSON_NAME in entries && InboxExportFiles.JSON_NAME in entries)
             assertEquals(3, entries.keys.count { it.startsWith("originals/") })
             val readme = entries.getValue(InboxExportFiles.README_NAME)
-            assertTrue(InboxExportFiles.ACCOUNT_JSON_NAME in readme && InboxExportFiles.JSON_NAME in readme && "can't produce it yet" !in readme)
+            assertTrue(
+                InboxExportFiles.ACCOUNT_JSON_NAME in readme && InboxExportFiles.JSON_NAME in readme && "can't produce it yet" !in readme,
+            )
             m.exportFinished()
             assertTrue(base.listFiles().orEmpty().isEmpty())
         }

@@ -295,12 +295,21 @@ public object PersonalBackup {
             snapshots
                 .filter { it.listId.lowercase() in pending.lists && uploaded[it.listId] == it.fingerprint }
                 .mapNotNull { snapshot ->
-                    val ids = snapshot.items.mapNotNull { (it["id"] as? JsonPrimitive)?.content?.lowercase() }.distinct().sorted()
+                    val ids =
+                        snapshot.items
+                            .mapNotNull { (it["id"] as? JsonPrimitive)?.content?.lowercase() }
+                            .distinct()
+                            .sorted()
                     if (ids.size > PRUNE_ITEMS_PER_LIST) {
                         null
                     } else {
                         snapshot.listId.lowercase() to
-                            JsonObject(mapOf("list_id" to JsonPrimitive(snapshot.listId.lowercase()), "item_ids" to JsonArray(ids.map(::JsonPrimitive))))
+                            JsonObject(
+                                mapOf(
+                                    "list_id" to JsonPrimitive(snapshot.listId.lowercase()),
+                                    "item_ids" to JsonArray(ids.map(::JsonPrimitive)),
+                                ),
+                            )
                     }
                 }
         val forget = pending.forget.sorted()

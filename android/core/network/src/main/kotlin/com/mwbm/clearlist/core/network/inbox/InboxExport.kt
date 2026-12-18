@@ -85,15 +85,18 @@ public class InboxExportApi(
             } catch (e: Throwable) {
                 throw InboxApiError.from(e)
             }
-        if (reply.status == 404 && runCatching { (Json.parseToJsonElement(reply.body) as? JsonObject)?.get("code") }.getOrNull()
-                ?.let { (it as? JsonPrimitive)?.contentOrNull } == "PGRST202"
-        ) {
+        if (reply.status == 404 && errorCode(reply.body) == "PGRST202") {
             throw AccountExportUnavailable()
         }
         if (reply.status !in 200..299) throw InboxApiError.from(reply.status, reply.body)
         val obj = runCatching { Json.parseToJsonElement(reply.body) as? JsonObject }.getOrNull()
         if (obj == null || obj["sections"] !is JsonObject) throw InboxApiError.Malformed
         return obj
+    }
+
+    private fun errorCode(body: String): String? {
+        val code = runCatching { (Json.parseToJsonElement(body) as? JsonObject)?.get("code") }.getOrNull()
+        return (code as? JsonPrimitive)?.contentOrNull
     }
 
     /** Removes the person's server-side inbox data (`inbox_delete_my_data`). */
@@ -404,22 +407,24 @@ public class InboxExportFiles(
             if (parts.account) {
                 text.append(
                     "\n\nclearlist-account-export.json is plain JSON: a copy of the data ClearList holds for your account. " +
-                        "\"account\" is your profile, sign-in details, notification settings, devices (without their tokens), plans and betas. " +
-                        "\"sections\" holds your lists, trips, items, activity, bills, recipes, trip planning and usage records, each as the rows " +
-                        "stored for you. Other people appear only where you already see them on your own rows.",
+                        "\"account\" is your profile, sign-in details, notification settings, devices (without their tokens), " +
+                        "plans and betas. \"sections\" holds your lists, trips, items, activity, bills, recipes, trip planning " +
+                        "and usage records, each as the rows stored for you. Other people appear only where you already see them on your own rows.",
                 )
             }
             if (parts.accountUnavailable) {
                 text.append(
-                    "\n\nYour account data (lists, items, bills and so on) isn't included, because ClearList's server can't produce it yet. " +
+                    "\n\nYour account data (lists, items, bills and so on) isn't included, because ClearList's server " +
+                        "can't produce it yet. " +
                         "Only your Smart Inbox data is here. Download again later to get the rest.",
                 )
             }
             if (parts.inbox) {
                 text.append(
-                    "\n\nclearlist-smart-inbox-export.json is plain JSON: the Smart Inbox data ClearList holds for your account, which is " +
-                        "what you sent, what ClearList read from it, what it proposed and what you decided, your Smart Inbox settings and the " +
-                        "rules it learned. \"imports\" lists everything you sent. \"originals\" lists the files ClearList still keeps. Each one " +
+                    "\n\nclearlist-smart-inbox-export.json is plain JSON: the Smart Inbox data ClearList holds for your " +
+                        "account, which is what you sent, what ClearList read from it, what it proposed and what you decided, " +
+                        "your Smart Inbox settings and the rules it learned. \"imports\" lists everything you sent. " +
+                        "\"originals\" lists the files ClearList still keeps. Each one " +
                         "saved here has a \"file\" path inside the \"originals\" folder next to it.\n\n" +
                         "Records already filed into your lists and trips are not part of the Smart Inbox file; they are in the account file.",
                 )
@@ -506,7 +511,14 @@ public class InboxExportFiles(
                             if (accountJson == null && !accountUnavailable) {
                                 readme(missing)
                             } else {
-                                readme(InboxExportFiles.Parts(account = accountJson != null, inbox = built != null, accountUnavailable = accountUnavailable, missing = missing))
+                                readme(
+                                    InboxExportFiles.Parts(
+                                        account = accountJson != null,
+                                        inbox = built != null,
+                                        accountUnavailable = accountUnavailable,
+                                        missing = missing,
+                                    ),
+                                )
                             }
                         out.putNextEntry(ZipEntry(prefix + README_NAME))
                         out.write(note.toByteArray(Charsets.UTF_8))

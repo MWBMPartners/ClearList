@@ -479,7 +479,11 @@ class PersonalBackupTest {
             val server = PruneServer()
             val pending = PersonalBackup.PrunePending()
             PersonalBackup.prune(snaps, uploadedOf(snaps), listOf(snaps[0].listId), pending, server.pruner)
-            val entry = server.calls.single().first.single()
+            val entry =
+                server.calls
+                    .single()
+                    .first
+                    .single()
             assertEquals(setOf("list_id", "item_ids"), entry.keys)
             assertEquals(JsonPrimitive(snaps[0].listId.lowercase()), entry["list_id"])
             assertEquals(snaps[0].items.map { (it["id"] as JsonPrimitive).content.lowercase() }.sorted(), ids(entry))
@@ -493,7 +497,13 @@ class PersonalBackupTest {
             val server = PruneServer()
             val pending = PersonalBackup.PrunePending()
             PersonalBackup.prune(snaps, mapOf(snaps[0].listId to snaps[0].fingerprint), snaps.map { it.listId }, pending, server.pruner)
-            assertEquals(listOf(JsonPrimitive(snaps[0].listId.lowercase())), server.calls.single().first.map { it["list_id"] })
+            assertEquals(
+                listOf(JsonPrimitive(snaps[0].listId.lowercase())),
+                server.calls
+                    .single()
+                    .first
+                    .map { it["list_id"] },
+            )
             val none = PruneServer()
             PersonalBackup.prune(snaps, emptyMap(), emptyList(), PersonalBackup.PrunePending(), none.pruner)
             assertTrue(none.calls.isEmpty())
@@ -548,10 +558,11 @@ class PersonalBackupTest {
     @Test
     fun `an older server keeps the pending set and sends nothing more this run`() =
         runTest {
-            val server = PruneServer().apply {
-                status = 404
-                body = """{"code":"PGRST202"}"""
-            }
+            val server =
+                PruneServer().apply {
+                    status = 404
+                    body = """{"code":"PGRST202"}"""
+                }
             val pending = PersonalBackup.PrunePending(forget = (0 until 600).map { UUID.randomUUID().toString() }.toSet())
             PersonalBackup.prune(emptyList(), emptyMap(), emptyList(), pending, server.pruner)
             assertEquals(1, server.calls.size)
@@ -561,10 +572,11 @@ class PersonalBackupTest {
     @Test
     fun `an invalid request is dropped so it is not resent every run`() =
         runTest {
-            val server = PruneServer().apply {
-                status = 400
-                body = """{"code":"22023"}"""
-            }
+            val server =
+                PruneServer().apply {
+                    status = 400
+                    body = """{"code":"22023"}"""
+                }
             val pending = PersonalBackup.PrunePending(forget = setOf(UUID.randomUUID().toString()))
             PersonalBackup.prune(emptyList(), emptyMap(), emptyList(), pending, server.pruner)
             assertEquals(1, server.calls.size)
