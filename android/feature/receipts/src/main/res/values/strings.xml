@@ -16,7 +16,7 @@
     <!-- The one-time AI notice (GDPR sweep DEV-01), ServicesAIScanNotice.swift:20. OWNER REVIEW: draft wording. -->
     <string name="ai_notice_title">Read With AI?</string>
     <!-- ServicesAIScanNotice.swift:21 (OWNER REVIEW there) -->
-    <string name="ai_notice_message">To read this photo, ClearList sends it through our server to Anthropic, our AI provider. Our server doesn\'t keep the photo. It keeps a record of the scan (the time, the model and whether it worked) for 90 days. You can read it on this device instead; nothing leaves your phone.</string>
+    <string name="ai_notice_message">To read this photo, ClearList sends it through our server to Anthropic, our AI provider. Personal details it finds, like names, card numbers and booking references, are blacked out before Anthropic sees it. Our server doesn\'t keep the photo. It keeps a record of the scan (the time, the model and whether it worked) for 90 days. You can read it on this device instead; nothing leaves your phone.</string>
     <!-- ServicesAIScanNotice.swift:22 -->
     <string name="ai_notice_continue">Continue</string>
     <!-- ServicesAIScanNotice.swift:23 -->
