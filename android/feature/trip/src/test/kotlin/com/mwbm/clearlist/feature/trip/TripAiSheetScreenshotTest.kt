@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -158,6 +159,43 @@ class TripAiSheetStylesScreenshotTest(
 
     @Test
     fun doneReady() = compose.captureSheet(SheetShot.READY, STYLED, style, dark)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { style -> listOf(false, true).map { arrayOf(style, it) } }
+    }
+}
+
+/**
+ * The Edit Suggestion sheet (a draft's Edit button; iOS `TripAIDraftEditSheet`) in each of the five styles, light and dark
+ * (src/test/screenshots/trip-ai-sheet-styles/edit-<style>-<mode>.png): the Hyde Park walk's draft over the London stop's first day.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = TRIP_SCREENSHOT_QUALIFIERS)
+class TripAiEditSheetStylesScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun editSuggestion() {
+        val seeded = TripGallery.seed
+        val stop = seeded.londonStop
+        val drafts = TripAiGallery.londonDrafts(stop.id, shared = false)
+        val h = TripHarness(seeded, initialAi = TripAiGallery.state(seeded.root.id, drafts, TripAiMode.LOCAL))
+        compose.setContentForCapture { TripFrame(style, dark) { TripScreen(h.state, h.actions, onBack = {}) } }
+        compose.onNodeWithTag("stop-card-${stop.id.toString().lowercase()}").performClick()
+        compose.onNodeWithTag("stop-agenda").assertExists()
+        compose.tap("day-chip-${TripGallery.day(0)}")
+        compose.tap("trip-ai-edit-${TripAiGallery.uuid(1)}")
+        compose.onNodeWithTag("trip-ai-edit-sheet").assertExists()
+        compose.mainClock.advanceTimeBy(500)
+        compose.captureRoot("src/test/screenshots/trip-ai-sheet-styles/edit-${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
 
     companion object {
         @JvmStatic

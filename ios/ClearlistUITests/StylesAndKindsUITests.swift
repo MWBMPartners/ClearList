@@ -57,6 +57,7 @@ final class StylesAndKindsUITests: XCTestCase {
             ("inboxhelp", ["-clearlist.uiTestSeedInbox", "YES"], "inbox-settings-shortcuts-help"),
             ("rangecalendar", [], "range-calendar"),
             ("tripai", ["-clearlist.uiTestSeedTripAI", "YES"], "trip-ai-cancel"),
+            ("tripaiedit", [], "trip-ai-edit-name"),
         ]
         for style in ["native", "ledger", "tint", "soft", "compact"] {
             for screen in screens {
