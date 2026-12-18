@@ -22,3 +22,12 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | WEB-03 | S-WEB | low | No Content-Security-Policy | open: G-05 |
 | WEB-04 | S-WEB | low | The invite token in `/join?token=` reaches the host's access logs | owner: moving it to the fragment changes the invite format on both apps |
 | WEB-05 | S-WEB | low | Visitor IPs are processed by the host; host log retention unknown | owner: ask DreamHost |
+| LOG-01 | S-LOG | low | list-notify logged the push provider's `reason` verbatim | fixed `7040f27c` |
+| LOG-02 | S-LOG | low | The worker logged a database error's `hint` unchecked | fixed `7040f27c` |
+| 3P-01 | S-3P | medium | Link fetches forward `email=`, `mc_eid=`, `utm_*` and token parameters to the target site | open: server-side strip with G-05's vectors (tracking always; tokens for previews) |
+| 3P-02 | S-3P | low | `Accept-Language` and a ClearList user agent go with link fetches | accepted: no person identified |
+| 3P-03 | S-3P | low | Place ETA sends the origin at about 0.1 m | open: round to 4 decimals (about 11 m) |
+| 3P-04 | S-3P | medium | List alerts carry the actor's full display name through Apple and Google | open: wave 3, encrypted push payloads (same text on screen, ciphertext to Apple and Google) |
+| 3P-05 | S-3P | low | The list name is the alert title | open: with 3P-04 |
+| 3P-06 | S-3P | medium | Item names and note text (possibly Article 9) go in list alerts | open: with 3P-04 |
+| 3P-07 | S-3P | low | Bill and settlement alerts carry merchant, payer name and amount | open: with 3P-04 |
