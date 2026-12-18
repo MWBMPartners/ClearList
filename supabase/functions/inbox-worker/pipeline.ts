@@ -265,8 +265,26 @@ const NOT_A_DUPLICATE_OF = new Set(["duplicate", "failed", "dismissed", "undone"
 
 type Prepared = { ok: true; ctx: Context } | { ok: false; outcome: JobOutcome };
 
+/** The detector reads at most this many known names, each at most this long (detect.ts knownNames). */
+const KNOWN_NAMES_MAX = 20;
+const KNOWN_NAME_CHARS = 200;
+
+/** The load's `known_names` (the owner's display name and e-mail, their co-members' display names), for the placeholder
+ *  detector only (G-D1): strings, trimmed, non-blank, distinct, bounded. They never reach a prompt, log, event, row or
+ *  carry: the router hands `input.knownNames` to `placeholdered` alone. */
+export function knownNamesOf(l: Pick<Loaded, "known_names">): string[] {
+  const out: string[] = [];
+  for (const v of Array.isArray(l.known_names) ? l.known_names.slice(0, 100) : []) {
+    if (out.length >= KNOWN_NAMES_MAX) break;
+    const name = typeof v === "string" ? v.trim() : "";
+    if (name && name.length <= KNOWN_NAME_CHARS && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
 /** The envelope and item the extraction input is built from, rebuilt from the stored import. The submit core keeps the
- *  envelope's `source.url` (the page a capture was shared from) as `source.source_url`: the one key a stored import has. */
+ *  envelope's `source.url` (the page a capture was shared from) as `source.source_url`: the one key a stored import has.
+ *  The overnight resume rebuilds it the same way, so its placeholders come from the names the load answers then. */
 function inputFor(l: Loaded, extra: { fileBase64?: string; structured?: StructuredData }): ExtractionInput {
   const src = l.import.source as Record<string, unknown>;
   const str = (v: unknown) => typeof v === "string" && v ? v : undefined;
@@ -279,7 +297,7 @@ function inputFor(l: Loaded, extra: { fileBase64?: string; structured?: Structur
   const item = (l.import.kind === "text" ? { kind: "text", text: l.import.text_body ?? "" }
     : l.import.kind === "url" ? { kind: "url", url: l.import.url ?? "", title: str(src.title) }
     : { kind: "file", declared_mime: a?.declared_mime ?? "application/octet-stream", pages: a?.page_count ?? undefined, text: a?.sidecar_text ?? undefined }) as unknown as InboxItem;
-  return inputFromItem(envelope, item, extra);
+  return { ...inputFromItem(envelope, item, extra), knownNames: knownNamesOf(l) };
 }
 
 /** The shared link as the fetcher may read it: https on port 443, no userinfo, a public-looking host name (the

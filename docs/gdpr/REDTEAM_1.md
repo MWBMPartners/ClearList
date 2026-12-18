@@ -8,6 +8,17 @@ Branch `local/gdpr-redteam`, cut from `claude/gdpr-sweep`. Measured only: no pro
 
 A "leak" below is one ratchet entry: one canary kind of one person, in clear in one path's request for one document. A "loss" is one needed value missing from that path's request (a non-identifier: over-redaction) or missing after restore (an identifier). The same miss shows once per path that sends the document, so read the per-path figures as exposure, and the per-document lists as the number of distinct misses.
 
+## Round R-02: the fixes (branch `local/gdpr-tokenise-2`)
+
+The layer was changed after this report: every class the verdict below calls fixable was worked down, each rule with its own unit test on an invented example (`gdpr-pii.test.mjs`, "R-02"). The ratchet in `gdpr-holdout.test.mjs` now lists only the residue, each entry with its `// residue:` class (`PII_LAYER.md`, "Limits"). The egress corpus stays at 0 leaks and 0 losses.
+
+| | Leak entries | Loss entries |
+| --- | --- | --- |
+| R-01 (this report; 651 listed after DV-01's label rule) | 659 | 127 |
+| R-02 | 63 | 1 |
+
+What is left: bare first names of people who are not members (44 entries, 7 distinct), a nickname (6, 1), a lower-case name with no label (6, 1), a spoken phone number (7, 1), and one classify loss that is the excerpt's link blanking, not this layer ("Amazon.co.uk"). In the Smart Inbox the owner's co-members are now known names (`20261218160000`), so a member's bare first name is found too; the hold-out harness passes no known names, so its count is the worst case.
+
 ## Totals
 
 | Phase | Documents | Leak entries | Loss entries |

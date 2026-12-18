@@ -60,6 +60,8 @@ export type Loaded = {
   actions: { ordinal: number; kind: string; state: string; payload: Json }[];
   related: Related[];
   shared_trips: { id: string; name: string; stops: string[]; plans: string[] }[];
+  /** The owner's and their co-members' names, for the placeholder detector only (20261218160000; G-D1). Never stored or sent. */
+  known_names?: string[];
 };
 
 export type Related = {

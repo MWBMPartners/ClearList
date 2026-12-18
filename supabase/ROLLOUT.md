@@ -128,6 +128,13 @@
 > nothing new; the second needs every inbox file (it is a no-op guard without them); the last two need nothing new. See
 > "GDPR erasure, minimisation and export" below.
 >
+> **`20261218160000_inbox_known_names` is NOT applied to any database.** GDPR sweep G-D1 (branch
+> `local/gdpr-tokenise-2`, 18 December 2026): `inbox_worker_load` also answers `known_names` (the owner's display name
+> and e-mail, and the display names of the people who share a list or trip with them), which `inbox-worker` hands only to
+> the placeholder detector. It replaces one function in place and needs `20261218120000_inbox_s1_fixes`; push it with the
+> other inbox migrations, only with the owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see
+> "Smart Inbox known names" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -192,7 +199,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has fifty files and no table
+Pending migrations go out in two pushes. Step A has fifty-one files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -212,10 +219,11 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261218120200_inbox_loose_ends` (see "Smart Inbox loose ends"), the forty-fourth,
 `20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data"), the forty-fifth,
 `20261218130100_inbox_p1_lows` (see "Smart Inbox final review lows"), the forty-sixth,
-`20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"), and the forty-seventh to fiftieth,
+`20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"), the forty-seventh to fiftieth,
 `20261218150000_gdpr_account_erasure`, `20261218150100_gdpr_inbox_minimise`, `20261218150200_gdpr_account_export` and
-`20261218150300_gdpr_personal_backup_prune` (GDPR sweep; see "GDPR erasure, minimisation and export"). Step B, the one destructive
-file, waits for the legacy-table export. Forty-one step A files sort after the drop
+`20261218150300_gdpr_personal_backup_prune` (GDPR sweep; see "GDPR erasure, minimisation and export"), and the fifty-first,
+`20261218160000_inbox_known_names` (GDPR sweep; see "Smart Inbox known names"). Step B, the one destructive
+file, waits for the legacy-table export. Forty-two step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -225,7 +233,7 @@ file, waits for the legacy-table export. Forty-one step A files sort after the d
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
-`20261218150100`, `20261218150200`, `20261218150300`), so production applies
+`20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -254,7 +262,7 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last nineteen are live (membership_succession
+# Expected: these files in this order. All but the last twenty are live (membership_succession
 # since 17 December 2026), so the dry run now lists only the Smart Inbox files
 # 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
 # 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
@@ -264,8 +272,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # 20261218120100_inbox_notify, 20261218120200_inbox_loose_ends,
 # 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows, and the
 # GDPR sweep's 20261218140000_push_e2e_keys, 20261218150000_gdpr_account_erasure,
-# 20261218150100_gdpr_inbox_minimise, 20261218150200_gdpr_account_export and
-# 20261218150300_gdpr_personal_backup_prune:
+# 20261218150100_gdpr_inbox_minimise, 20261218150200_gdpr_account_export,
+# 20261218150300_gdpr_personal_backup_prune and 20261218160000_inbox_known_names:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -316,6 +324,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218150100_gdpr_inbox_minimise
 #   20261218150200_gdpr_account_export
 #   20261218150300_gdpr_personal_backup_prune
+#   20261218160000_inbox_known_names
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1989,6 +1998,48 @@ needs redeploying: the deployed `delete-account` calls the same three RPCs in th
   public.inbox_events;` and drop the two RPCs. What was already cleared or minimised stays so.
 - Evidence: `supabase/tests/gdpr-erasure.test.mjs`, `gdpr-inbox-minimise.test.mjs`, `gdpr-account-export.test.mjs` and
   `gdpr-backup-prune.test.mjs`.
+
+## Smart Inbox known names (`20261218160000_inbox_known_names`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by the GDPR sweep (G-D1; `docs/gdpr/PII_LAYER.md`,
+`docs/gdpr/REDTEAM_1.md` "a bare first name"). Push it with the other inbox migrations, only with the owner's approval
+(B6 item 1), and deploy `inbox-worker` from the same commit. No client contract changes (`android/docs/API_CONTRACT.md`
+doesn't name this RPC: it is service-only and server-internal).
+
+- **What applying it does.** Replaces `inbox_worker_load(uuid, uuid)` in place: the same signature, the same body as
+  `20261218120000_inbox_s1_fixes`, still `SECURITY DEFINER` with an empty `search_path` and EXECUTE to `service_role`
+  only. It answers one more key, `known_names`: the owner's display name (`clearlist_profiles.display_name`) and e-mail
+  (`auth.users.email`), then the display names of the other people who share a live list or trip with the owner through
+  `list_shares` (the name on the list, or their profile name when that is blank or an app stand-in such as
+  "Collaborator"), most recently joined first. Trimmed, at most 200 characters each, distinct ignoring case, at most 20.
+  Nobody who shares no live list with the owner is in it. No table, row, policy or grant changes.
+- **What the worker does with them.** `inbox-worker` passes them as `ExtractionInput.knownNames`, which the router hands
+  only to the placeholder detector (`_shared/pii`, `tokenise(text, { knownNames })`), so a member's bare first name in a
+  note ("Remind ... to bring the tent") becomes a placeholder before any model request. The names never go into a
+  prompt, a log line, an event, a stored row, a draft, the overnight carry or a notification; this RPC's answer is the
+  only place they appear.
+- **Order.** Either order is safe. A worker deployed before the migration reads no `known_names` and passes none
+  (today's behaviour); the deployed worker ignores the extra key until it is redeployed.
+- **Overnight lane.** The batch result is read by rebuilding the placeholders from the stored import with the names the
+  load answers then, and checked against a digest of what was sent. If the owner's names change between the 01:00 batch
+  submit and its result in a way that touches the text (a member named in it joins or leaves, or the owner renames
+  themselves), the digest differs and the import goes to review uncharged: its task is released, though the batch call's
+  cost stays in the ledger (the existing `validation_failed` path of `router.ts` `resumeOvernight`). That is accepted:
+  it is rare, and a person still sees the import.
+- **Rollout check.** As `postgres`: `SELECT prosecdef, proconfig, proacl, position('known_names' IN prosrc) > 0 AS
+  has_names FROM pg_proc WHERE oid = 'public.inbox_worker_load(uuid,uuid)'::regprocedure` shows a definer with
+  `search_path=""`, EXECUTE for `service_role` (and the owner) only, and `has_names` true. Don't call the RPC for a real
+  account in a shared console: its answer holds names. On staging, an instant import of a note naming a test co-member
+  shows the name as `⟦NAME_1⟧` in the provider's request log, if one is kept.
+- **Rollback.** Re-apply the previous definition: the `CREATE OR REPLACE FUNCTION public.inbox_worker_load` block of
+  `20261218120000_inbox_s1_fixes.sql` with its `REVOKE` and `GRANT` lines. The worker then passes no names (the detector
+  still finds what it finds without them). Nothing was stored, so nothing needs cleaning.
+- Evidence: `supabase/tests/gdpr-known-names.test.mjs`.
+- **The detector changes of the same branch (R-02, `docs/gdpr/REDTEAM_1.md`).** No migration: they ship with
+  `inbox-worker`, `parse-receipt` and `trip-ai`. Placeholders change, so an overnight import submitted before the deploy
+  and read after it goes to review uncharged (the same digest check), and a device's photo plan made before the
+  deploy gets one `REDACTION_STALE` 409 and plans again. No placeholder kind was added, so the redaction plan's `kind`
+  list is unchanged.
 
 ## Smoke and lifecycle checks
 
