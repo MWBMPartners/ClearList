@@ -4,7 +4,7 @@ Everything the owner must do or decide for the GDPR sweep (`docs/gdpr/PLAN.md`).
 
 ## Production (each a separate yes)
 
-1. **Approve the six new migrations**, after the Smart Inbox set (its item 19): `20261218140000_push_e2e_keys`, `20261218150000_gdpr_account_erasure`, `20261218150100_gdpr_inbox_minimise`, `20261218150200_gdpr_account_export`, `20261218150300_gdpr_personal_backup_prune`, `20261218160000_inbox_known_names`. None is live (`BASELINE_DB.md` §9; `PUSH_E2E.md` §8).
+1. **DONE, 18 Dec 2026 at 16:14 UTC: the six new migrations and the fourteen Smart Inbox ones are applied to production** (approved by the owner; verification and post-checks in `supabase/ROLLOUT.md`). Every inbox flag is off. The project's region is confirmed as West EU (Ireland).
 2. **Approve the changed functions**, deployed from the same commit: `parse-receipt`, `list-notify`, `inbox-worker`, `inbox-ingest`, `inbox-api`, `trip-ai`, `link-preview`, `places`, with their `_shared` modules. Dry run first, and follow `supabase/ROLLOUT.md` for each step.
 3. **Deploy order: server before apps.** Migrations, then functions, then the iOS and Android builds. An app that redacts photos on an older `parse-receipt` gets 422 and makes no photo scan (`IMAGE_REDACTION.md` §9 step 1). An app that sends push keys on an older database gets `PGRST202` and retries without the key (`PUSH_E2E.md` §8).
 4. **`PUSH_LEGACY_PLAINTEXT`** (`PUSH_E2E.md` E-10, §8). Unset, devices without a key still get the full alert text. When enough phones run keyed builds, set it to `off` on `list-notify` and `inbox-worker` with `supabase secrets set`. Then remove the legacy branch and the TRANSITION list in `supabase/tests/gdpr-third-party.test.mjs` together. Decide the date.

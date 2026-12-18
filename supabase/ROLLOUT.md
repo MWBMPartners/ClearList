@@ -27,6 +27,22 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **The Smart Inbox and GDPR migrations were applied to production on 18 December 2026 at 16:14 UTC** (the owner's go-ahead: "deploy the database migrations as long as you've verified they are good and won't break anything").
+> - The push covered twenty files: the fourteen inbox files `20261218100000` to `20261218130100`, then `20261218140000_push_e2e_keys`, `20261218150000` to `20261218150300` (GDPR erasure, inbox minimisation, account export, backup prune) and `20261218160000_inbox_known_names`.
+> - It was pushed from a staged copy without the drop file, from `claude/gdpr-sweep` at `19992244`. The dry run listed exactly these twenty, and the history now matches the repository on all 73 versions.
+> - The day's backup (03:22 UTC) had completed first.
+> - Verification before the push:
+>   - the full suite on the branch passed (1862 of 1862);
+>   - the live code's suite (`claude/gallant-faraday-dqickt`, what the deployed functions and released apps run) passed on the migrated schema, 782 of 785;
+>   - the three failures are bookkeeping the branch updates: the bootstrap's pending list, this file's pending list, and a privilege check that names the old three-argument register signature;
+>   - no trigger lands on an existing table, and the replaced deletion helpers keep their signatures.
+> - Afterwards:
+>   - `clearlist_register_push_device` answers 401 `42501` without a session for today's two- and three-argument calls, so released apps resolve to the new defaulted signature;
+>   - `clearlist_unregister_push_device`, `clearlist_account_export`, `clearlist_backup_prune`, `inbox_export`, `inbox_delete_my_data` and `clearlist_push_keys_for` answer 401 `42501`;
+>   - an unknown name answers 404 `PGRST202`.
+> - Every inbox flag is off (stage 0). `clearlist_inbox_schedule()` ran at apply: pg_cron exists, so `inbox-sweep` is scheduled; pg_net is not enabled, so no worker kick is.
+> - NOT deployed: the Edge functions that use these (`parse-receipt`, `list-notify`, `inbox-*`, `trip-ai`, `link-preview`, `places`). The deployed versions keep working on the new schema. Sealed push, photo redaction plans and the inbox need their functions deployed first, then the apps (`docs/gdpr/OWNER_CHECKLIST.md`). Only step B is still pending.
+>
 > **trip-ai v2 was deployed on 17 December 2026 at 15:42 UTC** (commit `13b96e6b`, owner's go-ahead). Text sent to the model now has every id blanked whole. In v1, about 9% of random ids went out mostly intact, because the digit rule cut them first. It answers 401 without a session.
 >
 > **`20261218100000_inbox_core` is NOT applied to any database.** Smart Inbox batch S1-01 (branch `claude/smart-inbox`,
