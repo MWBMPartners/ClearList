@@ -39,14 +39,13 @@ const RESIDUE_CLASS = {
   lower: "lower-case name, no label",
   spoken: "spoken number", // "oh seven seven double oh …"
   health: "free-text health",
-  excerpt: "classify excerpt blanks link-shaped text", // prompts.ts minimalText, not the placeholder layer
 };
 export const RESIDUE = {
   "h-delivery-food::third/partner_name": "bare", "h-inline-names::dariusz/name": "bare", "h-inline-names::eirlys/name": "bare",
   "hb-first-names-notes::marieclaire/name": "bare", "hb-first-names-notes::third/partner_name": "bare",
   "hb-first-names-notes::third/host_name": "bare", "hb-first-names-notes::third/guest_name": "bare",
   "hb-first-names-notes::dariusz/nickname": "nickname", "h-lowercase-trip-note::fern/name": "lower",
-  "hb-spoken-and-spaced::dariusz/phone": "spoken", "h-order-amazon::merchant=Amazon.co.uk": "excerpt",
+  "hb-spoken-and-spaced::dariusz/phone": "spoken",
 };
 const residueOf = key => { const c = RESIDUE[key.split("::").slice(0, 2).join("::")]; return c ? ` // residue: ${RESIDUE_CLASS[c]}` : ""; };
 
@@ -137,9 +136,6 @@ export const KNOWN_LEAKS = {
   ],
 };
 export const KNOWN_LOSSES = {
-  "inbox.classify": [
-    "h-order-amazon::merchant=Amazon.co.uk", // residue: classify excerpt blanks link-shaped text
-  ],
 };
 
 // ---------------------------------------------------------------- capturing requests
