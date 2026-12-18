@@ -56,6 +56,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | 2026-12-18 | S2-11 | Sonnet | `ce2e5bbf` (merge `e4127e8b`) | IOS | Agent: bft and Release OK; combined-tree build pending | `expense.create` through `LocalBillStore.insertExpense`, `bill.draft_split` through `insertBill` (private draft), `list.add_items` deduped plus a which-list question; the validator knows every kind and quantity 1…999; typed drafts show "Saved for later". Changed tests: the huge quantity is now refused (bound), and `typedDraftsAreNeverApplied` uses `reminder.suggest`. Server flags (`zone_assumed` and others) go to the device in S2-20 |
 | 2026-12-18 | S2-20 | Sonnet | `47142097` (merge `9519d760`) | BE, DENO, IOS | BE 1507/1507 on the merged tree; iOS bft OK (Release covered at the gate) | Migration `120200_inbox_loose_ends`: rules read `source_url`; ICS cancel to reconcile by UID (ICS plans record UIDs; `which_legs`); lazy `inbox_requeue_dead`; `INBOX_CRON_SECRET` split (worker secret is instant-only once set); `zone_assumed`, `recurrence_ignored` and `truncated` go into `match.policy_reasons`; stale iOS share test updated (1.51 fixed); scanned-PDF OCR fallback |
 | 2026-12-18 | A-03 | Sonnet | `53c99fd1`…`15ae7d83` (merge `f4a28cc9`) | AND | `./gradlew check` green; port map OK (gaps 127 to 62) | Android `InboxStore`, `InboxApplier` (markers, fingerprints, trip matching), `InboxPayloads` (the 6 A-05 kinds refused until ported), the review sheet (4 groups) and the Home icon and badge; 63 goldens (18 sheet, 45 icon), existing unchanged. Differences: records then marker (not atomic); place goes into notes. Logged iOS 1.52: the receipt-quantity check is looser than the contract (fix at the gate) |
+| 2026-12-18 | S2-14 | Sonnet | `a545afde`, `dc721652`, `e3f0e7eb` | BE, IOS | BE 1511/1511 on the merged tree; iOS bft and Release OK | Migration `120300`: `inbox_delete_my_data()` (owner-only, idempotent, queues objects for purge, keeps filed records, settings and ledger). iOS: retention picker (0, 30, 90), Export (JSON plus README, temp file removed), Delete with confirmation, Capture Shortcuts help (5 topics), `fetch` added to `UIBackgroundModes`. DECIDED by the lead: the export must include retained originals (UK GDPR access), so the gate adds them |
 
 ## iOS tests awaiting the simulator (B1)
 
@@ -74,6 +75,7 @@ One row per merged batch. "Proof" is the exact command from `PLAN.md` §9; "Resu
 | S2-08 | `SafariHandlerTests` | `c3deaef6` | not run (B1) |
 | S2-13 | `InboxNotifyTests` | `ab1b23ec` | not run (B1) |
 | S2-11 | `InboxApplierMoreTests` (16) | `ce2e5bbf` | not run (B1) |
+| S2-14 | `InboxExportTests` (12) | `e3f0e7eb` | not run (B1) |
 
 ## Device checks awaiting the owner (B2)
 
