@@ -31,3 +31,11 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | 3P-05 | S-3P | low | The list name is the alert title | open: with 3P-04 |
 | 3P-06 | S-3P | medium | Item names and note text (possibly Article 9) go in list alerts | open: with 3P-04 |
 | 3P-07 | S-3P | low | Bill and settlement alerts carry merchant, payer name and amount | open: with 3P-04 |
+| AI-01 | S-AI | high | parse-receipt text parts have no scrub: a pharmacy receipt sends the NHS number and medication; booking text sends passport, date of birth and references | open: T-01 (placeholder layer) |
+| AI-02 | S-AI | high | Inbox extract, change, batch and count_tokens send the whole text; only classify blanks anything | open: T-01 |
+| AI-03 | S-AI | high | Article 9 phrases (allergy, wheelchair, halal, pregnancy, medication) reach the provider on every path | open: T-01 |
+| AI-04 | S-AI | medium | Classify blanks only e-mails, links, + phones and 10-digit runs; names, addresses, references, passports, dates of birth and plates go | open: T-01 |
+| AI-05 | S-AI | medium | The extraction `Link:` line carries the URL query (e-mail, `mc_eid`) | open: T-01 |
+| AI-06 | S-AI | medium | trip-ai sends typed names and addresses in plan names; coordinates to 4 decimals; the opted-in needs flags | open: T-01 (names, addresses); needs flags are the feature, under opt-in |
+| AI-07 | S-AI | medium | The sensitive gate holds back a sole trader's invoice (payee IBAN) and a shopping note naming a medication | open: T-01 to check whether placeholders let them through |
+| AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | open: wave 3 (device OCR plus region redaction) |
