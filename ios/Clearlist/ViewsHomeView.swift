@@ -338,7 +338,9 @@ struct HomeView: View {
             case "settings": showSettings = true
             case "newlist": showNewListSheet = true
             case "archive": showArchive = true
-            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
+            case "inbox": showInbox = true
+            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket", "inboxrules", "inboxhelp", "rangecalendar":
+                galleryPage = GalleryPage(id: screen)
             default: break
             }
         }
@@ -350,6 +352,9 @@ struct HomeView: View {
                 case "stores": StoreLocationsView()
                 case "aishortcuts": AIShortcutsPackView()
                 case "receipts": ReceiptsHistoryView()
+                case "inboxrules": InboxRulesView()
+                case "inboxhelp": InboxCaptureHelpView()
+                case "rangecalendar": GalleryRangeCalendar()
                 default: BasketTrackerView()
                 }
             }

@@ -71,6 +71,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
@@ -684,7 +685,6 @@ private fun ActionCard(
 ) {
     val colors = ClearlistTheme.colors
     val id = action.id.lowercase()
-    val shape = RoundedCornerShape(12.dp)
     if (InboxSheetModel.isSavedForLater(action)) {
         // A typed draft the server keeps for a module the app doesn't have yet: a quiet note, nothing to confirm.
         BasicText(
@@ -695,7 +695,7 @@ private fun ActionCard(
         return
     }
     Column(
-        Modifier.fillMaxWidth().background(colors.surface, shape).padding(12.dp),
+        Modifier.fillMaxWidth().styledCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -880,7 +880,7 @@ private fun AlternativeCard(
     val colors = ClearlistTheme.colors
     val bill = pair.bill.toString().lowercase()
     Column(
-        Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(12.dp)).padding(12.dp),
+        Modifier.fillMaxWidth().styledCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BasicText(

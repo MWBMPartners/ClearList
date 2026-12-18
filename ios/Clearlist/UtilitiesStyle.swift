@@ -646,6 +646,25 @@ extension View {
     func styledCanvas() -> some View {
         background(Theme.current.canvas.ignoresSafeArea())
     }
+
+    /// A card inside a list row or on the canvas: the style's corner radius, and (outside Native, whose cards stand
+    /// out on their own) a hairline, so Ledger's flat white and Tint's near-white cards still read as cards.
+    func styledCard(fill: Color? = nil) -> some View {
+        modifier(StyledCardModifier(fill: fill))
+    }
+}
+
+private struct StyledCardModifier: ViewModifier {
+    let fill: Color?
+    func body(content: Content) -> some View {
+        let theme = Theme.current
+        let shape = RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
+        content
+            .background(fill ?? theme.surface, in: shape)
+            .overlay {
+                if theme.style != .native { shape.strokeBorder(theme.separator, lineWidth: 1) }
+            }
+    }
 }
 
 private struct AppStyledModifier: ViewModifier {

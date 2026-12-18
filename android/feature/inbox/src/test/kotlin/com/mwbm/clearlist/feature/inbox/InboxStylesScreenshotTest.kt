@@ -1,0 +1,201 @@
+package com.mwbm.clearlist.feature.inbox
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.InboxFinding
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
+import com.mwbm.clearlist.core.data.inbox.InboxRow
+import com.mwbm.clearlist.core.data.inbox.InboxStatus
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The Smart Inbox in each of the five styles, light and dark (src/test/screenshots/inbox-styles/<screen>-<style>-<mode>.png): the sheet
+ * with every group (question, receipt to confirm, held link, on its way, organised), "Nothing to Review", the Heads Up group, and an
+ * applied update with its kept edit (a reconcile card). The Native ones match the screens in [InboxScreenshotTest]'s layout; the
+ * others show the style's card radius and hairline, which Ledger's and Tint's flat surfaces need (docs/STYLE_COVERAGE.md).
+ * `check` compares them pixel for pixel.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-w402dp-h874dp-hdpi")
+class InboxStylesScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val mode get() = if (dark) "dark" else "light"
+
+    private fun shoot(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = dark) {
+                CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
+                    Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) { content() }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.captureRoot("src/test/screenshots/inbox-styles/$name-${style.raw}-$mode.png")
+    }
+
+    private fun sheet(
+        state: com.mwbm.clearlist.core.data.inbox.InboxStoreState,
+        host: InboxHost = FakeInboxHost(),
+    ): @Composable () -> Unit =
+        {
+            val sheetState = rememberClearlistSheetState(InboxDetents, SheetDetent.Large)
+            InboxSheet(state, host, InboxOpeners(), onDismiss = {}, sheetState = sheetState)
+        }
+
+    @Test
+    fun everyGroup() =
+        shoot(
+            "every-group",
+            sheet(
+                InboxSamples.state(
+                    InboxSamples.asking,
+                    InboxSamples.needsYou,
+                    InboxSamples.held,
+                    InboxSamples.onItsWay,
+                    InboxSamples.saved,
+                    InboxSamples.organised,
+                ),
+                FakeInboxHost(
+                    candidates =
+                        mapOf(
+                            InboxSamples.asking.actions
+                                .first()
+                                .id to listOf(InboxSamples.lisbonWeekend, InboxSamples.lisbonFamily),
+                        ),
+                ),
+            ),
+        )
+
+    @Test
+    fun nothingToReview() = shoot("empty", sheet(InboxSamples.state()))
+
+    @Test
+    fun headsUp() =
+        shoot("heads-up") {
+            InboxHeadsUpGroup(
+                listOf(
+                    finding(
+                        "overlap:t1",
+                        "urgent",
+                        "trip",
+                        "Walking tour and Lunch at Time Out overlap by 30 minutes on Lisbon. Check the times.",
+                    ),
+                    finding(
+                        "duplicate_receipt:r1+r2",
+                        "digest",
+                        "receipt",
+                        "Pret on 9 Mar looks recorded twice for £8.45. Delete the extra if it's a repeat.",
+                    ),
+                    finding("recipe_suggestion:c1", "digest", "recipe", "Dal: 1 of 3 ingredients seems to be on a shopping list already."),
+                ),
+                canOpen = { it.link.kind != "recipe" },
+                onOpen = {},
+                onDismiss = {},
+            )
+        }
+
+    /** A reconcile card: an applied update whose kept edit is named. */
+    @Test
+    fun reconcileUpdate() {
+        val flight = InboxSamples.id(301)
+        val update =
+            InboxActionRow(
+                id = InboxSamples.id(11),
+                importId = InboxSamples.id(1011),
+                ordinal = 0,
+                kind = "trip.update_plans",
+                payload =
+                    obj(
+                        "new_ids" to obj(),
+                        "target" to obj("action" to text(InboxSamples.id(1))),
+                        "plans" to
+                            array(
+                                obj(
+                                    "id" to text(flight),
+                                    "changes" to
+                                        array(
+                                            obj(
+                                                "field" to text("title"),
+                                                "from" to text("BA 501 to Lisbon"),
+                                                "to" to text("BA 501 (gate B7)"),
+                                            ),
+                                            obj("field" to text("place"), "from" to text("Heathrow"), "to" to text("Heathrow T5")),
+                                        ),
+                                ),
+                            ),
+                    ),
+                state = "applied",
+                version = 1,
+                accountScope = "alice",
+            )
+        val row =
+            InboxRow(
+                id = InboxSamples.id(1011),
+                importId = InboxSamples.id(1011),
+                kind = "text",
+                channel = "ios_share",
+                serverStatus = "needs_review",
+                status = InboxStatus.FILED,
+                title = "BA 501 changed",
+                capturedAt = "2026-12-18T09:25:00Z",
+                actions = listOf(update),
+            )
+        val host =
+            object : InboxHost by FakeInboxHost() {
+                override suspend fun planNames(action: InboxActionRow): Map<String, String> = mapOf(flight to "BA 501 to Lisbon")
+
+                override suspend fun reconcileReport(action: InboxActionRow): InboxReconcileReport? =
+                    InboxReconcileReport(kept = mapOf(flight to listOf("place")))
+            }
+        shoot("reconcile-update", sheet(InboxSamples.state(row), host))
+    }
+
+    private fun finding(
+        id: String,
+        severity: String,
+        kind: String,
+        message: String,
+    ) = InboxFinding(
+        id,
+        id.substringBefore(':'),
+        severity,
+        message,
+        InboxFinding.Link(kind, id.substringAfter(':')),
+        listOf(id.substringAfter(':')),
+    )
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { style -> listOf(false, true).map { arrayOf(style, it) } }
+    }
+}

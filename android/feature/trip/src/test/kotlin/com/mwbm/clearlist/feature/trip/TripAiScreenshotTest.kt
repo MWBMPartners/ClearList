@@ -38,6 +38,41 @@ private enum class AiShot(
     DISCARDED("discarded"),
 }
 
+private const val STYLED = "-styled"
+
+/**
+ * The same card in each of the five styles, light and dark (src/test/screenshots/trip-ai-card-styles/<state>-<style>-<mode>.png): the
+ * card takes the style's radius and its surface, with the accent's dashed outline (docs/STYLE_COVERAGE.md).
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = TRIP_SCREENSHOT_QUALIFIERS)
+class TripAiCardStylesScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun suggested() = compose.captureAi(AiShot.SUGGESTED, dark, STYLED, style)
+
+    @Test
+    fun needsChecking() = compose.captureAi(AiShot.NEEDS_CHECKING, dark, STYLED, style)
+
+    @Test
+    fun pollOpen() = compose.captureAi(AiShot.POLL_OPEN, dark, STYLED, style)
+
+    @Test
+    fun discarded() = compose.captureAi(AiShot.DISCARDED, dark, STYLED, style)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { style -> listOf(false, true).map { arrayOf(style, it) } }
+    }
+}
+
 private fun darkCases(): List<Array<Any>> = listOf(false, true).map { arrayOf<Any>(it) }
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -101,6 +136,7 @@ private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.captureAi(
     shot: AiShot,
     dark: Boolean,
     suffix: String = "",
+    style: ClearlistStyle = ClearlistStyle.NATIVE,
 ) {
     val stop = TripGallery.seed.londonStop
     val trip = TripGallery.seed.root.id
@@ -122,11 +158,20 @@ private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.captureAi(
             }
         }
     setContentForCapture {
-        ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = dark) {
+        ClearlistTheme(style = style, darkMode = dark) {
             Column(Modifier.background(ClearlistTheme.colors.canvas).padding(16.dp)) { Card(draft, state, stop.accentColorHex) }
         }
     }
-    captureRoot("src/test/screenshots/trip-ai-card/${shot.raw}$suffix-${if (dark) "dark" else "light"}.png")
+    val mode = if (dark) "dark" else "light"
+    val file =
+        if (style == ClearlistStyle.NATIVE &&
+            suffix != STYLED
+        ) {
+            "trip-ai-card/${shot.raw}$suffix-$mode.png"
+        } else {
+            "trip-ai-card-styles/${shot.raw}-${style.raw}-$mode.png"
+        }
+    captureRoot("src/test/screenshots/$file")
 }
 
 @Composable

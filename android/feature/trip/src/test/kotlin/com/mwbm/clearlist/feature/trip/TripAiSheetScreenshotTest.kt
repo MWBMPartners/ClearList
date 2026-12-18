@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.network.TripAiConsent
 import com.mwbm.clearlist.core.network.TripAiMode
 import com.mwbm.clearlist.core.network.TripAiRun
@@ -18,6 +19,7 @@ import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
@@ -122,6 +124,48 @@ class TripAiSheetLargeTextScreenshotTest {
     fun doneFailedAtFontScale2() = compose.captureSheet(SheetShot.FAILED, "-font-2")
 }
 
+/** [captureSheet]'s suffix for the per-style set, which keeps Native light out of the existing Native-only folder. */
+private const val STYLED = "-styled"
+
+/**
+ * The sheet's steps in each of the five styles, light and dark (src/test/screenshots/trip-ai-sheet-styles/<step>-<style>-<mode>.png):
+ * the scope, the consent words, the questions and the ready screen (docs/STYLE_COVERAGE.md).
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = TRIP_SCREENSHOT_QUALIFIERS)
+class TripAiSheetStylesScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun scope() = compose.captureSheet(SheetShot.SCOPE, STYLED, style, dark)
+
+    @Test
+    fun consent() = compose.captureSheet(SheetShot.CONSENT, STYLED, style, dark)
+
+    @Test
+    fun dataPreview() = compose.captureSheet(SheetShot.PREVIEW, STYLED, style, dark)
+
+    @Test
+    fun questions() = compose.captureSheet(SheetShot.QUESTIONS, STYLED, style, dark)
+
+    @Test
+    fun progress() = compose.captureSheet(SheetShot.PROGRESS, STYLED, style, dark)
+
+    @Test
+    fun doneReady() = compose.captureSheet(SheetShot.READY, STYLED, style, dark)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { style -> listOf(false, true).map { arrayOf(style, it) } }
+    }
+}
+
 /** Taps by the control's own action, so no press ripple is left fading in the capture. */
 private fun ComposeContentTestRule.tap(tag: String) {
     runCatching { onNodeWithTag(tag).performScrollTo() }
@@ -132,6 +176,8 @@ private fun ComposeContentTestRule.tap(tag: String) {
 private fun ComposeContentTestRule.captureSheet(
     shot: SheetShot,
     suffix: String = "",
+    style: ClearlistStyle = ClearlistStyle.NATIVE,
+    dark: Boolean = false,
 ) {
     val seeded = TripGallery.seed
     val trip = seeded.root.id
@@ -173,7 +219,7 @@ private fun ComposeContentTestRule.captureSheet(
                 }.copy(id = UUID.randomUUID(), name = "Lisbon", eventDate = null, eventEndDate = null)
         h.lists = h.lists + bare
     }
-    setContentForCapture { TripFrame { TripScreen(h.state, h.actions, onBack = {}) } }
+    setContentForCapture { TripFrame(style, dark) { TripScreen(h.state, h.actions, onBack = {}) } }
     tap("trip-ai-generate")
     when (shot) {
         SheetShot.SCOPE, SheetShot.FIX, SheetShot.OTHER -> Unit
@@ -224,5 +270,11 @@ private fun ComposeContentTestRule.captureSheet(
     }
     // The sheet has settled by now; the progress steps keep the stage they show.
     if (shot != SheetShot.PROGRESS) mainClock.advanceTimeBy(500)
-    captureRoot("src/test/screenshots/trip-ai-sheet/${shot.raw}$suffix-light.png")
+    val file =
+        if (style == ClearlistStyle.NATIVE && !dark && suffix != STYLED) {
+            "trip-ai-sheet/${shot.raw}$suffix-light.png"
+        } else {
+            "trip-ai-sheet-styles/${shot.raw}-${style.raw}-${if (dark) "dark" else "light"}.png"
+        }
+    captureRoot("src/test/screenshots/$file")
 }
