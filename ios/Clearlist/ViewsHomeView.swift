@@ -339,7 +339,7 @@ struct HomeView: View {
             case "newlist": showNewListSheet = true
             case "archive": showArchive = true
             case "inbox": showInbox = true
-            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket", "inboxrules", "inboxhelp", "rangecalendar":
+            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket", "inboxrules", "inboxhelp", "rangecalendar", "tripaiedit":
                 galleryPage = GalleryPage(id: screen)
             default: break
             }
@@ -355,6 +355,7 @@ struct HomeView: View {
                 case "inboxrules": InboxRulesView()
                 case "inboxhelp": InboxCaptureHelpView()
                 case "rangecalendar": GalleryRangeCalendar()
+                case "tripaiedit": GalleryTripAIEdit()
                 default: BasketTrackerView()
                 }
             }

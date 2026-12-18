@@ -19,7 +19,8 @@ struct GalleryPage: Identifiable {
 
 enum StyleGallery {
     /// home, list, item, grocery, shopping, settings, newlist, archive, analytics, and the newer screens: inbox (with
-    /// `-clearlist.uiTestSeedInbox YES`), inboxrules, inboxhelp, rangecalendar, tripai (with `-clearlist.uiTestSeedTripAI YES`).
+    /// `-clearlist.uiTestSeedInbox YES`), inboxrules, inboxhelp, rangecalendar, tripai (with `-clearlist.uiTestSeedTripAI YES`),
+    /// tripaiedit (the trip AI Edit Suggestion sheet, drawn alone over a sample draft).
     static let screen: String? = {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-ClearlistGallery"), index + 1 < arguments.count else { return nil }
@@ -126,6 +127,26 @@ struct GalleryRangeCalendar: View {
         Form { RangeCalendar(pick: $pick, today: "2026-06-04") }
             .styledList()
             .navigationTitle("Dates")
+    }
+}
+
+/// The trip AI Edit Suggestion sheet on its own, over a sample draft on a London stop (`-ClearlistGallery tripaiedit`).
+struct GalleryTripAIEdit: View {
+    private static let zone = "Europe/London"
+    private static let stop = TripAIEditStop(id: UUID(uuidString: "00000000-0000-4000-c000-0000000000b1")!, name: "London",
+                                             days: ["2027-01-04", "2027-01-05", "2027-01-06"], zoneID: zone)
+
+    private static var draft: TripAISuggestion {
+        let tz = TimeZone(identifier: zone) ?? .current
+        let place = TripAIPlace(name: "Hyde Park", address: "London W2", lat: 51.5073, lng: -0.1657, tz: zone, mapsId: nil)
+        return TripAISuggestion(id: UUID(uuidString: "00000000-0000-4000-c000-0000000000b2")!, listId: stop.id, name: "Walk in Hyde Park",
+                                dayDate: "2027-01-04", startAt: TripTime.instant(day: "2027-01-04", minute: 720, zone: tz),
+                                endAt: TripTime.instant(day: "2027-01-04", minute: 765, zone: tz), zone: zone, place: place,
+                                reason: "A green break between the museum and lunch", travelMinutes: 10, createdAt: Date())
+    }
+
+    var body: some View {
+        TripAIDraftEditSheet(form: TripAIEditForm(draft: Self.draft, stops: [Self.stop])) { _, _ in true }
     }
 }
 #endif
