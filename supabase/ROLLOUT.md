@@ -27,6 +27,22 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **The changed Edge functions were deployed on 18 December 2026 at 18:48 UTC** (owner: "finish everything you can without me", after "deploy those functions next?").
+> - Deployed with `--use-api` from `claude/gdpr-sweep` at `387f00df`, which is `main` merged in, with PRs #24 and #27.
+> - Versions:
+>   - parse-receipt v14, list-notify v12, link-preview v3, places v3, trip-ai v4;
+>   - fx v3 and weather v3 (they import the changed `_shared/auth.ts` and `json.ts`);
+>   - inbox-api, inbox-ingest and inbox-worker v1.
+> - Unchanged and not redeployed: delete-account, join, parse-natural-language, collab-notify.
+> - Before the deploy:
+>   - BE passed 1860/1862 (the 2 were one flaky egress assertion, fixed test-only in `387f00df`; that file then passed 3 runs);
+>   - deno passed 14/14, and web 62 tests plus the build;
+>   - every changed handler still accepts today's app requests unchanged (no `redaction`, no push key).
+> - Afterwards:
+>   - each function answers 401 without a session, except join (302) and inbox-worker, which answers 503 because `INBOX_WORKER_SECRET` isn't set;
+>   - every inbox flag is off;
+>   - keyed push devices get sealed alerts; every device today has no key, so all alerts stay as they were until the new app builds ship.
+>
 > **The Smart Inbox and GDPR migrations were applied to production on 18 December 2026 at 16:14 UTC** (the owner's go-ahead: "deploy the database migrations as long as you've verified they are good and won't break anything").
 > - The push covered twenty files: the fourteen inbox files `20261218100000` to `20261218130100`, then `20261218140000_push_e2e_keys`, `20261218150000` to `20261218150300` (GDPR erasure, inbox minimisation, account export, backup prune) and `20261218160000_inbox_known_names`.
 > - It was pushed from a staged copy without the drop file, from `claude/gdpr-sweep` at `19992244`. The dry run listed exactly these twenty, and the history now matches the repository on all 73 versions.
