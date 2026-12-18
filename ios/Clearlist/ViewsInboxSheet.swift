@@ -24,7 +24,8 @@ struct InboxBadge: View {
         if let text = InboxSheetModel.badge(count) {
             Text(text)
                 .appFont(size: 11, weight: .bold)
-                .foregroundStyle(Color.white)
+                // Native keeps its white; the other styles' fills (Ledger's near-black, dark Tint's near-white) need their own.
+                .foregroundStyle(Theme.current.style == .native ? Color.white : Theme.current.onAccentFill)
                 .padding(.horizontal, 5)
                 .frame(minWidth: 16, minHeight: 16)
                 .background(Theme.current.accentFill, in: Capsule())
@@ -93,6 +94,7 @@ struct InboxSheet: View {
                     .appFont(size: 13)
                     .foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("inbox-refresh-error")
+                    .styledRow()
             }
             headsUpSection
             ForEach(InboxSheetModel.grouped(store.rows), id: \.group) { section in
@@ -110,8 +112,10 @@ struct InboxSheet: View {
                         Text("ClearList wasn't sure where these go. Nothing is filed until you answer.")
                     }
                 }
+                .styledRow()
             }
         }
+        .styledList()
         .refreshable { await store.refresh() }
     }
 
@@ -130,6 +134,7 @@ struct InboxSheet: View {
             } footer: {
                 Text("Suggestions only. ClearList never books, pays or sends anything for you.")
             }
+            .styledRow()
         }
     }
 
@@ -162,5 +167,6 @@ struct InboxSheet: View {
         ContentUnavailableView("Nothing to Review", systemImage: "tray",
                                description: Text("Things you send to ClearList show up here while they're filed."))
             .accessibilityIdentifier("inbox-empty")
+            .styledCanvas()
     }
 }

@@ -70,6 +70,7 @@ struct InboxCaptureHelpView: View {
                     .appFont(size: 15)
                     .accessibilityIdentifier("inbox-settings-shortcuts-help")
             }
+            .styledRow()
             ForEach(Self.topics) { topic in
                 Section {
                     Text(topic.note)
@@ -81,10 +82,12 @@ struct InboxCaptureHelpView: View {
                 } header: {
                     Text(topic.title)
                 }
+                .styledRow()
                 .accessibilityIdentifier("inbox-settings-shortcuts-\(topic.id)")
             }
             Section {} footer: { Text(Self.footer) }
         }
+        .styledList()
         .navigationTitle("Capture Shortcuts")
         .navigationBarTitleDisplayMode(.inline)
     }

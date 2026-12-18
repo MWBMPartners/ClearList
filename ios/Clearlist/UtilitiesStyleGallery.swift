@@ -10,6 +10,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import SwiftUI
 
 /// A screen the gallery opens over Lists.
 struct GalleryPage: Identifiable {
@@ -17,7 +18,8 @@ struct GalleryPage: Identifiable {
 }
 
 enum StyleGallery {
-    /// home, list, item, grocery, shopping, settings, newlist, archive, analytics.
+    /// home, list, item, grocery, shopping, settings, newlist, archive, analytics, and the newer screens: inbox (with
+    /// `-clearlist.uiTestSeedInbox YES`), inboxrules, inboxhelp, rangecalendar, tripai (with `-clearlist.uiTestSeedTripAI YES`).
     static let screen: String? = {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-ClearlistGallery"), index + 1 < arguments.count else { return nil }
@@ -110,9 +112,20 @@ enum StyleGallery {
         switch screen {
         case "list", "item", "emoji", "schedule", "event", "countdown", "weather", "shareout", "share", "look": return lovedName
         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
-        case "trip": return UITestTripSeed.tripName
+        case "trip", "tripai": return UITestTripSeed.tripName
         default: return nil
         }
+    }
+}
+
+/// The range calendar on its own, as a trip's dates sheet shows it (`-ClearlistGallery rangecalendar`).
+struct GalleryRangeCalendar: View {
+    @State private var pick = DateRangePick(first: "2026-06-03", last: "2026-06-06")
+
+    var body: some View {
+        Form { RangeCalendar(pick: $pick, today: "2026-06-04") }
+            .styledList()
+            .navigationTitle("Dates")
     }
 }
 #endif

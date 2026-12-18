@@ -45,6 +45,30 @@ final class StylesAndKindsUITests: XCTestCase {
         }
     }
 
+    // MARK: Newer screens in every style
+
+    /// The Smart Inbox, its rules and capture help, the range calendar and the trip AI sheet, each captured in all five
+    /// styles (docs/STYLE_COVERAGE.md). The screens open through `-ClearlistGallery`; the inbox and trip AI use their seeds.
+    @MainActor
+    func testNewerScreensShowInEveryStyle() {
+        let screens: [(gallery: String, extra: [String], marker: String)] = [
+            ("inbox", ["-clearlist.uiTestSeedInbox", "YES"], "inbox-sheet"),
+            ("inboxrules", ["-clearlist.uiTestSeedInbox", "YES"], "inbox-rules-list"),
+            ("inboxhelp", ["-clearlist.uiTestSeedInbox", "YES"], "inbox-settings-shortcuts-help"),
+            ("rangecalendar", [], "range-calendar"),
+            ("tripai", ["-clearlist.uiTestSeedTripAI", "YES"], "trip-ai-cancel"),
+        ]
+        for style in ["native", "ledger", "tint", "soft", "compact"] {
+            for screen in screens {
+                let app = launch(["-ClearlistStyle", style, "-ClearlistGallery", screen.gallery] + screen.extra)
+                let shown = app.descendants(matching: .any)[screen.marker].firstMatch
+                XCTAssertTrue(shown.waitForExistence(timeout: 20), "\(style): \(screen.gallery) opens")
+                capture("\(screen.gallery) in \(style)", app: app)
+                app.terminate()
+            }
+        }
+    }
+
     // MARK: Styles
 
     /// Settings ▸ Appearance ▸ Style restyles the app at once; every style keeps

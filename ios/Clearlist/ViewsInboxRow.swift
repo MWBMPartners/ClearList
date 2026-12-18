@@ -210,7 +210,7 @@ struct InboxRowView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12))
+        .styledCard()
     }
 
     /// One line each for the flags that keep a proposal in review (`zone_assumed`, `recurrence_ignored`, `not_booked`,
@@ -253,7 +253,7 @@ struct InboxRowView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12))
+        .styledCard()
     }
 
     private func icon(for kind: String) -> String {

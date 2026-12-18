@@ -134,7 +134,7 @@ struct RangeCalendar: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .foregroundStyle(isFirst || isLast ? onAccent : Color.primary)
+                    .foregroundStyle(isFirst || isLast ? onAccent : Theme.current.text)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background {
                         if isFirst || isLast {

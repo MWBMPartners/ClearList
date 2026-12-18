@@ -192,6 +192,7 @@ private struct TripAIScopeStep: View {
 
     var body: some View {
         List {
+            Group {
             Section {
                 ForEach(model.scopeKinds) { kind in
                     TripAIChoiceRow(title: kind.title, detail: detail(kind), isOn: model.kind == kind,
@@ -204,6 +205,8 @@ private struct TripAIScopeStep: View {
             if model.kind == .selectedDays { daysSection }
             problemSection
             if model.waitingToSync { syncSection }
+            }
+            .styledRow()
         }
         .styledList()
         .task {
@@ -356,6 +359,7 @@ private struct TripAIDataPreview: View {
             } footer: {
                 Text(TripAIText.consentPreviewNote)
             }
+            .styledRow()
         }
         .styledList()
         .navigationTitle(TripAIText.consentPreviewTitle)
@@ -380,6 +384,7 @@ private struct TripAIQuestionsStep: View {
 
     var body: some View {
         List {
+            Group {
             interests
             transport
             Section { pace; budget }
@@ -389,6 +394,8 @@ private struct TripAIQuestionsStep: View {
             needs
             replacing
             if model.failure != nil { Section { TripAIFailureText(text: model.failure) } }
+            }
+            .styledRow()
         }
         .styledList()
     }

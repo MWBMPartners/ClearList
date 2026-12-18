@@ -185,7 +185,7 @@ struct TripAIDraftCard: View {
 
     var body: some View {
         let theme = Theme.current
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 10) {
             if isDiscarded { discardedRow } else { details; controls }
         }
@@ -538,7 +538,9 @@ struct TripAIDraftEditSheet: View {
                         }
                     }
                 }
+                .styledRow()
             }
+            .styledList()
             .environment(\.timeZone, zone)
             .navigationTitle(TripAIText.editTitle)
             #if canImport(UIKit)

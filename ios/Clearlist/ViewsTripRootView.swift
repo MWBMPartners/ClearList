@@ -520,6 +520,13 @@ private struct TripNodeContent: View {
         .sheet(isPresented: $showAI) {
             TripAISheet(root: root, lists: lists, openedAt: node.isStop ? node : nil)
         }
+        #if DEBUG
+        .task {
+            guard StyleGallery.screen == "tripai", !node.isStop else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            showAI = true
+        }
+        #endif
         .tripAIVisible(trip: root.id)
         .sheet(isPresented: $showActivity) {
             ActivityFeedSheet(entries: engine.activityByList[engine.channelRootID(of: node)] ?? [])

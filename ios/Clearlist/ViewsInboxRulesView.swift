@@ -56,6 +56,7 @@ struct InboxRulesView: View {
                      ? "Rules only file things by themselves while automatic filing is on. Sensitive items, payments, shared lists and anything unclear always wait for you."
                      : "Automatic filing is off, so rules only suggest. You confirm each item.")
             }
+            .styledRow()
             if !model.rules.isEmpty {
                 Section {
                     Button("Reset All Rules", role: .destructive) { confirmResetAll = true }
@@ -63,8 +64,10 @@ struct InboxRulesView: View {
                         .disabled(model.isWorking)
                         .accessibilityIdentifier("inbox-rules-reset-all")
                 }
+                .styledRow()
             }
         }
+        .styledList()
         .accessibilityIdentifier("inbox-rules-list")
         .navigationTitle("Learned Rules")
         .navigationBarTitleDisplayMode(.inline)
@@ -175,7 +178,9 @@ private struct InboxRuleEditSheet: View {
                 } footer: {
                     Text("A rule you edit becomes your own. It counts from today.")
                 }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Edit Rule")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

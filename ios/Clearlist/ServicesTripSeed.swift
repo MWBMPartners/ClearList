@@ -29,7 +29,7 @@ enum UITestTripSeed {
     static let votesAccountScope = "uitest-votes"
 
     static var isOn: Bool {
-        UserDefaults.standard.bool(forKey: launchKey) || StyleGallery.screen == "trip"
+        UserDefaults.standard.bool(forKey: launchKey) || StyleGallery.screen == "trip" || StyleGallery.screen == "tripai"
     }
 
     /// `-clearlist.uiTestSeedTripZone`: a zone id, "none", or nil for London's own.
