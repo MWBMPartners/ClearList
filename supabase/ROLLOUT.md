@@ -19,10 +19,15 @@
 > secrets (`MAPS_KEY_ID`, `MAPS_PRIVATE_KEY`, `WEATHERKIT_*`) aren't set yet, so places, weather and trip-ai's
 > generation answer 503 "unconfigured" until the owner adds them. `ANTHROPIC_API_KEY` is set.
 >
-> **`20261217120000_membership_succession` is NOT applied to any database.** Written on 17 December 2026 after the
-> push above (branch `local/loop-members`), it is the only pending step A file. Push it only with the app builds that
-> use it, or before them; see "Membership authority, leaving and succession" below. No Edge function needs
-> redeploying for it, but it changes what the deployed delete-account does to an owner's shared lists.
+> **`20261217120000_membership_succession` was applied to production on 17 December 2026 at 15:19 UTC.**
+> - The owner asked once the app builds with the new wording had been released.
+> - It was pushed from a staged copy without the drop file; the dry run listed only it, and the history records it under its own version.
+> - The day's backup (03:22 UTC) had completed first.
+> - Afterwards, all five new RPCs (`clearlist_list_members`, `_set_member_role`, `_remove_member`, `_leave_list`, `_transfer_ownership`) answer 401 `42501` without a session, while an unknown name answers 404 `PGRST202`.
+> - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
+> - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
+>
+> **trip-ai v2 was deployed on 17 December 2026 at 15:42 UTC** (commit `13b96e6b`, owner's go-ahead). Text sent to the model now has every id blanked whole. In v1, about 9% of random ids went out mostly intact, because the digit rule cut them first. It answers 401 without a session.
 >
 > **`20261218100000_inbox_core` is NOT applied to any database.** Smart Inbox batch S1-01 (branch `claude/smart-inbox`,
 > 18 December 2026): the inbox tables, capture keys, settings and consent, flags, and the private bucket
@@ -165,10 +170,11 @@ any managed upgrade and restore verification separately; none was performed here
 ## Review and apply the migration plan
 
 Pending migrations go out in two pushes. Step A has forty-four files and no table
-drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
-twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
-The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
-"Membership authority, leaving and succession"), nor are the thirty-second,
+drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
+twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
+`20261217120000_membership_succession` (17 December).
+The thirty-first, `20261217120000_membership_succession`, was applied on 17 December 2026 (see
+"Membership authority, leaving and succession"). The Smart Inbox files are not applied yet: the thirty-second,
 `20261218100000_inbox_core` (see "Smart Inbox core"), the thirty-third,
 `20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger"), the thirty-fourth,
 `20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"), the thirty-fifth,
@@ -220,15 +226,15 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last fourteen are live (trip_ai since
-# 17 December 2026), so the dry run now lists only
-# 20261217120000_membership_succession, 20261218100000_inbox_core,
-# 20261218100100_inbox_queue_ledger, 20261218100200_inbox_device_rpcs,
-# 20261218100300_inbox_worker, 20261218110000_inbox_rules,
-# 20261218110100_inbox_reconcile, 20261218110200_inbox_ops,
-# 20261218110300_inbox_domains, 20261218110400_inbox_domains_more,
-# 20261218120000_inbox_s1_fixes, 20261218120100_inbox_notify,
-# 20261218120200_inbox_loose_ends and 20261218120300_inbox_delete_my_data:
+# Expected: these files in this order. All but the last thirteen are live (membership_succession
+# since 17 December 2026), so the dry run now lists only the Smart Inbox files
+# 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
+# 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
+# 20261218110000_inbox_rules, 20261218110100_inbox_reconcile,
+# 20261218110200_inbox_ops, 20261218110300_inbox_domains,
+# 20261218110400_inbox_domains_more, 20261218120000_inbox_s1_fixes,
+# 20261218120100_inbox_notify, 20261218120200_inbox_loose_ends and
+# 20261218120300_inbox_delete_my_data:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -793,9 +799,9 @@ them); it locks and writes nothing.
 
 `20261217120000_membership_succession` (the owner's rules of 17 December 2026;
 API_CONTRACT §2.3, §3.28, §3.31–§3.35; tests `members-authority.test.mjs`,
-`members-succession.test.mjs`) is **NOT applied to any database**. Everything
-up to and including `20261216150000` is live and untouched: this file only
-adds and replaces by name, and can be re-run.
+`members-succession.test.mjs`) was **applied to production on 17 December 2026
+at 15:19 UTC**, after the app release carrying its wording. This file only adds and
+replaces by name, and can be re-run.
 
 What it does:
 - **Authority.** The owner (the trip's or list's "senior admin") and, on a trip,

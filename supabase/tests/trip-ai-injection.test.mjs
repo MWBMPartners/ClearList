@@ -303,3 +303,28 @@ test("nothing from the trip, the model reply or the provider's error bodies appe
   // Only fixed lines: an HTTP status or a run error code.
   for (const line of lines) assert.match(line, /^Trip AI model (call failed: HTTP \d{3}|stage failed: [a-z_]+)$/, line);
 });
+
+test("every id is blanked whole, even one with a long run of digits inside it", async () => {
+  const { outgoing } = await import("../functions/trip-ai/sanitize.ts");
+  // The digit rule used to run first: it blanked ten or more digits inside an id, and the rest of the id went out.
+  const fixed = [
+    "12345678-1234-1234-1234-123456789012",
+    "3f2504e0-4f89-11d3-9a0c-030582233301",
+    "12345678-9abc-4def-8123-456789abcdef",
+    "34d55081-6570-48fe-a7b1-08fbe4868abf",
+    "42747436-635d-44d1-93f3-1d65bf4b8404",
+  ];
+  // Plus 4,000 ids from a fixed-seed generator, with and without hyphens.
+  let seed = 0x2f6b3c1d;
+  const hex = n => Array.from({ length: n }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return "0123456789abcdef"[seed >>> 28];
+  }).join("");
+  const ids = [...fixed];
+  for (let i = 0; i < 4000; i++) ids.push(`${hex(8)}-${hex(4)}-${hex(4)}-${hex(4)}-${hex(12)}`);
+  for (const id of ids) {
+    for (const form of [id, id.replace(/-/g, ""), id.toUpperCase()]) {
+      assert.equal(outgoing(`Dinner ${form} at eight`, 300), "Dinner … at eight", form);
+    }
+  }
+});

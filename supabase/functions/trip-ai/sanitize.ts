@@ -36,8 +36,10 @@ const PERSONAL = new RegExp(String.raw`\b(?:step[\s-]*free|wheel[\s-]*chairs?|ac
 
 /** [text] with every e-mail address, link, phone or card number and id replaced by an ellipsis. */
 function blankOut(text: string): string {
-  return text.replace(EMAIL, BLANK).replace(LINK, BLANK).replace(PHONE, BLANK)
-    .replace(DIGITS, run => run.replace(/\D/g, "").length >= 10 ? BLANK : run).replace(ID, BLANK);
+  // Ids go first. Run later, the digit rule ate a run of ten or more digits inside an id, and what was left of it no
+  // longer matched ID and went out.
+  return text.replace(ID, BLANK).replace(EMAIL, BLANK).replace(LINK, BLANK).replace(PHONE, BLANK)
+    .replace(DIGITS, run => run.replace(/\D/g, "").length >= 10 ? BLANK : run);
 }
 
 /** Cleaned: NFC, hidden and control characters removed (bidi overrides, zero-width characters, line breaks as spaces),
