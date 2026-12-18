@@ -283,13 +283,28 @@ class InboxSidecarTest {
     fun `a PDF and a photo from the share path both reach the envelope with the device's text (DV-03)`() =
         runBlocking {
             val box = box()
-            val spy = InboxSidecarReader { _, mime, _ -> InboxSidecar(if (mime == "application/pdf") "Hotel Alba ABC123XYZ" else "Receipt Tesco 12.50", 2) }
+            val spy =
+                InboxSidecarReader { _, mime, _ ->
+                    InboxSidecar(
+                        if (mime ==
+                            "application/pdf"
+                        ) {
+                            "Hotel Alba ABC123XYZ"
+                        } else {
+                            "Receipt Tesco 12.50"
+                        },
+                        2,
+                    )
+                }
             val capture = InboxShareCapture(box, "alice", sidecars = spy)
             val report =
                 capture.capture(
                     listOf(
                         InboxShareInput.Stream("a.pdf", "application/pdf") { ByteArrayInputStream(pdf) },
-                        InboxShareInput.Stream("b.png", "image/png") { ByteArrayInputStream(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0, 0, 0, 0)) },
+                        InboxShareInput.Stream(
+                            "b.png",
+                            "image/png",
+                        ) { ByteArrayInputStream(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0, 0, 0, 0)) },
                     ),
                 )
             assertEquals(2, report.savedCount)

@@ -203,16 +203,25 @@ class BookingImporterTest {
     @Test
     fun `a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes`() =
         runTest {
+            assertEquals(BookingPdf.Inspection.FIRST_PAGE_ONLY, BookingPdf.decide(1, 4_500_001))
             val layer = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
             for (pages in listOf(3, 11)) {
-                val withText = Stub(mutableListOf(reply(hotelAndDinner()))).apply { this.pages = pages; pdfText = layer }
+                val withText =
+                    Stub(mutableListOf(reply(hotelAndDinner()))).apply {
+                        this.pages = pages
+                        pdfText = layer
+                    }
                 val outcome = read(withText, BookingSource.Pdf(ByteArray(10)))
                 assertFalse((outcome as BookingReadOutcome.Read).read.firstPageOnly)
                 assertEquals(layer, withText.bodies[0]["text"]?.jsonPrimitive?.content)
                 assertTrue("pdfBase64" !in withText.bodies[0] && "imageBase64" !in withText.bodies[0])
             }
             for (text in listOf(null, "12", "* # - ".repeat(60))) {
-                val scan = Stub(mutableListOf(reply(hotelAndDinner()))).apply { pages = 3; pdfText = text }
+                val scan =
+                    Stub(mutableListOf(reply(hotelAndDinner()))).apply {
+                        pages = 3
+                        pdfText = text
+                    }
                 val outcome = read(scan, BookingSource.Pdf(ByteArray(10)))
                 assertTrue((outcome as BookingReadOutcome.Read).read.firstPageOnly)
                 assertTrue("imageBase64" in scan.bodies[0] && "pdfBase64" !in scan.bodies[0] && "text" !in scan.bodies[0])
