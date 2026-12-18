@@ -3,13 +3,28 @@
 <plist version="1.0">
 <dict>
 	<!-- Privacy manifest: this extension reads/writes the shared App Group
-	     UserDefaults suite (required-reason API). No tracking. -->
+	     UserDefaults suite (required-reason API). No tracking.
+	     It queues the page address (without fragment or tracking parameters), the title and the selected text, when the person taps Save, for Smart Inbox. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
-	<array/>
+	<array>
+		<dict>
+			<!-- Page address, title and selected text queued for Smart Inbox (sent only when smart filing is on). -->
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
