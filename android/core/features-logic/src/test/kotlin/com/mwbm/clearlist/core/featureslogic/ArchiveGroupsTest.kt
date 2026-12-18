@@ -115,7 +115,24 @@ class ArchiveGroupsTest {
         val family = group(1, "Family")
         val tickets = list(2, "Tickets", family)
         val home =
-            HomeContent.of(listOf(family, tickets), emptyList(), emptyList(), emptyMap(), ClearList.GUEST_SCOPE, emptySet(), "", null, null, Locale.UK)
-        assertEquals(listOf(tickets.id), home.groups.single().lists.map { it.id })
+            HomeContent.of(
+                listOf(family, tickets),
+                emptyList(),
+                emptyList(),
+                emptyMap(),
+                ClearList.GUEST_SCOPE,
+                emptySet(),
+                "",
+                null,
+                null,
+                Locale.UK,
+            )
+        assertEquals(
+            listOf(tickets.id),
+            home.groups
+                .single()
+                .lists
+                .map { it.id },
+        )
     }
 }

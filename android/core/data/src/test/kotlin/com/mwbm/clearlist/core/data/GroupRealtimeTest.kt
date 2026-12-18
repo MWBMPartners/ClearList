@@ -61,7 +61,19 @@ class GroupRealtimeTest {
                 InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
                 backgroundScope,
             )
-        val realtime = RealtimeClient(backgroundScope, RealtimeSocketFactory { _, _, _ -> QuietSocket() }, "https://example.invalid", "anon") { "jwt" }
+        val realtime =
+            RealtimeClient(
+                backgroundScope,
+                RealtimeSocketFactory {
+                    _,
+                    _,
+                    _,
+                    ->
+                    QuietSocket()
+                },
+                "https://example.invalid",
+                "anon",
+            ) { "jwt" }
         return SharedListSyncEngine(auth, server, store, prefs, backgroundScope, realtime = realtime, clock = { at })
     }
 
@@ -136,6 +148,7 @@ class GroupRealtimeTest {
     @Test
     fun `events are routed by row on a group's channel`() {
         val other = UUID.randomUUID()
+
         fun route(
             table: String,
             vararg fields: Pair<String, UUID>,
@@ -214,13 +227,23 @@ class GroupRealtimeTest {
             runCurrent()
             engine.subscribe(store.lists.getValue(groupId))
             runCurrent()
-            assertEquals(false, store.lists.getValue(packing).rules.tickApproval)
+            assertEquals(
+                false,
+                store.lists
+                    .getValue(packing)
+                    .rules.tickApproval,
+            )
 
             // The owner turns approval on for the group: the server rewrites every list that follows it.
             server.remoteLists[packing] = row(packing, "Packing", ticksNeedApproval = true)
             engine.handleRemoteChange(listChange(packing, kind = RealtimePostgresChange.Kind.UPDATE), groupId)
             runCurrent()
-            assertEquals(true, store.lists.getValue(packing).rules.tickApproval)
+            assertEquals(
+                true,
+                store.lists
+                    .getValue(packing)
+                    .rules.tickApproval,
+            )
         }
 
     @Test

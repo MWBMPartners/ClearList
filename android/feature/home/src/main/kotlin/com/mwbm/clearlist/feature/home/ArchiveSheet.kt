@@ -103,9 +103,9 @@ import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
-import com.mwbm.clearlist.feature.groups.R as GroupsR
 import kotlinx.coroutines.launch
 import java.time.ZoneId
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 // The Archive sheet (iOS `ArchivedListsView`, ViewsArchivedListsView.swift) and the read-only view it pushes (iOS
 // `ArchivedListDetailView`, ViewsArchivedListDetailView.swift), measured against docs/ios-reference/components/archive-*.
@@ -268,7 +268,9 @@ private fun ArchiveListContent(
                     key = {
                         when (it) {
                             is ArchiveRow.Header -> "group-${it.group.id}"
-                            is ArchiveRow.Line -> it.entry.list.key.toString()
+                            is ArchiveRow.Line ->
+                                it.entry.list.key
+                                    .toString()
                         }
                     },
                     contentType = { if (it is ArchiveRow.Header) "group" else "archived" },
@@ -324,7 +326,12 @@ private fun ArchivedRow(
             Modifier
                 .fillMaxWidth()
                 .background(colors.canvas)
-                .padding(start = if (nested) 16.dp + NESTED_INDENT else 16.dp, end = 16.dp, top = ROW_VERTICAL_PADDING, bottom = ROW_VERTICAL_PADDING),
+                .padding(
+                    start = if (nested) 16.dp + NESTED_INDENT else 16.dp,
+                    end = 16.dp,
+                    top = ROW_VERTICAL_PADDING,
+                    bottom = ROW_VERTICAL_PADDING,
+                ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -359,7 +366,11 @@ private fun ArchivedRow(
                     when {
                         entry.through != null -> stringResource(R.string.archive_comes_back_with_group)
                         list.isGroup -> stringResource(R.string.archive_group)
-                        else -> stringResource(R.string.archive_archived, relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()))
+                        else ->
+                            stringResource(
+                                R.string.archive_archived,
+                                relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()),
+                            )
                     },
                     style = appText(11f, colors.textSecondary),
                     maxLines = 1,
@@ -514,9 +525,9 @@ private fun ArchivedListContent(
                 canDelete = entry.through == null,
                 modifier =
                     Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 16.dp)
-                    .onSizeChanged { trailing = it.width + with(density) { 16.dp.roundToPx() } },
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 16.dp)
+                        .onSizeChanged { trailing = it.width + with(density) { 16.dp.roundToPx() } },
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = footPadding()) {

@@ -88,7 +88,14 @@ internal object ArchiveGroupSamples {
                 updatedAt = at,
             )
         val oldTickets =
-            member(5, "Old tickets", "🎫", ListType.GENERAL, family.id).copy(isArchived = true, archiveReason = "Completed", updatedAt = at.minusSeconds(2 * 86_400))
+            member(5, "Old tickets", "🎫", ListType.GENERAL, family.id).copy(
+                isArchived = true,
+                archiveReason = "Completed",
+                updatedAt =
+                    at.minusSeconds(
+                        2 * 86_400,
+                    ),
+            )
         val added = listOf(holiday, packing, tickets, family, oldTickets)
         return seed.copy(lists = seed.lists + added, items = seed.items + added.associate { it.id to emptyList() })
     }

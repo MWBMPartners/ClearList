@@ -52,7 +52,8 @@ public data class ArchiveContent(
     val isEmpty: Boolean get() = entries.isEmpty()
 
     /** The entry for the copy [key] names, while it's still in the archive (the read-only view closes once it isn't). */
-    public fun entry(key: ListKey): ArchivedEntry? = entries.firstOrNull { it.list.key == key } ?: members.firstOrNull { it.list.key == key }
+    public fun entry(key: ListKey): ArchivedEntry? =
+        entries.firstOrNull { it.list.key == key } ?: members.firstOrNull { it.list.key == key }
 
     public companion object {
         public val EMPTY: ArchiveContent = ArchiveContent(emptyList())
@@ -79,6 +80,7 @@ public data class ArchiveContent(
                         ?: archived.filter { it.parentListId == null }
                 ).filter { it.isArchived && it.isVisible(scope) && it.id !in hidden }
                     .sortedWith(compareByDescending<ClearList> { it.updatedAt }.thenBy { it.id.toString().uppercase() })
+
             fun statsOf(list: ClearList) = ListStats(items[list.key].orEmpty(), list.budget)
             val live = allLists.orEmpty().filter { !it.isTemplate && it.isVisible(scope) && it.id !in hidden && it.parentListId == null }
             val inGroup = live.filter { it.isGrouped }.groupBy { it.groupId }
@@ -94,6 +96,7 @@ public data class ArchiveContent(
             val entries = shown.map(::entryOf)
             val entryById = entries.associateBy { it.list.id }
             val members = ArrayList<ArchivedEntry>()
+
             // A unit is a line and what sits under it, ordered by its newest list (the sheet's order: most recently updated first).
             class Cluster(
                 val at: java.time.Instant,
@@ -118,7 +121,11 @@ public data class ArchiveContent(
                 }
                 units += Cluster(root.updatedAt, root.id.toString().uppercase(), rows)
             }
-            val byLiveGroup = entries.filter { !it.list.isGroup && it.list.id !in placed && it.list.groupId in liveGroups }.groupBy { it.list.groupId }
+            val byLiveGroup =
+                entries
+                    .filter {
+                        !it.list.isGroup && it.list.id !in placed && it.list.groupId in liveGroups
+                    }.groupBy { it.list.groupId }
             for ((groupId, grouped) in byLiveGroup) {
                 val group = liveGroups.getValue(groupId!!)
                 grouped.forEach { placed += it.list.id }
@@ -131,7 +138,14 @@ public data class ArchiveContent(
             }
             for (entry in entries) {
                 if (entry.list.isGroup || entry.list.id in placed) continue
-                units += Cluster(entry.list.updatedAt, entry.list.id.toString().uppercase(), listOf(ArchiveRow.Line(entry, nested = false)))
+                units +=
+                    Cluster(
+                        entry.list.updatedAt,
+                        entry.list.id
+                            .toString()
+                            .uppercase(),
+                        listOf(ArchiveRow.Line(entry, nested = false)),
+                    )
             }
             val rows = units.sortedWith(compareByDescending<Cluster> { it.at }.thenBy { it.id }).flatMap { it.rows }
             return ArchiveContent(entries, rows, members)

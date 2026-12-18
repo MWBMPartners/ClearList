@@ -33,6 +33,7 @@ public object GroupChannel {
         oldRecord: JsonObject = JsonObject(emptyMap()),
     ): TreeRoute {
         fun id(key: String): UUID? = (record[key] as? JsonPrimitive)?.contentOrNull?.let { Ids.parse(it.lowercase()) }
+
         // A list that left the group names it in the old row only (when the table keeps old values), as one that joined names it in the new.
         fun oldGroup(): UUID? = (oldRecord["group_id"] as? JsonPrimitive)?.contentOrNull?.let { Ids.parse(it.lowercase()) }
         return when (table) {

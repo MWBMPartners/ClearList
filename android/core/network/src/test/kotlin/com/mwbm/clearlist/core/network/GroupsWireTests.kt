@@ -292,7 +292,11 @@ class GroupsWireTests {
     fun theRulesReplyNamesTheRootAndTheServersPreset() {
         val reply =
             GroupsWire.rulesReply(
-                """{"listId":"R1A2B3C4-0000-4000-8000-000000000001","rules":{"membersAdd":true,"membersTick":true,"tickApproval":true,"membersClear":false,"membersDeleteOwn":false},"followGroup":false,"inGroup":false,"groupId":null,"rev":3,"preset":"chores"}""".replace("R1A2", "a1a2"),
+                """{"listId":"R1A2B3C4-0000-4000-8000-000000000001","rules":{"membersAdd":true,"membersTick":true,"tickApproval":true,"membersClear":false,"membersDeleteOwn":false},"followGroup":false,"inGroup":false,"groupId":null,"rev":3,"preset":"chores"}"""
+                    .replace(
+                        "R1A2",
+                        "a1a2",
+                    ),
             )
         assertEquals(UUID.fromString("a1a2b3c4-0000-4000-8000-000000000001"), reply.listId)
         assertEquals("chores", reply.preset)

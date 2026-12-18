@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListRules
@@ -151,7 +150,6 @@ class GroupsClientRegressionTest {
         return Setup(list, milk, bread)
     }
 
-
     private suspend fun TestScope.started(): SharedListSyncEngine {
         val engine = engine()
         engine.configure()
@@ -243,7 +241,13 @@ class GroupsClientRegressionTest {
             server.stored = StoredTick(milk.id.toString(), isChecked = false, tickPendingBy = me)
             server.fake.remoteItems[list.id] =
                 server.fake.remoteItems.getValue(list.id).map {
-                    if (it.id == milk.id.toString()) it.copy(tickPendingBy = me, tickPendingAt = "2026-12-18T09:20:00+00:00", tickPendingName = "Me") else it
+                    if (it.id ==
+                        milk.id.toString()
+                    ) {
+                        it.copy(tickPendingBy = me, tickPendingAt = "2026-12-18T09:20:00+00:00", tickPendingName = "Me")
+                    } else {
+                        it
+                    }
                 }
             engine.handleForeground()
             runCurrent()
@@ -358,9 +362,28 @@ class GroupsClientRegressionTest {
     @Test
     fun `a list added to a shared group appears live`() =
         runTest(UnconfinedTestDispatcher()) {
-            val group = ClearList(id = groupId, name = "Holiday", layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP, isSharedRemotely = true, sharedAccountScope = me, shareRole = ShareRole.EDITOR, shareOwnerId = "owner-x")
+            val group =
+                ClearList(
+                    id = groupId,
+                    name = "Holiday",
+                    layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP,
+                    isSharedRemotely = true,
+                    sharedAccountScope = me,
+                    shareRole = ShareRole.EDITOR,
+                    shareOwnerId = "owner-x",
+                )
             store.put(group)
-            val remote = RemoteList(id = groupId.toString(), userId = "owner-x", name = "Holiday", emoji = "📝", listType = "general", accentColorHex = "#007AFF", updatedAt = "2026-12-18T09:00:00+00:00", layout = "group")
+            val remote =
+                RemoteList(
+                    id = groupId.toString(),
+                    userId = "owner-x",
+                    name = "Holiday",
+                    emoji = "📝",
+                    listType = "general",
+                    accentColorHex = "#007AFF",
+                    updatedAt = "2026-12-18T09:00:00+00:00",
+                    layout = "group",
+                )
             server.fake.remoteLists[groupId] = remote
             server.fake.myShares = listOf(ListShareMember("m-g", groupId.toString(), me, "editor"))
             server.fake.members = server.fake.myShares
@@ -391,7 +414,8 @@ class GroupsClientRegressionTest {
             runCurrent()
 
             val added = UUID.randomUUID()
-            server.fake.remoteLists[added] = remote.copy(id = added.toString(), name = "Packing", layout = null, groupId = groupId.toString())
+            server.fake.remoteLists[added] =
+                remote.copy(id = added.toString(), name = "Packing", layout = null, groupId = groupId.toString())
             engine.handleRemoteChange(
                 com.mwbm.clearlist.core.network.RealtimePostgresChange(
                     com.mwbm.clearlist.core.network.RealtimePostgresChange.Kind.INSERT,
@@ -428,11 +452,17 @@ class GroupsClientRegressionTest {
     fun `the group pull asks for live lists and known tombstones`() {
         val a = UUID.randomUUID()
         val b = UUID.randomUUID()
-        val path = com.mwbm.clearlist.core.network.SupabaseRest.groupPath(groupId, listOf(b, a))
+        val path =
+            com.mwbm.clearlist.core.network.SupabaseRest
+                .groupPath(groupId, listOf(b, a))
         assertTrue(path.startsWith("/rest/v1/grocery_lists?group_id=eq.$groupId&or=(deleted_at.is.null,id.in.("))
         assertTrue(path.endsWith(")&select=*&order=id.asc&limit=100"))
         assertTrue(path.contains(listOf(a.toString(), b.toString()).sorted().joinToString(",")))
-        assertTrue(com.mwbm.clearlist.core.network.SupabaseRest.groupPath(groupId, emptyList()).contains("&deleted_at=is.null&"))
+        assertTrue(
+            com.mwbm.clearlist.core.network.SupabaseRest
+                .groupPath(groupId, emptyList())
+                .contains("&deleted_at=is.null&"),
+        )
     }
 
     @Test
@@ -456,13 +486,34 @@ class GroupsClientRegressionTest {
         runTest(UnconfinedTestDispatcher()) {
             val packing = UUID.randomUUID()
             val food = UUID.randomUUID()
-            val group = ClearList(id = groupId, name = "Holiday", layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP, isSharedRemotely = true, sharedAccountScope = me, shareRole = ShareRole.EDITOR, shareOwnerId = "owner-x")
+            val group =
+                ClearList(
+                    id = groupId,
+                    name = "Holiday",
+                    layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP,
+                    isSharedRemotely = true,
+                    sharedAccountScope = me,
+                    shareRole = ShareRole.EDITOR,
+                    shareOwnerId = "owner-x",
+                )
             store.put(group)
-            val base = RemoteList(id = groupId.toString(), userId = "owner-x", name = "Holiday", emoji = "📝", listType = "general", accentColorHex = "#007AFF", updatedAt = "2026-12-18T09:00:00+00:00", layout = "group")
+            val base =
+                RemoteList(
+                    id = groupId.toString(),
+                    userId = "owner-x",
+                    name = "Holiday",
+                    emoji = "📝",
+                    listType = "general",
+                    accentColorHex = "#007AFF",
+                    updatedAt = "2026-12-18T09:00:00+00:00",
+                    layout = "group",
+                )
             server.fake.remoteLists[groupId] = base
-            server.fake.remoteLists[packing] = base.copy(id = packing.toString(), name = "Packing", layout = null, groupId = groupId.toString())
+            server.fake.remoteLists[packing] =
+                base.copy(id = packing.toString(), name = "Packing", layout = null, groupId = groupId.toString())
             server.fake.remoteLists[food] = base.copy(id = food.toString(), name = "Food", layout = null, groupId = groupId.toString())
-            server.fake.myShares = listOf(ListShareMember("m-g", groupId.toString(), me, "editor"), ListShareMember("m-p", packing.toString(), me, "viewer"))
+            server.fake.myShares =
+                listOf(ListShareMember("m-g", groupId.toString(), me, "editor"), ListShareMember("m-p", packing.toString(), me, "viewer"))
             server.fake.members = server.fake.myShares
             val engine = started()
             engine.reconcileAllShared()
@@ -482,8 +533,16 @@ class GroupsClientRegressionTest {
 
     @Test
     fun `the archive shows an archived group with all its lists and loose ones alone`() {
-        fun group(name: String, archived: Boolean = false) = ClearList(name = name, layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP, isArchived = archived)
-        fun list(name: String, group: ClearList? = null, archived: Boolean = false) = ClearList(name = name, groupId = group?.id, isArchived = archived)
+        fun group(
+            name: String,
+            archived: Boolean = false,
+        ) = ClearList(name = name, layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP, isArchived = archived)
+
+        fun list(
+            name: String,
+            group: ClearList? = null,
+            archived: Boolean = false,
+        ) = ClearList(name = name, groupId = group?.id, isArchived = archived)
         val gone = group("Gone", archived = true)
         val live = group("Live")
         val a = list("A", gone)
@@ -517,7 +576,9 @@ class GroupsClientRegressionTest {
 
     @Test
     fun `a widget item says when its tick is waiting and older snapshots read fine`() {
-        val plain = com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot("2", "Eggs", "🥚", 1.0, "each", isChecked = false)
+        val plain =
+            com.mwbm.clearlist.core.featureslogic
+                .WidgetItemSnapshot("2", "Eggs", "🥚", 1.0, "each", isChecked = false)
         assertFalse(plain.isPending, "an ordinary item is not marked")
         assertTrue(plain.copy(isPending = true).isPending)
     }
@@ -526,15 +587,32 @@ class GroupsClientRegressionTest {
 
     @Test
     fun `a groups invite link carries its list count and a plain one does not`() {
-        assertEquals("https://clearl1st.mwbm.io/join?token=abc", com.mwbm.clearlist.core.network.ShareLinks.listInvite("abc"))
+        assertEquals(
+            "https://clearl1st.mwbm.io/join?token=abc",
+            com.mwbm.clearlist.core.network.ShareLinks
+                .listInvite("abc"),
+        )
         assertEquals(
             "https://clearl1st.mwbm.io/join?token=abc&layout=group&lists=4",
-            com.mwbm.clearlist.core.network.ShareLinks.listInvite("abc", groupLists = 4),
+            com.mwbm.clearlist.core.network.ShareLinks
+                .listInvite("abc", groupLists = 4),
         )
-        assertTrue(com.mwbm.clearlist.core.network.ShareLinks.listInvite("abc", groupLists = 400).endsWith("&lists=50"))
-        assertTrue(com.mwbm.clearlist.core.network.ShareLinks.listInvite("abc", groupLists = -3).endsWith("&lists=0"))
+        assertTrue(
+            com.mwbm.clearlist.core.network.ShareLinks
+                .listInvite("abc", groupLists = 400)
+                .endsWith("&lists=50"),
+        )
+        assertTrue(
+            com.mwbm.clearlist.core.network.ShareLinks
+                .listInvite("abc", groupLists = -3)
+                .endsWith("&lists=0"),
+        )
         // The token still joins from a group's link.
-        assertEquals("abc", com.mwbm.clearlist.core.network.ShareLinks.joinToken("https://clearl1st.mwbm.io/join?token=abc&layout=group&lists=4"))
+        assertEquals(
+            "abc",
+            com.mwbm.clearlist.core.network.ShareLinks
+                .joinToken("https://clearl1st.mwbm.io/join?token=abc&layout=group&lists=4"),
+        )
     }
 
     // Server replies
@@ -543,18 +621,35 @@ class GroupsClientRegressionTest {
     fun `the add and remove replies are read`() {
         val g = UUID.randomUUID()
         val l = UUID.randomUUID()
-        val added = com.mwbm.clearlist.core.network.GroupsWire.moveReply("""{"groupId":"${g.toString().uppercase()}","listId":"$l","ownerId":"$g","moved":false}""")
+        val added =
+            com.mwbm.clearlist.core.network.GroupsWire.moveReply(
+                """{"groupId":"${g.toString().uppercase()}","listId":"$l","ownerId":"$g","moved":false}""",
+            )
         assertEquals(g, added.groupId)
         assertEquals(l, added.listId)
         assertFalse(added.moved)
-        assertEquals(g, com.mwbm.clearlist.core.network.GroupsWire.moveReply("""{"groupId":"$g","listId":"$l","moved":true}""").groupId)
-        assertNull(com.mwbm.clearlist.core.network.GroupsWire.moveReply("""{"groupId":null,"listId":"$l","moved":false}""").groupId)
+        assertEquals(
+            g,
+            com.mwbm.clearlist.core.network.GroupsWire
+                .moveReply("""{"groupId":"$g","listId":"$l","moved":true}""")
+                .groupId,
+        )
+        assertNull(
+            com.mwbm.clearlist.core.network.GroupsWire
+                .moveReply("""{"groupId":null,"listId":"$l","moved":false}""")
+                .groupId,
+        )
     }
 
     @Test
     fun `the refusals of section four are read and worded`() {
-        fun refusal(body: String) = com.mwbm.clearlist.core.network.GroupError.from(400, body)
-        assertEquals(com.mwbm.clearlist.core.network.GroupError.Reason.INVALID_REQUEST, refusal("""{"code":"22023","message":"invalid_request"}""").reason)
+        fun refusal(body: String) =
+            com.mwbm.clearlist.core.network.GroupError
+                .from(400, body)
+        assertEquals(
+            com.mwbm.clearlist.core.network.GroupError.Reason.INVALID_REQUEST,
+            refusal("""{"code":"22023","message":"invalid_request"}""").reason,
+        )
         val deleted = refusal("""{"code":"23514","hint":"deleted","message":"clearlist_tree: deleted"}""")
         assertEquals(com.mwbm.clearlist.core.network.GroupError.Reason.DELETED, deleted.reason)
         assertEquals("That list was deleted.", deleted.text())

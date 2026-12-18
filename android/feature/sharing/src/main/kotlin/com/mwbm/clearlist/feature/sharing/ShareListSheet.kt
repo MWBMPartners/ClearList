@@ -720,7 +720,10 @@ private fun SharedManagement(
     }
     // The invite links' footer, when they show, spaces them from the members.
     MembersSection(state, actions, onRemove, onAdmin, onTransfer, first, afterFooter = state.isOwner)
-    state.membership?.groupMembers?.takeIf { it.isNotEmpty() }?.let { ThroughGroupSection(it, state.groupName) }
+    state.membership
+        ?.groupMembers
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { ThroughGroupSection(it, state.groupName) }
     if (state.isTrip && state.ai.showsPrivacy) PrivacySection(onRevoke)
     if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
     DangerSection(state.isOwner, state.isTrip, state.leave, onStopSharing, onLeave)
@@ -951,7 +954,12 @@ private fun ThroughGroupSection(
                     Avatar(name, Collaborator.avatarColorHex(person.userId), 32.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BasicText(name, style = appText(15f, colors.text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(
+                            name,
+                            style = appText(15f, colors.text, FontWeight.Medium),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         BasicText(roleLabel(person.role), style = appText(12f, colors.textSecondary))
                     }
                 }
