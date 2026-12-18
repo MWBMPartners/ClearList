@@ -17,11 +17,15 @@
  *
  *  The payload carries no content: a generic count ("3 items need a look") and, for one urgent alert, an opaque import id
  *  for the deep link. Never a document's text, a merchant, a name, a place or an amount: push payloads show on a lock screen.
- *  Logs hold counts only. */
+ *  A device with an end-to-end key gets even that sealed (`_shared/push-e2e.ts`, docs/gdpr/PUSH_E2E.md): Apple and Google
+ *  see "ClearList" / "New activity" and the category `inbox`. Logs hold counts only. */
 
 import { proactiveForOwner, type ActionRow, type Finding, type SharedTripRows } from "../_shared/inbox/checks.ts";
-import { fcmAccessToken, INBOX_FCM_CHANNEL, isDeadFcmToken, sendFcm, type FcmConfig } from "../_shared/fcm.ts";
+import { fcmAccessToken, isDeadFcmToken, sendFcmMessage, type FcmConfig } from "../_shared/fcm.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type Device } from "../_shared/push.ts";
+import {
+  type AlertContent, apnsAlertPayload, apnsPayloadFor, deliveryFor, fcmMessageFor, lookupKeys, parseKeys, type PushPolicy,
+} from "../_shared/push-e2e.ts";
 
 export const NOTIFY_LIMITS = {
   /** Accounts handled in one pass. */
@@ -54,6 +58,8 @@ export interface NotifyStore {
   /** The claim: true the first time, false when it was already recorded (do not send). */
   record(owner: string, kind: "digest" | "urgent", ref: Record<string, unknown>): Promise<boolean>;
   forget(tokens: string[]): Promise<void>;
+  /** The devices' end-to-end keys (`clearlist_push_keys_for`): token to base64 key. A store without it has no keys. */
+  keys?(tokens: string[]): Promise<Map<string, string>>;
 }
 
 export interface NotifyDeps {
@@ -64,6 +70,8 @@ export interface NotifyDeps {
   fcm?: { config: FcmConfig; fetcher: typeof fetch } | null;
   now: () => number;
   log?: (line: Record<string, string | number | boolean>) => void;
+  /** `PUSH_LEGACY_PLAINTEXT` (`_shared/push-e2e.ts`); left out, a device without a key gets today's alert. */
+  policy?: PushPolicy;
 }
 
 export interface NotifySummary {
@@ -75,24 +83,25 @@ export interface NotifySummary {
 
 export interface PushPlan { kind: "digest" | "urgent"; count: number; importID?: string }
 
-/** The one payload shape. The text is generic (a count); the only data is the kind and, for one urgent alert, the import's
- *  id (a random uuid that means nothing without the signed-in account). */
-export function pushPayload(plan: PushPlan): Record<string, unknown> {
+/** The alert as the person sees it and the apps route it: a generic text (a count); the only data is the kind and, for one
+ *  urgent alert, the import's id (a random uuid that means nothing without the signed-in account). */
+export function alertContent(plan: PushPlan): AlertContent {
   const n = Math.max(1, Math.min(999, Math.floor(plan.count)));
   return {
-    aps: {
-      alert: { title: "Smart Inbox", body: `${n} ${n === 1 ? "item needs" : "items need"} a look` },
-      sound: "default", "thread-id": "inbox", category: "inbox",
-    },
-    inbox: plan.kind,
-    ...(plan.importID ? { importID: plan.importID } : {}),
+    category: "inbox", title: "Smart Inbox", body: `${n} ${n === 1 ? "item needs" : "items need"} a look`, thread: "inbox",
+    data: { inbox: plan.kind, ...(plan.importID ? { importID: plan.importID } : {}) }, apnsCategory: "inbox",
   };
+}
+
+/** The one plaintext payload shape (a device without a key): [alertContent] as today's APNs payload. */
+export function pushPayload(plan: PushPlan): Record<string, unknown> {
+  return apnsAlertPayload(alertContent(plan));
 }
 
 /** The same plan as an FCM message: the generic alert text and the data keys the Android app routes on (`inbox`, `importID`). */
 export function fcmMessage(plan: PushPlan): { alert: { title: string; body: string }; data: Record<string, string> } {
-  const p = pushPayload(plan) as { aps: { alert: { title: string; body: string } }; inbox: string; importID?: string };
-  return { alert: p.aps.alert, data: { inbox: p.inbox, ...(p.importID ? { importID: p.importID } : {}) } };
+  const c = alertContent(plan);
+  return { alert: { title: c.title, body: c.body }, data: c.data };
 }
 
 // ── Time ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -213,19 +222,21 @@ export async function runNotify(deps: NotifyDeps): Promise<NotifySummary> {
       const count = claimedAlerts.length + (claimedDigest ? digestItems : 0);
       const single = claimedAlerts.length === 1 && !claimedDigest ? claimedAlerts[0]!.import_id : undefined;
       const plan = { kind: claimedAlerts.length > 0 ? "urgent" as const : "digest" as const, count, importID: single };
-      const payload = pushPayload(plan);
-      const message = fcmMessage(plan);
+      const content = alertContent(plan);
       summary.pushes++;
       if (fcmToken === undefined && devices.some((d) => d.platform === "fcm")) {
         fcmToken = await fcmAccessToken(deps.fcm!.config, deps.fcm!.fetcher).catch(() => null);
       }
-      const results = await Promise.all(devices.map((d) => {
+      // Sealed for a device with a key; a failed lookup sends the generic text to every device, never plaintext.
+      const keys = await lookupKeys(deps.store.keys?.bind(deps.store), devices.map((d) => d.token), () => log({ event: "notify_keys_failed" }));
+      const results = await Promise.all(devices.map(async (d) => {
+        const delivery = deliveryFor(d.token, keys, deps.policy);
         if (d.platform === "fcm") {
-          return fcmToken ? sendFcm(deps.fcm!.fetcher, deps.fcm!.config, fcmToken, d.token, message.alert, "", message.data, INBOX_FCM_CHANNEL)
-            : Promise.resolve({ token: d.token, status: 0, reason: "NO_TOKEN" });
+          return fcmToken ? sendFcmMessage(deps.fcm!.fetcher, deps.fcm!.config, fcmToken, d.token, await fcmMessageFor(content, delivery))
+            : { token: d.token, status: 0, reason: "NO_TOKEN" };
         }
-        return apnsToken ? sendPush(deps.push!.fetcher, deps.push!.config, apnsToken, d, payload)
-          : Promise.resolve({ token: d.token, status: 0, reason: "NO_TOKEN" });
+        return apnsToken ? sendPush(deps.push!.fetcher, deps.push!.config, apnsToken, d, await apnsPayloadFor(content, delivery))
+          : { token: d.token, status: 0, reason: "NO_TOKEN" };
       }));
       summary.delivered += results.filter((r) => r.status === 200).length;
       summary.failed += results.filter((r) => r.status !== 200).length;
@@ -286,5 +297,6 @@ export function supabaseNotifyStore(client: RpcClient): NotifyStore {
       return r?.recorded === true;
     },
     async forget(tokens) { await call("clearlist_forget_push_devices", { p_tokens: tokens }); },
+    async keys(tokens) { return parseKeys(await call("clearlist_push_keys_for", { p_tokens: tokens })); },
   };
 }

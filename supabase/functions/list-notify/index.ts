@@ -36,10 +36,17 @@
  * SECRETS (Android): FCM_PROJECT_ID, FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY (from
  * the Firebase service-account JSON: project_id, client_email, private_key).
  * A service without its secrets is skipped; its devices get nothing.
+ *
+ * END-TO-END ALERTS (docs/gdpr/PUSH_E2E.md): a device that registered a key
+ * gets its alert sealed (AES-256-GCM); Apple and Google see "ClearList" /
+ * "New activity". PUSH_LEGACY_PLAINTEXT (optional): unset or anything but
+ * "off" keeps today's plaintext alert for devices without a key (older apps,
+ * the transition); "off" sends them the generic text instead.
  */
 
 import { configured } from "../_shared/apple.ts";
 import { serviceAdapter } from "../_shared/supabase.ts";
+import { pushPolicy } from "../_shared/push-e2e.ts";
 import { createNotifyHandler, supabaseNotifyStore } from "./handler.ts";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
@@ -47,4 +54,6 @@ const apns = { teamID: env("APNS_TEAM_ID"), keyID: env("APNS_KEY_ID"), privateKe
                bundleID: env("APNS_BUNDLE_ID") };
 const fcm = { projectID: env("FCM_PROJECT_ID"), clientEmail: env("FCM_CLIENT_EMAIL"), privateKey: env("FCM_PRIVATE_KEY") };
 
-Deno.serve(createNotifyHandler(supabaseNotifyStore(serviceAdapter), { apns: configured(apns), fcm: configured(fcm) }));
+const policy = pushPolicy(Deno.env.get("PUSH_LEGACY_PLAINTEXT"));
+
+Deno.serve(createNotifyHandler(supabaseNotifyStore(serviceAdapter), { apns: configured(apns), fcm: configured(fcm), policy }));

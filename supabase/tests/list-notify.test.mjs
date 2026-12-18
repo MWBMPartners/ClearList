@@ -40,16 +40,18 @@ test("devices and preferences belong to the caller; clients can't reach batches"
 
     const may = async (role, fn) => (await f.db.query("SELECT has_function_privilege($1, $2, 'EXECUTE') AS ok", [role, fn])).rows[0].ok;
     for (const [fn, allowed] of [
-      ["public.clearlist_register_push_device(text,text,text)", ["authenticated"]],
+      // 20261218140000_push_e2e_keys added p_key (defaulted): the two- and three-argument calls resolve to it.
+      ["public.clearlist_register_push_device(text,text,text,text)", ["authenticated"]],
       ["public.clearlist_unregister_push_device(text)", ["authenticated"]],
       ["public.clearlist_notification_prefs()", ["authenticated"]],
       ["public.clearlist_set_notification_prefs(boolean,boolean)", ["authenticated"]],
       ["public.clearlist_prepare_list_notification(uuid,uuid,text,uuid[])", ["service_role"]],
       ["public.clearlist_forget_push_devices(text[])", ["service_role"]],
+      ["public.clearlist_push_keys_for(text[])", ["service_role"]],
     ]) {
       for (const role of ["anon", "authenticated", "service_role"]) assert.equal(await may(role, fn), allowed.includes(role), `${role} ${fn}`);
     }
-    for (const table of ["clearlist_push_devices", "clearlist_notification_prefs", "clearlist_list_notifications"]) {
+    for (const table of ["clearlist_push_devices", "clearlist_notification_prefs", "clearlist_list_notifications", "clearlist_push_device_keys"]) {
       await f.asUser(bob);
       await assert.rejects(f.db.query(`SELECT * FROM ${table}`), /permission denied/, table);
       await f.admin();

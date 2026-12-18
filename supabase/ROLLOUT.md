@@ -112,6 +112,13 @@
 > inbox migrations, only with the owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see "Smart
 > Inbox final review lows" below.
 >
+> **`20261218140000_push_e2e_keys` is NOT applied to any database.** GDPR sweep P-01 (branch `local/gdpr-push`,
+> 18 December 2026): end-to-end encrypted push alert text. One service-only key table, a fourth argument (`p_key`,
+> defaulted) on `clearlist_register_push_device` and the notifiers' service-role lookup `clearlist_push_keys_for`. It
+> needs `20261027120000_android_push_devices` only. Push it, then deploy `list-notify` and `inbox-worker` from the same
+> commit, before any app build that sends a key ships (an app sending `p_key` to a server without it gets `PGRST202`);
+> see "End-to-end push alerts" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -176,7 +183,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has forty-five files and no table
+Pending migrations go out in two pushes. Step A has forty-six files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -194,9 +201,10 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups"), the forty-second,
 `20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts"), the forty-third,
 `20261218120200_inbox_loose_ends` (see "Smart Inbox loose ends"), the forty-fourth,
-`20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data") and the forty-fifth,
-`20261218130100_inbox_p1_lows` (see "Smart Inbox final review lows"). Step B, the one destructive
-file, waits for the legacy-table export. Thirty-six step A files sort after the drop
+`20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data"), the forty-fifth,
+`20261218130100_inbox_p1_lows` (see "Smart Inbox final review lows") and the forty-sixth,
+`20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"). Step B, the one destructive
+file, waits for the legacy-table export. Thirty-seven step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -205,7 +213,7 @@ file, waits for the legacy-table export. Thirty-six step A files sort after the 
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
-`20261218120200`, `20261218120300`, `20261218130100`), so production applies
+`20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -234,7 +242,7 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last fourteen are live (membership_succession
+# Expected: these files in this order. All but the last fifteen are live (membership_succession
 # since 17 December 2026), so the dry run now lists only the Smart Inbox files
 # 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
 # 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
@@ -242,7 +250,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # 20261218110200_inbox_ops, 20261218110300_inbox_domains,
 # 20261218110400_inbox_domains_more, 20261218120000_inbox_s1_fixes,
 # 20261218120100_inbox_notify, 20261218120200_inbox_loose_ends,
-# 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows:
+# 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows, and the
+# GDPR sweep's 20261218140000_push_e2e_keys:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -288,6 +297,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218120200_inbox_loose_ends
 #   20261218120300_inbox_delete_my_data
 #   20261218130100_inbox_p1_lows
+#   20261218140000_push_e2e_keys
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1902,6 +1912,32 @@ when the owner approves them (`BLOCKERS.md` B6 item 1). No Edge function changes
 - **Rollback.** Re-create the four functions from `20261218100300`, `20261218100200`, `20261218110100` and
   `20261218120100`, then `DROP FUNCTION public.inbox_action_target_error(uuid, text, jsonb); DROP TABLE public.inbox_notify_cursor;`.
   Evidence: `supabase/tests/inbox-p1-lows.test.mjs`.
+
+## End-to-end push alerts (`20261218140000_push_e2e_keys`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by the GDPR sweep (P-01; `docs/gdpr/PUSH_E2E.md`,
+findings 3P-04 to 3P-07). It needs `20261027120000_android_push_devices` only.
+
+- **What applying it does.** Adds `clearlist_push_device_keys` (RLS on, no grant to anon, authenticated or the service
+  role; rows go with their device by cascade), replaces `clearlist_register_push_device(text, text, text)` with
+  `(text, text, text, text)` (the new `p_key` defaults to null, so today's two- and three-argument calls resolve to it
+  unchanged) and adds `clearlist_push_keys_for(text[])`, service role only.
+- **Order.** Push the migration, then deploy `list-notify` and `inbox-worker` from the same commit (they call
+  `clearlist_push_keys_for`; the deployed versions don't, and keep sending plaintext, which is safe). Only then ship app
+  builds that send `p_key`: before the migration such a call answers `PGRST202` and the device isn't registered.
+- **Transition.** A device that sends no key keeps today's plaintext alert. Once the owner decides old builds no longer
+  matter (the keyed builds have been out long enough), set `PUSH_LEGACY_PLAINTEXT=off` on both functions
+  (`supabase secrets set PUSH_LEGACY_PLAINTEXT=off`): such devices then get "ClearList" / "New activity", still opening
+  the right list when tapped. Unset, or any other value, keeps plaintext.
+- **Rollout check.** After a keyed build registers, `SELECT count(*) FROM clearlist_push_device_keys` (as `postgres`)
+  grows, and a test alert to that device arrives with its usual text while the function log shows only `APNs 200`-style
+  lines. Never select the `key` column.
+- **Rollback.** Deploy the previous `list-notify` and `inbox-worker`, then `DROP FUNCTION
+  public.clearlist_push_keys_for(text[]); DROP TABLE public.clearlist_push_device_keys;` and re-create
+  `clearlist_register_push_device` from `20261027120000` (drop the four-argument one first). Keyed app builds then fail
+  to register until the migration is back; their devices lose alerts, not data.
+- Evidence: `supabase/tests/push-e2e.test.mjs`, `supabase/tests/push-e2e-sql.test.mjs`,
+  `supabase/tests/gdpr-third-party.test.mjs` and `supabase/tests/gdpr-logs.test.mjs`.
 
 ## Smoke and lifecycle checks
 

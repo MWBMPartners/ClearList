@@ -3,6 +3,7 @@
 
 import { signRS256 } from "./jwt.ts";
 import type { PushResult } from "./push.ts";
+import type { FcmMessage } from "./push-e2e.ts";
 
 export interface FcmConfig {
   /** The Firebase project ID (service account JSON "project_id"). */
@@ -52,20 +53,26 @@ export function resetFcmAccessToken(): void {
   cached = null;
 }
 
-/** One alert to one Android device. Never throws: a failure is a status (0 for no answer). */
-export async function sendFcm(fetcher: typeof fetch, config: FcmConfig, accessToken: string, token: string,
+/** One alert to one Android device: today's notification message (title, body, `data`, [channel]). Never throws. */
+export function sendFcm(fetcher: typeof fetch, config: FcmConfig, accessToken: string, token: string,
   alert: { title: string; body: string }, listID: string,
   data: Record<string, string> = { listID }, channel: string = FCM_CHANNEL): Promise<PushResult> {
+  return sendFcmMessage(fetcher, config, accessToken, token, {
+    notification: alert,
+    data,
+    android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: channel, sound: "default" } },
+  });
+}
+
+/** One message to one Android device, as built by `_shared/push-e2e.ts` (a notification message, or a sealed data-only
+ *  one). Never throws: a failure is a status (0 for no answer). */
+export async function sendFcmMessage(fetcher: typeof fetch, config: FcmConfig, accessToken: string, token: string,
+  message: FcmMessage): Promise<PushResult> {
   try {
     const res = await fetcher(`https://fcm.googleapis.com/v1/projects/${config.projectID}/messages:send`, {
       method: "POST",
       headers: { "authorization": `Bearer ${accessToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ message: {
-        token,
-        notification: alert,
-        data,
-        android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: channel, sound: "default" } },
-      } }),
+      body: JSON.stringify({ message: { token, ...message } }),
       signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) {
