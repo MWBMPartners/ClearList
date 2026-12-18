@@ -236,7 +236,7 @@ Both apps now redact before an AI photo scan, as section 4 specifies, with the s
 
 **Decisions to confirm** (owner question 2 and others):
 - **Personal key.** Signed in, after a 402, 429 or 5xx the fallback sends the same painted photo. A refused redaction does not fall back to the key: nothing unpainted goes anywhere. Signed out with a key there is no plan to ask for, so that photo goes as it is (the person's own account).
-- **Not photos, so unchanged.** Pasted booking text and a PDF read whole are not redacted by this change (the spec covers photos).
+- **Not photos, so unchanged here.** Pasted booking text is placeholdered by the server (`PII_LAYER.md`). A PDF read whole was left for DV-03: see section 13.
 - **CR and LF** inside an OCR fragment become spaces of the same length on both platforms, so every offset stays exact.
 - **Android OCR size.** Android reads and paints the bitmap at upload size (at most 2000 px), as the spec says, not the 4096 px decode.
 - **Painted label on the personal-key path** is not restored by anything (no server): the model sees `⟦REF_1⟧` on the photo.
@@ -250,3 +250,46 @@ Both apps now redact before an AI photo scan, as section 4 specifies, with the s
 - iOS builds: build-for-testing and Release. The iOS unit tests were compiled, not run (the simulator is blocked); their pure logic was run natively with `swiftc`.
 
 **Not verified** (section 10 still stands): real ML Kit and Vision boxes on real photos (the Android unit tests stand in boxes for the recogniser, and the iOS simulator is blocked), so the owner's device check (section 9, step 2) is still needed: a printed receipt and a boarding pass, the painted JPEG, the restored reference, and how often Vision answers a part of a row with the whole row.
+
+## 13. Booking PDFs and inbox files (DV-03, finding DEV-14)
+
+Two places still sent a file's bytes to the model unredacted. Both are closed. Branch `local/gdpr-pdf-text`. Nothing was deployed or sent to a real server or model, and `supabase/` is unchanged.
+
+**Gap 1: a booking PDF read whole.** The PDF's bytes are no longer sent, signed in or not (booking import needs an account on both apps, so it has no personal-key path).
+
+1. A locked or damaged PDF is refused on the phone, as before.
+2. The phone reads the PDF's text. iOS: PDFKit `PDFDocument.string`, page by page, up to 10 pages (`BookingPDF.maxPages`). Android has no text layer through `PdfRenderer`, so it reuses D-01's reader (`InboxSidecarReader`, `MlKitInboxSidecarReader`): the first 5 pages rendered one at a time and read with ML Kit.
+3. The text is usable when it has at least **60 non-blank characters** and at least **70%** of them are letters or digits (`BookingPDFText.isUsable`, `BookingPdfText.isUsable`; the same numbers on both platforms). Usable text goes through the pasted-booking-text path (cut to 20,000 units as ever). The server placeholders and restores it.
+4. Otherwise (a scan, a stamp, a garbled layer) page 1 is rendered and takes the painted-photo path of section 12, with its fail-closed rules. The person is told only page 1 was read, as for a long PDF before.
+5. A PDF over 4.5 MB or 10 pages is no longer special: the text route has no such limit, and the old "too long to read" retry is gone because no PDF is sent.
+
+**Gap 2: Smart Inbox files without a sidecar.** Who uploads: the share extension itself (a background `URLSession`, started by the extension), the app's uploader for the intents and in-app captures, and the app on the next open for anything left. The sidecar is stored beside the file when it is saved, so the choice is made at save time.
+
+- **Share extension, PDFs:** PDFKit text layer, computed in the callback that copies the file (cheap, no rendering), under the same usable rule as Gap 1. Same 40,000-byte encoded bound and the same format as `ios_app` (`InboxTextSidecar.bounded`).
+- **Share extension, images and scanned PDFs (decision):** Vision does not run in the extension. Its memory limit is about 120 MB, and Vision at the accurate level on a decoded photo or rendered page can take much of it; an extension killed mid-share loses the share, and `.fast` reads small print and references badly, so a worse sidecar would still be a sidecar the server trusts. So such an item is **held**: saved in the outbox with a `.hold` marker, not uploaded by any process, until the app reads it. The app does so inside `InboxUploader.drain` (`InboxSidecarBackfill`, Vision accurate, the same reader as `ios_app`) on the next foreground or any in-app drain. Cost to the person: a photo shared from another app reaches the server when ClearList is next opened, not at once. It still shows as "Saved on Device".
+- **App Intents (Shortcuts, Siri):** same rule as the extension (PDF text now, image or scan held), because the intent saves synchronously. The intent's own drain runs the backfill first, so in practice it uploads at once.
+- **A held file the phone can read no text from** is released after the app's reading, as it is. That is the only way its bytes go (see the table). A cancelled reading leaves the file held.
+- **Android:** every capture path (the share target and the in-app add) goes through `InboxShareCapture`, which hands each file to D-01's `MlKitInboxSidecarReader`. Nothing needed changing. A test now pins that a PDF and a photo from the share path reach the envelope with the device's text.
+
+### What reaches the model, path by path
+
+| Path (signed in unless said) | What reaches the model | Why |
+| --- | --- | --- |
+| Receipt or bill photo (scan, library, receipt PDF page 1) | Painted photo, with placeholdered OCR text | Section 12 |
+| Booking photo | Painted photo, with placeholdered OCR text | Section 12 |
+| Booking PDF with a usable text layer (iOS) or usable OCR text (Android) | Placeholdered text only; no image, no PDF | This section, Gap 1 |
+| Booking PDF with no usable text | Painted photo of page 1 (not sent at all if painting fails) | This section; fail closed |
+| Pasted or shared booking text | Placeholdered text | `PII_LAYER.md` |
+| Inbox, iOS app capture (Files, Photos, scanner) | Placeholdered sidecar text (PDF layer, else Vision) | D-01 |
+| Inbox, iOS share extension or App Intent: PDF with a text layer | Placeholdered sidecar text | Gap 2 |
+| Inbox, iOS share extension or App Intent: image, scanned PDF | Placeholdered sidecar text, after the app reads it (held until then) | Gap 2 |
+| Inbox, Android share target or in-app add | Placeholdered sidecar text (ML Kit) | D-01 |
+| Any inbox file where the phone read no text (blank or unreadable image, an Android read that timed out or failed, a PDF with no readable pages) | **Raw bytes** | Nothing to send instead; see below |
+| Receipt or bill, signed out with the person's own key | **Raw photo**, straight to Anthropic on their key | Their own account; no plan service exists signed out |
+| Receipt or bill photo that fails redaction (signed in) | Nothing: stays on the phone, the on-device route runs | Section 5 |
+
+**Raw bytes remain in two cases only:** (1) the own-key, signed-out photo; (2) a file from which the phone could read no text at all (a photo with no printed text, handwriting, an unreadable scan, or a reader that timed out). Nothing placeholders pixels the phone can't read, so the server sends such a file as it is, as before.
+
+**Disclosure.** Case 1 is the person's own account and is in Legal's "Your own Anthropic key". Case 2 is covered by the scanner notice's line that text the phone can't read is sent as it is (D-01, section 9 step 3). The inbox's own Smart filing settings text does not yet say it: owner to confirm the wording (OWNER REVIEW below). Not verified: real Vision and PDFKit reading on a device, and the extension in a real share (the simulator is blocked); the iOS logic was checked by unit tests compiled but not run, and `BookingPDFText` was run natively with `swiftc`.
+
+**Strings.** No new user-visible string was added. OWNER REVIEW: whether the Smart filing setting, and the photo-sharing delay (a shared photo is sent when ClearList is next opened), need a line of text.
