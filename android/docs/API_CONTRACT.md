@@ -1213,6 +1213,7 @@ Only a 200 with `stop_reason` `end_turn` is read, by its first `text` block (wit
 - **Plan:** `POST /functions/v1/parse-receipt`, the scan's headers, 15 s, `{"mode":"redact-plan","version":1,"lines":["<OCR line>",…]}`. There are 1–1,000 lines with no CR or LF, at least one not blank, and at most 20,000 UTF-16 units joined with `"\n"`. Reply 200: `{"version":1,"spans":[{"line":n,"start":n,"end":n,"kind":"ref","label":"⟦REF_1⟧","draw":"label"|"fill"}],"digest":"<32 hex>"}`.
   - `start` and `end` are UTF-16 units of `lines[line]`, end exclusive, never empty or edged with white space.
   - `label` is the placeholder (a card's is its mask, `•••• 1111`).
+  - `kind` is a string, one of the detector's kinds (`docs/gdpr/IMAGE_REDACTION.md`); round R-03 added `secret` (a password, PIN or entry code, labelled `⟦SECRET_n⟧` and never restored). Read it as a string: an unknown kind paints like any other.
   - `draw` is `"label"` on a value's first run and `"fill"` on the rest of a value broken across lines.
   - The reply holds no value.
 - **No scan, no model, no log.** A plan uses none of the 4 scans and none of the 20 attempts. It calls no model and logs nothing. The limit is 30 per account per minute per isolate: then `429 {"error":"Too many redaction requests. Please try again shortly.","code":"rate_limited","retryAfter":n}` with `Retry-After`.

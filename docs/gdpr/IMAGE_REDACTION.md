@@ -39,7 +39,7 @@ Reply 200 (`Cache-Control: no-store`):
 ```
 
 - `line` indexes `lines`. `start` and `end` are UTF-16 units of that line, end exclusive. They work as Swift `NSRange(location: start, length: end - start)` on the line as `NSString`, and as Kotlin `line.substring(start, end)`. A run is never empty and never starts or ends with white space.
-- `kind` is one of the detector's kinds: `email`, `phone`, `card`, `iban`, `bank`, `id`, `dob`, `ip`, `plate`, `ref`, `name`, `address`, `postcode`, `query`, `health`, `number`.
+- `kind` is one of the detector's kinds: `email`, `phone`, `card`, `iban`, `bank`, `id`, `dob`, `ip`, `plate`, `ref`, `name`, `address`, `postcode`, `query`, `health`, `number`, and since round R-03 `secret` (a password, a PIN, an entry code: its placeholder is never restored). Both apps read `kind` as a string, so a kind added later paints like any other.
 - `label` is the placeholder the scan's OCR text will carry in that place (`⟦REF_1⟧`). For a card it is the mask (`•••• 1111`), which is never restored.
 - `draw` is `"label"` on the first run of a value, and `"fill"` on the rest. A value broken across lines, such as a card number, is one run per line:
 
