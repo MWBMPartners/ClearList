@@ -12,11 +12,15 @@
  *       retried (the item stays in the app and in the next digest);
  *    4. sends ONE push per account per pass: urgent and digest are grouped, and a single urgent alert carries its import id.
  *
+ *  Android devices (FCM) get the same plan as a data message (`inbox` and an optional `importID`) on the channel `smart_inbox`;
+ *  they share the claims, the quiet hours and the one-push-per-account rule with iPhones.
+ *
  *  The payload carries no content: a generic count ("3 items need a look") and, for one urgent alert, an opaque import id
  *  for the deep link. Never a document's text, a merchant, a name, a place or an amount: push payloads show on a lock screen.
  *  Logs hold counts only. */
 
 import { proactiveForOwner, type ActionRow, type Finding, type SharedTripRows } from "../_shared/inbox/checks.ts";
+import { fcmAccessToken, INBOX_FCM_CHANNEL, isDeadFcmToken, sendFcm, type FcmConfig } from "../_shared/fcm.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type Device } from "../_shared/push.ts";
 
 export const NOTIFY_LIMITS = {
@@ -38,7 +42,9 @@ export interface DigestCandidate {
 export interface UrgentCandidate {
   owner_id: string; import_id: string; action_id: string; kind: string; reason: string; version: number; updated_at: string;
 }
-export interface NotifyContext { time_zone: string; today: string; actions: ActionRow[]; shared_trips: SharedTripRows[]; devices: Device[] }
+/** A push device: an iPhone (APNs, the default) or an Android phone (FCM). */
+export type NotifyDevice = Device & { platform?: "apns" | "fcm" };
+export interface NotifyContext { time_zone: string; today: string; actions: ActionRow[]; shared_trips: SharedTripRows[]; devices: NotifyDevice[] }
 export interface NotifyOwner { owner_id: string; digest: boolean; urgent: boolean }
 
 export interface NotifyStore {
@@ -54,6 +60,8 @@ export interface NotifyDeps {
   store: NotifyStore;
   /** APNs; null when its secrets aren't set: nothing is claimed, so nothing is lost. */
   push: { config: ApnsConfig; fetcher: typeof fetch } | null;
+  /** FCM (Android); null or left out when its secrets aren't set: Android devices are then skipped, nothing is claimed for them. */
+  fcm?: { config: FcmConfig; fetcher: typeof fetch } | null;
   now: () => number;
   log?: (line: Record<string, string | number | boolean>) => void;
 }
@@ -79,6 +87,12 @@ export function pushPayload(plan: PushPlan): Record<string, unknown> {
     inbox: plan.kind,
     ...(plan.importID ? { importID: plan.importID } : {}),
   };
+}
+
+/** The same plan as an FCM message: the generic alert text and the data keys the Android app routes on (`inbox`, `importID`). */
+export function fcmMessage(plan: PushPlan): { alert: { title: string; body: string }; data: Record<string, string> } {
+  const p = pushPayload(plan) as { aps: { alert: { title: string; body: string } }; inbox: string; importID?: string };
+  return { alert: p.aps.alert, data: { inbox: p.inbox, ...(p.importID ? { importID: p.importID } : {}) } };
 }
 
 // ── Time ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -120,7 +134,7 @@ const empty = (): NotifySummary => ({ owners: 0, digests: 0, urgent: 0, pushes: 
 export async function runNotify(deps: NotifyDeps): Promise<NotifySummary> {
   const summary = empty();
   const log = (line: Record<string, string | number | boolean>) => { try { deps.log?.(line); } catch { /* a log never stops a send */ } };
-  if (!deps.push) { summary.stopped = "unconfigured"; log({ event: "notify", stopped: "unconfigured" }); return summary; }
+  if (!deps.push && !deps.fcm) { summary.stopped = "unconfigured"; log({ event: "notify", stopped: "unconfigured" }); return summary; }
   let digests: DigestCandidate[], urgents: UrgentCandidate[], owners: NotifyOwner[];
   try {
     const c = await deps.store.candidates(NOTIFY_LIMITS.owners);
@@ -139,7 +153,8 @@ export async function runNotify(deps: NotifyDeps): Promise<NotifySummary> {
   for (const d of digests) { const p = plan(d.owner_id); p.digest = d; p.wantsDigest = true; }
   for (const u of urgents) { const p = plan(u.owner_id); p.urgent.push(u); p.wantsUrgent = true; }
 
-  const token = await providerToken(deps.push.config).catch(() => null);
+  const apnsToken = deps.push ? await providerToken(deps.push.config).catch(() => null) : null;
+  let fcmToken: string | null | undefined; // undefined until first needed
   for (const [owner, p] of [...plans].slice(0, NOTIFY_LIMITS.owners)) {
     summary.owners++;
     try {
@@ -176,7 +191,9 @@ export async function runNotify(deps: NotifyDeps): Promise<NotifySummary> {
       const sendDigest = p.wantsDigest && p.digest !== null && digestItems > 0 && !digestLate;
       if (p.digest && !sendDigest && digestItems > 0) summary.held++;
       if (toSend.length === 0 && !sendDigest) continue;
-      if (ctx.devices.length === 0) { summary.held += toSend.length + (sendDigest ? 1 : 0); continue; }
+      // Only the devices a configured service can reach: the rest are skipped, and with none nothing is claimed.
+      const devices = ctx.devices.filter((d) => (d.platform === "fcm" ? deps.fcm : deps.push) != null);
+      if (devices.length === 0) { summary.held += toSend.length + (sendDigest ? 1 : 0); continue; }
 
       // The claims: before any send, so each goes at most once.
       const claimedAlerts: { import_id: string }[] = [];
@@ -195,13 +212,25 @@ export async function runNotify(deps: NotifyDeps): Promise<NotifySummary> {
 
       const count = claimedAlerts.length + (claimedDigest ? digestItems : 0);
       const single = claimedAlerts.length === 1 && !claimedDigest ? claimedAlerts[0]!.import_id : undefined;
-      const payload = pushPayload({ kind: claimedAlerts.length > 0 ? "urgent" : "digest", count, importID: single });
+      const plan = { kind: claimedAlerts.length > 0 ? "urgent" as const : "digest" as const, count, importID: single };
+      const payload = pushPayload(plan);
+      const message = fcmMessage(plan);
       summary.pushes++;
-      if (!token) { summary.failed += ctx.devices.length; continue; }
-      const results = await Promise.all(ctx.devices.map((d) => sendPush(deps.push!.fetcher, deps.push!.config, token, d, payload)));
+      if (fcmToken === undefined && devices.some((d) => d.platform === "fcm")) {
+        fcmToken = await fcmAccessToken(deps.fcm!.config, deps.fcm!.fetcher).catch(() => null);
+      }
+      const results = await Promise.all(devices.map((d) => {
+        if (d.platform === "fcm") {
+          return fcmToken ? sendFcm(deps.fcm!.fetcher, deps.fcm!.config, fcmToken, d.token, message.alert, "", message.data, INBOX_FCM_CHANNEL)
+            : Promise.resolve({ token: d.token, status: 0, reason: "NO_TOKEN" });
+        }
+        return apnsToken ? sendPush(deps.push!.fetcher, deps.push!.config, apnsToken, d, payload)
+          : Promise.resolve({ token: d.token, status: 0, reason: "NO_TOKEN" });
+      }));
       summary.delivered += results.filter((r) => r.status === 200).length;
       summary.failed += results.filter((r) => r.status !== 200).length;
-      const dead = results.filter(isDeadToken).map((r) => r.token);
+      const fcmTokens = new Set(devices.filter((d) => d.platform === "fcm").map((d) => d.token));
+      const dead = results.filter((r) => fcmTokens.has(r.token) ? isDeadFcmToken(r) : isDeadToken(r)).map((r) => r.token);
       if (dead.length > 0) await deps.store.forget(dead).catch(() => log({ event: "notify_forget_failed" }));
     } catch { summary.failed++; log({ event: "notify_owner_failed" }); }
   }
@@ -248,7 +277,8 @@ export function supabaseNotifyStore(client: RpcClient): NotifyStore {
       return {
         time_zone: typeof r.time_zone === "string" ? r.time_zone : "UTC", today: String(r.today ?? ""),
         actions: Array.isArray(r.actions) ? r.actions : [], shared_trips: Array.isArray(r.shared_trips) ? r.shared_trips : [],
-        devices: Array.isArray(r.devices) ? r.devices.filter((d) => d && typeof d.token === "string" && (d.environment === "production" || d.environment === "sandbox")) : [],
+        devices: Array.isArray(r.devices) ? r.devices.filter((d) => d && typeof d.token === "string" && (d.environment === "production" || d.environment === "sandbox"))
+          .map((d) => ({ token: d.token, environment: d.environment, platform: d.platform === "fcm" ? "fcm" as const : "apns" as const })) : [],
       };
     },
     async record(owner, kind, ref) {

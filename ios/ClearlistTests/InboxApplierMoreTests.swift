@@ -83,6 +83,11 @@ private func actionRow(kind: String, state: String = "proposed", payload: InboxJ
         #expect(InboxPayloads.validate(kind: "bill.draft_split", payload: line) == nil)
         line = .object(line.object!.merging(["lines": [["name": "Half a burger", "quantity": 0.5, "total_minor": 100]], "new_ids": ["bill": id(), "lines": [id()]]]) { $1 })
         #expect(InboxPayloads.validate(kind: "bill.draft_split", payload: line) != nil)
+        // The same whole-number rule on a bill line: 999 is the most, as in contract.ts (S2-21).
+        for (quantity, valid) in [(999, true), (1000, false), (0, false), (1.5, false)] as [(InboxJSON, Bool)] {
+            let sized = InboxJSON.object(line.object!.merging(["lines": [["name": "Round", "quantity": quantity, "total_minor": 100]]]) { $1 })
+            #expect((InboxPayloads.validate(kind: "bill.draft_split", payload: sized) == nil) == valid)
+        }
         #expect(InboxPayloads.validate(kind: "expense.create", payload: expense()) == nil)
         #expect(InboxPayloads.validate(kind: "expense.create", payload: expense(amount: 0)) != nil)
         #expect(InboxPayloads.validate(kind: "list.add_items", payload: items(["Milk"], hint: "Weekly")) == nil)

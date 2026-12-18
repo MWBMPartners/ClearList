@@ -4,11 +4,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { resetFcmAccessToken } from "../functions/_shared/fcm.ts";
 import { resetProviderToken } from "../functions/_shared/push.ts";
 import { createThrottledNotify, inQuietHours, localHour, NOTIFY_LIMITS, pushPayload, runNotify, supabaseNotifyStore } from "../functions/inbox-worker/notify.ts";
 import { catalog, NOTIFY_SERVICE_RPCS, NOTIFY_VERSION, owner, queueFixture, tripAiFixture } from "./inbox-fixture.mjs";
 import { patch } from "./schema-fixture.mjs";
-import { ecKey } from "./test-keys.mjs";
+import { fcmToken } from "./scan-fixture.mjs";
+import { ecKey, rsaKey } from "./test-keys.mjs";
 
 const ACTOR = "notify-test";
 const ok = (r) => { assert.equal(r.ok, true, r.message); return r.data; };
@@ -16,26 +18,29 @@ const dayOf = (offset) => new Date(Date.now() + offset * 86400e3).toISOString().
 const utc = (hour) => { const d = new Date(); d.setUTCHours(hour, 30, 0, 0); return d.getTime(); };
 const tokenOf = (c) => c.repeat(64);
 
-async function withWorld(fn, { flags = true, devices = [tokenOf("a")] } = {}) {
-  resetProviderToken();
+async function withWorld(fn, { flags = true, devices = [tokenOf("a")], androids = [] } = {}) {
+  resetProviderToken(); resetFcmAccessToken();
   const f = await queueFixture();
   try {
     if (flags) for (const k of ["notify:digest", "notify:urgent"]) ok(await f.svc("inbox_set_flag", { p_key: k, p_state: "on", p_actor: ACTOR }));
     ok(await f.setSettings(owner, { digest: true }));
     ok(await f.call(owner, "inbox_set_notify_prefs", { p_prefs: JSON.stringify({ digest_time: "00:00", time_zone: "UTC" }) }));
     for (const t of devices) await f.service("INSERT INTO clearlist_push_devices(token, user_id, environment, platform) VALUES ($1, $2, 'sandbox', 'apns')", [t, owner]);
+    for (const t of androids) await f.service("INSERT INTO clearlist_push_devices(token, user_id, environment, platform) VALUES ($1, $2, 'production', 'fcm')", [t, owner]);
+    const fcmConfig = { projectID: "clearlist-test", clientEmail: "push@clearlist-test.iam.gserviceaccount.com", privateKey: (await rsaKey({ trailing: true })).pem };
     const config = { teamID: "TEAM123456", keyID: "KEY1234567", privateKey: (await ecKey({ trailing: true })).pem, bundleID: "com.mwbm.Clearlist" };
     const sent = [];
     let answer = () => ({ status: 200 });
     const fetcher = async (url, init) => {
+      if (String(url).includes("oauth2")) return Response.json({ access_token: "fcm-token", expires_in: 3600 });
       sent.push({ url: String(url), headers: init.headers, body: init.body });
       const r = answer(String(url));
       return r.status === 200 ? new Response("{}", { status: 200 }) : new Response(JSON.stringify({ reason: r.reason }), { status: r.status });
     };
     const store = supabaseNotifyStore(f.client);
-    const run = (now = utc(10), over = {}) => runNotify({ store, push: { config, fetcher }, now: () => now, ...over });
+    const run = (now = utc(10), over = {}) => runNotify({ store, push: { config, fetcher }, fcm: { config: fcmConfig, fetcher }, now: () => now, ...over });
     const records = async (kind) => (await f.db.query("SELECT * FROM inbox_notifications WHERE kind = $1 ORDER BY id", [kind])).rows;
-    await fn({ f, run, sent, store, config, fetcher, records, respond: (fn2) => { answer = fn2; } });
+    await fn({ f, run, sent, fcmConfig, store, config, fetcher, records, respond: (fn2) => { answer = fn2; } });
   } finally { await f.db.close(); }
 }
 
@@ -45,6 +50,7 @@ const proposal = async (f, uid, kind = "receipt.create", row = {}, imp = {}) => 
   await f.seedExtraction(i);
   return { imp: i, action: await f.seedAction(i, { kind, payload: { new_ids: {} }, ...row }) };
 };
+const quietHeld = (s) => s.held >= 1 && s.pushes === 0;
 const bodyOf = (s) => JSON.parse(s.body);
 const cancel = (f) => proposal(f, owner, "trip.cancel_plans", { payload: { new_ids: {}, target: { action: randomUUID() }, plans: [{ id: randomUUID() }] } });
 
@@ -243,4 +249,58 @@ test("the throttle: one run per interval in an isolate, and it never throws", as
   t += NOTIFY_LIMITS.everyMs;
   assert.equal((await go()).stopped, "candidates_failed");
   assert.equal(runs, 2);
+});
+
+test("an Android device gets one FCM data message with no content; claims and quiet hours are shared", () => withWorld(async ({ f, run, sent, records }) => {
+  const phone = fcmToken("d");
+  const c = await cancel(f);
+  assert.equal(quietHeld(await run(utc(23))), true, "quiet hours hold it for Android too");
+  const s = await run();
+  assert.deepEqual([s.urgent, s.pushes, s.delivered], [1, 1, 2]);
+  const fcmSends = sent.filter((x) => x.url.startsWith("https://fcm.googleapis.com/v1/projects/clearlist-test/messages:send"));
+  assert.equal(fcmSends.length, 1);
+  assert.equal(sent.length, 2, "one APNs and one FCM, no more");
+  const m = bodyOf(fcmSends[0]).message;
+  assert.equal(m.token, phone);
+  assert.deepEqual(m.data, { inbox: "urgent", importID: c.imp.id });
+  assert.deepEqual(m.notification, { title: "Smart Inbox", body: "1 item needs a look" });
+  assert.equal(m.android.notification.channel_id, "smart_inbox");
+  assert.equal(fcmSends[0].headers.authorization, "Bearer fcm-token");
+  for (const word of ["Skylark", "Lisbon", "GBP"]) assert.equal(fcmSends[0].body.includes(word), false);
+  assert.equal((await records("urgent")).length, 1, "one claim for both devices");
+  assert.equal((await run()).pushes, 0, "at most once");
+  assert.equal(sent.length, 2);
+}, { androids: [fcmToken("d")] }));
+
+test("an Android digest carries only the kind; a dead FCM token is forgotten", () => withWorld(async ({ f, run, sent, respond }) => {
+  await proposal(f, owner, "receipt.create");
+  respond((url) => url.includes("fcm.googleapis.com") ? { status: 404, reason: "UNREGISTERED" } : { status: 200 });
+  const s = await run();
+  assert.deepEqual([s.digests, s.pushes, s.delivered, s.failed], [1, 1, 1, 1]);
+  const m = bodyOf(sent.find((x) => x.url.includes("fcm.googleapis.com"))).message;
+  assert.deepEqual(m.data, { inbox: "digest" });
+  assert.equal(m.android.notification.channel_id, "smart_inbox");
+  assert.equal((await f.db.query("SELECT 1 FROM clearlist_push_devices WHERE platform = 'fcm'")).rows.length, 0);
+  assert.equal((await f.db.query("SELECT 1 FROM clearlist_push_devices WHERE platform = 'apns'")).rows.length, 1);
+}, { androids: [fcmToken("e")] }));
+
+test("without the FCM secrets an Android device is skipped and nothing is claimed for it; iPhones still go", async () => {
+  await withWorld(async ({ f, run, sent, records }) => {
+    await cancel(f);
+    const s = await run(utc(10), { fcm: null });
+    assert.deepEqual([s.pushes, s.delivered, sent.length], [1, 1, 1]);
+    assert.match(sent[0].url, /push\.apple\.com/);
+    assert.equal((await records("urgent")).length, 1);
+  }, { androids: [fcmToken("f")] });
+  await withWorld(async ({ f, run, sent, records }) => {
+    await cancel(f);
+    const s = await run(utc(10), { fcm: null });
+    assert.deepEqual([s.pushes, sent.length, s.held >= 1, (await records("urgent")).length], [0, 0, true, 0]);
+  }, { devices: [], androids: [fcmToken("g")] });
+  await withWorld(async ({ f, run, sent, records }) => {
+    await cancel(f);
+    const s = await run(utc(10), { push: null });
+    assert.deepEqual([s.pushes, s.delivered, sent.length, (await records("urgent")).length], [1, 1, 1, 1]);
+    assert.match(sent[0].url, /fcm\.googleapis\.com/);
+  }, { devices: [], androids: [fcmToken("h")] });
 });
