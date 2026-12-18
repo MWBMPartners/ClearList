@@ -154,6 +154,7 @@
 			membershipExceptions = (
 				ModelsInboxStatus.swift,
 				ServicesInboxOutbox.swift,
+				ServicesInboxURLSanitizer.swift,
 				ServicesInboxShareCapture.swift,
 				ServicesInboxUploader.swift,
 				ServicesTravelParsing.swift,
@@ -193,6 +194,7 @@
 			membershipExceptions = (
 				ModelsInboxStatus.swift,
 				ServicesInboxOutbox.swift,
+				ServicesInboxURLSanitizer.swift,
 				ServicesInboxSafariCapture.swift,
 				ServicesInboxShareCapture.swift,
 				ServicesInboxUploader.swift,

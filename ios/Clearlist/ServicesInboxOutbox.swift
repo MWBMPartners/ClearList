@@ -106,9 +106,11 @@ nonisolated struct InboxOutbox: Sendable {
     }
 
     @discardableResult
-    func enqueueURL(_ url: String, scope: String, captureID: UUID, title: String? = nil,
+    func enqueueURL(_ link: String, scope: String, captureID: UUID, title: String? = nil,
                     itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
         guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
+        // No fragment, tracker or token parameter is kept (GDPR sweep DEV-07).
+        let url = InboxURLSanitizer.clean(link)
         guard url.count <= 2048, let parsed = URL(string: url), ["http", "https"].contains(parsed.scheme?.lowercased())
         else { throw InboxOutboxError.invalidInput }
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .url, url: url,
