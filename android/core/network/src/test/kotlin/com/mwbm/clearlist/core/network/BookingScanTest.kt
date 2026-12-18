@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
 import kotlin.test.Test
@@ -121,5 +122,30 @@ class BookingScanTest {
         assertNull(plain.balance)
         assertEquals(JsonArray(emptyList()), plain.entries)
         assertIs<JsonObject>(ok.entries.jsonArray[0])
+    }
+
+    @Test
+    fun `a redacted photo carries its OCR text and digest, and nothing else does`() {
+        val redaction = RedactionAttachment("ELECTRONIC TICKET\nBOOKING REF", "6cb1debfc6f8dbac120e4dd5e394fc41")
+        val image = SupabaseRpc.bookingScanBody(BookingScanSource.Image("/9j/AAAA"), "2026-05-20", gb, null, null, redaction)
+        assertEquals(setOf("mode", "imageBase64", "today", "locale", "ocrText", "redaction"), image.keys)
+        assertEquals("ELECTRONIC TICKET\nBOOKING REF", image["ocrText"]?.jsonPrimitive?.content)
+        assertEquals(
+            "6cb1debfc6f8dbac120e4dd5e394fc41",
+            image["redaction"]
+                ?.jsonObject
+                ?.get("digest")
+                ?.jsonPrimitive
+                ?.content,
+        )
+        // Only a photo: a PDF read whole and pasted text are sent as they were, and the server would ignore ocrText there.
+        assertEquals(
+            setOf("mode", "pdfBase64", "today", "locale"),
+            SupabaseRpc.bookingScanBody(BookingScanSource.Pdf("JVBERi0AAAA"), "2026-05-20", gb, null, null, redaction).keys,
+        )
+        assertEquals(
+            setOf("mode", "text", "today", "locale"),
+            SupabaseRpc.bookingScanBody(BookingScanSource.Text("Your booking, long enough"), "2026-05-20", gb, null, null, redaction).keys,
+        )
     }
 }

@@ -17,6 +17,8 @@ import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.BookingTarget
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -26,11 +28,13 @@ import com.mwbm.clearlist.core.network.BookingResponse
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.RedactPlan
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.feature.receipts.PhotoRedactor
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -231,10 +235,19 @@ class BookingImportRoomTest {
                     pdfPages = { 1 },
                     firstPageJpeg = { byteArrayOf(1) },
                     now = { now },
+                    // A plan that finds nothing to paint: what is painted is tested in :core:data and :feature:receipts.
+                    redaction = PhotoRedaction { RedactPlan(1, emptyList(), "0758d3e6bad84d88a95f4c36403d7d44") },
+                    redactable = { jpeg ->
+                        object : RedactablePhoto {
+                            override val lines: List<String> = listOf("BOOKING")
+
+                            override suspend fun paint(plan: RedactPlan): ByteArray = jpeg
+                        }
+                    },
                 )
             return BookingImportViewModel(
                 to,
-                BookingFiles(context, images),
+                BookingFiles(context, images, PhotoRedactor({ emptyList() }, { emptyList() })),
                 store,
                 trips,
                 booking,

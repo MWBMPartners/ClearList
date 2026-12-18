@@ -4,12 +4,16 @@ import com.mwbm.clearlist.core.featureslogic.BookingEndpoint
 import com.mwbm.clearlist.core.featureslogic.BookingEntry
 import com.mwbm.clearlist.core.featureslogic.BookingKind
 import com.mwbm.clearlist.core.featureslogic.BookingPlace
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
+import com.mwbm.clearlist.core.featureslogic.PhotoRedactionRefused
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.BookingImportError
 import com.mwbm.clearlist.core.network.BookingResponse
+import com.mwbm.clearlist.core.network.RedactPlan
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanLimitError
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -20,6 +24,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -54,7 +60,26 @@ class BookingImporterTest {
         var pages: Int? = 1
         var firstPage: ByteArray? = byteArrayOf(1, 2, 3)
 
-        fun backend(now: Instant) =
+        /** Whether photos are painted (a plan that finds nothing to paint); off, the backend is as built with no redaction at all. */
+        var redacts = true
+        val painted = mutableListOf<ByteArray>()
+
+        fun backend(now: Instant) = if (redacts) redacting(now) else plain(now)
+
+        private fun plain(now: Instant) =
+            BookingBackend(
+                isSignedIn = { true },
+                parse = { body ->
+                    bodies += body
+                    if (script.isEmpty()) throw IOException("offline")
+                    script.removeAt(0)()
+                },
+                pdfPages = { pages },
+                firstPageJpeg = { firstPage },
+                now = { now },
+            )
+
+        private fun redacting(now: Instant) =
             BookingBackend(
                 isSignedIn = { true },
                 parse = { body ->
@@ -69,6 +94,14 @@ class BookingImporterTest {
                 pdfPages = { pages },
                 firstPageJpeg = { firstPage },
                 now = { now },
+                redaction = PhotoRedaction { RedactPlan(1, emptyList(), "0758d3e6bad84d88a95f4c36403d7d44") },
+                redactable = { jpeg ->
+                    object : RedactablePhoto {
+                        override val lines: List<String> = listOf("ELECTRONIC TICKET", "BOOKING REF", "K8DPQ2")
+
+                        override suspend fun paint(plan: RedactPlan): ByteArray = (jpeg + byteArrayOf(7)).also { painted += it }
+                    }
+                },
             )
     }
 
@@ -282,6 +315,57 @@ class BookingImporterTest {
             BookingImporter.failure(SupabaseError.Http(403, SupabaseError.ACCOUNT_UNAVAILABLE)).message,
         )
     }
+
+    @Test
+    fun `a photo goes painted with its OCR text and the plan's digest, and a pdf read whole goes as it was`() =
+        runTest {
+            val photo = Stub(mutableListOf(reply(hotelAndDinner())))
+            assertTrue(read(photo, BookingSource.Image(byteArrayOf(1, 2, 3))) is BookingReadOutcome.Read)
+            val body = photo.bodies.single()
+            assertEquals(
+                java.util.Base64
+                    .getEncoder()
+                    .encodeToString(byteArrayOf(1, 2, 3, 7)),
+                body["imageBase64"]?.jsonPrimitive?.content,
+            )
+            assertEquals("ELECTRONIC TICKET\nBOOKING REF\nK8DPQ2", body["ocrText"]?.jsonPrimitive?.content)
+            assertEquals(
+                "0758d3e6bad84d88a95f4c36403d7d44",
+                body["redaction"]
+                    ?.jsonObject
+                    ?.get("digest")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertEquals(
+                1,
+                body["redaction"]
+                    ?.jsonObject
+                    ?.get("version")
+                    ?.jsonPrimitive
+                    ?.int,
+            )
+
+            val pdf = Stub(mutableListOf(reply(hotelAndDinner())))
+            assertTrue(read(pdf, BookingSource.Pdf(ByteArray(10))) is BookingReadOutcome.Read)
+            assertTrue("pdfBase64" in pdf.bodies.single() && "ocrText" !in pdf.bodies.single() && "redaction" !in pdf.bodies.single())
+
+            // A long PDF's first page is a photo: painted.
+            val long = Stub(mutableListOf(reply(hotelAndDinner()))).apply { pages = 11 }
+            assertTrue(read(long, BookingSource.Pdf(ByteArray(10))) is BookingReadOutcome.Read)
+            assertTrue("ocrText" in long.bodies.single() && "redaction" in long.bodies.single())
+        }
+
+    @Test
+    fun `a photo that can't be painted is not sent, and the person is told`() =
+        runTest {
+            val stub = Stub(mutableListOf(reply(hotelAndDinner()))).apply { redacts = false }
+            assertEquals(
+                BookingReadOutcome.Failed(PhotoRedactionRefused.MESSAGE, refunded = false),
+                read(stub, BookingSource.Image(byteArrayOf(1, 2, 3))),
+            )
+            assertTrue(stub.bodies.isEmpty())
+        }
 
     @Test
     fun `truncated replies are flagged`() =

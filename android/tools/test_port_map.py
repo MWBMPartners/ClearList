@@ -719,6 +719,33 @@ MANUAL += """
 #   resolveGivesUpAtTheTimeout (TripViewModelRoomTest; the add bar's lookup sends the stop's place as near, gives up at 5 s).
 
 
+# GDPR DV-02 (docs/gdpr/IMAGE_REDACTION.md §4): on-device photo redaction. iOS's PhotoRedactionTests and Android's
+# PhotoRedactionTest (:core:features-logic, the same server vectors), PhotoRedactorTest (:feature:receipts, real pixels),
+# ReceiptScanningTest, BillScannerTest, BookingImporterTest (:core:data, the fail-closed flow in each scan) and SupabaseRpcTest.
+MANUAL += """
+## PhotoRedaction
+constantsEqualTheVectorsRender = P PhotoRedactionTest › the drawing constants are the server's RENDER
+slicingGivesTheCoveredTextAndPlansAreUsable = P PhotoRedactionTest › the vectors are all here, and every plan is usable and slices to what it covers
+oneFragmentPerLineMapsEachRunToItsCharacters = P PhotoRedactionTest › the layout reproduces each vector's lines, and a run maps to its own characters' box
+aRunAcrossTwoFragmentsHasABoxInEachAndNeverTheGap = P PhotoRedactionTest › a run across two columns is a box in each fragment and the gap between is never painted
+layoutJoinsColumnsOnOneRowWithTheLowestConfidence = P ReceiptScanningTest › a line keeps the lowest confidence of its parts, and parts with no position come last
+layoutTakesOutTheTilt = P ReceiptScanningTest › a tilted photo's lines are found once the tilt is taken out
+paddingIsFifteenPercentOfHeightAtLeastTwoPixels = P PhotoRedactionTest › padding is 15 percent of the height, at least 2 px, on every side
+labelSizeAndItsLimits = P PhotoRedactionTest › a label is 0_6 of the padded height, shrunk to fit, and none below 9 px
+shapesLabelOnlyWhereAskedAndDropBracketsWhenTheFontCant = P PhotoRedactionTest › without the brackets the label is drawn without them, with them it is exact
+aBoxThatIsTheWholeRowIsRefusedForPartOfIt = P PhotoRedactionTest › a box that can't be found at word level is not painted by falling back to the line
+aPlanWithNoRunsStillSendsThePhoto = P PhotoRedactionTest › a plan with no runs still sends the photo, barcodes painted
+aFailedOrUnusablePlanSendsNothing = P PhotoRedactionTest › no text, a failed plan, an unusable plan or a failed paint never reach the send
+aBoxNotFoundOrAFailedPaintSendsNothing = P PhotoRedactionTest › any run without a box stops the whole painting plan
+aStaleScanPlansAgainOnceAndRepaints = P PhotoRedactionTest › a stale redaction plans again once with the same lines and paints again, and a second is a plan failure
+aSecondStaleIsAPlanFailure = P PhotoRedactionTest › a stale redaction plans again once with the same lines and paints again, and a second is a plan failure
+otherScanErrorsPassThroughUntouched = P PhotoRedactionTest › other scan errors pass through and a cancelled scan stays cancelled
+the409BodyIsStaleOnlyWithItsCode = P SupabaseRpcTest › the redaction plan is asked for the lines and read, and a scan carries the text and digest (DV-02)
+theScanBodiesCarryTheRedactionOnlyWhenPainted = P BookingScanTest › a redacted photo carries its OCR text and digest, and nothing else does
+theBoxIsBlackAndNothingOutsideItChanges = P PhotoRedactorTest › a shape is filled black inside and the photo is unchanged outside
+"""
+
+
 # --- parsing ----------------------------------------------------------------------------------------------------------
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)

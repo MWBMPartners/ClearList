@@ -1229,6 +1229,8 @@ Only a 200 with `stop_reason` `end_turn` is read, by its first `text` block (wit
   - The reply is the mode's usual 200. A placeholder the model copies off the photo or out of the text comes back restored, such as the booking `reference`.
 - **Fail closed (the apps).** The device sends no unpainted photo to `parse-receipt` when OCR finds no text, when the plan fails for any reason, or when a run's box can't be found at word level or finer. It takes the on-device route instead. Deploy `parse-receipt` before an app that redacts ships.
 
+**Photo redaction (GDPR sweep DV-02; the whole protocol is `docs/gdpr/IMAGE_REDACTION.md`).** The client calls `parse-receipt` first with `{"mode":"redact-plan","version":1,"lines":[…OCR lines…]}` (15 s; a plan call neither uses a scan nor calls a model) and gets `{"version":1,"spans":[{line,start,end,kind,label,draw}],"digest":"<32 hex>"}`. The scan then adds `"ocrText":"<the same lines joined with \n>"` and `"redaction":{"version":1,"digest":"…"}` to an image scan (receipt, `mode: "bill"`, and a `mode: "booking"` photo, never a PDF or text). A 409 `{"code":"REDACTION_STALE"}` means plan again once. Android: `SupabaseRpc.redactPlan`, `PhotoRedactionWire`, `RedactionAttachment` and `RedactionStaleError` (`:core:network`); `PhotoRedaction` (`:core:features-logic`); the painting in `:feature:receipts`. A plan call that fails, or any step that can't be done, means the photo is not sent.
+
 ### 3.11 Edge function `delete-account`
 
 `verify_jwt = false`; the function validates internally.

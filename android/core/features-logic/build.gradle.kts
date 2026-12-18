@@ -23,3 +23,9 @@ val iosVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests
 tasks.withType<Test>().configureEach {
     inputs.file(iosVectors).withPropertyName("tripAiSnapshotVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// PhotoRedactionTest reads the server's redaction vectors (supabase/tests/redact-plan-vectors.json): an edit there reruns it.
+val redactionVectors = rootProject.layout.projectDirectory.file("../supabase/tests/redact-plan-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(redactionVectors).withPropertyName("redactPlanVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

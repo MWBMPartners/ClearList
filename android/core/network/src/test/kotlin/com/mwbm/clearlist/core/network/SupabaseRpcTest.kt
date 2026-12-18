@@ -25,6 +25,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -275,6 +276,49 @@ class SupabaseRpcTest {
             assertEquals(ScanBalance(3, 4, Instant.parse("2026-11-01T00:00:00Z")), response.balance)
             take().assertFunction("parse-receipt", """{"imageBase64":"/9j/AAAA","mimeType":"image/jpeg"}""")
             assertFailsWith<ScanLimitError> { rpc.parseReceipt("/9j/AAAA") }
+        }
+
+    @Test
+    fun `the redaction plan is asked for the lines and read, and a scan carries the text and digest (DV-02)`() =
+        runBlocking<Unit> {
+            reply(
+                """{"version":1,"spans":[{"line":1,"start":0,"end":6,"kind":"ref","label":"⟦REF_1⟧","draw":"label"}],""" +
+                    """"digest":"6cb1debfc6f8dbac120e4dd5e394fc41","extra":true}""",
+            )
+            val plan = rpc.redactPlan(listOf("BOOKING REF", "K8DPQ2"))
+            assertEquals(RedactPlan(1, listOf(RedactSpan(1, 0, 6, "ref", "⟦REF_1⟧", "label")), "6cb1debfc6f8dbac120e4dd5e394fc41"), plan)
+            take().assertFunction("parse-receipt", """{"mode":"redact-plan","version":1,"lines":["BOOKING REF","K8DPQ2"]}""")
+            assertEquals(15, SupabaseRpc.REDACT_PLAN_TIMEOUT.inWholeSeconds)
+
+            // Any failure is thrown, so the photo isn't sent: an older server's 422, a 429, garbage.
+            reply("""{"error":"Unsupported mode"}""", code = 422)
+            assertEquals(422, assertFailsWith<SupabaseError.Http> { rpc.redactPlan(listOf("x")) }.status)
+            reply("""{"error":"Too many redaction requests.","code":"rate_limited","retryAfter":5}""", code = 429)
+            assertEquals(429, assertFailsWith<SupabaseError.Http> { rpc.redactPlan(listOf("x")) }.status)
+            reply("not json")
+            assertFailsWith<SupabaseError.DecodingFailed> { rpc.redactPlan(listOf("x")) }
+            repeat(3) { take() }
+
+            val attachment = RedactionAttachment("TESCO\nTOTAL 1.00", "0758d3e6bad84d88a95f4c36403d7d44")
+            val stale = """{"error":"The photo's redaction is out of date. Please try again.","code":"REDACTION_STALE"}"""
+            reply(stale, code = 409)
+            assertFailsWith<RedactionStaleError> { rpc.parseReceipt("/9j/AAAA", redaction = attachment) }
+            reply(stale, code = 409)
+            assertFailsWith<RedactionStaleError> { rpc.parseBill("/9j/AAAA", "GBP", attachment) }
+            take().assertFunction(
+                "parse-receipt",
+                """{"imageBase64":"/9j/AAAA","mimeType":"image/jpeg","ocrText":"TESCO\nTOTAL 1.00",""" +
+                    """"redaction":{"version":1,"digest":"0758d3e6bad84d88a95f4c36403d7d44"}}""",
+            )
+            take().assertFunction(
+                "parse-receipt",
+                """{"mode":"bill","imageBase64":"/9j/AAAA","currencyHint":"GBP","ocrText":"TESCO\nTOTAL 1.00",""" +
+                    """"redaction":{"version":1,"digest":"0758d3e6bad84d88a95f4c36403d7d44"}}""",
+            )
+            // Any other 409 stays an HTTP error.
+            reply("""{"error":"conflict"}""", code = 409)
+            assertFalse(assertFailsWith<SupabaseError.Http> { rpc.parseReceipt("/9j/AAAA") } is RedactionStaleError)
+            take()
         }
 
     @Test
