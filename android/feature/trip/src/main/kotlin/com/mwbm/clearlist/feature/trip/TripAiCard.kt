@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.TripAiStamp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -84,14 +85,15 @@ internal fun TripAiDraftCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = ClearlistTheme.colors
-    val shape = RoundedCornerShape(CARD_RADIUS)
+    val radius = ClearlistTheme.metrics.cardRadius
+    val shape = RoundedCornerShape(radius)
     val uuid = TripAiStamp.lower(draft.id)
     val discarded = draft.statusValue == TripAiSuggestionStatus.DISCARDED
     Column(
         modifier
             .fillMaxWidth()
             .background(colors.surface.copy(alpha = SURFACE_ALPHA), shape)
-            .dashedBorder(accent)
+            .dashedBorder(accent, radius)
             .padding(12.dp)
             .semantics { testTag = "trip-ai-card-$uuid" },
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -105,11 +107,13 @@ internal fun TripAiDraftCard(
     }
 }
 
-private const val CARD_RADIUS = 12
 private const val SURFACE_ALPHA = 0.55f
 
 /** The dashed outline: 1.5 dp in [color], the dash 6 on and 4 off (iOS's strokeBorder with its dash). */
-private fun Modifier.dashedBorder(color: Color): Modifier =
+private fun Modifier.dashedBorder(
+    color: Color,
+    radius: Dp,
+): Modifier =
     drawBehind {
         val width = 1.5.dp.toPx()
         val inset = width / 2
@@ -121,7 +125,7 @@ private fun Modifier.dashedBorder(color: Color): Modifier =
             size =
                 androidx.compose.ui.geometry
                     .Size(size.width - width, size.height - width),
-            cornerRadius = CornerRadius(CARD_RADIUS.dp.toPx()),
+            cornerRadius = CornerRadius(radius.toPx()),
             style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(DASH_ON.dp.toPx(), DASH_OFF.dp.toPx()))),
         )
     }

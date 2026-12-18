@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.styledCard
 
 /*
  * The "Heads Up" group of the Smart Inbox sheet (S2-05; iOS ViewsInboxHeadsUp.swift and `headsUpSection` of ViewsInboxSheet.swift):
@@ -141,12 +141,11 @@ public fun InboxHeadsUpRow(
     onDismiss: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .background(colors.surface, shape)
+            .styledCard()
             .padding(12.dp)
             .testTag(inboxHeadsUpTag(finding.id)),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
