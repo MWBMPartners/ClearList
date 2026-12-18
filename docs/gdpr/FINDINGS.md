@@ -4,7 +4,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 
 | Id | Surface | Severity | Finding | Status |
 | --- | --- | --- | --- | --- |
-| DEV-01 | S-DEV | high | Receipt and bill photos go to Anthropic whole, with no notice before the first scan (booking import has one) | fixed: notice `faf3d847` (iOS), `936616b6` (Android); photo redaction server `18a9b45c` (DV-01), apps in DV-02 |
+| DEV-01 | S-DEV | high | Receipt and bill photos go to Anthropic whole, with no notice before the first scan (booking import has one) | fixed: notice (D-01) and on-device photo redaction for receipts, bills and booking photos (`18a9b45c` server, `bf0ca5f0` apps; fail closed). Owner: device check of real photos (IMAGE_REDACTION §9 step 2) |
 | DEV-02 | S-WEB | medium | The policy says OCR text is sent for scans; the apps send only the image | fixed `cebdc23b` (text; OWNER REVIEW marks) |
 | DEV-03 | S-DEV | medium | Inbox images keep EXIF and GPS (share extension, picker, App Intents, Android share) | fixed `d917964a` (Android), `7c880a0d` (iOS) |
 | DEV-04 | S-DEV | medium | A personal Anthropic key silently re-sends a failed scan from the device | fixed `faf3d847`, `936616b6` ("Read with your own Anthropic key.") |
@@ -38,7 +38,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | AI-05 | S-AI | medium | The extraction `Link:` line carries the URL query (e-mail, `mc_eid`) | fixed `cfd1db35` (query and fragment become `⟦QUERY_n⟧`) |
 | AI-06 | S-AI | medium | trip-ai sends typed names and addresses in plan names; coordinates to 4 decimals; the opted-in needs flags | names and addresses fixed (blanked, never restored); coordinates to 4 decimals and the opted-in needs flags accepted: they are the feature, under its opt-in |
 | AI-07 | S-AI | medium | The sensitive gate holds back a sole trader's invoice (payee IBAN) and a shopping note naming a medication | fixed for the invoice (`01c7de0f`); statements and pharmacy receipts still held, as they should be. Owner: the invoice schema has no payee-bank field |
-| AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | server fixed `18a9b45c` (redact-plan: 0 leaks and 0 opaque parts on the corpus with simulated painting); apps in DV-02 |
+| AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | fixed for scan photos (`bf0ca5f0`). Remaining: whole booking PDFs and inbox files with no sidecar (DEV-14) |
 | DB-01 | S-DB | medium | A deleted person's display name stays on other people's list items and feed rows | fixed `b6974096` (`20261218150000`: names and ids become NULL; both apps already render NULL) |
 | DB-02 | S-DB | medium | Text a leaver typed into shared trips, lists and bills stays whole with the group, including special-category notes | owner: keep (the group's content), scrub identifiers in it, or offer the leaver a choice |
 | DB-03 | S-DB | low | A deleted person's user id stays in `last_modified_by` on lists and items | fixed `b6974096` |
@@ -54,3 +54,4 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | AI-10 | S-AI | low | Image and PDF parts are opaque to any server check | as AI-08 |
 | AI-11 | S-AI | low | `count_tokens` is a second full copy of each request | fixed `01c7de0f` (same placeholdered body) |
 | RT-1 | S-AI | high | Red team (51 unseen documents): 649 leaks and 127 business-data losses: names under unlisted labels, Welsh streets, wallets, MACs, handles, missing ID labels, zero-width and fullwidth tricks, CJK, gate codes, Article 9 beyond the lexicon; over-redaction of prices ("via"), venues and business names | open: T-02 |
+| DEV-14 | S-DEV | medium | Bytes still go to the model unredacted in two places: a booking PDF read whole, and Smart Inbox files captured by the iOS share extension or App Intents (no OCR sidecar there) | open: DV-03 |
