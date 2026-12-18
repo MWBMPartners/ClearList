@@ -119,6 +119,9 @@
         list's items" (:137) reads "show the list's items".
     -->
     <string name="archive_archived">Archived %1$s</string>
+    <!-- An archived group's line and a list read as archived through it (iOS ViewsArchivedListsView.swift:95, :155). OWNER REVIEW -->
+    <string name="archive_group">Archived group</string>
+    <string name="archive_comes_back_with_group">Comes back with its group</string>
     <string name="archive_restore">Restore</string>
     <string name="archive_row_hint">show the list\'s items</string>
     <string name="archive_empty_title">Nothing Archived</string>

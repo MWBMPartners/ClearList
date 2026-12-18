@@ -81,6 +81,9 @@
     <string name="share_revoke_failed">The link may still work. %1$s</string>
     <!-- Members (:382-492). -->
     <string name="share_members">Members</string>
+    <!-- A list in a group: the group's people, read-only (iOS ViewsShareListSheet.swift:495). A list-only member has no group name. OWNER REVIEW -->
+    <string name="share_through_group">Through %1$s</string>
+    <string name="share_through_plain">Also on this list</string>
     <string name="share_loading_members">Loading members…</string>
     <string name="share_member">Member</string>
     <string name="share_member_you">%1$s (You)</string>

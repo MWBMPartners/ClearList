@@ -49,6 +49,8 @@ public object MembershipRules {
         val present: Boolean,
         /** Make Trip Admin is on offer: the server has AI planning and the switch is on for this person. */
         val canMakeAdmins: Boolean = false,
+        /** A list in a group: its admins and its owner are the group's, so those controls live on the group (docs/groups/DESIGN.md §4 §3.31). */
+        val isInGroup: Boolean = false,
     ) {
         val isOwner: Boolean get() = me != null && ownerId != null && me.lowercase() == ownerId.lowercase()
 
@@ -68,6 +70,7 @@ public object MembershipRules {
                     state.canTransfer,
                     present = true,
                     canMakeAdmins = canMakeAdmins,
+                    isInGroup = state.groupId != null && !state.isGroup,
                 )
 
             /** A server without the RPCs (or before the first read): the owner alone changes roles, removes members and makes admins. */
@@ -104,9 +107,7 @@ public object MembershipRules {
         return when {
             // Only the owner touches an admin: roles, removal as admin, a handover, or removal from the trip.
             row.isAdmin ->
-                if (viewer.canManageAdmins ||
-                    viewer.isOwner
-                ) {
+                if (mayManageAdmins(viewer)) {
                     roles + Action.REMOVE_ADMIN + transfer(viewer) + Action.REMOVE
                 } else {
                     emptyList()
@@ -114,11 +115,16 @@ public object MembershipRules {
             viewer.isOwner ->
                 roles +
                     // A trip's admins also need its AI switch; on any other shared list or a group the owner just makes them (P2).
-                    listOfNotNull(Action.MAKE_ADMIN.takeIf { (!viewer.isTrip || viewer.canMakeAdmins) && row.role != "owner" }) +
+                    listOfNotNull(
+                        Action.MAKE_ADMIN.takeIf { mayManageAdmins(viewer) && (!viewer.isTrip || viewer.canMakeAdmins) && row.role != "owner" },
+                    ) +
                     transfer(viewer) + Action.REMOVE
             else -> roles + Action.REMOVE
         }
     }
+
+    /** The server's say once it is asked (a list in a group says no: its admins are the group's); a server without the RPCs leaves it to the owner. */
+    private fun mayManageAdmins(viewer: Viewer): Boolean = if (viewer.present) viewer.canManageAdmins else viewer.isOwner
 
     private fun transfer(viewer: Viewer): List<Action> = if (viewer.present && viewer.canTransfer) listOf(Action.TRANSFER) else emptyList()
 
@@ -133,6 +139,9 @@ public object MembershipRules {
 
         /** The last person on it (the owner with nobody to take over): leaving means deleting, so Leave asks to delete it. */
         public data object DeletesList : Leave
+
+        /** The owner of a list in a group: the group is left, not the list (the server says `in_group`). */
+        public data object ViaGroup : Leave
     }
 
     /**
@@ -146,6 +155,7 @@ public object MembershipRules {
         when {
             !viewer.isOwner -> Leave.Enabled
             !viewer.present -> Leave.Hidden
+            viewer.isInGroup -> Leave.ViaGroup
             successorId == null -> Leave.DeletesList
             else -> Leave.Enabled
         }

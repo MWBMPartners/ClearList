@@ -687,6 +687,8 @@ public class SharedListSyncEngine(
         if (fields.isChecked && baseline?.isChecked != true && list.rules.tickApproval && !itemActor(list).isAdmin) {
             optimisticPending.value = optimisticPending.value + item.id
         }
+        // Taken back before anything was sent: nothing is left waiting.
+        if (!fields.isChecked && item.id in optimisticPending.value) optimisticPending.value = optimisticPending.value - item.id
         itemJournal.record(item.id, list.id, fields, baseline)
         // Journal before starting I/O: the process may die before the request fails.
         enqueueUpsert(item.id)
@@ -2410,7 +2412,7 @@ public class SharedListSyncEngine(
         }
         val routed =
             if (isGroupChannel) {
-                GroupChannel.route(change.table, change.record, listId)
+                GroupChannel.route(change.table, change.record, listId, change.oldRecord)
             } else {
                 TripTreeSync.route(change.table, change.record, listId) { treeOf[it] }
             }

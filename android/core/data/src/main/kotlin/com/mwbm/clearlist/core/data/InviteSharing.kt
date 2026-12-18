@@ -20,7 +20,10 @@ public class InviteSharing(
     private val scope: CoroutineScope,
 ) {
     /** `https://clearl1st.mwbm.io/join?token=…` for an invite this device made, else null. */
-    public fun link(invite: ShareInvite): String? = tokens.token(invite.id)?.let(ShareLinks::listInvite)
+    public fun link(
+        invite: ShareInvite,
+        groupLists: Int? = null,
+    ): String? = tokens.token(invite.id)?.let { ShareLinks.listInvite(it, groupLists) }
 
     /** The invite stopped working (ownership moved on, the server revoked it): its token isn't kept. */
     public fun forget(invite: ShareInvite) {

@@ -57,6 +57,18 @@ class ShareListScreenshotTest(
     @Test
     fun member() = capture("share-member", ShareListSamples.member())
 
+    /** A shared group's own People sheet: its invite link and people (`docs/STYLE_COVERAGE.md` row 28 of the share family, GA-02). */
+    @Test
+    fun groupOwner() = capture("share-group-owner", ShareListSamples.groupOwner(), SheetDetent.Large)
+
+    /** A list in a group: its own people, "Through Holiday", and the note to use the group (STYLE_COVERAGE row 29). */
+    @Test
+    fun inGroupOwner() = capture("share-in-group-owner", ShareListSamples.inGroupOwner(), SheetDetent.Large)
+
+    /** The same list as a list-only member sees it: the group's people with no heading naming the group. */
+    @Test
+    fun inGroupListOnly() = capture("share-in-group-listonly", ShareListSamples.inGroupListOnly(), SheetDetent.Large)
+
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")

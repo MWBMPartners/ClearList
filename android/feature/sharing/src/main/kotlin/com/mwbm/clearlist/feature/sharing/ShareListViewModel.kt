@@ -140,6 +140,8 @@ public data class ShareListState(
     val membership: MembersState? = null,
     /** The server answered a leave with `sole_member` (the backstop of [leave]'s `DeletesList`): the sheet asks to delete instead. */
     val soleMemberRefused: Boolean = false,
+    /** For a list in a group, the group's name when this person is in the group (a list-only member never sees it, D8). */
+    val groupName: String? = null,
 ) {
     /** What the member rows and the danger section decide from (`MembershipRules`). */
     val viewer: MembershipRules.Viewer
@@ -364,13 +366,33 @@ public class ShareListViewModel
                     membershipPresent = membership.first,
                     membership = membership.second,
                     soleMemberRefused = chosen.soleMember,
+                    groupName = groupName.value,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ShareListState.LOADING)
 
         private val current: ClearList? get() = read.value?.list
 
+        /** The number of lists in the group being shared, for its invite link (docs/groups/DESIGN.md P5); null for any other list. */
+        private val groupListCount = MutableStateFlow<Int?>(null)
+
+        /** The name of the group a grouped list is in, when this account holds the group. */
+        private val groupName = MutableStateFlow<String?>(null)
+
+        init {
+            viewModelScope.launch {
+                combine(read, store.activeLists(scope)) { stored, all ->
+                    stored?.list?.takeIf { it.isGroup }?.let { group -> all.count { it.groupId == group.id } }
+                }.collect { groupListCount.value = it }
+            }
+            viewModelScope.launch {
+                combine(read, store.activeLists(scope)) { stored, all ->
+                    stored?.list?.groupId?.let { id -> all.firstOrNull { it.id == id && it.isGroup }?.name }
+                }.collect { groupName.value = it }
+            }
+        }
+
         private fun row(invite: ShareInvite): InviteRow =
-            InviteRow(invite, inviteSharing.link(invite), SupabaseTimestamp.parse(invite.expiresAt))
+            InviteRow(invite, inviteSharing.link(invite, groupListCount.value), SupabaseTimestamp.parse(invite.expiresAt))
 
         private fun update(change: (Local) -> Local) {
             local.value = change(local.value)

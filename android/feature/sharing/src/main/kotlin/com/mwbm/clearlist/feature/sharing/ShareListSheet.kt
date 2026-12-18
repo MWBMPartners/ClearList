@@ -95,7 +95,9 @@ import com.mwbm.clearlist.core.featureslogic.TripAiAdminRules
 import com.mwbm.clearlist.core.model.Collaborator
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.GroupAdminText
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersStateMember
 import com.mwbm.clearlist.core.network.MembershipText
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
@@ -718,6 +720,7 @@ private fun SharedManagement(
     }
     // The invite links' footer, when they show, spaces them from the members.
     MembersSection(state, actions, onRemove, onAdmin, onTransfer, first, afterFooter = state.isOwner)
+    state.membership?.groupMembers?.takeIf { it.isNotEmpty() }?.let { ThroughGroupSection(it, state.groupName) }
     if (state.isTrip && state.ai.showsPrivacy) PrivacySection(onRevoke)
     if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
     DangerSection(state.isOwner, state.isTrip, state.leave, onStopSharing, onLeave)
@@ -928,6 +931,42 @@ private fun MembersSection(
             > { member -> { position -> MemberRow(member, position, state, actions, onRemove, onAdmin, onTransfer) } }
         }
     GroupedSection(header = stringResource(R.string.share_members), first = first, rows = rows, afterFooter = afterFooter)
+}
+
+/**
+ * "Through {group}": the people who reach a list in a group through the group, read-only (iOS ViewsShareListSheet.swift:495,
+ * docs/groups/DESIGN.md D8). A list-only member has no group name, so the heading is plain.
+ */
+@Composable
+private fun ThroughGroupSection(
+    people: List<MembersStateMember>,
+    groupName: String?,
+) {
+    val colors = ClearlistTheme.colors
+    val rows: List<@Composable (RowPosition) -> Unit> =
+        people.map { person ->
+            { position ->
+                val name = person.displayName ?: stringResource(R.string.share_member)
+                GroupedRow(position, Modifier.testTag("share-through-${person.userId}"), separatorStart = CARD_PADDING + 44.dp) {
+                    Avatar(name, Collaborator.avatarColorHex(person.userId), 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(name, style = appText(15f, colors.text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(roleLabel(person.role), style = appText(12f, colors.textSecondary))
+                    }
+                }
+            }
+        }
+    GroupedSection(
+        header =
+            if (groupName != null) {
+                stringResource(R.string.share_through_group, groupName)
+            } else {
+                stringResource(R.string.share_through_plain)
+            },
+        first = false,
+        rows = rows,
+    )
 }
 
 /**
@@ -1247,7 +1286,15 @@ private fun DangerSection(
                 }
             }
     }
-    if (leave != MembershipRules.Leave.Hidden) {
+    if (leave == MembershipRules.Leave.ViaGroup) {
+        // The owner of a list in a group leaves or hands over the group, not the list (iOS `GroupText.leaveViaGroup`; OWNER REVIEW).
+        rows +=
+            { position ->
+                GroupedRow(position, Modifier.testTag("share-leave-via-group")) {
+                    BasicText(GroupAdminText.LEAVE_VIA_GROUP, style = appText(13f, ClearlistTheme.colors.textSecondary))
+                }
+            }
+    } else if (leave != MembershipRules.Leave.Hidden) {
         val tint = red
         rows +=
             { position ->

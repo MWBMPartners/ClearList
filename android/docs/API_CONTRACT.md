@@ -2543,7 +2543,7 @@ POST /rest/v1/rpc/clearlist_set_plan_vote    {"p_list":"<L>","p_item":"<plan>","
    - The response is an array with one row; iOS decodes `id`, `list_id`, `role`, `expires_at`.
    - Preconditions: the list row must exist and the owner's `list_shares` row must exist (§5.1, §5.11).
 3. **Raw token storage:** in the creator device's Keychain only, under account `inviteToken.<invite id lowercase>` (`:230-244`). An invite created on another device cannot be re-shared; the UI suggests revoking it and making a new one (`ViewsShareListSheet.swift:297-299`).
-4. **Link format:** `https://clearl1st.mwbm.io/join?token=<token>`, built with URLComponents (`ServicesSupabaseManager.swift:254-259`). Share text: `"Tap to join <list name> on ClearList:\n<link>"` (`ViewsShareListSheet.swift:319-322`; `UtilitiesOutgoingShare.swift:37-48`). App-share link: `https://clearl1st.mwbm.io/get`.
+4. **Link format:** `https://clearl1st.mwbm.io/join?token=<token>`, and for a group `…&layout=group&lists=N` (N a whole number clamped to 0–50, `ShareLinks.listInvite(token, groupLists)`; the page reads them and makes no request; iOS `ShareLinks.listInvite(token:groupLists:)`), built with URLComponents (`ServicesSupabaseManager.swift:254-259`). Share text: `"Tap to join <list name> on ClearList:\n<link>"` (`ViewsShareListSheet.swift:319-322`; `UtilitiesOutgoingShare.swift:37-48`). App-share link: `https://clearl1st.mwbm.io/get`.
 5. **Accepted inbound forms** (`ClearlistApp.swift:159-175`):
    - `clearlist://joinList?token=…` (host compared case-insensitively)
    - `http(s)://clearl1st.mwbm.io/join?token=…` and `/join/…?token=…`

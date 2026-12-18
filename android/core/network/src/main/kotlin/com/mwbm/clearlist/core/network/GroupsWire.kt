@@ -38,6 +38,11 @@ public object GroupText {
     public const val HAS_CHILDREN: String = "A list with stops can't go in a group."
     public const val SIGNED_OUT: String = "Sign in to do that."
     public const val OFFLINE: String = "You need to be online to do that."
+
+    // iOS's words for these (ServicesGroupsAPI.swift `message(for:)`). OWNER REVIEW
+    public const val GROUP_IN_GROUP: String = "A group can't go in a group."
+    public const val LIST_DELETED: String = "That list was deleted."
+    public const val ADMINS_ARE_THE_GROUPS: String = "Admins of a list in a group are the group's. Change them on the group."
 }
 
 /**
@@ -52,6 +57,14 @@ public object GroupAdminText {
     public const val REMOVE_ADMIN_NOTE: String = "They can still add and edit items."
     public const val STEP_DOWN_TITLE: String = "Step Down as Admin?"
     public const val STEP_DOWN_NOTE: String = "You'll still be able to add and edit items."
+
+    // On a list in a group (iOS `GroupText.leaveViaGroup`, ServicesMembership.swift:238, :410-411, ViewsShareListSheet.swift:145). OWNER REVIEW
+    public const val LEAVE_VIA_GROUP: String = "This list is in a group. To leave, or to hand over ownership or admins, use the group."
+    public const val LEAVE_THE_GROUP: String = "This list is in a group. Leave the group instead."
+    public const val TRANSFER_THE_GROUP: String = "This list is in a group. Transfer the group instead."
+    public const val DO_IT_ON_THE_GROUP: String = "Do it on the group"
+
+    public fun openGroup(name: String): String = "Open $name"
 
     public fun makeAdminTitle(name: String): String = "Make $name an Admin?"
 
@@ -94,15 +107,18 @@ public class GroupError(
             Reason.ACCOUNT_UNAVAILABLE, Reason.FORBIDDEN -> null
             Reason.NOT_ADMIN -> GroupText.ONLY_ADMINS
             Reason.OWNER_ONLY -> GroupText.OWNER_ONLY
-            Reason.GROUP_TOP_LEVEL, Reason.HAS_CHILDREN -> GroupText.HAS_CHILDREN
+            Reason.GROUP_TOP_LEVEL -> GroupText.GROUP_IN_GROUP
+            Reason.HAS_CHILDREN -> GroupText.HAS_CHILDREN
             Reason.IN_GROUP -> GroupText.IN_GROUP
             Reason.NOT_A_GROUP -> GroupText.NOT_A_GROUP
             Reason.IN_OTHER_GROUP -> GroupText.IN_OTHER_GROUP
-            Reason.GROUP_MISSING, Reason.DELETED -> GroupText.GROUP_GONE
+            Reason.GROUP_MISSING -> GroupText.GROUP_GONE
+            Reason.DELETED -> GroupText.LIST_DELETED
+            Reason.INVALID_REQUEST -> GroupText.ADMINS_ARE_THE_GROUPS
             Reason.OTHER_OWNER -> GroupText.OTHER_OWNER
             Reason.HAS_BILLS -> GroupText.HAS_BILLS
             Reason.TOO_MANY -> GroupText.TOO_MANY
-            Reason.INVALID_REQUEST, Reason.UNAVAILABLE, Reason.OTHER -> GroupText.TRY_AGAIN
+            Reason.UNAVAILABLE, Reason.OTHER -> GroupText.TRY_AGAIN
         }
 
     override val message: String get() = text() ?: GroupText.TRY_AGAIN

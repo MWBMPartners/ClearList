@@ -356,7 +356,11 @@ private fun ArchivedRow(
                     }
                 }
                 BasicText(
-                    stringResource(R.string.archive_archived, relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale())),
+                    when {
+                        entry.through != null -> stringResource(R.string.archive_comes_back_with_group)
+                        list.isGroup -> stringResource(R.string.archive_group)
+                        else -> stringResource(R.string.archive_archived, relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()))
+                    },
                     style = appText(11f, colors.textSecondary),
                     maxLines = 1,
                 )

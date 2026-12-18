@@ -31,7 +31,7 @@ class MembershipRulesTests {
         owner,
         trip,
         canManageMembers = true,
-        canManageAdmins = trip,
+        canManageAdmins = true,
         canTransfer = true,
         present = true,
         canMakeAdmins = canMakeAdmins,
@@ -111,6 +111,18 @@ class MembershipRulesTests {
             listOf(Action.SET_EDITOR, Action.SET_VIEWER, Action.MAKE_ADMIN, Action.TRANSFER, Action.REMOVE),
             MembershipRules.actions(viewerRow, list),
         )
+    }
+
+    /** On a list in a group `canManageAdmins` and `canTransfer` are false (docs/groups/DESIGN.md §4 §3.31): the owner manages members, and leaving or handing over is the group's. */
+    @Test
+    fun aListInAGroupLeavesAdminsAndOwnershipToTheGroup() {
+        val inGroup = asOwner(trip = false).copy(canManageAdmins = false, canTransfer = false, isInGroup = true)
+        assertEquals(listOf(Action.SET_EDITOR, Action.SET_VIEWER, Action.REMOVE), MembershipRules.actions(editorRow, inGroup))
+        assertEquals(emptyList(), MembershipRules.actions(adminRow, inGroup), "a grouped list's admins are its group's")
+        assertEquals(MembershipRules.Leave.ViaGroup, MembershipRules.leave(inGroup, null))
+        // Someone who is not the owner still just leaves, and a plain list's owner is unchanged.
+        assertEquals(MembershipRules.Leave.Enabled, MembershipRules.leave(inGroup.copy(me = editor), null))
+        assertEquals(MembershipRules.Leave.Enabled, MembershipRules.leave(asOwner(trip = false), admin))
     }
 
     @Test
