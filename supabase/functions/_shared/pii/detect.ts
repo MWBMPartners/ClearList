@@ -624,8 +624,8 @@ function handles(c: Ctx) {
 // An entry code after "gate", "door", "lockbox" and the like: "gate code 4821", "the lockbox by the door is code 7392".
 // A secret (R-03): never restored, as no feature needs one.
 const ACCESS = rx(`${B0}(?:${ci(L.ACCESS_CODE)})${B1}[^\\n\\d]{0,30}?${B0}(?:${ci("code|pin|combination|combo|passcode")})${B1}[ \\t]{0,2}[:：#=-]?[ \\t]{0,2}(?:${ci("is")}[ \\t]{1,2})?(?<v>[#*]?\\d{3,8}[#*]?)(?![\\p{L}\\p{N}])`, "dgu");
-// A password, passcode or PIN after its label: "The Wi-Fi is KalamataSun!2468", "WLAN-Passwort: 84729163", "- Wi-Fi
-// Mawar-Merah-2871!", "PIN 4417 8820#". The value is one run with no space (digit groups for a number), and it reads as
+// A password, passcode or PIN after its label: "The Wi-Fi is Seagull!Harbour77", "WLAN-Passwort: 84729163", "- WLAN
+// Birke-Linde-4471", "PIN 5521 0094#". The value is one run with no space (digit groups for a number), and it reads as
 // a secret: a digit or a symbol in it, a capital inside it, or all capitals; "Wi-Fi is free", "password is on the
 // fridge" are words.
 const SECRET = rx(`${B0}(?<lab>${ci(L.SECRET_LABELS)})${B1}[ \\t]{0,2}(?:\\([^()\\n]{1,20}\\)[ \\t]{0,2})?(?:[:：=]|-(?=[ \\t])|(?:${ci("is|was|ist|es|est|è|é|:")})(?=[ \\t]))?[ \\t]{0,3}(?:${ci("is")}[ \\t]{1,2})?["'“‘«]?(?<v>[^\\s"'“”‘’«»<>]{3,64})`, "dgu");
@@ -678,12 +678,12 @@ const ACCOUNT_LABEL = labelRe(L.ACCOUNT_LABELS);
 // A customer account may carry a short letter prefix: "Account no: SE-48820937".
 const ACCOUNT_VALUE = sticky(`(?:[A-Z]{1,3}[- ]?)?\\d(?:[ -]?\\d){5,11}(?![\\d])`);
 
-/** A value in brackets right after its label: "NIF (248173952)", "date of birth (16 April 1982)". */
+/** A value in brackets right after its label: "NIF (123456789)", "date of birth (3 March 1979)". */
 const BRACKET_OPEN = sticky(`[ \\t]{0,3}[(（][ \\t]{0,2}`);
 const BRACKET_CLOSE = sticky(`[ \\t]{0,2}[)）]`);
 
 /** [label]'s values, as [kind]. [accept] gives the value's length (0: not a value) and sees the label's text. A value may
- *  sit after markup ("Reference:</td><td>K8DPQ2") or in brackets ("NIF (248173952)"). */
+ *  sit after markup ("Reference:</td><td>K8DPQ2") or in brackets ("NIF (123456789)"). */
 function labelled(c: Ctx, label: RegExp, value: RegExp, kind: Found["kind"], accept: (v: string, colon: boolean, label: string) => number, priority = 80) {
   for (const m of matches(label, c.text)) {
     let end = m.index + m[0].length;
@@ -795,7 +795,7 @@ function ids(c: Ctx) {
   labelled(c, ID_LABEL_LOOSE, ID_VALUE, "id", accept);
   // A device's IMEI or serial is Luhn-valid as often as not: it outranks the card rule.
   labelled(c, DEVICE_LABEL, ID_VALUE, "id", accept, 86);
-  // A company's tax number, right after its legal form ("Marques & Filhos, Lda   NIF 503 118 442"), is the company's.
+  // A company's tax number, right after its legal form ("Lavandaria Sol, Lda   NIF 501 234 567"), is the company's.
   labelled(c, BUSINESS_TAX, ID_VALUE, "keep", accept, 99);
   vins(c);
   mrz(c);
@@ -855,7 +855,7 @@ function mrz(c: Ctx) {
   }
 }
 
-// An opaque token with a letter prefix and an id behind underscores ("fp_enroll_9c41e7d2b8a3", "cus_8KdP2xq7Lm"): an
+// An opaque token with a letter prefix and an id behind underscores ("bio_tpl_7f3a9c21d0", "cus_8KdP2xq7Lm"): an
 // account's, a device's or a biometric record's id.
 const OPAQUE = /(?<![\p{L}\p{N}_])[A-Za-z]{2,12}(?:_[A-Za-z0-9]{2,16}){0,3}_([A-Za-z0-9]{8,40})(?![\p{L}\p{N}_])/gu;
 function opaqueIds(c: Ctx) {
@@ -902,7 +902,7 @@ function ips(c: Ctx) {
 const HEALTH_PHRASES = rx(`${B0}(?:${Object.values(L.HEALTH).flat().map((s) => ci(s)).join("|")})${B1}`);
 const DOSE = `\\d{1,4}(?:[.,]\\d{1,3})?[ \\t]?(?:mg|mcg|µg|μg|g|ml|iu|${ci("units?")}|%)`;
 const RX = rx(`${B0}(?:${ci(L.RX_CUES)})${B1}[ \\t]{0,2}[:#-]?[ \\t]{0,2}(?<drug>\\p{L}[\\p{L}-]{2,30})(?:[ \\t]{0,2}${DOSE}(?![\\p{L}\\p{N}]))?`);
-// A cue that also means "recipe" takes a medication only with its dose: "Recept: Concerta 36 mg".
+// A cue that also means "recipe" takes a medication only with its dose: "Recept: Ritalin 10 mg".
 const RX_DOSED = rx(`${B0}(?:${ci(L.RX_CUES_DOSED)})${B1}[ \\t]{0,2}[:#-]?[ \\t]{0,2}\\p{L}[\\p{L}-]{2,30}[ \\t]{0,2}${DOSE}(?![\\p{L}\\p{N}])`);
 const DRUG = rx(`${B0}(?<drug>\\p{L}{2,25}(?:${ci(L.DRUG_SUFFIXES)}))[ \\t]{0,2}\\d{1,4}(?:[.,]\\d{1,3})?[ \\t]?(?:mg|mcg|µg|μg|ml|iu|${ci("units?")})(?![\\p{L}\\p{N}])`);
 
@@ -1013,7 +1013,7 @@ function nameAt(c: Ctx, index: number, min = 1, soft = false): [number, number] 
   // Three capital letters alone is a code (an airport, a currency), not a name.
   if (/^\p{Lu}{2,3}$/u.test(value)) return null;
   if (!value.includes("/") && (businessAfter(c.text, start + n) || L.VEHICLES.has(keyOf(words[0] ?? "")))) return null;
-  // A street whose type comes first, with its number after it: "Ship to: Odos Ermou 48".
+  // A street whose type comes first, with its number after it: "Ship to: Odos Athinas 22".
   if (/^,?[ \t]{1,2}\d/.test(c.text.slice(start + n, start + n + 4)) && FIRST_TYPE.test(keyOf(words[0] ?? ""))) return null;
   // A day or a month is a name word only beside another name word, and never before a date ("Guest: Friday 12 March").
   if (soft && words.some((w) => SOFT.has(keyOf(w)))) {
@@ -1298,7 +1298,7 @@ function ical(c: Ctx) {
   }
 }
 
-// A name in brackets right after a name: its other script or spelling ("Δήμητρα Παπαγεωργίου (Dimitra Papageorgiou)").
+// A name in brackets right after a name: its other script or spelling ("Σπύρος Καλλιγάς (Spyros Kalligas)").
 const BRACKET_NAME = sticky(`[ \\t]{0,2}[(（][ \\t]{0,2}(${NAMESEQ})[ \\t]{0,2}[)）]`);
 function bracketed(c: Ctx) {
   const found = c.names.slice(0, 200);
@@ -1365,8 +1365,8 @@ function personContext(c: Ctx, start: number, end: number): boolean {
   return /^[ \t]*$/.test(before) && /^[ \t]{0,2}[,.:!;]?[ \t]*$/.test(after); // the whole line
 }
 
-/** Greek and Cyrillic letters in Latin ones (ELOT 743 and BGN, simplified): a member whose name is written "Δήμητρα
- *  Παπαγεωργίου" is found as "Dimitra Papageorgiou" too. */
+/** Greek and Cyrillic letters in Latin ones (ELOT 743 and BGN, simplified): a member whose name is written "Σπύρος
+ *  Καλλιγάς" is found as "Spyros Kalligas" too. */
 const GREEK_PAIRS: [RegExp, string][] = [[/ου/g, "ou"], [/αι/g, "ai"], [/ει/g, "ei"], [/οι/g, "oi"], [/αυ/g, "av"], [/ευ/g, "ev"],
   [/γγ/g, "ng"], [/γκ/g, "gk"], [/μπ/g, "mp"], [/ντ/g, "nt"]];
 const SCRIPT_LETTERS: Record<string, string> = {
@@ -1399,7 +1399,7 @@ function knownNames(c: Ctx) {
     const whole = local.replace(/[^\p{L}]/gu, "");
     if (whole.length >= 5) tokens.add(whole);
     for (const t of local.split(/[._-]+/)) if (/^\p{L}{4,}$/u.test(t) && !L.ROLE_MAILBOXES.has(t)) tokens.add(t);
-    // A member's own address as an initial and a surname: "dpapageorgiou@…" spells "Papageorgiou".
+    // A member's own address as an initial and a surname: "mlindqvist@…" spells "Lindqvist".
     if (known && /^\p{L}{6,}$/u.test(local)) tokens.add(local.slice(1));
   };
   const known = (c.context.knownNames ?? []).slice(0, 20).filter((n): n is string => typeof n === "string");
@@ -1440,7 +1440,7 @@ function knownNames(c: Ctx) {
       const plain = letters(joined.replace(/['’]s$/u, "")), german = letters(translit(joined));
       if ((tokens.has(plain) || tokens.has(german)) && !L.NOT_NAMES.has(plain)) {
         const end = words[j].index! + words[j][0].length;
-        // One word that is also a place or an ordinary word ("s.munich@…", "Munich weekend") needs a person context.
+        // One word that is also a place or an ordinary word ("r.lisbon@…", "Lisbon long weekend") needs a person context.
         if (j === i && (L.PLACE_WORDS.has(plain) || L.COMMON_WORD_NAMES.has(plain)) && !personContext(c, words[i].index!, end)) continue;
         addName(c, extendBack(c, words[i].index!), extendName(c, end));
       }
@@ -1479,7 +1479,7 @@ const UPPER = /\p{Lu}/u;
 const ALNUM = /[\p{L}\p{N}]/u;
 
 /** The starts of up to three capitalised words that end right before [end], each followed by one to three spaces (an OCR
- *  line pads its columns: "Wellesley   Mews"), nearest first: "14 Quillfeather Lane" read backwards from "Lane". A plain
+ *  line pads its columns: "Thistle   Mews"), nearest first: "14 Quillfeather Lane" read backwards from "Lane". A plain
  *  scan, no pattern. */
 function wordsBefore(text: string, end: number, floor: number): number[] {
   const starts: number[] = [];
@@ -1510,7 +1510,7 @@ function numberBefore(c: Ctx, at: number, floor: number): number {
 }
 // After a type word: " Raspail" (names); " del Membrillo 23" (names then number); " 19" (number).
 const NAMES_AFTER = sticky(`[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}(?:[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}){0,2}`);
-// A house number may follow "No:" or "Nr." ("Gül Sokak No: 17"); one with "%" after it is a rate ("c/ IVA 23%").
+// A house number may follow "No:" or "Nr." ("Lale Sokak No: 9"); one with "%" after it is a rate ("c/ IVA 21%").
 const HOUSE_NO = `(?:${ci("no|nr|n[º°o]")}\\.?[ \\t]{0,2}:?[ \\t]{0,2})?${NUM}(?![\\p{L}\\p{N}%])`;
 const NAMES_NUM_AFTER = sticky(`[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}(?:[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}){0,3},?[ \\t]{1,2}${HOUSE_NO}`);
 const NUM_AFTER = sticky(`[ \\t]{1,2}${HOUSE_NO}`);
@@ -1624,7 +1624,7 @@ function addresses(c: Ctx) {
   const streets: Street[] = [];
   /** A business name: short, no digits or colon, every word capitalised but a few connectors. Commas are allowed only
    *  when [commas] ("THE LANGHAM, LONDON"), or before a legal form ("Marques & Filhos, Lda"); a tax number after it is
-   *  the business's ("… Lda   NIF 503 118 442"). A " - " ends the name ("Penrhyn Dental Care - appointment reminder"),
+   *  the business's ("… Lda   NIF 501 234 567"). A " - " ends the name ("Penrhyn Dental Care - appointment reminder"),
    *  unless the part after it is the business ("Appointment confirmed - Riverside Dental Clinic"). */
   const businessName = (raw: string, commas: boolean): boolean => {
     const parts = raw.split(/[ \t]+[-–—|][ \t]+/);

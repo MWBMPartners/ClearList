@@ -132,9 +132,9 @@ export const COMMON_WORD_NAMES = new Set([
 ]);
 
 /**
- * Well-known places (R-03). An e-mail address can spell one ("s.munich@…"), and a member's surname can be one ("Paris",
- * "London"): such a word is then a name only in a person context, as `COMMON_WORD_NAMES` is, so a trip called "Munich
- * weekend" stays readable. Bounded (about 140), lower case, folded (no accents).
+ * Well-known places (R-03). An e-mail address can spell one ("r.lisbon@…"), and a member's surname can be one ("Paris",
+ * "London"): such a word is then a name only in a person context, as `COMMON_WORD_NAMES` is, so a trip called "Lisbon
+ * long weekend" stays readable. Bounded (about 140), lower case, folded (no accents).
  */
 export const PLACE_WORDS = new Set([
   "london", "paris", "berlin", "munich", "munchen", "hamburg", "frankfurt", "cologne", "koln", "vienna", "wien", "zurich",
@@ -500,7 +500,7 @@ export const BUSINESS_LEAD = alt([
   "branch", "office", "clinic", "surgery", "practice", "theatre", "theater", "cinema", "church", "cathedral", "stadium",
   "arena", "shop", "store", "bar", "pub", "caf[ée]", "dinner", "lunch", "breakfast", "brunch", "drinks", "concert", "gig",
   "show", "class", "tour (?:starts|leaves|departs)", "exhibition", "market",
-  // R-03: a shop's collection point ("Pick up by Dec 22 at 1 Bloor St E"; "pick up Ana at …" is not one)
+  // R-03: a shop's collection point ("Pick up by Jan 9 at 12 Market Street"; "pick up Ana at …" is not one)
   "(?:pick ?up|collect(?:ion)?)(?: (?:by|before|until) [\\p{L}\\p{N} ]{1,16}?| (?:point|location|desk|counter))",
 ]);
 export const BUSINESS_LEAD_NOT = "my|our|his|her|their|home|mum['’]?s|mom['’]?s|dad['’]?s|nan['’]?s|gran['’]?s|friend['’]?s|parents['’]?";
@@ -605,7 +605,7 @@ export const RX_CUES = alt([
   "prescrit", "ricetta", "prescritto",
 ]);
 /** Prescription cues that also mean "recipe" (SV, NL, DA, NO, PT, TR, EL): the word after one is a medication only with a
- *  dose after it ("Recept: Concerta 36 mg"; "Recept: pannenkoeken" is a recipe). */
+ *  dose after it ("Recept: Ritalin 10 mg"; "Recept: pannenkoeken" is a recipe). */
 export const RX_CUES_DOSED = alt(["recept", "resept", "receita", "re[çc]ete", "συνταγ[ήη]"]);
 
 /** Over-the-counter painkillers and remedies a receipt lists: not health data on their own. */
