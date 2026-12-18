@@ -1276,6 +1276,8 @@ public class SharedListSyncEngine(
         withLease {
             // Sharing a trip shares the whole tree, from its root (M5 §4.2; ServicesSharedListSyncEngine.swift:690-691).
             if (requireList(listId).isTripNode) return@withLease shareTree(listId, inviteRole)
+            // Sharing a group shares its root and every list in it, present and future (D7, D38).
+            if (requireList(listId).isGroup && !requireList(listId).isSharedRemotely) return@withLease shareGroupInLease(listId, inviteRole)
             val uid = myUserId
             if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
             var list = requireList(listId)
@@ -1459,8 +1461,13 @@ public class SharedListSyncEngine(
     public suspend fun shareGroup(
         groupId: UUID,
         inviteRole: InviteRole = InviteRole.EDITOR,
+    ): ShareInvite = withLease { shareGroupInLease(groupId, inviteRole) }
+
+    private suspend fun shareGroupInLease(
+        groupId: UUID,
+        inviteRole: InviteRole,
     ): ShareInvite =
-        withLease {
+        run {
             val uid = myUserId
             if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
             val group = requireList(groupId)

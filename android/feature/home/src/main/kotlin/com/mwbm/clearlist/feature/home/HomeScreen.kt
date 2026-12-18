@@ -79,6 +79,12 @@ internal data class HomeActions(
     val learnedLayout: suspend (ClearList) -> LearnedStoreLayout? = { null },
     /** The emoji the person chose per item name: only those show on the read-only view's rows. */
     val rememberedEmoji: suspend () -> Map<String, String> = { emptyMap() },
+    // Groups (docs/groups/DESIGN.md §5.3 1): the card's chevron, its menu and what opens elsewhere.
+    val onToggleGroup: (UUID) -> Unit = {},
+    val onOpenGroup: (ClearList) -> Unit = {},
+    val onShareGroup: (ClearList) -> Unit = {},
+    /** Deletes the group: [keepLists] "Delete group, keep its lists", else "Delete group and its N lists" (D17). */
+    val onDeleteGroup: (ClearList, List<ClearList>, Boolean) -> Unit = { _, _, _ -> },
 )
 
 /**
@@ -100,6 +106,8 @@ public fun HomeScreen(
     onBuyAgain: (Receipt) -> Unit = {},
     onOpenArchivedTrip: (UUID) -> Unit = {},
     inbox: HomeInbox = HomeInbox.Hidden,
+    onOpenGroup: (ClearList) -> Unit = {},
+    onShareGroup: (ClearList) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
@@ -107,7 +115,7 @@ public fun HomeScreen(
     // iOS `showArchive`; kept across Activity recreation.
     var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
-        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, onOpenArchivedTrip, inbox) {
+        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, onOpenArchivedTrip, inbox, onOpenGroup, onShareGroup) {
             HomeActions(
                 onSearch = viewModel::search,
                 onOpenList = onOpenList,
@@ -138,6 +146,10 @@ public fun HomeScreen(
                 onOpenArchivedTrip = onOpenArchivedTrip,
                 learnedLayout = viewModel::learnedLayout,
                 rememberedEmoji = viewModel::rememberedEmoji,
+                onToggleGroup = viewModel::toggleGroup,
+                onOpenGroup = onOpenGroup,
+                onShareGroup = onShareGroup,
+                onDeleteGroup = viewModel::deleteGroup,
             )
         }
     HomeScreen(
@@ -213,6 +225,12 @@ private sealed interface HomeDialog {
     data class StartFromTemplate(
         override val list: ClearList,
     ) : HomeDialog
+
+    /** Delete group: keep its lists, or delete them with it (docs/groups/DESIGN.md D17). */
+    data class DeleteGroup(
+        override val list: ClearList,
+        val lists: List<ClearList>,
+    ) : HomeDialog
 }
 
 /**
@@ -254,6 +272,13 @@ internal fun HomeScreen(
 
                 override fun clearCollected(list: ClearList) {
                     dialog = HomeDialog.ClearCollected(list, state.content.stats(list).checkedCount)
+                }
+
+                override fun deleteGroup(
+                    group: ClearList,
+                    lists: List<ClearList>,
+                ) {
+                    dialog = HomeDialog.DeleteGroup(group, lists)
                 }
 
                 override fun startFromTemplate(template: ClearList) {
@@ -354,6 +379,16 @@ internal fun HomeScreen(
                             haptics(ClearlistHaptic.SUCCESS)
                             actions.onOpenList(started)
                         }
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.DeleteGroup ->
+                DeleteGroupDialog(
+                    shown.list.name,
+                    shown.lists.size,
+                    onChoose = { keepLists ->
+                        dialog = null
+                        actions.onDeleteGroup(shown.list, shown.lists, keepLists)
                     },
                     onCancel = { dialog = null },
                 )

@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.GroupExpansion
 import com.mwbm.clearlist.core.data.HomeCardsStore
 import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.data.ListDeleterFactory
@@ -110,12 +111,14 @@ public data class HomeState(
     val archive: ArchiveContent = ArchiveContent.EMPTY,
     /** Settings ▸ Currency, for the archived lists' estimates and prices. */
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
+    /** The group cards the person collapsed, per device (§5.3 1); every other group is open. */
+    val collapsedGroups: Set<UUID> = emptySet(),
 ) {
     /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
     val showsNoResults: Boolean get() = HomeListSections.showsNoResults(query, content.sections)
 
     /** The lists Compact's quick add can add to: every one that isn't view-only (ViewsHomeView.swift:904). */
-    val quickAddLists: List<ClearList> get() = content.lists.filter { !it.isSharedViewer }
+    val quickAddLists: List<ClearList> get() = content.lists.filter { !it.isSharedViewer && !it.isGroup }
 
     /** Where Compact's quick add puts items: the list chosen, else the primary grocery list (ViewsHomeView.swift:1748-1750). */
     val quickAddTarget: ClearList? get() =
@@ -151,6 +154,8 @@ public class HomeViewModel
         private val purchases: PurchaseHistoryStore,
         /** And learns the typed name for "Your Items" (iOS `UserCustomItem.learn`). */
         private val customItems: UserCustomItemStore,
+        /** Which group cards are collapsed, per device (docs/groups/DESIGN.md §5.3 1). */
+        private val groupExpansion: GroupExpansion = GroupExpansion(),
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -222,11 +227,17 @@ public class HomeViewModel
                 }
             }
 
-        private val screenChoices: Flow<Pair<UUID?, String>> =
-            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), ::Pair)
+        private class ScreenChoices(
+            val quickAddTarget: UUID?,
+            val currency: String,
+            val collapsedGroups: Set<UUID>,
+        )
+
+        private val screenChoices: Flow<ScreenChoices> =
+            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupExpansion.collapsed, ::ScreenChoices)
 
         public val state: StateFlow<HomeState> =
-            combine(shown, deleter.state, cardInputs, members, screenChoices) { home, deletion, cards, others, (target, currency) ->
+            combine(shown, deleter.state, cardInputs, members, screenChoices) { home, deletion, cards, others, choices ->
                 // Read at each change, as iOS reads the clock as it draws: ages, the nudges' half hour, the greeting.
                 val now = clock.instant()
                 HomeState(
@@ -237,10 +248,11 @@ public class HomeViewModel
                     deleteError = deletion.errorMessage,
                     cards = cards.resolve(home.content, now),
                     otherMembers = others,
-                    quickAddListId = target,
+                    quickAddListId = choices.quickAddTarget,
                     now = now,
                     archive = home.archive,
-                    currencyCode = currency,
+                    currencyCode = choices.currency,
+                    collapsedGroups = choices.collapsedGroups,
                 )
             }.stateIn(
                 viewModelScope,
@@ -287,6 +299,36 @@ public class HomeViewModel
 
         // List actions (ViewsHomeView.swift:1247-1311, 1262-1336). Each acts on the copy the row shows; a list sync
         // removed meanwhile is left alone by the repository.
+
+        /**
+         * Deletes a group (docs/groups/DESIGN.md D17): [keepLists] leaves its lists as ordinary lists (a personal group detaches them
+         * here; the server detaches a shared group's), otherwise each is deleted first by the normal list delete.
+         */
+        public fun deleteGroup(
+            group: ClearList,
+            inGroup: List<ClearList>,
+            keepLists: Boolean,
+        ) {
+            viewModelScope.launch {
+                if (keepLists) {
+                    if (!group.isSharedRemotely) {
+                        for (list in inGroup) {
+                            repository.editList(
+                                list,
+                            ) { it.copy(groupId = null, rulesFollowGroup = true) }
+                        }
+                    }
+                } else {
+                    for (list in inGroup) repository.deleteList(list)
+                }
+                repository.deleteList(group)
+            }
+        }
+
+        /** The group card's chevron: collapses an open group and opens a collapsed one, kept on this device. */
+        public fun toggleGroup(id: UUID) {
+            groupExpansion.toggle(id)
+        }
 
         /** Swipe right or the menu: Pin / Unpin. */
         public fun togglePin(list: ClearList) {

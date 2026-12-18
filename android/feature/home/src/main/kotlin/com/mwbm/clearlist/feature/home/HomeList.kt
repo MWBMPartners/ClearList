@@ -74,6 +74,11 @@ internal interface HomeRequests {
     fun clearCollected(list: ClearList)
 
     fun startFromTemplate(template: ClearList)
+
+    fun deleteGroup(
+        group: ClearList,
+        lists: List<ClearList>,
+    )
 }
 
 /**
@@ -111,10 +116,20 @@ internal fun HomeListContent(
                 rows("pinned", sections.pinned, state, actions, appeared, requests, highlighted, positionOffset = 0)
             }
         }
-        if (sections.regular.isNotEmpty() || style == ClearlistStyle.COMPACT) {
+        if (sections.regular.isNotEmpty() || state.content.groups.isNotEmpty() || style == ClearlistStyle.COMPACT) {
             // Native titles Lists only under pinned lists.
             if (sections.pinned.isNotEmpty() || style != ClearlistStyle.NATIVE) sectionTitle("lists", listsTitle, style)
-            rows("lists", sections.regular, state, actions, appeared, requests, highlighted, positionOffset = sections.pinned.size)
+            groupSections(state, actions, appeared, requests, highlighted, positionOffset = sections.pinned.size)
+            rows(
+                "lists",
+                sections.regular,
+                state,
+                actions,
+                appeared,
+                requests,
+                highlighted,
+                positionOffset = sections.pinned.size + state.content.groups.size,
+            )
             if (style == ClearlistStyle.COMPACT && !searching) {
                 item(key = "compact-new-list", contentType = "new-list") { CompactNewListRow(actions.onNewList) }
             }
@@ -227,7 +242,7 @@ private val GROUPED_RADIUS = 22.dp
  * below; Soft the grouped card's surface; Compact bare. Returns the outer padding, the swiped part's shape and fill,
  * and what to draw between rows.
  */
-private class RowChrome(
+internal class RowChrome(
     val outer: Modifier,
     val shape: Shape,
     val fill: Color,
@@ -237,7 +252,7 @@ private class RowChrome(
 )
 
 @Composable
-private fun rowChrome(
+internal fun rowChrome(
     index: Int,
     count: Int,
     markerWidth: Dp,
@@ -291,7 +306,7 @@ private fun rowChrome(
 }
 
 /** A row's inner insets inside its chrome (Native's grouped-cell margins; the other rows pad themselves). */
-private fun Modifier.innerPadding(style: ClearlistStyle): Modifier =
+internal fun Modifier.innerPadding(style: ClearlistStyle): Modifier =
     if (style ==
         ClearlistStyle.NATIVE
     ) {
@@ -306,7 +321,7 @@ private fun Modifier.innerPadding(style: ClearlistStyle): Modifier =
  * left for Delete (with Undo) and Archive (never on a permanent list), a long press for the menu.
  */
 @Composable
-private fun ListRow(
+internal fun ListRow(
     list: ClearList,
     index: Int,
     count: Int,
@@ -384,7 +399,7 @@ private fun ListRow(
 }
 
 /** Draws the chrome's separator along the row's foot. */
-private fun Modifier.separator(chrome: RowChrome): Modifier {
+internal fun Modifier.separator(chrome: RowChrome): Modifier {
     val (start, end) = chrome.separator ?: return this
     return drawBehind {
         val y = size.height - 0.5.dp.toPx()

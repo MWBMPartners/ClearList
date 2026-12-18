@@ -1,0 +1,85 @@
+package com.mwbm.clearlist.feature.groups
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.mwbm.clearlist.core.model.RulesPreset
+import java.util.UUID
+
+/** Which of the group's own screens is showing over the group page. */
+private enum class GroupStep { PAGE, ADD_LISTS, RULES, PEOPLE }
+
+/**
+ * The group's screens (docs/groups/DESIGN.md §5.3 3, 5, 6, 7): the page, Add Lists, List Rules and the people, one over the other.
+ * Opening a list, "New list in this group" and sharing are the host's ([onOpenList], [onNewList], [onShare]); a group that has gone
+ * closes the screen ([onClose]).
+ */
+@Composable
+public fun GroupScreen(
+    groupId: UUID,
+    onClose: () -> Unit,
+    onOpenList: (UUID) -> Unit,
+    onNewList: () -> Unit,
+    onShare: (UUID) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewModel = hiltViewModel<GroupViewModel, GroupViewModel.Factory>(key = "group/$groupId") { it.create(groupId) }
+    val state by viewModel.state.collectAsState()
+    var step by remember { mutableStateOf(GroupStep.PAGE) }
+    var picked by remember { mutableStateOf(emptySet<UUID>()) }
+    val shown = state
+    if (shown == null) return
+    when (step) {
+        GroupStep.PAGE ->
+            GroupPage(
+                shown.page,
+                onDone = onClose,
+                onOpenList = onOpenList,
+                onNewList = onNewList,
+                onAddLists = { step = GroupStep.ADD_LISTS },
+                onRemoveList = viewModel::removeList,
+                onPeople = { step = GroupStep.PEOPLE },
+                onRules = { step = GroupStep.RULES },
+                onShare = { onShare(groupId) },
+                modifier = modifier,
+            )
+        GroupStep.ADD_LISTS ->
+            AddListsPicker(
+                shown.eligible,
+                picked,
+                onToggle = { id -> picked = if (id in picked) picked - id else picked + id },
+                onAdd = {
+                    viewModel.addLists(picked)
+                    picked = emptySet()
+                    step = GroupStep.PAGE
+                },
+                onSkip = {
+                    picked = emptySet()
+                    step = GroupStep.PAGE
+                },
+                modifier = modifier,
+            )
+        GroupStep.RULES ->
+            ListRulesPage(
+                shown.rules,
+                onDone = { step = GroupStep.PAGE },
+                onPreset = { preset: RulesPreset -> viewModel.setPreset(preset) },
+                onToggle = { toggle, on -> viewModel.setRules(toggle.set(shown.rules.rules, on)) },
+                onCustomise = {},
+                onReset = {},
+                modifier = modifier,
+            )
+        GroupStep.PEOPLE ->
+            GroupsPage(
+                title = stringResource(R.string.groups_page_people),
+                modifier = modifier,
+                trailing = { BarButton(stringResource(R.string.groups_done), { step = GroupStep.PAGE }, bold = true) },
+            ) { GroupPeopleSection(shown.people, shown.group.name) }
+    }
+}

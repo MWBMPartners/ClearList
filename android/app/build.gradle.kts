@@ -274,6 +274,7 @@ dependencies {
     implementation(project(":feature:auth"))
     // The name prompt before a join.
     implementation(project(":feature:sharing"))
+    implementation(project(":feature:groups"))
     // Settings, a sheet over Home.
     implementation(project(":feature:settings"))
     // The home-screen widget and its Select List screen.

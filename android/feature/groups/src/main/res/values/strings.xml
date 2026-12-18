@@ -59,6 +59,7 @@
 
     <!-- Delete a group (§2.4 D17). OWNER REVIEW. -->
     <string name="groups_delete_title">Delete “%1$s”?</string>
+    <string name="groups_delete_message">Its lists stay on your Lists unless you delete them with it.</string>
     <string name="groups_delete_keep">Delete group, keep its lists</string>
     <plurals name="groups_delete_with_lists">
         <item quantity="one">Delete group and its %1$d list</item>
