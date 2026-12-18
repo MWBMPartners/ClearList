@@ -59,19 +59,19 @@
 
     <!-- Delete a group (§2.4 D17). OWNER REVIEW. -->
     <string name="groups_delete_title">Delete “%1$s”?</string>
-    <string name="groups_delete_message">Its lists stay on your Lists unless you delete them with it.</string>
-    <string name="groups_delete_keep">Delete group, keep its lists</string>
+    <string name="groups_delete_message">Keeping its lists puts them back on Lists with the rules they have now.</string>
+    <string name="groups_delete_keep">Delete Group, Keep Its Lists</string>
     <plurals name="groups_delete_with_lists">
-        <item quantity="one">Delete group and its %1$d list</item>
-        <item quantity="other">Delete group and its %1$d lists</item>
+        <item quantity="one">Delete Group and Its %1$d List</item>
+        <item quantity="other">Delete Group and Its %1$d Lists</item>
     </plurals>
 
     <!-- The share choice (§5.3 5). OWNER REVIEW. -->
     <string name="groups_share_choice_title">Share</string>
     <string name="groups_share_group">Share %1$s</string>
-    <string name="groups_share_group_detail">Everyone you invite can use every list in the group, now and later.</string>
+    <string name="groups_share_group_detail">Everyone you invite gets every list in the group, now and later.</string>
     <string name="groups_share_list_only">Share this list only</string>
-    <string name="groups_share_list_only_detail">People you invite see just this list.</string>
+    <string name="groups_share_list_only_detail">They see %1$s and nothing else in the group.</string>
 
     <!-- Group people (§5.3 6). OWNER REVIEW. -->
     <string name="groups_people_through">Through %1$s</string>
@@ -88,14 +88,14 @@
     <string name="rules_preset_custom">Custom</string>
     <string name="rules_preset_everyday_detail">Everyday: everyone can add, tick and tidy up.</string>
     <string name="rules_preset_chores_detail">Chores: ticks wait for an admin to approve them, and only admins remove items.</string>
-    <string name="rules_preset_custom_detail">Custom: your own mix of the switches below.</string>
+    <string name="rules_preset_custom_detail">Custom: the switches below, set your own way.</string>
     <string name="rules_members_add">Members can add items</string>
     <string name="rules_members_tick">Members can tick items off</string>
     <string name="rules_tick_approval">Ticks need an admin\'s approval</string>
     <string name="rules_members_clear">Members can clear ticked items</string>
     <string name="rules_members_delete_own">Members can delete items they added</string>
-    <string name="rules_toggles_header">Members who can edit</string>
-    <string name="rules_toggles_footer">Viewers can only read. Admins can always do everything, and every removal is kept in Done and removed.</string>
+    <string name="rules_toggles_header">Rules</string>
+    <string name="rules_toggles_footer">These apply to members who can edit. Viewers can only look, and admins can always do everything. Removed items go to Done and removed.</string>
     <string name="rules_set_by">Set by %1$s</string>
     <string name="rules_following_group">Following group rules</string>
     <string name="rules_customise">Customise for this list</string>
@@ -103,7 +103,7 @@
     <string name="rules_customised">Rules for this list only</string>
     <string name="rules_saving">Saving…</string>
     <string name="rules_error">Couldn\'t save the rules. Try again.</string>
-    <string name="rules_presets_header">Start from</string>
+    <string name="rules_presets_header">Preset</string>
 
     <!-- Pending ticks (§5.3 8, §5.6). OWNER REVIEW. -->
     <string name="pending_waiting">Waiting for approval</string>
@@ -125,7 +125,7 @@
     <string name="history_title">Done and removed</string>
     <string name="history_restore">Restore</string>
     <string name="history_empty_action">Empty history</string>
-    <string name="history_empty_title">Empty history?</string>
+    <string name="history_empty_title">Empty the history?</string>
     <string name="history_empty_message">Everything in Done and removed will be cleared from this list\'s history. Restoring won\'t be possible afterwards.</string>
     <string name="history_footer">Removed items show here for 30 days.</string>
     <string name="history_none">Nothing has been removed lately.</string>

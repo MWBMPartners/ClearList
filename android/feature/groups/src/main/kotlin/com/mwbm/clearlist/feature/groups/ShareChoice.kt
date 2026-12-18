@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 @Composable
 public fun ShareChoice(
     groupName: String,
+    listName: String,
     onShareGroup: () -> Unit,
     onShareListOnly: () -> Unit,
     onCancel: () -> Unit,
@@ -57,7 +58,7 @@ public fun ShareChoice(
             style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()),
         )
         BasicText(
-            stringResource(R.string.groups_share_list_only_detail),
+            stringResource(R.string.groups_share_list_only_detail, listName),
             Modifier.padding(horizontal = 32.dp),
             style = formTextStyle(AppTextStyle.FOOTNOTE, ClearlistTheme.colors.text.copy(alpha = 0.6f)),
         )

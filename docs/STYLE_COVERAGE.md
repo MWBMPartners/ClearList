@@ -23,18 +23,18 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 15 | Smart Inbox in-app capture: Add button and menu (Files, Photos, Scan Document), "Reading and saving on device…" and result line | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxCapture.swift:100-150 | InboxCaptureViews.kt (goldens `feature/inbox/src/test/screenshots/inbox-capture`: add, saving, saved, menu) |
 | 16 | Settings ▸ Account: Download My Data row (with Sign Out and Delete Account) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsSettingsView.swift:378 (`accountActionsSection`, the neighbours' row style) | SettingsSections.kt `accountActionsSection` (goldens `feature/settings/src/test/screenshots/account-styles`: actions, busy) |
 
-| 17 | Home group card (collapsed and expanded) | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsGroupCard.swift (`styledCard`); gallery `-ClearlistGallery groupcard` | |
-| 18 | Group page | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsGroupPage.swift (`styledList`, `styledRow`); gallery `-ClearlistGallery grouppage` | |
-| 19 | New Group sheet and Add Lists picker | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsNewGroupSheet.swift; gallery `-ClearlistGallery newgroup` | |
-| 20 | Move to Group picker and its confirmation | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsNewGroupSheet.swift (`MoveToGroupSheet`); gallery `-ClearlistGallery movetogroup` | |
-| 21 | Share sheet: Share group or Share this list only | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsGroupPage.swift (`ShareChoiceContent`); gallery `-ClearlistGallery sharegroup` | |
-| 22 | Group People sheet (the People sheet on the group root) | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsShareListSheet.swift (unchanged chrome); gallery `-ClearlistGallery grouppeople` | |
-| 23 | List Rules: presets, switches, following or customised | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsListRulesView.swift; gallery `-ClearlistGallery listrules` | |
-| 24 | Pending tick row (dashed ring, clock) and the admin banner | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsComponentsItemRow.swift, ViewsPendingTicksSheet.swift; gallery `-ClearlistGallery pendingticks` | |
-| 25 | Review sheet: approve, reject, approve all | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsPendingTicksSheet.swift; gallery `-ClearlistGallery pendingreview` | |
-| 26 | Done and removed history with Restore and Empty history | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsItemHistoryView.swift; gallery `-ClearlistGallery history` | |
-| 27 | Bulk-clear undo toast | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsListDetailView.swift (`ToastBar`); gallery `-ClearlistGallery cleartoast` | |
-| Total | | 135 of 135 | 80 of 135 | | |
+| 17 | Home group card (collapsed and expanded) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsGroupCard.swift (`styledCard`); gallery `-ClearlistGallery groupcard` | HomeGroups.kt (`GroupHeader`; goldens `feature/home/src/test/screenshots/home-groups`: group-expanded, group-collapsed) |
+| 18 | Group page | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsGroupPage.swift (`styledList`, `styledRow`); gallery `-ClearlistGallery grouppage` | GroupPage.kt (goldens `feature/groups/src/test/screenshots/groups`: group-page, group-page-other-items) |
+| 19 | New Group sheet and Add Lists picker | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsNewGroupSheet.swift; gallery `-ClearlistGallery newgroup` | NewGroup.kt (new-group, new-group-empty, add-lists) |
+| 20 | Move to Group picker and its confirmation | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsNewGroupSheet.swift (`MoveToGroupSheet`); gallery `-ClearlistGallery movetogroup` | MoveToGroup.kt (move-to-group, move-confirmation, remove-confirmation) |
+| 21 | Share sheet: Share group or Share this list only | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsGroupPage.swift (`ShareChoiceContent`); gallery `-ClearlistGallery sharegroup` | ShareChoice.kt (share-choice) |
+| 22 | Group People sheet (the People sheet on the group root) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsShareListSheet.swift (unchanged chrome); gallery `-ClearlistGallery grouppeople` | GroupPeople.kt (group-people, list-only-people) |
+| 23 | List Rules: presets, switches, following or customised | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsListRulesView.swift; gallery `-ClearlistGallery listrules` | ListRulesPage.kt (rules-everyday, rules-chores, rules-custom, rules-following-group, rules-customised, rules-read-only) |
+| 24 | Pending tick row (dashed ring, clock) and the admin banner | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsComponentsItemRow.swift, ViewsPendingTicksSheet.swift; gallery `-ClearlistGallery pendingticks` | PendingTicks.kt, `CheckboxButton` `isPending` (pending-tick, item-row-pending) |
+| 25 | Review sheet: approve, reject, approve all | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsPendingTicksSheet.swift; gallery `-ClearlistGallery pendingreview` | PendingTicks.kt `PendingTicksSheet` (pending-review-admin, pending-review-member) |
+| 26 | Done and removed history with Restore and Empty history | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsItemHistoryView.swift; gallery `-ClearlistGallery history` | HistoryPage.kt (history-admin, history-member, history-empty-asking) |
+| 27 | Bulk-clear undo toast | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsListDetailView.swift (`ToastBar`); gallery `-ClearlistGallery cleartoast` | UndoBar with `cleared_toast` (clear-toast) |
+| Total | | 135 of 135 | 135 of 135 | | |
 
 Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
 
@@ -49,7 +49,7 @@ Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 i
 
 - **iOS.** Every screen draws through `styledList`, `styledRow`, `styledCard`, `styledCanvas`, `appFont` and `StyleSectionTitle`; the preset chips take `theme.selection`. The pure views (`ListRulesForm`, `ItemHistoryContent`, `PendingTicksContent`, `ShareChoiceContent`, `GroupCard`) take values, so `UtilitiesGroupGallery.swift` draws them with no server: `-ClearlistGallery groupcard | grouppage | newgroup | movetogroup | sharegroup | grouppeople | listrules | pendingticks | pendingreview | history | cleartoast`, captured in all five styles by `StylesAndKindsUITests.testNewerScreensShowInEveryStyle`.
 - **Compile-checked only.** The simulator is blocked, so none of rows 17-27 has been looked at on screen in any style.
-- **Android.** Not part of GI-01: the Android column is left open for the port, which mirrors these screens and adds a Roborazzi golden per style.
+- **Android (GA-01).** Every row draws through `ClearlistTheme` tokens, the Form rows and `Modifier.styledCard()`, with a Roborazzi golden per style, light and dark: 240 in `feature/groups/src/test/screenshots/groups` (24 states plus the pending row, ×10), 20 in `feature/home/src/test/screenshots/home-groups`. New goldens only; no existing golden changed. The Android screens are compile- and golden-checked, not looked at on a device or emulator.
 
 ## Notes and exceptions
 

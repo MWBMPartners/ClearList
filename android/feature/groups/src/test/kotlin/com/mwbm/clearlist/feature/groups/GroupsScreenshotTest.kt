@@ -82,7 +82,7 @@ class GroupsScreenshotTest(
         }
 
     @Test
-    fun shareChoice() = shoot("share-choice") { ShareChoice("Holiday", none, none, none) }
+    fun shareChoice() = shoot("share-choice") { ShareChoice("Holiday", "Packing", none, none, none) }
 
     @Test
     fun rulesEveryday() = shoot("rules-everyday") { ListRulesPage(GroupsSamples.everyday, none, {}, { _, _ -> }, none, none) }
