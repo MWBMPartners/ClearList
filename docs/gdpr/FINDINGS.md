@@ -2,15 +2,15 @@
 
 ## Summary
 
-51 rows. Counted from each row's Status column as it stands on this branch. A status that reads "as 3P-04" or "as AI-08" takes the referenced row's status (fixed).
+53 rows. Counted from each row's Status column as it stands on this branch. A status that reads "as 3P-04" or "as AI-08" takes the referenced row's status (fixed).
 
 | Status | Rows | high | medium | low-medium | low | info |
 | --- | --- | --- | --- | --- | --- | --- |
-| fixed | 39 | 5 | 17 | 2 | 15 | 0 |
+| fixed | 41 | 6 | 18 | 2 | 15 | 0 |
 | open | 0 | 0 | 0 | 0 | 0 | 0 |
 | accepted | 5 | 0 | 0 | 0 | 4 | 1 |
 | owner | 7 | 1 | 2 | 0 | 3 | 1 |
-| **Total** | **51** | **6** | **19** | **2** | **22** | **2** |
+| **Total** | **53** | **7** | **20** | **2** | **22** | **2** |
 
 - Eight fixed rows still carry an owner step (DEV-01, DEV-02, DEV-06, DEV-08, 3P-04, AI-07, DB-05, DB-07). They count as fixed; the steps are in `docs/gdpr/OWNER_CHECKLIST.md`.
 - AI-06 counts as fixed for its names and addresses; its coordinates and opted-in flags are accepted.
@@ -71,4 +71,5 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | AI-11 | S-AI | low | `count_tokens` is a second full copy of each request | fixed `01c7de0f` (same placeholdered body) |
 | RT-1 | S-AI | high | Red team (51 unseen documents): 649 leaks and 127 business-data losses: names under unlisted labels, Welsh streets, wallets, MACs, handles, missing ID labels, zero-width and fullwidth tricks, CJK, gate codes, Article 9 beyond the lexicon; over-redaction of prices ("via"), venues and business names | fixed `e6f31326` (T-02): holdout leaks 651 → 63, losses 127 → 1; inbox known names (migration `20261218160000`). Residue: bare first names of non-members, a nickname, a lower-case name, a spoken phone number (pattern matching cannot catch these); T-03 fixes the last loss |
 | DEV-14 | S-DEV | medium | Bytes still go to the model unredacted in two places: a booking PDF read whole, and Smart Inbox files captured by the iOS share extension or App Intents (no OCR sidecar there) | fixed `1e827233` (DV-03): booking PDFs go as placeholdered text or a painted page 1, never bytes; iOS share and App Intent files get a sidecar (PDFKit text; photos read by the app before upload). Raw bytes remain only for unreadable files and the signed-out own-key path. Follow-up: read photos in the extension or background refresh, so shares are not delayed |
-| RT-2 | S-AI | high | Red team round 2 (42 unseen documents, blind): 59 of 153 canaries in clear (67 unique leaks: 41 fixable, 19 inherent, 7 design) and 10 losses. Names under foreign labels, postcodes after a masked street, local ID labels and checksums, Wi-Fi passwords, bracketed values, chat and iCal names; booking scans had no sensitive gate | open: T-04 |
+| RT-2 | S-AI | high | Red team round 2 (42 unseen documents, blind): 59 of 153 canaries in clear (67 unique leaks: 41 fixable, 19 inherent, 7 design) and 10 losses. Names under foreign labels, postcodes after a masked street, local ID labels and checksums, Wi-Fi passwords, bracketed values, chat and iCal names; booking scans had no sensitive gate | fixed `be0927fc` (T-04): on holdout 2, fixable and design leaks 48 → 0; 14 inherent residue left with known names (18 without). Strict mode for sensitive booking scans; SECRET kind (never restored). One deliberate "loss": a medicine on a receipt is placeholdered as HEALTH and restored |
+| CON-01 | S-DEV | medium | The AI scan notice promised removal and had no way to withdraw the remembered "Continue" | fixed `ebb3d725` (TXT-02): short notice ("some may still be shared… By continuing, you agree… You can change this in Settings") and Settings ▸ Receipt AI ▸ Forget AI Scan Choice on both apps |
