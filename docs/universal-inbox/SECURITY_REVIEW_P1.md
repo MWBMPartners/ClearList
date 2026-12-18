@@ -26,10 +26,12 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
 | Low | 16 | P1-L1 to P1-L16 |
 | Info | 11 | P1-I1 to P1-I11 |
 
-- **Fixed in this batch:**
+- **Fixed in this batch** (commits below):
   - both high findings: P1-H1 and P1-H2;
   - two mediums: P1-M1 (both sides) and P1-M2 (the iOS half);
   - four lows whose fixes were a few lines with a clear test: P1-L9, P1-L10, P1-L11 (argument parsing) and P1-L2.
+- **Commits:** the review `1226323c`; P1-H1 `d8dee72b`; P1-H2 `d72ae9ed`; P1-M1 `74945caf`; P1-L9, P1-L10 and P1-L11 `c3648046`; P1-M2 and P1-L2 (iOS) `a4cfed76`; the red-team tests and the document corrections in the final S2-18 commit.
+- **Proof:** BE 1533/1533 (22 new: 21 in `inbox-redteam`, 1 shared vector); `deno check` clean on every entry point; iOS build-for-testing succeeds with `ClearlistSafari` and `ClearlistShare` (the iOS tests await B1).
 - **No database change was needed.** No finding in SQL was high or critical, and the cheap SQL fixes would have changed fixtures that many tests share (P1-L13). So there is no `20261218130000_inbox_security_p1.sql` and no ROLLOUT line. The name stays free for the first SQL follow-up.
 - **The release gate's four conditions** (BRIEF §5) hold on the fixed code; see "The gate's four conditions".
 - **Regression tests:** `supabase/tests/inbox-redteam.test.mjs`. It holds the cross-tenant, billing, injection, rule-bypass, reconcile-hijack, export and delete-scope, and parser-bomb cases, plus one test per fix.
@@ -77,7 +79,7 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
   - Each bracket and each `#` now owns the whitespace after it: `/^\s*(?:[[(<]\s*)?(?:system|…|ai)\s*(?:[\])>]\s*)?:/iu` and `\s*(?:#\s*)?`.
   - Both match exactly what the old patterns matched (reviewer A compared them on 200,000 random lines with no difference). The new patterns are linear: 1 MB takes about 2 ms.
 - **Test:** `inbox-redteam.test.mjs`, "P1-H1":
-  - the preflight on six hostile shapes of 100,000 characters (spaces, tabs, a label and tabs, `#` and spaces, brackets and spaces, a whole calendar of them) must finish within 1 s each. The old code took seconds each and failed;
+  - the preflight on six hostile shapes of 100,000 characters (spaces, tabs, a label and tabs, `#` and spaces, a bracket and spaces, ten long lines) must finish within 1 s each, and so must `changeCues`, `printedReferences` and `suspectLine` alone. The old code failed: 4.7 s for the spaces at 60,000 characters;
   - the old and new patterns must agree on a corpus of edge cases (bracketed roles, `#` references, no-colon lines).
 
 ### P1-H2. A shared page's JSON-LD makes the adapters quadratic
@@ -96,8 +98,8 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
 - **Fix:**
   - A linear `stripTags` (`jsonld.ts`, used by `recipe.ts` too) finds `<` and `>` with `indexOf`. An unclosed `<` ends the scan, as the regex left it.
   - `formatISODuration` reads each unit's digits by walking back from its letter.
-  - Each gives exactly what its regex gave (checked against the old regexes on random strings in the test). A digit run longer than 15 digits now reads as no value: the old code printed "1e+21h", and iOS gives nil.
-- **Test:** `inbox-redteam.test.mjs`, "P1-H2": hostile values of 256 KiB (`<` repeated, `<a` repeated, a duration of 256,000 digits) through `clean`, the recipe adapter and the whole adapter set must each finish within 1 s, and the new functions must agree with the old regexes on 3,000 random strings.
+  - Each gives exactly what its regex gave (checked against the old regexes on random strings in the test). A digit run longer than 15 digits (past a double's exact range) now reads as no value: the old code printed "1e+21h" for 22 digits, and iOS gives nil.
+- **Test:** `inbox-redteam.test.mjs`, "P1-H2": hostile values of 256 KiB (`<` repeated, `<a` repeated, a duration of 256,000 digits) through `clean`, `formatISODuration` and every adapter (a Thing, a Recipe, an Event and a Restaurant) must each finish within 1 s, and the new functions must agree with the old regexes on 3,000 random strings each. The old code failed every timing test, already at 48 KiB.
 
 ## Medium
 
@@ -131,7 +133,7 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
 - **Fix (iOS, this batch):** `forget(scope:)`, which runs on every sign-out, forced sign-out, deletion and account switch, now turns the device switch off. It comes back on only from the account's own server settings (`adopt`) or its own toggle.
 - **Left (Android, for the lead):** clear `INBOX_SMART_FILING` in `InboxAccountLifecycle.forget`, and make it `backedUp = false`.
 - **Recommended (server, later):** `inbox_submit_core` could hold an import whose owner has `smart_filing` off. That needs a wire change (CONTRACT §7 and `API_CONTRACT.md`), so it is not done here.
-- **Test:** `InboxStoreTests` "forget turns smart filing off" (iOS; written, awaiting B1). The build proves it compiles.
+- **Test:** `InboxStoreTests.forgettingAnAccountTurnsTheDeviceSwitchOffUnlessItStaysSignedIn` (iOS; written, awaiting B1). The build proves it compiles. "Delete Smart Inbox Data" keeps the switch (`forget(scope:keepSwitch:)`): the account stays signed in and its server setting stays on.
 
 ### P1-M3. Extracted fields, quotes and action payloads survive the body purge
 
@@ -157,7 +159,7 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
   - The server allows an automatic `trip.update_plans` of times and places when every auto-file gate is open (`reconcile.ts:753-755`). That would change a plan whose trip has since been shared, with no review. It would be an unauthorised shared action.
   - **Today it can't happen:** `thresholdMet` is never passed in production (`inbox-worker/index.ts`), so nothing is filed automatically in Part 1. A server fault, or the user's own `correct` (which pins only `new_ids`, `20261218100200:646-661`), can still repoint the ids.
   - **Fix before auto-file is enabled (iOS and A-05):** in `readiness`, require every id to be in the target's `new_ids` and on a personal, in-scope, unshared list; otherwise send it to review. On the server, `inbox_decide('correct')` should pin `target` and `plans[].id` as it pins `new_ids`.
-- **P1-L2. Titles are clipped by grapheme on iOS, but the server counts code points.** `InboxSafariPage` takes `prefix(300)` (`ServicesInboxSafariCapture.swift:35`) and `clip500` takes `prefix(500)` (`UtilitiesInboxMultipart.swift:306-309`). 300 flag emoji are 600 code points. **Proof (executed, reviewer B):** the server answers 400 `invalid_envelope`, and the uploader marks both the link and the selection failed. A hostile page can make its own save fail, and so can a long title in emoji or an Indic script. **Fixed:** both clip by Unicode scalars with whole clusters (`ServerBounds.text`), as Android does (`ServerBounds.kt:392`).
+- **P1-L2. Titles are clipped by grapheme on iOS, but the server counts code points.** `InboxSafariPage` takes `prefix(300)` (`ServicesInboxSafariCapture.swift:35`) and `clip500` takes `prefix(500)` (`UtilitiesInboxMultipart.swift:306-309`). 300 flag emoji are 600 code points. **Proof (executed, reviewer B):** the server answers 400 `invalid_envelope`, and the uploader marks both the link and the selection failed. A hostile page can make its own save fail, and so can a long title in emoji or an Indic script. **Fixed:** both clip by Unicode scalars, keeping whole characters (`InboxLimits.clip`, the same rule as `ServerBounds.text`, which the extensions don't build), as Android does (`ServerBounds.kt:392`). Test: `SafariHandlerTests.titlesAreCutByScalarsAsTheServerCountsThem` (awaiting B1).
 - **P1-L3. Delete and `forget` don't stop uploads already in flight.**
   - `inbox_delete_my_data` keeps capture keys (`20261218120300:7-8`), and `forget` leaves the background tasks and their `uploads/*.body` files alone (`ServicesInboxUploader.swift:298-318`).
   - An upload that finishes after the delete creates an import holding the document the user just deleted. After sign-out, the body file stays in the App Group until the task ends or the 2-day sweep.
@@ -269,7 +271,7 @@ Two highs were found (P1-H1 and P1-H2), both the S1-H1 class of an event-loop st
 
 ### 3. No duplicated financial records
 
-- **The ledger's unit is the import** (`clearlist_ai_tasks` unique on `feature, unit_ref`). A replay, a rerun, a consent resume, a quota resume and an operator requeue all reserve the same row in place. The red-team test runs each twice and counts one task and one charge.
+- **The ledger's unit is the import** (`clearlist_ai_tasks` unique on `feature, unit_ref`). A replay, a rerun, a consent resume, a quota resume and an operator requeue all reserve the same row in place. The red-team test replays a capture, asks for a consent resume twice and requeues a finished job, and counts one task, one charge and one model read. The same content in two accounts is read and charged once in each, and is never a duplicate of the other's (which would be an oracle). The service role itself can't reserve one account's import for another (`invalid_request`).
 - **On the device,** a receipt, expense or bill is made under the server's id and never overwritten. A reconciling repeat is a `duplicate` with no action. A refund line has its own server id and is applied once (`ServicesInboxReconcile.swift:557-562`).
 - **Draining another user's quota** needs that user's credential. Tasks are reserved for the import's owner only, and the per-key daily cap (20) bounds a stolen key.
 
