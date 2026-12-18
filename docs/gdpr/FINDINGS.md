@@ -4,10 +4,10 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 
 | Id | Surface | Severity | Finding | Status |
 | --- | --- | --- | --- | --- |
-| DEV-01 | S-DEV | high | Receipt and bill photos go to Anthropic whole, with no notice before the first scan (booking import has one) | open: wave 3 (notice + on-device redaction) |
+| DEV-01 | S-DEV | high | Receipt and bill photos go to Anthropic whole, with no notice before the first scan (booking import has one) | fixed: notice `faf3d847` (iOS), `936616b6` (Android); photo redaction server `18a9b45c` (DV-01), apps in DV-02 |
 | DEV-02 | S-WEB | medium | The policy says OCR text is sent for scans; the apps send only the image | fixed `cebdc23b` (text; OWNER REVIEW marks) |
 | DEV-03 | S-DEV | medium | Inbox images keep EXIF and GPS (share extension, picker, App Intents, Android share) | fixed `d917964a` (Android), `7c880a0d` (iOS) |
-| DEV-04 | S-DEV | medium | A personal Anthropic key silently re-sends a failed scan from the device | open: wave 3 (one line of notice) |
+| DEV-04 | S-DEV | medium | A personal Anthropic key silently re-sends a failed scan from the device | fixed `faf3d847`, `936616b6` ("Read with your own Anthropic key.") |
 | DEV-05 | S-DB | medium | Deleting a list or item in the app leaves its server backup copy until account deletion | server fixed `22994c68` (`clearlist_backup_prune`, API_CONTRACT §8.1); apps: wave E-01 |
 | DEV-06 | S-DEV | medium | Play data-safety notes lack the Smart Inbox; the extension privacy manifests declare nothing; the manifest says place search stays on the device | fixed `c51af9c5`, `92d561a5` (Play rows DRAFT for owner) |
 | DEV-07 | S-DEV | low-medium | Shared and Safari URLs go with their fragment and token or tracking parameters | fixed `b0d6a977` (Android), `edf54d1b` (iOS); vectors `supabase/tests/url-sanitize-vectors.json` |
@@ -15,7 +15,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | DEV-09 | S-LOG | low | Android release builds log error text | fixed `75f4d922` |
 | DEV-10 | S-DEV | low | Widgets and notifications show list text on the Lock Screen | accepted: the glanceable list is the feature; owner may choose `.privacySensitive()` |
 | DEV-11 | S-DEV | low | No app-switcher masking; Android backup includes receipts (deliberate, disclosed in draft) | accepted: disclosure via WEB-01 |
-| DEV-12 | S-DEV | low | Android inbox files get no on-device OCR sidecar, so the model sees the whole image | open: wave 3 |
+| DEV-12 | S-DEV | low | Android inbox files get no on-device OCR sidecar, so the model sees the whole image | fixed `84e6d457` (ML Kit sidecar, PDFs up to 5 pages) |
 | DEV-13 | S-DEV | low | MapKit search text goes to Apple; plain place search is not disclosed | fixed `92d561a5` (manifest comment) |
 | WEB-01 | S-WEB | high | The published privacy page omits the Article 13 sections (they are draft-flagged off): lawful bases, processors, transfers, retention, rights, controller address, Smart Inbox | owner: approve text, fill address and company number, then publish |
 | WEB-02 | S-WEB | medium | Draft text discloses FCM, OpenFreeMap, backup, usage records and transfers that the published page doesn't | owner: with WEB-01 |
@@ -38,7 +38,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | AI-05 | S-AI | medium | The extraction `Link:` line carries the URL query (e-mail, `mc_eid`) | fixed `cfd1db35` (query and fragment become `⟦QUERY_n⟧`) |
 | AI-06 | S-AI | medium | trip-ai sends typed names and addresses in plan names; coordinates to 4 decimals; the opted-in needs flags | names and addresses fixed (blanked, never restored); coordinates to 4 decimals and the opted-in needs flags accepted: they are the feature, under its opt-in |
 | AI-07 | S-AI | medium | The sensitive gate holds back a sole trader's invoice (payee IBAN) and a shopping note naming a medication | fixed for the invoice (`01c7de0f`); statements and pharmacy receipts still held, as they should be. Owner: the invoice schema has no payee-bank field |
-| AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | open: DV-01 (on-device redaction of photos, server plan + client painting) |
+| AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | server fixed `18a9b45c` (redact-plan: 0 leaks and 0 opaque parts on the corpus with simulated painting); apps in DV-02 |
 | DB-01 | S-DB | medium | A deleted person's display name stays on other people's list items and feed rows | fixed `b6974096` (`20261218150000`: names and ids become NULL; both apps already render NULL) |
 | DB-02 | S-DB | medium | Text a leaver typed into shared trips, lists and bills stays whole with the group, including special-category notes | owner: keep (the group's content), scrub identifiers in it, or offer the leaver a choice |
 | DB-03 | S-DB | low | A deleted person's user id stays in `last_modified_by` on lists and items | fixed `b6974096` |
@@ -53,3 +53,4 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | AI-09 | S-AI | low | Classify's digit rule ate a date next to a phone and blanked a hotel's own phone | fixed `cfd1db35` (dates, times and amounts never join a phone; business labels keep their phone) |
 | AI-10 | S-AI | low | Image and PDF parts are opaque to any server check | as AI-08 |
 | AI-11 | S-AI | low | `count_tokens` is a second full copy of each request | fixed `01c7de0f` (same placeholdered body) |
+| RT-1 | S-AI | high | Red team (51 unseen documents): 649 leaks and 127 business-data losses: names under unlisted labels, Welsh streets, wallets, MACs, handles, missing ID labels, zero-width and fullwidth tricks, CJK, gate codes, Article 9 beyond the lexicon; over-redaction of prices ("via"), venues and business names | open: T-02 |
