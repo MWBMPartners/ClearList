@@ -1,10 +1,15 @@
 -- Smart Inbox schedules (pg_cron and pg_net). CONTRACT.md section 13 and 16.4; BLOCKERS.md B6 item 4.
 --
--- Run as postgres, after the inbox migrations, pg_cron and pg_net are enabled, and the two Vault secrets exist:
+-- Run as postgres, after the inbox migrations, pg_cron and pg_net are enabled, and the Vault secrets exist:
 --   inbox_worker_url    the full URL of the inbox-worker function (https://<ref>.supabase.co/functions/v1/inbox-worker)
---   inbox_worker_secret the same value as the function secret INBOX_WORKER_SECRET
--- The jobs never contain either value: the kick function reads both from vault.decrypted_secrets at run time and does
--- nothing while either is missing. Create the Vault secrets with the dashboard (Project settings, Vault) or
+--   inbox_cron_secret   the same value as the function secret INBOX_CRON_SECRET: the cron lanes' own secret, which may
+--                       start every mode (S1-M2 step 3)
+--   inbox_worker_secret the same value as the function secret INBOX_WORKER_SECRET: the kick secret inbox-ingest and
+--                       inbox-api hold. Once INBOX_CRON_SECRET is set on the worker it starts 'instant' passes only. Until
+--                       inbox_cron_secret exists the kick function falls back to this one, so the old single secret
+--                       keeps working while you roll the two out.
+-- The jobs never contain any value: the kick function reads them from vault.decrypted_secrets at run time and does
+-- nothing while the URL or both secrets are missing. Create the Vault secrets with the dashboard (Project settings, Vault) or
 -- supabase/scripts/inbox-rollout.md section "Secrets"; this file creates no secret and holds no value.
 --
 -- Idempotent: each job is unscheduled by name and scheduled again, so running it twice leaves exactly one of each.
@@ -49,7 +54,7 @@ $schedule$;
 
 -- Read-only: what is scheduled now, and which Vault secret NAMES exist (never values).
 -- SELECT jobname, schedule, active FROM cron.job WHERE jobname LIKE 'inbox-%' OR jobname LIKE 'clearlist-inbox-%' ORDER BY jobname;
--- SELECT name FROM vault.secrets WHERE name IN ('inbox_worker_url', 'inbox_worker_secret');
+-- SELECT name FROM vault.secrets WHERE name IN ('inbox_worker_url', 'inbox_cron_secret', 'inbox_worker_secret');
 
 -- ── UNSCHEDULE (rollback). Remove the "--> " prefix from the block below and run it. Safe to run twice. ──────────
 --> DO $unschedule$

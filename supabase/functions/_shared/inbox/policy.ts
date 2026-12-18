@@ -22,7 +22,9 @@ export type ReviewReason =
   | "not_opted_in" | "auto_file_off" | "threshold_not_met" | "unanchored" | "rule_conflict" | "rule_dismiss" | "rule_not_automated"
   | "domain_paused"
   /** S2-10: a shopping list names no list (the person picks one); a page that lists an event proves no booking. */
-  | "list_needs_target" | "not_booked";
+  | "list_needs_target" | "not_booked"
+  /** S2-20: the adapter's flags copied as reasons, so the device says why the item waits (CONTRACT §17). */
+  | "zone_assumed" | "recurrence_ignored" | "truncated";
 
 export type PolicyInput = {
   domain: PolicyDomain;
@@ -274,7 +276,10 @@ export function decide(input: PolicyInput): Decision {
   const v = input.validation;
   const flagged = validationFlags(v);
   if (flagged.length > 0) d = { ...d, fieldFlags: [...new Set([...d.fieldFlags, ...flagged])], reasons: [...d.reasons, "validation_failed"] };
-  if (input.flags.includes("not_booked")) d = { ...d, reasons: [...d.reasons, "not_booked"] };
+  // The adapter's own flags are shown as reasons (each also makes the item low_evidence below, so none is ever auto-filed).
+  for (const flag of ["not_booked", "zone_assumed", "recurrence_ignored", "truncated"] as const) {
+    if (input.flags.includes(flag)) d = { ...d, reasons: [...d.reasons, flag] };
+  }
   if (!v || v.level !== "verified" || input.flags.length > 0 || input.mustReview) d = { ...d, reasons: [...d.reasons, "low_evidence"] };
 
   // A receipt that looks like one already filed is for a person to confirm.

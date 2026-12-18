@@ -89,6 +89,12 @@
 > owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see "Smart Inbox digest and urgent alerts"
 > below.
 >
+> **`20261218120200_inbox_loose_ends` is NOT applied to any database.** Smart Inbox batch S2-20 (branch
+> `local/inbox-loose-ends`, 18 December 2026): learned rules read the page a capture was shared from
+> (`source_url`), and an operator's requeue of a dead job reserves no task. It replaces three earlier functions in
+> place and needs `20261218110000_inbox_rules`, `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`; push it
+> with the other inbox migrations, only with the owner's approval (B6 item 1); see "Smart Inbox loose ends" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -153,7 +159,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has forty-one files and no table
+Pending migrations go out in two pushes. Step A has forty-three files and no table
 drops. Thirty are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000` and `20261216150000_trip_ai` (17 December).
 The thirty-first, `20261217120000_membership_succession`, is not applied yet (see
@@ -166,10 +172,11 @@ The thirty-first, `20261217120000_membership_succession`, is not applied yet (se
 `20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation") and the thirty-eighth,
 `20261218110200_inbox_ops` (see "Smart Inbox operations and retention"), the thirty-ninth,
 `20261218110300_inbox_domains` (see "Smart Inbox remaining domains"), the fortieth,
-`20261218110400_inbox_domains_more` (the same section) and the forty-first,
-`20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups") and the forty-second,
-`20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts"). Step B, the one destructive
-file, waits for the legacy-table export. Thirty-three step A files sort after the drop
+`20261218110400_inbox_domains_more` (the same section), the forty-first,
+`20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups"), the forty-second,
+`20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts") and the forty-third,
+`20261218120200_inbox_loose_ends` (see "Smart Inbox loose ends"). Step B, the one destructive
+file, waits for the legacy-table export. Thirty-four step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -177,7 +184,8 @@ file, waits for the legacy-table export. Thirty-three step A files sort after th
 `20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
-`20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`), so production applies
+`20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
+`20261218120200`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -206,13 +214,15 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last eleven are live (trip_ai since
+# Expected: these files in this order. All but the last thirteen are live (trip_ai since
 # 17 December 2026), so the dry run now lists only
 # 20261217120000_membership_succession, 20261218100000_inbox_core,
 # 20261218100100_inbox_queue_ledger, 20261218100200_inbox_device_rpcs,
 # 20261218100300_inbox_worker, 20261218110000_inbox_rules,
 # 20261218110100_inbox_reconcile, 20261218110200_inbox_ops,
-# 20261218110300_inbox_domains and 20261218120000_inbox_s1_fixes:
+# 20261218110300_inbox_domains, 20261218110400_inbox_domains_more,
+# 20261218120000_inbox_s1_fixes, 20261218120100_inbox_notify and
+# 20261218120200_inbox_loose_ends:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -255,6 +265,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218110400_inbox_domains_more
 #   20261218120000_inbox_s1_fixes
 #   20261218120100_inbox_notify
+#   20261218120200_inbox_loose_ends
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2107,3 +2118,24 @@ Configure website release URL and pinned SFTP host keys separately per
 [web/README.md](../web/README.md). Neither placeholder URLs nor absent Apple
 credentials are release-ready. Repository branch-rule protection requires a
 repository administrator; access for this session is not administrative.
+
+## Smart Inbox loose ends (`20261218120200_inbox_loose_ends`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-20. It needs
+`20261218110000_inbox_rules`, `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`. Push it with the inbox
+migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1). It replaces three functions in place and adds
+no table, column or grant.
+
+- **Rules learn from shared pages.** `inbox_submit_core` keeps the page a capture was shared from as
+  `inbox_imports.source->>'source_url'`, but `inbox_record_rule_evidence` and `inbox_rule_from_action` read
+  `source->>'url'`, so a host rule never learned from a shared page. Both now read `source_url`. The TypeScript engine
+  (`rules.ts` `scopesOf`, fed `source_url` by the pipeline) already agreed. Evidence recorded before the migration is
+  not rewritten; the next decision on an import re-records it.
+- **A lazy requeue.** `inbox_requeue_dead` no longer reserves a task. The job goes back pending with no task and the
+  import queued in the job's lane; the worker reserves through `inbox_reserve_for_job` just before its first model
+  call, as for a new capture. The skips `quota_exhausted` and `spend_cap` are gone from the requeue (the hold happens
+  at the worker, with the usual `quota_held` import).
+
+Code and scripts that ship with it, with no SQL: an ICS cancellation notice reaches reconciliation as a cancellation
+(`trip.cancel_plans`, always review); the cron lane has its own kick secret (see "Separate cron kick secret" under
+"Smart Inbox review follow-ups"); the iOS share-extension test and the scanned-PDF OCR fallback.

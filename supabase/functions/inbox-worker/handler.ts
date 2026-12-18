@@ -14,8 +14,13 @@
  *      {"started":false,"reason":"busy"|"rate"} and runs nothing. The lease ends with the pass.
  *  A lost start only delays work: pg_cron starts the next pass within a minute.
  *
- *  Errors are {error, message}: 405, 401 (a wrong secret), 400 (a bad body) and 503 (no secret configured on the function:
- *  the worker is off until the owner sets one). One log line per request: status and mode. Never content. */
+ *  Two secrets (SECURITY_REVIEW_S1.md S1-M2 step 3). INBOX_CRON_SECRET belongs to pg_cron's lanes and may start any mode.
+ *  INBOX_WORKER_SECRET is the one inbox-ingest and inbox-api hold for their kick, so it may start `instant` only once a
+ *  cron secret is set: a leaked ingest or api secret can't drive the scheduled batch lanes. Until the cron secret is set
+ *  the worker secret alone is accepted for every mode (the old single-secret setup keeps working).
+ *
+ *  Errors are {error, message}: 405, 401 (a wrong secret), 403 (the worker secret, for a mode only the cron secret may
+ *  start), 400 (a bad body) and 503 (no secret configured on the function: the worker is off until the owner sets one). One log line per request: status and mode. Never content. */
 
 import { json } from "../_shared/http.ts";
 import { pollOvernight, submitOvernight } from "./batch.ts";
@@ -30,8 +35,11 @@ export const ISOLATE_PASSES: Readonly<Record<Mode, number>> = { instant: 2, "bat
 export const ISOLATE_STARTS_PER_MINUTE = 60;
 
 export interface WorkerHandlerDeps {
-  /** INBOX_WORKER_SECRET; empty or missing means the function is not configured. */
+  /** INBOX_WORKER_SECRET (the kick secret of inbox-ingest and inbox-api); empty or missing, and with no [cronSecret], means
+   *  the function is not configured. */
   secret: string;
+  /** INBOX_CRON_SECRET (pg_cron's lanes). Once set, [secret] may start `instant` passes only. */
+  cronSecret?: string;
   worker: () => WorkerDeps;
   /** EdgeRuntime.waitUntil in production. */
   background: (start: () => Promise<void>) => void;
@@ -39,7 +47,7 @@ export interface WorkerHandlerDeps {
 }
 
 const log = (status: number, fields: Record<string, string | number | boolean> = {}) => console.log(JSON.stringify({ fn: "inbox-worker", status, ...fields }));
-const fail = (status: number, message: string) => json({ error: status === 401 ? "unauthenticated" : status === 503 ? "unconfigured" : "invalid_request", message }, status);
+const fail = (status: number, message: string) => json({ error: status === 401 ? "unauthenticated" : status === 403 ? "forbidden" : status === 503 ? "unconfigured" : "invalid_request", message }, status);
 
 async function safeEqual(a: string, b: string): Promise<boolean> {
   const hash = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
@@ -72,14 +80,20 @@ export function createWorkerHandler(deps: WorkerHandlerDeps): (req: Request) => 
   return async (req) => {
     try {
       if (req.method !== "POST") { const res = fail(405, "Use POST."); res.headers.set("Allow", "POST"); log(405); return res; }
-      if (!deps.secret) { log(503); return fail(503, "The worker is not configured."); }
+      const cronSecret = deps.cronSecret ?? "";
+      if (!deps.secret && !cronSecret) { log(503); return fail(503, "The worker is not configured."); }
       const header = req.headers.get("Authorization") ?? "";
-      if (!header.startsWith("Bearer ") || !(await safeEqual(header.slice(7), deps.secret))) { log(401); return fail(401, "Not authorised."); }
+      if (!header.startsWith("Bearer ")) { log(401); return fail(401, "Not authorised."); }
+      const bearer = header.slice(7);
+      // Both comparisons always run, so the time taken doesn't say which secret was close.
+      const [isCron, isKick] = await Promise.all([cronSecret ? safeEqual(bearer, cronSecret) : false, deps.secret ? safeEqual(bearer, deps.secret) : false]);
+      if (!isCron && !isKick) { log(401); return fail(401, "Not authorised."); }
       const text = await req.text();
       let mode: unknown;
       try { mode = text.length > 256 ? null : (JSON.parse(text) as { mode?: unknown })?.mode; } catch { mode = null; }
       if (typeof mode !== "string" || !(MODES as readonly string[]).includes(mode)) { log(400); return fail(400, "Send {\"mode\": \"instant\", \"batch-submit\" or \"batch-poll\"}."); }
       const chosen = mode as Mode;
+      if (!isCron && cronSecret && chosen !== "instant") { log(403, { mode: chosen }); return fail(403, "This secret may start instant passes only."); }
 
       // The cheap reject: nothing reaches the database.
       const at = now();

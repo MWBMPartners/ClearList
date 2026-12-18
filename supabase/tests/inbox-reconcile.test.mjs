@@ -401,6 +401,45 @@ test("a cancellation of a known booking is read by rules, with no paid call, and
   assert.equal((await entityRow(f, train.recorded.entity)).version, 2);
 }));
 
+const icsEvent = (uid, extra = "") => ["BEGIN:VEVENT", `UID:${uid}`, "DTSTAMP:20270101T000000Z", "DTSTART:20270322T180000Z", "SUMMARY:Choir rehearsal", extra, "END:VEVENT"].filter(Boolean).join("\n");
+const calendar = (events, method = "") => ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//EN", method, ...events, "END:VCALENDAR", ""].filter((l) => l !== "").join("\n") + "\n";
+
+test("an ICS cancellation notice cancels the entity its UID names: trip.cancel_plans, always review, no paid call (S2-20)", () => withFixture(async (f) => {
+  const uid = "choir-2027-03@example.test";
+  const first = await processImport(f, owner, "train", { text: calendar([icsEvent(uid)]) });
+  assert.deepEqual([first.post.outcome, first.action.kind, first.log.sends], ["new", "trip.add_plans", 0]);
+  await applied(f, first.action.id);
+
+  const cancel = await processImport(f, owner, "train", { text: calendar([icsEvent(uid, "STATUS:CANCELLED")], "METHOD:CANCEL") });
+  assert.deepEqual([cancel.pre.next, cancel.log.sends, cancel.log.counts], ["settle", 0, 0], "settled before any paid step");
+  assert.deepEqual([cancel.post.outcome, cancel.post.uncertain, cancel.post.charge, cancel.post.status], ["cancellation", false, false, "needs_review"]);
+  assert.deepEqual(cancel.action.payload, { new_ids: {}, target: { action: first.action.id },
+    plans: [{ id: first.action.payload.new_ids.plans[0], title: "Choir rehearsal" }] });
+  assert.deepEqual([cancel.action.kind, cancel.action.policy, cancel.action.state], ["trip.cancel_plans", "review", "proposed"]);
+  assert.equal(await sqlAnswer(f, "trip.cancel_plans", cancel.action.payload), null);
+  assert.deepEqual(await entityRow(f, first.recorded.entity).then((e) => [e.version, e.state]), [2, "cancelled"]);
+  await assert.rejects(f.seedAction(cancel.imp, { ordinal: 1, kind: "trip.cancel_plans", payload: cancel.action.payload, policy: "auto", state: "approved" }),
+    (e) => e.code === "23514" && /inbox_actions_review_only/.test(e.message));
+  // The same notice again is a repeat; another notice for it (STATUS only, other words) has nothing left to cancel.
+  const again = await processImport(f, owner, "train", { text: calendar([icsEvent(uid, "STATUS:CANCELLED")], "METHOD:CANCEL") });
+  assert.deepEqual([again.post.outcome, again.action], ["duplicate", null]);
+  const third = await processImport(f, owner, "train", { text: calendar([icsEvent(uid, "STATUS:CANCELLED")]) });
+  assert.deepEqual([third.post.outcome, third.post.reasons], ["duplicate", ["already_cancelled"]]);
+}));
+
+test("an ICS cancellation of nothing known, or of a booking of several events, is held for a person with no action (S2-20)", () => withFixture(async (f) => {
+  const unknown = await processImport(f, owner, "train", { text: calendar([icsEvent("nobody-knows-this@example.test", "STATUS:CANCELLED")], "METHOD:CANCEL") });
+  assert.deepEqual([unknown.pre.next, unknown.post.outcome, unknown.post.status, unknown.post.charge, unknown.post.reasons, unknown.action],
+    ["settle", "uncertain", "needs_review", false, ["cancellation_unlinked", "no_entity"], null]);
+  assert.equal(unknown.log.sends, 0);
+  // A calendar of two events is one booking; a notice for one of them can't say which plan, so it asks.
+  const [a, b] = ["series-a@example.test", "series-b@example.test"];
+  const two = await processImport(f, owner, "train", { text: calendar([icsEvent(a), icsEvent(b).replace("20270322", "20270323")]) });
+  await applied(f, two.action.id);
+  const part = await processImport(f, owner, "train", { text: calendar([icsEvent(a, "STATUS:CANCELLED")], "METHOD:CANCEL") });
+  assert.deepEqual([part.post.outcome, part.post.reasons, part.action], ["uncertain", ["which_legs"], null]);
+}));
+
 test("an uncertain cancellation goes to review: a day that is none of the booking's, an unknown booking, or a leg it can't place", () => withFixture(async (f) => {
   const flight = await processImport(f, owner, "flight");
   await applied(f, flight.action.id);

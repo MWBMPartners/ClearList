@@ -45,6 +45,66 @@ struct InboxOCRTests {
         return url
     }
 
+    /// A PDF whose pages are only pictures of `words` (no text layer), as a scanner makes: each page is a rendered image.
+    private func scannedPDF(words: [String]) throws -> URL {
+        let url = temp("pdf")
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
+        try renderer.writePDF(to: url) { context in
+            for word in words {
+                context.beginPage()
+                let size = CGSize(width: 1224, height: 1584)
+                let picture = UIGraphicsImageRenderer(size: size).image { image in
+                    UIColor.white.setFill()
+                    image.fill(CGRect(origin: .zero, size: size))
+                    ("Scanned page\n\(word)" as NSString).draw(in: CGRect(x: 80, y: 120, width: 1060, height: 600), withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 110, weight: .semibold), .foregroundColor: UIColor.black,
+                    ])
+                }
+                picture.draw(in: CGRect(x: 0, y: 0, width: 612, height: 792))
+            }
+        }
+        return url
+    }
+
+    @Test func aScannedPDFWithNoTextLayerIsReadWithVision() async throws {
+        let url = try scannedPDF(words: ["Alpha"])
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(InboxOCR.readPDF(url).text == nil, "the generated PDF has no text layer")
+        let result = await InboxOCR.read(url, mime: "application/pdf")
+        let text = try #require(result.text)
+        #expect(text.localizedCaseInsensitiveContains("Alpha"))
+        #expect(result.pages == 1)
+    }
+
+    @Test func aScannedPDFIsReadOnlyToItsFirstFivePages() async throws {
+        let url = try scannedPDF(words: ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf"])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = await InboxOCR.read(url, mime: "application/pdf")
+        let text = try #require(result.text)
+        #expect(InboxOCR.maxScannedPDFPages == 5)
+        #expect(text.localizedCaseInsensitiveContains("Alpha") && text.localizedCaseInsensitiveContains("Echo"))
+        #expect(!text.localizedCaseInsensitiveContains("Foxtrot") && !text.localizedCaseInsensitiveContains("Golf"))
+        #expect(result.pages == 7)
+        #expect(InboxTextSidecar.fits(text))
+    }
+
+    @Test func aTextLayerStillWinsOverTheScanFallbackAndACancelledReadGivesNothing() async throws {
+        let layered = try generatedPDF()
+        let scanned = try scannedPDF(words: ["Alpha"])
+        defer { try? FileManager.default.removeItem(at: layered); try? FileManager.default.removeItem(at: scanned) }
+        let fromLayer = await InboxOCR.readPDFWithScanFallback(layered)
+        #expect(fromLayer == InboxOCR.readPDF(layered), "a PDF with a text layer is never rendered")
+        let cancelled = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await InboxOCR.recognizeScannedPDF(scanned)
+        }.value
+        #expect(cancelled == nil)
+        let broken = temp("pdf")
+        try Data("not a pdf".utf8).write(to: broken)
+        defer { try? FileManager.default.removeItem(at: broken) }
+        #expect(await InboxOCR.read(broken, mime: "application/pdf") == InboxOCRResult())
+    }
+
     @Test func recognisesTextInARenderedImage() async throws {
         let url = try renderedImage()
         defer { try? FileManager.default.removeItem(at: url) }

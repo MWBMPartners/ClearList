@@ -76,7 +76,8 @@ CHECK_SQL="select 'pg_cron' as item, exists(select 1 from pg_extension where ext
 union all select 'pg_net', exists(select 1 from pg_extension where extname='pg_net')
 union all select 'vault', exists(select 1 from pg_extension where extname='supabase_vault')
 union all select 'vault secret inbox_worker_url', exists(select 1 from vault.secrets where name='inbox_worker_url')
-union all select 'vault secret inbox_worker_secret', exists(select 1 from vault.secrets where name='inbox_worker_secret');"
+union all select 'vault secret inbox_worker_secret', exists(select 1 from vault.secrets where name='inbox_worker_secret')
+union all select 'vault secret inbox_cron_secret (optional until set)', exists(select 1 from vault.secrets where name='inbox_cron_secret');"
 if [ -n "${INBOX_PREFLIGHT_DB_URL:-}" ] && command -v psql >/dev/null 2>&1; then
   if OUT="$(psql "$INBOX_PREFLIGHT_DB_URL" -X -A -t -F '|' -v ON_ERROR_STOP=1 -c "$CHECK_SQL" 2>/dev/null)"; then
     printf '%s\n' "$OUT" | while IFS='|' read -r item present; do
@@ -95,10 +96,11 @@ echo "[5] Function secrets (names only)"
 if [ -n "$REF" ]; then
   if SL="$(supabase secrets list --project-ref "$REF" 2>/dev/null)"; then
     NAMES="$(printf '%s\n' "$SL" | awk -F'|' 'NF>=2 { n=$1; gsub(/[[:space:]]/,"",n); if (n ~ /^[A-Z][A-Z0-9_]*$/ && n != "NAME") print n }')"
-    for want in INBOX_WORKER_SECRET INBOX_MODEL_MODE ANTHROPIC_API_KEY; do
+    for want in INBOX_WORKER_SECRET INBOX_CRON_SECRET INBOX_MODEL_MODE ANTHROPIC_API_KEY; do
       if printf '%s\n' "$NAMES" | grep -qx "$want"; then echo "  set      $want"; else
         case "$want" in
           INBOX_WORKER_SECRET) bad "INBOX_WORKER_SECRET is not set (the worker answers 503 unconfigured)" ;;
+          INBOX_CRON_SECRET) warn "INBOX_CRON_SECRET is not set (the one worker secret still starts every mode; set it so a leaked ingest secret can't drive the batch lanes)" ;;
           *) warn "$want is not set (fine while the model is simulated; required for INBOX_MODEL_MODE=live)" ;;
         esac
       fi
