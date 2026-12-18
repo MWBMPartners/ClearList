@@ -8,7 +8,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | DEV-02 | S-WEB | medium | The policy says OCR text is sent for scans; the apps send only the image | fixed `cebdc23b` (text; OWNER REVIEW marks) |
 | DEV-03 | S-DEV | medium | Inbox images keep EXIF and GPS (share extension, picker, App Intents, Android share) | fixed `d917964a` (Android), `7c880a0d` (iOS) |
 | DEV-04 | S-DEV | medium | A personal Anthropic key silently re-sends a failed scan from the device | fixed `faf3d847`, `936616b6` ("Read with your own Anthropic key.") |
-| DEV-05 | S-DB | medium | Deleting a list or item in the app leaves its server backup copy until account deletion | server fixed `22994c68` (`clearlist_backup_prune`, API_CONTRACT §8.1); apps: wave E-01 |
+| DEV-05 | S-DB | medium | Deleting a list or item in the app leaves its server backup copy until account deletion | fixed: server `22994c68`, apps `956091b1` (backup prune after every backup run) |
 | DEV-06 | S-DEV | medium | Play data-safety notes lack the Smart Inbox; the extension privacy manifests declare nothing; the manifest says place search stays on the device | fixed `c51af9c5`, `92d561a5` (Play rows DRAFT for owner) |
 | DEV-07 | S-DEV | low-medium | Shared and Safari URLs go with their fragment and token or tracking parameters | fixed `b0d6a977` (Android), `edf54d1b` (iOS); vectors `supabase/tests/url-sanitize-vectors.json` |
 | DEV-08 | S-3P | low-medium | Printed item names go to Open Food Facts with the device IP, by default | fixed `7d8abf88`, `1fb2df25` (canonical name); a Settings switch is an owner choice |
@@ -45,7 +45,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | DB-04 | S-DB | low | Account deletion misses owner-less storage objects outside `inbox-private` | fixed `b6974096` (every bucket) |
 | DB-05 | S-DB | medium | Derived inbox data (evidence, drafts, payloads, snapshots) outlives the retention purge, even at 0 days (P1-M3) | fixed `b6974096` (`20261218150100`: at the purge, derived data shrinks to what matching, reconciliation and undo read; quotes, validation, questions and typed drafts go). Applied-action payloads stay for undo: owner may choose a second clock (P1-M3) |
 | DB-06 | S-DB | low | `inbox_jobs.carry` and `inbox_events.detail` run on their own clocks; events.detail held content | fixed `b6974096` (carry purged with the body; events.detail kept to ids, codes and counts on every write) |
-| DB-07 | S-DB | medium | No account-wide export: access and portability are met for the inbox only | server fixed `22994c68` (`clearlist_account_export`, API_CONTRACT §12; leaver coverage 15 → 43 of 50 tables); apps: wave E-01 |
+| DB-07 | S-DB | medium | No account-wide export: access and portability are met for the inbox only | fixed: server `22994c68`, apps `956091b1` (E-01: "Download My Data" in Settings ▸ Smart Inbox, shown to every signed-in person; one zip with the account export, the inbox export and a README). Owner: consider moving the row to the Account section so it is easier to find |
 | DB-08 | S-DB | low | The Apple Maps cache can hold an address for up to 24 hours after deletion | accepted: the cache key is an HMAC with the functions' secret, so no row links to a person; entries expire in 24 h |
 | DB-09 | S-DB | low | Capture-key and plan-grant labels survive "Delete Smart Inbox Data" by design | owner: say so in the sheet's wording |
 | DB-10 | S-DB | info | Supabase Auth internals, Edge logs and backups can't be measured here | owner: ask Supabase |
