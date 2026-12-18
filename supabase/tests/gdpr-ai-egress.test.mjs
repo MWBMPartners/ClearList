@@ -296,7 +296,8 @@ await quiet(async () => {
       const step = await routeOvernight(textInput(d), routerDeps(client));
       let output;
       if (step.kind === "batch") {
-        await client.submitBatch([{ customId: randomUUID(), body: step.body }]);
+        // Digit-free, as the hold-outs do: a random UUID can spell a canary number by chance (it once spelled a sort code).
+        await client.submitBatch([{ customId: randomUUID().replace(/\d/g, "a"), body: step.body }]);
         // The result comes back the next morning: the map is rebuilt from the same stored text, never kept.
         const result = readEnvelope(cannedMessage(step.body, echoReply(step.body, DOMAIN_OF[d.kind])).message, step.body.model);
         const resumed = await resumeOvernight(textInput(d), JSON.parse(JSON.stringify(step.state)), result, routerDeps(client));
