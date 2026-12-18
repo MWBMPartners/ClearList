@@ -330,4 +330,13 @@ class WidgetTest {
         val rows = WidgetContent.large(snapshot, Instant.parse("2026-12-18T10:00:00Z")).rows
         assertEquals(mapOf("Bins" to true, "Dishes" to false), rows.associate { it.item.name to it.item.isPending })
     }
+
+    /** The widget's picker and the watch leave a group root out: it holds no items (docs/groups/DESIGN.md D40). */
+    @Test
+    fun `a group root is not a list the widget can show`() {
+        val group = ClearList(name = "Holiday", layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP)
+        val inside = ClearList(name = "Packing", groupId = group.id)
+        val data = WidgetSnapshots.of(listOf(group, inside), emptyMap(), emptyMap(), "alice", "")
+        assertEquals(listOf("Packing"), data.lists.map { it.name })
+    }
 }

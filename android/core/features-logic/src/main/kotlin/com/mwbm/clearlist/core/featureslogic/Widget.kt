@@ -132,12 +132,14 @@ public object WidgetSnapshots {
      * format (iOS `ContentView.widgetSnapshots`, ServicesCompanionInbox.swift).
      */
     public fun of(
-        lists: List<ClearList>,
+        allLists: List<ClearList>,
         items: Map<ListKey, List<ListItem>>,
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
     ): WidgetData {
+        // A group root holds no items (D4): the pickers, the widget and the watch leave it out (docs/groups/DESIGN.md D40).
+        val lists = allLists.filter { !it.isGroup }
         val snapshots =
             lists.map { list ->
                 val listItems = items[list.key].orEmpty()
