@@ -10,6 +10,7 @@
  *  A request that errors or expires is retried the next night (the job goes back to pending), and goes to review after the
  *  second night, with no charge. The provider's client here is the simulated Message Batches API unless live mode is set. */
 
+import { logCode } from "../_shared/log.ts";
 import type { OvernightState } from "../_shared/inbox/router.ts";
 import { resumeOvernight, routeOvernight } from "../_shared/inbox/router.ts";
 import type { MessagesBody, ModelResult } from "../_shared/inbox/model.ts";
@@ -107,7 +108,7 @@ export async function submitOvernight(deps: WorkerDeps): Promise<PassSummary> {
   }
   if (entries.length > 0) {
     try { await submitEntries(deps, entries, summary); }
-    catch (e) { log(deps, { event: "submit_failed", code: e instanceof StoreError ? e.hint ?? e.code ?? "unknown" : "unknown" }); summary.unavailable += entries.length; summary.batched -= entries.length; }
+    catch (e) { log(deps, { event: "submit_failed", code: e instanceof StoreError ? logCode(e.hint ?? e.code) : "unknown" }); summary.unavailable += entries.length; summary.batched -= entries.length; }
   }
   return summary;
 }
@@ -198,7 +199,7 @@ export async function pollOvernight(deps: WorkerDeps): Promise<PassSummary> {
       await store.batchMark(b.batch_id, "ended");
     }
   } catch (e) {
-    log(deps, { event: "poll_failed", code: e instanceof StoreError ? e.hint ?? e.code ?? "unknown" : "unknown" });
+    log(deps, { event: "poll_failed", code: e instanceof StoreError ? logCode(e.hint ?? e.code) : "unknown" });
     summary.stopped = "claim_failed";
   }
   log(deps, { event: "pass", mode: "batch-poll", claimed: summary.claimed, completed: summary.completed, retried: summary.retried, dead: summary.dead });

@@ -63,10 +63,10 @@ function consoleCalls() {
 /** Interpolations a log line may carry: codes, counts, status numbers and class names, never content. */
 const SAFE_INTERPOLATIONS = new Set([
   "signal.aborted ? \"timeout\" : \"network\"", "res.status", "spec.name", "spec.name.charAt(0).toUpperCase()", "spec.name.slice(1)",
-  "this.label", "code", "error.code", "platform === \"apns\" ? \"APNs\" : \"FCM\"", "r.status",
+  "this.label", "code", "error.code", "platform === \"apns\" ? \"APNs\" : \"FCM\"", "r.status", "logCode(r.reason)",
 ]);
 /** Interpolations that print a value a provider chose. Each is a finding in BASELINE_3P_LOGS.md; empty when all are fixed. */
-const KNOWN_RAW_INTERPOLATIONS = new Set(['list-notify/handler.ts: r.reason ?? ""']);
+const KNOWN_RAW_INTERPOLATIONS = new Set([]);
 
 test("console inventory: the calls are the reviewed ones, and none interpolates anything but codes", () => {
   const calls = consoleCalls();
@@ -76,7 +76,7 @@ test("console inventory: the calls are the reviewed ones, and none interpolates 
     for (const m of args.matchAll(/\$\{([^}]*)\}/g)) if (!SAFE_INTERPOLATIONS.has(m[1].trim())) raw.add(`${file}: ${m[1].trim()}`);
     // Anything passed after the message must be a class name, a status or a code.
     const rest = args.replace(/^(`[^`]*`|"[^"]*")/, "").replace(/^,\s*/, "");
-    if (rest) assert.match(rest, /^(log|REFUSED_LOG|err instanceof Error \? err\.name : "unknown"|e instanceof Error \? e\.name : "unknown"|\(error as \{ code\?: unknown \}\)\.code \?\? "unknown"|JSON\.stringify\(.*\))$/, `${file}: unreviewed argument ${rest}`);
+    if (rest) assert.match(rest, /^(log|REFUSED_LOG|err instanceof Error \? err\.name : "unknown"|e instanceof Error \? e\.name : "unknown"|logCode\(\(error as \{ code\?: unknown \}\)\.code\)|JSON\.stringify\(.*\))$/, `${file}: unreviewed argument ${rest}`);
   }
   ratchet(raw, KNOWN_RAW_INTERPOLATIONS, "raw interpolations");
   // The functions with no console call at all.
@@ -291,13 +291,7 @@ const DRIVERS = {
  * Locations where a canary or secret is printed today and should not be: "driver: persona/kind". Every entry names a
  * finding in docs/gdpr/BASELINE_3P_LOGS.md. Empty means the logs are clean on this corpus.
  */
-const KNOWN_LEAKS = new Set([
-  // LOG-01: list-notify logs the push provider's "reason" string verbatim (`APNs 400 <reason>`).
-  "list-notify: ava/*",
-  // LOG-02: the worker logs a database error's `hint` (or `code`) verbatim as the log's `code`.
-  "inbox-worker (handler): ava/*",
-  "inbox-worker (handler): long-line",
-]);
+const KNOWN_LEAKS = new Set([]);
 
 test("logs: no canary, credential or raw body in anything the Edge functions print, on any driven path", async () => {
   const found = new Set();

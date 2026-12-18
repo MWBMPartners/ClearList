@@ -20,6 +20,7 @@
  *  read, settles with no model call) and after it (an update, a repeat, or something new). When it can't answer, the S1-08
  *  amendment guard stands in for it. */
 
+import { logCode } from "../_shared/log.ts";
 import {
   type AdapterRegistry, type DomainDraft, type EvidenceMap, type ExtractionInput, inputFromItem, type ProposedAction, SLICE_DOMAINS,
   type SliceDomain, type StructuredData,
@@ -467,7 +468,7 @@ async function reconcileFor(ctx: Context, deps: WorkerDeps, extra: Partial<Recon
     return await reconcile({ owner: ctx.job.owner_id, importId: ctx.job.import_id, input: ctx.input, gates: gatesOf(ctx.loaded, deps), ...extra }, ctx.reconcile);
   } catch (e) {
     if (e instanceof StoreError && e.stale) throw e;
-    log(deps, { event: "reconcile_unavailable", code: e instanceof StoreError ? e.hint ?? e.code ?? "unknown" : e instanceof Error ? e.name : "unknown" });
+    log(deps, { event: "reconcile_unavailable", code: e instanceof StoreError ? logCode(e.hint ?? e.code) : e instanceof Error ? e.name : "unknown" });
     return null;
   }
 }
@@ -790,7 +791,7 @@ export async function guarded(job: Job, deps: WorkerDeps, run: () => Promise<Job
         await store.complete(job, "needs_review", false, "domain_paused");
         return { kind: "completed", status: "needs_review", charged: false };
       }
-      if (e instanceof StoreError) { log(deps, { event: "store_error", code: e.hint ?? e.code ?? "unknown" }); return e.stale ? { kind: "stale" } : { kind: "unavailable" }; }
+      if (e instanceof StoreError) { log(deps, { event: "store_error", code: logCode(e.hint ?? e.code) }); return e.stale ? { kind: "stale" } : { kind: "unavailable" }; }
       if (e instanceof ConsentHeld) { await store.complete(job, "consent_held", false, null); return { kind: "completed", status: "consent_held", charged: false }; }
       if (e instanceof OverCeiling) { await store.complete(job, "needs_review", false, "over_ceiling"); return { kind: "completed", status: "needs_review", charged: false }; }
       if (e instanceof AiHeld) { await store.defer(job, e.reason, e.delayS); return { kind: "deferred", reason: e.reason }; }
@@ -857,7 +858,7 @@ export async function runInstant(deps: WorkerDeps, options: { claimWindowMs?: nu
     if (deps.now() >= window) { summary.stopped = "deadline"; break; }
     let jobs: Job[];
     try { jobs = await deps.store.claim("instant", INSTANT.limit, INSTANT.leaseSeconds); }
-    catch (e) { log(deps, { event: "claim_failed", code: e instanceof StoreError ? e.hint ?? e.code ?? "unknown" : "unknown" }); summary.stopped = "claim_failed"; break; }
+    catch (e) { log(deps, { event: "claim_failed", code: e instanceof StoreError ? logCode(e.hint ?? e.code) : "unknown" }); summary.stopped = "claim_failed"; break; }
     if (jobs.length === 0) break;
     summary.claimed += jobs.length;
     for (const o of await Promise.all(jobs.map((j) => processJob(j, pass)))) tally(summary, o);
