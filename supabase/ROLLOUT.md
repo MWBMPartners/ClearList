@@ -2035,6 +2035,11 @@ doesn't name this RPC: it is service-only and server-internal).
   `20261218120000_inbox_s1_fixes.sql` with its `REVOKE` and `GRANT` lines. The worker then passes no names (the detector
   still finds what it finds without them). Nothing was stored, so nothing needs cleaning.
 - Evidence: `supabase/tests/gdpr-known-names.test.mjs`.
+- **The detector changes of the same branch (R-02, `docs/gdpr/REDTEAM_1.md`).** No migration: they ship with
+  `inbox-worker`, `parse-receipt` and `trip-ai`. Placeholders change, so an overnight import submitted before the deploy
+  and read after it goes to review uncharged (the same digest check), and a device's photo plan made before the
+  deploy gets one `REDACTION_STALE` 409 and plans again. No placeholder kind was added, so the redaction plan's `kind`
+  list is unchanged.
 
 ## Smoke and lifecycle checks
 
