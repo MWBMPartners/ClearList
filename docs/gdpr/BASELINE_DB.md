@@ -218,3 +218,51 @@ Severity as in FINDINGS.md. Evidence is a test key or a measured row; the lead m
 ## 8. Tests
 
 `supabase/tests/gdpr-erasure.test.mjs` (7 tests): seeding coverage, account deletion, delete-my-data, retention 0, retention 30, export coverage, ids. Helpers `supabase/tests/gdpr/db-world.mjs`, classification `supabase/tests/gdpr/erasure-known.mjs`. Together with the scanner's 5, 12 pass.
+
+## 9. After S-01 (branch `local/gdpr-sql`)
+
+Four new migrations, none live (`supabase/ROLLOUT.md` "GDPR erasure, minimisation and export"). The ratchet (`gdpr/erasure-known.mjs`) was worked down with them; every remaining entry has its reason there.
+
+| Operation | Before: keys (a / b) | After: keys (a / b) |
+| --- | --- | --- |
+| Account deletion | 48 (40 / 8) | 42 (41 / 1) |
+| `inbox_delete_my_data` | 4 (4 / 0) | 4 (4 / 0) |
+| Retention, 0 days | 24 (13 / 11) | 16 (16 / 0) |
+| Retention, 30 days | 22 (12 / 10) | 14 (14 / 0) |
+
+| Finding | Fix | Where |
+| --- | --- | --- |
+| DB-01, DB-03 | `clearlist_handover_shared_items` (with `clearlist_leaver_names` and `clearlist_release_list_names`): `added_by` on the leaver's items, `checked_by`, `crossed_out_by` and `list_activity.target_name` holding one of the leaver's names (profile and memberships) on the lists of every tree the leaver is on, and `last_modified_by` holding the leaver's id on any list or item, become NULL. Items, lists and feed rows stay with the group. Both apps render NULL with no change ("Added 2 min ago", no "Collected by", "someone" in the feed). | `20261218150000_gdpr_account_erasure` |
+| DB-04 | `clearlist_deletion_storage` lists the leaver's prefix in every bucket. `STORAGE_KNOWN.account` is now empty. | same |
+| DB-05 | A trigger on `inbox_imports.body_purged_at` runs `clearlist_inbox_minimise` when the retention pass blanks a body: the table in `docs/universal-inbox/CONTRACT.md` §16.4 ("Derived data at the body purge"). Blanked: `evidence` quotes, `validation`, `question`, typed drafts, non-code `match`, anything in `applied_ids` but ids and fingerprints, a superseded or hidden dismissed payload beyond its ids, any draft or snapshot key no reader reads. | `20261218150100_gdpr_inbox_minimise` |
+| DB-06 | `inbox_jobs.carry` is cleared with the body; a trigger on `inbox_events` keeps only the writers' keys with ids, codes, counts and flags on every write (and the migration cleans what is stored). The writers were already content-free; only seeded or future content is dropped. | same |
+| DB-07 | `clearlist_account_export(cursor, limit)`, authenticated, paged: profile, auth e-mail, push devices without tokens, lists, items, trips, plans, votes, RSVPs, invites, bills, splits, settlements, recurring bills, recipes, trip-AI data, usage and the AI ledger, and a pointer to the inbox export. Coverage of Ava's tables went from 15 of 49 "yes" to 43 of 50 (the 50th is the sealed-push key table, a secret); `EXPORT_KNOWN` keeps the rest with reasons. Wire contract: `android/docs/API_CONTRACT.md` §12. | `20261218150200_gdpr_account_export` |
+| DEV-05 | `clearlist_backup_prune(p_lists, p_forget)`: deletes the items of a personal list the device no longer holds and the personal lists it deleted, and skips anything shared or not the caller's. Needs the apps to call it: API_CONTRACT §8.1. | `20261218150300_gdpr_personal_backup_prune` |
+| DB-08 | Accepted, not changed: the Maps cache has no user link (its key is an HMAC with the functions' secret, which SQL doesn't hold), and one would add personal data and a cross-user link. Rows live 24 h plus at most 10 minutes. An owner option: a daily cron that deletes expired rows (today they go only when a later put runs). | none |
+
+**What is kept by design after the body purge, and why (retention, `a` entries).**
+- `inbox_extractions.draft`: matching a later import against an earlier one reads the booking kind, title, reference, number, dates and places, or a receipt's merchant, date, currency and total (`inbox_worker_load` related, `match.ts` `factsOf` :96-122). The test "matching reads the same facts" checks the facts are identical before and after.
+- `inbox_extractions.evidence`: only each booking reference's `verified` flag (`match.ts:104`). The P1-M3 note that "nothing reads evidence after the import ends" was not quite right: matching reads the flag, so blanking it would demote a later match from `reference` to `unverified_reference`.
+- `inbox_actions.payload` of an applied or undone action: undo has no time limit, and both apps parse the whole payload with strict parsers that require its free text (iOS `ServicesInboxApplier.swift:1212-1297`, Android `InboxApplier.kt:1389-1529`; a device that hasn't compensated an undo yet parses it too). Reducing it needs a client change first (below).
+- `inbox_entity_versions.snapshot`: reconciliation checks an amendment, cancellation or refund against the latest version's legs, provider, price and receipt totals (`reconcile.ts:103-119`, `:479-560`, `:703-752`).
+
+**Client changes for the lead to hand on.**
+1. DEV-05: both apps call `clearlist_backup_prune` after each backup run (API_CONTRACT §8.1, with the tests to add).
+2. DB-07: both apps add "Download My Data", fetching every page of `clearlist_account_export` and of the inbox export (API_CONTRACT §12).
+3. Optional, to minimise applied payloads too: make undo's compensation parse only `new_ids`, `applied_ids` and the reconcile `changes` (lenient on missing free text) on both platforms; then the server can reduce an applied payload to those after a second clock (an owner decision, P1-M3).
+
+## 10. Owner decisions
+
+Left unchanged on purpose. Each needs the owner's choice before any code.
+
+**DB-02: a per-person scrub of shared content.** What the leaver typed into a shared list, trip or bill (an address, a passport number, an allergy note) stays whole with the new owner. Options:
+- (a) Keep as now: shared content belongs to the group, like a message in a group chat. Say so in the policy and in the deletion sheet. No code.
+- (b) Scrub identifiers only: on deletion, mask strings that look like cards, IBANs, passports, phones and e-mails inside the leaver's own items, notes and bill lines (the typed-placeholder rules of G-D1), leaving the text otherwise. Cheap and deterministic, but it edits the group's list under them and can't catch names or free-text health data.
+- (c) Let the leaver choose per list: "leave my items" or "remove my items" in the deletion flow (a new `p_keep_items` on the handover, and an apps change). Removal can break the others' plans, splits and votes, so bills would keep their lines unnamed.
+- (d) Remove the leaver's items' notes and free-text fields (`notes`, `link`, `booking_ref`, place fields) but keep the item names. A middle ground with a clear rule.
+
+**DB-09: capture-key labels survive "Delete Smart Inbox Data".** The label is typed by the owner and may name them ("Ava's iPhone"). Options: (a) keep and say in the sheet that devices stay connected; (b) blank labels in `inbox_delete_my_data` (the key still works; the app shows "iPhone"); (c) revoke every key too (the next capture re-registers, iOS P1-L3 already revokes the device's key first).
+
+**DB-10: Supabase-internal data the repo can't measure.** `auth.identities`, `auth.audit_log_entries` (IP addresses, e-mail), MFA and one-time-token tables, Edge function logs and backups. Options: (a) check on the live project, read-only, that the Auth delete removes identities and what the audit log keeps and for how long, then state it in the policy; (b) add a periodic deletion of old audit-log rows if the project allows it (Supabase manages that schema); (c) accept Supabase's retention and name it in the policy's retention table.
+
+**DB-11: anonymised ledger rows.** `clearlist_ai_spend` (user and task nulled) and bill rows (places "former", settlements unnamed) keep model, token and money facts with no link to the person. Options: (a) accept: they are not personal data once unlinked, and the stayers' split maths and the operator's cost history need them; (b) delete the AI ledger rows on account deletion (cost history loses them; caps are per account, so nothing else changes); (c) aggregate them per day and model after N days, then delete the rows.
