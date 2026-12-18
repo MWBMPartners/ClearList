@@ -121,7 +121,8 @@ public object InboxPayloads {
     private val PLAN_KINDS = setOf("flight", "hotel", "train", "event", "other")
 
     // Names a client must never use to say whose data this is, compared with case, "_" and "-" removed, at every depth.
-    private val OWNER_KEYS = setOf("owner", "ownerid", "ownerref", "userid", "user", "uid", "accountid", "account", "createdby", "sub", "tenant", "tenantid")
+    private val OWNER_KEYS =
+        setOf("owner", "ownerid", "ownerref", "userid", "user", "uid", "accountid", "account", "createdby", "sub", "tenant", "tenantid")
 
     private const val SAFE_INTEGER = 9_007_199_254_740_991.0
 
@@ -170,7 +171,14 @@ public object InboxPayloads {
                 if (oh > 23 || om > 59) return null
                 sign * (oh * 3600 + om * 60)
             }
-        val local = LocalDateTime.of(day, java.time.LocalTime.MIDNIGHT).plusHours(hour.toLong()).plusMinutes(minute.toLong()).plusSeconds(second.toLong())
+        val local =
+            LocalDateTime
+                .of(
+                    day,
+                    java.time.LocalTime.MIDNIGHT,
+                ).plusHours(hour.toLong())
+                .plusMinutes(minute.toLong())
+                .plusSeconds(second.toLong())
         val millis = if (fraction.isEmpty()) 0 else (fraction.padEnd(3, '0')).toInt()
         return local.toEpochSecond(ZoneOffset.UTC).minus(offsetSeconds).let { Instant.ofEpochSecond(it, millis * 1_000_000L) }
     }
@@ -178,7 +186,9 @@ public object InboxPayloads {
     /** A server-side time such as `captured_at` (more fraction digits than a payload's): any RFC 3339 instant, or null. */
     public fun timestamp(value: String): Instant? =
         try {
-            java.time.OffsetDateTime.parse(value).toInstant()
+            java.time.OffsetDateTime
+                .parse(value)
+                .toInstant()
         } catch (_: java.time.DateTimeException) {
             null
         }
@@ -205,8 +215,7 @@ public object InboxPayloads {
     }
 
     /** A whole number `Number.isSafeInteger` accepts. */
-    private fun JsonElement?.safeInteger(): Long? =
-        number()?.takeIf { it == floor(it) && abs(it) <= SAFE_INTEGER }?.roundToLong()
+    private fun JsonElement?.safeInteger(): Long? = number()?.takeIf { it == floor(it) && abs(it) <= SAFE_INTEGER }?.roundToLong()
 
     private fun uuid(json: JsonElement?): UUID? = json.text()?.let(Ids::parse)
 
@@ -300,13 +309,29 @@ public object InboxPayloads {
         when (kind) {
             InboxActionKind.TRIP_ADD_PLANS -> {
                 if (!only(body, setOf("new_ids", "new_trip", "plans")) || !only(ids, setOf("trip", "plans"))) fail(unknown)
-                body["new_trip"]?.let { if (!only(it, setOf("title", "destination", "start_date", "end_date"))) fail("new_trip is not valid") }
+                body["new_trip"]?.let {
+                    if (!only(
+                            it,
+                            setOf("title", "destination", "start_date", "end_date"),
+                        )
+                    ) {
+                        fail("new_trip is not valid")
+                    }
+                }
                 for (plan in (body["plans"] as? JsonArray).orEmpty()) {
-                    if (!only(plan, setOf("kind", "title", "starts_at", "ends_at", "start_date", "end_date", "place", "reference"))) fail("a plan is not valid")
+                    if (!only(
+                            plan,
+                            setOf("kind", "title", "starts_at", "ends_at", "start_date", "end_date", "place", "reference"),
+                        )
+                    ) {
+                        fail("a plan is not valid")
+                    }
                 }
             }
             InboxActionKind.RECEIPT_CREATE -> {
-                if (!only(body, setOf("new_ids", "merchant", "purchased_on", "currency", "total_minor", "items")) || !only(ids, setOf("receipt", "items"))) {
+                if (!only(body, setOf("new_ids", "merchant", "purchased_on", "currency", "total_minor", "items")) ||
+                    !only(ids, setOf("receipt", "items"))
+                ) {
                     fail(unknown)
                 }
                 for (row in (body["items"] as? JsonArray).orEmpty()) {
@@ -314,14 +339,21 @@ public object InboxPayloads {
                 }
             }
             InboxActionKind.RECIPE_CREATE -> {
-                if (!only(body, setOf("new_ids", "title", "source_url", "servings", "ingredients", "steps", "suggested_items")) || !only(ids, setOf("recipe"))) {
+                if (!only(body, setOf("new_ids", "title", "source_url", "servings", "ingredients", "steps", "suggested_items")) ||
+                    !only(ids, setOf("recipe"))
+                ) {
                     fail(unknown)
                 }
                 for (row in (body["suggested_items"] as? JsonArray).orEmpty()) {
                     if (!only(row, setOf("name", "status"))) fail("suggested_items is not valid")
                 }
             }
-            InboxActionKind.LIST_ADD_LINK -> if (!only(body, setOf("new_ids", "url", "title", "list_hint")) || !only(ids, setOf("item"))) fail(unknown)
+            InboxActionKind.LIST_ADD_LINK ->
+                if (!only(body, setOf("new_ids", "url", "title", "list_hint")) ||
+                    !only(ids, setOf("item"))
+                ) {
+                    fail(unknown)
+                }
         }
         return body
     }
@@ -377,12 +409,22 @@ public object InboxPayloads {
                 fail("trip.add_plans needs one id per plan")
             }
             val tripId = uuid(ids["trip"])
-            if (("trip" !in ids) != ("new_trip" !in body) || ("trip" in ids && tripId == null)) fail("new_trip and new_ids.trip go together")
+            if (("trip" !in ids) != ("new_trip" !in body) ||
+                ("trip" in ids && tripId == null)
+            ) {
+                fail("new_trip and new_ids.trip go together")
+            }
             var newTrip: InboxTripPayload.NewTrip? = null
             body["new_trip"]?.let { element ->
                 val trip = element as JsonObject
                 val title = text(trip["title"], 200) ?: fail("new_trip needs a title")
-                newTrip = InboxTripPayload.NewTrip(title, optionalText(trip, "destination", 200), optionalDay(trip, "start_date"), optionalDay(trip, "end_date"))
+                newTrip =
+                    InboxTripPayload.NewTrip(
+                        title,
+                        optionalText(trip, "destination", 200),
+                        optionalDay(trip, "start_date"),
+                        optionalDay(trip, "end_date"),
+                    )
             }
             val plans =
                 planList.map { item ->
@@ -394,10 +436,22 @@ public object InboxPayloads {
                     val ends = optionalStamp(plan, "ends_at")
                     val startDate = optionalDay(plan, "start_date")
                     val endDate = optionalDay(plan, "end_date")
-                    if ((starts != null && startDate != null) || (ends != null && endDate != null)) fail("a plan has a time or a date, not both")
+                    if ((starts != null && startDate != null) ||
+                        (ends != null && endDate != null)
+                    ) {
+                        fail("a plan has a time or a date, not both")
+                    }
                     InboxTripPlan(
-                        kind, title, starts?.first, ends?.first, starts?.second, ends?.second, startDate, endDate,
-                        optionalText(plan, "place", 300), optionalText(plan, "reference", 100),
+                        kind,
+                        title,
+                        starts?.first,
+                        ends?.first,
+                        starts?.second,
+                        ends?.second,
+                        startDate,
+                        endDate,
+                        optionalText(plan, "place", 300),
+                        optionalText(plan, "reference", 100),
                     )
                 }
             InboxTripPayload(tripId, planIds, newTrip, plans)
@@ -414,8 +468,18 @@ public object InboxPayloads {
             val day = body["purchased_on"].text()
             val currency = body["currency"].text()
             val total = body["total_minor"].safeInteger()
-            if (receiptId == null || lineIds == null || rows == null || rows.size > 200 || rows.size != lineIds.size || merchant == null ||
-                day == null || !isValidDay(day) || currency == null || !CURRENCY.matches(currency) || total == null || total < 0
+            if (receiptId == null ||
+                lineIds == null ||
+                rows == null ||
+                rows.size > 200 ||
+                rows.size != lineIds.size ||
+                merchant == null ||
+                day == null ||
+                !isValidDay(day) ||
+                currency == null ||
+                !CURRENCY.matches(currency) ||
+                total == null ||
+                total < 0
             ) {
                 fail("receipt.create is not valid")
             }
@@ -454,6 +518,7 @@ public object InboxPayloads {
                 if (n == null || n !in 1..1000) fail("servings is not valid")
                 servings = n.toInt()
             }
+
             fun lines(key: String): List<String> {
                 val list = body[key] as? JsonArray
                 if (list == null || list.size > 200) fail("$key must be text lines")

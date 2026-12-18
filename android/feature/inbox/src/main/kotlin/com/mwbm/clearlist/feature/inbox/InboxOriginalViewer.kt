@@ -2,7 +2,6 @@ package com.mwbm.clearlist.feature.inbox
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
@@ -40,6 +39,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import android.graphics.Color as AndroidColor
 
 /*
  * An import's original, shown inside the app (iOS shows it in Quick Look, ServicesInboxOriginal.swift): a PDF page by page, an image,
@@ -69,7 +69,15 @@ internal suspend fun readOriginal(
             when (file.extension.lowercase()) {
                 "pdf" -> pdf(file, widthPx)
                 "txt" -> OriginalPages.Text(file.readText().take(MAX_TEXT))
-                else -> BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sampleSize(file, widthPx) })?.let { OriginalPages.Pages(listOf(it)) } ?: OriginalPages.Unreadable
+                else ->
+                    BitmapFactory
+                        .decodeFile(
+                            file.path,
+                            BitmapFactory.Options().apply {
+                                inSampleSize = sampleSize(file, widthPx)
+                            },
+                        )?.let { OriginalPages.Pages(listOf(it)) }
+                        ?: OriginalPages.Unreadable
             }
         }.getOrDefault(OriginalPages.Unreadable)
     }
@@ -127,9 +135,17 @@ internal fun InboxOriginalViewer(
             when (val shown = pages) {
                 null -> Unit
                 OriginalPages.Unreadable ->
-                    BasicText(stringResource(R.string.inbox_original_unsupported), Modifier.padding(24.dp), style = appText(15f, colors.textSecondary))
+                    BasicText(
+                        stringResource(R.string.inbox_original_unsupported),
+                        Modifier.padding(24.dp),
+                        style = appText(15f, colors.textSecondary),
+                    )
                 is OriginalPages.Text ->
-                    BasicText(shown.text, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), style = appText(15f, colors.text))
+                    BasicText(
+                        shown.text,
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        style = appText(15f, colors.text),
+                    )
                 is OriginalPages.Pages ->
                     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         itemsIndexed(shown.bitmaps) { index, bitmap ->

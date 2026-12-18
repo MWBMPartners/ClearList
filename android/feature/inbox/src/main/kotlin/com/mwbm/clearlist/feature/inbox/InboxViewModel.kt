@@ -23,7 +23,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 import java.time.Instant
@@ -114,6 +113,12 @@ public class InboxViewModel
                 override fun release(file: File) = originals.release(file)
 
                 override fun relative(time: Instant): String =
-                    DateUtils.getRelativeTimeSpanString(time.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, 0).toString()
+                    DateUtils
+                        .getRelativeTimeSpanString(
+                            time.toEpochMilli(),
+                            System.currentTimeMillis(),
+                            DateUtils.MINUTE_IN_MILLIS,
+                            0,
+                        ).toString()
             }
     }

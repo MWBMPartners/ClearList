@@ -6,34 +6,34 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyManager
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
 import com.mwbm.clearlist.core.data.inbox.InboxMarkers
+import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
+import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomInboxMarkers
 import com.mwbm.clearlist.core.database.RoomRecipeStore
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseRpc
-import com.mwbm.clearlist.core.network.inbox.InboxOriginalFetcher
-import com.mwbm.clearlist.core.network.inbox.InboxOriginalLinks
-import com.mwbm.clearlist.core.network.inbox.OkHttpInboxDownload
-import com.mwbm.clearlist.feature.inbox.InboxOriginals
-import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyManager
-import com.mwbm.clearlist.core.data.inbox.InboxOutbox
-import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
-import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.datastore.EncryptedInboxCaptureKeyStore
 import com.mwbm.clearlist.core.datastore.EncryptedSecretStore
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.inbox.InboxApi
 import com.mwbm.clearlist.core.network.inbox.InboxCaptureKeyStore
 import com.mwbm.clearlist.core.network.inbox.InboxHttp
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalFetcher
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalLinks
+import com.mwbm.clearlist.core.network.inbox.OkHttpInboxDownload
 import com.mwbm.clearlist.core.network.inbox.OkHttpInboxHttp
 import com.mwbm.clearlist.core.network.inbox.SupabaseInboxTransport
 import com.mwbm.clearlist.core.platform.InboxUploadScheduler
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.feature.inbox.InboxOriginals
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -145,7 +145,13 @@ object InboxModule {
         trigger: InboxUploadTrigger,
     ): InboxStore =
         InboxStore(
-            api, { auth.accountScope }, applier, { outbox }, File(context.cacheDir, "inbox"), prefs, keys,
+            api,
+            { auth.accountScope },
+            applier,
+            { outbox },
+            File(context.cacheDir, "inbox"),
+            prefs,
+            keys,
             drain = { trigger.kick() },
         )
 
@@ -160,7 +166,17 @@ object InboxModule {
     ): InboxOriginals {
         val folder = File(context.cacheDir, "inbox-original")
         val download = OkHttpInboxDownload(client, folder)
-        val fetcher = InboxOriginalFetcher(java.net.URI(config.url).host.orEmpty(), download = { url -> download.download(url) }, directory = folder)
+        val fetcher =
+            InboxOriginalFetcher(
+                java.net
+                    .URI(config.url)
+                    .host
+                    .orEmpty(),
+                download = { url ->
+                    download.download(url)
+                },
+                directory = folder,
+            )
         return InboxOriginals(InboxOriginalLinks { name, body -> rpc.edgeFunction(name, body, SupabaseRpc.NOTIFY_TIMEOUT) }, fetcher)
     }
 }

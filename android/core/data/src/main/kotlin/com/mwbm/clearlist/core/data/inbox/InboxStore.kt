@@ -330,7 +330,11 @@ public class InboxStore(
         decision: InboxDecision,
     ): InboxDecisionOutcome {
         val account = scopeProvider()
-        if (account == ClearList.GUEST_SCOPE || action.accountScope != account) return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
+        if (account == ClearList.GUEST_SCOPE ||
+            action.accountScope != account
+        ) {
+            return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
+        }
         val id = Ids.parse(action.id) ?: return InboxDecisionOutcome.Failed(InboxApiError.Malformed)
         val result =
             try {
@@ -360,7 +364,11 @@ public class InboxStore(
      */
     public suspend fun undo(action: InboxActionRow): InboxDecisionOutcome {
         val account = scopeProvider()
-        if (account == ClearList.GUEST_SCOPE || action.accountScope != account) return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
+        if (account == ClearList.GUEST_SCOPE ||
+            action.accountScope != account
+        ) {
+            return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
+        }
         val id = Ids.parse(action.id) ?: return InboxDecisionOutcome.Failed(InboxApiError.Malformed)
         val result =
             try {
@@ -435,7 +443,8 @@ public class InboxStore(
 
     // MARK: Rows
 
-    private fun statusOf(server: String): InboxStatus? = InboxStatus.fromServerStatus(server) ?: if (server == "ready") InboxStatus.PROCESSING else null
+    private fun statusOf(server: String): InboxStatus? =
+        InboxStatus.fromServerStatus(server) ?: if (server == "ready") InboxStatus.PROCESSING else null
 
     private suspend fun rebuild() {
         if (scope == ClearList.GUEST_SCOPE) {
@@ -450,7 +459,8 @@ public class InboxStore(
         val items = outbox()?.let { box -> withContext(io) { runCatching { box.items(scope) }.getOrNull().orEmpty() } }.orEmpty()
         val itemsByImport = HashMap<String, InboxOutboxItem>()
         for (item in items) {
-            val importId = item.importId?.toString() ?: imports.values.firstOrNull { it.itemId?.lowercase() == item.id.toString().lowercase() }?.id
+            val importId =
+                item.importId?.toString() ?: imports.values.firstOrNull { it.itemId?.lowercase() == item.id.toString().lowercase() }?.id
             if (importId != null) itemsByImport[importId] = item
         }
         val built = ArrayList<Pair<String, InboxRow>>()
@@ -480,7 +490,10 @@ public class InboxStore(
         for (item in items) {
             if (item.id in known) continue
             if (item.status.isUnresolved) localUnresolved += 1
-            val stamp = java.time.format.DateTimeFormatter.ISO_INSTANT.format(item.createdAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))
+            val stamp =
+                java.time.format.DateTimeFormatter.ISO_INSTANT.format(
+                    item.createdAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS),
+                )
             built +=
                 stamp to
                 InboxRow(

@@ -55,8 +55,11 @@ public class InboxOriginalFetcher(
     public fun isAllowed(url: String): Boolean {
         val uri = runCatching { URI(url) }.getOrNull() ?: return false
         val host = uri.host?.lowercase() ?: return false
-        return uri.scheme?.lowercase() == "https" && storageHost.isNotEmpty() && host == storageHost.lowercase() &&
-            uri.userInfo == null && (uri.port == -1 || uri.port == 443)
+        return uri.scheme?.lowercase() == "https" &&
+            storageHost.isNotEmpty() &&
+            host == storageHost.lowercase() &&
+            uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443)
     }
 
     /** Downloads [url] to a private file under [directory] and returns it. */
@@ -129,7 +132,13 @@ public class OkHttpInboxDownload(
         scratch.mkdirs()
         val file = File(scratch, "dl-${UUID.randomUUID()}")
         try {
-            val request = Request.Builder().url(url).header("Cache-Control", "no-store").get().build()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("Cache-Control", "no-store")
+                    .get()
+                    .build()
             plain.newCall(request).execute().use { response ->
                 val body = response.body
                 file.outputStream().use { out ->
@@ -161,10 +170,13 @@ public class InboxOriginalLinks(
     public suspend fun originalLink(importId: UUID): String {
         val reply =
             try {
-                edge(FUNCTION, buildJsonObject {
-                    put("op", "original")
-                    put("import_id", Ids.wire(importId))
-                })
+                edge(
+                    FUNCTION,
+                    buildJsonObject {
+                        put("op", "original")
+                        put("import_id", Ids.wire(importId))
+                    },
+                )
             } catch (e: Throwable) {
                 throw InboxApiError.from(e)
             }

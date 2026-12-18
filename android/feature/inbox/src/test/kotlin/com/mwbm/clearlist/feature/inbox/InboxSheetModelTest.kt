@@ -11,13 +11,13 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.util.Locale
-import java.util.UUID
-import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+import java.util.UUID
 
 /**
  * What the Smart Inbox sheet says and does (iOS InboxSheetModelTests, ClearlistTests/InboxSheetModelTests.swift, under the same
@@ -67,9 +67,16 @@ class InboxSheetModelTest {
 
     @Test
     fun `rows group and resolved ones leave`() {
-        val asking = row(status = InboxStatus.NEEDS_REVIEW, server = "needs_review", actions = listOf(action("trip.add_plans", tripPayload, question = whichTrip)))
-        val proposed = row(status = InboxStatus.NEEDS_REVIEW, server = "needs_review", actions = listOf(action("receipt.create", receiptPayload)))
-        val done = row(status = InboxStatus.FILED, server = "filed", actions = listOf(action("receipt.create", receiptPayload, state = "applied")))
+        val asking =
+            row(
+                status = InboxStatus.NEEDS_REVIEW,
+                server = "needs_review",
+                actions = listOf(action("trip.add_plans", tripPayload, question = whichTrip)),
+            )
+        val proposed =
+            row(status = InboxStatus.NEEDS_REVIEW, server = "needs_review", actions = listOf(action("receipt.create", receiptPayload)))
+        val done =
+            row(status = InboxStatus.FILED, server = "filed", actions = listOf(action("receipt.create", receiptPayload, state = "applied")))
         val waiting = row(status = InboxStatus.RECEIVED, server = "received")
         val dismissed = row(server = "dismissed")
         assertEquals(InboxRowGroup.QUESTIONS, InboxSheetModel.group(asking))
@@ -84,7 +91,17 @@ class InboxSheetModelTest {
 
     @Test
     fun `a trip question reads its prompt and whether a new trip is allowed`() {
-        val ask = action("trip.add_plans", tripPayload, question = obj("kind" to text("which_trip"), "prompt" to text(" Which trip is this? "), "allow_new" to flag(false)))
+        val ask =
+            action(
+                "trip.add_plans",
+                tripPayload,
+                question =
+                    obj(
+                        "kind" to text("which_trip"),
+                        "prompt" to text(" Which trip is this? "),
+                        "allow_new" to flag(false),
+                    ),
+            )
         assertEquals(InboxSheetModel.Question("Which trip is this?", allowsNew = false), InboxSheetModel.question(ask))
         val bare = action("trip.add_plans", tripPayload, question = obj("kind" to text("which_trip")))
         assertEquals(InboxSheetModel.Question("Which trip does this belong to?", allowsNew = true), InboxSheetModel.question(bare))
@@ -98,7 +115,18 @@ class InboxSheetModelTest {
         assertEquals("A trip you already have, 1 plan", InboxSheetModel.destination(action("trip.add_plans", tripPayload)))
         val withNewTrip = JsonObject(tripPayload + ("new_trip" to obj("title" to text("Lisbon"))))
         assertEquals("New private trip \u201CLisbon\u201D, 1 plan", InboxSheetModel.destination(action("trip.add_plans", withNewTrip)))
-        assertEquals("The list \u201CGifts\u201D", InboxSheetModel.destination(action("list.add_link", obj("url" to text("https://a.example"), "list_hint" to text("Gifts")))))
+        assertEquals(
+            "The list \u201CGifts\u201D",
+            InboxSheetModel.destination(
+                action(
+                    "list.add_link",
+                    obj(
+                        "url" to text("https://a.example"),
+                        "list_hint" to text("Gifts"),
+                    ),
+                ),
+            ),
+        )
         assertEquals("Held for review", InboxSheetModel.destination(action("expense.create", obj())))
     }
 
@@ -117,7 +145,12 @@ class InboxSheetModelTest {
 
     @Test
     fun `a correction changes only what was edited`() {
-        val fixed = InboxSheetModel.corrected(receiptPayload, mapOf("merchant" to " Local Shop ", "purchased_on" to "2026-12-02")).jsonObject
+        val fixed =
+            InboxSheetModel
+                .corrected(
+                    receiptPayload,
+                    mapOf("merchant" to " Local Shop ", "purchased_on" to "2026-12-02"),
+                ).jsonObject
         assertEquals("Local Shop", fixed.getValue("merchant").jsonPrimitive.content)
         assertEquals("2026-12-02", fixed.getValue("purchased_on").jsonPrimitive.content)
         assertEquals(receiptPayload["total_minor"], fixed["total_minor"])
@@ -131,15 +164,60 @@ class InboxSheetModelTest {
 
     @Test
     fun `a bad correction is refused before it is sent`() {
-        assertEquals(InboxEditError.BadDate, assertFailsWith<InboxEditError> { InboxSheetModel.corrected(receiptPayload, mapOf("purchased_on" to "02/12/2026")) })
-        assertEquals(InboxEditError.BadDate, assertFailsWith<InboxEditError> { InboxSheetModel.corrected(receiptPayload, mapOf("purchased_on" to "2026-02-30")) })
-        assertEquals(InboxEditError.Empty("The shop"), assertFailsWith<InboxEditError> { InboxSheetModel.corrected(receiptPayload, mapOf("merchant" to "  ")) })
+        assertEquals(
+            InboxEditError.BadDate,
+            assertFailsWith<InboxEditError> {
+                InboxSheetModel.corrected(
+                    receiptPayload,
+                    mapOf(
+                        "purchased_on" to "02/12/2026",
+                    ),
+                )
+            },
+        )
+        assertEquals(
+            InboxEditError.BadDate,
+            assertFailsWith<InboxEditError> {
+                InboxSheetModel.corrected(
+                    receiptPayload,
+                    mapOf(
+                        "purchased_on" to "2026-02-30",
+                    ),
+                )
+            },
+        )
+        assertEquals(
+            InboxEditError.Empty("The shop"),
+            assertFailsWith<InboxEditError> {
+                InboxSheetModel.corrected(
+                    receiptPayload,
+                    mapOf(
+                        "merchant" to "  ",
+                    ),
+                )
+            },
+        )
         assertEquals(
             InboxEditError.TooLong("The title"),
             assertFailsWith<InboxEditError> { InboxSheetModel.corrected(tripPayload, mapOf("plans.0.title" to "x".repeat(201))) },
         )
-        val recipe = obj("new_ids" to obj("recipe" to text("44444444-0000-4000-8000-000000000001")), "title" to text("Soup"), "servings" to number(4))
-        assertEquals(InboxEditError.BadNumber("Servings"), assertFailsWith<InboxEditError> { InboxSheetModel.corrected(recipe, mapOf("servings" to "two")) })
+        val recipe =
+            obj(
+                "new_ids" to obj("recipe" to text("44444444-0000-4000-8000-000000000001")),
+                "title" to text("Soup"),
+                "servings" to number(4),
+            )
+        assertEquals(
+            InboxEditError.BadNumber("Servings"),
+            assertFailsWith<InboxEditError> {
+                InboxSheetModel.corrected(
+                    recipe,
+                    mapOf(
+                        "servings" to "two",
+                    ),
+                )
+            },
+        )
         assertEquals("Use a date like 2026-12-17.", InboxEditError.BadDate.message)
     }
 
@@ -148,7 +226,14 @@ class InboxSheetModelTest {
         val fixed = InboxSheetModel.corrected(receiptPayload, mapOf("merchant" to "Local Shop"))
         assertEquals("Local Shop", InboxPayloads.receipt(fixed).merchant)
         val plan = InboxSheetModel.corrected(tripPayload, mapOf("plans.0.title" to "Zetter Townhouse"))
-        assertEquals("Zetter Townhouse", InboxPayloads.trip(plan).plans.first().title)
+        assertEquals(
+            "Zetter Townhouse",
+            InboxPayloads
+                .trip(plan)
+                .plans
+                .first()
+                .title,
+        )
     }
 
     @Test
@@ -188,14 +273,36 @@ class InboxSheetModelTest {
 
     @Test
     fun `the review shows every field that will be written`() {
-        val trip = obj(
-            "new_ids" to obj("trip" to text("33333333-0000-4000-8000-000000000009"), "plans" to array(text("33333333-0000-4000-8000-000000000001"), text("33333333-0000-4000-8000-000000000002"))),
-            "new_trip" to obj("title" to text("Lisbon"), "destination" to text("Lisbon"), "start_date" to text("2026-12-20"), "end_date" to text("2026-12-23")),
-            "plans" to array(
-                obj("kind" to text("flight"), "title" to text("BA 501"), "starts_at" to text("2026-12-20T09:30:00+00:00"), "ends_at" to text("2026-12-20T12:45:00+00:00")),
-                obj("kind" to text("hotel"), "title" to text("Hotel Avenida"), "start_date" to text("2026-12-20"), "end_date" to text("2026-12-23")),
-            ),
-        )
+        val trip =
+            obj(
+                "new_ids" to
+                    obj(
+                        "trip" to text("33333333-0000-4000-8000-000000000009"),
+                        "plans" to array(text("33333333-0000-4000-8000-000000000001"), text("33333333-0000-4000-8000-000000000002")),
+                    ),
+                "new_trip" to
+                    obj(
+                        "title" to text("Lisbon"),
+                        "destination" to text("Lisbon"),
+                        "start_date" to text("2026-12-20"),
+                        "end_date" to text("2026-12-23"),
+                    ),
+                "plans" to
+                    array(
+                        obj(
+                            "kind" to text("flight"),
+                            "title" to text("BA 501"),
+                            "starts_at" to text("2026-12-20T09:30:00+00:00"),
+                            "ends_at" to text("2026-12-20T12:45:00+00:00"),
+                        ),
+                        obj(
+                            "kind" to text("hotel"),
+                            "title" to text("Hotel Avenida"),
+                            "start_date" to text("2026-12-20"),
+                            "end_date" to text("2026-12-23"),
+                        ),
+                    ),
+            )
         val plan = InboxSheetModel.fields(action("trip.add_plans", trip), locale)
         assertEquals("Lisbon", plan.first { it.id == "new_trip.destination" }.value)
         assertEquals("2026-12-20 to 2026-12-23", plan.first { it.id == "new_trip.dates" }.value)
@@ -203,15 +310,32 @@ class InboxSheetModelTest {
         assertEquals("2026-12-23", plan.first { it.id == "plans.1.until" }.value)
         val receipt =
             obj(
-                "new_ids" to obj("receipt" to text("22222222-0000-4000-8000-000000000002"), "items" to array(text("22222222-0000-4000-8000-000000000003"))),
-                "merchant" to text("S"), "purchased_on" to text("2026-12-17"), "currency" to text("GBP"), "total_minor" to number(350),
+                "new_ids" to
+                    obj(
+                        "receipt" to text("22222222-0000-4000-8000-000000000002"),
+                        "items" to array(text("22222222-0000-4000-8000-000000000003")),
+                    ),
+                "merchant" to text("S"),
+                "purchased_on" to text("2026-12-17"),
+                "currency" to text("GBP"),
+                "total_minor" to number(350),
                 "items" to array(obj("name" to text("Milk"), "quantity" to number(2), "total_minor" to number(350))),
             )
-        assertTrue(InboxSheetModel.fields(action("receipt.create", receipt), locale).first { it.id == "lines.0" }.value.startsWith("Milk"))
+        assertTrue(
+            InboxSheetModel
+                .fields(action("receipt.create", receipt), locale)
+                .first { it.id == "lines.0" }
+                .value
+                .startsWith("Milk"),
+        )
         val recipe =
             obj(
-                "new_ids" to obj("recipe" to text("44444444-0000-4000-8000-000000000001")), "title" to text("Dal"), "source_url" to text("https://example.com/dal"),
-                "servings" to number(4), "ingredients" to array(text("1 cup lentils")), "steps" to array(text("Boil.")),
+                "new_ids" to obj("recipe" to text("44444444-0000-4000-8000-000000000001")),
+                "title" to text("Dal"),
+                "source_url" to text("https://example.com/dal"),
+                "servings" to number(4),
+                "ingredients" to array(text("1 cup lentils")),
+                "steps" to array(text("Boil.")),
                 "suggested_items" to array(obj("name" to text("lentils"), "status" to text("not_on_list"))),
             )
         val fields = InboxSheetModel.fields(action("recipe.create", recipe), locale)
@@ -219,7 +343,18 @@ class InboxSheetModelTest {
         assertEquals("1 cup lentils", fields.first { it.id == "ingredients.0" }.value)
         assertEquals("Boil.", fields.first { it.id == "steps.0" }.value)
         assertEquals("lentils", fields.first { it.id == "suggested.0" }.value)
-        val link = InboxSheetModel.fields(action("list.add_link", obj("new_ids" to obj("item" to text("55555555-0000-4000-8000-000000000001")), "url" to text("https://a.example"), "list_hint" to text("Gifts"))), locale)
+        val link =
+            InboxSheetModel.fields(
+                action(
+                    "list.add_link",
+                    obj(
+                        "new_ids" to obj("item" to text("55555555-0000-4000-8000-000000000001")),
+                        "url" to text("https://a.example"),
+                        "list_hint" to text("Gifts"),
+                    ),
+                ),
+                locale,
+            )
         assertEquals("Gifts", link.first { it.id == "list_hint" }.value)
     }
 }

@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.core.database.inbox
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxApplyOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxFingerprint
 import com.mwbm.clearlist.core.data.inbox.InboxPayloadException
@@ -39,13 +38,23 @@ class InboxReviewFixTest {
         phones.forEach { it.db.close() }
     }
 
-    private fun linkPayload() = obj("new_ids" to obj("item" to uuidString()), "url" to text("https://example.com/a"), "title" to text("A page"))
+    private fun linkPayload() =
+        obj(
+            "new_ids" to obj("item" to uuidString()),
+            "url" to text("https://example.com/a"),
+            "title" to text("A page"),
+        )
 
     private suspend fun undo(
         phone: InboxPhone,
         id: UUID,
     ): InboxUndoReport? {
-        phone.api.undo(id, phone.server.actions.getValue(id).version)
+        phone.api.undo(
+            id,
+            phone.server.actions
+                .getValue(id)
+                .version,
+        )
         return phone.applier.compensate(phone.row(id))
     }
 
@@ -77,7 +86,14 @@ class InboxReviewFixTest {
             // Nothing else would match it: other place, other dates.
             val trip = phone.makeTrip("Old plans", "Elsewhere", "2030-01-01", "2030-01-05")
             val fixture = tripAction(listOf(flightPlan))
-            val payload = JsonObject(fixture.payload + ("new_ids" to obj("trip" to uuidString(trip.id), "plans" to array(*fixture.planIds.map { uuidString(it) }.toTypedArray()))))
+            val payload =
+                JsonObject(
+                    fixture.payload +
+                        (
+                            "new_ids" to
+                                obj("trip" to uuidString(trip.id), "plans" to array(*fixture.planIds.map { uuidString(it) }.toTypedArray()))
+                        ),
+                )
             val id = phone.server.addAction("trip.add_plans", payload)
             phone.applier.apply(phone.row(id))
             assertEquals(1, phone.allLists().size)
@@ -92,13 +108,28 @@ class InboxReviewFixTest {
                 val old =
                     phone.makeTrip("Lisbon", "Lisbon", "2026-12-19", "2026-12-24") { trip ->
                         if (variant == "shared") {
-                            trip.copy(isSharedRemotely = true, sharedAccountScope = ALICE, shareRole = com.mwbm.clearlist.core.model.ShareRole.OWNER, shareOwnerId = "x")
+                            trip.copy(
+                                isSharedRemotely = true,
+                                sharedAccountScope = ALICE,
+                                shareRole = com.mwbm.clearlist.core.model.ShareRole.OWNER,
+                                shareOwnerId = "x",
+                            )
                         } else {
                             trip.copy(isArchived = true)
                         }
                     }
                 val fixture = tripAction(listOf(flightPlan))
-                val payload = JsonObject(fixture.payload + ("new_ids" to obj("trip" to uuidString(old.id), "plans" to array(*fixture.planIds.map { uuidString(it) }.toTypedArray()))))
+                val payload =
+                    JsonObject(
+                        fixture.payload +
+                            (
+                                "new_ids" to
+                                    obj(
+                                        "trip" to uuidString(old.id),
+                                        "plans" to array(*fixture.planIds.map { uuidString(it) }.toTypedArray()),
+                                    )
+                            ),
+                    )
                 val id = phone.server.addAction("trip.add_plans", payload)
                 phone.applier.apply(phone.row(id))
                 val lists = phone.allLists()
@@ -107,7 +138,13 @@ class InboxReviewFixTest {
                 assertTrue(variant, phone.itemsOf(old).isEmpty())
                 assertEquals(variant, "applied", phone.server.actions[id]?.state)
                 // The trip made under a fresh id isn't one of the server's ids, so it is not acknowledged.
-                assertFalse(variant, phone.server.actions[id]?.applied?.keys?.contains(old.id.toString()) == true)
+                assertFalse(
+                    variant,
+                    phone.server.actions[id]
+                        ?.applied
+                        ?.keys
+                        ?.contains(old.id.toString()) == true,
+                )
             }
         }
 
@@ -119,17 +156,33 @@ class InboxReviewFixTest {
             assertEquals(99_999, InboxPayloads.clampedQuantity(1e300))
             assertEquals(99_999, InboxPayloads.clampedQuantity(Double.MAX_VALUE))
             assertTrue(InboxPayloads.clampedQuantity(Double.POSITIVE_INFINITY) == 1 && InboxPayloads.clampedQuantity(Double.NaN) == 1)
-            assertTrue(InboxPayloads.clampedQuantity(0.2) == 1 && InboxPayloads.clampedQuantity(2.5) == 3 && InboxPayloads.clampedQuantity(null) == 1)
+            assertTrue(
+                InboxPayloads.clampedQuantity(0.2) == 1 &&
+                    InboxPayloads.clampedQuantity(2.5) == 3 &&
+                    InboxPayloads.clampedQuantity(null) == 1,
+            )
             val phone = phone()
             val payload =
                 obj(
-                    "new_ids" to obj("receipt" to uuidString(), "items" to array(uuidString())), "merchant" to text("Shop"), "purchased_on" to text("2026-12-17"),
-                    "currency" to text("GBP"), "total_minor" to number(300), "items" to array(obj("name" to text("Gum"), "quantity" to JsonPrimitive(1e300), "total_minor" to number(300))),
+                    "new_ids" to obj("receipt" to uuidString(), "items" to array(uuidString())),
+                    "merchant" to text("Shop"),
+                    "purchased_on" to text("2026-12-17"),
+                    "currency" to text("GBP"),
+                    "total_minor" to number(300),
+                    "items" to array(obj("name" to text("Gum"), "quantity" to JsonPrimitive(1e300), "total_minor" to number(300))),
                 )
             val id = phone.server.addAction("receipt.create", payload)
             val result = phone.applier.apply(phone.row(id))
             assertIs<InboxApplyOutcome.Applied>(result.outcome, "${result.outcome}")
-            assertEquals(99_999, phone.allReceipts().single().items.first().quantity)
+            assertEquals(
+                99_999,
+                phone
+                    .allReceipts()
+                    .single()
+                    .items
+                    .first()
+                    .quantity,
+            )
         }
 
     // S1-L5
@@ -147,10 +200,11 @@ class InboxReviewFixTest {
             val receipt = Receipt(storeName = "Mine", receiptDate = Instant.now(), total = 1.0, currency = "GBP")
             phone.receipts.save(receipt)
             val action = phone.server.actions.getValue(id)
-            action.applied = checkNotNull(action.applied) + mapOf(
-                mine.id.toString() to InboxFingerprint.link(mine),
-                receipt.id.toString() to InboxFingerprint.receipt(receipt),
-            )
+            action.applied = checkNotNull(action.applied) +
+                mapOf(
+                    mine.id.toString() to InboxFingerprint.link(mine),
+                    receipt.id.toString() to InboxFingerprint.receipt(receipt),
+                )
 
             val report = assertNotNull(undo(phone, id))
             assertEquals(1, report.removed.size)
@@ -167,19 +221,44 @@ class InboxReviewFixTest {
         val url = text("https://example.com/")
         assertFailsWith<InboxPayloadException> { InboxPayloads.link(obj("new_ids" to obj("item" to item, "extra" to item), "url" to url)) }
         assertFailsWith<InboxPayloadException> { InboxPayloads.link(obj("new_ids" to obj("item" to item), "url" to url, "x" to number(1))) }
-        assertFailsWith<InboxPayloadException> { InboxPayloads.link(obj("new_ids" to obj("item" to item), "url" to url, "createdBy" to text("x"))) }
+        assertFailsWith<InboxPayloadException> {
+            InboxPayloads.link(
+                obj(
+                    "new_ids" to obj("item" to item),
+                    "url" to url,
+                    "createdBy" to text("x"),
+                ),
+            )
+        }
         val plan = JsonObject(flightPlan + ("colour" to text("red")))
         assertFailsWith<InboxPayloadException> { InboxPayloads.trip(tripAction(listOf(plan)).payload) }
-        assertFailsWith<InboxPayloadException> { InboxPayloads.trip(tripAction(listOf(flightPlan), obj("title" to text("T"), "colour" to text("red"))).payload) }
+        assertFailsWith<InboxPayloadException> {
+            InboxPayloads.trip(
+                tripAction(
+                    listOf(flightPlan),
+                    obj(
+                        "title" to text("T"),
+                        "colour" to text("red"),
+                    ),
+                ).payload,
+            )
+        }
         val line =
             obj(
-                "new_ids" to obj("receipt" to uuidString(), "items" to array(uuidString())), "merchant" to text("S"), "purchased_on" to text("2026-12-17"),
-                "currency" to text("GBP"), "total_minor" to number(1), "items" to array(obj("name" to text("A"), "total_minor" to number(1), "sku" to text("9"))),
+                "new_ids" to obj("receipt" to uuidString(), "items" to array(uuidString())),
+                "merchant" to text("S"),
+                "purchased_on" to text("2026-12-17"),
+                "currency" to text("GBP"),
+                "total_minor" to number(1),
+                "items" to array(obj("name" to text("A"), "total_minor" to number(1), "sku" to text("9"))),
             )
         assertFailsWith<InboxPayloadException> { InboxPayloads.receipt(line) }
         val recipe =
             obj(
-                "new_ids" to obj("recipe" to uuidString()), "title" to text("T"), "ingredients" to array(), "steps" to array(),
+                "new_ids" to obj("recipe" to uuidString()),
+                "title" to text("T"),
+                "ingredients" to array(),
+                "steps" to array(),
                 "suggested_items" to array(obj("name" to text("a"), "status" to text("on_list"), "aisle" to text("3"))),
             )
         assertFailsWith<InboxPayloadException> { InboxPayloads.recipe(recipe) }

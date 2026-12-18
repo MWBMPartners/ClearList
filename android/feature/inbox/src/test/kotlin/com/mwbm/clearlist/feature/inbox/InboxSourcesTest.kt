@@ -2,9 +2,9 @@ package com.mwbm.clearlist.feature.inbox
 
 import com.mwbm.clearlist.testing.iossources.AndroidStrings
 import com.mwbm.clearlist.testing.iossources.IosSources
-import java.io.File
-import org.junit.Test
 import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
 
 /**
  * The sheet's words against the Swift they come from (ViewsInboxSheet.swift, ViewsInboxRow.swift, UtilitiesInboxSheetModel.swift and
@@ -19,9 +19,16 @@ class InboxSourcesTest {
     private val status by lazy { IosSources.swift("ModelsInboxStatus.swift") }
 
     /** Swift writes a scalar as `\u{201C}`; Kotlin as `\u201C`. */
-    private fun swiftText(source: String): String = Regex("""\\u\{([0-9A-Fa-f]{1,6})}""").replace(source) { String(Character.toChars(it.groupValues[1].toInt(16))) }
+    private fun swiftText(source: String): String =
+        Regex("""\\u\{([0-9A-Fa-f]{1,6})}""").replace(source) { String(Character.toChars(it.groupValues[1].toInt(16))) }
 
-    private fun kotlinText(source: String): String = Regex("""\\u([0-9A-Fa-f]{4})""").replace(source) { it.groupValues[1].toInt(16).toChar().toString() }
+    private fun kotlinText(source: String): String =
+        Regex("""\\u([0-9A-Fa-f]{4})""").replace(source) {
+            it.groupValues[1]
+                .toInt(16)
+                .toChar()
+                .toString()
+        }
 
     @Test
     fun `the sheets words are the iOS views`() {
@@ -51,7 +58,15 @@ class InboxSourcesTest {
         val swift = swiftText(model + status)
         // Whole string literals of four characters or more with no interpolation; the keys the model reads are code, not words,
         // and are in the iOS file too.
-        val literals = Regex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"").findAll(kotlinText(kotlin)).map { it.groupValues[1] }.filter { it.length >= 4 && '$' !in it && !it.startsWith("}") }.toSet()
+        val literals =
+            Regex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"")
+                .findAll(kotlinText(kotlin))
+                .map { it.groupValues[1] }
+                .filter {
+                    it.length >= 4 &&
+                        '$' !in it &&
+                        !it.startsWith("}")
+                }.toSet()
         assertTrue("found only ${literals.size}", literals.size > 60)
         val missing = literals.filter { !swift.contains("\"$it\"") && !swift.contains(it) }
         assertTrue("not in the iOS model: $missing", missing.isEmpty())
@@ -61,10 +76,24 @@ class InboxSourcesTest {
     fun `the identifiers are iOS ones`() {
         val ids = swiftText(sheet + row)
         for (tag in listOf(
-            INBOX_SHEET_TAG, INBOX_DONE_TAG, INBOX_EMPTY_TAG, INBOX_REFRESH_ERROR_TAG, inboxRowTag("\\(rowID)"), inboxStatusTag("\\(rowID)"),
-            inboxConfirmTag("\\(id)"), inboxEditTag("\\(id)"), inboxSaveTag("\\(id)"), inboxCancelEditTag("\\(id)"), inboxDismissTag("\\(id)"),
-            inboxUndoTag("\\(id)"), inboxKeptTag("\\(id)"), inboxQuestionTag("\\(id)"), inboxNewTripTag("\\(id)"), inboxOpenTag("\\(id)"),
-            inboxOriginalTag("\\(rowID)"), inboxNoteTag("\\(rowID)"),
+            INBOX_SHEET_TAG,
+            INBOX_DONE_TAG,
+            INBOX_EMPTY_TAG,
+            INBOX_REFRESH_ERROR_TAG,
+            inboxRowTag("\\(rowID)"),
+            inboxStatusTag("\\(rowID)"),
+            inboxConfirmTag("\\(id)"),
+            inboxEditTag("\\(id)"),
+            inboxSaveTag("\\(id)"),
+            inboxCancelEditTag("\\(id)"),
+            inboxDismissTag("\\(id)"),
+            inboxUndoTag("\\(id)"),
+            inboxKeptTag("\\(id)"),
+            inboxQuestionTag("\\(id)"),
+            inboxNewTripTag("\\(id)"),
+            inboxOpenTag("\\(id)"),
+            inboxOriginalTag("\\(rowID)"),
+            inboxNoteTag("\\(rowID)"),
         )) {
             assertTrue(tag, ids.contains("\"$tag\""))
         }

@@ -18,8 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ripple
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,8 +38,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -354,7 +354,12 @@ internal fun InboxRowView(
         InboxSheetModel.holdNote(row)?.let { hold -> BasicText(hold, style = appText(13f, WarningText.color())) }
         for (action in row.actions) {
             ActionCard(
-                action, ui, candidates[action.id].orEmpty(), destinations[action.id], keptByUndo[action.id]?.size ?: 0, openers,
+                action,
+                ui,
+                candidates[action.id].orEmpty(),
+                destinations[action.id],
+                keptByUndo[action.id]?.size ?: 0,
+                openers,
                 onConfirm = {
                     scope.launch {
                         ui.working = true
@@ -434,7 +439,12 @@ internal fun InboxRowView(
             BasicText(note, Modifier.testTag(inboxNoteTag(id)), style = appText(13f, WarningText.color()))
         }
         ui.announcement?.let { said ->
-            Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = said })
+            Box(
+                Modifier.size(1.dp).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = said
+                },
+            )
         }
     }
     ui.original?.let { file ->
@@ -568,9 +578,18 @@ private fun ProposalControls(
     val question = InboxSheetModel.question(action)
     if (ui.editing == action.id) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
-            PillButton(stringResource(R.string.inbox_save_confirm), prominent = true, enabled = !ui.working, tag = inboxSaveTag(id), onClick = onSave)
             PillButton(
-                stringResource(R.string.inbox_cancel), prominent = false, enabled = !ui.working, tag = inboxCancelEditTag(id),
+                stringResource(R.string.inbox_save_confirm),
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxSaveTag(id),
+                onClick = onSave,
+            )
+            PillButton(
+                stringResource(R.string.inbox_cancel),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxCancelEditTag(id),
                 onClick = {
                     ui.editing = null
                     ui.edits.clear()
@@ -584,18 +603,33 @@ private fun ProposalControls(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
         if (trips.isEmpty()) {
-            PillButton(stringResource(R.string.inbox_confirm), prominent = true, enabled = !ui.working, tag = inboxConfirmTag(id), onClick = onConfirm)
+            PillButton(
+                stringResource(R.string.inbox_confirm),
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxConfirmTag(id),
+                onClick = onConfirm,
+            )
         }
         if (InboxSheetModel.fields(action).any { it.isEditable }) {
             PillButton(
-                stringResource(R.string.inbox_edit), prominent = false, enabled = !ui.working, tag = inboxEditTag(id),
+                stringResource(R.string.inbox_edit),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxEditTag(id),
                 onClick = {
                     ui.edits.clear()
                     ui.editing = action.id
                 },
             )
         }
-        PillButton(stringResource(R.string.inbox_dismiss), prominent = false, enabled = !ui.working, tag = inboxDismissTag(id), onClick = onDismiss)
+        PillButton(
+            stringResource(R.string.inbox_dismiss),
+            prominent = false,
+            enabled = !ui.working,
+            tag = inboxDismissTag(id),
+            onClick = onDismiss,
+        )
     }
 }
 
@@ -617,13 +651,19 @@ private fun QuestionControls(
         )
         for (trip in trips) {
             PillButton(
-                trip.name, prominent = false, enabled = !ui.working, tag = inboxOptionTag(trip.id.toString().lowercase()),
+                trip.name,
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxOptionTag(trip.id.toString().lowercase()),
                 onClick = { onAnswer(InboxTripChoice.Trip(trip.id)) },
             )
         }
         if (question?.allowsNew != false) {
             PillButton(
-                stringResource(R.string.inbox_new_trip), prominent = false, enabled = !ui.working, tag = inboxNewTripTag(id),
+                stringResource(R.string.inbox_new_trip),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxNewTripTag(id),
                 onClick = { onAnswer(InboxTripChoice.NewTrip) },
             )
         }
@@ -647,13 +687,39 @@ private fun AppliedControls(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
         when (destination) {
             is InboxApplier.Destination.ListOrTrip ->
-                PillButton(stringResource(R.string.inbox_open), prominent = false, enabled = !ui.working, tag = inboxOpenTag(id), onClick = { openers.openList(destination.id) })
+                PillButton(
+                    stringResource(
+                        R.string.inbox_open,
+                    ),
+                    prominent = false,
+                    enabled = !ui.working,
+                    tag = inboxOpenTag(id),
+                    onClick = {
+                        openers.openList(destination.id)
+                    },
+                )
             is InboxApplier.Destination.ReceiptDetail ->
-                PillButton(stringResource(R.string.inbox_open_receipt), prominent = false, enabled = !ui.working, tag = inboxOpenTag(id), onClick = { openers.openReceipt(destination.id) })
+                PillButton(
+                    stringResource(
+                        R.string.inbox_open_receipt,
+                    ),
+                    prominent = false,
+                    enabled = !ui.working,
+                    tag = inboxOpenTag(id),
+                    onClick = {
+                        openers.openReceipt(destination.id)
+                    },
+                )
             null -> Unit
         }
         if (InboxSheetModel.canUndo(action)) {
-            PillButton(stringResource(R.string.inbox_undo), prominent = false, enabled = !ui.working, tag = inboxUndoTag(id), onClick = onUndo)
+            PillButton(
+                stringResource(R.string.inbox_undo),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxUndoTag(id),
+                onClick = onUndo,
+            )
         }
     }
 }

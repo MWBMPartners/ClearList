@@ -154,7 +154,8 @@ public object InboxSheetModel {
         when (row.status) {
             InboxStatus.QUOTA_HELD -> "You've used this month's Smart Inbox reading. It'll carry on when your allowance renews."
             InboxStatus.CONSENT_HELD -> "ClearList needs your OK to read what you send. Turn it on in Settings under Smart Inbox."
-            InboxStatus.FAILED -> if (row.isLocalOnly) "This didn't reach ClearList. It'll try again when you're online." else "ClearList couldn't read this."
+            InboxStatus.FAILED ->
+                if (row.isLocalOnly) "This didn't reach ClearList. It'll try again when you're online." else "ClearList couldn't read this."
             InboxStatus.LOCAL_PENDING -> "Saved on this device. It hasn't reached ClearList yet."
             else -> null
         }
@@ -219,7 +220,10 @@ public object InboxSheetModel {
         if (question.text("kind") != "which_trip") return null
         val prompt = question.text("prompt")?.trim()
         var allowsNew = true
-        (question["allow_new"] as? JsonPrimitive)?.takeIf { !it.isString && it.content in setOf("true", "false") }?.let { allowsNew = it.content == "true" }
+        (question["allow_new"] as? JsonPrimitive)?.takeIf { !it.isString && it.content in setOf("true", "false") }?.let {
+            allowsNew =
+                it.content == "true"
+        }
         return Question(prompt?.takeIf { it.isNotEmpty() } ?: "Which trip does this belong to?", allowsNew)
     }
 
@@ -300,7 +304,14 @@ public object InboxSheetModel {
 
     private fun JsonElement?.int(): Long? = double()?.takeIf { it == floor(it) && Math.abs(it) <= 9_007_199_254_740_991.0 }?.roundToLong()
 
-    private fun whole(value: Double): String = if (value == floor(value) && Math.abs(value) < 1e15) value.toLong().toString() else value.toString()
+    private fun whole(value: Double): String =
+        if (value == floor(value) &&
+            Math.abs(value) < 1e15
+        ) {
+            value.toLong().toString()
+        } else {
+            value.toString()
+        }
 
     /**
      * The lines to show, in order. Those with `isEditable` can be changed; the rest are for reading. The reconciling kinds' lines are
@@ -370,7 +381,13 @@ public object InboxSheetModel {
                 if (ingredients.isNotEmpty()) add("ingredients", "Ingredients", ingredients.size.toString())
                 add("source_url", "Source", payload.text("source_url"))
                 for ((index, text) in ingredients.withIndex()) add("ingredients.$index", "Ingredient", text.string())
-                for ((index, text) in ((payload["steps"] as? JsonArray).orEmpty()).withIndex()) add("steps.$index", "Step ${index + 1}", text.string())
+                for ((index, text) in ((payload["steps"] as? JsonArray).orEmpty()).withIndex()) {
+                    add(
+                        "steps.$index",
+                        "Step ${index + 1}",
+                        text.string(),
+                    )
+                }
                 for ((index, row) in ((payload["suggested_items"] as? JsonArray).orEmpty()).withIndex()) {
                     add("suggested.$index", "Suggested", row.obj()?.text("name"))
                 }

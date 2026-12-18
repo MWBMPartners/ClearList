@@ -19,14 +19,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
-import org.junit.Test
-import org.junit.runner.RunWith
-import java.time.Instant
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.util.UUID
 
 /**
  * The Smart Inbox applier (iOS InboxApplierTests, ClearlistTests/InboxApplierTests.swift, under the same names) against the fake
@@ -60,7 +60,12 @@ class InboxApplierTest {
             assertTrue(outcome.created == 3 && outcome.acknowledged)
             assertTrue(phone.allItems().size == 2 && phone.allLists().size == 1)
             assertEquals("applied", phone.server.actions[id]?.state)
-            assertEquals((listOf(fixture.tripId) + fixture.planIds).map(::lower).toSet(), phone.server.actions[id]?.applied?.keys)
+            assertEquals(
+                (listOf(fixture.tripId) + fixture.planIds).map(::lower).toSet(),
+                phone.server.actions[id]
+                    ?.applied
+                    ?.keys,
+            )
             assertTrue(phone.applier.hasMarker(id, ALICE))
 
             // The same row again (a stale poll, a second foreground): nothing is written.
@@ -74,7 +79,15 @@ class InboxApplierTest {
     fun `a lost ack is sent later without writing again`() =
         runTest {
             val phone = phone()
-            val id = phone.server.addAction("list.add_link", obj("new_ids" to obj("item" to uuidString()), "url" to text("https://example.com/a"), "title" to text("A page")))
+            val id =
+                phone.server.addAction(
+                    "list.add_link",
+                    obj(
+                        "new_ids" to obj("item" to uuidString()),
+                        "url" to text("https://example.com/a"),
+                        "title" to text("A page"),
+                    ),
+                )
             val row = phone.row(id)
             phone.server.failures["inbox_ack_applied"] = 503 to "{}"
             val first = phone.applier.apply(row)
@@ -87,7 +100,12 @@ class InboxApplierTest {
             assertEquals(InboxApplyOutcome.AlreadyApplied, again.outcome)
             assertEquals("applied", phone.server.actions[id]?.state)
             // The saved map, not `{}`.
-            assertEquals(1, phone.server.actions[id]?.applied?.size)
+            assertEquals(
+                1,
+                phone.server.actions[id]
+                    ?.applied
+                    ?.size,
+            )
             assertEquals(1, phone.allItems().size)
             assertNull(InboxPendingAcks(phone.prefs, ALICE).applied(id))
         }
@@ -103,7 +121,13 @@ class InboxApplierTest {
             phone.repository.editItem(trip, fixture.planIds[0]) { it.copy(name = "BA 501 (moved to the evening)") }
 
             // The server records the intent; this device compensates.
-            val reply = phone.api.undo(id, phone.server.actions.getValue(id).version)
+            val reply =
+                phone.api.undo(
+                    id,
+                    phone.server.actions
+                        .getValue(id)
+                        .version,
+                )
             assertEquals("undone", reply.action.state)
             val undone = phone.row(id)
             val report = assertNotNull(phone.applier.compensate(undone))
@@ -126,7 +150,12 @@ class InboxApplierTest {
             val fixture = tripAction(listOf(flightPlan))
             val id = phone.server.addAction("trip.add_plans", fixture.payload)
             phone.applier.apply(phone.row(id))
-            phone.api.undo(id, phone.server.actions.getValue(id).version)
+            phone.api.undo(
+                id,
+                phone.server.actions
+                    .getValue(id)
+                    .version,
+            )
             val report = assertNotNull(phone.applier.compensate(phone.row(id)))
             assertTrue(report.kept.isEmpty() && report.removed.size == 2)
             assertTrue(phone.allItems().isEmpty() && phone.allLists().isEmpty())
@@ -214,7 +243,12 @@ class InboxApplierTest {
             assertEquals(2, phone.allLists().size)
             assertEquals(2, phone.itemsOf(trip).size)
             // The trip was not created, so it is not among the records the apply inserted.
-            assertFalse(phone.server.actions[id]?.applied?.keys?.contains(lower(fixture.tripId)) == true)
+            assertFalse(
+                phone.server.actions[id]
+                    ?.applied
+                    ?.keys
+                    ?.contains(lower(fixture.tripId)) == true,
+            )
         }
 
     @Test
@@ -240,7 +274,14 @@ class InboxApplierTest {
             val result = phone.applier.apply(phone.row(id))
             assertEquals(InboxApplyOutcome.SentToReview, result.outcome)
             assertEquals(listOf("inbox_decide"), phone.server.names)
-            assertEquals("needs_review", phone.server.bodies("inbox_decide").first()["p_decision"]?.jsonPrimitive?.content)
+            assertEquals(
+                "needs_review",
+                phone.server
+                    .bodies("inbox_decide")
+                    .first()["p_decision"]
+                    ?.jsonPrimitive
+                    ?.content,
+            )
             assertEquals("proposed", phone.server.actions[id]?.state)
             assertTrue(phone.allItems().isEmpty() && phone.allLists().size == 2)
             assertEquals(0, phone.markerCount())
@@ -270,7 +311,10 @@ class InboxApplierTest {
             val payload =
                 obj(
                     "new_ids" to obj("receipt" to uuidString(receiptId), "items" to array(*lines.map { uuidString(it) }.toTypedArray())),
-                    "merchant" to text("Corner Shop"), "purchased_on" to text("2026-12-17"), "currency" to text("GBP"), "total_minor" to number(650),
+                    "merchant" to text("Corner Shop"),
+                    "purchased_on" to text("2026-12-17"),
+                    "currency" to text("GBP"),
+                    "total_minor" to number(650),
                     "items" to
                         array(
                             obj("name" to text("Milk"), "quantity" to number(2), "total_minor" to number(300)),
@@ -288,20 +332,34 @@ class InboxApplierTest {
             assertEquals(1.5, milk.unitPrice, 0.0001)
             phone.applier.apply(phone.row(id))
             assertEquals(1, phone.allReceipts().size)
-            assertEquals(2, phone.allReceipts().single().uniqueItems.size)
+            assertEquals(
+                2,
+                phone
+                    .allReceipts()
+                    .single()
+                    .uniqueItems.size,
+            )
         }
 
     @Test
     fun `recipe create remarks suggestions against the actual lists`() =
         runTest {
             val phone = phone()
-            val groceries = phone.repository.createList(ClearList(name = "Groceries"), listOf(ListItem(name = "Milk"), ListItem(name = "Flour", isChecked = true, sortOrder = 1)))
+            val groceries =
+                phone.repository.createList(
+                    ClearList(name = "Groceries"),
+                    listOf(ListItem(name = "Milk"), ListItem(name = "Flour", isChecked = true, sortOrder = 1)),
+                )
             val recipeId = UUID.randomUUID()
             // The server's marks are only a hint: it said flour is on a list and milk is not.
             val payload =
                 obj(
-                    "new_ids" to obj("recipe" to uuidString(recipeId)), "title" to text("Pancakes"), "source_url" to text("https://recipes.example/pancakes"),
-                    "servings" to number(4), "ingredients" to array(text("200g flour"), text("300ml milk")), "steps" to array(text("Whisk."), text("Fry.")),
+                    "new_ids" to obj("recipe" to uuidString(recipeId)),
+                    "title" to text("Pancakes"),
+                    "source_url" to text("https://recipes.example/pancakes"),
+                    "servings" to number(4),
+                    "ingredients" to array(text("200g flour"), text("300ml milk")),
+                    "steps" to array(text("Whisk."), text("Fry.")),
                     "suggested_items" to
                         array(
                             obj("name" to text("Flour"), "status" to text("on_list")),
@@ -331,11 +389,20 @@ class InboxApplierTest {
     fun `a recipe with the same source is not imported twice`() =
         runTest {
             val phone = phone()
-            phone.recipes.save(com.mwbm.clearlist.core.model.Recipe(name = "Pancakes", sourceUrl = "https://recipes.example/pancakes/", ingredients = listOf("flour")))
+            phone.recipes.save(
+                com.mwbm.clearlist.core.model.Recipe(
+                    name = "Pancakes",
+                    sourceUrl = "https://recipes.example/pancakes/",
+                    ingredients = listOf("flour"),
+                ),
+            )
             val payload =
                 obj(
-                    "new_ids" to obj("recipe" to uuidString()), "title" to text("Pancakes again"), "source_url" to text("https://recipes.example/pancakes"),
-                    "ingredients" to array(text("flour")), "steps" to array(),
+                    "new_ids" to obj("recipe" to uuidString()),
+                    "title" to text("Pancakes again"),
+                    "source_url" to text("https://recipes.example/pancakes"),
+                    "ingredients" to array(text("flour")),
+                    "steps" to array(),
                 )
             val id = phone.server.addAction("recipe.create", payload)
             val result = phone.applier.apply(phone.row(id))
@@ -348,7 +415,12 @@ class InboxApplierTest {
         runTest {
             val phone = phone()
             val ideas = phone.repository.createList(ClearList(name = "Gift Ideas"))
-            val hinted = linkPayload("title" to text("A mug"), "list_hint" to text("gift ideas")).let { JsonObject(it + ("url" to text("https://example.com/mug"))) }
+            val hinted =
+                linkPayload("title" to text("A mug"), "list_hint" to text("gift ideas")).let {
+                    JsonObject(
+                        it + ("url" to text("https://example.com/mug")),
+                    )
+                }
             val plain = obj("new_ids" to obj("item" to uuidString()), "url" to text("https://example.com/other"))
             phone.applier.apply(phone.row(phone.server.addAction("list.add_link", hinted)))
             phone.applier.apply(phone.row(phone.server.addAction("list.add_link", plain)))
@@ -387,7 +459,15 @@ class InboxApplierTest {
             val bad =
                 obj(
                     "new_ids" to obj("plans" to array(uuidString())),
-                    "plans" to array(obj("kind" to text("hotel"), "title" to text("X"), "starts_at" to text("2026-12-20T09:00:00Z"), "start_date" to text("2026-12-20"))),
+                    "plans" to
+                        array(
+                            obj(
+                                "kind" to text("hotel"),
+                                "title" to text("X"),
+                                "starts_at" to text("2026-12-20T09:00:00Z"),
+                                "start_date" to text("2026-12-20"),
+                            ),
+                        ),
                 )
             val id = phone.server.addAction("trip.add_plans", bad)
             val result = phone.applier.apply(phone.row(id))
@@ -410,14 +490,29 @@ class InboxApplierTest {
         val ok = tripAction(listOf(flightPlan, hotelPlan)).payload
         val trip = InboxPayloads.trip(ok)
         assertTrue(trip.plans.size == 2 && trip.newTrip?.title == "Lisbon" && trip.plans[1].startsAt == null)
-        assertTrue(InboxPayloads.isValidDay("2028-02-29") && !InboxPayloads.isValidDay("2027-02-29") && !InboxPayloads.isValidDay("2026-12-1"))
+        assertTrue(
+            InboxPayloads.isValidDay("2028-02-29") && !InboxPayloads.isValidDay("2027-02-29") && !InboxPayloads.isValidDay("2026-12-1"),
+        )
         // new_trip without new_ids.trip.
         val broken = JsonObject(ok + ("new_ids" to obj("plans" to ok.getValue("new_ids").let { (it as JsonObject).getValue("plans") })))
         assertFailsWith<InboxPayloadException> { InboxPayloads.trip(broken) }
-        assertFailsWith<InboxPayloadException> { InboxPayloads.link(obj("new_ids" to obj("item" to uuidString()), "url" to text("ftp://example.com"))) }
+        assertFailsWith<InboxPayloadException> {
+            InboxPayloads.link(
+                obj(
+                    "new_ids" to obj("item" to uuidString()),
+                    "url" to text("ftp://example.com"),
+                ),
+            )
+        }
         assertFailsWith<InboxPayloadException> {
             InboxPayloads.recipe(
-                obj("new_ids" to obj("recipe" to uuidString()), "title" to text("T"), "servings" to JsonPrimitive(2.5), "ingredients" to array(), "steps" to array()),
+                obj(
+                    "new_ids" to obj("recipe" to uuidString()),
+                    "title" to text("T"),
+                    "servings" to JsonPrimitive(2.5),
+                    "ingredients" to array(),
+                    "steps" to array(),
+                ),
             )
         }
     }

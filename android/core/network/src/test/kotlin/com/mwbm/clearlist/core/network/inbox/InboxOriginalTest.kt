@@ -57,8 +57,12 @@ class InboxOriginalTest {
         val f = fetcher()
         assertTrue(f.isAllowed("https://abc.supabase.co/storage/v1/object/sign/inbox-private/x?token=t"))
         for (bad in listOf(
-            "http://abc.supabase.co/x", "https://evil.example/x", "https://abc.supabase.co.evil.example/x",
-            "https://user:pw@abc.supabase.co/x", "https://abc.supabase.co:8443/x", "file:///etc/passwd",
+            "http://abc.supabase.co/x",
+            "https://evil.example/x",
+            "https://abc.supabase.co.evil.example/x",
+            "https://user:pw@abc.supabase.co/x",
+            "https://abc.supabase.co:8443/x",
+            "file:///etc/passwd",
         )) {
             assertFalse(f.isAllowed(bad), bad)
         }
@@ -89,11 +93,20 @@ class InboxOriginalTest {
         runBlocking {
             val url = "https://abc.supabase.co/x?token=t"
             assertEquals(InboxOriginalError.FAILED, assertFailsWith<InboxOriginalException> { fetcher(status = 302).fetch(url) }.error)
-            assertEquals(InboxOriginalError.UNSUPPORTED, assertFailsWith<InboxOriginalException> { fetcher(mime = "text/html").fetch(url) }.error)
+            assertEquals(
+                InboxOriginalError.UNSUPPORTED,
+                assertFailsWith<InboxOriginalException> { fetcher(mime = "text/html").fetch(url) }.error,
+            )
             assertEquals(InboxOriginalError.UNSUPPORTED, assertFailsWith<InboxOriginalException> { fetcher(mime = null).fetch(url) }.error)
             val big = fetcher(bytes = 2048, maxBytes = 1024)
             assertEquals(InboxOriginalError.TOO_LARGE, assertFailsWith<InboxOriginalException> { big.fetch(url) }.error)
-            assertFalse(big.directory.exists() && big.directory.list().orEmpty().isNotEmpty())
+            assertFalse(
+                big.directory.exists() &&
+                    big.directory
+                        .list()
+                        .orEmpty()
+                        .isNotEmpty(),
+            )
         }
 
     /** The settings suite's case of the same name in iOS (InboxSheetModelTests): the link must be https and the call must be the original op. */
@@ -110,6 +123,11 @@ class InboxOriginalTest {
             val bad = InboxOriginalLinks { _, _ -> HttpResponse(200, """{"url":"javascript:alert(1)"}""") }
             assertEquals(InboxApiError.Malformed, assertFailsWith<InboxApiError> { bad.originalLink(UUID.randomUUID()) })
             val missing = InboxOriginalLinks { _, _ -> HttpResponse(404, """{"hint":"not_found"}""") }
-            assertEquals(InboxApiError.Refused(InboxApiError.Hint.NOT_FOUND), assertFailsWith<InboxApiError> { missing.originalLink(UUID.randomUUID()) })
+            assertEquals(
+                InboxApiError.Refused(InboxApiError.Hint.NOT_FOUND),
+                assertFailsWith<InboxApiError> {
+                    missing.originalLink(UUID.randomUUID())
+                },
+            )
         }
 }

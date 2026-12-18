@@ -91,14 +91,24 @@ public object InboxFingerprint {
     public fun plan(item: ListItem): String =
         make(
             listOf(
-                "plan", item.name, stamp(item.startAt), stamp(item.endAt), opt(item.dayDate), opt(item.place?.name),
-                opt(item.bookingRef), opt(item.notes), item.costMinor?.toString() ?: "-", opt(item.currency),
+                "plan",
+                item.name,
+                stamp(item.startAt),
+                stamp(item.endAt),
+                opt(item.dayDate),
+                opt(item.place?.name),
+                opt(item.bookingRef),
+                opt(item.notes),
+                item.costMinor?.toString() ?: "-",
+                opt(item.currency),
             ),
         )
 
-    public fun trip(list: ClearList): String = make(listOf("trip", list.name, stamp(list.eventDate), stamp(list.eventEndDate), opt(list.eventPlace)))
+    public fun trip(list: ClearList): String =
+        make(listOf("trip", list.name, stamp(list.eventDate), stamp(list.eventEndDate), opt(list.eventPlace)))
 
-    public fun line(item: ReceiptItem): String = make(listOf("line", item.name, item.quantity.toString(), item.unitPrice.toString(), item.totalPrice.toString()))
+    public fun line(item: ReceiptItem): String =
+        make(listOf("line", item.name, item.quantity.toString(), item.unitPrice.toString(), item.totalPrice.toString()))
 
     public fun receipt(receipt: Receipt): String {
         val lines = receipt.uniqueItems.sortedBy { it.id.toString() }.map { "${it.id.toString().lowercase()}=${line(it)}" }
@@ -110,8 +120,12 @@ public object InboxFingerprint {
     public fun recipe(recipe: Recipe): String =
         make(
             listOf(
-                "recipe", recipe.name, opt(recipe.sourceUrl), opt(recipe.servings),
-                Json.encodeToString(strings, recipe.ingredients), Json.encodeToString(strings, recipe.instructions),
+                "recipe",
+                recipe.name,
+                opt(recipe.sourceUrl),
+                opt(recipe.servings),
+                Json.encodeToString(strings, recipe.ingredients),
+                Json.encodeToString(strings, recipe.instructions),
             ),
         )
 
@@ -236,7 +250,11 @@ public object InboxTripMatcher {
     ): List<ClearList> =
         lists
             .filter {
-                it.parentListId == null && it.isItinerary && !it.isArchived && !it.isTemplate && !it.isSharedRemotely &&
+                it.parentListId == null &&
+                    it.isItinerary &&
+                    !it.isArchived &&
+                    !it.isTemplate &&
+                    !it.isSharedRemotely &&
                     (it.backupAccountScope == null || it.backupAccountScope == ClearList.UNASSIGNED_SCOPE || it.backupAccountScope == scope)
             }.distinctBy { it.id }
 
@@ -332,7 +350,11 @@ public object InboxTripMatcher {
         trip: ClearList,
         payload: InboxTripPayload,
     ): Boolean {
-        val destination = payload.newTrip?.destination?.let(::normalizedWords)?.takeIf { it.length >= 3 } ?: return false
+        val destination =
+            payload.newTrip
+                ?.destination
+                ?.let(::normalizedWords)
+                ?.takeIf { it.length >= 3 } ?: return false
         val haystacks = listOfNotNull(trip.eventPlace, trip.name, trip.place?.name).map(::normalizedWords)
         return haystacks.any { it.contains(destination) || (it.isNotEmpty() && it.length >= 3 && destination.contains(it)) }
     }
@@ -405,11 +427,19 @@ public class InboxApplier(
         ) = InboxApplyResult(row.uuid, outcome, reply)
 
         val account = scope()
-        if (account == ClearList.GUEST_SCOPE || row.accountScope != account) return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT))
+        if (account == ClearList.GUEST_SCOPE ||
+            row.accountScope != account
+        ) {
+            return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT))
+        }
         val kind = InboxActionKind.fromRaw(row.kind) ?: return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.NOT_APPLICABLE))
         val device = deviceId()
         val mine = row.claimDevice?.let(Ids::parse) == device
-        if (!(row.state == "approved" || (row.state == "applying" && mine))) return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.NOT_APPROVED))
+        if (!(row.state == "approved" || (row.state == "applying" && mine))) {
+            return done(
+                InboxApplyOutcome.Ignored(InboxIgnoreReason.NOT_APPROVED),
+            )
+        }
         val pending = InboxPendingAcks(prefs, account)
 
         // Applied here already (a crash or a lost ack): tell the server, write nothing.
@@ -441,8 +471,13 @@ public class InboxApplier(
                 val items = allItems(account)
                 val resolution =
                     InboxTripMatcher.resolve(
-                        payload, all, { items[it.key].orEmpty() }, account, existingIds(payload.planIds, items),
-                        InboxTripChoices(prefs).choice(row.uuid), zone(),
+                        payload,
+                        all,
+                        { items[it.key].orEmpty() },
+                        account,
+                        existingIds(payload.planIds, items),
+                        InboxTripChoices(prefs).choice(row.uuid),
+                        zone(),
                     )
                 if (resolution is InboxTripMatcher.Resolution.Ambiguous) return sendToReview(row, ::done)
             } else if (kind == InboxActionKind.LIST_ADD_LINK && row.state == "approved") {
@@ -467,7 +502,9 @@ public class InboxApplier(
         if (scope() != account) return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT), claimed)
         // The claim's answer must be this action, leased to this device, and of a kind this build applies (S1-L6).
         val answer = claimed.action
-        if (answer.id != row.id || answer.state != "applying" || answer.claimDevice?.let(Ids::parse) != device ||
+        if (answer.id != row.id ||
+            answer.state != "applying" ||
+            answer.claimDevice?.let(Ids::parse) != device ||
             InboxActionKind.fromRaw(answer.kind) != kind
         ) {
             return done(InboxApplyOutcome.Failed(InboxApiError.Malformed), claimed)
@@ -488,7 +525,9 @@ public class InboxApplier(
 
         // Saved with the marker. Now say so.
         pending.set(written.fingerprints, row.uuid)
-        fun applied(acknowledged: Boolean) = InboxApplyOutcome.Applied(written.created, written.duplicates, acknowledged, written.suggestions)
+
+        fun applied(acknowledged: Boolean) =
+            InboxApplyOutcome.Applied(written.created, written.duplicates, acknowledged, written.suggestions)
         return try {
             val acked = api.ack(row.uuid, device, written.fingerprints)
             pending.clear(row.uuid)
@@ -586,8 +625,13 @@ public class InboxApplier(
         val items = allItems(account)
         val resolution =
             InboxTripMatcher.resolve(
-                payload, all, { items[it.key].orEmpty() }, account, existingIds(payload.planIds, items),
-                InboxTripChoices(prefs).choice(actionId), zone(),
+                payload,
+                all,
+                { items[it.key].orEmpty() },
+                account,
+                existingIds(payload.planIds, items),
+                InboxTripChoices(prefs).choice(actionId),
+                zone(),
             )
         val root: ClearList
         val skip: Set<Int>
@@ -699,7 +743,14 @@ public class InboxApplier(
         var day: String?
         val notes = ArrayList<String>()
         if (plan.startsAt != null) {
-            val times = ServerBounds.planTimes(plan.startsAt.let { ServerBounds.epochSeconds(it) }, plan.endsAt?.let { ServerBounds.epochSeconds(it) }, null)
+            val times =
+                ServerBounds.planTimes(
+                    plan.startsAt.let {
+                        ServerBounds.epochSeconds(it)
+                    },
+                    plan.endsAt?.let { ServerBounds.epochSeconds(it) },
+                    null,
+                )
             start = times.first?.let(Instant::ofEpochSecond)
             end = times.second?.let(Instant::ofEpochSecond)
             day = start?.let { ServerBounds.dayDate(TripTime.localDate(it, tripZone)) } ?: ServerBounds.dayDate(plan.startsOn)
@@ -831,7 +882,11 @@ public class InboxApplier(
         val hint = payload.listHint?.let(InboxTripMatcher::normalizedWords)?.takeIf { it.isNotEmpty() } ?: return ListChoice.None
         val matches =
             lists.filter {
-                it.isEverydayList && !it.isTemplate && !it.isSharedRemotely && !it.isItinerary && InboxTripMatcher.normalizedWords(it.name) == hint
+                it.isEverydayList &&
+                    !it.isTemplate &&
+                    !it.isSharedRemotely &&
+                    !it.isItinerary &&
+                    InboxTripMatcher.normalizedWords(it.name) == hint
             }
         return when {
             matches.size == 1 -> ListChoice.Chosen(matches[0])
@@ -935,7 +990,13 @@ public class InboxApplier(
         val all = allLists(account)
         val items = allItems(account)
 
-        fun listOf(item: UUID): ClearList? = items.entries.firstOrNull { (_, rows) -> rows.any { it.id == item } }?.key?.let { key -> all.firstOrNull { it.key == key } }
+        fun listOf(item: UUID): ClearList? =
+            items.entries.firstOrNull { (_, rows) -> rows.any { it.id == item } }?.key?.let { key ->
+                all.firstOrNull {
+                    it.key ==
+                        key
+                }
+            }
         return try {
             when (kind) {
                 InboxActionKind.TRIP_ADD_PLANS -> {
@@ -943,7 +1004,13 @@ public class InboxApplier(
                     payload.tripId?.let { id -> all.firstOrNull { it.id == id }?.let { return Destination.ListOrTrip(it.treeRootId) } }
                     payload.planIds.firstNotNullOfOrNull { listOf(it) }?.let { Destination.ListOrTrip(it.treeRootId) }
                 }
-                InboxActionKind.RECEIPT_CREATE -> InboxPayloads.receipt(row.payload).receiptId.takeIf { receipts.contains(it) }?.let { Destination.ReceiptDetail(it) }
+                InboxActionKind.RECEIPT_CREATE ->
+                    InboxPayloads
+                        .receipt(row.payload)
+                        .receiptId
+                        .takeIf {
+                            receipts.contains(it)
+                        }?.let { Destination.ReceiptDetail(it) }
                 // A recipe the inbox makes belongs to no list, so there is nowhere to open.
                 InboxActionKind.RECIPE_CREATE -> null
                 InboxActionKind.LIST_ADD_LINK -> listOf(InboxPayloads.link(row.payload).itemId)?.let { Destination.ListOrTrip(it.id) }
@@ -978,8 +1045,12 @@ public class InboxApplier(
     public suspend fun compensate(row: InboxActionRow): InboxUndoReport? {
         val account = scope()
         val undoId = row.undoId?.let(Ids::parse)
-        if (account == ClearList.GUEST_SCOPE || row.accountScope != account || undoId == null || row.state != "undone" ||
-            !hasMarker(row.uuid, account) || hasMarker(undoId, account)
+        if (account == ClearList.GUEST_SCOPE ||
+            row.accountScope != account ||
+            undoId == null ||
+            row.state != "undone" ||
+            !hasMarker(row.uuid, account) ||
+            hasMarker(undoId, account)
         ) {
             return null
         }
@@ -1011,7 +1082,14 @@ public class InboxApplier(
                     val located = items.entries.firstNotNullOfOrNull { (key, rows) -> rows.firstOrNull { it.id == id }?.let { key to it } }
                     if (located != null) {
                         val (key, item) = located
-                        val current = if (kind == InboxActionKind.LIST_ADD_LINK) InboxFingerprint.link(item) else InboxFingerprint.plan(item)
+                        val current =
+                            if (kind ==
+                                InboxActionKind.LIST_ADD_LINK
+                            ) {
+                                InboxFingerprint.link(item)
+                            } else {
+                                InboxFingerprint.plan(item)
+                            }
                         val list = all.firstOrNull { it.key == key }
                         if (current == fingerprint && list != null && repository.deleteItem(list, id)) removed += id else kept += id
                     } else if (kind == InboxActionKind.TRIP_ADD_PLANS && all.any { it.id == id }) {
@@ -1072,7 +1150,12 @@ public class InboxApplier(
         public const val SAVED_LINKS_NAME: String = "Saved Links"
 
         private val SETTLED =
-            setOf(InboxApiError.Hint.CLAIMED, InboxApiError.Hint.ALREADY_APPLIED, InboxApiError.Hint.INVALID_STATE, InboxApiError.Hint.NOT_FOUND)
+            setOf(
+                InboxApiError.Hint.CLAIMED,
+                InboxApiError.Hint.ALREADY_APPLIED,
+                InboxApiError.Hint.INVALID_STATE,
+                InboxApiError.Hint.NOT_FOUND,
+            )
 
         public fun normalizedUrl(value: String): String {
             var text = SwiftText.lowercased(SwiftText.trimmed(value))
@@ -1097,7 +1180,16 @@ public class InboxApplier(
                 for (item in items[list.key].orEmpty()) if (!item.isChecked) onList += ProductName.canonical(item.name)
             }
             return names.map { name ->
-                InboxSuggestedItem(name, if (ProductName.canonical(name) in onList) InboxSuggestedItem.Status.ON_LIST else InboxSuggestedItem.Status.NOT_ON_LIST)
+                InboxSuggestedItem(
+                    name,
+                    if (ProductName.canonical(name) in
+                        onList
+                    ) {
+                        InboxSuggestedItem.Status.ON_LIST
+                    } else {
+                        InboxSuggestedItem.Status.NOT_ON_LIST
+                    },
+                )
             }
         }
     }

@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -15,7 +16,6 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
-import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
@@ -74,7 +74,14 @@ class InboxScreenshotTest(
         shoot(
             "questions",
             InboxSamples.state(InboxSamples.asking),
-            FakeInboxHost(candidates = mapOf(InboxSamples.asking.actions.first().id to listOf(InboxSamples.lisbonWeekend, InboxSamples.lisbonFamily))),
+            FakeInboxHost(
+                candidates =
+                    mapOf(
+                        InboxSamples.asking.actions
+                            .first()
+                            .id to listOf(InboxSamples.lisbonWeekend, InboxSamples.lisbonFamily),
+                    ),
+            ),
         )
 
     /** A receipt to confirm, edit or dismiss, and a link held for the month's allowance. */
@@ -101,8 +108,22 @@ class InboxScreenshotTest(
     fun everyGroup() =
         shoot(
             "every-group",
-            InboxSamples.state(InboxSamples.asking, InboxSamples.needsYou, InboxSamples.held, InboxSamples.onItsWay, InboxSamples.saved, InboxSamples.organised),
-            FakeInboxHost(candidates = mapOf(InboxSamples.asking.actions.first().id to listOf(InboxSamples.lisbonWeekend, InboxSamples.lisbonFamily))),
+            InboxSamples.state(
+                InboxSamples.asking,
+                InboxSamples.needsYou,
+                InboxSamples.held,
+                InboxSamples.onItsWay,
+                InboxSamples.saved,
+                InboxSamples.organised,
+            ),
+            FakeInboxHost(
+                candidates =
+                    mapOf(
+                        InboxSamples.asking.actions
+                            .first()
+                            .id to listOf(InboxSamples.lisbonWeekend, InboxSamples.lisbonFamily),
+                    ),
+            ),
         )
 
     @Test

@@ -137,7 +137,13 @@ public sealed interface InboxTripChoice {
             }
 
         internal fun read(stored: String): InboxTripChoice? =
-            if (stored == "new") NewTrip else com.mwbm.clearlist.core.common.Ids.parse(stored)?.let(::Trip)
+            if (stored == "new") {
+                NewTrip
+            } else {
+                com.mwbm.clearlist.core.common.Ids
+                    .parse(stored)
+                    ?.let(::Trip)
+            }
     }
 }
 
@@ -145,7 +151,10 @@ public class InboxTripChoices(
     private val prefs: PreferenceStore,
 ) {
     private fun load(): Map<String, String> =
-        prefs.getString(KEY)?.let { runCatching { Json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it) }.getOrNull() }
+        prefs
+            .getString(
+                KEY,
+            )?.let { runCatching { Json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it) }.getOrNull() }
             ?: emptyMap()
 
     private fun save(all: Map<String, String>) {

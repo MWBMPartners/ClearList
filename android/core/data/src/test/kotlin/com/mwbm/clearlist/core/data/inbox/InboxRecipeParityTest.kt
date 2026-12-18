@@ -24,14 +24,18 @@ class InboxRecipeParityTest {
     private val vectors: JsonObject by lazy {
         val start = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
         val file =
-            generateSequence(start) { it.parentFile }.map { File(it, "supabase/tests/recipe-jsonld-vectors.json") }.firstOrNull { it.isFile }
+            generateSequence(
+                start,
+            ) { it.parentFile }.map { File(it, "supabase/tests/recipe-jsonld-vectors.json") }.firstOrNull { it.isFile }
                 ?: error("supabase/tests/recipe-jsonld-vectors.json not found above $start")
         Json.parseToJsonElement(file.readText()).jsonObject
     }
 
-    private fun strings(value: kotlinx.serialization.json.JsonElement?): List<String>? = (value as? JsonArray)?.map { it.jsonPrimitive.content }
+    private fun strings(value: kotlinx.serialization.json.JsonElement?): List<String>? =
+        (value as? JsonArray)?.map { it.jsonPrimitive.content }
 
-    private fun text(value: kotlinx.serialization.json.JsonElement?): String? = (value as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+    private fun text(value: kotlinx.serialization.json.JsonElement?): String? =
+        (value as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
     @Test
     fun `the importer reads every shared vector as the server does`() {
@@ -39,7 +43,10 @@ class InboxRecipeParityTest {
         val cases = vectors.getValue("cases").jsonArray
         assertTrue(cases.size >= 15)
         for (case in cases) {
-            val name = case.jsonObject.getValue("name").jsonPrimitive.content
+            val name =
+                case.jsonObject
+                    .getValue("name")
+                    .jsonPrimitive.content
             val parsed = RecipeImport.parseRecipeFromJsonLd(case.jsonObject.getValue("block").toString(), source)
             val expect = case.jsonObject["expect"] as? JsonObject
             if (expect == null) {
@@ -62,14 +69,26 @@ class InboxRecipeParityTest {
     fun `texts that are not JSON are nothing`() {
         val source = vectors.getValue("source_url").jsonPrimitive.content
         for (case in vectors.getValue("texts").jsonArray) {
-            assertNull(RecipeImport.parseRecipeFromJsonLd(case.jsonObject.getValue("json").jsonPrimitive.content, source), case.jsonObject["name"]?.toString())
+            assertNull(
+                RecipeImport.parseRecipeFromJsonLd(
+                    case.jsonObject
+                        .getValue("json")
+                        .jsonPrimitive.content,
+                    source,
+                ),
+                case.jsonObject["name"]?.toString(),
+            )
         }
     }
 
     @Test
     fun `durations follow the shared vectors`() {
         for (case in vectors.getValue("durations").jsonArray) {
-            assertEquals(text(case.jsonObject["out"]), RecipeImport.formatIsoDuration(text(case.jsonObject["in"])), case.jsonObject["in"].toString())
+            assertEquals(
+                text(case.jsonObject["out"]),
+                RecipeImport.formatIsoDuration(text(case.jsonObject["in"])),
+                case.jsonObject["in"].toString(),
+            )
         }
     }
 }

@@ -57,9 +57,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -285,9 +285,17 @@ private fun InboxBadge(
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .background(ClearlistTheme.colors.accentFill, StyleMetrics.Capsule)
             .padding(horizontal = 5.dp)
-            .semantics { testTag = INBOX_BADGE_TAG; hideFromAccessibility() },
+            .semantics {
+                testTag = INBOX_BADGE_TAG
+                hideFromAccessibility()
+            },
         // A count reads left to right ("99+") in a right-to-left layout too.
-        style = appText(11f, ClearlistTheme.colors.onAccentFill, FontWeight.Bold).copy(textAlign = TextAlign.Center, textDirection = TextDirection.Ltr),
+        style =
+            appText(
+                11f,
+                ClearlistTheme.colors.onAccentFill,
+                FontWeight.Bold,
+            ).copy(textAlign = TextAlign.Center, textDirection = TextDirection.Ltr),
         maxLines = 1,
     )
 }

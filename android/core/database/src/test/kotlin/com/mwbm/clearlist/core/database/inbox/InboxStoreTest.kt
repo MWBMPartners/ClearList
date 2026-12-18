@@ -62,7 +62,11 @@ class InboxStoreTest {
     fun `forgetting an account clears its outbox cache and capture key`() =
         runTest {
             val keystore = InMemoryInboxCaptureKeyStore()
-            val flag = InboxCaptureKeyFlag(com.mwbm.clearlist.core.sync.InMemoryPreferenceStore())
+            val flag =
+                InboxCaptureKeyFlag(
+                    com.mwbm.clearlist.core.sync
+                        .InMemoryPreferenceStore(),
+                )
             val phoneForKeys = InboxPhone(this).also { phones += it }
             val keys = InboxCaptureKeyManager(phoneForKeys.api, keystore, flag, { UUID.randomUUID() }, "Android", {})
             val rig = Rig(this, keys = keys)
@@ -73,13 +77,23 @@ class InboxStoreTest {
             rig.outbox.enqueueText("bob's text", BOB, UUID.randomUUID())
             rig.phone.server.addImport("queued")
             rig.store.refresh()
-            assertTrue(rig.cache.list().orEmpty().isNotEmpty())
+            assertTrue(
+                rig.cache
+                    .list()
+                    .orEmpty()
+                    .isNotEmpty(),
+            )
 
             rig.store.forget(ALICE)
 
             assertTrue(rig.outbox.items(ALICE).isEmpty())
             assertTrue(keystore.load(ALICE) == null && !flag.isFlagged(ALICE))
-            assertTrue(rig.cache.list().orEmpty().isEmpty())
+            assertTrue(
+                rig.cache
+                    .list()
+                    .orEmpty()
+                    .isEmpty(),
+            )
             // Another account's data is not touched.
             assertEquals(1, rig.outbox.items(BOB).size)
             assertNotNull(keystore.load(BOB))
@@ -99,7 +113,14 @@ class InboxStoreTest {
             assertEquals(5, rig.store.rows.size)
             // The next refresh starts from the stored cursor and finds nothing new.
             rig.store.refresh()
-            assertEquals("5", rig.phone.server.bodies("inbox_state").last()["p_since"]?.jsonPrimitive?.content)
+            assertEquals(
+                "5",
+                rig.phone.server
+                    .bodies("inbox_state")
+                    .last()["p_since"]
+                    ?.jsonPrimitive
+                    ?.content,
+            )
             assertEquals(5, rig.store.rows.size)
         }
 
@@ -116,14 +137,28 @@ class InboxStoreTest {
                 it.seq += 100
             }
             rig.store.refresh()
-            assertTrue(rig.store.rows.size == 1 && rig.store.rows.first().status == InboxStatus.NEEDS_REVIEW)
+            assertTrue(
+                rig.store.rows.size == 1 &&
+                    rig.store.rows
+                        .first()
+                        .status == InboxStatus.NEEDS_REVIEW,
+            )
         }
 
     @Test
     fun `the unresolved count is the servers and includes consent held`() =
         runTest {
             val rig = Rig(this)
-            for (status in listOf("needs_review", "failed", "quota_held", "consent_held", "ready", "filed")) rig.phone.server.addImport(status)
+            for (status in listOf(
+                "needs_review",
+                "failed",
+                "quota_held",
+                "consent_held",
+                "ready",
+                "filed",
+            )) {
+                rig.phone.server.addImport(status)
+            }
             rig.store.refresh()
             assertEquals(4, rig.store.unresolvedCount)
             val consent = rig.store.rows.first { it.serverStatus == "consent_held" }
@@ -149,7 +184,12 @@ class InboxStoreTest {
             assertEquals(2, rig.store.unresolvedCount)
             val local = rig.store.rows.filter { it.isLocalOnly }
             assertEquals(setOf(stuck.id.toString(), waiting.id.toString()), local.map { it.id }.toSet())
-            assertEquals(sent.id.toString(), rig.store.rows.first { it.importId == importId.toString() }.outboxItemId)
+            assertEquals(
+                sent.id.toString(),
+                rig.store.rows
+                    .first { it.importId == importId.toString() }
+                    .outboxItemId,
+            )
 
             rig.phone.server.imports.getValue(importId).let {
                 it.status = "filed"
@@ -171,7 +211,11 @@ class InboxStoreTest {
             val rig = Rig(this)
             val id = rig.phone.server.addAction("list.add_link", link(), state = "proposed")
             rig.store.refresh()
-            val held = rig.store.rows.first().actions.first()
+            val held =
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
             assertTrue(held.version == 1 && held.state == "proposed")
             // Another device confirmed it first.
             rig.phone.server.setState(id, "dismissed")
@@ -182,8 +226,22 @@ class InboxStoreTest {
             assertEquals(1, rig.phone.server.count("inbox_decide"))
             // Refetched.
             assertTrue(rig.phone.server.count("inbox_state") > polls)
-            assertEquals("dismissed", rig.store.rows.first().actions.first().state)
-            assertEquals(2, rig.store.rows.first().actions.first().version)
+            assertEquals(
+                "dismissed",
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
+                    .state,
+            )
+            assertEquals(
+                2,
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
+                    .version,
+            )
         }
 
     @Test
@@ -192,18 +250,45 @@ class InboxStoreTest {
             val rig = Rig(this)
             rig.phone.server.addAction("list.add_link", link(), state = "proposed")
             rig.store.refresh()
-            val proposal = rig.store.rows.first().actions.first()
-            assertTrue(rig.store.rows.first().hasProposal && rig.store.unresolvedCount == 1)
+            val proposal =
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
+            assertTrue(
+                rig.store.rows
+                    .first()
+                    .hasProposal &&
+                    rig.store.unresolvedCount == 1,
+            )
 
             assertTrue("decide failed", rig.store.decide(proposal, InboxDecision.Confirm) is InboxDecisionOutcome.Done)
             assertEquals(1, rig.phone.allItems().size)
-            assertEquals("applied", rig.store.rows.first().actions.first().state)
+            assertEquals(
+                "applied",
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
+                    .state,
+            )
             assertEquals(0, rig.store.unresolvedCount)
 
-            val applied = rig.store.rows.first().actions.first()
+            val applied =
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
             assertTrue("undo failed", rig.store.undo(applied) is InboxDecisionOutcome.Done)
             assertTrue(rig.phone.allItems().isEmpty())
-            assertEquals("undone", rig.store.rows.first().actions.first().state)
+            assertEquals(
+                "undone",
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
+                    .state,
+            )
             assertNull(rig.store.keptByUndo[applied.id])
         }
 
@@ -216,7 +301,11 @@ class InboxStoreTest {
             val item = rig.phone.allItems().single()
             val list = rig.phone.allLists().first { it.name == "Saved Links" }
             rig.phone.repository.editItem(list, item.id) { it.copy(name = "My own title") }
-            val applied = rig.store.rows.first().actions.first()
+            val applied =
+                rig.store.rows
+                    .first()
+                    .actions
+                    .first()
             rig.store.undo(applied)
             assertEquals(1, rig.phone.allItems().size)
             assertEquals(listOf(item.id), rig.store.keptByUndo[applied.id])
@@ -271,7 +360,14 @@ class InboxStoreTest {
             val again = InboxStore(phone.api, { phone.account }, phone.applier, { rig.outbox }, rig.cache, phone.prefs)
             phone.server.onCall = {}
             again.refresh()
-            assertEquals("1", phone.server.bodies("inbox_state").last()["p_since"]?.jsonPrimitive?.content)
+            assertEquals(
+                "1",
+                phone.server
+                    .bodies("inbox_state")
+                    .last()["p_since"]
+                    ?.jsonPrimitive
+                    ?.content,
+            )
             assertTrue(again.rows.size == 1 && again.unresolvedCount == 1)
             assertFalse(again.state.value.isRefreshing)
         }

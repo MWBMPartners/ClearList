@@ -1,10 +1,9 @@
 package com.mwbm.clearlist.feature.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,9 +13,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
@@ -87,7 +86,15 @@ class HomeInboxTest {
         // TalkBack reads the icon's value; the badge is hidden from it.
         val state = compose.onNodeWithTag(INBOX_BUTTON_TAG).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         assertEquals("3 need you", state)
-        assertTrue(compose.onNodeWithTag(INBOX_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNode().config.contains(SemanticsProperties.HideFromAccessibility))
+        assertTrue(
+            compose
+                .onNodeWithTag(
+                    INBOX_BADGE_TAG,
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode()
+                .config
+                .contains(SemanticsProperties.HideFromAccessibility),
+        )
     }
 
     private fun beforeArchive(style: ClearlistStyle) {
@@ -154,6 +161,9 @@ class HomeInboxScreenshotTest(
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")
-        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { style -> listOf("light", "dark", "rtl").map { arrayOf(style, it) } }
+        fun cases(): List<Array<Any>> =
+            ClearlistStyle.entries.flatMap { style ->
+                listOf("light", "dark", "rtl").map { arrayOf(style, it) }
+            }
     }
 }

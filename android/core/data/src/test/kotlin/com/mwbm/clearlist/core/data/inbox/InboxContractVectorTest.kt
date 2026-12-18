@@ -303,11 +303,20 @@ class InboxContractVectorTest {
             val rows = actions.getValue(group).jsonArray
             assertTrue(rows.isNotEmpty())
             for (row in rows) {
-                val name = row.jsonObject.getValue("name").jsonPrimitive.content
-                val kind = row.jsonObject.getValue("kind").jsonPrimitive.content
+                val name =
+                    row.jsonObject
+                        .getValue("name")
+                        .jsonPrimitive.content
+                val kind =
+                    row.jsonObject
+                        .getValue("kind")
+                        .jsonPrimitive.content
                 val error = InboxPayloads.validate(kind, row.jsonObject.getValue("payload"))
                 if (kind in expectedUnsupported) {
-                    assertTrue(error?.unsupported == true, "$group: $name must be refused as unsupported until A-05, was ${error?.reason ?: "accepted"}")
+                    assertTrue(
+                        error?.unsupported == true,
+                        "$group: $name must be refused as unsupported until A-05, was ${error?.reason ?: "accepted"}",
+                    )
                     unsupported++
                 } else {
                     assertEquals(expectValid, error == null, "$group: $name ${error?.reason ?: "accepted"}")
@@ -319,7 +328,14 @@ class InboxContractVectorTest {
         // Both halves are real: the five kinds this build applies are checked, and what waits for A-05 is counted, not skipped.
         assertTrue(checked >= 25, "checked $checked")
         assertTrue(unsupported >= 40, "unsupported $unsupported")
-        val kindsSeen = actions.values.flatMap { it.jsonArray }.map { it.jsonObject.getValue("kind").jsonPrimitive.content }.toSet()
+        val kindsSeen =
+            actions.values
+                .flatMap { it.jsonArray }
+                .map {
+                    it.jsonObject
+                        .getValue("kind")
+                        .jsonPrimitive.content
+                }.toSet()
         assertTrue(expectedUnsupported.all { it in kindsSeen }, "every A-05 kind has a vector")
     }
 

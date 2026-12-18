@@ -53,7 +53,8 @@ const val BOB = "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d"
  */
 class InboxPhone(
     testScope: TestScope,
-    val db: ClearlistDatabase = inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), StandardTestDispatcher(testScope.testScheduler)),
+    val db: ClearlistDatabase =
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), StandardTestDispatcher(testScope.testScheduler)),
     val zone: ZoneId = ZoneId.of("Europe/London"),
 ) {
     val server = InboxFakeServer()
@@ -78,8 +79,17 @@ class InboxPhone(
     val api = InboxApi(server)
     val applier: InboxApplier =
         InboxApplier(
-            api, { account }, { device }, lists, repository, receipts, recipes, markers, prefs,
-            zone = { zone }, clock = { now },
+            api,
+            { account },
+            { device },
+            lists,
+            repository,
+            receipts,
+            recipes,
+            markers,
+            prefs,
+            zone = { zone },
+            clock = { now },
         )
 
     /** The server's row for [id], stamped as the store would stamp it. */
@@ -102,11 +112,21 @@ class InboxPhone(
         )
     }
 
-    suspend fun allItems(): List<ListItem> = lists.visibleItems(ALICE).first().values.flatten()
+    suspend fun allItems(): List<ListItem> =
+        lists
+            .visibleItems(ALICE)
+            .first()
+            .values
+            .flatten()
 
     suspend fun allLists(): List<ClearList> = db.clearListDao().allLists().map { it.toDomain() }
 
-    suspend fun allReceipts(): List<Receipt> = db.receiptDao().observeReceipts().first().map { it.toDomain() }
+    suspend fun allReceipts(): List<Receipt> =
+        db
+            .receiptDao()
+            .observeReceipts()
+            .first()
+            .map { it.toDomain() }
 
     suspend fun allRecipes(): List<Recipe> = recipes.all()
 
@@ -125,22 +145,21 @@ class InboxPhone(
     ): ClearList {
         val trip =
             shape(
-            ClearList(
-                name = name,
-                layout = TripLayout.ITINERARY,
-                eventDate = TripTime.noon(from, zone),
-                eventEndDate = if (to > from) TripTime.noon(to, zone) else null,
-                eventPlace = place,
-                backupAccountScope = ALICE,
-                createdAt = now,
-                updatedAt = now,
-            ),
+                ClearList(
+                    name = name,
+                    layout = TripLayout.ITINERARY,
+                    eventDate = TripTime.noon(from, zone),
+                    eventEndDate = if (to > from) TripTime.noon(to, zone) else null,
+                    eventPlace = place,
+                    backupAccountScope = ALICE,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
             )
         val items = plan?.let { (title, ref) -> listOf(ListItem(name = title, bookingRef = ref, sortOrder = 0, createdAt = now)) }.orEmpty()
         lists.insertList(trip, items)
         return trip
     }
-
 }
 
 fun uuidString(id: UUID = UUID.randomUUID()): JsonElement = JsonPrimitive(id.toString())
@@ -160,7 +179,13 @@ class TripFixture(
     val payload: JsonObject,
 )
 
-val lisbonTrip: JsonObject = obj("title" to text("Lisbon"), "destination" to text("Lisbon"), "start_date" to text("2026-12-20"), "end_date" to text("2026-12-23"))
+val lisbonTrip: JsonObject =
+    obj(
+        "title" to text("Lisbon"),
+        "destination" to text("Lisbon"),
+        "start_date" to text("2026-12-20"),
+        "end_date" to text("2026-12-23"),
+    )
 
 fun tripAction(
     plans: List<JsonElement>,
@@ -182,18 +207,33 @@ fun tripAction(
 
 val flightPlan: JsonObject =
     obj(
-        "kind" to text("flight"), "title" to text("BA 501 to Lisbon"), "starts_at" to text("2026-12-20T09:30:00+00:00"),
-        "ends_at" to text("2026-12-20T12:45:00+00:00"), "place" to text("Heathrow"), "reference" to text("QX7RTZ"),
+        "kind" to text("flight"),
+        "title" to text("BA 501 to Lisbon"),
+        "starts_at" to text("2026-12-20T09:30:00+00:00"),
+        "ends_at" to text("2026-12-20T12:45:00+00:00"),
+        "place" to text("Heathrow"),
+        "reference" to text("QX7RTZ"),
     )
 
 val hotelPlan: JsonObject =
     obj(
-        "kind" to text("hotel"), "title" to text("Hotel Avenida"), "start_date" to text("2026-12-20"), "end_date" to text("2026-12-23"),
-        "place" to text("Lisbon"), "reference" to text("HTL-99"),
+        "kind" to text("hotel"),
+        "title" to text("Hotel Avenida"),
+        "start_date" to text("2026-12-20"),
+        "end_date" to text("2026-12-23"),
+        "place" to text("Lisbon"),
+        "reference" to text("HTL-99"),
     )
 
 fun linkPayload(vararg more: Pair<String, JsonElement>): JsonObject =
-    obj("new_ids" to obj("item" to uuidString()), "url" to text("https://example.com/a"), *more.map { it.first to it.second as JsonElement? }.toTypedArray())
+    obj(
+        "new_ids" to obj("item" to uuidString()),
+        "url" to text("https://example.com/a"),
+        *more
+            .map {
+                it.first to it.second as JsonElement?
+            }.toTypedArray(),
+    )
 
 fun <T : Any> assertNotNull(value: T?): T = checkNotNull(value) { "expected a value, was null" }
 
