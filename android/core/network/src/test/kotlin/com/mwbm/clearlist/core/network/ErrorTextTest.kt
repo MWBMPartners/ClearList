@@ -6,6 +6,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** What people are told when something fails (iOS `ErrorText`, ios/Clearlist/UtilitiesErrorText.swift; audit M10). */
 class ErrorTextTest {
@@ -56,7 +57,7 @@ class ErrorTextTest {
     }
 
     @Test
-    fun `the raw error goes to the log, and the app's own words don't`() {
+    fun `only the error's class goes to the log, never its text, and the app's own words don't`() {
         val logged = mutableListOf<String>()
         val quiet = ErrorText.log
         ErrorText.log = { logged += it }
@@ -66,10 +67,12 @@ class ErrorTextTest {
             ErrorText.message(SupabaseError.RateLimited("Too many attempts."))
             assertEquals(
                 listOf(
-                    "Shown as \"Check your connection and try again.\": java.net.UnknownHostException: Unable to resolve host \"example.supabase.co\"",
+                    "Shown as \"Check your connection and try again.\": java.net.UnknownHostException",
                 ),
                 logged,
             )
+            // The message of an exception can hold a host, a path or a person's words (GDPR sweep DEV-09).
+            assertTrue(logged.none { "example.supabase.co" in it })
         } finally {
             ErrorText.log = quiet
         }
