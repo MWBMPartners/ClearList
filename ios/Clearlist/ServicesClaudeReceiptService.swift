@@ -78,6 +78,12 @@ extension ClaudeReceiptService {
     /// falls back to `ReceiptScannerService` (on-device OCR). `ScanLimitError` means the
     /// account has used this month's AI scans and has no personal key.
     static func parse(image: UIImage) async throws -> ParsedReceipt {
+        try await parseReporting(image: image).receipt
+    }
+
+    /// `parse`, also saying whether the person's own Anthropic key read it (the direct route, or the fallback
+    /// from our server), so the result can say so (GDPR sweep DEV-04). Routing is unchanged.
+    static func parseReporting(image: UIImage) async throws -> (receipt: ParsedReceipt, usedPersonalKey: Bool) {
         let viaSupabase = SupabaseManager.shared.isAuthenticated
         guard viaSupabase || apiKey != nil else { throw ClaudeReceiptError.noAPIKey }
 
@@ -90,17 +96,17 @@ extension ClaudeReceiptService {
         // ── Route 1: Supabase Edge Function (authenticated users) ───────────
         if viaSupabase {
             do {
-                return try await parseViaSupabase(base64: base64)
+                return (try await parseViaSupabase(base64: base64), false)
             } catch {
                 guard !Task.isCancelled, let key = apiKey,
                       shouldRetryWithPersonalKey(after: error) else { throw error }
-                return try await parseDirect(base64: base64, key: key)
+                return (try await parseDirect(base64: base64, key: key), true)
             }
         }
 
         // ── Route 2: Direct Anthropic API (user's own key) ──────────────────
         guard let key = apiKey else { throw ClaudeReceiptError.noAPIKey }
-        return try await parseDirect(base64: base64, key: key)
+        return (try await parseDirect(base64: base64, key: key), true)
     }
 
     /// The account's AI scans are used up (402), too many attempts failed (429) or the

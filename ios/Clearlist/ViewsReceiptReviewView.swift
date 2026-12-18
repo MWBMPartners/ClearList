@@ -20,6 +20,8 @@ struct ReceiptReviewView: View {
     let targetList: ClearList?
     /// Why the AI parse failed, when the items came from on-device OCR instead.
     let aiFallbackMessage: String?
+    /// The AI that read it was the person's own Anthropic key (GDPR sweep DEV-04): one line says so.
+    let usedPersonalKey: Bool
 
     @Environment(\.dismiss)      private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -65,11 +67,12 @@ struct ReceiptReviewView: View {
     private let paymentOptions: [String]
 
     init(parsed: ParsedReceipt, accentColor: Color,
-         targetList: ClearList? = nil, aiFallbackMessage: String? = nil) {
+         targetList: ClearList? = nil, aiFallbackMessage: String? = nil, usedPersonalKey: Bool = false) {
         self.parsed = parsed
         self.accentColor = accentColor
         self.targetList = targetList
         self.aiFallbackMessage = aiFallbackMessage
+        self.usedPersonalKey = usedPersonalKey
 
         _storeName = State(initialValue: parsed.storeName)
         _receiptDate = State(initialValue: ReceiptDates.clamped(parsed.receiptDate))
@@ -90,6 +93,15 @@ struct ReceiptReviewView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 10)
+                    }
+                    if usedPersonalKey {
+                        Text(AIScanNotice.personalKeyLine)
+                            .appFont(size: 12)
+                            .foregroundStyle(Theme.current.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 6)
+                            .accessibilityIdentifier("receipt-personal-key-note")
                     }
                     headerSection
                     itemsSection

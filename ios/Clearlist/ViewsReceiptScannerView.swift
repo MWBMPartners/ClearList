@@ -37,6 +37,10 @@ struct ReceiptScannerView: View {
     @State private var showFilePicker = false
     @State private var usingClaudeVision = false
     @State private var claudeError: String? = nil
+    /// The scan was read with the person's own Anthropic key (DEV-04).
+    @State private var usedPersonalKey = false
+    /// A photo held until the person has seen the one-time AI notice (DEV-01).
+    @State private var noticeImage: UIImage?
     /// The running parse; cancelled when a new photo is picked or the scanner closes.
     @State private var processingTask: Task<Void, Never>?
     /// The receipt-scan Live Activity this scanner started and hasn't ended yet.
@@ -81,7 +85,8 @@ struct ReceiptScannerView: View {
                             parsed: receipt,
                             accentColor: accentColor,
                             targetList: targetList,
-                            aiFallbackMessage: claudeError
+                            aiFallbackMessage: claudeError,
+                            usedPersonalKey: usedPersonalKey
                         )
                     }
                 }
@@ -111,6 +116,22 @@ struct ReceiptScannerView: View {
             processingTask?.cancel()
             processingTask = nil
             endScanActivity()
+        }
+        .confirmationDialog(AIScanNotice.title, isPresented: Binding(get: { noticeImage != nil }, set: { if !$0 { noticeImage = nil } }),
+                            titleVisibility: .visible) {
+            Button(AIScanNotice.continueButton) {
+                guard let image = noticeImage else { return }
+                noticeImage = nil
+                if let id = SupabaseManager.shared.currentUserId { AIScanNotice.accept(accountID: id) }
+                process(image)
+            }
+            Button(AIScanNotice.onDeviceButton) {
+                guard let image = noticeImage else { return }
+                noticeImage = nil
+                process(image, onDeviceOnly: true)
+            }
+        } message: {
+            Text(AIScanNotice.message)
         }
         .sheet(isPresented: $showPicker) {
             ImagePickerView(sourceType: pickerSourceType) { image in
@@ -324,7 +345,14 @@ struct ReceiptScannerView: View {
 
     // MARK: Process
 
-    private func process(_ image: UIImage) {
+    private func process(_ image: UIImage, onDeviceOnly: Bool = false) {
+        // First AI scan on this account: the notice comes first, and the photo waits for the answer.
+        if !onDeviceOnly, AIScanNotice.needed(accountID: SupabaseManager.shared.currentUserId) {
+            processingTask?.cancel()
+            noticeImage = image
+            phase = .pickSource
+            return
+        }
         processingTask?.cancel()
         endScanActivity()
         capturedImage = image
@@ -332,12 +360,13 @@ struct ReceiptScannerView: View {
         phase = .processing
         let scanID = ShoppingActivityService.shared.startReceiptScan()
         self.scanID = scanID
-        usingClaudeVision = purpose == .bill ? SupabaseManager.shared.isAuthenticated : ClaudeReceiptService.isConfigured
+        usingClaudeVision = !onDeviceOnly && (purpose == .bill ? SupabaseManager.shared.isAuthenticated : ClaudeReceiptService.isConfigured)
         claudeError = nil
+        usedPersonalKey = false
 
         if purpose == .bill {
             processingTask = Task {
-                let outcome = await BillScanService.scan(image: image)
+                let outcome = await BillScanService.scan(image: image, onDeviceOnly: onDeviceOnly)
                 // Dismissed (or replaced by another photo) while reading: touch nothing.
                 guard !Task.isCancelled else { return }
                 ShoppingActivityService.shared.updateReceiptScan(
@@ -357,10 +386,12 @@ struct ReceiptScannerView: View {
 
         processingTask = Task {
             var aiParsed: ParsedReceipt?
-            if ClaudeReceiptService.isConfigured {
+            if !onDeviceOnly, ClaudeReceiptService.isConfigured {
                 do {
                     // Primary path: Claude Vision — far more accurate for complex receipts
-                    aiParsed = try await ClaudeReceiptService.parse(image: image)
+                    let read = try await ClaudeReceiptService.parseReporting(image: image)
+                    aiParsed = read.receipt
+                    usedPersonalKey = read.usedPersonalKey
                 } catch {
                     guard !Task.isCancelled else { return }
                     // Graceful fallback: surface the error, use on-device OCR instead
