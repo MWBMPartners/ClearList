@@ -195,4 +195,39 @@ class GroupImportTest {
             assertEquals(ShareRole.EDITOR, store.lists.getValue(packing).shareRole)
             assertFalse(store.lists.getValue(packing).shareRole == ShareRole.REVOKED)
         }
+
+    @Test
+    fun `sharing a group uploads the group first, makes the owner's membership on it and invites on the root`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val group = ClearList(id = groupId, name = "Holiday", layout = GroupLayout.GROUP)
+            val inside = ClearList(id = packing, name = "Packing", groupId = groupId)
+            val milk =
+                com.mwbm.clearlist.core.model
+                    .ListItem(name = "Sunscreen")
+            store.put(group)
+            store.put(inside, milk)
+            val engine = engine()
+            engine.configure()
+            runCurrent()
+            val invite = engine.shareGroup(groupId)
+            assertEquals(groupId.toString(), invite.listId)
+            // The rows went group first; the group's list carries the group column.
+            val names = server.listRows.map { it["name"].toString().trim('"') }
+            assertEquals(listOf("Holiday", "Packing"), names)
+            assertEquals(
+                groupId.toString(),
+                server.listRows
+                    .last()["group_id"]
+                    .toString()
+                    .trim('"'),
+            )
+            assertEquals(listOf(groupId), server.owners.map { it.first })
+            assertEquals(listOf("owner", "invite"), server.calls.filter { it == "owner" || it == "invite" })
+            // Both lists are now the owner's shared copies.
+            for (id in listOf(groupId, packing)) {
+                val copy = store.lists.getValue(id)
+                assertTrue(copy.isSharedRemotely)
+                assertEquals(ShareRole.OWNER, copy.shareRole)
+            }
+        }
 }
