@@ -67,6 +67,8 @@ struct SettingsView: View {
     @ObservedObject private var scanAllowance = ScanAllowance.shared
     @State private var anthropicAPIKey: String = ""
     @State private var apiKeySaved = false
+    /// OWNER REVIEW: this account's "Continue" on the AI scan notice is remembered, so it can be forgotten here.
+    @State private var aiChoiceRemembered = false
 
     // ── AI & Automation ─────────────────────────────────────────────────
     // Stored in the shared App Group suite so App Intents can read them.
@@ -173,6 +175,7 @@ struct SettingsView: View {
                 }
                 catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
+                aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
             }
             .sheet(isPresented: $showAuthSheet) {
                 AuthView()
@@ -726,6 +729,17 @@ struct SettingsView: View {
                 }
             }
             .padding(.vertical, 4)
+
+            // OWNER REVIEW: withdraws "Continue" on the AI scan notice, which shows again before the next scan.
+            if aiChoiceRemembered {
+                Button {
+                    if let id = supabase.currentUserId { AIScanNotice.forget(accountID: id) }
+                    aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
+                } label: {
+                    Label("Forget AI Scan Choice", systemImage: "sparkles")
+                }
+                .accessibilityIdentifier("forget-ai-choice")
+            }
         } header: {
             Text("Receipt AI")
         } footer: {

@@ -11,6 +11,9 @@ public interface AiScanNoticeStore {
 
     /** Remembers that the account [scope] has. */
     public fun accept(scope: String)
+
+    /** Forgets that the account [scope] continued, so the notice shows again (withdrawing the agreement). */
+    public fun forget(scope: String)
 }
 
 public object AiScanNotice {
@@ -30,5 +33,19 @@ public object AiScanNotice {
         store: AiScanNoticeStore,
     ) {
         store.accept(accountScope.lowercase())
+    }
+
+    /** Whether [accountScope] has continued past the notice and it is remembered (null, signed out: no). */
+    public fun isRemembered(
+        accountScope: String?,
+        store: AiScanNoticeStore,
+    ): Boolean = accountScope != null && store.isAccepted(accountScope.lowercase())
+
+    /** Withdraws the answer "Continue" for [accountScope]: the notice shows again before the next AI scan. */
+    public fun forget(
+        accountScope: String,
+        store: AiScanNoticeStore,
+    ) {
+        store.forget(accountScope.lowercase())
     }
 }

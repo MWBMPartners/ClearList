@@ -175,6 +175,8 @@ public data class ReceiptAiRows(
     val hasSavedKey: Boolean = false,
     /** "Saved" (a green tick beside it) in Save Key's place, for two seconds after a save (iOS `apiKeySaved`). */
     val keySaved: Boolean = false,
+    /** This account's "Continue" on the AI scan notice is remembered, so "Forget AI Scan Choice" shows (OWNER REVIEW). */
+    val aiChoiceRemembered: Boolean = false,
 ) {
     /** Save Key is off while the field is blank (iOS trims `.whitespaces`). */
     val canSaveKey: Boolean get() = AnthropicKeyStore.trimmed(keyDraft) != null
@@ -248,6 +250,7 @@ public class SettingsViewModel
             // Receipt AI: the allowance as reported, asked again as Settings opens; the saved key into the field.
             viewModelScope.launch { receiptAi.balance.collect { balance -> updateReceiptAi { it.copy(balance = balance) } } }
             receiptAi.refreshAllowance()
+            updateReceiptAi { it.copy(aiChoiceRemembered = receiptAi.isAiChoiceRemembered()) }
             viewModelScope.launch {
                 val key = receiptAi.savedKey()
                 updateReceiptAi { it.copy(keyDraft = it.keyDraft.ifEmpty { key.orEmpty() }, hasSavedKey = key != null) }
@@ -476,6 +479,12 @@ public class SettingsViewModel
                         updateReceiptAi { it.copy(keySaved = false) }
                     }
             }
+        }
+
+        /** Forget AI Scan Choice: withdraws "Continue", so the notice shows again before the next AI scan. */
+        public fun forgetAiChoice() {
+            receiptAi.forgetAiChoice()
+            updateReceiptAi { it.copy(aiChoiceRemembered = receiptAi.isAiChoiceRemembered()) }
         }
 
         private fun updateReceiptAi(change: (ReceiptAiRows) -> ReceiptAiRows) {

@@ -12,6 +12,10 @@ internal class MemoryAiScanNoticeStore : AiScanNoticeStore {
         scopes += scope
     }
 
+    override fun forget(scope: String) {
+        scopes -= scope
+    }
+
     fun clear() {
         scopes.clear()
     }

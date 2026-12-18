@@ -52,6 +52,9 @@ import java.util.Locale
 /** The month's AI scans (iOS `receipt-scans`, inventory §6). */
 public const val RECEIPT_SCANS_TAG: String = "receipt-scans"
 
+/** Forget AI Scan Choice, for tests (new on Android and iOS; OWNER REVIEW). */
+public const val FORGET_AI_CHOICE_TAG: String = "forget-ai-choice"
+
 /** The personal key's field, for tests (iOS gives it no identifier). */
 internal const val ANTHROPIC_KEY_TAG: String = "anthropic-key"
 
@@ -73,6 +76,18 @@ internal fun receiptAiSection(
         listOfNotNull(
             rows.balance?.let { balance -> { position: RowPosition -> ScansRow(position, balance, locale) } },
             { position: RowPosition -> KeyRow(position, rows, active, actions) },
+            // OWNER REVIEW: withdraws "Continue" on the AI scan notice; shown only while that choice is remembered.
+            rows.aiChoiceRemembered.takeIf { it }?.let {
+                { position: RowPosition ->
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_forget_ai_choice),
+                        actions.forgetAiChoice,
+                        symbol = "sparkles",
+                        modifier = Modifier.testTag(FORGET_AI_CHOICE_TAG),
+                    )
+                }
+            },
         ),
         footer = stringResource(R.string.settings_receipt_ai_footer, ScanBalance.DEFAULT_PER_MONTH),
     )

@@ -27,14 +27,29 @@ struct AIScanNoticeTests {
         #expect(AIScanNotice.needed(accountID: "B", defaults: d))
     }
 
+    @Test func forgettingTheChoiceBringsTheNoticeBack() {
+        let d = defaults()
+        #expect(!AIScanNotice.isRemembered(accountID: "A", defaults: d))
+        AIScanNotice.accept(accountID: "A", defaults: d)
+        AIScanNotice.accept(accountID: "B", defaults: d)
+        #expect(AIScanNotice.isRemembered(accountID: "a", defaults: d))
+        AIScanNotice.forget(accountID: "A", defaults: d)
+        #expect(!AIScanNotice.isRemembered(accountID: "a", defaults: d))
+        #expect(AIScanNotice.needed(accountID: "A", defaults: d))
+        #expect(AIScanNotice.isRemembered(accountID: "B", defaults: d))
+        #expect(!AIScanNotice.isRemembered(accountID: nil, defaults: d))
+    }
+
     @Test func notShownSignedOut() {
         #expect(!AIScanNotice.needed(accountID: nil, defaults: defaults()))
     }
 
-    @Test func wordingNamesWhatIsSentAndTheOtherChoice() {
+    @Test func wordingNamesWhatIsSentAndPromisesNoRemoval() {
         #expect(AIScanNotice.message.contains("Anthropic"))
-        #expect(AIScanNotice.message.contains("90 days"))
-        #expect(AIScanNotice.message.contains("on this device"))
+        #expect(AIScanNotice.message.contains("Settings"))
+        #expect(AIScanNotice.message.contains("may still be shared"))
+        #expect(AIScanNotice.message.contains("By continuing, you agree"))
+        #expect(!AIScanNotice.message.contains("blacked out"))
         #expect(AIScanNotice.continueButton == "Continue")
         #expect(AIScanNotice.onDeviceButton == "Use On-Device")
     }

@@ -26,6 +26,10 @@ public class SharedPrefsAiScanNoticeStore(
         prefs.edit { putBoolean(KEY_PREFIX + scope, true) }
     }
 
+    override fun forget(scope: String) {
+        prefs.edit { remove(KEY_PREFIX + scope) }
+    }
+
     public companion object {
         public const val FILE: String = "clearlist_ai_scan_notice"
         public const val KEY_PREFIX: String = "clearlist.aiScanNotice."

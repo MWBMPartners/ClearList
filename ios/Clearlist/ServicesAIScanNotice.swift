@@ -18,7 +18,7 @@ enum AIScanNotice {
 
     // OWNER REVIEW: notice wording.
     static let title = "Read With AI?"
-    static let message = "To read this photo, ClearList sends it through our server to Anthropic, our AI provider. Personal details it finds, like names, card numbers and booking references, are blacked out before Anthropic sees it. Our server doesn't keep the photo. It keeps a record of the scan (the time, the model and whether it worked) for 90 days. You can read it on this device instead; nothing leaves your phone."
+    static let message = "ClearList sends this photo to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings."
     static let continueButton = "Continue"
     static let onDeviceButton = "Use On-Device"
 
@@ -31,6 +31,18 @@ enum AIScanNotice {
 
     static func accept(accountID: String, defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: key(accountID))
+    }
+
+    /// Withdraws "Continue" for this account, so the notice shows again before the next AI scan (Settings ▸ Receipt AI ▸
+    /// Forget AI Scan Choice). OWNER REVIEW: consent is as easy to withdraw as to give.
+    static func forget(accountID: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(accountID))
+    }
+
+    /// Whether this account's "Continue" is remembered, so there is something to forget.
+    static func isRemembered(accountID: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard let accountID else { return false }
+        return isAccepted(accountID: accountID, defaults: defaults)
     }
 
     /// Whether to show the notice before this scan: the scan will go through our server (signed in) and this

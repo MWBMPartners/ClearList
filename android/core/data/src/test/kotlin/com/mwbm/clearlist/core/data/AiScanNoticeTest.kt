@@ -14,6 +14,10 @@ class AiScanNoticeTest {
         override fun accept(scope: String) {
             scopes += scope
         }
+
+        override fun forget(scope: String) {
+            scopes -= scope
+        }
     }
 
     @Test
@@ -23,6 +27,19 @@ class AiScanNoticeTest {
         AiScanNotice.accept("A", store)
         assertFalse(AiScanNotice.needed("a", store))
         assertTrue(AiScanNotice.needed("B", store))
+    }
+
+    @Test
+    fun `forgetting the choice brings the notice back, for that account only`() {
+        val store = Memory()
+        AiScanNotice.accept("A", store)
+        AiScanNotice.accept("B", store)
+        assertTrue(AiScanNotice.isRemembered("a", store))
+        AiScanNotice.forget("A", store)
+        assertFalse(AiScanNotice.isRemembered("a", store))
+        assertTrue(AiScanNotice.needed("A", store))
+        assertTrue(AiScanNotice.isRemembered("B", store))
+        assertFalse(AiScanNotice.isRemembered(null, store))
     }
 
     @Test

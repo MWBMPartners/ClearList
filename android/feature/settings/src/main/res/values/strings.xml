@@ -121,6 +121,8 @@
     <string name="settings_key_saved">Saved</string>
     <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:675). -->
     <string name="settings_clear_key">Clear Key</string>
+    <!-- ViewsSettingsView.swift:739 (OWNER REVIEW there): withdraws the AI notice's Continue -->
+    <string name="settings_forget_ai_choice">Forget AI Scan Choice</string>
     <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
     <string name="settings_receipt_ai_footer" tools:ignore="PluralsCandidate">Signed-in accounts get %1$d free AI receipt scans a month; after that, receipts are read on your phone until the 1st. A personal Anthropic key is optional: it\'s used once your AI scans run out and is stored encrypted on this device. Without a sign-in or a key, scanning uses on-device text recognition.</string>
 
