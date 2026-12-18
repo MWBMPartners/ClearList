@@ -487,6 +487,8 @@ enum InboxReconcileWriter {
     }
 
     static let plansGone = "These plans aren't on this device any more, so nothing was changed."
+    static let notTheirs = "This change names records the original filing didn't make here, so nothing was changed."
+    static let notPersonal = "These plans are on a trip that is shared or isn't yours alone, so they weren't changed automatically."
     static let receiptGone = "This receipt isn't on this device any more, so nothing was changed."
 
     // MARK: Lookups
@@ -505,12 +507,36 @@ enum InboxReconcileWriter {
 
     private static func minor(_ receipt: Receipt) -> Int { Int((receipt.total * scale(receipt.currency)).rounded()) }
 
-    static func readiness(_ payload: InboxReconcilePayload, targetApplied: Bool, in context: ModelContext) -> Readiness {
+    /// Whether plan [item] is on a personal trip of [scope]'s own: not shared, not deleted, and not another account's backup.
+    /// A trip that was shared since the original filing is never changed without a person's decision (P1-L1).
+    static func isPersonal(_ item: ListItem, scope: String, lists: [ClearList]) -> Bool {
+        guard let list = item.list, !list.isDeleted, !list.isSharedRemotely else { return false }
+        let root = lists.first { $0.id == list.treeRootID } ?? list
+        return !root.isDeleted && !root.isSharedRemotely
+            && (root.backupAccountScope == nil || root.backupAccountScope == AccountDataMigration.unassignedBackup || root.backupAccountScope == scope)
+    }
+
+    /// The ids the target action's own apply recorded on this device (`InboxAppliedLedger`, lower case); nil when this
+    /// device never recorded it. Only these may be changed by an update, a cancellation or a refund (P1-L1).
+    static func allowedIDs(_ payload: InboxReconcilePayload, defaults: UserDefaults, scope: String) -> Set<String>? {
+        InboxAppliedLedger(defaults: defaults, scope: scope).recorded(for: payload.targetAction).map { Set($0.keys.map { $0.lowercased() }) }
+    }
+
+    /// [allowed] are the ids the target action made (see `allowedIDs`); a change naming any other id, or a plan on a trip
+    /// that isn't personal, goes to review.
+    static func readiness(_ payload: InboxReconcilePayload, targetApplied: Bool, allowed: Set<String>?, scope: String,
+                          in context: ModelContext) -> Readiness {
         guard targetApplied else { return .waiting }
+        guard let allowed else { return .review(notTheirs) }
         switch payload.detail {
         case .update, .cancel:
-            return payload.planIDs.contains { item($0, in: context) != nil } ? .ready : .review(plansGone)
+            guard payload.planIDs.allSatisfy({ allowed.contains($0.uuidString.lowercased()) }) else { return .review(notTheirs) }
+            let present = payload.planIDs.compactMap { item($0, in: context) }
+            guard !present.isEmpty else { return .review(plansGone) }
+            let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            return present.allSatisfy({ isPersonal($0, scope: scope, lists: lists) }) ? .ready : .review(notPersonal)
         case .refund(let refund):
+            guard allowed.contains(refund.receipt.uuidString.lowercased()) else { return .review(notTheirs) }
             guard let target = receipt(refund.receipt, in: context) else { return .review(receiptGone) }
             if target.currency != refund.currency { return .review("This refund is in \(refund.currency) but the receipt is in \(target.currency), so nothing was changed.") }
             return .ready
@@ -521,14 +547,21 @@ enum InboxReconcileWriter {
 
     /// Writes the change into the context (the caller adds the marker and saves). Idempotent: a plan or line that
     /// already shows the result is counted as done.
-    static func write(_ payload: InboxReconcilePayload, in context: ModelContext) -> InboxReconcileOutcome {
+    private static func permitted(_ id: UUID, allowed: Set<String>, scope: String, lists: [ClearList], in context: ModelContext) -> ListItem? {
+        guard allowed.contains(id.uuidString.lowercased()), let found = item(id, in: context), isPersonal(found, scope: scope, lists: lists) else { return nil }
+        return found
+    }
+
+    /// A plan or receipt outside [allowed] (the ids the target action made), or on a trip that isn't personal, is never
+    /// touched, whatever the claimed payload says: it is counted as missing (P1-L1).
+    static func write(_ payload: InboxReconcilePayload, allowed: Set<String>, scope: String, in context: ModelContext) -> InboxReconcileOutcome {
         var outcome = InboxReconcileOutcome()
         let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
         switch payload.detail {
         case .update(let plans):
             for plan in plans {
                 let key = plan.id.uuidString.lowercased()
-                guard let target = item(plan.id, in: context) else { outcome.report.missing.append(key); continue }
+                guard let target = permitted(plan.id, allowed: allowed, scope: scope, lists: lists, in: context) else { outcome.report.missing.append(key); continue }
                 let result = InboxPlanRecord.apply(plan.changes, to: target, lists: lists)
                 if !result.applied.isEmpty { outcome.report.applied[key] = result.applied }
                 if !result.already.isEmpty { outcome.report.already[key] = result.already }
@@ -538,7 +571,7 @@ enum InboxReconcileWriter {
         case .cancel(let plans, _, _):
             for plan in plans {
                 let key = plan.id.uuidString.lowercased()
-                guard let target = item(plan.id, in: context) else { outcome.report.missing.append(key); continue }
+                guard let target = permitted(plan.id, allowed: allowed, scope: scope, lists: lists, in: context) else { outcome.report.missing.append(key); continue }
                 if target.crossedOutAt != nil { outcome.report.alreadyCancelled.append(key); outcome.already += 1; continue }
                 // A ticked plan is done; ticking wins over crossing out, so crossing it out would show nothing.
                 if target.isChecked { outcome.report.kept[key] = ["cancelled"]; continue }
@@ -547,7 +580,8 @@ enum InboxReconcileWriter {
                 outcome.report.cancelled.append(key)
             }
         case .refund(let refund):
-            guard let target = receipt(refund.receipt, in: context) else { outcome.report.missing.append(refund.receipt.uuidString.lowercased()); break }
+            guard allowed.contains(refund.receipt.uuidString.lowercased()), let target = receipt(refund.receipt, in: context)
+            else { outcome.report.missing.append(refund.receipt.uuidString.lowercased()); break }
             let lineID = refund.line
             if (try? context.fetchCount(FetchDescriptor<ReceiptItem>(predicate: #Predicate { $0.id == lineID }))) ?? 0 > 0 {
                 outcome.already = 1

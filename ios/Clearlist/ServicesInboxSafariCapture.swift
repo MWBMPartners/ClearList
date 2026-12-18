@@ -40,7 +40,7 @@ nonisolated struct InboxSafariPage: Equatable, Sendable {
 }
 
 nonisolated struct InboxSafariResult: Equatable, Sendable {
-    enum Outcome: String, Sendable { case saved, smartFilingOff, unavailable, invalid, failed }
+    enum Outcome: String, Sendable { case saved, smartFilingOff, unavailable, signInRequired, invalid, failed }
     var outcome: Outcome
     var saved = 0
 
@@ -49,6 +49,7 @@ nonisolated struct InboxSafariResult: Equatable, Sendable {
         switch outcome {
         case .saved: return "Saved on device. ClearList sends it when it can."
         case .smartFilingOff: return InboxSafariCapture.smartFilingOffMessage
+        case .signInRequired: return InboxOutbox.signInMessage
         case .unavailable: return "Couldn't save: open ClearList and sign in first. Nothing was saved."
         case .invalid: return "Couldn't save that page. Nothing was saved."
         case .failed: return "Couldn't save that. Nothing was saved."
@@ -73,6 +74,7 @@ nonisolated struct InboxSafariCapture {
         guard smartFilingEnabled() else { return InboxSafariResult(outcome: .smartFilingOff) }
         guard let page = InboxSafariPage(message: message) else { return InboxSafariResult(outcome: .invalid) }
         guard let outbox, let scope = scope() else { return InboxSafariResult(outcome: .unavailable) }
+        guard !InboxOutbox.isGuest(scope) else { return InboxSafariResult(outcome: .signInRequired) }
         return save(page, outbox: outbox, scope: scope)
     }
 
@@ -88,6 +90,7 @@ nonisolated struct InboxSafariCapture {
                 saved += 1
             }
         } catch {
+            if (error as? InboxOutboxError) == .signInRequired { return InboxSafariResult(outcome: .signInRequired) }
             // The link is the part that matters: if it was saved, the page is saved.
             if saved == 0 { return InboxSafariResult(outcome: .failed) }
         }

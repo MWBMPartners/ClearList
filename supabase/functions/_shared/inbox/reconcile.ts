@@ -124,6 +124,8 @@ export type EntityView = {
   id: string; kind: EntityKind; state: "active" | "cancelled" | "refunded";
   version: number; latest_version: number;
   origin_import: string; origin_action: string | null; origin_state: string | null;
+  /** The ids the origin action allocated (its `new_ids`): the only ones a reconciling action may name (P1-L1). Missing means unknown. */
+  origin_ids?: { plans: string[]; receipt: string | null } | null;
   matches: { kind: RefKind; hash: string; import: string }[];
   snapshot: Snapshot | null;
   linked: { relation: string; version: number | null; action: string | null } | null;
@@ -367,6 +369,9 @@ async function keysFor(owner: string, text: string | null, references: string[])
 
 const byRef = (found: EntityView[]) => found.filter((e) => e.matches.some((m) => m.kind === "ref"));
 /** The person dismissed or undid what the entity's first import proposed (or a rerun replaced it). */
+/** Whether plan [id] is one the entity's origin action allocated. Unknown (an older lookup) is no. */
+const ownsPlan = (e: EntityView, id: string) => !!e.origin_ids && Array.isArray(e.origin_ids.plans) && e.origin_ids.plans.some((p) => String(p).toLowerCase() === id.toLowerCase());
+const ownsReceipt = (e: EntityView, id: string) => typeof e.origin_ids?.receipt === "string" && e.origin_ids.receipt.toLowerCase() === id.toLowerCase();
 const originGone = (e: EntityView) => !!e.origin_state && ["dismissed", "undone", "superseded"].includes(e.origin_state);
 /** The same text again. A repeat of an import whose proposal the person dismissed is shown again instead (`dismissed`),
  *  still without a second charge. */
@@ -486,6 +491,8 @@ function cancelBooking(stage: ReconcileDecision["stage"], input: ReconcileInput,
     if (legs.length === 0) return abstain("number_mismatch");
     if (legs.length < active.length) reasons.push("partial_cancellation");
   } else if (change.cancellation?.scope === "part" && active.length > 1) return abstain("which_legs");
+  // P1-L1: a cancellation names only plans the origin action created, never ids a stored snapshot merely says it has.
+  if (legs.some((l) => !ownsPlan(e, l.plan))) return abstain("no_target");
   // Corroboration: the provider, a leg's number or a leg's day is printed; a printed day that is none of the legs' is a
   // conflict worth flagging. Either way a cancellation goes to review.
   const lines = text.split(/\r\n|\r|\n|\f/u).filter((l) => !suspectLine(l));
@@ -524,6 +531,7 @@ function refundReceipt(_stage: ReconcileDecision["stage"], input: ReconcileInput
   snap: ReceiptSnapshot, text: string, k: Keys, settle: Settle): ReconcileDecision {
   const abstain = (...why: ReconcileReason[]) => settle("uncertain", { entity: entityRef(e), reasons: why, record: uncertainLink(input, e, k.keys, why) });
   if (!e.origin_action) return abstain("no_target");
+  if (!ownsReceipt(e, snap.receipt)) return abstain("no_target");
   const refund = change.refund;
   if (!refund) return abstain("refund_unread");
   if (snap.currency && refund.currency !== snap.currency) return abstain("currency_mismatch");
@@ -732,6 +740,7 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
     return reasons.includes("uncorroborated") || reasons.includes("reference_unverified") ? flag(reasons)
       : duplicate("extracted", input, e, "same_facts", k.keys, null);
   }
+  if (updates.some((u) => !ownsPlan(e, u.id))) return flag(uniq([...reasons, "no_target"]));
   if (dateMoved) reasons.push("date_moved");
   if (titleChanged) reasons.push("title_changed");
   if (e.origin_state !== "applied") reasons.push("origin_not_applied");

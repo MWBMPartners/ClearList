@@ -80,7 +80,11 @@ import Testing
         private(set) var notified: [(listID: UUID, kind: String, itemIDs: Set<UUID>)] = []
         private(set) var registered: [String] = []
         private(set) var unregistered: [String] = []
-        func registerPushDevice(token: String, environment: String) async throws { registered.append(token) }
+        var registerFails = false
+        func registerPushDevice(token: String, environment: String) async throws {
+            if registerFails { throw URLError(.notConnectedToInternet) }
+            registered.append(token)
+        }
         func unregisterPushDevice(token: String) async throws { unregistered.append(token) }
         func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data) {
             notified.append((listID, kind, Set(itemIDs)))
@@ -229,6 +233,51 @@ import Testing
         #expect(backend.notified.contains { $0.listID == list && $0.kind == "collected" })
         #expect(alerts.waiting.isEmpty)
         #expect(alerts.waiting.scope == "guest")
+    }
+
+    // S2-22 (P1-L7): a token a sign-out couldn't unregister is re-keyed at the next signed-in launch or sign-in.
+    @Test func aForcedSignOutLeavesTheTokenNotedAndTheNextSignInRekeysIt() async {
+        let backend = StubBackend(), waits = Waits()
+        let alerts = make(backend, waits: waits)
+        alerts.didRegister(deviceToken: Data([0xAB, 0xCD]))
+        await until { backend.registered == ["abcd"] }
+        // Forced: no forgetDevice before the session ended.
+        backend.isAuthenticated = false
+        alerts.sessionEnded()
+        #expect(alerts.tokenLeftBehind)
+        // Signed out: nothing can be done yet, and the note stays.
+        await alerts.resolveLeftBehindToken()
+        #expect(alerts.tokenLeftBehind && backend.registered == ["abcd"])
+        // Another account signs in: the token is registered to it, and the note goes.
+        backend.isAuthenticated = true
+        backend.accountScope = "account-2"
+        await alerts.enable(prompting: false)
+        #expect(backend.registered == ["abcd", "abcd"])
+        #expect(!alerts.tokenLeftBehind)
+    }
+
+    @Test func aSettingsSignOutThatUnregisteredTheTokenLeavesNothingBehind() async {
+        let backend = StubBackend(), waits = Waits()
+        let alerts = make(backend, waits: waits)
+        alerts.didRegister(deviceToken: Data([0x01, 0x02]))
+        await until { backend.registered == ["0102"] }
+        await alerts.forgetDevice()
+        alerts.sessionEnded()
+        #expect(backend.unregistered == ["0102"] && !alerts.tokenLeftBehind)
+    }
+
+    @Test func aFailedRegistrationKeepsTheNoteForTheNextLaunch() async {
+        let backend = StubBackend(), waits = Waits()
+        let alerts = make(backend, waits: waits)
+        alerts.didRegister(deviceToken: Data([0x0A]))
+        await until { backend.registered == ["0a"] }
+        alerts.sessionEnded()
+        backend.registerFails = true
+        await alerts.resolveLeftBehindToken()
+        #expect(alerts.tokenLeftBehind)
+        backend.registerFails = false
+        await alerts.resolveLeftBehindToken()
+        #expect(!alerts.tokenLeftBehind)
     }
 
     @Test func forgettingTheDeviceSignedOutDoesNothing() async {

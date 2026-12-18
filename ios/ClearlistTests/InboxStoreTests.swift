@@ -63,6 +63,19 @@ private final class StoreRig {
         #expect(keychain.load(scope: "bob") != nil)
     }
 
+    // S2-22 (P1-L3): forgetting an account, and deleting its inbox data, stop the sends of that account still in flight.
+    @Test func forgettingAnAccountStopsItsUploadsInFlight() async throws {
+        let phone = try InboxPhone()
+        var stopped: [String] = []
+        let store = InboxStore(api: InboxAPI(transport: phone.server), scope: { phone.account }, applier: phone.applier,
+                               cacheDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("inbox-cache-\(UUID().uuidString)"),
+                               drain: { _ in }, waitForUploads: {}, cancelUploads: { stopped.append($0) })
+        store.forget(scope: "alice")
+        await store.stopCurrentUploads()
+        for _ in 0..<50 where stopped.count < 2 { await Task.yield() }
+        #expect(stopped == ["alice", "alice"])
+    }
+
     // S2-18 (P1-M2): the smart-filing switch belongs to the device, so leaving an account turns it off; the next account
     // shares nothing to the server until its own settings or toggle turn it on. Deleting the account's inbox data (it
     // stays signed in) keeps it.

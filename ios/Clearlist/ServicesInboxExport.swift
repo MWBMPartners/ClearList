@@ -292,13 +292,16 @@ final class InboxDataModel {
     @ObservationIgnored private let api: InboxExportAPI
     @ObservationIgnored private let tempDirectory: URL
     @ObservationIgnored private let forgetDevice: @MainActor () -> Void
+    @ObservationIgnored private let stopUploads: @MainActor () async -> Void
 
     init(api: InboxExportAPI? = nil,
          tempDirectory: URL = FileManager.default.temporaryDirectory,
-         forgetDevice: @escaping @MainActor () -> Void = { InboxStore.shared.forgetCurrentAccount() }) {
+         forgetDevice: @escaping @MainActor () -> Void = { InboxStore.shared.forgetCurrentAccount() },
+         stopUploads: @escaping @MainActor () async -> Void = { await InboxStore.shared.stopCurrentUploads() }) {
         self.api = api ?? .live
         self.tempDirectory = tempDirectory
         self.forgetDevice = forgetDevice
+        self.stopUploads = stopUploads
     }
 
     var isBusy: Bool { phase != .idle }
@@ -335,6 +338,8 @@ final class InboxDataModel {
         message = nil
         defer { phase = .idle }
         exportFinished()
+        // Sends still in flight are stopped first, so none lands after the delete (P1-L3).
+        await stopUploads()
         do { try await api.deleteMyData() }
         catch {
             fail("ClearList couldn't delete your Smart Inbox data. Nothing was removed. Check your connection and try again.")

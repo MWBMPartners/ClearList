@@ -345,9 +345,10 @@ async function processImportWith(f, uid, text, extract) {
 
 test("a reference read without evidence (an image, no text to check) never links on its own", async () => {
   const lookups = [];
+  const plan = randomUUID();
   const entity = { id: randomUUID(), kind: "booking", state: "active", version: 1, latest_version: 1, origin_import: randomUUID(), origin_action: randomUUID(),
-    origin_state: "applied", linked: null, snapshot: { v: 1, kind: "booking", provider: ["bluebird", "airways"], price: null,
-      legs: [{ plan: randomUUID(), kind: "flight", number: "BB108", title: "Bluebird Airways", starts_at: "2027-03-20T08:15:00+00:00", place: "Edinburgh (EDI) Terminal 1" }] } };
+    origin_state: "applied", origin_ids: { plans: [plan], receipt: null }, linked: null, snapshot: { v: 1, kind: "booking", provider: ["bluebird", "airways"], price: null,
+      legs: [{ plan, kind: "flight", number: "BB108", title: "Bluebird Airways", starts_at: "2027-03-20T08:15:00+00:00", place: "Edinburgh (EDI) Terminal 1" }] } };
   const deps = { newUuid: randomUUID, lookup: async (refs) => {
     lookups.push(refs);
     const hash = await keyedHash(owner, "ref", "ZK4M9P");
@@ -366,6 +367,31 @@ test("a reference read without evidence (an image, no text to check) never links
   assert.equal(d.policy, "review");
   assert.equal(d.action.kind, "trip.update_plans", "the update is still offered, for a person to confirm");
   assert.equal(lookups.length, 1);
+});
+
+test("P1-L1: an update names only plans the origin action allocated: an entity whose snapshot holds another id is flagged, with no action", async () => {
+  const lookups = [];
+  const plan = randomUUID();
+  const entity = { id: randomUUID(), kind: "booking", state: "active", version: 1, latest_version: 1, origin_import: randomUUID(), origin_action: randomUUID(),
+    origin_state: "applied", origin_ids: { plans: [randomUUID()], receipt: null }, linked: null, snapshot: { v: 1, kind: "booking", provider: ["bluebird", "airways"], price: null,
+      legs: [{ plan, kind: "flight", number: "BB108", title: "Bluebird Airways", starts_at: "2027-03-20T08:15:00+00:00", place: "Edinburgh (EDI) Terminal 1" }] } };
+  const deps = { newUuid: randomUUID, lookup: async (refs) => {
+    lookups.push(refs);
+    const hash = await keyedHash(owner, "ref", "ZK4M9P");
+    return refs.some((r) => r.hash === hash) ? [{ ...entity, matches: [{ kind: "ref", hash, import: entity.origin_import }] }] : [];
+  } };
+  const draft = { bookings: [{ kind: "flight", title: "Bluebird Airways", reference: "ZK4M9P", number: "BB 108", price: null,
+    start: { date: "2027-03-20", time: "09:40", place: "Edinburgh (EDI) Terminal 1", time_zone: "Europe/London" }, end: null }] };
+  const input = { ...(await fixture("flight")).input, kind: "file", text: null, file: { mime: "image/png", pages: null, base64: "iVBORw0KGgo=" } };
+  const route = { status: "extracted", reason: "extracted", domain: "booking", bookingKind: "flight", sensitive: null, mustReview: true, flags: ["unverifiable_source"],
+    calls: [], costMicroUsd: 0, charge: true, retryable: false, retryAfterS: null,
+    extraction: { kind: "model", model: "claude-sonnet-5-5", promptVersion: "p", schemaVersion: "s", domain: "booking", draft,
+      evidence: { "bookings[0].reference": { quote: "ZK4M9P", verified: false } }, validation: { level: "unverifiable", abstained: [], issues: [], checks: {}, flags: ["unverifiable_source"] } } };
+  const d = await reconcile({ owner, importId: randomUUID(), extractionVersion: 1, input, route, gates: OPEN }, deps);
+  assert.equal(d.outcome, "uncertain");
+  assert.ok(d.reasons.includes("no_target"), d.reasons.join());
+  assert.equal(d.action ?? null, null, "no update is offered for a plan the origin never made");
+  assert.equal(d.status, "needs_review");
 });
 
 // ---------------------------------------------------------------- cancellations

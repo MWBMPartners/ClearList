@@ -248,6 +248,19 @@ private final class ExportFakeServer {
         #expect(!model.isFailure && model.message?.contains("deleted") == true && !model.isBusy)
     }
 
+    @Test func deleteStopsUploadsInFlightBeforeItCallsTheServer() async {
+        let server = ExportFakeServer()
+        var order: [String] = []
+        let api = InboxExportAPI(send: { path, body in
+            order.append("server")
+            return try await server.send(path, body)
+        })
+        let model = InboxDataModel(api: api, tempDirectory: FileManager.default.temporaryDirectory, forgetDevice: { order.append("device") },
+                                   stopUploads: { order.append("uploads") })
+        await model.deleteAll()
+        #expect(order == ["uploads", "server", "device"])
+    }
+
     @Test func aFailedServerDeleteLeavesTheDeviceAlone() async {
         let server = ExportFakeServer()
         server.deleteStatus = 500

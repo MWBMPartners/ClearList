@@ -16,9 +16,10 @@ import Darwin
 #endif
 
 nonisolated enum InboxOutboxError: LocalizedError, Equatable {
-    case unavailable, tooLarge, full, notFound, invalidMove, invalidInput
+    case unavailable, tooLarge, full, notFound, invalidMove, invalidInput, signInRequired
     var errorDescription: String? {
         switch self {
+        case .signInRequired: return InboxOutbox.signInMessage
         case .unavailable: return "ClearList couldn't reach its shared storage."
         case .tooLarge: return "This item is too large to save."
         case .full: return "Too many items are waiting. Open ClearList to send them."
@@ -60,6 +61,12 @@ nonisolated struct InboxOutbox: Sendable {
         var items: [InboxOutboxItem] = []
     }
 
+    /// The scope of a device with no account. Smart Inbox needs an account to send to: a capture made in guest mode would
+    /// stay on the device and never be sent, so it is refused (S2-22, P1-L16).
+    static let guestScope = "guest"
+    static let signInMessage = "Sign in to ClearList to use Smart Inbox. Nothing was saved."
+    static func isGuest(_ scope: String?) -> Bool { scope == guestScope }
+
     static let folderName = "InboxOutbox"
     static let maxItems = 500
     static let maxFileBytes: Int64 = 10 * 1024 * 1024
@@ -84,6 +91,7 @@ nonisolated struct InboxOutbox: Sendable {
     @discardableResult
     func enqueueText(_ text: String, scope: String, captureID: UUID, title: String? = nil,
                      itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
+        guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
         let data = Data(text.utf8)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw InboxOutboxError.invalidInput }
         guard data.count <= Self.maxTextBytes else { throw InboxOutboxError.tooLarge }
@@ -100,6 +108,7 @@ nonisolated struct InboxOutbox: Sendable {
     @discardableResult
     func enqueueURL(_ url: String, scope: String, captureID: UUID, title: String? = nil,
                     itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
+        guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
         guard url.count <= 2048, let parsed = URL(string: url), ["http", "https"].contains(parsed.scheme?.lowercased())
         else { throw InboxOutboxError.invalidInput }
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .url, url: url,
@@ -114,6 +123,7 @@ nonisolated struct InboxOutbox: Sendable {
     func enqueueFile(copying source: URL, name: String? = nil, mimeType: String?, scope: String, captureID: UUID,
                      itemID: UUID = UUID(), channel: String = "ios_share", sidecar: String? = nil,
                      pages: Int? = nil) throws -> InboxOutboxItem {
+        guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
         try prepareDirectories()
         let part = filesDirectory.appendingPathComponent("\(itemID.uuidString).part")
         FileManager.default.createFile(atPath: part.path, contents: nil, attributes: Self.fileAttributes)

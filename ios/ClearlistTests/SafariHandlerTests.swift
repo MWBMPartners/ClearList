@@ -98,6 +98,19 @@ struct SafariHandlerTests {
         #expect(try outbox.items(scope: "alice").isEmpty)
     }
 
+    // S2-22 (P1-L16): guest mode (sign-in skipped) has no account to send to, so nothing is kept on the device.
+    @Test func guestModeSavesNothingAndSaysToSignIn() throws {
+        let outbox = box()
+        defer { try? FileManager.default.removeItem(at: outbox.directory) }
+        let result = try #require(capture(outbox, scope: "guest").handle(message: message(selection: "some text")))
+        #expect(result.outcome == .signInRequired && result.saved == 0)
+        #expect(result.message == "Sign in to ClearList to use Smart Inbox. Nothing was saved.")
+        #expect(try outbox.items(scope: "guest").isEmpty)
+        // The outbox itself refuses too, whatever calls it.
+        #expect(throws: InboxOutboxError.signInRequired) { try outbox.enqueueURL("https://example.com/", scope: "guest", captureID: UUID()) }
+        #expect(throws: InboxOutboxError.signInRequired) { try outbox.enqueueText("text", scope: "guest", captureID: UUID()) }
+    }
+
     @Test func noAccountOrNoStorageSavesNothing() {
         #expect(capture(box(), scope: nil).handle(message: message())?.outcome == .unavailable)
         #expect(capture(nil).handle(message: message())?.outcome == .unavailable)

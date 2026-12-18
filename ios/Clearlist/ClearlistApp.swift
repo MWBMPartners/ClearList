@@ -21,6 +21,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
         // Smart Inbox: listens for a rejected capture key (nothing is read or sent until smart filing is on).
         InboxStore.shared.start()
+        // Smart Inbox: no capture is running at launch, so any temporary copy an earlier one left goes (P1-L6).
+        DispatchQueue.global(qos: .utility).async {
+            InboxCaptureTemp.sweep()
+            // Guest-mode captures (kept on the device, never sent) are removed; none is made any more (P1-L16).
+            try? InboxOutbox.appGroup()?.removeAccountData(scope: InboxOutbox.guestScope)
+        }
         // Smart Inbox: the background pull of inbox state (BGAppRefresh), registered before launch finishes.
         InboxBackgroundRefresh.register()
         return true

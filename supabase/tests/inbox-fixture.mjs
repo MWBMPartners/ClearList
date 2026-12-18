@@ -695,3 +695,10 @@ export const DELETE_MY_DATA_VERSION = "20261218120300";
 /** The signed-in client's (EXECUTE to authenticated only). */
 export const DELETE_MY_DATA_CLIENT_RPCS = ["inbox_delete_my_data()"];
 CLIENT_RPCS.push(...DELETE_MY_DATA_CLIENT_RPCS);
+
+// ── S2-22: the final review's SQL lows (20261218130100_inbox_p1_lows) ───────────────────────────────────────────────
+
+export const P1_LOWS_VERSION = "20261218130100";
+/** Service-only: EXECUTE to service_role alone. */
+export const P1_LOWS_SERVICE_RPCS = ["inbox_action_target_error(uuid,text,jsonb)"];
+SERVICE_RPCS.push(...P1_LOWS_SERVICE_RPCS);

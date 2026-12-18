@@ -102,6 +102,7 @@ final class InboxStore {
     @ObservationIgnored private let keys: InboxCaptureKeyManager?
     @ObservationIgnored private let drainOutbox: (String) async -> Void
     @ObservationIgnored private let waitForUploads: () async -> Void
+    @ObservationIgnored private let cancelUploads: (String) async -> Void
     @ObservationIgnored private let pageSize: Int
 
     @ObservationIgnored private var scope = "guest"
@@ -135,8 +136,10 @@ final class InboxStore {
     init(api: InboxAPI, scope: @escaping () -> String, applier: InboxApplier? = nil, outbox: @escaping () -> InboxOutbox? = { nil },
          cacheDirectory: URL? = nil, keys: InboxCaptureKeyManager? = nil, pageSize: Int = 100,
          drain: @escaping (String) async -> Void = { scope in _ = await InboxUploader.app?.drain(scope: scope) },
-         waitForUploads: @escaping () async -> Void = { await InboxUploader.app?.waitUntilIdle() }) {
+         waitForUploads: @escaping () async -> Void = { await InboxUploader.app?.waitUntilIdle() },
+         cancelUploads: @escaping (String) async -> Void = { scope in await InboxUploader.app?.cancelAll(scope: scope) }) {
         self.api = api
+        self.cancelUploads = cancelUploads
         self.scopeProvider = scope
         self.applier = applier ?? InboxApplier(api: api, scope: scope)
         self.outbox = outbox
@@ -199,6 +202,9 @@ final class InboxStore {
     /// P1-M2). `keepSwitch` is for an account that stays signed in (its data deleted, its settings kept).
     func forget(scope: String, keepSwitch: Bool = false) {
         if !keepSwitch { InboxSmartFiling.setEnabled(false) }
+        // A send already in flight must not land after this (P1-L3): stop this account's tasks and their body files.
+        let stop = cancelUploads
+        Task { await stop(scope) }
         try? FileManager.default.removeItem(at: cacheURL(scope))
         InboxPendingAcks.removeAll(scope: scope, defaults: .standard)
         InboxReconcileReports.removeAll(scope: scope, defaults: .standard)
@@ -209,6 +215,14 @@ final class InboxStore {
             keys.flag.clear(scope: scope)
         }
         if self.scope == scope { activate("guest") }
+    }
+
+    /// Before "Delete Smart Inbox Data" calls the server: stops the signed-in account's sends in flight, so none lands after
+    /// the delete and recreates what it removed (P1-L3).
+    func stopCurrentUploads() async {
+        let account = scope == "guest" ? scopeProvider() : scope
+        guard account != "guest" else { return }
+        await cancelUploads(account)
     }
 
     /// After "Delete Smart Inbox Data" succeeded on the server: forgets the signed-in account's inbox data on this

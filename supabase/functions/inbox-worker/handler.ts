@@ -94,6 +94,13 @@ export function createWorkerHandler(deps: WorkerHandlerDeps): (req: Request) => 
       if (typeof mode !== "string" || !(MODES as readonly string[]).includes(mode)) { log(400); return fail(400, "Send {\"mode\": \"instant\", \"batch-submit\" or \"batch-poll\"}."); }
       const chosen = mode as Mode;
       if (!isCron && cronSecret && chosen !== "instant") { log(403, { mode: chosen }); return fail(403, "This secret may start instant passes only."); }
+      // P1-L12: with both secrets equal the split protects nothing (the kick secret would start every mode), so the batch
+      // lanes don't start at all until the two differ. Instant passes still run.
+      if (chosen !== "instant" && cronSecret && deps.secret && await safeEqual(cronSecret, deps.secret)) {
+        console.error("inbox-worker: INBOX_CRON_SECRET equals INBOX_WORKER_SECRET; batch passes are refused");
+        log(503, { mode: chosen });
+        return fail(503, "The worker secrets are misconfigured.");
+      }
 
       // The cheap reject: nothing reaches the database.
       const at = now();
