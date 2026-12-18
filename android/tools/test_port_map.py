@@ -686,6 +686,17 @@ forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken = P ListAlertsTest �
 """
 MANUAL += MANUAL_AP5
 
+# GDPR P-01 (docs/gdpr/PUSH_E2E.md): end-to-end sealed push alerts. Android opens the envelope in ClearlistMessagingService.
+MANUAL += """
+## ListAlerts
+aSessionEndedWithoutAnUnregisterAlsoDropsTheKeys = N iOS keeps a forced sign-out's token to re-key it (`sessionEnded`) and drops the keys there too; Android has no forced-sign-out note: its only sign-out path is `forgetDevice`, which drops them (ListAlertsTest, every registration carries the key and a new token makes a new one) and account deletion drops them in `removeDeletedAccountData`
+## PushE2E
+aFailureOrAPlaintextAlertLeavesTheContentToTheCaller = N iOS's Notification Service Extension hands back the unchanged `UNNotificationContent`; Android has no extension, its service posts the generic alert itself (SealedPushTest, an envelope that won't open still opens the inbox or the app)
+aMissingFunctionAnswerIsRecognised = P SupabaseRpcTest › a registration carries the push key, and a server without the key function is asked again without it
+aTapRoutesFromTheEnvelopeWhenTheExtensionDidNotRun = N iOS can skip its extension, so a tapped alert still holds the envelope and the app opens it; Android never shows a sealed alert unopened: `onMessageReceived` opens it and posts it with its own tap intent (SealedPushTest, PushFlowTest)
+theExtensionsContentCarriesTheTitleBodyThreadAndRoutingIds = P SealedPushTest › an opened bill alert names its bill
+"""
+
 # FL2P: iOS's agenda pin (AgendaPin.offset, IOS_RECOMMENDED_CHANGES 1.47) has no Android twin to test.
 NA["stickyheader"] = (
     "iOS's stop agenda is a plain stack, so `AgendaPin.offset` works out by hand where a section's header is drawn: in place below the top, "

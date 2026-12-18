@@ -514,6 +514,9 @@ class StringResourcesTest {
                 "inbox_notify_body" to
                     "The push's count sentence, written by the server (inbox-worker/notify.ts); Android re-words it so only the count is shown",
                 "inbox_notify_body_generic" to "The count sentence when a push carries no readable count (A-05)",
+                "push_generic_title" to
+                    "The generic alert Google carries for an end-to-end sealed push that won't open (docs/gdpr/PUSH_E2E.md section 5.2); iOS's is the server's",
+                "push_generic_body" to "The generic alert's text, the server's own (docs/gdpr/PUSH_E2E.md section 5.2)",
                 // Settings ▸ Smart Inbox ▸ Capture Shortcuts (A-04): iOS's steps are the Action Button, Back Tap, Siri and Shortcuts, Control
                 // Center and Safari, which Android hasn't. These say what ClearList really has there: the share sheet and the Assistant.
                 "inbox_help_intro" to

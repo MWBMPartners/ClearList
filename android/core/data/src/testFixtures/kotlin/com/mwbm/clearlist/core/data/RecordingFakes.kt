@@ -43,6 +43,9 @@ public open class RecordingListAlertsHost(
 ) : ListAlertsHost {
     public var reply: () -> NotifyReply = { NotifyReply(200, "{}") }
 
+    /** The end-to-end push key each registration carried (null: none). */
+    public val registeredKeys: MutableList<String?> = mutableListOf()
+
     /** Holds the reply back until completed. */
     public var hold: CompletableDeferred<Unit>? = null
 
@@ -63,7 +66,11 @@ public open class RecordingListAlertsHost(
         token: String,
         environment: String,
         platform: PushPlatform,
-    ) = onRegister(token, environment, platform)
+        key: String?,
+    ) {
+        registeredKeys += key
+        onRegister(token, environment, platform)
+    }
 
     override suspend fun unregisterPushDevice(token: String) = onUnregister(token)
 

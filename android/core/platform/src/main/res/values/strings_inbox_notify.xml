@@ -9,4 +9,7 @@
         <item quantity="other">%1$d items need a look</item>
     </plurals>
     <string name="inbox_notify_body_generic">Items need a look</string>
+    <!-- A sealed alert that wouldn't open (docs/gdpr/PUSH_E2E.md section 5.2): the generic text Google carried. -->
+    <string name="push_generic_title" translatable="false">ClearList</string>
+    <string name="push_generic_body">New activity</string>
 </resources>

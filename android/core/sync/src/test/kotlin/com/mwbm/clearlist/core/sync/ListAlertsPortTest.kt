@@ -56,6 +56,7 @@ class ListAlertsPortTest {
             token: String,
             environment: String,
             platform: PushPlatform,
+            key: String?,
         ) {
             registered += token
         }

@@ -56,6 +56,8 @@ public interface ListAlertsHost {
         token: String,
         environment: String,
         platform: PushPlatform,
+        /** This device's end-to-end push key (`p_key`, base64 of 32 bytes), sent with every registration (PUSH_E2E.md section 4.1). */
+        key: String?,
     )
 
     /** `rpc/clearlist_unregister_push_device`. */
@@ -82,6 +84,8 @@ public class ListAlerts(
     private val scope: CoroutineScope,
     /** `production`, or `sandbox` for debug builds (API_CONTRACT §3.4 requires one even for FCM). */
     private val environment: String = "production",
+    /** The end-to-end push keys; null in a build or test without them (registrations then carry none). */
+    private val keys: PushKeyRing? = null,
 ) {
     /**
      * What's still to be reported, for one account. Saved, so a report cut
@@ -167,6 +171,8 @@ public class ListAlerts(
 
     /** From the messaging service: the token Firebase issued. It can change, so every launch re-sends it. */
     public fun didRegister(token: String) {
+        // A new or changed token starts a new push key (PUSH_E2E.md section 4.1).
+        if (store.getString(TOKEN_KEY) != token) store.putString(ROTATE_KEY, "1")
         store.putString(TOKEN_KEY, token)
         scope.launch { uploadToken() }
     }
@@ -174,8 +180,12 @@ public class ListAlerts(
     public suspend fun uploadToken() {
         val token = deviceToken ?: return
         if (!host.isAuthenticated) return
+        // Every registration carries the key: one without it deletes the server's copy. A new key is saved before it is
+        // sent, and stays current if the call fails.
+        val key = keys?.keyForRegistration(force = store.getString(ROTATE_KEY) != null, scope = host.accountScope)
+        store.remove(ROTATE_KEY)
         try {
-            host.registerPushDevice(token, environment, PushPlatform.FCM)
+            host.registerPushDevice(token, environment, PushPlatform.FCM, key)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -188,7 +198,10 @@ public class ListAlerts(
      * the account's alerts. Gives up after [FORGET_CAP] (offline) so sign-out isn't held.
      */
     public suspend fun forgetDevice() {
-        if (!host.isAuthenticated) return
+        if (!host.isAuthenticated) {
+            keys?.deleteAll()
+            return
+        }
         val token = deviceToken
         withTimeoutOrNull(FORGET_CAP) {
             reportEverything()
@@ -202,6 +215,8 @@ public class ListAlerts(
                 }
             }
         }
+        // After the unregister: this device's push keys go with the session.
+        keys?.deleteAll()
         reset(ClearList.GUEST_SCOPE)
     }
 
@@ -393,6 +408,9 @@ public class ListAlerts(
 
         public const val PENDING_KEY: String = "clearlist.listAlerts.pending"
         public const val TOKEN_KEY: String = "clearlist.listAlerts.deviceToken"
+
+        /** Set when the token is new or changed: the next registration makes a new push key. */
+        public const val ROTATE_KEY: String = "clearlist.listAlerts.rotatePushKey"
 
         private val PendingJson = Json { ignoreUnknownKeys = true }
 

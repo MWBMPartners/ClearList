@@ -49,3 +49,9 @@ val urlSanitizeVectors = rootProject.layout.projectDirectory.file("../supabase/t
 tasks.withType<Test>().configureEach {
     inputs.file(urlSanitizeVectors).withPropertyName("urlSanitizeVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// PushE2ETest and SealedPushTest read the shared push vectors from the backend's tests folder (never a copy).
+val pushVectors = rootProject.layout.projectDirectory.file("../supabase/tests/push-e2e-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(pushVectors).withPropertyName("pushE2eVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

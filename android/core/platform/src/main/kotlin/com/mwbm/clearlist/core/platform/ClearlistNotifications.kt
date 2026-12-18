@@ -304,11 +304,16 @@ public object ClearlistNotifications {
         route: InboxNotifyRoute,
         count: Int?,
         tag: String,
+        /** A sealed alert that wouldn't open: the generic "ClearList" / "New activity", whose tap still opens the inbox. */
+        generic: Boolean = false,
     ) {
         createChannels(context)
         if (!canPost(context)) return
+        val title = context.getString(if (generic) R.string.push_generic_title else R.string.inbox_notify_title)
         val body =
-            if (count != null) {
+            if (generic) {
+                context.getString(R.string.push_generic_body)
+            } else if (count != null) {
                 context.resources.getQuantityString(R.plurals.inbox_notify_body, count, count)
             } else {
                 context.getString(R.string.inbox_notify_body_generic)
@@ -317,7 +322,7 @@ public object ClearlistNotifications {
             NotificationCompat
                 .Builder(context, SMART_INBOX)
                 .setSmallIcon(R.drawable.ic_stat_clearlist)
-                .setContentTitle(context.getString(R.string.inbox_notify_title))
+                .setContentTitle(title)
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)

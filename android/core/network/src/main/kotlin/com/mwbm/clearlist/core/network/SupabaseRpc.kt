@@ -61,16 +61,24 @@ public class SupabaseRpc(
         token: String,
         environment: String,
         platform: PushPlatform,
+        key: String? = null,
     ) {
-        rpc(
-            "clearlist_register_push_device",
+        fun body(withKey: Boolean) =
             buildJsonObject {
                 put("p_token", token)
                 put("p_environment", environment)
                 // iOS's two-argument call means APNs; the column defaults to it.
                 if (platform != PushPlatform.APNS) put("p_platform", platform.raw)
-            },
-        )
+                // The end-to-end push key (PUSH_E2E.md section 4.1); every registration carries it.
+                if (withKey && key != null) put("p_key", key)
+            }
+        try {
+            rpc("clearlist_register_push_device", body(withKey = true))
+        } catch (e: SupabaseError.Http) {
+            // A server from before the key migration answers 404 PGRST202: repeat the call once without the key.
+            if (key == null || e.status != 404 || e.code != "PGRST202") throw e
+            rpc("clearlist_register_push_device", body(withKey = false))
+        }
     }
 
     public suspend fun unregisterPushDevice(token: String) {
@@ -470,8 +478,9 @@ public class SupabaseListAlertsHost(
         token: String,
         environment: String,
         platform: PushPlatform,
+        key: String?,
     ) {
-        rpc.registerPushDevice(token, environment, platform)
+        rpc.registerPushDevice(token, environment, platform, key)
     }
 
     override suspend fun unregisterPushDevice(token: String) {
