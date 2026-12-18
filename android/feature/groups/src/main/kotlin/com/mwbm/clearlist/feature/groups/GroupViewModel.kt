@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -125,6 +127,27 @@ public class GroupViewModel
                     message = extra.message,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+        private var holdsChannel = false
+
+        init {
+            // The group's channel is open while its page is (docs/groups/DESIGN.md §5.2): a list added to the group, taken out of it
+            // or a rule changed shows here at once. A group that is shared later opens it then.
+            viewModelScope.launch {
+                val group =
+                    store
+                        .observeList(groupId, scope)
+                        .filterNotNull()
+                        .first { it.isGroup && it.isSharedRemotely && it.shareRole != ShareRole.REVOKED }
+                engine.subscribe(group)
+                holdsChannel = true
+            }
+        }
+
+        override fun onCleared() {
+            if (holdsChannel) engine.unsubscribe(groupId)
+            holdsChannel = false
+        }
 
         /** Puts the chosen lists in the group; the first refusal's words are said, the rest still go. */
         public fun addLists(ids: Set<UUID>) {

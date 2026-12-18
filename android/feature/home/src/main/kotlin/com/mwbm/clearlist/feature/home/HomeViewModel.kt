@@ -38,6 +38,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.GroupError
 import com.mwbm.clearlist.core.network.GroupText
@@ -384,6 +385,30 @@ public class HomeViewModel
         /** The group card's chevron: collapses an open group and opens a collapsed one, kept on this device. */
         public fun toggleGroup(id: UUID) {
             groupExpansion.toggle(id)
+        }
+
+        /** The shared groups whose channel this screen holds (docs/groups/DESIGN.md §5.2): those Home shows, live. */
+        private val heldGroups = HashSet<UUID>()
+
+        init {
+            // A group's channel is open while Home shows the group: a list added to it, taken out of it or a rule changed arrives live.
+            viewModelScope.launch {
+                stored
+                    .filterNotNull()
+                    .map { lists -> lists.active.filter { it.isGroup && it.isSharedRemotely && it.shareRole != ShareRole.REVOKED } }
+                    .distinctUntilChanged { old, new -> old.map { it.id } == new.map { it.id } }
+                    .collect { groups ->
+                        val ids = groups.mapTo(HashSet()) { it.id }
+                        for (gone in heldGroups.filter { it !in ids }) engine.unsubscribe(gone)
+                        heldGroups.retainAll(ids)
+                        for (group in groups) if (heldGroups.add(group.id)) engine.subscribe(group)
+                    }
+            }
+        }
+
+        override fun onCleared() {
+            heldGroups.forEach(engine::unsubscribe)
+            heldGroups.clear()
         }
 
         /** Swipe right or the menu: Pin / Unpin. */
