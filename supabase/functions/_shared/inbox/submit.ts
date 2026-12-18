@@ -15,6 +15,7 @@
 //     the task is released and nothing is charged.
 // A failed upload also records an `import.upload_failed` event (ids only) so an operator can see it.
 
+import { logCode } from "../log.ts";
 import { createHash } from "node:crypto";
 import type { ServiceClient } from "../auth.ts";
 import {
@@ -215,7 +216,7 @@ export async function submitCapture(deps: SubmitDeps, args: SubmitArgs): Promise
     if (error) {
       const failure = rpcRefusal(error);
       // The SQLSTATE of an unexpected error is safe to log: it is a class code, never content.
-      if (failure.body.error === "unavailable") console.error("inbox_submit_core failed", (error as { code?: unknown }).code ?? "unknown");
+      if (failure.body.error === "unavailable") console.error("inbox_submit_core failed", logCode((error as { code?: unknown }).code));
       return failure;
     }
     reply = coreReply(data);

@@ -1,4 +1,5 @@
 import { error, json, postHandler } from "../_shared/http.ts";
+import { logCode } from "../_shared/log.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device, type PushResult } from "./apns.ts";
 import { cleanText, graphemes } from "../_shared/notice-text.ts";
@@ -290,7 +291,7 @@ export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetc
     if (forgotten.length) await store.forget(forgotten).catch(() => console.error("Could not forget push devices"));
     for (const result of results) {
       const [platform, r] = result;
-      if (r.status !== 200 && !dead(result)) console.error(`${platform === "apns" ? "APNs" : "FCM"} ${r.status} ${r.reason ?? ""}`);
+      if (r.status !== 200 && !dead(result)) console.error(`${platform === "apns" ? "APNs" : "FCM"} ${r.status} ${logCode(r.reason)}`);
     }
     return json({ sent: results.filter(([, r]) => r.status === 200).length });
   });
