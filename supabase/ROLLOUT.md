@@ -294,8 +294,10 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last twenty are live (membership_succession
-# since 17 December 2026), so the dry run now lists only the Smart Inbox files
+# Expected: these files in this order. All but the last twenty-two are live (membership_succession
+# since 17 December 2026), so the dry run now lists only the list groups files
+# 20261219100000_list_groups and 20261219100100_item_rules_history (NOT APPLIED: the owner
+# applies them, "List groups" below), the Smart Inbox files
 # 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
 # 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
 # 20261218110000_inbox_rules, 20261218110100_inbox_reconcile,
@@ -357,6 +359,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218150200_gdpr_account_export
 #   20261218150300_gdpr_personal_backup_prune
 #   20261218160000_inbox_known_names
+#   20261219100000_list_groups
+#   20261219100100_item_rules_history
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -960,6 +964,56 @@ that owner equal to `grocery_lists.user_id` on every list of the tree, and no
 deadlock left unresolved (`SELECT l.id FROM grocery_lists l JOIN list_shares s
 ON s.list_id = l.id AND s.role = 'owner' WHERE l.parent_list_id IS NULL GROUP BY
 l.id HAVING count(*) > 1 OR bool_and(s.user_id <> l.user_id);` returns nothing).
+
+#### List groups, item rules and the history (`20261219100000`, `20261219100100`)
+
+**NOT APPLIED.** `20261219100000_list_groups` and `20261219100100_item_rules_history`
+(docs/groups/DESIGN.md §3; API_CONTRACT §2.1, §2.2, §2.5, §3.1, §3.2, §3.12, §3.28, §3.31–§3.42, §5.3,
+§5.7, §5.23, §8, §12; tests `groups-*.test.mjs`, `item-rules.test.mjs`, `list-rules.test.mjs`,
+`history-purge.test.mjs`, `list-notify-groups.test.mjs`) stay unapplied until the owner says so (scope
+37). Both are step A: non-destructive, re-runnable, safe under the apps released today.
+
+Order:
+1. **Pre-check** (read-only): `SELECT count(*) FROM grocery_lists WHERE layout = 'group';` returns 0. The
+   new CHECK `grocery_lists_group_shape` and the group guard treat such a row as a group.
+2. Push `20261219100000_list_groups`, then `20261219100100_item_rules_history` (one `db push` does both,
+   in order). Every new column is nullable or has a default, and older apps never send one, so the server
+   goes first.
+3. Deploy `list-notify` (`supabase functions deploy list-notify`). Until it is deployed, the old function
+   words a converted `pending` batch (an older app's `collected` on a list with approval on) as
+   "collected"; nothing else changes.
+4. Then the apps. A build that sends `group_id` or reads the new columns needs both files live before any
+   TestFlight or Play build reaches anyone (`PGRST204` fails a whole bulk upsert otherwise, as for M5).
+5. **iOS CloudKit schema:** deploy the new optional `ClearList` and `ListItem` attributes (DESIGN §5.1)
+   to the production CloudKit container, as M5's structure fields were.
+
+After apply:
+- **The hourly purge** (`purge-item-history`, pg_cron, `17 * * * *`, `clearlist_purge_item_history(5000)`)
+  scrubs tombstones removed more than 30 days ago (legacy tombstones by `deleted_at`). The first runs work
+  through the backlog of every old tombstone, 5,000 an hour; each scrub moves `updated_at`, so members'
+  next delta pulls re-receive those tombstones once. Watch `cron.job_run_details` for the job's first runs
+  and `SELECT count(*) FROM list_items WHERE deleted_at IS NOT NULL AND purged_at IS NULL AND
+  COALESCE(removed_at, deleted_at) < now() - interval '30 days';` falling to 0.
+- `SELECT count(*) FROM clearlist_tick_reviews WHERE reviewed_at < now() - interval '2 days';` stays 0 (the
+  same job prunes the review rows of the "reviewed" alert after a day).
+
+What older apps see (DESIGN §2.7, proven by `groups-old-app.test.mjs`): a refused removal is acknowledged
+and the item comes back at the next pull; a refused add is stored as a `not_added` tombstone and disappears
+at the next pull; a refused tick, untick or cross-out reverts at the next pull; a pending tick shows
+unticked; a write to a scrubbed tombstone is skipped (2xx); a shared group shows as one plain list; a list
+shared on its own inside a group is a plain list; an older owner app that makes a grouped list a trip or a
+stop is refused with `clearlist_tree:` (hint `in_group`) and snaps back; deleting a group root from any app
+keeps its lists. None of these is an error, so nothing is left queued.
+
+Two behaviour changes for every shared list, both decided by the owner: an unticked item someone else added
+can be removed only by an admin (the owner, or a delegated admin of the list, its trip or its group), and a
+client's hard `DELETE` of an item is allowed only to the owner of a personal list (no app hard-deletes).
+Delegated admins now exist on plain shared lists and on groups (lead decision P2, `clearlist_set_trip_admin`
+on any live top-level list outside a group), and a new join is refused once a list or group has 50
+memberships (P3; nobody already on one is removed).
+
+Rollback: none needed for the apps (every change is additive for them). To stop the purge only:
+`SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'purge-item-history';`.
 
 ### Step B: legacy-table drop (export-gated)
 

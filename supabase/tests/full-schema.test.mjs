@@ -105,7 +105,8 @@ test("authoritative invites: secret hashing, single use, expiry/revocation and c
 
 test("an unused invite that outlived Stop Sharing cannot re-share the list (R2-J3-04)", async () => {
   for (const patched of [false, true]) {
-    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260927100300"] });
+    // 20261219100000 (list groups) re-creates accept_invite with the same check, so it is skipped too (with the file after it).
+    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260927100300", "20261219100000", "20261219100100"] });
     try {
       // Stop Sharing whose invite DELETE was lost: memberships gone, links left.
       await asUser(owner);
@@ -227,7 +228,9 @@ test("activity author names come from the author's profile and shared text is bo
 
 test("item attribution: added_by is the adder's profile name, can't be spoofed or changed, and old rows are backfilled", async () => {
   const ATTRIBUTION = "20261014120000";
-  const { db, asUser, admin } = await fixture({ skip: [ATTRIBUTION] });
+  // 20261219100100 replaces list_items_added_by, which this file then creates again (CREATE FUNCTION): left out with it,
+  // and with the file before it, which it needs.
+  const { db, asUser, admin } = await fixture({ skip: [ATTRIBUTION, "20261219100000", "20261219100100"] });
   const addedBy = async itemID => (await db.query("SELECT added_by FROM list_items WHERE id=$1", [itemID])).rows[0].added_by;
   try {
     // Rows from before the migration: the seeded Milk (owner, no name yet), a
@@ -399,8 +402,9 @@ test("authoritative lifecycle: private ledger, storage ownership, JWT denial and
 
 test("pending/deleted accounts cannot bypass RLS through definer RPCs or probe other memberships", async () => {
   for (const patched of [false, true]) {
-    // 20260927100300 re-creates accept_invite with this guard, so it is skipped too.
-    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260926190855", "20260927100300"] });
+    // 20260927100300 and 20261219100000 (list groups, with the file after it) re-create accept_invite with this guard, so
+    // they are skipped too.
+    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260926190855", "20260927100300", "20261219100000", "20261219100100"] });
     try {
       await db.query("INSERT INTO share_invites(list_id,invited_by,token) VALUES($1,$2,'rpc-guard-invite')", [list, owner]);
       await db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES($1,$2,'apple_revoked')", ["b".repeat(64), stranger]);

@@ -241,8 +241,10 @@ test("deleting a plan or a list for good deletes its votes", async () => {
     for (const [list, item] of [[R, pR], [S1, p1], [T1, pT], [S2, p2]]) await f.vote(editor, list, item, true);
     await f.vote(viewer, S1, p1, true);
     await f.vote(other, XS, px, true);
-    // A plan deleted for good (an editor may hard-delete an item).
-    assert.equal((await f.as(editor, "DELETE FROM list_items WHERE id=$1 RETURNING 1", [p1])).length, 1);
+    // A plan deleted for good. Since 20261219100100 (D26) no member hard-deletes an item of a shared list (an editor's
+    // DELETE reaches no row); the service role still can.
+    assert.equal((await f.as(editor, "DELETE FROM list_items WHERE id=$1 RETURNING 1", [p1])).length, 0);
+    assert.equal((await f.service("DELETE FROM list_items WHERE id=$1 RETURNING 1", [p1])).length, 1);
     assert.deepEqual(await f.stored("item_id=$1", [p1]), []);
     // The trip deleted for good by its owner: everything in the tree goes, by cascade.
     assert.equal((await f.as(owner, "DELETE FROM grocery_lists WHERE id=$1 RETURNING 1", [R])).length, 1);

@@ -16,6 +16,12 @@
  *   { "listId": "<uuid>", "kind": "collected" }
  *   { "listId": "<uuid>", "kind": "shopping" }
  *   { "listId": "<uuid>", "kind": "given" | "noted", "itemIds": ["<uuid>", …] }
+ *   { "listId": "<uuid>", "kind": "pending" }
+ *       "Sam ticked Bins. Tap to approve." to the list's admins, for the caller's ticks waiting for approval
+ *       (List Rules, 20261219100100); a "collected" from a non-admin on such a list is prepared as "pending"
+ *   { "listId": "<uuid>", "kind": "reviewed" }
+ *       "Olive approved Bins" / "Olive didn't approve Bins" to each person whose pending ticks the caller (an
+ *       admin) confirmed or rejected since their last such batch
  *   { "listId": "<uuid>", "kind": "bill", "billId": "<uuid>" }
  *       "Sam scanned a receipt at Dishoom — pick what you had" / "Sam added a bill …"; once per bill,
  *       from its creator to the other member participants (clearlist_prepare_bill_notification)
