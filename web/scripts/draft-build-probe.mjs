@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ const placeholder = "[POSTAL ADDRESS — owner to supply]";
 
 /** Copy web/ to a temp dir, inject the placeholder, and run the real build there. */
 export function draftCheckFailsOnRealBuild() {
-  const root = join(tmpdir(), `clearlist-draft-${process.pid}-${Date.now()}`);
+  const root = mkdtempSync(join(tmpdir(), "clearlist-draft-"));
   const env = { ...process.env };
   delete env.VITE_SHOW_DRAFT_POLICY;
   try {

@@ -77,9 +77,9 @@ test("list-notify settlement: settlementId is required, ids are lowercased, and 
   assert.deepEqual(h.calls, [[list, settlement, bob]]);
 
   const alert = { title: "🏠 Flat 4", body: "Alex says they paid you £23.40" };
-  const apns = h.pushes.find(p => p.url.includes("api.push.apple.com"));
+  const apns = h.pushes.find(p => new URL(p.url).hostname === "api.push.apple.com");
   assert.deepEqual(apns.body, { aps: { alert, sound: "default", "thread-id": list }, listID: list, settlementID: settlement });
-  const fcm = h.pushes.find(p => p.url.includes("fcm.googleapis.com"));
+  const fcm = h.pushes.find(p => new URL(p.url).hostname === "fcm.googleapis.com");
   assert.deepEqual(fcm.body.message.data, { listID: list, settlementID: settlement });
   assert.deepEqual(fcm.body.message.notification, alert);
 });
@@ -136,9 +136,9 @@ test("other kinds' payloads are unchanged by the settlement kind", async () => {
   const res = await h.post({ listId: list, kind: "collected", settlementId: settlement });
   assert.deepEqual(await res.json(), { sent: 2 });
   const alert = { title: "🎉 Party", body: "Bob collected Cake and Crisps" };
-  assert.equal(h.pushes.find(p => p.url.includes("api.push.apple.com")).init.body,
+  assert.equal(h.pushes.find(p => new URL(p.url).hostname === "api.push.apple.com").init.body,
     JSON.stringify({ aps: { alert, sound: "default", "thread-id": list }, listID: list }));
-  const fcm = h.pushes.find(p => p.url.includes("fcm.googleapis.com"));
+  const fcm = h.pushes.find(p => new URL(p.url).hostname === "fcm.googleapis.com");
   assert.deepEqual(fcm.body.message.data, { listID: list });
 });
 

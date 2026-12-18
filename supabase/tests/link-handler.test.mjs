@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import zlib from "node:zlib";
 import { createLinkPreviewHandler, DEFAULT_CONFIG } from "../functions/link-preview/handler.ts";
 import { FetchError, safeFetch } from "../functions/link-preview/fetch.ts";
 import { ogPage, page } from "./link-fixtures.mjs";
 import { gif, ico, jpeg, png, webpLossy } from "./link-icons.mjs";
+
+// AbortSignal.timeout's timer is unref'd, so a deliberately hung fetch would leave Node an empty
+// event loop and cancel the file ("Promise resolution is still pending"). Hold the loop open.
+const keepAlive = setInterval(() => {}, 1000);
+after(() => clearInterval(keepAlive));
 
 // The real handler with a recording store and a fake Net serving canned raw HTTP bytes: no network.
 const allowed = { allowed: true, reason: null, retry_after: null };

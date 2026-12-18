@@ -17,7 +17,16 @@ import { appName, appStoreUrl, developerName, supportEmail } from "./config";
 function render(page: ComponentType) {
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(page)));
 }
-const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+function stripTags(html: string): string {
+  let prev: string;
+  let curr = html;
+  do {
+    prev = curr;
+    curr = curr.replace(/<[^>]*>/g, "");
+  } while (curr !== prev);
+  return curr;
+}
+const text = (html: string) => stripTags(html).replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("account deletion page", () => {
   const html = render(DeleteAccountPage);
