@@ -200,6 +200,25 @@ function typeNames(node: Json): string[] {
   return list.filter((t): t is string => typeof t === "string").map(t => t.slice(Math.max(t.lastIndexOf("/"), t.lastIndexOf(":")) + 1));
 }
 
+const JSON_LD_OPENERS = ["<!--", "<![CDATA["];
+const JSON_LD_CLOSERS = ["--!>", "-->", "]]>"];
+
+/** Peel comment/CDATA wrappers off the ends of a JSON-LD body. Only the ends are touched, so no
+ *  removal can splice a new wrapper together from the text around it. */
+function stripJsonLdWrappers(input: string): string {
+  let body = input.trim();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const open of JSON_LD_OPENERS) {
+      if (body.startsWith(open)) { body = body.slice(open.length).trimStart(); changed = true; }
+    }
+    for (const close of JSON_LD_CLOSERS) {
+      if (body.endsWith(close)) { body = body.slice(0, -close.length).trimEnd(); changed = true; }
+    }
+  }
+  return body;
+}
+
 function jsonLdNodes(scan: Scan): Json[] {
   const nodes: Json[] = [];
   const add = (value: unknown, depth: number, nesting: number) => {
@@ -228,7 +247,7 @@ function jsonLdNodes(scan: Scan): Json[] {
     if (!type.startsWith("application/ld+json")) continue;
     if (++blocks > MAX_JSON_LD_BLOCKS) break;
     if (closing.start - bodyStart > MAX_JSON_LD_BYTES) continue;
-    const body = text.slice(bodyStart, closing.start).replace(/<!--|-->/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
+    const body = stripJsonLdWrappers(text.slice(bodyStart, closing.start));
     try { add(JSON.parse(body), 0, 0); } catch { /* not JSON */ }
   }
   return nodes;

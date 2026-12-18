@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
 import { cacheKeyer } from "../functions/_shared/apple.ts";
 import { createPlacesHandler } from "../functions/places/handler.ts";
 import { resetMapsToken } from "../functions/places/maps.ts";
 import { hang, makeStore, post, reply, testKey, testKeys, verifyJwt } from "./apple-fixtures.mjs";
+
+// AbortSignal.timeout's timer is unref'd, so a deliberately hung fetch would leave Node an empty
+// event loop and cancel the file ("Promise resolution is still pending"). Hold the loop open.
+const keepAlive = setInterval(() => {}, 1000);
+after(() => clearInterval(keepAlive));
 
 // The real handler with a recording store and a URL-routed fetch stub: no network, no Apple.
 // Recorded-shape fixtures are written from the design's documented response shapes (M4 §2). SMOKE TEST fields,
