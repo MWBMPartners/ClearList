@@ -234,6 +234,7 @@ public class WatchCompanion(
                     },
                 accountScope = list.accountScope,
                 isReadOnly = list.isReadOnly,
+                groupName = list.groupName,
             )
 
         /** The empty lists of an account, as [publish] reads them. */

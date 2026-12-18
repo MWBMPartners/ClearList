@@ -236,6 +236,7 @@ internal object ShareListSamples {
             )
         return base.copy(
             groupName = "Holiday",
+            groupId = holiday.id,
             membership =
                 base.membership!!.copy(
                     canManageAdmins = false,

@@ -11,6 +11,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import java.util.UUID
 
 /**
  * One item as the home-screen widget shows it (iOS `WidgetItemSnapshot`, UtilitiesAppGroup.swift:541-563): the emoji
@@ -50,6 +51,8 @@ public data class WidgetListSnapshot(
     val items: List<WidgetItemSnapshot>,
     val accountScope: String? = null,
     val isReadOnly: Boolean? = null,
+    /** The group the list is in ("in {group}" under its name in the list picker, D40); null outside one, and in older snapshots. */
+    val groupName: String? = null,
 ) {
     /** A list whose items can be ticked from the widget; a snapshot that doesn't say can't (iOS `allowsChanges`). */
     val allowsChanges: Boolean get() = isReadOnly == false
@@ -137,7 +140,15 @@ public object WidgetSnapshots {
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
-    ): WidgetData = build(lists.filter { !it.isGroup }, items, remembered, accountScope, nativeGroceryListId)
+    ): WidgetData =
+        build(
+            lists.filter { !it.isGroup },
+            items,
+            remembered,
+            accountScope,
+            nativeGroceryListId,
+            lists.filter { it.isGroup }.associate { it.id to it.name },
+        )
 
     // A group root holds no items (D4): the pickers, the widget and the watch leave it out (docs/groups/DESIGN.md D40).
     private fun build(
@@ -146,6 +157,7 @@ public object WidgetSnapshots {
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
+        groupNames: Map<UUID, String>,
     ): WidgetData {
         val snapshots =
             lists.map { list ->
@@ -174,6 +186,7 @@ public object WidgetSnapshots {
                         },
                     accountScope = accountScope,
                     isReadOnly = list.isSharedViewer,
+                    groupName = list.groupId?.let { groupNames[it] },
                 )
             }
         // The grocery list Siri, the widget and the Watch use: the primary writable list when it's a grocery list.

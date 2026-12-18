@@ -234,7 +234,21 @@ public fun ShareListSheet(
         }
     }
     var signingIn by rememberSaveable { mutableStateOf(false) }
-    ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true })
+    // The group's own Share List sheet over this one (iOS `groupSheet`): "Open {group}" on the leave note and on the
+    // "Do it on the group" alert; leaving through it closes both sheets and the list's screen.
+    var groupSheet by remember { mutableStateOf<UUID?>(null) }
+    ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true }, onOpenGroup = { groupSheet = it })
+    groupSheet?.let { group ->
+        ShareListSheet(
+            shareListViewModel(group),
+            onDismiss = { groupSheet = null },
+            onLeave = {
+                groupSheet = null
+                onDismiss()
+                onLeave()
+            },
+        )
+    }
     // The sign-in sheet over this one (iOS `AuthView(returnToListID:)`); signing in rebuilds the app for the account.
     val listId = state.list?.id
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false }, returnToListId = listId)
@@ -252,6 +266,7 @@ internal fun ShareListSheet(
     onDismiss: () -> Unit,
     onLeave: () -> Unit,
     onSignIn: () -> Unit = {},
+    onOpenGroup: (UUID) -> Unit = {},
     now: Instant? = null,
     zone: ZoneId = ZoneId.systemDefault(),
     initialDetent: SheetDetent = SheetDetent.Medium,
@@ -349,6 +364,7 @@ internal fun ShareListSheet(
                                 onRevoke = { revoking = true },
                                 onStopSharing = { confirmingStop = true },
                                 onLeave = { actions.prepareLeave { confirmingLeave = true } },
+                                onOpenGroup = onOpenGroup,
                             )
                         }
                     }
@@ -465,6 +481,20 @@ internal fun ShareListSheet(
             title = { Text(alert.step.title(trip)) },
             text = { Text(if (alert.revokeFailed) stringResource(R.string.share_revoke_failed, alert.message) else alert.message) },
             confirmButton = { TextButton(actions.dismissAlert) { Text(stringResource(R.string.share_ok)) } },
+            dismissButton =
+                alert.openGroup?.let { group ->
+                    state.groupName?.let { name ->
+                        {
+                            TextButton(
+                                {
+                                    actions.dismissAlert()
+                                    onOpenGroup(group)
+                                },
+                                Modifier.testTag("share-alert-open-group"),
+                            ) { Text(GroupAdminText.openGroup(name)) }
+                        }
+                    }
+                },
         )
     }
 }
@@ -484,6 +514,7 @@ private fun SharingStep.title(trip: Boolean): String =
         SharingStep.REVOKE_AI -> stringResource(R.string.ai_admin_error_revoke)
         SharingStep.TRANSFER -> MembershipText.TRANSFER_ERROR
         SharingStep.DELETE -> MembershipText.deleteError(trip)
+        SharingStep.IN_GROUP -> GroupAdminText.DO_IT_ON_THE_GROUP
     }
 
 /** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
@@ -708,6 +739,7 @@ private fun SharedManagement(
     onRevoke: () -> Unit,
     onStopSharing: () -> Unit,
     onLeave: () -> Unit,
+    onOpenGroup: (UUID) -> Unit,
 ) {
     var first = true
     if (state.loadFailed) {
@@ -726,7 +758,7 @@ private fun SharedManagement(
         ?.let { ThroughGroupSection(it, state.groupName) }
     if (state.isTrip && state.ai.showsPrivacy) PrivacySection(onRevoke)
     if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
-    DangerSection(state.isOwner, state.isTrip, state.leave, onStopSharing, onLeave)
+    DangerSection(state.isOwner, state.isTrip, state.leave, onStopSharing, onLeave, state.groupName, state.groupId, onOpenGroup)
 }
 
 /** "Couldn't load sharing details. Check your connection." and "Try Again" (:257-266). */
@@ -1276,6 +1308,9 @@ private fun DangerSection(
     leave: MembershipRules.Leave,
     onStopSharing: () -> Unit,
     onLeave: () -> Unit,
+    groupName: String? = null,
+    groupId: UUID? = null,
+    onOpenGroup: (UUID) -> Unit = {},
 ) {
     val red = ClearlistTheme.tokens.system.red
     val rows = mutableListOf<@Composable (RowPosition) -> Unit>()
@@ -1298,6 +1333,22 @@ private fun DangerSection(
                     BasicText(GroupAdminText.LEAVE_VIA_GROUP, style = appText(13f, ClearlistTheme.colors.textSecondary))
                 }
             }
+        if (groupName != null && groupId != null) {
+            rows +=
+                { position ->
+                    GroupedRow(
+                        position,
+                        Modifier
+                            .testTag("share-open-group")
+                            .clickable(role = Role.Button) { onOpenGroup(groupId) },
+                    ) {
+                        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                            Symbol("person.2", 17f, ClearlistTheme.colors.accent)
+                        }
+                        BasicText(GroupAdminText.openGroup(groupName), style = appText(17f, ClearlistTheme.colors.accent))
+                    }
+                }
+        }
     } else if (leave != MembershipRules.Leave.Hidden) {
         val tint = red
         rows +=
