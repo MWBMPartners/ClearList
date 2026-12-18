@@ -294,3 +294,5 @@ Two places still sent a file's bytes to the model unredacted. Both are closed. B
 **Disclosure.** Case 1 is the person's own account and is in Legal's "Your own Anthropic key". Case 2 is covered by the scanner notice's line that text the phone can't read is sent as it is (D-01, section 9 step 3). The inbox's own Smart filing settings text does not yet say it: owner to confirm the wording (OWNER REVIEW below). Not verified: real Vision and PDFKit reading on a device, and the extension in a real share (the simulator is blocked); the iOS logic was checked by unit tests compiled but not run, and `BookingPDFText` was run natively with `swiftc`.
 
 **Strings.** No new user-visible string was added. OWNER REVIEW: whether the Smart filing setting needs a line saying that files the phone can't read are sent as they are.
+
+**Wording decision (TXT-02, owner).** User-facing text does not promise that details are removed: we remove what we can, information may still be shared with Anthropic, and choosing Continue is the person's agreement. The redaction code is unchanged.
