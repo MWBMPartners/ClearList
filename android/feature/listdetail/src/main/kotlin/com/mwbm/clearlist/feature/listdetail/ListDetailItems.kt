@@ -85,19 +85,23 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.DueText
+import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSection
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.sync.ItemAttribution
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.util.Locale
 import com.mwbm.clearlist.core.designsystem.R as DesignR
+import com.mwbm.clearlist.feature.groups.R as PendingR
 
 /** A row's place in its section, for Soft's cards (iOS `RowPosition`). */
 internal typealias RowPosition = FormRowPosition
@@ -199,6 +203,8 @@ internal data class RowsContent(
     val showsControls: Boolean,
     val isReordering: Boolean,
     val crossOutGesture: CrossOutGesture,
+    /** The item rules for this person: what the menus and swipes offer, and which ticks show as waiting (docs/groups/DESIGN.md D20, D32). */
+    val rules: ItemRulesUi,
     /** The phone's language and 24-hour setting, read for the whole list rather than by each row. */
     val locale: Locale,
     val use24Hour: Boolean,
@@ -222,6 +228,7 @@ internal data class RowsContent(
                 showsControls = content.roster.showsControls,
                 isReordering = state.isReordering,
                 crossOutGesture = state.crossOutGesture,
+                rules = state.itemRules,
                 locale = locale,
                 use24Hour = use24Hour,
             )
@@ -462,6 +469,17 @@ private fun ItemEntry(
     val system = tokens.system
     val haptics = rememberClearlistHaptics()
     val canEdit = !content.isReadOnly
+    // The item rules (docs/groups/DESIGN.md D20, D32): what this person can't do isn't offered; the server decides again.
+    val enforced = content.rules.enforced
+    val actor = content.rules.actor
+    val rules = content.rules.rules
+    val pending = item.isTickPending || item.id in content.rules.optimisticPending
+    val ticking = if (enforced) ItemRules.tick(item, actor, rules) else TickOutcome.ALLOWED
+    val canTick =
+        canEdit && !pending && if (item.isChecked) !enforced || ItemRules.canUntick(item, actor, rules) else ticking != TickOutcome.REFUSED
+    val canRemove = !enforced || ItemRules.canRemove(item, actor, rules)
+    val canReview = enforced && pending && item.isTickPending && ItemRules.canReview(actor) && actions.onReviewTicks != null
+    val canWithdraw = enforced && ItemRules.canWithdraw(item, actor) && actions.onReviewTicks != null
     // Edit mode moves rows; the Collected group's rows don't swipe meanwhile either.
     val swipes = canEdit && !content.isReordering
     val collect = stringResource(if (item.isChecked) R.string.swipe_uncollect else R.string.swipe_collect)
@@ -469,26 +487,38 @@ private fun ItemEntry(
         haptics(ClearlistHaptic.MEDIUM)
         actions.toggle(item.id)
     }
+    val approveLabel = stringResource(PendingR.string.pending_approve)
+    val rejectLabel = stringResource(PendingR.string.pending_reject)
+    val withdrawLabel = stringResource(PendingR.string.pending_withdraw)
+    val approve = { actions.onReviewTicks?.invoke(listOf(item.id), ReviewAction.CONFIRM) ?: Unit }
+    val reject = { actions.onReviewTicks?.invoke(listOf(item.id), ReviewAction.REJECT) ?: Unit }
+    val withdraw = { actions.onReviewTicks?.invoke(listOf(item.id), ReviewAction.WITHDRAW) ?: Unit }
     val leading =
-        if (swipes) {
-            listOf(
-                SwipeAction(
-                    collect,
-                    if (item.isChecked) "arrow.uturn.backward" else "checkmark.circle.fill",
-                    if (item.isChecked) system.blue else system.green,
-                    toggle,
-                ),
-            )
-        } else {
-            emptyList()
+        when {
+            swipes && canReview -> listOf(SwipeAction(approveLabel, "checkmark.circle.fill", system.green, approve))
+            swipes && canTick ->
+                listOf(
+                    SwipeAction(
+                        collect,
+                        if (item.isChecked) "arrow.uturn.backward" else "checkmark.circle.fill",
+                        if (item.isChecked) system.blue else system.green,
+                        toggle,
+                    ),
+                )
+            else -> emptyList()
         }
     // Deleting goes at once, with the warning haptic and the Undo toast (iOS `deleteWithUndo`).
     val delete =
-        actions.onDeleteItem?.takeIf { canEdit }?.let { onDelete ->
+        actions.onDeleteItem?.takeIf { canEdit && canRemove }?.let { onDelete ->
             { if (onDelete(item)) haptics(ClearlistHaptic.WARNING) }
         }
     val deleteLabel = stringResource(R.string.swipe_delete)
-    val trailing = delete?.takeIf { swipes }?.let { listOf(SwipeAction(deleteLabel, "trash", system.red, it)) }.orEmpty()
+    val trailing =
+        if (swipes && canReview) {
+            listOf(SwipeAction(rejectLabel, "xmark.circle.fill", system.red, reject))
+        } else {
+            delete?.takeIf { swipes }?.let { listOf(SwipeAction(deleteLabel, "trash", system.red, it)) }.orEmpty()
+        }
     // Giving it out plays the light haptic (iOS `assign`).
     val assign: (AssignablePerson?) -> Unit = { person ->
         haptics(ClearlistHaptic.LIGHT)
@@ -500,7 +530,14 @@ private fun ItemEntry(
     val openLinkLabel = stringResource(R.string.menu_open_link)
     val openLink = item.link?.takeIf { LinkUrl.displayHost(it) != null }?.let { link -> { context.openLink(link) } }
     // Cross Out / Restore: an editor's, on an unchecked item (iOS `canCrossOut`, ViewsListDetailView.swift:987-991, :951-955).
-    val canCrossOut = canEdit && !item.isChecked
+    val canCrossOut =
+        canEdit &&
+            !item.isChecked &&
+            !pending &&
+            (
+                !enforced ||
+                    if (item.isCrossedOut) ItemRules.canRestoreCrossOut(item, actor, rules) else ItemRules.canCrossOut(item, actor, rules)
+            )
     val crossOut = {
         haptics(ClearlistHaptic.LIGHT)
         actions.toggleCrossOut(item.id)
@@ -527,7 +564,12 @@ private fun ItemEntry(
                 actions.onRenameItem?.takeIf { !content.isReadOnly }?.let { rename ->
                     add(MenuEntry(stringResource(R.string.menu_rename), "pencil") { rename(item) })
                 }
-                if (canEdit) {
+                if (canWithdraw) add(MenuEntry(withdrawLabel, "arrow.uturn.backward", onClick = withdraw))
+                if (canReview) {
+                    add(MenuEntry(approveLabel, "checkmark.circle", onClick = approve))
+                    add(MenuEntry(rejectLabel, "xmark.circle", onClick = reject))
+                }
+                if (canEdit && canTick) {
                     add(
                         MenuEntry(
                             stringResource(if (item.isChecked) R.string.menu_mark_uncollected else R.string.menu_mark_collected),
@@ -635,16 +677,26 @@ internal fun ItemRowFor(
     val iconSource = look.linkIcon
     // The page's cached favicon, decoded off the main thread at 14 dp and kept in LinkIcons; a row never touches the network for it.
     val icon = rememberLinkIcon(iconSource?.base64, 14) { iconSource?.bytes() }
+    // A tick waiting for an admin shows as a dashed ring with a clock and "Waiting for approval · name" (docs/groups/DESIGN.md D33).
+    val pending = item.isTickPending || item.id in content.rules.optimisticPending
+    val waiting =
+        if (pending) {
+            item.tickPendingName?.takeIf { it.isNotBlank() }?.let { stringResource(PendingR.string.pending_waiting_by, it) }
+                ?: stringResource(PendingR.string.pending_waiting)
+        } else {
+            null
+        }
     ItemRow(
         name = item.name,
         isChecked = item.isChecked,
         listColorHex = content.accentColorHex,
         onToggle = onToggle,
+        isPending = pending,
         emoji = look.emoji,
         quantityText = QuantityFormat.text(item.quantity, item.unit, locale),
         hasPhoto = look.hasPhoto,
         secondLine =
-            ItemSecondLine.of(
+            waiting?.let { ItemSecondLine.Waiting(it) } ?: ItemSecondLine.of(
                 style,
                 item.isChecked,
                 assignee = assignee,

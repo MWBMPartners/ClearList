@@ -26,7 +26,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,6 +67,7 @@ public fun CheckboxButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource? = null,
+    isPending: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     val box = tokens.metrics.checkbox
@@ -119,9 +126,29 @@ public fun CheckboxButton(
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.border(box.strokeWidth, stroke, shape),
+                }.then(
+                    if (isPending) {
+                        // A tick waiting for an admin (docs/groups/DESIGN.md D33): a dashed ring with a clock, not a tick.
+                        Modifier.drawBehind {
+                            val width = box.strokeWidth.toPx()
+                            val dashes = PathEffect.dashPathEffect(floatArrayOf(width * 2.5f, width * 2f))
+                            val line = Stroke(width = width, pathEffect = dashes)
+                            val inset = width / 2
+                            val inner = Size(size.width - width, size.height - width)
+                            val corner = box.cornerRadius
+                            if (corner != null) {
+                                drawRoundRect(color, Offset(inset, inset), inner, CornerRadius(corner.toPx()), style = line)
+                            } else {
+                                drawOval(color, Offset(inset, inset), inner, style = line)
+                            }
+                        }
+                    } else {
+                        Modifier.border(box.strokeWidth, stroke, shape)
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
+            if (isPending) Symbol("clock", box.size.value * 0.5f, color, scales = false)
             AnimatedVisibility(
                 visible = isChecked,
                 enter = scaleIn(ClearlistMotion.checkboxFill()) + fadeIn(ClearlistMotion.checkboxFill()),

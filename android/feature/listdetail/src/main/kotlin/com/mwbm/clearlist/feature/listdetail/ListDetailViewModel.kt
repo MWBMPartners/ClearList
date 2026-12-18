@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LinkUrl
+import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
@@ -43,6 +44,8 @@ import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
 import com.mwbm.clearlist.core.featureslogic.EventForm
 import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.EventReplies
+import com.mwbm.clearlist.core.featureslogic.ItemActor
+import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.LinkItemNaming
@@ -69,14 +72,20 @@ import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.GroupError
+import com.mwbm.clearlist.core.network.GroupText
 import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.platform.DeviceZoneChanges
+import com.mwbm.clearlist.feature.groups.HistoryRowState
+import com.mwbm.clearlist.feature.groups.HistoryState
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -112,6 +121,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -162,6 +172,8 @@ public data class ListDetailState(
     val placeSearch: PlaceSearch.State = PlaceSearch.State(),
     /** Whether Find on Map is offered: signed in, and the `places` function not known to be unavailable. */
     val canFindPlace: Boolean = false,
+    /** The item rules for this person on this list (docs/groups/DESIGN.md D20, D32); open on a list that isn't shared. */
+    val itemRules: ItemRulesUi = ItemRulesUi.OPEN,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -246,6 +258,8 @@ public class ListToast(
     public val listName: String? = null,
     /** Who finished every job, for [Kind.CHORES_DONE]. */
     public val personName: String? = null,
+    /** The words, for [Kind.RULE_REFUSED]. */
+    public val text: String? = null,
 ) {
     public enum class Kind {
         /** "Saved {name} as a template". */
@@ -268,6 +282,26 @@ public class ListToast(
 
         /** A chores list, someone else's last job done: "🌟 {name} finished every job!". */
         CHORES_DONE,
+
+        /** The server accepted an add, tick or removal and did not apply it, or refused a review: [ListToast.text] says why (docs/groups/DESIGN.md D22). */
+        RULE_REFUSED,
+    }
+}
+
+/**
+ * The item rules for this person on this list (docs/groups/DESIGN.md D20, D32): who they are on it, the rules in force and any
+ * tick they have just made under approval, shown as waiting until the server answers. A list that isn't shared has none: every
+ * action is open ([OPEN]).
+ */
+public data class ItemRulesUi(
+    val rules: ListRules = ListRules.EVERYDAY,
+    val actor: ItemActor = ItemActor.owner(),
+    val optimisticPending: Set<UUID> = emptySet(),
+    /** Shared lists only: a personal list has no rules to hide anything by. */
+    val enforced: Boolean = false,
+) {
+    public companion object {
+        public val OPEN: ItemRulesUi = ItemRulesUi()
     }
 }
 
@@ -554,7 +588,24 @@ public class ListDetailViewModel
         private var subscribedListId: UUID? = null
         private var isShown = false
 
+        /** The item rules as they are now for this person (§5.2): the list's rules, their role and admin flag, ticks awaiting the answer. */
+        public val itemRules: StateFlow<ItemRulesUi> =
+            combine(list, engine.membersState, engine.optimisticPendingTickIds) { stored, _, optimistic ->
+                val current = stored?.list
+                if (current == null || !current.isSharedRemotely) {
+                    ItemRulesUi.OPEN
+                } else {
+                    ItemRulesUi(current.rules, engine.itemActor(current), optimistic, enforced = true)
+                }
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemRulesUi.OPEN)
+
         init {
+            // What the server accepted and did not apply (a removal, a tick, an add): said once, and the item is already back.
+            viewModelScope.launch {
+                engine.ruleRefusals.collect { refusal ->
+                    if (refusal.listId == list.value?.list?.id) showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = refusal.text))
+                }
+            }
             // Followed through Stop Sharing, which gives the list new ids: the screen stays on it, as iOS keeps the model.
             viewModelScope.launch { store.observeListFollowingRekeys(listId, scope, engine::rekeyedId).collect { list.value = Stored(it) } }
             val key = list.map { it?.list?.key }.distinctUntilChanged()
@@ -648,18 +699,19 @@ public class ListDetailViewModel
             // List off, before its items arrive.
             if (current == null || read.itemsKey != current.key) return null
             val everyone = inputs.people
-            return ListDetailContent.of(
-                current,
-                read.items.filter { item -> item.id != read.pending?.id },
-                inputs.sortOrder,
-                inputs.filter,
-                inputs.learned,
-                everyone.members.takeIf { current.isSharedRemotely }.orEmpty(),
-                everyone.household,
-                myUserId,
-                myName,
-                everyone.shoppers,
-            )
+            return ListDetailContent
+                .of(
+                    current,
+                    read.items.filter { item -> item.id != read.pending?.id },
+                    inputs.sortOrder,
+                    inputs.filter,
+                    inputs.learned,
+                    everyone.members.takeIf { current.isSharedRemotely }.orEmpty(),
+                    everyone.household,
+                    myUserId,
+                    myName,
+                    everyone.shoppers,
+                ).copy(clearAllowed = !current.isSharedRemotely || ItemRules.canClearAny(engine.itemActor(current), current.rules))
         }
 
         public val state: StateFlow<ListDetailState> =
@@ -1765,6 +1817,128 @@ public class ListDetailViewModel
         public fun deleteItem(item: ListItem): Boolean {
             val content = state.value.content ?: return false
             return undo.delete(item, listIsReadOnly = content.isReadOnly).also { deleted -> if (deleted) hideLinkToast() }
+        }
+
+        // The history of removed items and List Rules (docs/groups/DESIGN.md §5.3 7, 9)
+
+        private val historyShown = MutableStateFlow<HistoryState?>(null)
+
+        /** "Done and removed" while its page is open: the server's entries from the last 30 days, worded for the screen; null when closed. */
+        public val history: StateFlow<HistoryState?> get() = historyShown
+
+        /** Opens the history and reads its first page; a failure says so and shows what there is (nothing). */
+        public fun openHistory() {
+            val current = currentList ?: return
+            historyShown.value = HistoryState(emptyList(), canEmpty = false)
+            viewModelScope.launch { loadHistory(current.id) }
+        }
+
+        public fun closeHistory() {
+            historyShown.value = null
+        }
+
+        private suspend fun loadHistory(id: UUID) {
+            try {
+                val page = engine.itemHistory(id)
+                val day = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()).withZone(deviceZone.current())
+
+                fun on(stamp: String?) = SupabaseTimestamp.parse(stamp)?.let(day::format)
+                historyShown.value =
+                    HistoryState(
+                        rows =
+                            page.entries.map {
+                                HistoryRowState(
+                                    id = it.id,
+                                    name = it.name,
+                                    emoji = it.emoji.orEmpty(),
+                                    kind = it.kind,
+                                    addedBy = it.addedBy,
+                                    tickedBy = it.checkedBy,
+                                    tickedOn = on(it.checkedAt),
+                                    removedBy = it.removedBy,
+                                    removedOn = on(it.removedAt),
+                                    canRestore = it.canRestore,
+                                )
+                            },
+                        canEmpty = page.canEmpty,
+                    )
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: GroupError) {
+                historyShown.value = HistoryState(emptyList(), canEmpty = false, error = e.text() ?: GroupText.TRY_AGAIN)
+            } catch (_: Exception) {
+                historyShown.value = HistoryState(emptyList(), canEmpty = false, error = GroupText.OFFLINE)
+            }
+        }
+
+        /** Restore: one tap puts the item back as it was (an item removed while ticked comes back unticked, D23). */
+        public fun restoreFromHistory(id: UUID) {
+            val current = currentList ?: return
+            viewModelScope.launch {
+                try {
+                    engine.restoreItems(current.id, listOf(id))
+                    loadHistory(current.id)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: GroupError) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = e.text() ?: GroupText.TRY_AGAIN))
+                } catch (_: Exception) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = GroupText.OFFLINE))
+                }
+            }
+        }
+
+        /** Admins empty the history early, after the page's confirmation (scope 15). */
+        public fun emptyHistory() {
+            val current = currentList ?: return
+            viewModelScope.launch {
+                try {
+                    engine.emptyItemHistory(current.id)
+                    loadHistory(current.id)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: GroupError) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = e.text() ?: GroupText.TRY_AGAIN))
+                } catch (_: Exception) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = GroupText.OFFLINE))
+                }
+            }
+        }
+
+        /** The owner sets the list's rules ([rules]), or null resets a grouped list to follow its group (D30, D31). */
+        public fun setRules(rules: ListRules?) {
+            val current = currentList ?: return
+            viewModelScope.launch {
+                try {
+                    engine.setListRules(current.id, rules)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: GroupError) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = e.text() ?: GroupText.TRY_AGAIN))
+                } catch (_: Exception) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = GroupText.OFFLINE))
+                }
+            }
+        }
+
+        /** An admin approves or rejects waiting ticks, or the ticker withdraws one (docs/groups/DESIGN.md D33). */
+        public fun reviewTicks(
+            ids: List<UUID>,
+            action: ReviewAction,
+        ) {
+            val current = currentList ?: return
+            if (ids.isEmpty()) return
+            viewModelScope.launch {
+                try {
+                    engine.reviewTicks(current.id, ids, action)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: GroupError) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = e.text() ?: GroupText.TRY_AGAIN))
+                } catch (_: Exception) {
+                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = GroupText.OFFLINE))
+                }
+            }
         }
 
         /** Undo: the item shows again, unless it or its list went meanwhile. */

@@ -93,6 +93,7 @@ public fun ItemRow(
     isNewFromCollaborator: Boolean = false,
     labelledByRow: Boolean = false,
     link: ItemLinkChip? = null,
+    isPending: Boolean = false,
     assignControl: @Composable RowScope.() -> Unit = {},
 ) {
     val words = if (labelledByRow) Modifier.semantics { hideFromAccessibility() } else Modifier
@@ -158,7 +159,7 @@ public fun ItemRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(row.spacing),
     ) {
-        CheckboxButton(name, isChecked, base, onToggle, Modifier.testTag("item-toggle-$name"))
+        CheckboxButton(name, isChecked, base, onToggle, Modifier.testTag("item-toggle-$name"), isPending = isPending)
         if (emoji != null) {
             BasicText(
                 emoji,
@@ -264,6 +265,7 @@ private fun SecondLine(
                     )
                 }
             }
+        is ItemSecondLine.Waiting -> LabelText(line.text, "clock", colors.textSecondary, words)
         is ItemSecondLine.Recipe -> LabelText(line.name, "fork.knife", colors.textSecondary, words)
         is ItemSecondLine.CollectedBy ->
             BasicText(

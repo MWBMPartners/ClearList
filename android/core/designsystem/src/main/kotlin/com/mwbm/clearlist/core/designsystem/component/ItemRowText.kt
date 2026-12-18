@@ -12,6 +12,11 @@ import java.time.Instant
  * one line, chosen in this order.
  */
 public sealed interface ItemSecondLine {
+    /** A tick waiting for an admin (docs/groups/DESIGN.md D33): "Waiting for approval · Alex", with a clock. */
+    public data class Waiting(
+        val text: String,
+    ) : ItemSecondLine
+
     /** Whose it is: their avatar and name ("Yours" for the user's own), then "· Due …" if it has a date. */
     public data class Assignee(
         val person: AssignablePerson,
