@@ -16,6 +16,8 @@
     <!-- The toolbar (ViewsHomeView.swift:401, :429, :453, :463-478). -->
     <string name="home_archived_lists">Archive (%1$d)</string>
     <string name="home_settings">Settings</string>
+    <!-- The Smart Inbox's icon (ViewsHomeView.swift:511-525; UtilitiesInboxSheetModel.swift `buttonLabel`). -->
+    <string name="home_inbox">Inbox</string>
     <string name="new_list_label">New List</string>
     <!-- Native's button over the tab bar (ViewsHomeView.swift:493). -->
     <string name="home_new_list_native">New List</string>

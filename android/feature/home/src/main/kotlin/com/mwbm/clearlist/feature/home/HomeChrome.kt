@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +56,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +89,26 @@ import com.mwbm.clearlist.core.designsystem.R as DesignR
 public fun listTag(name: String): String = "list-$name"
 
 public const val NEW_LIST_TAG: String = "new-list"
+
+/** iOS's identifiers (ViewsHomeView.swift `inboxButton`, ViewsInboxSheet.swift `InboxBadge`): the Smart Inbox's toolbar icon and its count. */
+public const val INBOX_BUTTON_TAG: String = "inbox-button"
+public const val INBOX_BADGE_TAG: String = "inbox-badge"
+
+/**
+ * What Home's toolbar shows of the Smart Inbox (iOS `inboxButton`). Nothing, as today's toolbar, unless [shown]: smart filing is on, or
+ * the inbox holds something. [badge] is the count of what needs the person ("99+" past 99) and nothing else; [value] is what TalkBack
+ * reads after the icon's name. The shell makes it from the inbox's own words (`InboxSheetModel`).
+ */
+public data class HomeInbox(
+    val shown: Boolean = false,
+    val badge: String? = null,
+    val value: String? = null,
+    val onOpen: () -> Unit = {},
+) {
+    public companion object {
+        public val Hidden: HomeInbox = HomeInbox()
+    }
+}
 
 /** The search field's tag (iOS `.searchable` has no identifier; tests find the field by it). */
 internal const val SEARCH_TAG: String = "home-search"
@@ -157,6 +181,7 @@ internal fun HomeTopBar(
     onNewList: () -> Unit,
     onShowArchive: () -> Unit,
     onShowSettings: () -> Unit,
+    inbox: HomeInbox = HomeInbox.Hidden,
 ) {
     val tokens = ClearlistTheme.tokens
     val style = tokens.style
@@ -183,12 +208,13 @@ internal fun HomeTopBar(
         }
         Spacer(Modifier.weight(1f))
         if (style == ClearlistStyle.NATIVE) {
-            NativeToolbarGroup(archivedCount, archiveLabel, settingsLabel, onShowArchive, onShowSettings)
+            NativeToolbarGroup(archivedCount, archiveLabel, settingsLabel, onShowArchive, onShowSettings, inbox)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(TOOLBAR_SPACING), verticalAlignment = Alignment.CenterVertically) {
                 if (style == ClearlistStyle.COMPACT) {
                     StyleIconButton("plus", stringResource(R.string.new_list_label), onNewList, Modifier.testTag(NEW_LIST_TAG))
                 }
+                if (inbox.shown) InboxToolbarButton(inbox, native = false)
                 if (archivedCount > 0) {
                     StyleIconButton("archivebox", archiveLabel, onShowArchive, badge = style == ClearlistStyle.COMPACT)
                 }
@@ -206,6 +232,7 @@ private fun NativeToolbarGroup(
     settingsLabel: String,
     onShowArchive: () -> Unit,
     onShowSettings: () -> Unit,
+    inbox: HomeInbox,
 ) {
     val colors = ClearlistTheme.colors
     val shape: Shape = StyleMetrics.Capsule
@@ -214,13 +241,53 @@ private fun NativeToolbarGroup(
             .height(TOOLBAR_HEIGHT)
             .dropShadow(shape, Shadow(radius = 10.dp, color = Color.Black.copy(alpha = 0.08f), offset = DpOffset(0.dp, 2.dp)))
             .background(colors.surface, shape)
-            .padding(horizontal = if (archivedCount > 0) 4.dp else 0.dp),
+            .padding(horizontal = if (archivedCount > 0 || inbox.shown) 4.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (inbox.shown) InboxToolbarButton(inbox, native = true)
         if (archivedCount > 0) NativeToolbarButton("archivebox", archiveLabel, onShowArchive)
         NativeToolbarButton("slider.horizontal.3", settingsLabel, onShowSettings)
     }
+}
+
+/**
+ * The Smart Inbox's icon (iOS `inboxButton`, ViewsHomeView.swift:511-525): the tray in the style's toolbar button, before the archive,
+ * with the count of what needs the person over its top corner. TalkBack reads "Inbox", then the count ("3 need you").
+ */
+@Composable
+private fun InboxToolbarButton(
+    inbox: HomeInbox,
+    native: Boolean,
+) {
+    val label = stringResource(R.string.home_inbox)
+    Box(
+        Modifier
+            .testTag(INBOX_BUTTON_TAG)
+            .semantics { inbox.value?.let { stateDescription = it } },
+    ) {
+        if (native) NativeToolbarButton("tray", label, inbox.onOpen) else StyleIconButton("tray", label, inbox.onOpen)
+        inbox.badge?.let { InboxBadge(it, Modifier.align(Alignment.TopEnd)) }
+    }
+}
+
+/** The count (iOS `InboxBadge`, ViewsInboxSheet.swift:21-33): 11-point bold white on the accent, a capsule at least 16 across, nudged out and up. Hidden from TalkBack: the icon's value says the same. */
+@Composable
+private fun InboxBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text,
+        modifier
+            .offset(x = 6.dp, y = (-4).dp)
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .background(ClearlistTheme.colors.accentFill, StyleMetrics.Capsule)
+            .padding(horizontal = 5.dp)
+            .semantics { testTag = INBOX_BADGE_TAG; hideFromAccessibility() },
+        style = appText(11f, ClearlistTheme.colors.onAccentFill, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        maxLines = 1,
+    )
 }
 
 @Composable
