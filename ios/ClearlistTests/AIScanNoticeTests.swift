@@ -44,12 +44,11 @@ struct AIScanNoticeTests {
         #expect(!AIScanNotice.needed(accountID: nil, defaults: defaults()))
     }
 
-    @Test func wordingNamesWhatIsSentAndTheOtherChoice() {
+    @Test func wordingNamesWhatIsSentAndPromisesNoRemoval() {
         #expect(AIScanNotice.message.contains("Anthropic"))
-        #expect(AIScanNotice.message.contains("90 days"))
-        #expect(AIScanNotice.message.contains("on this device"))
-        #expect(AIScanNotice.message.contains("may still be shared with Anthropic"))
-        #expect(AIScanNotice.message.contains("If you continue, you agree"))
+        #expect(AIScanNotice.message.contains("Settings"))
+        #expect(AIScanNotice.message.contains("may still be shared"))
+        #expect(AIScanNotice.message.contains("By continuing, you agree"))
         #expect(!AIScanNotice.message.contains("blacked out"))
         #expect(AIScanNotice.continueButton == "Continue")
         #expect(AIScanNotice.onDeviceButton == "Use On-Device")

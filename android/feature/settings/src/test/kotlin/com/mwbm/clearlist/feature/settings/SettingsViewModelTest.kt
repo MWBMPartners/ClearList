@@ -11,14 +11,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.crypto.tink.Aead
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.AiScanNotice
+import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.CalendarEvent
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.FakeCalendarEvents
-import com.mwbm.clearlist.core.data.AiScanNotice
-import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.FakeListAlertPrefsStore
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.InMemoryStore
