@@ -136,7 +136,11 @@
     <string name="plan_move_to_today">Move to Today</string>
     <string name="plan_move_to_day">Move to Day</string>
     <string name="plan_move_to_ideas">Move to Ideas</string>
+    <!-- ModelsGroups.swift:382 (`ItemMove.stopTitle`, what ViewsPlanCard.swift:376 shows). -->
     <string name="plan_move_to_stop">Move to Stop</string>
+    <!-- The same, where the rules let this person copy but not remove (ModelsGroups.swift:382); OWNER REVIEW. -->
+    <string name="plan_copy_to_stop">Copy to Stop</string>
+    <string name="plan_copy_to_action">Copy to %1$s</string>
     <string name="plan_move_to_action">Move to %1$s</string>
     <!-- The card's time button, its menu entry and its picker (F2 §4.1): ViewsPlanCard.swift:127-289. -->
     <string name="plan_set_time">Set Time…</string>

@@ -510,6 +510,7 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 // List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.6): new copy, marked OWNER REVIEW in
                 // feature/groups/src/main/res/values/strings.xml, which iOS words the same once its screens are built in parallel.
                 "groups_list_count" to NEW_GROUPS_COPY,

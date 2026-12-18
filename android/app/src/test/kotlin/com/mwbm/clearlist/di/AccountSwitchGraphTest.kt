@@ -164,7 +164,7 @@ class AccountSwitchGraphTest {
         waitFor { project.writes().isNotEmpty() }
         val patch = project.writes().single()
         assertEquals(
-            listOf("PATCH", "list_items?id=eq.$MILK&deleted_at=is.null&select=id", "b"),
+            listOf("PATCH", "list_items?id=eq.$MILK&deleted_at=is.null&select=id,is_checked,tick_pending_by,crossed_out_at", "b"),
             listOf(patch.method, patch.path, patch.bearer),
         )
         assertTrue(patch.body, """"is_checked":true""" in patch.body.orEmpty())
@@ -202,7 +202,7 @@ class AccountSwitchGraphTest {
         waitFor { project.writes().isNotEmpty() }
         val patch = project.writes().single()
         assertEquals(
-            listOf("PATCH", "list_items?id=eq.$MILK&deleted_at=is.null&select=id", "b"),
+            listOf("PATCH", "list_items?id=eq.$MILK&deleted_at=is.null&select=id,is_checked,tick_pending_by,crossed_out_at", "b"),
             listOf(patch.method, patch.path, patch.bearer),
         )
         assertTrue(milkIn(ACCOUNT_B).isChecked)

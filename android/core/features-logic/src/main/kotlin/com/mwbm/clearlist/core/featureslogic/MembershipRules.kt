@@ -113,7 +113,8 @@ public object MembershipRules {
                 }
             viewer.isOwner ->
                 roles +
-                    listOfNotNull(Action.MAKE_ADMIN.takeIf { viewer.isTrip && viewer.canMakeAdmins }) +
+                    // A trip's admins also need its AI switch; on any other shared list or a group the owner just makes them (P2).
+                    listOfNotNull(Action.MAKE_ADMIN.takeIf { (!viewer.isTrip || viewer.canMakeAdmins) && row.role != "owner" }) +
                     transfer(viewer) + Action.REMOVE
             else -> roles + Action.REMOVE
         }

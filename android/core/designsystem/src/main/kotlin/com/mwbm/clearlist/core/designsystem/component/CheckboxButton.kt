@@ -97,7 +97,14 @@ public fun CheckboxButton(
     val unchecked = tokens.colors.textTertiary.copy(alpha = box.uncheckedStrokeAlpha)
     val stroke by animateColorAsState(if (isChecked) color else unchecked, ClearlistMotion.checkboxFill(), label = "checkbox stroke")
     val shape = box.cornerRadius?.let { RoundedCornerShape(it) } ?: CircleShape
-    val value = stringResource(if (isChecked) R.string.checkbox_collected else R.string.checkbox_not_collected)
+    val value =
+        stringResource(
+            when {
+                isChecked -> R.string.checkbox_collected
+                isPending -> R.string.checkbox_pending
+                else -> R.string.checkbox_not_collected
+            },
+        )
     val hint = stringResource(if (isChecked) R.string.checkbox_action_uncollect else R.string.checkbox_action_collect)
 
     Box(

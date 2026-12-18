@@ -431,11 +431,17 @@ internal fun ShareListSheet(
         )
     }
     adminChange?.let { (member, action) ->
-        val text = TripAiAdminRules.confirmation(action, member.displayName ?: stringResource(R.string.share_member), member.role)
+        val named = member.displayName ?: stringResource(R.string.share_member)
+        val text =
+            if (trip) {
+                TripAiAdminRules.confirmation(action, named, member.role)
+            } else {
+                TripAiAdminRules.groupConfirmation(action, named, member.role)
+            }
         Confirmation(
             title = text.title,
             message = text.message,
-            action = adminTitle(action),
+            action = adminTitle(action, trip),
             onConfirm = { actions.setAdmin(member, action == TripAiAdminRules.Action.MAKE) },
             onDismiss = { adminChange = null },
             tag = "trip-admin-confirm",
@@ -957,6 +963,8 @@ private fun MemberRow(
                     delegated -> TripAiText.ADMIN
                     else -> null
                 }
+            // An admin on a plain shared list or a group (P2): "Admin".
+            !state.isTrip && state.isShared && delegated -> TripAiText.ADMIN
             else -> aiState?.let { TripAiAdminRules.badge(member.userId, it) }
         }
     val badge =
@@ -1060,9 +1068,9 @@ private fun RoleMenu(
                             if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
                             tag = "member-role-viewer",
                         ) { actions.setRole(member, InviteRole.VIEWER) }
-                    MembershipRules.Action.MAKE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.MAKE, onAdmin)
-                    MembershipRules.Action.REMOVE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.REMOVE, onAdmin)
-                    MembershipRules.Action.STEP_DOWN -> adminEntry(member, TripAiAdminRules.Action.STEP_DOWN, onAdmin)
+                    MembershipRules.Action.MAKE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.MAKE, trip, onAdmin)
+                    MembershipRules.Action.REMOVE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.REMOVE, trip, onAdmin)
+                    MembershipRules.Action.STEP_DOWN -> adminEntry(member, TripAiAdminRules.Action.STEP_DOWN, trip, onAdmin)
                     MembershipRules.Action.TRANSFER ->
                         MenuEntry(
                             MembershipText.TRANSFER_OWNERSHIP,
@@ -1088,10 +1096,11 @@ private fun RoleMenu(
 private fun adminEntry(
     member: ListShareMember,
     action: TripAiAdminRules.Action,
+    trip: Boolean,
     onAdmin: (ListShareMember, TripAiAdminRules.Action) -> Unit,
 ): MenuEntry =
     MenuEntry(
-        adminTitle(action),
+        adminTitle(action, trip),
         if (action == TripAiAdminRules.Action.MAKE) "person.badge.plus" else "person.badge.minus",
         tag =
             when (action) {
@@ -1103,10 +1112,13 @@ private fun adminEntry(
 
 /** An admin action's words (iOS `TripAIAdminRules.title`). */
 @Composable
-private fun adminTitle(action: TripAiAdminRules.Action): String =
+private fun adminTitle(
+    action: TripAiAdminRules.Action,
+    trip: Boolean,
+): String =
     stringResource(
         when (action) {
-            TripAiAdminRules.Action.MAKE -> R.string.ai_admin_make
+            TripAiAdminRules.Action.MAKE -> if (trip) R.string.ai_admin_make else R.string.share_make_admin
             TripAiAdminRules.Action.REMOVE -> R.string.ai_admin_remove
             TripAiAdminRules.Action.STEP_DOWN -> R.string.ai_admin_step_down
         },

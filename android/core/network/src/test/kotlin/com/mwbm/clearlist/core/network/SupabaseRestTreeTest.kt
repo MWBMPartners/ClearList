@@ -159,7 +159,7 @@ class SupabaseRestTreeTest {
             val shape = rest.patchListMetadataRow(stop, buildJsonObject { put("sort_order_in_parent", 2) })
             assertEquals(
                 "/rest/v1/grocery_lists?id=eq.a0000000-0000-0000-0000-000000000000&deleted_at=is.null" +
-                    "&select=id,layout,parent_list_id,root_list_id,sort_order_in_parent",
+                    "&select=id,layout,parent_list_id,root_list_id,sort_order_in_parent,group_id",
                 take().target,
             )
             assertEquals(root.toString(), shape?.rootListId)

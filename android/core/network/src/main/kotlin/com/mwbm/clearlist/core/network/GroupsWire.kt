@@ -40,6 +40,24 @@ public object GroupText {
     public const val OFFLINE: String = "You need to be online to do that."
 }
 
+/**
+ * What the People sheet says about admins on a plain shared list or a group (iOS `GroupText`, ServicesMembership.swift:379-399,
+ * docs/groups/DESIGN.md P2). OWNER REVIEW; no promises.
+ */
+public object GroupAdminText {
+    public const val MAKE_ADMIN: String = "Make Admin"
+    public const val ADMIN_POWERS: String =
+        "Admins can approve ticks, remove any item and manage members who aren't admins. Only you change the List Rules."
+    public const val VIEWER_BECOMES_EDITOR: String = "They'll also be able to edit."
+    public const val REMOVE_ADMIN_NOTE: String = "They can still add and edit items."
+    public const val STEP_DOWN_TITLE: String = "Step Down as Admin?"
+    public const val STEP_DOWN_NOTE: String = "You'll still be able to add and edit items."
+
+    public fun makeAdminTitle(name: String): String = "Make $name an Admin?"
+
+    public fun removeAdminTitle(name: String): String = "Remove $name as Admin?"
+}
+
 /** A group, rules, review or history call refused ([code] and [hint] as the server sent them). */
 public class GroupError(
     public val reason: Reason,

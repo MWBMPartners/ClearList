@@ -106,6 +106,13 @@ class EnumRawValuesTest {
                 "admin_removed",
                 "owner_changed",
                 "became_owner",
+                // List groups and item rules (docs/groups/DESIGN.md §4): the actions migration 20261219100100 adds to the CHECK.
+                "cleared",
+                "restored",
+                "rules_changed",
+                "tick_confirmed",
+                "tick_rejected",
+                "history_emptied",
             ),
             ActivityAction.entries.map { it.raw },
         )

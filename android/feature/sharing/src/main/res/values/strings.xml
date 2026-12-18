@@ -122,6 +122,8 @@
     <string name="activity_empty_title">No Activity Yet</string>
     <string name="activity_empty_message">Collaborator activity will appear here.</string>
     <!-- AI trips A3: trip admins and AI planning privacy (iOS TripAIText); pinned by TripAiSheetSourcesTest -->
+    <!-- ServicesMembership.swift:382 (GroupText.makeAdmin: admins on a plain shared list or a group, P2) -->
+    <string name="share_make_admin">Make Admin</string>
     <!-- UtilitiesTripAIText.swift:250 -->
     <string name="ai_admin_owner_badge">Owner · Admin</string>
     <!-- UtilitiesTripAIText.swift:251 -->
