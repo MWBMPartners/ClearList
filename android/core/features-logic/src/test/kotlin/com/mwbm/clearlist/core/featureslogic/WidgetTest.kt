@@ -315,4 +315,19 @@ class WidgetTest {
         assertNull(WidgetContent.nextRedraw(snapshot(), now))
         assertNull(WidgetContent.nextRedraw(null, now))
     }
+
+    /** A tick waiting for an admin shows unticked, marked pending, in the widget's snapshot (docs/groups/DESIGN.md D40). */
+    @Test
+    fun `a pending tick is an unticked row marked pending in the snapshot`() {
+        val list = ClearList(name = "Chores", listType = ListType.TODO)
+        val pending = ListItem(name = "Bins", tickPendingBy = "user-b", tickPendingAt = Instant.parse("2026-12-18T09:00:00Z"), tickPendingName = "Sam")
+        val plain = ListItem(name = "Dishes")
+        val done = ListItem(name = "Floor", isChecked = true)
+        val snapshot = WidgetSnapshots.of(listOf(list), mapOf(list.key to listOf(pending, plain, done)), emptyMap(), "alice", "").lists.single()
+        assertEquals(setOf(pending.id.toString()), snapshot.items.filter { it.isPending }.map { it.id }.toSet())
+        assertFalse(snapshot.items.first { it.id == pending.id.toString() }.isChecked)
+        // The rows the large widget lists are the unticked ones: the pending item is among them and keeps its mark.
+        val rows = WidgetContent.large(snapshot, Instant.parse("2026-12-18T10:00:00Z")).rows
+        assertEquals(mapOf("Bins" to true, "Dishes" to false), rows.associate { it.item.name to it.item.isPending })
+    }
 }
