@@ -265,7 +265,8 @@ struct TripPlanOps {
             moveEarlier: index.flatMap { $0 > 0 ? { shift(item, by: -1) } : nil },
             moveLater: index.flatMap { $0 < sameDay.count - 1 ? { shift(item, by: 1) } : nil },
             setTime: item.dayDate == nil ? nil : { setTime(item, $0) },
-            today: TripToday.day(in: days, zone: zone))
+            today: TripToday.day(in: days, zone: zone),
+            movesAsCopy: !engine.canRemove(item, from: stop))
     }
 }
 

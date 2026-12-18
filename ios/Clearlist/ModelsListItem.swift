@@ -88,6 +88,19 @@ final class ListItem {
     /// How to get to the next plan ("walk", "drive", "transit"; M6). No UI in M5.
     var travelModeToNext: String? = nil
 
+    // MARK: Item rules (docs/groups/DESIGN.md §5.1; ModelsGroups.swift). Optional with nil defaults, never in
+    // `init`. CloudKit: deploy `CD_addedByUserID`, `CD_checkedByUserID`, `CD_tickPendingBy`, `CD_tickPendingAt`
+    // and `CD_tickPendingName` on `CD_ListItem` to Production before a build with them ships.
+
+    /// Who added the item (an account id, lowercase; `list_items.user_id`). Nil until the first pull of a shared list.
+    var addedByUserID: String? = nil
+    /// Who ticked it (an account id the server stamps; `list_items.checked_by_id`).
+    var checkedByUserID: String? = nil
+    /// A tick that waits for an admin's approval: who, when and the name shown. All three or none; never with `isChecked`.
+    var tickPendingBy: String? = nil
+    var tickPendingAt: Date? = nil
+    var tickPendingName: String? = nil
+
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var photoData: Data?

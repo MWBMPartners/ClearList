@@ -27,11 +27,21 @@ struct HomeView: View {
 
     @Query(filter: HomeView.pinnedFilter, sort: \ClearList.updatedAt, order: .reverse)
     private var storedPinnedLists: [ClearList]
-    private var pinnedLists: [ClearList] { storedPinnedLists.filter(isShown) }
+    private var pinnedLists: [ClearList] { storedPinnedLists.filter(isShown).filter { !$0.isGroup && !isInsideGroup($0) } }
 
     @Query(filter: HomeView.regularFilter, sort: \ClearList.updatedAt, order: .reverse)
     private var storedRegularLists: [ClearList]
-    private var regularLists: [ClearList] { storedRegularLists.filter(isShown) }
+    /// A pinned group stays in Lists as a card (groups aren't pinned rows), and the lists inside a group show in its
+    /// card (docs/groups/DESIGN.md §5.3 1). While searching every list shows by itself.
+    private var regularLists: [ClearList] {
+        (storedRegularLists + storedPinnedLists.filter(\.isGroup)).filter(isShown).filter { !isInsideGroup($0) }
+    }
+
+    /// A list whose group is on this device (a list-only member has no group here, so it shows as a normal list).
+    private func isInsideGroup(_ list: ClearList) -> Bool {
+        guard searchText.isEmpty, let groupID = list.groupID, !list.isGroup else { return false }
+        return everyList.contains { $0.id == groupID && $0.isGroup && !$0.isDeleted }
+    }
 
     /// The household's "you", for counting personal-list items given to the user.
     @Query(filter: #Predicate<HouseholdMember> { $0.isCurrentUser }, sort: \HouseholdMember.createdAt)
@@ -44,6 +54,9 @@ struct HomeView: View {
     private var lists: [ClearList] { pinnedLists + regularLists }
 
     @State private var showNewListSheet = false
+    /// Groups (docs/groups/DESIGN.md §5.3): the list being moved into one, and the group being deleted.
+    @State private var listToMoveToGroup: ClearList?
+    @State private var groupToDelete: ClearList?
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
     @State private var showArchive = false
@@ -255,6 +268,9 @@ struct HomeView: View {
             if list.isTripNode {
                 TripRootView(rootID: list.treeRootID)
                     .id(list.treeRootID)
+            } else if list.isGroup {
+                GroupPage(group: list) { selectedList = $0 }
+                    .id(list.id)
             } else {
                 ListDetailView(list: list)
                     .id(list.id)
@@ -341,6 +357,8 @@ struct HomeView: View {
             case "inbox": showInbox = true
             case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket", "inboxrules", "inboxhelp", "rangecalendar", "tripaiedit":
                 galleryPage = GalleryPage(id: screen)
+            case _ where GroupGallery.keys.contains(screen):
+                galleryPage = GalleryPage(id: screen)
             default: break
             }
         }
@@ -356,6 +374,7 @@ struct HomeView: View {
                 case "inboxhelp": InboxCaptureHelpView()
                 case "rangecalendar": GalleryRangeCalendar()
                 case "tripaiedit": GalleryTripAIEdit()
+                case _ where GroupGallery.keys.contains(page.id): GroupGalleryScreen(key: page.id)
                 default: BasketTrackerView()
                 }
             }
@@ -364,6 +383,9 @@ struct HomeView: View {
         .sheet(isPresented: $showNewListSheet) {
             NewListSheet { selectedList = $0 }
         }
+        .modifier(GroupHomeModals(listToMove: $listToMoveToGroup, groupToDelete: $groupToDelete,
+                                  memberCount: { GroupTree.lists(in: $0.id, from: everyList).count },
+                                  onDelete: { deleteGroup($0, deletingLists: $1) }))
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
@@ -1215,6 +1237,9 @@ struct HomeView: View {
         let index = index ?? position
         let isSelected = isOpen(list)
 
+        if list.isGroup {
+            groupCardRow(for: list, at: index, of: count, theme: theme)
+        } else {
         Button {
             selectedList = list
         } label: {
@@ -1281,6 +1306,44 @@ struct HomeView: View {
         }
         // ── Long press → context menu ─────────────────────────────────
         .contextMenu { listMenu(for: list) }
+        }
+    }
+
+    /// A group on Home: its card, expanding to its lists (docs/groups/DESIGN.md §5.3 1).
+    @ViewBuilder
+    private func groupCardRow(for group: ClearList, at index: Int, of count: Int, theme: Theme) -> some View {
+        let members = GroupTree.lists(in: group.id, from: everyList).filter(isShown)
+        GroupCard(group: group, lists: members,
+                  people: SharedListSyncEngine.shared.members(of: group.id).compactMap(\.displayName),
+                  onOpen: { selectedList = group }) { list in
+            Button { selectedList = list } label: {
+                HomeListRow(list: list, yoursCount: yoursCount(on: list), isSelected: isOpen(list))
+            }
+            .buttonStyle(CardPressStyle())
+            .accessibilityIdentifier("list-\(list.name)")
+            .contextMenu { listMenu(for: list) }
+        }
+        .listRowInsets(EdgeInsets(top: 6, leading: Self.sideInset(theme), bottom: 6, trailing: Self.sideInset(theme)))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .contextMenu { groupMenu(for: group) }
+    }
+
+    /// A group's long-press actions.
+    @ViewBuilder
+    private func groupMenu(for group: ClearList) -> some View {
+        Button { selectedList = group } label: { Label("Open Group", systemImage: "folder") }
+        if !group.isSharedViewer {
+            Button {
+                renameText = group.name
+                listToRename = group
+                showRenameAlert = true
+            } label: { Label("Rename…", systemImage: "pencil") }
+            Button { selectedList = group } label: { Label(group.isSharedRemotely ? "People and Sharing" : "Share Group", systemImage: "person.2") }
+            Divider()
+            Button { withAnimation { archiveList(group) } } label: { Label("Archive", systemImage: "archivebox") }
+            Button(role: .destructive) { groupToDelete = group } label: { Label("Delete…", systemImage: "trash") }
+        }
     }
 
     /// A list's long-press actions (rows and Soft's pinned cards).
@@ -1308,6 +1371,11 @@ struct HomeView: View {
                 Label(list.isPermanent ? "Remove Permanent" : "Make Permanent",
                       systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill")
             }
+        }
+        if list.isGrouped {
+            Button { removeFromGroup(list) } label: { Label("Remove from Group", systemImage: "rectangle.badge.minus") }
+        } else if GroupTree.canMoveIn(list), !list.isSharedViewer {
+            Button { listToMoveToGroup = list } label: { Label("Move to Group…", systemImage: "folder.badge.plus") }
         }
         Divider()
         // Copy (the list stays) vs convert (the list becomes the template);
@@ -1337,6 +1405,7 @@ struct HomeView: View {
         }
         // The destructive ones, last and on their own.
         let canClear = !list.collectedItems.isEmpty && !list.isSharedViewer
+            && (!list.isSharedRemotely || ItemRules.canClearTicked(SharedListSyncEngine.shared.itemActor(for: list), list.rules))
         if canClear || !list.isPermanent {
             Divider()
             if canClear {
@@ -1478,6 +1547,23 @@ struct HomeView: View {
         guard !list.isPermanent else { return }
         closeIfOpen(list)
         deleter.delete(list, in: modelContext)
+    }
+
+    private func deleteGroup(_ group: ClearList, deletingLists: Bool) {
+        closeIfOpen(group)
+        let all = everyList
+        for list in GroupTree.lists(in: group.id, from: all) where deletingLists { closeIfOpen(list) }
+        groupToDelete = nil
+        GroupEdits.delete(group, deletingLists: deletingLists, among: all, in: modelContext) { message in
+            deleter.errorMessage = message
+        }
+    }
+
+    private func removeFromGroup(_ list: ClearList) {
+        Task {
+            do { try await SharedListSyncEngine.shared.removeFromGroup(list); try? modelContext.save() }
+            catch { deleter.errorMessage = error.localizedDescription }
+        }
     }
 
     /// Closes `list` if it is the open one (it is leaving Lists).

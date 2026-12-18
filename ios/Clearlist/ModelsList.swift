@@ -166,6 +166,27 @@ final class ClearList {
     /// Order among the parent's stops (nil reads as 0).
     var sortOrderInParent: Int? = nil
 
+    // MARK: Groups and List Rules (docs/groups/DESIGN.md §5.1; ModelsGroups.swift)
+    //
+    // CloudKit: deploy `CD_groupID`, `CD_ruleMembersAdd`, `CD_ruleMembersTick`, `CD_ruleTickApproval`,
+    // `CD_ruleMembersClear`, `CD_ruleMembersDeleteOwn`, `CD_rulesFollowGroup` and `CD_rulesRev` on
+    // `CD_ClearList` to Production before a build with them ships. All optional, never in `init`: nil
+    // reads as "not in a group" and the default rules, so older builds keep decoding.
+
+    /// The group this list is in (a group is a list whose `layout` is "group"); nil when it is in none.
+    /// A plain id, not a relationship, as `parentListID` is.
+    var groupID: UUID? = nil
+    /// The List Rules (nil reads as the default of each, see `ListRules`).
+    var ruleMembersAdd: Bool? = nil
+    var ruleMembersTick: Bool? = nil
+    var ruleTickApproval: Bool? = nil
+    var ruleMembersClear: Bool? = nil
+    var ruleMembersDeleteOwn: Bool? = nil
+    /// A grouped list follows its group's rules unless the owner customised it (nil reads as following).
+    var rulesFollowGroup: Bool? = nil
+    /// The server's revision of the rules (+1 per change).
+    var rulesRev: Int? = nil
+
     static let archiveReasons = ["Completed", "Seasonal", "On Hold", "Replaced"]
 
     init(
