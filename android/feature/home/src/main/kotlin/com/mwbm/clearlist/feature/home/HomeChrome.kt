@@ -64,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -285,7 +286,8 @@ private fun InboxBadge(
             .background(ClearlistTheme.colors.accentFill, StyleMetrics.Capsule)
             .padding(horizontal = 5.dp)
             .semantics { testTag = INBOX_BADGE_TAG; hideFromAccessibility() },
-        style = appText(11f, ClearlistTheme.colors.onAccentFill, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        // A count reads left to right ("99+") in a right-to-left layout too.
+        style = appText(11f, ClearlistTheme.colors.onAccentFill, FontWeight.Bold).copy(textAlign = TextAlign.Center, textDirection = TextDirection.Ltr),
         maxLines = 1,
     )
 }
