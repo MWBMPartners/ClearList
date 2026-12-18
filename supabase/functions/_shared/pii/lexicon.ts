@@ -487,7 +487,7 @@ export const ADDRESS_LABELS = alt([
 ]);
 
 /** A business address label: its street is kept ("Hotel address:", "Venue:"). */
-export const BUSINESS_ADDRESS = "(?:hotel|venue|restaurant|store|shop|office|branch|museum|meeting point|station|airport|location|where|clinic|pharmacy)";
+export const BUSINESS_ADDRESS = "(?:hotel|venue|restaurant|store|shop|office|branch|museum|meeting point|station|airport|location|clinic|pharmacy)";
 
 /**
  * Words right before an unlabelled street that say it is a place someone visits, not a home: "meeting point 1 Castle
