@@ -98,11 +98,14 @@ extension BillScanService {
         let manager = SupabaseManager.shared
         let currency = CurrencyFormat.currencyCode
         return await outcome(signedIn: manager.isAuthenticated && !onDeviceOnly, ai: {
-            guard let jpeg = await image.receiptUploadJPEG() else { throw ClaudeReceiptError.imageEncodingFailed }
             let lease = manager.accountLease
+            // Painted over on the phone first (GDPR sweep DV-02); a photo that can't be painted isn't sent.
             let response: SupabaseBillResponse
             do {
-                response = try await manager.parseBill(imageBase64: jpeg.base64EncodedString(), currencyHint: currency)
+                response = try await PhotoRedaction.scan(image: image) { upload in
+                    try await manager.parseBill(imageBase64: upload.jpeg.base64EncodedString(), currencyHint: currency,
+                                                redaction: upload)
+                }
             } catch let limit as ScanLimitError {
                 ScanAllowance.shared.record(limit.balance, lease: lease)
                 throw limit
