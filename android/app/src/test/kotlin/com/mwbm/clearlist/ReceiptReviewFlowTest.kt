@@ -36,6 +36,7 @@ import com.mwbm.clearlist.core.database.dao.ReceiptDao
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.OcrLine
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -100,6 +101,8 @@ class ReceiptReviewFlowTest {
             override fun photo(bitmap: Bitmap): ReceiptPhoto =
                 object : ReceiptPhoto {
                     override suspend fun uploadJpeg(): ByteArray? = null
+
+                    override suspend fun redactable(): RedactablePhoto? = null
 
                     override suspend fun recognisedLines(): List<OcrLine> =
                         listOf(OcrLine("TESCO", 1f), OcrLine("MILK 1.45", 0.98f), OcrLine("BREAD 1.40", 0.7f), OcrLine("TOTAL 2.85", 1f))

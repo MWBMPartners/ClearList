@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomReceiptStore
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
 import com.mwbm.clearlist.core.network.AuthClient
@@ -64,7 +65,16 @@ object ReceiptScanModule {
         allowance: ScanAllowance,
         clock: Clock,
     ): ClaudeReceiptService =
-        ClaudeReceiptService(auth, { rpc.parseReceipt(it) }, keys, anthropic, allowance, clock::instant, ZoneId::systemDefault)
+        ClaudeReceiptService(
+            auth,
+            { image, redaction -> rpc.parseReceipt(image, redaction = redaction) },
+            keys,
+            anthropic,
+            allowance,
+            PhotoRedaction(rpc::redactPlan),
+            clock::instant,
+            ZoneId::systemDefault,
+        )
 
     @Provides
     @Singleton

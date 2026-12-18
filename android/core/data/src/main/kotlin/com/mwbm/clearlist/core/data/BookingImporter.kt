@@ -11,6 +11,9 @@ import com.mwbm.clearlist.core.featureslogic.BookingNode
 import com.mwbm.clearlist.core.featureslogic.BookingPlace
 import com.mwbm.clearlist.core.featureslogic.BookingPlaces
 import com.mwbm.clearlist.core.featureslogic.EventPlace
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
+import com.mwbm.clearlist.core.featureslogic.RedactedUpload
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -113,6 +116,13 @@ public class BookingBackend(
     /** A PDF's first page as a JPEG, null when it can't be rendered. */
     public val firstPageJpeg: suspend (ByteArray) -> ByteArray? = { null },
     public val now: () -> Instant = Instant::now,
+    /**
+     * Plans and paints a photo's personal details out before it is sent (GDPR sweep DV-02); a PDF read whole and pasted
+     * text are not photos and don't go through it. The default refuses every photo, so one built without it sends none.
+     */
+    public val redaction: PhotoRedaction = PhotoRedaction { throw IOException("No redaction") },
+    /** A photo's JPEG read for painting: its text on the device (null when none was found). */
+    public val redactable: suspend (jpeg: ByteArray) -> RedactablePhoto? = { null },
 ) {
     public companion object {
         /**
@@ -127,6 +137,8 @@ public class BookingBackend(
             pdfPages: suspend (ByteArray) -> Int?,
             firstPageJpeg: suspend (ByteArray) -> ByteArray?,
             now: () -> Instant = Instant::now,
+            redaction: PhotoRedaction = PhotoRedaction(rpc::redactPlan),
+            redactable: suspend (ByteArray) -> RedactablePhoto? = { null },
         ): BookingBackend =
             BookingBackend(
                 isSignedIn = { auth.isAuthenticated },
@@ -141,6 +153,8 @@ public class BookingBackend(
                         throw limit
                     }
                 },
+                redaction = redaction,
+                redactable = redactable,
                 resolvePlace = { places.geocodeQuery(it) },
                 pdfPages = pdfPages,
                 firstPageJpeg = firstPageJpeg,
@@ -167,6 +181,8 @@ public class BookingImporter(
         var wasCut = false
         var firstPageOnly = false
         val scan: BookingScanSource
+        // A photo (or a long PDF's first page) as the JPEG that is painted over before it leaves the phone (DV-02).
+        var photo: ByteArray? = null
         var pdfData: ByteArray? = null
         when (source) {
             is BookingSource.Text -> {
@@ -175,7 +191,10 @@ public class BookingImporter(
                 wasCut = prepared.wasCut
                 scan = BookingScanSource.Text(prepared.text)
             }
-            is BookingSource.Image -> scan = BookingScanSource.Image(base64(source.jpeg))
+            is BookingSource.Image -> {
+                photo = source.jpeg
+                scan = BookingScanSource.Image(base64(source.jpeg))
+            }
             is BookingSource.Pdf ->
                 when (BookingPdf.inspect(backend.pdfPages(source.bytes), source.bytes.size)) {
                     BookingPdf.Inspection.UNREADABLE -> return BookingReadOutcome.Failed(LOCKED_PDF_MESSAGE, refunded = false)
@@ -188,24 +207,41 @@ public class BookingImporter(
                             backend.firstPageJpeg(source.bytes)
                                 ?: return BookingReadOutcome.Failed(LOCKED_PDF_MESSAGE, refunded = false)
                         firstPageOnly = true
+                        photo = jpeg
                         scan = BookingScanSource.Image(base64(jpeg))
                     }
                 }
         }
         val today = TripTime.localDate(backend.now(), zone)
 
-        fun body(scan: BookingScanSource): JsonObject = SupabaseRpc.bookingScanBody(scan, today, locale, trip?.first, trip?.second)
+        fun body(
+            scan: BookingScanSource,
+            upload: RedactedUpload? = null,
+        ): JsonObject = SupabaseRpc.bookingScanBody(scan, today, locale, trip?.first, trip?.second, upload?.attachment)
+
+        // A photo goes painted, with its OCR text and the plan's digest; nothing else is a photo.
+        suspend fun parse(
+            scan: BookingScanSource,
+            jpeg: ByteArray?,
+        ): BookingResponse =
+            if (jpeg == null) {
+                backend.parse(body(scan))
+            } else {
+                backend.redaction.scan({ backend.redactable(jpeg) }) { upload ->
+                    backend.parse(body(BookingScanSource.Image(base64(upload.jpeg)), upload))
+                }
+            }
         return try {
             val response =
                 try {
-                    backend.parse(body(scan))
+                    parse(scan, photo)
                 } catch (e: SupabaseError.Http) {
                     // The server's token preflight refused the whole PDF (refunded): read page 1 instead.
                     val bytes = pdfData
                     if (e.status != 413 || e.serverMessage != PDF_TOO_LONG_MESSAGE || bytes == null) throw e
                     val jpeg = backend.firstPageJpeg(bytes) ?: return BookingReadOutcome.Failed(e.serverMessage, refunded = true)
                     firstPageOnly = true
-                    backend.parse(body(BookingScanSource.Image(base64(jpeg))))
+                    parse(BookingScanSource.Image(base64(jpeg)), jpeg)
                 }
             val entries = BookingEntry.listFromJson(response.entries).map(BookingSanitizer::entry).mapNotNull { it.bounded() }
             if (entries.isEmpty()) return BookingReadOutcome.Failed(NO_BOOKING_MESSAGE, refunded = false)

@@ -24,6 +24,8 @@ dependencies {
     implementation(libs.androidx.camera.compose)
     // On-device text recognition (PLAN §2.2), as iOS reads receipts with Vision.
     implementation(libs.mlkit.text.recognition)
+    // Every barcode on a photo is painted over before it is sent (GDPR sweep DV-02), as iOS does with Vision.
+    implementation(libs.mlkit.barcode.scanning)
     // The review's view model over the real Room stores and sync engine, against the engine's scripted server.
     testImplementation(project(":core:database"))
     // inMemoryClearlistDatabase.

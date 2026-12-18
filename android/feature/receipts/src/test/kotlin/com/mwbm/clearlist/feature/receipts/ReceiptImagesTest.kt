@@ -80,7 +80,7 @@ class ReceiptImagesTest {
         // (PdfRenderer itself runs only on a device: Robolectric's file descriptors lack what it needs. The device
         // test renders a real PDF.)
         val file = File(context.cacheDir, "notes.txt").apply { writeText("MILK 1.45") }
-        val images = AndroidReceiptImages(context) { emptyList() }
+        val images = AndroidReceiptImages(context, { emptyList() }, PhotoRedactor({ emptyList() }, { emptyList() }))
         assertNull(runBlocking { images.load(Uri.fromFile(file)) })
         assertNull(runBlocking { images.load(Uri.fromFile(File(context.cacheDir, "missing.jpg"))) })
     }

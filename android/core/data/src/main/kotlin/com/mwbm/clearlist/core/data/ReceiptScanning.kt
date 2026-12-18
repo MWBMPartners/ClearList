@@ -3,7 +3,9 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.featureslogic.AiReceipt
 import com.mwbm.clearlist.core.featureslogic.OcrLine
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
 import com.mwbm.clearlist.core.featureslogic.ReceiptParser
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
@@ -11,6 +13,7 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ClaudeReceiptError
 import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.ReceiptResponse
+import com.mwbm.clearlist.core.network.RedactionAttachment
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanLimitError
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -106,10 +109,11 @@ public class ScanAllowance(
  */
 public class ClaudeReceiptService(
     private val auth: AuthClient,
-    private val parseReceipt: suspend (base64: String) -> ReceiptResponse,
+    private val parseReceipt: suspend (base64: String, redaction: RedactionAttachment?) -> ReceiptResponse,
     private val keys: AnthropicKeyStore,
     private val anthropic: AnthropicReceiptClient,
     private val allowance: ScanAllowance,
+    private val redaction: PhotoRedaction,
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
@@ -117,11 +121,12 @@ public class ClaudeReceiptService(
     public val isConfigured: Boolean get() = auth.isAuthenticated || keys.apiKey != null
 
     /**
-     * Reads the photo [encode] gives (a JPEG, encoded once: a fallback to the personal key sends the same upload).
-     * Throws [ClaudeReceiptError], [SupabaseError] or [ScanLimitError] (the month's scans are used up and there's no
-     * personal key), or the transport's `IOException`; the scanner then reads the receipt on the device.
+     * Reads [photo]. Signed in, it is painted over on the device first ([PhotoRedaction], GDPR sweep DV-02), and the unpainted
+     * bitmap is never encoded or sent; a fallback to the personal key sends the same painted upload. Throws
+     * `PhotoRedactionRefused` (nothing was sent), [ClaudeReceiptError], [SupabaseError] or [ScanLimitError] (the month's scans
+     * are used up and there's no personal key), or the transport's `IOException`; the scanner then reads the receipt on the device.
      */
-    public suspend fun parse(encode: suspend () -> ByteArray?): ParsedReceipt = parseReporting(encode).receipt
+    public suspend fun parse(photo: ReceiptPhoto): ParsedReceipt = parseReporting(photo).receipt
 
     /** A receipt read, and whether the person's own Anthropic key read it (GDPR sweep DEV-04). */
     public data class AiRead(
@@ -129,26 +134,36 @@ public class ClaudeReceiptService(
         val usedPersonalKey: Boolean,
     )
 
-    /** [parse], also saying whether the personal key read it: the direct route, or the fallback from the Edge Function. Routing is unchanged. */
-    public suspend fun parseReporting(encode: suspend () -> ByteArray?): AiRead {
+    /**
+     * [parse], also saying whether the personal key read it: the direct route, or the fallback from the Edge Function.
+     * Routing is unchanged, except that signed in the photo is painted over first. Signed out with a key there is no plan
+     * to ask for, so that photo goes as it is (the person's own account; IMAGE_REDACTION §5, owner question 2).
+     */
+    public suspend fun parseReporting(photo: ReceiptPhoto): AiRead {
         val viaSupabase = auth.isAuthenticated
         if (!viaSupabase && keys.apiKey == null) throw ClaudeReceiptError.NoApiKey()
-        val jpeg = encode() ?: throw ClaudeReceiptError.ImageEncodingFailed()
-        val base64 = Base64.getEncoder().encodeToString(jpeg)
         if (viaSupabase) {
+            var sent: ByteArray? = null
             try {
-                return AiRead(parseViaSupabase(base64), false)
+                val receipt =
+                    redaction.scan(photo::redactable) { upload ->
+                        sent = upload.jpeg
+                        parseViaSupabase(Base64.getEncoder().encodeToString(upload.jpeg), upload.attachment)
+                    }
+                return AiRead(receipt, false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 val key = keys.apiKey
-                if (key == null || !shouldRetryWithPersonalKey(e)) throw e
-                return AiRead(parseDirect(base64, key), true)
+                val painted = sent
+                if (key == null || painted == null || !shouldRetryWithPersonalKey(e)) throw e
+                return AiRead(parseDirect(Base64.getEncoder().encodeToString(painted), key), true)
             }
         }
         val key = keys.apiKey ?: throw ClaudeReceiptError.NoApiKey()
-        return AiRead(parseDirect(base64, key), true)
+        val jpeg = photo.uploadJpeg() ?: throw ClaudeReceiptError.ImageEncodingFailed()
+        return AiRead(parseDirect(Base64.getEncoder().encodeToString(jpeg), key), true)
     }
 
     private suspend fun parseDirect(
@@ -157,11 +172,14 @@ public class ClaudeReceiptService(
     ): ParsedReceipt = AiReceipt.parseJson(anthropic.read(base64, key), clock(), zone()) ?: throw ClaudeReceiptError.JsonParseFailed()
 
     /** The Edge Function's receipt; the allowance it reports is recorded for the account that asked. */
-    private suspend fun parseViaSupabase(base64: String): ParsedReceipt {
+    private suspend fun parseViaSupabase(
+        base64: String,
+        attachment: RedactionAttachment,
+    ): ParsedReceipt {
         val lease = auth.accountLease
         val response =
             try {
-                parseReceipt(base64)
+                parseReceipt(base64, attachment)
             } catch (limit: ScanLimitError) {
                 allowance.record(limit.balance, lease)
                 throw limit
@@ -210,8 +228,14 @@ public object ReceiptScanErrorText {
 
 /** One receipt photo as the scanner reads it. */
 public interface ReceiptPhoto {
-    /** The JPEG to send for an AI read ([com.mwbm.clearlist.core.featureslogic.ReceiptUpload]); null when it can't be encoded. */
+    /**
+     * The JPEG as it is ([com.mwbm.clearlist.core.featureslogic.ReceiptUpload]); null when it can't be encoded. Only a personal
+     * key signed out reads it so: every scan through the server sends [redactable]'s painted photo instead.
+     */
     public suspend fun uploadJpeg(): ByteArray?
+
+    /** The photo's text, read on the device and ready to be painted over (GDPR sweep DV-02); null when none was found. */
+    public suspend fun redactable(): RedactablePhoto?
 
     /** The text recognised on the device, line by line from the top, with the recogniser's confidence in each. */
     public suspend fun recognisedLines(): List<OcrLine>
@@ -238,7 +262,7 @@ public class ReceiptScanner(
     ): ParsedReceipt {
         if (!onDeviceOnly && ai.isConfigured) {
             try {
-                val read = ai.parseReporting(photo::uploadJpeg)
+                val read = ai.parseReporting(photo)
                 if (read.usedPersonalKey) onPersonalKey()
                 return read.receipt
             } catch (e: Exception) {

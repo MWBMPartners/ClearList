@@ -10,6 +10,8 @@ import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.mwbm.clearlist.core.featureslogic.OcrFragment
 import com.mwbm.clearlist.core.featureslogic.OcrQuad
+import com.mwbm.clearlist.core.featureslogic.OcrSymbol
+import com.mwbm.clearlist.core.featureslogic.OcrWord
 import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
 import kotlin.coroutines.resume
@@ -44,7 +46,19 @@ public class MlKitReceiptTextRecognizer
             /** Every line of every block, in ML Kit's order; the layout sorts them. */
             fun fragments(text: Text): List<OcrFragment> =
                 text.textBlocks.flatMap { block ->
-                    block.lines.map { line -> OcrFragment(line.text, line.confidence, quad(line.cornerPoints, line.boundingBox)) }
+                    block.lines.map { line ->
+                        OcrFragment(line.text, line.confidence, quad(line.cornerPoints, line.boundingBox), words(line))
+                    }
+                }
+
+            /** A line's words (ML Kit elements) and their characters (symbols), for painting over part of it (IMAGE_REDACTION §4.3). */
+            fun words(line: Text.Line): List<OcrWord> =
+                line.elements.map { element ->
+                    OcrWord(
+                        element.text,
+                        quad(element.cornerPoints, element.boundingBox),
+                        element.symbols.map { symbol -> OcrSymbol(symbol.text, quad(symbol.cornerPoints, symbol.boundingBox)) },
+                    )
                 }
 
             /** ML Kit's corners run clockwise from the top left, as [OcrQuad]'s do; else the line's box. */

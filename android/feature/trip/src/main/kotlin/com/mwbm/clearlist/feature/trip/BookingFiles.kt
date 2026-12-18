@@ -2,11 +2,14 @@ package com.mwbm.clearlist.feature.trip
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.graphics.scale
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
+import com.mwbm.clearlist.feature.receipts.PhotoRedactor
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
 import com.mwbm.clearlist.feature.receipts.ReceiptJpeg
 import com.mwbm.clearlist.feature.receipts.ReceiptPdfPages
@@ -36,6 +39,7 @@ public class BookingFiles
     constructor(
         @param:ApplicationContext private val context: Context,
         private val images: ReceiptImages,
+        private val redactor: PhotoRedactor,
     ) {
         /** The PDF's bytes, or null when it can't be read or is over [MAX_PDF_READ] (iOS: "That PDF is too large to read."). */
         public suspend fun pdfBytes(uri: Uri): ByteArray? =
@@ -79,6 +83,15 @@ public class BookingFiles
         /** A PDF's first page as the JPEG a read sends, or null when it can't be rendered. */
         public suspend fun firstPageJpeg(bytes: ByteArray): ByteArray? =
             withPdf(bytes) { descriptor -> ReceiptPdfPages.firstPage(descriptor)?.let { ReceiptJpeg.encode(it) } }
+
+        /**
+         * A photo's JPEG (the one a read would send, at most 2000 px) read for painting over (GDPR sweep DV-02): its text on the
+         * device, and a painter for what the plan finds. Null when it can't be decoded or no text is found.
+         */
+        public suspend fun redactable(jpeg: ByteArray): RedactablePhoto? {
+            val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) } ?: return null
+            return redactor.redactable(bitmap)
+        }
 
         /** The photo at [uri] (the system picker's) as a JPEG, or null when it can't be read. */
         public suspend fun photo(uri: Uri): BookingPhoto? = images.load(uri)?.let { photo(it) }

@@ -217,3 +217,36 @@ The trade-off: the AI path is lost whenever redaction can't run. An unreadable o
 1. Should an explicit per-scan "Send the photo as it is" exist for when redaction can't run (fail open with consent)? This design says no.
 2. On the personal-key path (DEV-04): should it send the painted photo when a plan exists, and what should it do when none exists? Proposed: painted when available, unchanged otherwise.
 3. Should faces and signatures be filled too (Vision face detection; ML Kit face detection would be a new dependency)? They are not proposed for receipts and bookings.
+
+## 12. Clients done (DV-02)
+
+Both apps now redact before an AI photo scan, as section 4 specifies, with the server unchanged. Nothing was deployed or sent to a real server or model. Commits `feat(ios)` and `feat(android)` on `local/gdpr-image-redact-clients`.
+
+**What the clients do.** Receipts, bills and booking photos (a booking photo, or the first page of a PDF too long to send whole) go through: OCR on the upload bitmap, the plan call (15 s), word-level boxes, painting by section 3 (every barcode filled), JPEG encode without metadata, then the scan with `ocrText` and `redaction`. A 409 `REDACTION_STALE` plans again once, from the unpainted bitmap. The D-01 notice still shows first. No screen was restyled.
+
+| | iOS | Android |
+| --- | --- | --- |
+| OCR | Vision `.accurate`, language correction off | ML Kit Text Recognition v2, elements and symbols |
+| Boxes | `VNRecognizedText.boundingBox(for:)`; a box equal to the whole row for part of it is refused | symbols covering the run, else the word; any word not found in the line text refuses |
+| Barcodes | `VNDetectBarcodesRequest` | ML Kit barcode scanning (all formats); a reader failure refuses |
+| Painting | Core Graphics, Core Text | `Canvas`, `Paint` (no antialiasing on fills) |
+| Pure logic | `ServicesPhotoRedactionLogic.swift` | `PhotoRedaction.kt` in `:core:features-logic`, `PhotoRedactionWire.kt` in `:core:network` |
+
+**Fail closed, as built.** No OCR text, a failed, refused or unusable plan (including a plan over 1,000 lines or 20,000 units), a box not found at word level, a failed paint or encode, or a second 409: the photo is not sent, and the existing on-device route runs (receipts, bills). A booking has no on-device route, as before, so it shows the line as its failure. A plan with no runs still sends, with barcodes painted.
+
+**Decisions to confirm** (owner question 2 and others):
+- **Personal key.** Signed in, after a 402, 429 or 5xx the fallback sends the same painted photo. A refused redaction does not fall back to the key: nothing unpainted goes anywhere. Signed out with a key there is no plan to ask for, so that photo goes as it is (the person's own account).
+- **Not photos, so unchanged.** Pasted booking text and a PDF read whole are not redacted by this change (the spec covers photos).
+- **CR and LF** inside an OCR fragment become spaces of the same length on both platforms, so every offset stays exact.
+- **Android OCR size.** Android reads and paints the bitmap at upload size (at most 2000 px), as the spec says, not the 4096 px decode.
+- **Painted label on the personal-key path** is not restored by anything (no server): the model sees `⟦REF_1⟧` on the photo.
+
+**Strings for owner review** (marked `OWNER REVIEW` in code): "Personal details couldn't be hidden on the photo, so it stayed on your phone." (`PhotoRedactionFailure.message` in `ServicesPhotoRedactionLogic.swift`, `PhotoRedactionRefused.MESSAGE` in `PhotoRedaction.kt`; a test pins that the two are the same). It shows after "The AI didn't read this receipt, so your phone did. Check the items." and as a booking's failure message. The notice's wording (D-01) should still say that personal details found on the photo are blacked out before it is sent, and that text the phone can't read is sent as it is.
+
+**Verified.**
+- Both platforms against all 11 vectors: constants equal `render`, slicing gives `covered`, a run maps to its own characters' box (one fragment, and two fragments with the gap unpainted), the trimmed offsets, the label size and bracket rules.
+- The fail-closed table (section 5) and the 409 retry, in each of the receipt, bill and booking scans on Android (`PhotoRedactionTest`, `ReceiptScanningTest`, `BillScannerTest`, `BookingImporterTest`); the wire bodies (`SupabaseRpcTest`, `BookingScanTest`).
+- Pixels on Android (Robolectric native graphics, `PhotoRedactorTest`): every pixel in the padded box is `#000000`, every pixel outside is unchanged, a box off the photo is clipped, a tilted box is a quad, labels are white inside the box only, barcodes are filled, the JPEG has no EXIF and is at upload size. The same check on iOS ran natively with `swiftc` over Core Graphics.
+- iOS builds: build-for-testing and Release. The iOS unit tests were compiled, not run (the simulator is blocked); their pure logic was run natively with `swiftc`.
+
+**Not verified** (section 10 still stands): real ML Kit and Vision boxes on real photos (the Android unit tests stand in boxes for the recogniser, and the iOS simulator is blocked), so the owner's device check (section 9, step 2) is still needed: a printed receipt and a boarding pass, the painted JPEG, the restored reference, and how often Vision answers a part of a row with the whole row.

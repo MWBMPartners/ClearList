@@ -1081,14 +1081,44 @@ final class SupabaseManager: ObservableObject {
     /// Throws `ScanLimitError` when the month's AI scans are used up,
     /// `SupabaseError.rateLimited` for too many failed attempts,
     /// `SupabaseError.notAuthenticated` if no valid session exists.
-    func parseReceipt(imageBase64: String, mimeType: String = "image/jpeg") async throws -> SupabaseReceiptResponse {
-        let reply = try await edgeFunction("parse-receipt", body: ["imageBase64": imageBase64, "mimeType": mimeType],
-                                           timeout: 90)
+    func parseReceipt(imageBase64: String, mimeType: String = "image/jpeg",
+                      redaction: RedactedUpload? = nil) async throws -> SupabaseReceiptResponse {
+        var body: [String: Any] = ["imageBase64": imageBase64, "mimeType": mimeType]
+        Self.addRedaction(redaction, to: &body)
+        let reply = try await edgeFunction("parse-receipt", body: body, timeout: 90)
         return try Self.receiptResponse(status: reply.status, data: reply.data)
+    }
+
+    // ── MARK: Photo redaction (GDPR sweep DV-02, docs/gdpr/IMAGE_REDACTION.md §2) ──
+
+    /// Asks `parse-receipt` which runs of the OCR `lines` to paint over (`mode: "redact-plan"`, 15 s). No model
+    /// call and no scan used. Any failure throws; the caller treats it as a plan failure and sends no photo.
+    func redactPlan(lines: [String]) async throws -> RedactPlan {
+        let reply = try await edgeFunction("parse-receipt",
+                                           body: ["mode": "redact-plan", "version": RedactionRender.version, "lines": lines],
+                                           timeout: 15)
+        guard reply.status == 200 else { throw SupabaseError.httpError(statusCode: reply.status, message: "HTTP \(reply.status)") }
+        return try JSONDecoder().decode(RedactPlan.self, from: reply.data)
+    }
+
+    /// A painted photo's scan carries the OCR text and the plan's digest (§2.2).
+    nonisolated static func addRedaction(_ upload: RedactedUpload?, to body: inout [String: Any]) {
+        guard let upload else { return }
+        body["ocrText"] = upload.ocrText
+        body["redaction"] = upload.attachment.json
+    }
+
+    /// 409 `REDACTION_STALE`: the plan no longer matches (§2.3). The scan used nothing; the flow plans again once.
+    nonisolated static func throwIfRedactionStale(status: Int, data: Data) throws {
+        guard status == 409,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["code"] as? String == "REDACTION_STALE" else { return }
+        throw PhotoRedactionFailure.stale
     }
 
     static func receiptResponse(status: Int, data: Data) throws -> SupabaseReceiptResponse {
         let decoder = JSONDecoder()
+        try throwIfRedactionStale(status: status, data: data)
         if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
         let message = { (fallback: String) in
             (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
@@ -1107,16 +1137,19 @@ final class SupabaseManager: ObservableObject {
     /// device's currency) is sent only when it's three letters A-Z; the server uses it only when the bill
     /// doesn't show its currency. Throws as `parseReceipt` does, and `BillScanError.unavailable` when the
     /// server has no bill mode yet.
-    func parseBill(imageBase64: String, currencyHint: String?) async throws -> SupabaseBillResponse {
-        let reply = try await edgeFunction("parse-receipt", body: Self.billScanBody(imageBase64: imageBase64, currencyHint: currencyHint),
+    func parseBill(imageBase64: String, currencyHint: String?, redaction: RedactedUpload? = nil) async throws -> SupabaseBillResponse {
+        let reply = try await edgeFunction("parse-receipt",
+                                           body: Self.billScanBody(imageBase64: imageBase64, currencyHint: currencyHint, redaction: redaction),
                                            timeout: 90)
         return try Self.billResponse(status: reply.status, data: reply.data)
     }
 
     /// `{"mode":"bill","imageBase64":…,"currencyHint":…}`, the hint only when it's valid.
-    nonisolated static func billScanBody(imageBase64: String, currencyHint: String?) -> [String: Any] {
+    nonisolated static func billScanBody(imageBase64: String, currencyHint: String?,
+                                         redaction: RedactedUpload? = nil) -> [String: Any] {
         var body: [String: Any] = ["mode": "bill", "imageBase64": imageBase64]
         if let hint = BillDraft.validCurrency(currencyHint), hint == currencyHint { body["currencyHint"] = hint }
+        addRedaction(redaction, to: &body)
         return body
     }
 
@@ -1124,6 +1157,7 @@ final class SupabaseManager: ObservableObject {
     /// `bill` (an older server's grocery `receipt`) is `BillScanError.unavailable`.
     static func billResponse(status: Int, data: Data) throws -> SupabaseBillResponse {
         let decoder = JSONDecoder()
+        try throwIfRedactionStale(status: status, data: data)
         if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
         let message = { (fallback: String) in
             (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
@@ -1149,11 +1183,14 @@ final class SupabaseManager: ObservableObject {
     }
 
     /// §1.4 exactly: `{"mode":"booking", <one source>, "today", "locale"?, "tripStart"?, "tripEnd"?}`. An absent
-    /// value is left out, never `null`; nothing else (no `ocrText`, `currencyHint` or `mimeType`) is sent.
+    /// value is left out, never `null`; nothing else (no `currencyHint` or `mimeType`) is sent, and `ocrText` and
+    /// `redaction` only with a painted photo (`redaction`, IMAGE_REDACTION.md §2.2).
     /// `locale` is language-REGION of `locale` when both exist; the trip dates go together or not at all.
     nonisolated static func bookingScanBody(source: BookingScanSource, today: String, locale: Locale,
-                                            trip: (start: String, end: String)?) -> [String: Any] {
+                                            trip: (start: String, end: String)?,
+                                            redaction: RedactedUpload? = nil) -> [String: Any] {
         var body: [String: Any] = ["mode": "booking", "today": today]
+        if case .imageBase64 = source { addRedaction(redaction, to: &body) }
         switch source {
         case .text(let text): body["text"] = text
         case .imageBase64(let image): body["imageBase64"] = image
@@ -1174,6 +1211,7 @@ final class SupabaseManager: ObservableObject {
     /// and a 200 without a `booking` (an older server's grocery `receipt`) are `BookingImportError.unavailable`.
     static func bookingResponse(status: Int, data: Data) throws -> SupabaseBookingResponse {
         let decoder = JSONDecoder()
+        try throwIfRedactionStale(status: status, data: data)
         if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
         let message = { (fallback: String) in
             (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
