@@ -131,6 +131,8 @@ public class SettingsActions(
     public val saveKey: () -> Unit = {},
     /** Receipt AI ▸ the field's clear button: empties it and removes the saved key. */
     public val clearKey: () -> Unit = {},
+    /** Receipt AI ▸ Forget AI Scan Choice: the AI notice shows again before the next scan. */
+    public val forgetAiChoice: () -> Unit = {},
     /** A web page in the browser: About ▸ Privacy Policy, and Credits ▸ a library's licence named only by its terms' address. */
     public val openLink: (String) -> Unit = {},
     /** Travel ▸ Scan Calendar Now. */
@@ -308,6 +310,7 @@ public fun SettingsSheet(
     val actions =
         remember(viewModel, context, message) {
             SettingsActions(
+                forgetAiChoice = viewModel::forgetAiChoice,
                 setStyle = viewModel::setStyle,
                 setColorScheme = viewModel::setColorScheme,
                 setDefaultAccent = viewModel::setDefaultAccent,

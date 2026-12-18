@@ -137,6 +137,14 @@ class SettingsScreenshotTest(
         capture("settings-receiptai")
     }
 
+    /** Receipt AI with "Forget AI Scan Choice" (new, OWNER REVIEW; no iOS capture of it): the notice was continued. */
+    @Test
+    fun receiptAiForget() {
+        val state = SettingsSamples.receiptAi(style, dark)
+        scrolledTo("Receipt AI", RECEIPT_AI_HEADER_TOP, state.copy(receiptAi = state.receiptAi.copy(aiChoiceRemembered = true)))
+        capture("settings-receiptai-forget")
+    }
+
     /** iOS `settings-data-*`: "12 records" and "5 lists" (and iOS's iCloud Sync, which Android doesn't show). */
     @Test
     fun data() {

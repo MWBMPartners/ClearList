@@ -27,6 +27,19 @@ struct AIScanNoticeTests {
         #expect(AIScanNotice.needed(accountID: "B", defaults: d))
     }
 
+    @Test func forgettingTheChoiceBringsTheNoticeBack() {
+        let d = defaults()
+        #expect(!AIScanNotice.isRemembered(accountID: "A", defaults: d))
+        AIScanNotice.accept(accountID: "A", defaults: d)
+        AIScanNotice.accept(accountID: "B", defaults: d)
+        #expect(AIScanNotice.isRemembered(accountID: "a", defaults: d))
+        AIScanNotice.forget(accountID: "A", defaults: d)
+        #expect(!AIScanNotice.isRemembered(accountID: "a", defaults: d))
+        #expect(AIScanNotice.needed(accountID: "A", defaults: d))
+        #expect(AIScanNotice.isRemembered(accountID: "B", defaults: d))
+        #expect(!AIScanNotice.isRemembered(accountID: nil, defaults: d))
+    }
+
     @Test func notShownSignedOut() {
         #expect(!AIScanNotice.needed(accountID: nil, defaults: defaults()))
     }

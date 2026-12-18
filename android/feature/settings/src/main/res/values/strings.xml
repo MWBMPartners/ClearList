@@ -117,6 +117,8 @@
     <string name="settings_anthropic_key">Anthropic API Key</string>
     <string name="settings_key_active">Active</string>
     <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
+    <!-- OWNER REVIEW: iOS ViewsSettingsView.swift receiptAISection, "Forget AI Scan Choice" -->
+    <string name="settings_forget_ai_choice">Forget AI Scan Choice</string>
     <string name="settings_save_key">Save Key</string>
     <string name="settings_key_saved">Saved</string>
     <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:675). -->

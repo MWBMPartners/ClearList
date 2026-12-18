@@ -2,6 +2,7 @@ package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.ClaudeReceiptService
 import com.mwbm.clearlist.core.data.NutritionRepository
+import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
 import com.mwbm.clearlist.core.data.ReceiptSaver
 import com.mwbm.clearlist.core.data.ReceiptScanner
@@ -49,7 +50,10 @@ object ReceiptScanModule {
         allowance: ScanAllowance,
         keys: AnthropicKeyStore,
         @IoDispatcher io: CoroutineDispatcher,
-    ): ReceiptAiSettings = ReceiptAiSettings(allowance, keys, io)
+        notice: AiScanNoticeStore,
+        auth: AuthClient,
+    ): ReceiptAiSettings =
+        ReceiptAiSettings(allowance, keys, io, notice) { if (auth.isAuthenticated) auth.accountScope else null }
 
     @Provides
     @Singleton

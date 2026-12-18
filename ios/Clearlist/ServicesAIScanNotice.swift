@@ -33,6 +33,18 @@ enum AIScanNotice {
         defaults.set(true, forKey: key(accountID))
     }
 
+    /// Withdraws "Continue" for this account, so the notice shows again before the next AI scan (Settings ▸ Receipt AI ▸
+    /// Forget AI Scan Choice). OWNER REVIEW: consent is as easy to withdraw as to give.
+    static func forget(accountID: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(accountID))
+    }
+
+    /// Whether this account's "Continue" is remembered, so there is something to forget.
+    static func isRemembered(accountID: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard let accountID else { return false }
+        return isAccepted(accountID: accountID, defaults: defaults)
+    }
+
     /// Whether to show the notice before this scan: the scan will go through our server (signed in) and this
     /// account hasn't continued past it. A signed-out scan with the person's own key goes straight to Anthropic
     /// under their own account, which Settings already says when the key is added.
