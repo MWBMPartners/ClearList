@@ -234,6 +234,7 @@ class BookingImportRoomTest {
                     },
                     pdfPages = { 1 },
                     firstPageJpeg = { byteArrayOf(1) },
+                    pdfText = { "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2." },
                     now = { now },
                     // A plan that finds nothing to paint: what is painted is tested in :core:data and :feature:receipts.
                     redaction = PhotoRedaction { RedactPlan(1, emptyList(), "0758d3e6bad84d88a95f4c36403d7d44") },
@@ -247,7 +248,7 @@ class BookingImportRoomTest {
                 )
             return BookingImportViewModel(
                 to,
-                BookingFiles(context, images, PhotoRedactor({ emptyList() }, { emptyList() })),
+                BookingFiles(context, images, PhotoRedactor({ emptyList() }, { emptyList() }), { _, _, _ -> com.mwbm.clearlist.core.data.inbox.InboxSidecar() }),
                 store,
                 trips,
                 booking,
@@ -494,7 +495,7 @@ class BookingImportRoomTest {
                 vm.setPdf("%PDF-1.4".toByteArray(), "Ticket.pdf", read = true)
                 settle()
                 assertEquals(BookingPhase.REVIEW, state.phase)
-                assertTrue(bodies.single().containsKey("pdfBase64"))
+                assertTrue(bodies.single().containsKey("text") && !bodies.single().containsKey("pdfBase64"))
             }
             importing(signedIn = false) {
                 vm.setPhoto(byteArrayOf(1, 2, 3), null, read = true)

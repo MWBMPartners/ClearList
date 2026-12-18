@@ -48,6 +48,7 @@ object BookingModule {
             files::firstPageJpeg,
             clock::instant,
             redactable = files::redactable,
+            pdfText = files::pdfText,
         )
 
     @Provides

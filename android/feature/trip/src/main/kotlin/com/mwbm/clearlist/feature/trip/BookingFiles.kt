@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.graphics.scale
+import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
+import com.mwbm.clearlist.core.data.inbox.InboxTextSidecar
 import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.feature.receipts.PhotoRedactor
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
@@ -40,6 +42,7 @@ public class BookingFiles
         @param:ApplicationContext private val context: Context,
         private val images: ReceiptImages,
         private val redactor: PhotoRedactor,
+        private val sidecarReader: InboxSidecarReader,
     ) {
         /** The PDF's bytes, or null when it can't be read or is over [MAX_PDF_READ] (iOS: "That PDF is too large to read."). */
         public suspend fun pdfBytes(uri: Uri): ByteArray? =
@@ -85,6 +88,14 @@ public class BookingFiles
             withPdf(bytes) { descriptor -> ReceiptPdfPages.firstPage(descriptor)?.let { ReceiptJpeg.encode(it) } }
 
         /**
+         * The text the device reads from a PDF (GDPR sweep DV-03): ML Kit over its first pages, rendered one at a time, the same
+         * reader the Smart Inbox sidecar uses (`PdfRenderer` has no text layer). Null when nothing was read. The bytes are sent
+         * nowhere: only this text, which the server turns into placeholders, or (when none is usable) a painted page 1.
+         */
+        public suspend fun pdfText(bytes: ByteArray): String? =
+            withPdfFile(bytes) { file -> sidecarReader.read(file, "application/pdf", InboxTextSidecar.TIMEOUT_MILLIS).text }
+
+        /**
          * A photo's JPEG (the one a read would send, at most 2000 px) read for painting over (GDPR sweep DV-02): its text on the
          * device, and a painter for what the plan finds. Null when it can't be decoded or no text is found.
          */
@@ -113,6 +124,22 @@ public class BookingFiles
                 if (small !== bitmap) small.recycle()
             }
         }
+
+        private suspend fun <T : Any> withPdfFile(
+            bytes: ByteArray,
+            read: (File) -> T?,
+        ): T? =
+            withContext(Dispatchers.IO) {
+                val file = File(context.cacheDir, "booking-${UUID.randomUUID()}.pdf")
+                try {
+                    file.writeBytes(bytes)
+                    read(file)
+                } catch (_: IOException) {
+                    null
+                } finally {
+                    file.delete()
+                }
+            }
 
         /** Runs [read] on a cache copy of [bytes], null for a PDF `PdfRenderer` refuses. The copy is deleted either way. */
         private suspend fun <T : Any> withPdf(
