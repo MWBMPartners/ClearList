@@ -13,7 +13,9 @@ import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -97,10 +99,11 @@ class InboxUploaderTest {
         val server = ScriptedInboxServer()
         val prefs = InMemoryPreferenceStore()
         val outbox = InboxOutbox(File(createTempDirectory("inbox-up").toFile().also { roots.add(it) }, "outbox"), clock::now)
+        val keyStore = if (key == null) InMemoryInboxCaptureKeyStore() else InMemoryInboxCaptureKeyStore(scope to key)
         val uploader =
             InboxUploader(
                 outbox,
-                if (key == null) InMemoryInboxCaptureKeyStore() else InMemoryInboxCaptureKeyStore(scope to key),
+                keyStore,
                 server,
                 prefs,
                 clock = clock::now,
@@ -332,6 +335,56 @@ class InboxUploaderTest {
             assertEquals(0, stored.attempts)
             assertEquals(0, h.uploader.drain(scope).started)
             assertEquals(1, h.server.requests.size)
+        }
+
+    // S2-22 (P1-L3): iOS cancelAllStopsOnlyThatAccountsSendsAndRemovesTheirBodyFiles.
+    @Test
+    fun `cancel all stops only that accounts sends and removes their body files`() =
+        runBlocking {
+            val h = Harness()
+            h.keyStore.save(InboxCaptureKey("kid", "s3cret"), "bob")
+            val mine = h.queueText("my own hotel booking")
+            val theirs = h.outbox.enqueueText("bob's note", "bob", UUID.randomUUID())
+            h.server.handler = { Behavior.Hang }
+            val bodies = h.outbox.uploadsDirectory
+            val aliceDrain = async { h.uploader.drain(scope) }
+            withTimeout(5_000) { while (h.server.requests.size < 1) delay(10) }
+            // One drain runs at a time, so Bob's waits behind Alice's until hers is cancelled; his own send must then go out.
+            val bobDrain = async { h.uploader.drain("bob") }
+            delay(50)
+            assertEquals(1, bodies.list().orEmpty().size)
+
+            h.uploader.cancelAll(scope)
+
+            // Alice's send is cancelled and her body gone; Bob's send starts and his body stays; nothing moved to failed.
+            assertEquals(1, aliceDrain.await().started)
+            withTimeout(5_000) { while (h.server.requests.size < 2) delay(10) }
+            assertEquals(1, bodies.list().orEmpty().size)
+            assertTrue(bobDrain.isActive)
+            assertEquals(InboxStatus.LOCAL_PENDING, h.stored(mine).status)
+            assertEquals(InboxStatus.LOCAL_PENDING, assertNotNull(h.outbox.item(theirs.id, "bob")).status)
+
+            h.uploader.cancelAll("bob")
+            assertEquals(1, bobDrain.await().started)
+            assertTrue(bodies.list().orEmpty().isEmpty())
+        }
+
+    // The queued side of the same rule: a drain waiting its turn when the account is cancelled sends nothing.
+    @Test
+    fun `cancel all also stops a drain that is waiting its turn`() =
+        runBlocking {
+            val h = Harness()
+            val item = h.queueText()
+            h.server.handler = { Behavior.Hang }
+            val first = async { h.uploader.drain(scope) }
+            h.server.arrived.await()
+            val second = async { h.uploader.drain(scope) }
+            delay(50)
+            h.uploader.cancelAll(scope)
+            first.await()
+            assertEquals(0, second.await().started)
+            assertEquals(1, h.server.requests.size)
+            assertEquals(InboxStatus.LOCAL_PENDING, h.stored(item).status)
         }
 
     @Test

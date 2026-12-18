@@ -143,6 +143,8 @@ public class InboxStore(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Turns this device's smart-filing switch off (P1-M2, iOS `forget(scope:keepSwitch:)`): the next account starts with it off. */
     private val clearSmartFiling: suspend () -> Unit = {},
+    /** Stops an account's uploads in flight (P1-L3, iOS `cancelUploads`: the uploader's `cancelAll`). */
+    private val cancelUploads: suspend (scope: String) -> Unit = {},
 ) : InboxStateForgetter {
     private val mutable = MutableStateFlow(InboxStoreState())
 
@@ -194,6 +196,16 @@ public class InboxStore(
     }
 
     /**
+     * Before "Delete Smart Inbox Data" calls the server (iOS `stopCurrentUploads`): stops the signed-in account's sends in flight, so
+     * none lands after the delete and recreates what it removed (P1-L3).
+     */
+    public suspend fun stopCurrentUploads() {
+        val account = if (scope == ClearList.GUEST_SCOPE) scopeProvider() else scope
+        if (account == ClearList.GUEST_SCOPE) return
+        cancelUploads(account)
+    }
+
+    /**
      * After "Delete Smart Inbox Data" succeeded on the server (iOS `forgetCurrentAccount`): forgets the signed-in account's inbox data on
      * this device. Local only; nothing happens for a guest.
      */
@@ -219,6 +231,8 @@ public class InboxStore(
         keepSwitch: Boolean,
     ) {
         if (!keepSwitch) clearSmartFiling()
+        // A send already in flight must not land after this (P1-L3): stop this account's uploads and their body files.
+        cancelUploads(scope)
         withContext(io) {
             runCatching { cacheFile(scope).delete() }
             runCatching { outbox()?.removeAccountData(scope) }.onFailure { if (it !is IOException) throw it }

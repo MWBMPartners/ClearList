@@ -122,6 +122,7 @@ object InboxModule {
         @ApplicationScope scope: CoroutineScope,
         store: Provider<InboxStore>,
         originals: Provider<InboxOriginals>,
+        uploader: Provider<InboxUploader>,
     ): InboxAccountLifecycle =
         InboxAccountLifecycle(
             auth.account,
@@ -130,6 +131,7 @@ object InboxModule {
             scope,
             state = { store.get() },
             removeOriginals = { originals.get().removeAll() },
+            cancelUploads = { account -> uploader.get().cancelAll(account) },
         )
 
     // A-03: the state store, the exactly-once applier and what they keep.
@@ -183,6 +185,7 @@ object InboxModule {
         keys: InboxCaptureKeyManager,
         trigger: InboxUploadTrigger,
         settings: AppSettings,
+        uploader: Provider<InboxUploader>,
     ): InboxStore =
         InboxStore(
             api,
@@ -195,6 +198,8 @@ object InboxModule {
             drain = { trigger.kick() },
             // P1-M2: every sign-out, forced sign-out, account switch and deletion turns the device's switch off.
             clearSmartFiling = { InboxSmartFiling.setEnabled(settings, false) },
+            // P1-L3: forgetting an account and deleting its inbox data stop its sends in flight.
+            cancelUploads = { account -> uploader.get().cancelAll(account) },
         )
 
     // A-04: Settings ▸ Smart Inbox, Learned Rules, Export and Delete.

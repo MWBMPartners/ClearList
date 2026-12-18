@@ -166,13 +166,28 @@ public class InboxUploader(
     private val flag = InboxCaptureKeyFlag(prefs)
     private val schedule = InboxRetrySchedule(prefs)
     private val drainLock = Mutex()
-    private val calls = HashMap<Deferred<*>, Pair<String, List<UUID>>>()
+    private val calls = HashMap<Deferred<*>, Call>()
+
+    /** A send in flight: whose it is, which items it carries and the body file it reads. */
+    private class Call(
+        val scope: String,
+        val items: List<UUID>,
+        val body: File,
+    )
+
+    /** Bumped by [cancelAll]: a drain that began before it sends nothing more for that account. Guarded by [calls]. */
+    private val epochs = HashMap<String, Int>()
+
+    private fun epoch(scope: String): Int = synchronized(calls) { epochs[scope] ?: 0 }
 
     public val keyFlag: InboxCaptureKeyFlag get() = flag
 
     /** Sends what is waiting for [scope]: builds each request body as a file, posts it and records the answer. */
-    public suspend fun drain(scope: String): InboxDrainReport =
-        drainLock.withLock {
+    public suspend fun drain(scope: String): InboxDrainReport {
+        val began = epoch(scope)
+        return drainLock.withLock {
+            // Cancelled (delete, sign-out, forget) while this drain waited its turn: it sends nothing.
+            if (epoch(scope) != began) return@withLock InboxDrainReport()
             val key = keys.load(scope) ?: return@withLock InboxDrainReport(skipped = InboxDrainReport.Skip.NO_KEY)
             if (flag.isFlagged(scope)) return@withLock InboxDrainReport(skipped = InboxDrainReport.Skip.NEEDS_REGISTRATION)
             val now = clock()
@@ -194,19 +209,23 @@ public class InboxUploader(
                     }
                 }
                 if (plan.itemIds.isEmpty()) continue
-                val sent = send(plan, scope, key, now)
+                if (epoch(scope) != began) break
+                val sent = send(plan, scope, key, now, began)
                 if (sent) report = report.copy(started = report.started + 1)
+                if (epoch(scope) != began) break
                 // Every further request would be refused the same way.
                 if (flag.isFlagged(scope)) break
             }
             report.copy(pending = runCatching { outbox.pendingUpload(scope).size }.getOrDefault(0), keyRejected = flag.isFlagged(scope))
         }
+    }
 
     private suspend fun send(
         plan: InboxRequestPlan,
         scope: String,
         key: InboxCaptureKey,
         now: Instant,
+        began: Int,
     ): Boolean {
         val directory = outbox.uploadsDirectory
         val name = "${now.epochSecond}-${UUID.randomUUID()}.body"
@@ -221,7 +240,7 @@ public class InboxUploader(
                     contentType = InboxMultipart.contentType(boundary),
                     body = bodyFile,
                 )
-            return when (val answer = post(request, scope, plan.itemIds)) {
+            return when (val answer = post(request, Call(scope, plan.itemIds, bodyFile), began)) {
                 is Answer.Cancelled -> {
                     // Cancelled by `cancel`: those items already moved. Any group-mates simply go again.
                     schedule.clear(plan.itemIds)
@@ -260,8 +279,8 @@ public class InboxUploader(
     /** Posts in a child of its own, so [cancel] can stop this request alone. */
     private suspend fun post(
         request: InboxRequest,
-        scope: String,
-        items: List<UUID>,
+        info: Call,
+        began: Int,
     ): Answer =
         coroutineScope {
             val call =
@@ -274,7 +293,11 @@ public class InboxUploader(
                         Answer.Failed
                     }
                 }
-            synchronized(calls) { calls[call] = scope to items }
+            synchronized(calls) {
+                calls[call] = info
+                // [cancelAll] ran while the body was being written: this send never goes out.
+                if ((epochs[info.scope] ?: 0) != began) call.cancel(CancellationException("cancelled"))
+            }
             try {
                 call.await()
             } catch (e: CancellationException) {
@@ -311,9 +334,28 @@ public class InboxUploader(
         }
         val matching =
             synchronized(calls) {
-                calls.filterValues { (callScope, items) -> callScope == scope && items.any(itemIds::contains) }.keys.toList()
+                calls.filterValues { it.scope == scope && it.items.any(itemIds::contains) }.keys.toList()
             }
         matching.forEach { it.cancel(CancellationException("cancelled")) }
+    }
+
+    /**
+     * Cancels every send of [scope] in flight, and any still to start in a drain that is running or waiting, and removes their body
+     * files (iOS `cancelAll(scope:)`; delete and forget, P1-L3): an upload that finished after the person deleted their data would
+     * create an import holding what they just deleted. The items stay where they are (a caller that is removing them removes them,
+     * and they are not marked failed); other accounts' sends go on.
+     */
+    public fun cancelAll(scope: String) {
+        val stopped =
+            synchronized(calls) {
+                epochs[scope] = (epochs[scope] ?: 0) + 1
+                calls.filterValues { it.scope == scope }.toList()
+            }
+        for ((call, info) in stopped) {
+            call.cancel(CancellationException("cancelled"))
+            info.body.delete()
+            schedule.clear(info.items)
+        }
     }
 
     /** Puts a failed item back in the queue and clears its wait (the "Try Again" action). */

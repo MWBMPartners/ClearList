@@ -31,6 +31,8 @@ public class InboxAccountLifecycle(
     private val state: () -> InboxStateForgetter? = { null },
     /** Removes the previewed originals' temporary files (P1-L4): a preview must not outlive the account it showed. */
     private val removeOriginals: suspend () -> Unit = {},
+    /** Stops the account's uploads in flight and queued (P1-L3, `InboxUploader.cancelAll`): none may land after the account left. */
+    private val cancelUploads: (String) -> Unit = {},
 ) {
     /** The signed-in account's scope, or null (guest). */
     private val current: String? get() =
@@ -70,6 +72,8 @@ public class InboxAccountLifecycle(
     /** Sign-out (normal or forced), account deletion or an account switch: nothing of [account] stays in the outbox or the key store. */
     public suspend fun forget(account: String) {
         if (account == ClearList.GUEST_SCOPE) return
+        // A send already in flight must not land after this (P1-L3): stop this account's uploads first.
+        cancelUploads(account)
         // Local and best effort (iOS `try?`): a deletion or sign-out never waits on a file that can't be removed.
         withContext(io) { runCatching { outbox.removeAccountData(account) }.onFailure { if (it !is IOException) throw it } }
         keys.forget(account)
