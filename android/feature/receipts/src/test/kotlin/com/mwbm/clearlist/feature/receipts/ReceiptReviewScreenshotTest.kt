@@ -94,6 +94,13 @@ class ReceiptReviewScreenshotTest(
         capture("review-fallback")
     }
 
+    /** The line "Read with your own Anthropic key" over Store Details (GDPR sweep DEV-04): `review-personal-key`. */
+    @Test
+    fun readWithYourOwnKey() {
+        show(state().copy(usedPersonalKey = true))
+        capture("review-personal-key")
+    }
+
     /** iOS `review-checkoff-*`: "Check Off Grocery Items?" over the saved review (the patch's count and list). */
     @Test
     fun checkingOff() {

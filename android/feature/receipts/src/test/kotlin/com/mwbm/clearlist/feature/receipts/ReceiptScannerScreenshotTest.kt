@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.receipts
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.captureScreen
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +49,19 @@ class ReceiptScannerScreenshotTest(
     fun noScansLeft() {
         show(ReceiptScannerState(allowance = ReceiptSamples.noneLeft))
         capture("scanner-limit")
+    }
+
+    /**
+     * The one-time AI notice over the scanner (iOS `confirmationDialog`, a system dialog in each platform, so it follows the style only
+     * through the sheet beneath it; new in the GDPR sweep, DEV-01): `scanner-notice`.
+     */
+    @Test
+    fun aiNotice() {
+        compose.showForCapture(style, dark) {
+            ReceiptScannerSheet(ReceiptScannerState(allowance = ReceiptSamples.threeLeft, noticePending = true), ReceiptScannerActions(), true, null, null) {}
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.captureScreen("src/test/screenshots/receipts/scanner-notice-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     /** iOS `scanner-ai-*`: the photo, the sparkles, "Analysing with AI…". */
