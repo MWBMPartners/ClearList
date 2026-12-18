@@ -688,3 +688,10 @@ export const NOTIFY_VERSION = "20261218120100";
 /** Service-only: EXECUTE to service_role alone. */
 export const NOTIFY_SERVICE_RPCS = ["inbox_notify_context(uuid)", "inbox_notify_owners(integer)"];
 SERVICE_RPCS.push(...NOTIFY_SERVICE_RPCS);
+
+// ── S2-14: Delete Smart Inbox Data (20261218120300_inbox_delete_my_data) ────────────────────────────────────────────
+
+export const DELETE_MY_DATA_VERSION = "20261218120300";
+/** The signed-in client's (EXECUTE to authenticated only). */
+export const DELETE_MY_DATA_CLIENT_RPCS = ["inbox_delete_my_data()"];
+CLIENT_RPCS.push(...DELETE_MY_DATA_CLIENT_RPCS);
