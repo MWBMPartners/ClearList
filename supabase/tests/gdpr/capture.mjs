@@ -31,8 +31,13 @@ export const SECRET_SHAPES = [
   [/\bAIza[0-9A-Za-z_-]{20,}/, "a Google API key"],
 ];
 
+/** Two devices' end-to-end push keys (docs/gdpr/PUSH_E2E.md: standard base64 of 32 bytes), fixed so a scan can find them. */
+export const PUSH_TEST_KEYS = ["Pu5hK3yT3st0nlyAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "Pu5hK3yT3st0nlyBBBBBBBBBBBBBBBBBBBBBBBBBBBA="];
+
 /** The credentials the drivers hand the handlers; none may appear in any log line. */
-export const KNOWN_SECRETS = ["test-only", "bob-session", "s3cret", "capture-key-secret", "test-cache-key-secret", "fcm-token"];
+export const KNOWN_SECRETS = ["test-only", "bob-session", "s3cret", "capture-key-secret", "test-cache-key-secret", "fcm-token", ...PUSH_TEST_KEYS,
+  // The keys' distinctive stem, so a key cut or re-encoded in part is caught too.
+  "Pu5hK3yT3st0nly"];
 
 /** What [text] leaks: canary pairs ("ava/email"), secret shapes and known secret values. */
 export function leaksIn(text, { secretShapes = true } = {}) {

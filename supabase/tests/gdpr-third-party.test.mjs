@@ -17,8 +17,10 @@ import { createNotifyHandler } from "../functions/list-notify/handler.ts";
 import { resetProviderToken } from "../functions/list-notify/apns.ts";
 import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
 import { runNotify } from "../functions/inbox-worker/notify.ts";
+import { openAlert } from "../functions/_shared/push-e2e.ts";
 import { fcmToken, id, token } from "./scan-fixture.mjs";
 import { pushKeys } from "./notify-fixtures.mjs";
+import { randomBytes } from "node:crypto";
 
 const P = Object.fromEntries(PERSONAS.map(p => [p.id, p]));
 const val = (pid, kind) => P[pid].canaries.find(c => c.kind === kind).value;
@@ -151,12 +153,17 @@ const iphone = { token: token("a"), environment: "production", platform: "apns" 
 const android = { token: fcmToken("b"), environment: "production", platform: "fcm" };
 const sendResult = (extra = {}, batch = {}) => ({ status: "send", actor: ACTOR, list: { name: LIST_NAME, emoji: "🛒", type: "shopping" },
   batches: [{ count: 1, names: [ITEM], all_done: false, note: NOTE_TEXT, devices: [iphone, android], ...batch }], ...extra });
+/** End-to-end keys (docs/gdpr/PUSH_E2E.md) for the two devices, as their apps would register them. */
+const DEVICE_KEYS = new Map([[iphone.token, randomBytes(32).toString("base64")], [android.token, randomBytes(32).toString("base64")]]);
+const keyBytes = t => new Uint8Array(Buffer.from(DEVICE_KEYS.get(t), "base64"));
 
-async function pushOf(kind, prepared, body = {}) {
+/** [keyed]: the devices registered a key. [policy]: `PUSH_LEGACY_PLAINTEXT` (left out: plaintext stays on). */
+async function pushOf(kind, prepared, body = {}, { keyed = false, policy } = {}) {
   resetProviderToken(); resetFcmAccessToken();
   const { calls, fetcher } = recorder(u => u.hostname.includes("oauth2") ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }));
-  const store = { async user() { return { id: P.ava.userId }; }, async forget() {}, async prepare() { return prepared; }, async prepareBill() { return prepared; }, async prepareSettlement() { return prepared; } };
-  const handler = createNotifyHandler(store, await pushKeys(), fetcher);
+  const store = { async user() { return { id: P.ava.userId }; }, async forget() {}, async prepare() { return prepared; }, async prepareBill() { return prepared; }, async prepareSettlement() { return prepared; },
+    async keys(tokens) { return keyed ? new Map(tokens.filter(t => DEVICE_KEYS.has(t)).map(t => [t, DEVICE_KEYS.get(t)])) : new Map(); } };
+  const handler = createNotifyHandler(store, { ...(await pushKeys()), ...(policy ? { policy } : {}) }, fetcher);
   const res = await handler(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer jwt" }, body: JSON.stringify({ listId: id(5), kind, itemIds: [id(21)], ...body }) }));
   assert.equal(res.status, 200, kind);
   const sent = calls.filter(c => !c.url.hostname.includes("oauth2"));
@@ -165,15 +172,58 @@ async function pushOf(kind, prepared, body = {}) {
 }
 
 const NOTIFIERS = {
-  collected: () => pushOf("collected", sendResult({ list: { name: LIST_NAME, emoji: "🛒", type: "todo" } })),
-  shopping: () => pushOf("shopping", sendResult()),
-  given: () => pushOf("given", sendResult()),
-  noted: () => pushOf("noted", sendResult()),
-  bill: () => pushOf("bill", sendResult({ bill: { id: id(60), merchant: MERCHANT, source: "scan" } }, { names: [], count: 0 }), { billId: id(60), itemIds: [] }),
-  settlement: () => pushOf("settlement", sendResult({ settlement: { event: "pending", amount_minor: 2340, currency: "GBP", converted: false, payer: PAYER } }, { names: [], count: 0 }), { settlementId: id(61), itemIds: [] }),
+  collected: o => pushOf("collected", sendResult({ list: { name: LIST_NAME, emoji: "🛒", type: "todo" } }), {}, o),
+  shopping: o => pushOf("shopping", sendResult(), {}, o),
+  given: o => pushOf("given", sendResult(), {}, o),
+  noted: o => pushOf("noted", sendResult(), {}, o),
+  bill: o => pushOf("bill", sendResult({ bill: { id: id(60), merchant: MERCHANT, source: "scan" } }, { names: [], count: 0 }), { billId: id(60), itemIds: [] }, o),
+  settlement: o => pushOf("settlement", sendResult({ settlement: { event: "pending", amount_minor: 2340, currency: "GBP", converted: false, payer: PAYER } }, { names: [], count: 0 }), { settlementId: id(61), itemIds: [] }, o),
 };
 
-test("push, list notifiers: what each alert carries, and that no device token, user id or credential rides in a payload", async () => {
+/** Canaries in a request body, also inside every base64 field decoded (the scanner skips long base64 runs as opaque, so a
+ *  merely encoded payload would otherwise pass). */
+function leaksInPayload(body) {
+  const found = new Set(leaksOf(body));
+  for (const m of body.matchAll(/"([A-Za-z0-9+/]{16,}={0,2})"/g)) for (const l of leaksOf(Buffer.from(m[1], "base64").toString("utf8"))) found.add(l);
+  return [...found];
+}
+
+test("push, list notifiers, devices with a key: Apple and Google carry ciphertext and a generic alert, and the device opens today's text", async () => {
+  const found = new Set();
+  for (const [kind, run] of Object.entries(NOTIFIERS)) {
+    const { apns, fcm } = await run({ keyed: true });
+    assert.ok(apns && fcm, `${kind} reached both services`);
+    for (const l of leaksInPayload(apns.body)) found.add(`${kind} apns: ${l}`);
+    for (const l of leaksInPayload(fcm.body)) found.add(`${kind} fcm: ${l}`);
+    const payload = JSON.parse(apns.body), message = JSON.parse(fcm.body).message;
+    assert.deepEqual(Object.keys(payload).sort(), ["aps", "e2e"], `${kind}: no routing id in clear`);
+    assert.deepEqual(payload.aps.alert, { title: "ClearList", body: "New activity" });
+    assert.deepEqual(Object.keys(message).sort(), ["android", "data", "token"], `${kind}: data-only, no notification text`);
+    for (const raw of [apns.body, fcm.body]) for (const clear of [id(5), id(60), id(61), "2340", "23.40", "🛒"]) assert.ok(!raw.includes(clear), `${kind}: ${clear} in clear`);
+    // Positive control: what the device opens is the full alert, canaries and all (so the scan above proves something).
+    const opened = await openAlert([keyBytes(iphone.token)], payload.e2e);
+    assert.ok(opened && leaksOf(`${opened.title} | ${opened.body}`).length > 0, `${kind}: the device sees the alert`);
+    assert.deepEqual(await openAlert([keyBytes(android.token)], message.data), opened, `${kind}: both platforms show the same text`);
+    // Device tokens: APNs carries none in its body; FCM only its own, as the message's token.
+    assert.ok(!apns.body.includes(iphone.token) && !apns.body.includes(android.token), kind);
+    assert.ok(!fcm.body.includes(iphone.token) && fcm.body.split(android.token).length === 2 && message.token === android.token, kind);
+  }
+  ratchet(found, new Set(), "list push (keyed)");
+});
+
+test("push, list notifiers, PUSH_LEGACY_PLAINTEXT=off: a device without a key gets the generic text, still routed", async () => {
+  const found = new Set();
+  for (const [kind, run] of Object.entries(NOTIFIERS)) {
+    const { apns, fcm } = await run({ policy: { legacyPlaintext: false } });
+    for (const l of leaksInPayload(apns.body)) found.add(`${kind} apns: ${l}`);
+    for (const l of leaksInPayload(fcm.body)) found.add(`${kind} fcm: ${l}`);
+    assert.deepEqual(JSON.parse(apns.body).aps.alert, { title: "ClearList", body: "New activity" });
+    assert.equal(JSON.parse(apns.body).listID, id(5));
+  }
+  ratchet(found, new Set(), "list push (plaintext off)");
+});
+
+test("push, list notifiers, devices without a key (TRANSITION): today's alert, what it carries, and no token, user id or credential", async () => {
   const found = new Set();
   const table = {};
   for (const [kind, run] of Object.entries(NOTIFIERS)) {
@@ -192,6 +242,10 @@ test("push, list notifiers: what each alert carries, and that no device token, u
     for (const l of leaksOf(text)) found.add(`${kind}: ${l}`);
   }
   assert.ok(Object.keys(table).length === 6);
+  // TRANSITION (docs/gdpr/PUSH_E2E.md section 8): these reach Apple and Google only for a device that registered no key,
+  // an app from before end-to-end alerts, while PUSH_LEGACY_PLAINTEXT is not "off". A device with a key carries none of
+  // them (the keyed test above), and nor does any device once the owner switches plaintext off (the test before this).
+  // Remove this list when the transition ends and the legacy path is deleted.
   ratchet(found, new Set([
     // 3P-04: the actor's full display name is in every alert ("Ava Okonkwo-Hale ticked off ..."); a first name would do.
     "collected: ava/name", "shopping: ava/name", "given: ava/name", "noted: ava/name", "bill: ava/name", "settlement: ava/name",
@@ -204,7 +258,11 @@ test("push, list notifiers: what each alert carries, and that no device token, u
   ]), "list push");
 });
 
-test("push, Smart Inbox digest and urgent: content-free by construction, whatever the documents held", async () => {
+test("push, Smart Inbox digest and urgent: content-free by construction, whatever the documents held; sealed for a device with a key", async () => {
+  for (const keyed of [false, true]) await inboxPush(keyed);
+});
+
+async function inboxPush(keyed) {
   const keys = await pushKeys();
   const sent = [];
   const fetcher = async (url, init) => { sent.push({ url: new URL(url), body: init?.body ?? "" }); return url.includes("oauth2") ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }); };
@@ -216,6 +274,8 @@ test("push, Smart Inbox digest and urgent: content-free by construction, whateve
     async owners() { return [{ owner_id: P.ava.userId, digest: true, urgent: false }, { owner_id: P.siobhan.userId, digest: false, urgent: true }]; },
     async context(owner) { return { time_zone: "Europe/London", today: "2026-12-18", actions: [], shared_trips: [], devices: [{ ...iphone, token: owner === P.ava.userId ? token("a") : token("c") }, { ...android, token: owner === P.ava.userId ? fcmToken("b") : fcmToken("d") }] }; },
     async record() { return true; }, async forget() {},
+    // Each owner's two devices hold the same test keys as the list devices' (by position).
+    async keys(tokens) { return keyed ? new Map(tokens.map((t, i) => [t, [...DEVICE_KEYS.values()][i % 2]])) : new Map(); },
   };
   resetProviderToken(); resetFcmAccessToken();
   const summary = await runNotify({ store, push: { config: keys.apns, fetcher }, fcm: { config: keys.fcm, fetcher }, now: () => Date.UTC(2026, 11, 18, 12) });
@@ -226,14 +286,24 @@ test("push, Smart Inbox digest and urgent: content-free by construction, whateve
   for (const p of payloads) {
     const b = JSON.parse(p.body);
     const alert = b.aps?.alert ?? b.message.notification;
-    assert.equal(alert.title, "Smart Inbox");
-    assert.match(alert.body, /^\d+ items? needs? a look$|^\d+ items need a look$/);
-    for (const l of leaksOf(p.body)) found.add(`inbox: ${l}`);
+    if (keyed) {
+      // Sealed: Apple and Google see the generic text and the category, not even "Smart Inbox" or a count.
+      assert.ok(alert === undefined || (alert.title === "ClearList" && alert.body === "New activity"), JSON.stringify(alert));
+      assert.ok(!p.body.includes("Smart Inbox") && !/needs? a look/.test(p.body) && !p.body.includes(id(3)));
+      const envelope = b.e2e ?? b.message.data;
+      assert.equal(envelope.cat, "inbox");
+      const opened = await openAlert([...DEVICE_KEYS.values()].map(k => new Uint8Array(Buffer.from(k, "base64"))), envelope);
+      assert.equal(opened.title, "Smart Inbox");
+    } else {
+      assert.equal(alert.title, "Smart Inbox");
+      assert.match(alert.body, /^\d+ items? needs? a look$|^\d+ items need a look$/);
+    }
+    for (const l of leaksInPayload(p.body)) found.add(`inbox: ${l}`);
     // Only the import id of a single urgent alert and the kind: no user id, no device token, no document text.
     assert.ok(!p.body.includes(P.ava.userId) && !p.body.includes(P.siobhan.userId));
   }
-  ratchet(found, new Set(), "inbox push");
-});
+  ratchet(found, new Set(), keyed ? "inbox push (keyed)" : "inbox push");
+}
 
 test("push transports: the device token is in the URL (APNs) or the message (FCM) and nowhere else; the credentials are standard", async () => {
   const { apns, fcm } = await pushOf("shopping", sendResult());
@@ -243,4 +313,11 @@ test("push transports: the device token is in the URL (APNs) or the message (FCM
   assert.deepEqual(Object.keys(JSON.parse(fcm.body).message).sort(), ["android", "data", "notification", "token"]);
   assert.deepEqual(Object.keys(fcm.headers).sort(), ["authorization", "content-type"]);
   assert.deepEqual(Object.keys(JSON.parse(fcm.body).message.data), ["listID"]);
+  // With a key: the same headers and token placement; the FCM message is data only.
+  const keyed = await pushOf("shopping", sendResult(), {}, { keyed: true });
+  assert.ok(keyed.apns.url.pathname.endsWith(`/${iphone.token}`));
+  assert.deepEqual(Object.keys(keyed.apns.headers).sort(), ["apns-expiration", "apns-priority", "apns-push-type", "apns-topic", "authorization", "content-type"]);
+  assert.ok(!keyed.apns.body.includes(iphone.token));
+  assert.deepEqual(Object.keys(JSON.parse(keyed.fcm.body).message).sort(), ["android", "data", "token"]);
+  assert.deepEqual(Object.keys(JSON.parse(keyed.fcm.body).message.data).sort(), ["c", "cat", "id", "kid", "n", "v"]);
 });
