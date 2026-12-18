@@ -161,6 +161,9 @@ public class MembershipError(
         NOT_MEMBER,
         SELF,
         SOLE_MEMBER,
+
+        /** `23514 in_group`: a list in a group is left or handed over through its group (docs/groups/DESIGN.md §4 §3.31). */
+        IN_GROUP,
         DELETED,
 
         /** `PGRST202`: the server lacks the feature. */
@@ -172,8 +175,10 @@ public class MembershipError(
     public fun text(
         name: String? = null,
         trip: Boolean = false,
+        leaving: Boolean = false,
     ): String? =
         when (reason) {
+            Reason.IN_GROUP -> if (leaving) GroupAdminText.LEAVE_THE_GROUP else GroupAdminText.TRANSFER_THE_GROUP
             Reason.ACCOUNT_UNAVAILABLE, Reason.FORBIDDEN, Reason.DELETED -> null
             Reason.NOT_ADMIN -> MembershipText.ONLY_ADMINS
             Reason.OWNER_ONLY -> MembershipText.OWNER_ONLY
@@ -216,6 +221,7 @@ public class MembershipError(
                             "not_member" -> Reason.NOT_MEMBER
                             "self" -> Reason.SELF
                             "sole_member" -> Reason.SOLE_MEMBER
+                            "in_group" -> Reason.IN_GROUP
                             "deleted" -> Reason.DELETED
                             else -> Reason.OTHER
                         }

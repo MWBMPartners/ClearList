@@ -277,4 +277,30 @@ class GroupsWireTests {
         assertTrue(plain.groupMembers.isEmpty())
         assertFalse(plain.isGroup)
     }
+
+    @Test
+    fun inGroupRefusalsSayWhatToDoOnTheGroup() {
+        val body = """{"code":"23514","hint":"in_group","message":"clearlist_members: transfer the group instead"}"""
+        val refusal = MembershipError.from(400, body)
+        assertEquals(MembershipError.Reason.IN_GROUP, refusal.reason)
+        assertEquals("This list is in a group. Transfer the group instead.", refusal.text(trip = false, leaving = false))
+        assertEquals("This list is in a group. Leave the group instead.", refusal.text(trip = false, leaving = true))
+        assertTrue(refusal.text() != null, "it is not a silent refusal")
+    }
+
+    @Test
+    fun theRulesReplyNamesTheRootAndTheServersPreset() {
+        val reply =
+            GroupsWire.rulesReply(
+                """{"listId":"R1A2B3C4-0000-4000-8000-000000000001","rules":{"membersAdd":true,"membersTick":true,"tickApproval":true,"membersClear":false,"membersDeleteOwn":false},"followGroup":false,"inGroup":false,"groupId":null,"rev":3,"preset":"chores"}"""
+                    .replace(
+                        "R1A2",
+                        "a1a2",
+                    ),
+            )
+        assertEquals(UUID.fromString("a1a2b3c4-0000-4000-8000-000000000001"), reply.listId)
+        assertEquals("chores", reply.preset)
+        assertEquals(3, reply.rev)
+        assertEquals(ListRules.CHORES, reply.rules)
+    }
 }

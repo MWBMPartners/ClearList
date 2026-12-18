@@ -104,7 +104,7 @@ public fun GroupPage(
                     stringResource(R.string.groups_page_add_lists),
                     onAddLists,
                     Modifier.testTag("group-add-lists"),
-                    symbol = "square.on.square",
+                    symbol = "rectangle.badge.plus",
                 )
             }
         }

@@ -12,6 +12,8 @@
     <!-- iOS ClearlistWidgetViews.swift (ClearlistWidgetViews.swift:55, :228). -->
     <string name="widget_empty">Open ClearList to sync lists</string>
     <string name="widget_budget">budget</string>
+    <!-- A row whose tick waits for an admin to approve it, read out with the item (ClearlistWidgetViews.swift:145; docs/groups/DESIGN.md D40). OWNER REVIEW -->
+    <string name="widget_pending">Waiting for approval</string>
     <!-- What a screen reader says for a widget's header (UtilitiesAppGroup.swift:506-514, WidgetListSnapshot.spokenSummary). -->
     <string name="widget_summary_count" tools:ignore="PluralsCandidate">%1$s, %2$d of %3$d collected</string>
     <string name="widget_summary_budget" tools:ignore="PluralsCandidate">%1$s, %2$d percent of budget used</string>

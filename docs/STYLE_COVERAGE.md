@@ -34,9 +34,9 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 25 | Review sheet: approve, reject, approve all | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsPendingTicksSheet.swift; gallery `-ClearlistGallery pendingreview` | PendingTicks.kt `PendingTicksSheet` (pending-review-admin, pending-review-member) |
 | 26 | Done and removed history with Restore and Empty history | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsItemHistoryView.swift; gallery `-ClearlistGallery history` | HistoryPage.kt (history-admin, history-member, history-empty-asking) |
 | 27 | Bulk-clear undo toast | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsListDetailView.swift (`ToastBar`); gallery `-ClearlistGallery cleartoast` | UndoBar with `cleared_toast` (clear-toast) |
-| 28 | Archive with groups: an archived group and its lists, a live group's archived lists (GI-02) | ✓ ✓ ✓ ✓ ✓ | pending (GA-02) | ViewsArchivedListsView.swift (`styledList`, `StyleSectionTitle`, the existing row); gallery `-ClearlistGallery archivegroup` | |
-| 29 | People sheet of a list in a group: "Through {group}" and the note to use the group (GI-02) | ✓ ✓ ✓ ✓ ✓ | pending (GA-02) | ViewsShareListSheet.swift (the sheet's own chrome); gallery `-ClearlistGallery grouppeoplelist` | |
-| Total | | 145 of 145 | 135 of 145 (rows 28 and 29 pending GA-02) | | |
+| 28 | Archive with groups: an archived group and its lists, a live group's archived lists (GI-02) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsArchivedListsView.swift (`styledList`, `StyleSectionTitle`, the existing row); gallery `-ClearlistGallery archivegroup` | ArchiveSheet.kt (`ArchivedRow`, `ArchivedGroupHeading`; goldens `feature/home/src/test/screenshots/archive`: groups) |
+| 29 | People sheet of a list in a group: "Through {group}" and the note to use the group (GI-02) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsShareListSheet.swift (the sheet's own chrome); gallery `-ClearlistGallery grouppeoplelist` | ShareListSheet.kt (`ThroughGroupSection`, the leave-via-group note; goldens `feature/sharing/src/test/screenshots/share`: share-in-group-owner, share-in-group-listonly, and the group's own sheet share-group-owner) |
+| Total | | 145 of 145 | 145 of 145 | | |
 
 Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
 

@@ -190,4 +190,70 @@ internal object ShareListSamples {
 
     /** Jo, a viewer: Leave only. */
     fun viewerMembership(): ShareListState = membership(tripViewerView(), ALEX, setOf(ALEX), manage = false, owner = false)
+
+    // List groups (docs/groups/DESIGN.md §5.3 5-6; GA-02).
+
+    private val holiday: ClearList =
+        loml.copy(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000003"),
+            name = "Holiday",
+            emoji = "🏖️",
+            accentColorHex = "#FF9500",
+            layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP,
+        )
+
+    /** Sam's People on a shared group: the group's invite link (it names the group), its people, Leave. */
+    fun groupOwner(): ShareListState {
+        val group = holiday.copy(isSharedRemotely = true, sharedAccountScope = OWNER, shareRole = ShareRole.OWNER, shareOwnerId = OWNER)
+        val state =
+            membership(
+                owner().copy(list = group, recentActivity = emptyList()),
+                ALEX,
+                emptySet(),
+                manage = true,
+                owner = true,
+                trip = false,
+            )
+        return state.copy(membership = state.membership!!.copy(isGroup = true))
+    }
+
+    /** Sam's People on a list in the group: its own members, then "Through Holiday" with the group's, and the note to use the group. */
+    fun inGroupOwner(): ShareListState {
+        val inside = owned.copy(groupId = holiday.id)
+        val base =
+            membership(
+                owner().copy(list = inside, recentActivity = emptyList(), invites = emptyList(), members = members.take(2)),
+                ALEX,
+                emptySet(),
+                manage = true,
+                owner = true,
+                trip = false,
+            )
+        val through =
+            listOf(
+                MembersStateMember(ALEX, "editor", "Alex", "2026-01-01T00:00:00Z", false),
+                MembersStateMember(JO, "viewer", "Jo", "2026-01-01T00:00:00Z", false),
+            )
+        return base.copy(
+            groupName = "Holiday",
+            membership =
+                base.membership!!.copy(
+                    canManageAdmins = false,
+                    canTransfer = false,
+                    groupId = holiday.id,
+                    groupMembers = through,
+                ),
+        )
+    }
+
+    /** A list-only member of a list in a group: the group's people have no heading naming it. */
+    fun inGroupListOnly(): ShareListState {
+        val state = inGroupOwner()
+        return state.copy(
+            groupName = null,
+            myUserId = ALEX,
+            list = state.list!!.copy(shareRole = ShareRole.EDITOR, sharedAccountScope = ALEX),
+            invites = emptyList(),
+        )
+    }
 }

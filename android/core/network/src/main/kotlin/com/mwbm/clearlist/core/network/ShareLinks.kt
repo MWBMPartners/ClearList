@@ -22,14 +22,28 @@ public object ShareLinks {
      */
     public const val PRIVACY: String = "$ORIGIN/privacy"
 
-    /** Share one list so the other person can join it. */
-    public fun listInvite(token: String): String =
+    /**
+     * Share one list so the other person can join it. A group's link says so, `layout=group&lists=N` ([groupLists], 0 to 50), and the
+     * page shows the count without asking the server (iOS `ShareLinks.listInvite(token:groupLists:)`, docs/groups/DESIGN.md P5).
+     */
+    public fun listInvite(
+        token: String,
+        groupLists: Int? = null,
+    ): String =
         "$ORIGIN/join"
             .toHttpUrl()
             .newBuilder()
             .addQueryParameter("token", token)
-            .build()
+            .apply {
+                if (groupLists != null) {
+                    addQueryParameter("layout", "group")
+                    addQueryParameter("lists", groupLists.coerceIn(0, MAX_GROUP_LISTS).toString())
+                }
+            }.build()
             .toString()
+
+    /** The most lists a group's invite link names: the group's own cap. */
+    private const val MAX_GROUP_LISTS: Int = 50
 
     /** The invite token from `clearlist://joinList?token=…` or `https://clearl1st.mwbm.io/join[/…]?token=…`, else null (iOS `joinToken(from:)`). */
     public fun joinToken(link: String): String? {

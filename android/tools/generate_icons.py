@@ -38,6 +38,7 @@ MIRRORED = {
     "arrow.right.circle",
     "arrow.right.to.line",
     "arrow.uturn.backward",
+    "arrow.uturn.backward.circle",
     "arrow.uturn.backward.circle.fill",
     "arrow.uturn.left",
     "list.bullet",
@@ -78,6 +79,7 @@ SYMBOLS = {
     "arrow.up.right": "north_east",
     "arrow.up.right.square": "open_in_new",
     "arrow.uturn.backward": "undo",
+    "arrow.uturn.backward.circle": "ring:undo",
     "arrow.uturn.backward.circle.fill": "disc:undo",
     "arrow.uturn.left": "undo",
     "backpack": "backpack",
@@ -143,6 +145,7 @@ SYMBOLS = {
     "circle": "circle",
     "clock": "schedule",
     "clock.arrow.circlepath": "history",
+    "clock.badge.checkmark": "pending_actions",
     "cpu": "memory",
     "creditcard": "credit_card",
     "creditcard.fill": "credit_card:fill",
@@ -178,6 +181,7 @@ SYMBOLS = {
     "flame": "local_fire_department",
     "flame.fill": "local_fire_department:fill",
     "folder": "folder",
+    "folder.badge.plus": "create_new_folder",
     "folder.fill": "folder:fill",
     "ferry.fill": "directions_boat:fill",
     "fork.knife": "restaurant",
@@ -264,6 +268,8 @@ SYMBOLS = {
     "safari": "explore",
     "rectangle.portrait.and.arrow.right": "logout",
     "repeat": "repeat",
+    "rectangle.badge.minus": "playlist_remove",
+    "rectangle.badge.plus": "playlist_add",
     "rectangle.stack.badge.plus": "library_add",
     "shippingbox": "package_2",
     "shoeprints.fill": "steps:fill",
@@ -361,12 +367,6 @@ NOT_DRAWN = {
     "suitcase.rolling": "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
     "tray.and.arrow.down": "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift): Android draws tray",
     "bolt.horizontal": "Settings ▸ Smart Inbox ▸ Capture Shortcuts (ViewsInboxCaptureHelp.swift): Android draws bolt.fill",
-    # List groups and item rules (docs/groups/DESIGN.md §5.3): Android draws the nearest symbol it has.
-    "arrow.uturn.backward.circle": "Done and removed (ViewsListDetailView.swift:1384) and a refund's mark (ViewsInboxRow.swift:267): Android draws arrow.uturn.backward",
-    "clock.badge.checkmark": "The review sheet's heading (ViewsPendingTicksSheet.swift:32): Android draws clock",
-    "folder.badge.plus": "Move to Group… and New Group (ViewsHomeView.swift:1385, ViewsNewListSheet.swift:141): Android draws folder",
-    "rectangle.badge.minus": "Remove from Group (ViewsHomeView.swift:1383, ViewsGroupPage.swift:63): Android draws folder",
-    "rectangle.badge.plus": "Add lists (ViewsGroupPage.swift:75): Android draws square.on.square",
 }
 
 # How large a glyph sits inside a ring or disc, as a share of the icon (Material's circled icons use about this).

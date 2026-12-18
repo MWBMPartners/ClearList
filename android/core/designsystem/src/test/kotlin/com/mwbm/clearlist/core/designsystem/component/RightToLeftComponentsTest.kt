@@ -148,6 +148,7 @@ class RightToLeftComponentsTest {
                 "arrow.right.circle",
                 "arrow.right.to.line",
                 "arrow.uturn.backward",
+                "arrow.uturn.backward.circle",
                 "arrow.uturn.backward.circle.fill",
                 "arrow.uturn.left",
                 "list.bullet",

@@ -148,8 +148,15 @@ internal fun Context.spokenSummary(snapshot: WidgetListSnapshot): String {
 }
 
 /** A row's one phrase for a screen reader: "🥛 Milk, 2 L" (iOS combines the emoji, name and quantity). */
-private fun spokenRow(row: WidgetRow): String =
-    if (row.quantityText.isEmpty()) "${row.item.emoji} ${row.item.name}" else "${row.item.emoji} ${row.item.name}, ${row.quantityText}"
+private fun spokenRow(
+    context: Context,
+    row: WidgetRow,
+): String {
+    val spoken =
+        if (row.quantityText.isEmpty()) "${row.item.emoji} ${row.item.name}" else "${row.item.emoji} ${row.item.name}, ${row.quantityText}"
+    // A tick waiting for an admin says so (docs/groups/DESIGN.md D40): the clock is not read out.
+    return if (row.item.isPending) "$spoken, ${context.getString(R.string.widget_pending)}" else spoken
+}
 
 /** The widget's content, which opens its list. */
 internal const val WIDGET_TAG: String = "widget"
@@ -324,7 +331,7 @@ internal fun MediumWidget(
         Column(GlanceModifier.fillMaxWidth()) {
             for (row in content.rows) {
                 Row(
-                    modifier = GlanceModifier.fillMaxWidth().height(MEDIUM_ROW).semantics { contentDescription = spokenRow(row) },
+                    modifier = GlanceModifier.fillMaxWidth().height(MEDIUM_ROW).semantics { contentDescription = spokenRow(context, row) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(row.item.emoji, style = TextStyle(fontSize = fixed(15f)))
@@ -338,6 +345,11 @@ internal fun MediumWidget(
                     if (row.quantityText.isNotEmpty()) {
                         Spacer(GlanceModifier.width(6.dp))
                         Text(row.quantityText, style = TextStyle(color = WidgetColors.secondary, fontSize = fixed(11f)))
+                    }
+                    // A pending tick shows unticked, with a clock where the row has room (docs/groups/DESIGN.md D40).
+                    if (row.item.isPending) {
+                        Spacer(GlanceModifier.width(6.dp))
+                        Symbol("clock", 11f, WidgetColors.secondaryImage)
                     }
                 }
             }
@@ -392,6 +404,7 @@ private fun LargeRow(
     accent: Color,
     interactive: Boolean,
 ) {
+    val context = LocalContext.current
     // A disabled button's label (measured from iOS's view-only reference).
     val dim = if (interactive) 1f else DISABLED_ALPHA
     val label = if (interactive) WidgetColors.label else WidgetColors.disabledLabel
@@ -399,7 +412,7 @@ private fun LargeRow(
     val base =
         GlanceModifier.fillMaxWidth().height(LARGE_ROW).semantics {
             testTag = rowTag(row.item.id)
-            contentDescription = spokenRow(row)
+            contentDescription = spokenRow(context, row)
         }
     val modifier =
         if (interactive) {
@@ -417,7 +430,8 @@ private fun LargeRow(
             base
         }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Symbol("circle", 15f, WidgetColors.over(accent, 0.6f * dim))
+        // A pending tick's circle is a clock: it shows unticked, waiting for an admin (docs/groups/DESIGN.md D40).
+        Symbol(if (row.item.isPending) "clock" else "circle", 15f, WidgetColors.over(accent, 0.6f * dim))
         Spacer(GlanceModifier.width(8.dp))
         val emoji = TextStyle(fontSize = fixed(14f))
         Text(row.item.emoji, style = if (interactive) emoji else emoji.copy(color = WidgetColors.fixed(Color.Black.faded(dim))))

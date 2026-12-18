@@ -24,6 +24,8 @@ public data class WidgetItemSnapshot(
     val unit: String,
     val isChecked: Boolean,
     val category: String? = null,
+    /** A tick waiting for an admin's approval (docs/groups/DESIGN.md D40): the item shows unticked, with a clock where the row has room. */
+    val isPending: Boolean = false,
 ) {
     /** "" for one of something, else "2 kg" (iOS `quantityText`). */
     public fun quantityText(locale: Locale = Locale.getDefault()): String = QuantityFormat.text(quantity, unit, locale)
@@ -135,6 +137,15 @@ public object WidgetSnapshots {
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
+    ): WidgetData = build(lists.filter { !it.isGroup }, items, remembered, accountScope, nativeGroceryListId)
+
+    // A group root holds no items (D4): the pickers, the widget and the watch leave it out (docs/groups/DESIGN.md D40).
+    private fun build(
+        lists: List<ClearList>,
+        items: Map<ListKey, List<ListItem>>,
+        remembered: Map<String, String>,
+        accountScope: String,
+        nativeGroceryListId: String,
     ): WidgetData {
         val snapshots =
             lists.map { list ->
@@ -158,6 +169,7 @@ public object WidgetSnapshots {
                                 unit = item.unit,
                                 isChecked = item.isChecked,
                                 category = item.category.raw,
+                                isPending = item.isTickPending,
                             )
                         },
                     accountScope = accountScope,

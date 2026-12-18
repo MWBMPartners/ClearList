@@ -140,7 +140,7 @@ theFootnoteNamesWhatIsRefused = P ItemRulesTest › theFootnoteNamesTheMissingPo
 theMoveNoticesSaySoWithoutPromises = P GroupsWireTests › everyRefusalHasItsReasonAndWords
 theRulesReplyAndTheRefusalsAreRead = P GroupsWireTests › everyRefusalHasItsReasonAndWords
 ## MembershipRules
-plainListHasNoAdminActionsButOwnerTransfers = P MembershipRulesTests › plainListOwnerMakesAdminsAndTransfers
+plainListOwnerMakesAdminsAndTransfers = P MembershipRulesTests › plainListOwnerMakesAdminsAndTransfers
 ## AppGroupInbox
 discardingKeepsOnlyTheActiveAccountsOperationsOfThatKind = P WatchOutboxTest › discarding keeps only the active account's toggles
 corruptionFailsClosedWithoutOverwritingInbox = P WatchOutboxTest › corruption fails closed without overwriting the queue

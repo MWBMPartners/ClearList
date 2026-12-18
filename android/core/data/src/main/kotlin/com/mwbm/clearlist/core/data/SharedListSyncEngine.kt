@@ -255,6 +255,11 @@ public class SharedListSyncEngine(
     private val treePullsRunning = HashSet<UUID>()
     private val treePullsOwed = HashSet<UUID>()
 
+    /** The open channels that are groups' (their bindings are [GroupChannel]'s), and the group pulls running or owed one more. */
+    private val groupChannelIds = HashSet<UUID>()
+    private val groupPullsRunning = HashSet<UUID>()
+    private val groupPullsOwed = HashSet<UUID>()
+
     /** Inbound changes apply one at a time, in arrival order, even when the database suspends. */
     private val inbound = Mutex()
 
@@ -504,6 +509,9 @@ public class SharedListSyncEngine(
         treeEvents.clear()
         treePullsRunning.clear()
         treePullsOwed.clear()
+        groupChannelIds.clear()
+        groupPullsRunning.clear()
+        groupPullsOwed.clear()
         // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1), and so do co-members'
         // payment links and the account's exchange-rate back-off (M8; the rates themselves are public and stay).
         bills?.resetForAccountTransition()
@@ -679,6 +687,8 @@ public class SharedListSyncEngine(
         if (fields.isChecked && baseline?.isChecked != true && list.rules.tickApproval && !itemActor(list).isAdmin) {
             optimisticPending.value = optimisticPending.value + item.id
         }
+        // Taken back before anything was sent: nothing is left waiting.
+        if (!fields.isChecked && item.id in optimisticPending.value) optimisticPending.value = optimisticPending.value - item.id
         itemJournal.record(item.id, list.id, fields, baseline)
         // Journal before starting I/O: the process may die before the request fails.
         enqueueUpsert(item.id)
@@ -2104,6 +2114,7 @@ public class SharedListSyncEngine(
         }
         val realtime = realtime ?: return
         subscribedLists += listId
+        if (list.isGroup) groupChannelIds += listId
         val channel = realtime.channel(CoopChannel.topic(listId))
         channel.onPostgresChange = { change -> launch { inbound.withLock { handleRemoteChange(change, listId) } } }
         channel.onPresenceChange = { members ->
@@ -2116,6 +2127,10 @@ public class SharedListSyncEngine(
         channel.onJoined = {
             if (configuredLease == auth.accountLease && !auth.hasPendingAccountDeletion && treeCatchUps.joined(listId)) {
                 launch {
+                    if (listId in groupChannelIds) {
+                        pullGroup(listId)
+                        return@launch
+                    }
                     reconcileUnit(listId)
                     refreshBills(listId)
                     refreshVotes(listId)
@@ -2132,6 +2147,13 @@ public class SharedListSyncEngine(
         // So is a trip's vote pull from [votesMark] on (M9c §A4.3; the stop screen's `SharedVotes.open` asks for one too).
         realtime.join(channel, bindings, myUserId, presencePayload(listId))
         launch {
+            if (list.isGroup) {
+                // A group holds no items, bills or votes: its catch-up is the group's own pull (D6, §5.23).
+                pullGroup(listId)
+                refreshMembersQuietly(listId)
+                refreshActivity(listId)
+                return@launch
+            }
             reconcileUnit(listId)
             refreshBills(listId, unlessPulledAfter = billsMark)
             refreshVotes(listId, unlessPulledAfter = votesMark)
@@ -2147,6 +2169,7 @@ public class SharedListSyncEngine(
         online.value = online.value - listId
         shoppersByList.value = shoppersByList.value - listId
         boundTreeBindings.remove(listId)
+        groupChannelIds.remove(listId)
         treeCatchUps.forget(listId)
     }
 
@@ -2156,6 +2179,7 @@ public class SharedListSyncEngine(
      * same lists, kept with every adopt, upload, remove and detach), so a join is built without a database read.
      */
     private fun treeBindings(root: ClearList): List<RealtimePostgresBinding> {
+        if (root.isGroup) return GroupChannel.bindings(root.id)
         val ids = liveTreeIdsNow(root.id)
         val isTree = isTreeRoot(root)
         var bindings = TripTreeSync.bindings(root.id, ids, isTree)
@@ -2294,6 +2318,67 @@ public class SharedListSyncEngine(
         }
     }
 
+    /**
+     * Pulls a group's lists for an event on its channel (docs/groups/DESIGN.md §5.23): one pull at a time per group, a burst
+     * (the server rewrites every list that follows the group's rules) owing exactly one more.
+     */
+    private fun requestGroupPull(groupId: UUID) {
+        if (!groupPullsRunning.add(groupId)) {
+            groupPullsOwed += groupId
+            return
+        }
+        launch {
+            try {
+                do {
+                    groupPullsOwed -= groupId
+                    pullGroup(groupId)
+                } while (groupId in groupPullsOwed && isCurrentOperation())
+            } finally {
+                groupPullsRunning -= groupId
+            }
+        }
+    }
+
+    /**
+     * One shared group's pull: its own row (rules, name, revocation), then its lists from the server, imported as shared copies with
+     * the higher of the group and list roles, existing ones taking the server's row (a rules change), a list that left revoked by
+     * path, and each list that is new here pulled for its items (§5.2, §5.23).
+     */
+    internal suspend fun pullGroup(groupId: UUID) {
+        val lease = configuredLease ?: return
+        withContext(AccountOperation(lease)) {
+            if (!isCurrentOperation() || !auth.isAuthenticated) return@withContext
+            store.list(groupId, accountScope)?.takeIf { syncs(it) && it.isGroup && it.shareRole != ShareRole.REVOKED } ?: return@withContext
+            reconcileUnit(groupId)
+            val direct = directRoles() ?: return@withContext
+            if (!isCurrentOperation()) return@withContext
+            val activated = LinkedHashSet<UUID>()
+            importGroupLists(direct, only = groupId, applyRows = true, activated = activated)
+            if (!isCurrentOperation()) return@withContext
+            rebuildSharedListCache()
+            for (id in activated) reconcileUnit(id)
+            if (isCurrentOperation()) revokeEndedGroupAccess(direct)
+        }
+    }
+
+    /** This account's own list-level roles (its memberships), or null when they can't be read now. */
+    private suspend fun directRoles(): Map<UUID, ShareRole>? {
+        val shares =
+            try {
+                backend.fetchMyShares()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return null
+            }
+        val direct = HashMap<UUID, ShareRole>()
+        for (share in shares) {
+            val listId = runCatching { UUID.fromString(share.listId) }.getOrNull() ?: continue
+            direct[listId] = ShareRole.fromRaw(share.role) ?: ShareRole.EDITOR
+        }
+        return direct
+    }
+
     /** Shopping mode on a shared list shows "<name> is shopping now" to everyone else on it. */
     public fun setShopping(
         shopping: Boolean,
@@ -2316,15 +2401,23 @@ public class SharedListSyncEngine(
         change: RealtimePostgresChange,
         listId: UUID,
     ) {
-        if (change.table in SharedBills.tableNames) {
+        val isGroupChannel = listId in groupChannelIds
+        if (!isGroupChannel && change.table in SharedBills.tableNames) {
             bills?.apply(change) // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
             return
         }
-        if (change.table == VoteRows.TABLE) {
+        if (!isGroupChannel && change.table == VoteRows.TABLE) {
             votes?.apply(change) // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
             return
         }
-        when (val route = TripTreeSync.route(change.table, change.record, listId) { treeOf[it] }) {
+        val routed =
+            if (isGroupChannel) {
+                GroupChannel.route(change.table, change.record, listId, change.oldRecord)
+            } else {
+                TripTreeSync.route(change.table, change.record, listId) { treeOf[it] }
+            }
+        when (val route = routed) {
+            TreeRoute.GroupList -> requestGroupPull(listId)
             is TreeRoute.Item -> {
                 val remote = decodeRecord(change.record, RemoteListItem.serializer()) ?: return
                 if (isMine(remote.lastModifiedBy)) return
@@ -2354,6 +2447,8 @@ public class SharedListSyncEngine(
                 if (isMine(remote.lastModifiedBy)) return
                 val list = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
                 applyRemoteList(remote, list)
+                // A group's rules or name changed: its lists follow, so the group is pulled (the follower rows arrive on their own).
+                if (isGroupChannel) requestGroupPull(listId)
                 rebindTreeChannelIfNeeded(listId) // the list may have become a trip, or stopped being one
             }
             TreeRoute.Activity -> {
@@ -2507,9 +2602,14 @@ public class SharedListSyncEngine(
      * has a membership of its own (then it stays, with that role). A list-level membership whose group can't be read is a normal
      * list: it never reaches here. [direct] is this account's own list-level roles.
      */
-    private suspend fun importGroupLists(direct: Map<UUID, ShareRole>) {
+    private suspend fun importGroupLists(
+        direct: Map<UUID, ShareRole>,
+        only: UUID? = null,
+        applyRows: Boolean = false,
+        activated: MutableSet<UUID>? = null,
+    ) {
         val local = store.sharedLists(accountScope)
-        val groups = local.filter { it.isGroup && it.shareRole != ShareRole.REVOKED }
+        val groups = local.filter { it.isGroup && it.shareRole != ShareRole.REVOKED && (only == null || it.id == only) }
         for (group in groups) {
             val groupRole = group.shareRole ?: ShareRole.EDITOR
             val here = local.filter { it.groupId == group.id }
@@ -2540,7 +2640,8 @@ public class SharedListSyncEngine(
                 val role = GroupLogic.higher(direct[id], groupRole) ?: groupRole
                 val metadata = SyncedListMetadata.from(remote)
                 when {
-                    existing == null ->
+                    existing == null -> {
+                        activated?.add(id)
                         activateSharedCopy(
                             ServerRules.apply(
                                 remote,
@@ -2557,8 +2658,17 @@ public class SharedListSyncEngine(
                             remote.userId,
                             metadata,
                         )
-                    existing.shareRole == ShareRole.REVOKED -> activateSharedCopy(existing, role, remote.userId, metadata)
-                    else -> if (existing.isSharedRemotely) setShareRole(role, existing)
+                    }
+                    existing.shareRole == ShareRole.REVOKED -> {
+                        activated?.add(id)
+                        activateSharedCopy(existing, role, remote.userId, metadata)
+                    }
+                    else ->
+                        if (existing.isSharedRemotely) {
+                            val withRole = setShareRole(role, existing)
+                            // A group pull for an event: the server's row, a rules change among them (our own echo never rebases).
+                            if (applyRows && !isMine(remote.lastModifiedBy)) applyRemoteList(remote, withRole)
+                        }
                 }
             }
             // A page that wasn't full tells us what's gone: a list of this group that isn't there any more left it (D14).
@@ -2570,6 +2680,7 @@ public class SharedListSyncEngine(
             }
         }
         // Losing a list-level membership while still in the group only lowers the role (D6).
+        if (only != null) return
         for ((id, _) in direct) {
             val list = store.list(id, accountScope) ?: continue
             if (list.shareRole == ShareRole.REVOKED || !list.isSharedRemotely) continue
