@@ -67,6 +67,8 @@ export const KNOWN = {
     ...accountKai, ...accountShared, ...accountSalted,
     "public.list_items.added_by#ava": b("The author's display name, copied onto every item by the list_items_added_by trigger and never cleared. The handover keeps the item, so the name stays on Kai's list."),
     "public.list_items.checked_by#ava": b("The name of whoever ticked the item, a text copy of the display name; not cleared when the account goes."),
+    "public.list_activity.target_name#ava": b("The shared feed row Kai's action wrote about her (\"Kai assigned Lunch to Ava\", \"made Ava an admin\"): her display name copied into target_name (list_activity_admin_actions and the assignee trigger). Her own rows go by cascade; rows about her stay."),
+    "public.list_activity.item_emoji#ava": b("Salted, on the same feed rows as target_name: free text the feed can hold about her."),
     "public.list_items.last_modified_by#ava": b("Ava's user id on items now owned by Kai: last_modified_by has no foreign key and clearlist_release_bills clears it only on the bill tables."),
     "public.grocery_lists.last_modified_by#ava": b("Ava's user id on lists now owned by Kai: no foreign key, never cleared (the bill tables are, by clearlist_release_bills)."),
     "public.clearlist_apple_cache.value#ava": b("Shared Apple Maps cache (24 h, keyed by an HMAC of the request, no user link): an answer for her address stays until it expires. Unlinkable by design; seeded as an upper bound."),

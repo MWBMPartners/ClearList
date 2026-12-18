@@ -97,6 +97,9 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await q("INSERT INTO list_rsvps(list_id,user_id,status) VALUES ($1,$2,'going'),($1,$3,'going')", [ids.trip, a, k]);
   await put("list_activity", { list_id: ids.trip, user_id: a, user_name: name, action: "added", item_name: `Passport ${cv("passport")}` });
   await put("list_activity", { list_id: ids.trip, user_id: k, user_name: KAI.displayName, action: "added", item_name: `kai typed: gift for ${name}` });
+  // The feed rows Kai's actions wrote about Ava: the triggers copy her display name into target_name.
+  await put("list_activity", { list_id: ids.trip, user_id: k, user_name: KAI.displayName, action: "assigned", item_name: "Lunch", target_name: name });
+  await put("list_activity", { list_id: ids.trip, user_id: k, user_name: KAI.displayName, action: "admin_added", target_name: name });
   await put("share_invites", { list_id: ids.trip, invited_by: a, token_hash: sha("ava-invite"), role: "editor", expires_at: new Date(Date.now() + 864e5).toISOString() });
   await put("clearlist_list_notifications", { list_id: ids.trip, actor_id: a, kind: "given" }).catch(e => w.skipped.push(e.message));
   await put("trip_admins", { trip_id: ids.trip, user_id: k, granted_by: a });
