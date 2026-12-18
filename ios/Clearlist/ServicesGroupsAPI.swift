@@ -55,6 +55,11 @@ nonisolated enum GroupWire {
 
     /// `clearlist_set_list_rules`'s reply.
     struct RulesReply: Equatable, Sendable {
+        /// The root whose rules were set (a stop's: its trip), and the group the list is in.
+        var listID: String? = nil
+        var groupID: String? = nil
+        /// The server's own name for the stored values: `everyday`, `chores` or `custom` (never computed on the device).
+        var preset: String? = nil
         var rules: ListRules
         var followGroup: Bool
         var inGroup: Bool
@@ -63,7 +68,10 @@ nonisolated enum GroupWire {
 
     static func rulesReply(_ data: Data) -> RulesReply? {
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        return RulesReply(rules: ListRules(wire: object["rules"] as? [String: Any]),
+        return RulesReply(listID: (object["listId"] as? String)?.lowercased(),
+                          groupID: (object["groupId"] as? String)?.lowercased(),
+                          preset: object["preset"] as? String,
+                          rules: ListRules(wire: object["rules"] as? [String: Any]),
                           followGroup: (object["followGroup"] as? Bool) ?? false,
                           inGroup: (object["inGroup"] as? Bool) ?? false,
                           rev: (object["rev"] as? Int) ?? 0)
@@ -111,6 +119,24 @@ nonisolated enum GroupWire {
                             canEmpty: (object["canEmpty"] as? Bool) ?? false, restorable: restorable)
     }
 
+    /// `clearlist_group_add_list`'s reply: `{groupId, listId, ownerId, moved}`. `ownerId` is who owns the list now: a
+    /// group admin's list goes to the group's owner (GB-01).
+    struct AddListReply: Equatable, Sendable {
+        var groupID: String?, listID: String?, ownerID: String?
+        var moved: Bool
+    }
+
+    static func addListReply(_ data: Data) -> AddListReply {
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return AddListReply(groupID: (object?["groupId"] as? String)?.lowercased(), listID: (object?["listId"] as? String)?.lowercased(),
+                            ownerID: (object?["ownerId"] as? String)?.lowercased(), moved: (object?["moved"] as? Bool) ?? true)
+    }
+
+    /// `clearlist_group_remove_list`'s reply: `groupId` is the group the list left (null when it wasn't in one).
+    static func removedFromGroupID(_ data: Data) -> String? {
+        ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["groupId"] as? String
+    }
+
     static func restoredIDs(_ data: Data) -> [String] {
         ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["restored"] as? [String] ?? []
     }
@@ -122,6 +148,8 @@ nonisolated enum GroupWire {
         /// 404 PGRST202: the migrations aren't live.
         case unavailable
         case notAdmin, ownerOnly, forbidden
+        /// 22023 `invalid_request`: a null argument, or `clearlist_set_trip_admin` on a stop or a list in a group.
+        case invalidRequest
         /// 23514 `clearlist_tree:` with a hint (§4 hints, D13, D14).
         case structure(String)
         /// 23514 `clearlist_rules:`.
@@ -141,6 +169,7 @@ nonisolated enum GroupWire {
             default: return .forbidden
             }
         }
+        if code == "22023" { return .invalidRequest }
         if code == "23514" {
             if message.hasPrefix("clearlist_rules:") { return .rules }
             if message.hasPrefix("clearlist_tree:") { return .structure(hint ?? "") }
@@ -156,6 +185,7 @@ nonisolated enum GroupWire {
         case .ownerOnly: return "Only the owner can do this."
         case .forbidden: return "You can't do this on this list."
         case .rules: return "The list rules don't allow this."
+        case .invalidRequest: return "Admins of a list in a group are the group's. Change them on the group."
         case .other: return "That didn't go through. Try again."
         case .structure(let hint):
             switch hint {
@@ -163,6 +193,8 @@ nonisolated enum GroupWire {
             case "too_many": return "A group holds up to \(GroupLayout.maxLists) lists."
             case "in_other_group": return "Remove the list from its group first."
             case "has_children", "in_group": return "A trip can't go in a group."
+            case "group_top_level": return "A group can't go in a group."
+            case "deleted": return "That list was deleted."
             case "other_owner": return "Only the group's owner can add a list owned by someone else."
             case "group_missing", "not_a_group": return "That group isn't there any more."
             default: return "That didn't go through. Try again."
@@ -221,21 +253,27 @@ extension SupabaseManager {
         _ = try await groupRPC(TripAIWire.adminPath, TripAIWire.adminBody(trip: listID, member: member, enabled: enabled))
     }
 
-    func groupAddList(group: UUID, list: UUID) async throws {
-        _ = try await groupRPC(GroupWire.addListPath, GroupWire.addListBody(group: group, list: list))
+    @discardableResult
+    func groupAddList(group: UUID, list: UUID) async throws -> GroupWire.AddListReply {
+        GroupWire.addListReply(try await groupRPC(GroupWire.addListPath, GroupWire.addListBody(group: group, list: list)))
     }
 
-    func groupRemoveList(list: UUID) async throws {
-        _ = try await groupRPC(GroupWire.removeListPath, GroupWire.removeListBody(list: list))
+    /// The id of the group the list left (nil when it wasn't in one).
+    @discardableResult
+    func groupRemoveList(list: UUID) async throws -> String? {
+        GroupWire.removedFromGroupID(try await groupRPC(GroupWire.removeListPath, GroupWire.removeListBody(list: list)))
     }
 
-    /// A group's lists (§5.23, simplified: one page of the live ones). Servers without groups answer 400, read as none.
-    func fetchGroupLists(groupID: UUID) async throws -> [RemoteList] {
-        let id = groupID.uuidString.lowercased()
-        let reply = try await billRequest(path: "/rest/v1/grocery_lists?group_id=eq.\(id)&deleted_at=is.null&select=*&order=id.asc&limit=100",
-                                          method: "GET")
-        guard (200..<300).contains(reply.status) else { return [] }
-        return (try? JSONDecoder().decode([RemoteList].self, from: reply.data)) ?? []
+    /// A group's lists (§5.23): the live ones and the tombstones of `known`. Servers without groups answer 400 and
+    /// read as none. Nil is "couldn't read it": the caller must not read an absent list as gone.
+    func fetchGroupLists(groupID: UUID, known: [UUID] = []) async throws -> [RemoteList] {
+        try await groupListPull(groupID: groupID, known: known) ?? []
+    }
+
+    func groupListPull(groupID: UUID, known: [UUID] = []) async throws -> [RemoteList]? {
+        let reply = try await billRequest(path: GroupTree.pullPath(groupID: groupID, known: known), method: "GET")
+        guard (200..<300).contains(reply.status) else { return nil }
+        return try? JSONDecoder().decode([RemoteList].self, from: reply.data)
     }
 
     /// Items waiting for approval on a list (the review sheet's rows). Live rows with a pending tick.

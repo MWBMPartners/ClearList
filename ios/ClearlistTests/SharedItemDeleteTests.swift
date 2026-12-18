@@ -231,7 +231,7 @@ extension TreeDevice {
 
     /// The soft deletes of `itemID` sent (`SupabaseManager.softDeleteListItem`).
     private func itemDeletes(_ itemID: UUID) -> Int {
-        device.server.count("PATCH /rest/v1/list_items?id=eq.\(itemID.uuidString)&select=id")
+        device.server.count("PATCH /rest/v1/list_items?id=eq.\(itemID.uuidString)&select=id,deleted_at")
     }
 
     /// The tombstones of the list `listID` sent (`softDeleteListOnly`, `softDeleteList`; a metadata PATCH asks for
@@ -304,7 +304,7 @@ extension TreeDevice {
         await settle(relaunched)
         #expect(itemDeletes(milkID) == 1)
         #expect(!device.server.isItemLive(milkID) && device.server.isItemLive(breadID))
-        #expect(itemWrites == ["PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id"])
+        #expect(itemWrites == ["PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id,deleted_at"])
         #expect(device.item(milkID) == nil && device.item(breadID) != nil)
         #expect(storedDeletes().isEmpty && journalDeletions().isEmpty)
 
@@ -352,7 +352,7 @@ extension TreeDevice {
         await settle()
 
         #expect(device.server.log.filter { $0.contains("list_items") || $0.contains("list_shares") } == [
-            "PATCH /rest/v1/list_items?id=eq.\(eggsID.uuidString)&select=id",
+            "PATCH /rest/v1/list_items?id=eq.\(eggsID.uuidString)&select=id,deleted_at",
             "GET /rest/v1/list_items?id=eq.\(eggsID.uuidString)&select=deleted_at",
         ])
         #expect(storedDeletes().isEmpty && journalDeletions().isEmpty)
@@ -378,7 +378,7 @@ extension TreeDevice {
         try device.context.save()
         await settle()
         #expect(device.server.log.filter { $0.contains("list_items") || $0.contains("list_shares") } == [
-            "PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id",
+            "PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id,deleted_at",
             "GET /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=deleted_at",
             "GET /rest/v1/list_shares?list_id=eq.\(listID.uuidString)&order=joined_at.asc&select=*",
         ])
@@ -448,7 +448,7 @@ extension TreeDevice {
         device.server.clearLog()
         device.engine.handleScenePhaseActive()
         await settle()
-        #expect(itemWrites == ["PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id"])
+        #expect(itemWrites == ["PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id,deleted_at"])
         #expect(device.server.itemRow(milkID)?["name"] as? String == "Milk" && !device.server.isItemLive(milkID))
         #expect(storedDeletes().isEmpty && storedUpserts().isEmpty)
     }
@@ -475,7 +475,7 @@ extension TreeDevice {
 
         routes.release()
         await settle()
-        #expect(itemWrites == ["POST /rest/v1/list_items?", "PATCH /rest/v1/list_items?id=eq.\(eggsID.uuidString)&select=id"])
+        #expect(itemWrites == ["POST /rest/v1/list_items?", "PATCH /rest/v1/list_items?id=eq.\(eggsID.uuidString)&select=id,deleted_at"])
         #expect(device.server.itemRow(eggsID) != nil && !device.server.isItemLive(eggsID))
         #expect(storedDeletes().isEmpty)
     }
@@ -500,7 +500,7 @@ extension TreeDevice {
         await settle()
         device.engine.handleScenePhaseActive()
         await settle()
-        #expect(itemWrites == ["PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id"])
+        #expect(itemWrites == ["PATCH /rest/v1/list_items?id=eq.\(milkID.uuidString)&select=id,deleted_at"])
         #expect(!device.server.isItemLive(milkID) && device.server.isItemLive(breadID) && storedDeletes().isEmpty)
     }
 
@@ -553,8 +553,8 @@ extension TreeDevice {
         relaunched.handleScenePhaseActive()
         await settle(relaunched)
         #expect(itemWrites == [
-            "PATCH /rest/v1/list_items?id=eq.\(ids.b.uuidString)&select=id",
-            "PATCH /rest/v1/list_items?id=eq.\(ids.d.uuidString)&select=id",
+            "PATCH /rest/v1/list_items?id=eq.\(ids.b.uuidString)&select=id,deleted_at",
+            "PATCH /rest/v1/list_items?id=eq.\(ids.d.uuidString)&select=id,deleted_at",
             "PATCH /rest/v1/list_items?id=eq.\(ids.c.uuidString)&deleted_at=is.null&select=id",
         ])
         #expect(device.server.itemPatches.last.map { $0 as NSDictionary } == ["name": "C2"])

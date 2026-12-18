@@ -127,7 +127,12 @@ struct GroupPage: View {
         }
         .sheet(isPresented: $showAddLists) { addListsSheet }
         .task { if group.isSharedRemotely { await engine.refreshActivity(listID: group.id) } }
+        // The page holds the group's channel while it is open (§5.2): lists others add show up as they are added.
+        .onAppear { if group.isSharedRemotely, group.shareRole != "revoked" { engine.subscribe(to: group); holdsChannel = true } }
+        .onDisappear { if holdsChannel { engine.unsubscribe(from: group.id); holdsChannel = false } }
     }
+
+    @State private var holdsChannel = false
 
     private var candidates: [ClearList] {
         allLists.filter { GroupTree.canMoveIn($0) && $0.isVisibleToCurrentAccount && $0.shareRole != "revoked" && !$0.isSharedViewer }

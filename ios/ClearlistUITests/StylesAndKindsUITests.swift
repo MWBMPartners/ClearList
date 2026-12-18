@@ -70,6 +70,9 @@ final class StylesAndKindsUITests: XCTestCase {
             ("pendingreview", [], "pending-sheet"),
             ("history", [], "item-history-list"),
             ("cleartoast", [], "clear-undo-toast"),
+            // GI-02: the Archive under its group, and the People sheet of a list in a group (rows 28-29).
+            ("archivegroup", [], "archive-group-Birthday weekend"),
+            ("grouppeoplelist", [], "share-open-group"),
         ]
         for style in ["native", "ledger", "tint", "soft", "compact"] {
             for screen in screens {

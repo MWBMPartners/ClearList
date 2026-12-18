@@ -287,6 +287,24 @@ extension ClearList {
 extension ListItem {
     /// Waiting for an admin (`tickPendingBy` is set; never with a tick).
     var isTickPending: Bool { tickPendingBy != nil && !isChecked }
+
+    /// Shows this person's tick as waiting for approval at once, before the server has heard of it: the row is
+    /// unticked, signed by them, and the next push sends the tick. Offline it stays so (`tickAsked`).
+    func askTick(userID: String, name: String?, now: Date = Date()) {
+        tickAsked = true
+        tickPendingBy = userID.lowercased()
+        tickPendingAt = now
+        tickPendingName = name
+        checkedBy = name
+        checkedAt = now
+    }
+
+    /// Takes back a tick that never reached the server (a withdraw before it was sent).
+    func cancelAskedTick() {
+        tickAsked = nil
+        tickPendingBy = nil; tickPendingAt = nil; tickPendingName = nil
+        checkedBy = nil; checkedAt = nil
+    }
     /// What the rules need to know (`addedByUserID` is nil until a pull has filled it).
     var ruleFacts: ItemFacts {
         ItemFacts(addedBy: addedByUserID, isTicked: isChecked, isPending: isTickPending, isCrossedOut: isCrossedOut)
@@ -295,8 +313,87 @@ extension ListItem {
 
 // MARK: - Group queries
 
+/// The Archive's rows under their group (docs/groups/DESIGN.md D16): an archived group shows with every list in it
+/// (archiving a group archives its root only), and a list archived on its own shows under its group's name.
+struct ArchiveSection {
+    /// The group the rows sit under; nil for lists in no group.
+    var group: ClearList?
+    /// Whether the group itself is archived (it can be restored here; its lists come back with it).
+    var groupIsArchived: Bool
+    var lists: [ClearList]
+}
+
+extension GroupTree {
+    /// `archived` is what the Archive lists (newest first); `all` is every list on this device. Lists in no group come
+    /// first, then each group by name.
+    static func archiveSections(archived: [ClearList], all: [ClearList]) -> [ArchiveSection] {
+        let archivedGroups = archived.filter(\.isGroup)
+        let archivedGroupIDs = Set(archivedGroups.map(\.id))
+        var loose: [ClearList] = []
+        var byGroup: [UUID: [ClearList]] = [:]
+        for list in archived where !list.isGroup {
+            if let id = list.groupID, archivedGroupIDs.contains(id) || all.contains(where: { $0.id == id && $0.isGroup && !$0.isDeleted }) {
+                byGroup[id, default: []].append(list)
+            } else {
+                loose.append(list)
+            }
+        }
+        var sections: [ArchiveSection] = loose.isEmpty ? [] : [ArchiveSection(group: nil, groupIsArchived: false, lists: loose)]
+        var groups: [ClearList] = archivedGroups
+        for id in byGroup.keys where !archivedGroupIDs.contains(id) {
+            if let group = all.first(where: { $0.id == id }) { groups.append(group) }
+        }
+        groups.sort {
+            let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+        }
+        for group in groups {
+            let isArchived = archivedGroupIDs.contains(group.id)
+            // An archived group's lists all go with it; otherwise only the ones archived on their own.
+            var rows = isArchived ? lists(in: group.id, from: all) : (byGroup[group.id] ?? [])
+            for extra in byGroup[group.id] ?? [] where !rows.contains(where: { $0.id == extra.id }) { rows.append(extra) }
+            sections.append(ArchiveSection(group: group, groupIsArchived: isArchived, lists: rows))
+        }
+        return sections
+    }
+}
+
 /// Pure queries over a fetched array of lists (tests pass arrays).
 enum GroupTree {
+    /// A group's realtime channel (`realtime:coop:<G>`, DESIGN §4 §5.23): the group's own row, the rows of the lists in
+    /// it (so a list added to a shared group appears live), its memberships and its feed. No item binding: the lists
+    /// keep their own channels while they are open.
+    static func channelBindings(groupID: UUID) -> [RealtimePostgresBinding] {
+        let group = groupID.uuidString.lowercased()
+        return [RealtimePostgresBinding(event: "*", table: "grocery_lists", filter: "id=eq.\(group)"),
+                RealtimePostgresBinding(event: "*", table: "grocery_lists", filter: "group_id=eq.\(group)"),
+                RealtimePostgresBinding(event: "*", table: "list_shares", filter: "list_id=eq.\(group)"),
+                RealtimePostgresBinding(event: "INSERT", table: "list_activity", filter: "list_id=eq.\(group)")]
+    }
+
+    /// The group pull's path (§5.23): the group's live lists and the tombstones of the lists already known.
+    static func pullPath(groupID: UUID, known: [UUID]) -> String {
+        let group = groupID.uuidString.lowercased()
+        let ids = Set(known.map { $0.uuidString.lowercased() }).sorted()
+        let filter = ids.isEmpty ? "deleted_at.is.null" : "deleted_at.is.null,id.in.(\(ids.joined(separator: ",")))"
+        return "/rest/v1/grocery_lists?group_id=eq.\(group)&or=(\(filter))&select=*&order=id.asc&limit=100"
+    }
+
+    /// Whether a realtime row on `grocery_lists` is one of the group's lists (its `group_id`, new or old).
+    static func isGroupListEvent(record: [String: Any], oldRecord: [String: Any], groupID: UUID) -> Bool {
+        let group = groupID.uuidString.lowercased()
+        return (record["group_id"] as? String)?.lowercased() == group || (oldRecord["group_id"] as? String)?.lowercased() == group
+    }
+
+    /// Lists held only through `groupID`: not the group, not owned here, and with no membership of their own. These
+    /// go (revoked or removed) when the group does, or when the list leaves it (§5.2 Revocation).
+    static func heldOnlyThrough(_ groupID: UUID, in lists: [ClearList], ownMemberships: Set<UUID>) -> [ClearList] {
+        lists.filter {
+            !$0.isDeleted && $0.groupID == groupID && !$0.isGroup && $0.id != groupID && $0.isSharedRemotely
+                && $0.shareRole != "owner" && !ownMemberships.contains($0.id)
+        }
+    }
+
     /// The live lists in `groupID`, by name then id.
     static func lists(in groupID: UUID, from lists: [ClearList]) -> [ClearList] {
         lists.filter { !$0.isDeleted && $0.groupID == groupID && !$0.isGroup && $0.id != groupID }
