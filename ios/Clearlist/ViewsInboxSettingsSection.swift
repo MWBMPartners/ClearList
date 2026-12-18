@@ -10,7 +10,7 @@
 //  marked here and listed in the S1-12 hand-off; nothing else in the section is legal or privacy copy.
 //
 //  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`, `inbox-rules-link`, `inbox-digest`, `inbox-digest-time`, `inbox-urgent-alerts`, `inbox-notify-note`.
-//  Your data (S2-14): `inbox-settings-retention`, `inbox-settings-retention-note`, `inbox-settings-shortcuts-link` (help), `inbox-settings-export`, `inbox-settings-delete`, `inbox-settings-data-note`.
+//  Your data (S2-14; Download My Data moved to Settings ▸ Account, ViewsAccountDownloadRows.swift): `inbox-settings-retention`, `inbox-settings-retention-note`, `inbox-settings-shortcuts-link` (help), `inbox-settings-delete`, `inbox-settings-data-note`.
 //
 
 import SwiftUI
@@ -88,12 +88,6 @@ struct InboxSettingsSection: View {
                     .accessibilityIdentifier("inbox-settings-retention-note")
             }
             InboxCaptureHelpLink()
-            Button { Task { await data.export() } } label: {
-                // OWNER REVIEW: row title (was "Export Smart Inbox Data").
-                Label("Download My Data", systemImage: "square.and.arrow.up")
-            }
-            .disabled(data.isBusy)
-            .accessibilityIdentifier("inbox-settings-export")
             Button(role: .destructive) { confirmDelete = true } label: {
                 Label("Delete Smart Inbox Data", systemImage: "trash")
             }
@@ -129,9 +123,6 @@ struct InboxSettingsSection: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(Self.consentMessage)
-        }
-        .sheet(isPresented: Binding(get: { data.shareFiles != nil }, set: { if !$0 { data.exportFinished() } })) {
-            if let files = data.shareFiles { ShareSheetView(items: files.urls) }
         }
         .confirmationDialog("Delete Smart Inbox Data?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Smart Inbox Data", role: .destructive) { Task { await data.deleteAll() } }

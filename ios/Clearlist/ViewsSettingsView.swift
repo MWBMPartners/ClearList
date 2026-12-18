@@ -385,6 +385,7 @@ struct SettingsView: View {
                     Text("Deletion is in progress. Retry it before signing out or changing accounts; personal iCloud data remains available.")
                         .font(.app(.callout)).foregroundStyle(.secondary)
                 }
+                AccountDownloadRows()
                 Button("Delete Account…", role: .destructive) { showDeleteAccountConfirmation = true }
                     .accessibilityIdentifier("delete-account")
             }

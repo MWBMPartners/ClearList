@@ -2,7 +2,7 @@
 //  ServicesInboxExport.swift
 //  Clearlist
 //
-//  Settings ▸ Smart Inbox ▸ Download My Data and Delete (S2-14; CONTRACT 16.5, BRIEF 5, UK GDPR).
+//  Settings ▸ Account ▸ Download My Data, and Settings ▸ Smart Inbox ▸ Delete (S2-14; CONTRACT 16.5, BRIEF 5, UK GDPR).
 //
 //  Export pages through `inbox-api` `{"op":"export"}` (25 imports a page) and joins the pages into one JSON file. The
 //  server adds a signed link to each retained original (valid 600 seconds), so each page's originals are downloaded
@@ -23,7 +23,7 @@
 //  (`InboxStore.forget`). It never touches the lists and trips the inbox already filed into. If the server call
 //  fails, the device's copy stays, so the person can try again.
 //
-//  Identifiers (see ViewsInboxSettingsSection.swift): `inbox-settings-export`, `inbox-settings-delete`.
+//  Identifiers: `account-download-my-data` (ViewsAccountDownloadRows.swift), `inbox-settings-delete` (ViewsInboxSettingsSection.swift).
 //  Android: `core/network` (twin, A-04).
 //
 
