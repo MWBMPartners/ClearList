@@ -241,12 +241,24 @@ struct ColorSwatchRow: View {
 struct GroupHomeModals: ViewModifier {
     @Binding var listToMove: ClearList?
     @Binding var groupToDelete: ClearList?
+    @Binding var listToRemove: ClearList?
     var memberCount: (ClearList) -> Int
+    var groupName: (ClearList) -> String
     var onDelete: (ClearList, Bool) -> Void
+    var onRemove: (ClearList) -> Void
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $listToMove) { list in MoveToGroupSheet(list: list) }
+            .confirmationDialog("Remove from Group?", isPresented: Binding(get: { listToRemove != nil }, set: { if !$0 { listToRemove = nil } }),
+                                titleVisibility: .visible) {
+                if let list = listToRemove {
+                    Button("Remove from Group", role: .destructive) { onRemove(list) }
+                }
+                Button("Cancel", role: .cancel) { listToRemove = nil }
+            } message: {
+                Text(listToRemove.map { GroupTree.moveOutNotice(groupName: groupName($0)) } ?? "")
+            }
             .confirmationDialog("Delete \(groupToDelete?.name ?? "Group")?",
                                 isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }),
                                 titleVisibility: .visible) {

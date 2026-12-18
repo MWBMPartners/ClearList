@@ -215,6 +215,12 @@ extension SupabaseManager {
         _ = try await groupRPC(GroupWire.emptyPath, GroupWire.emptyBody(list: listID))
     }
 
+    /// Makes a member an admin of a list or group, or takes it away (`clearlist_set_trip_admin`, which accepts a group root
+    /// and, with P2, any shared list).
+    func setListAdmin(listID: UUID, member: UUID, enabled: Bool) async throws {
+        _ = try await groupRPC(TripAIWire.adminPath, TripAIWire.adminBody(trip: listID, member: member, enabled: enabled))
+    }
+
     func groupAddList(group: UUID, list: UUID) async throws {
         _ = try await groupRPC(GroupWire.addListPath, GroupWire.addListBody(group: group, list: list))
     }

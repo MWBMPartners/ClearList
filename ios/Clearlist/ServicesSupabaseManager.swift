@@ -1767,7 +1767,7 @@ final class SupabaseManager: ObservableObject {
 
     /// What a removal came to (docs/groups/DESIGN.md D22, §4 §5.7). The server accepts a removal the rules forbid but
     /// doesn't apply it: the row comes back with `deleted_at` still null.
-    enum SoftDeleteOutcome: Equatable { case deleted, refused, noRow }
+    nonisolated enum SoftDeleteOutcome: Equatable { case deleted, refused, noRow }
 
     func softDeleteListItemOutcome(id: String) async throws -> SoftDeleteOutcome {
         let data = try await sharingRequest(

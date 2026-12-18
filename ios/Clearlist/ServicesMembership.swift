@@ -60,6 +60,9 @@ nonisolated struct MembersState: Decodable, Equatable, Sendable {
     var canTransfer: Bool
     var successorId: String?
     var members: [Member]
+    /// On a list in a group: the people who reach it through the group (read-only; docs/groups/DESIGN.md D8, §4 §3.31).
+    /// Servers before 20261219100000 send none.
+    var groupMembers: [Member] = []
 
     init(listId: String, ownerId: String, isTrip: Bool = false, myRole: String = "editor", canManageMembers: Bool = false,
          canManageAdmins: Bool = false, canTransfer: Bool = false, successorId: String? = nil, members: [Member] = []) {
@@ -69,7 +72,7 @@ nonisolated struct MembersState: Decodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case listId, ownerId, isTrip, myRole, canManageMembers, canManageAdmins, canTransfer, successorId, members
+        case listId, ownerId, isTrip, myRole, canManageMembers, canManageAdmins, canTransfer, successorId, members, groupMembers
     }
 
     init(from decoder: Decoder) throws {
@@ -83,6 +86,7 @@ nonisolated struct MembersState: Decodable, Equatable, Sendable {
         canTransfer = (try? c.decodeIfPresent(Bool.self, forKey: .canTransfer)) ?? false
         successorId = try? c.decodeIfPresent(String.self, forKey: .successorId)
         members = (try? c.decodeIfPresent([Member].self, forKey: .members)) ?? []
+        groupMembers = (try? c.decodeIfPresent([Member].self, forKey: .groupMembers)) ?? []
     }
 
     static func decode(_ data: Data) throws -> MembersState {
@@ -314,7 +318,7 @@ nonisolated enum MembershipRules {
         let id = member.userId.lowercased()
         let isMe = id == (me ?? "").lowercased()
         if id == state.ownerId.lowercased() || member.role == "owner" { return [] }
-        if isMe { return member.isAdmin && state.isTrip ? [.stepDown] : [] }
+        if isMe { return member.isAdmin ? [.stepDown] : [] }   // admins on every shared list (docs/groups/DESIGN.md P2)
         if member.isDeleting { return state.canManageMembers ? [.remove] : [] }
         guard state.canManageMembers else { return [] }
         let isOwner = state.canTransfer
@@ -325,7 +329,8 @@ nonisolated enum MembershipRules {
         }
         var actions: [Action] = [.makeEditor, .makeViewer]
         if isOwner {
-            if state.isTrip && adminSwitchOn && (member.role == "editor" || member.role == "viewer") { actions.append(.makeAdmin) }
+            // A trip's admins also need its AI switch; on any other shared list or a group the owner just makes them (P2).
+            if (!state.isTrip || adminSwitchOn) && (member.role == "editor" || member.role == "viewer") { actions.append(.makeAdmin) }
             actions.append(.transfer)
         }
         actions.append(.remove)
@@ -349,7 +354,7 @@ nonisolated enum MembershipRules {
         switch action {
         case .makeEditor: return isTrip ? "Can add & edit plans" : "Can add & check items"
         case .makeViewer: return "View only"
-        case .makeAdmin: return TripAIText.makeTripAdmin
+        case .makeAdmin: return isTrip ? TripAIText.makeTripAdmin : GroupText.makeAdmin
         case .removeAdmin: return TripAIText.removeAdmin
         case .stepDown: return TripAIText.stepDownAsAdmin
         case .transfer: return MembershipText.transferMenu
@@ -367,6 +372,27 @@ nonisolated enum MembershipRules {
         case .stepDown: return "trip-admin-stepDown"
         case .transfer: return "member-transfer-ownership"
         case .remove: return "member-remove"
+        }
+    }
+}
+
+
+/// What the People sheet says about admins on a list or a group (docs/groups/DESIGN.md P2). OWNER REVIEW, and no promises.
+nonisolated enum GroupText {
+    static let makeAdmin = "Make Admin"
+    static func makeAdminTitle(_ name: String) -> String { "Make \(name) an Admin?" }
+    static func removeAdminTitle(_ name: String) -> String { "Remove \(name) as Admin?" }
+    static let adminPowers = "Admins can approve ticks, remove any item and manage members who aren't admins. Only you change the List Rules."
+    static let viewerBecomesEditor = "They'll also be able to edit."
+    static let removeAdminNote = "They can still add and edit items."
+    static let stepDownTitle = "Step Down as Admin?"
+    static let stepDownNote = "You'll still be able to add and edit items."
+
+    static func confirmation(_ action: TripAIAdminRules.Action, name: String, role: String) -> (title: String, message: String) {
+        switch action {
+        case .make: return (makeAdminTitle(name), adminPowers + (role == "viewer" ? " " + viewerBecomesEditor : ""))
+        case .remove: return (removeAdminTitle(name), removeAdminNote)
+        case .stepDown: return (stepDownTitle, stepDownNote)
         }
     }
 }

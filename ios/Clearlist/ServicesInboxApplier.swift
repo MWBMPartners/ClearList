@@ -1138,7 +1138,7 @@ final class InboxApplier {
     /// nothing is ever "in the pantry".
     static func markSuggestions(_ names: [String], lists: [ClearList]) -> [InboxSuggestedItem] {
         var onList: Set<String> = []
-        for list in lists where !list.isDeleted && list.isEverydayList && !list.isTemplate {
+        for list in lists where !list.isDeleted && list.isEverydayList && !list.isGroup && !list.isTemplate {
             for item in list.items where !item.isDeleted && !item.isChecked { onList.insert(ProductName.canonical(item.name)) }
         }
         return names.map { name in
@@ -1155,7 +1155,7 @@ final class InboxApplier {
         let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
         guard let hint = payload.listHint.map(InboxTripMatcher.normalizedWords), !hint.isEmpty else { return .none }
         let matches = lists.filter {
-            !$0.isDeleted && $0.isEverydayList && !$0.isTemplate && !$0.isSharedRemotely && !$0.isItinerary
+            !$0.isDeleted && $0.isEverydayList && !$0.isGroup && !$0.isTemplate && !$0.isSharedRemotely && !$0.isItinerary
                 && InboxTripMatcher.normalizedWords($0.name) == hint
         }
         if matches.count == 1 { return .list(matches[0]) }

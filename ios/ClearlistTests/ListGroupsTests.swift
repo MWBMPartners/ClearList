@@ -409,25 +409,23 @@ private let viewer = ItemActor(role: "viewer", isAdmin: false, userID: sam)
         let inArchived = ClearList(name: "Kept"); inArchived.groupID = archivedGroup.id; inArchived.backupAccountScope = scope
         let selected = SupabaseSyncService.backedUp([plain, list, group, inArchived, archivedGroup], scope: scope)
         // An archived group still goes while one of its lists does; plain archived lists don't.
-        #expect(Set(selected.map(\.id)) == [plain.id, list.id, group.id, inArchived.id, archivedGroup.id])
+        let expected: Set<UUID> = [plain.id, list.id, group.id, inArchived.id, archivedGroup.id]
+        #expect(Set(selected.map(\.id)) == expected)
         let row = SupabaseRows.list(list, userID: alex, soleWriter: true, backup: true)
         #expect(row["group_id"] as? String == group.id.uuidString.lowercased() && row["layout"] is NSNull)
     }
 
-    @Test func theFeedReadsTheNewActionsAndStillDropsUnknownOnes() async {
-        let engine = await SharedListSyncEngine.shared
+    @Test func theFeedReadsTheNewActionsAndStillDropsUnknownOnes() {
+        let engine = SharedListSyncEngine.shared
         func row(_ action: String, count: Int? = nil) -> ListActivityRow {
             ListActivityRow(id: "1", userId: alex, userName: "Sam", action: action, itemName: "Bread", itemEmoji: "🍞",
                             createdAt: "2026-12-18T09:00:00Z", targetName: nil, itemCount: count)
         }
-        let cleared = await MainActor.run { engine.activityEntry(from: row("cleared", count: 6))?.description }
-        #expect(cleared == "cleared 6 ticked items")
-        let texts = await MainActor.run {
-            ["restored", "rules_changed", "tick_confirmed", "tick_rejected", "history_emptied", "deleted"].map { engine.activityEntry(from: row($0, count: 2))?.description }
-        }
+        #expect(engine.activityEntry(from: row("cleared", count: 6))?.description == "cleared 6 ticked items")
+        let actions = ["restored", "rules_changed", "tick_confirmed", "tick_rejected", "history_emptied", "deleted"]
+        let texts = actions.map { engine.activityEntry(from: row($0, count: 2))?.description }
         #expect(texts == ["restored 🍞 Bread", "changed the list rules", "approved 2 ticks", "rejected 2 ticks", "emptied the history", "removed 🍞 Bread"])
-        let unknown = await MainActor.run { engine.activityEntry(from: row("from_the_future")) }
-        #expect(unknown == nil)
+        #expect(engine.activityEntry(from: row("from_the_future")) == nil)
     }
 
     @Test func theBulkClearMessageCounts() {

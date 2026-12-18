@@ -16,7 +16,7 @@ import SwiftData
 
 @MainActor
 enum GroupEdits {
-    static let defaultEmoji = "📁"
+    nonisolated static let defaultEmoji = "📁"
 
     /// A new personal group. The caller saves.
     @discardableResult

@@ -57,6 +57,7 @@ struct HomeView: View {
     /// Groups (docs/groups/DESIGN.md §5.3): the list being moved into one, and the group being deleted.
     @State private var listToMoveToGroup: ClearList?
     @State private var groupToDelete: ClearList?
+    @State private var listToRemoveFromGroup: ClearList?
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
     @State private var showArchive = false
@@ -383,9 +384,11 @@ struct HomeView: View {
         .sheet(isPresented: $showNewListSheet) {
             NewListSheet { selectedList = $0 }
         }
-        .modifier(GroupHomeModals(listToMove: $listToMoveToGroup, groupToDelete: $groupToDelete,
+        .modifier(GroupHomeModals(listToMove: $listToMoveToGroup, groupToDelete: $groupToDelete, listToRemove: $listToRemoveFromGroup,
                                   memberCount: { GroupTree.lists(in: $0.id, from: everyList).count },
-                                  onDelete: { deleteGroup($0, deletingLists: $1) }))
+                                  groupName: { list in everyList.first { $0.id == list.groupID }?.name ?? "the group" },
+                                  onDelete: { deleteGroup($0, deletingLists: $1) },
+                                  onRemove: { listToRemoveFromGroup = nil; removeFromGroup($0) }))
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
@@ -1373,7 +1376,11 @@ struct HomeView: View {
             }
         }
         if list.isGrouped {
-            Button { removeFromGroup(list) } label: { Label("Remove from Group", systemImage: "rectangle.badge.minus") }
+            Button {
+                // A shared group says first who loses access (docs/groups/DESIGN.md §5.3 4).
+                if everyList.first(where: { $0.id == list.groupID })?.isSharedRemotely == true { listToRemoveFromGroup = list }
+                else { removeFromGroup(list) }
+            } label: { Label("Remove from Group", systemImage: "rectangle.badge.minus") }
         } else if GroupTree.canMoveIn(list), !list.isSharedViewer {
             Button { listToMoveToGroup = list } label: { Label("Move to Group…", systemImage: "folder.badge.plus") }
         }

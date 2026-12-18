@@ -2073,7 +2073,11 @@ struct ListDetailView: View {
                 ? ItemRules.canUntick(ruleActor, list.rules, item.ruleFacts)
                 : ItemRules.tick(ruleActor, list.rules, item.ruleFacts) != .refused
             guard allowed else { showTemplateToast(ItemRules.tickRefusal); return }
-            if item.isTickPending { return }   // waiting for an admin; withdraw is in the row's menu
+            if item.isTickPending {
+                // Waiting for an admin: an admin's tap approves it; the ticker withdraws from the row's menu.
+                if ruleActor.isAdmin { Task { try? await syncEngine.reviewTicks([item], in: list, action: .confirm) } }
+                return
+            }
         }
         #if canImport(UIKit)
         HapticFeedback.impact(.medium)
