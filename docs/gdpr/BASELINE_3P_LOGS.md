@@ -77,3 +77,5 @@ The device token and user id are never in a body (APNs: token only in the URL; F
 | 3P-05 | low | The list's name is the alert title; people name lists after people and places. | `jose/name` entries |
 | 3P-06 | medium | Item names and, for `noted`, the note's text go in the alert. A note can hold an Article 9 detail and shows on a locked phone. Content-free alerts (as the inbox uses) would remove it; changes what the person sees. | `siobhan/phone`, `minh/email` entries |
 | 3P-07 | low | The bill's merchant, the payer's name and the amount are in the alert. | `hamish/name`, `kai/name` entries |
+
+Fixed by U-01: 3P-01 (`_shared/safe-fetch` now strips the fragment and tracking/token parameters from the first request of every server link fetch, `link-preview` and the Smart Inbox page fetch; vectors in `supabase/tests/url-sanitize-vectors.json`) and 3P-03 (`places` ETA origin and destinations rounded to 4 decimals).

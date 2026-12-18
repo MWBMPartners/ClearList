@@ -68,6 +68,8 @@ interface Plan {
 }
 
 const coord6 = (c: Coordinate) => `${round(c.lat, 6)},${round(c.lng, 6)}`;
+/** ETA origin and destinations go to Apple at 4 places (about 11 m), as trip-ai does (GDPR 3P-03). */
+const coord4 = (c: Coordinate) => `${round(c.lat, 4)},${round(c.lng, 4)}`;
 
 /** Validates a request body into the call to make, or the 422 to answer with. */
 function plan(body: Record<string, unknown>, now: number): Plan | Response {
@@ -135,12 +137,12 @@ function plan(body: Record<string, unknown>, now: number): Plan | Response {
         hour = Math.floor(at / 3_600_000);
       }
       const params = new URLSearchParams({
-        origin: coord6(from), destinations: destinations.map(coord6).join("|"), transportType: transport,
+        origin: coord4(from), destinations: destinations.map(coord4).join("|"), transportType: transport,
       });
       if (depart) params.set("departureDate", depart);
       return {
         service: "eta", path: `/v1/etas?${params}`, memoryOnly: true,
-        prefix: "places:v1:eta:", parts: [body.mode, coord6(from), destinations.map(coord6), hour],
+        prefix: "places:v1:eta:", parts: [body.mode, coord4(from), destinations.map(coord4), hour],
         map: apple => ({ etas: toEta(apple, destinations) }),
       };
     }
