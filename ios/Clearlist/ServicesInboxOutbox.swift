@@ -144,6 +144,17 @@ nonisolated struct InboxOutbox: Sendable {
                 try writer.write(contentsOf: chunk)
             }
             guard total > 0 else { throw InboxOutboxError.invalidInput }
+            // A photo or screenshot loses its EXIF, GPS, XMP and maker notes before anything is hashed or sent (DEV-03). The
+            // size and SHA-256 below are those of the stripped file, which the envelope and the server's check carry.
+            if InboxImageMetadata.isImage(mimeType: mimeType) {
+                switch InboxImageMetadata.strip(at: part, maxBytes: Self.maxFileBytes) {
+                case .unreadable: break
+                case .failed: throw InboxOutboxError.invalidInput
+                case .stripped:
+                    try? FileManager.default.setAttributes(Self.fileAttributes, ofItemAtPath: part.path)
+                    (total, hasher) = try Self.measure(part)
+                }
+            }
         } catch {
             try? FileManager.default.removeItem(at: part)
             throw error
@@ -345,6 +356,22 @@ nonisolated struct InboxOutbox: Sendable {
             if data != stored { try data.write(to: indexURL, options: Self.writeOptions) }
         }
         return result
+    }
+
+    /// The size and running hash of the file at `url`, read in chunks.
+    private static func measure(_ url: URL) throws -> (Int64, SHA256) {
+        var hasher = SHA256()
+        var total: Int64 = 0
+        let reader = try FileHandle(forReadingFrom: url)
+        defer { try? reader.close() }
+        while true {
+            let chunk = try autoreleasepool { try reader.read(upToCount: chunkSize) } ?? Data()
+            if chunk.isEmpty { break }
+            total += Int64(chunk.count)
+            hasher.update(data: chunk)
+        }
+        guard total > 0, total <= maxFileBytes else { throw InboxOutboxError.tooLarge }
+        return (total, hasher)
     }
 
     private static func hex(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
