@@ -323,7 +323,7 @@ Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that re
 
 Existing hints reused: `other_owner`, `has_children` (also: a list with stops can't become a group), `has_bills` (also: an owner's direct write moving a list out of its group) and `too_many`.
 
-**Triggers.** `grocery_lists_group_guard` (and `…_server`), `grocery_lists_group_delete` (soft-deleting a group detaches its live lists), `grocery_lists_group_release` (a list leaving a group releases assignments and RSVPs of people with no role left), `grocery_lists_rules_pin` and `grocery_lists_rules_sync`.
+**Triggers.** `grocery_lists_group_guard` (and `…_server`), `grocery_lists_group_delete` (soft-deleting a group detaches its live lists), `grocery_lists_group_release` (a list leaving a group releases assignments and RSVPs of people with no role left), `grocery_lists_group_touch` (and `…_insert`, `…_delete`; GB-02: a list joining or leaving a live group touches the group's row in the same transaction, §5.23), `grocery_lists_rules_pin` and `grocery_lists_rules_sync`.
 
 **RLS.** SELECT and UPDATE also accept a membership on `group_id`. A person's role on a list is the higher of their role on its root and on its group.
 
@@ -2510,6 +2510,10 @@ POST /rest/v1/rpc/clearlist_set_plan_vote    {"p_list":"<L>","p_item":"<plan>","
   - `grocery_lists` filtered by `group_id=eq.G`;
   - `list_shares` filtered by `list_id=eq.G`;
   - `list_activity` filtered by `list_id=eq.G`.
+- **A list joining or leaving G sends an UPDATE of G's own row** (GB-02, trigger `grocery_lists_group_touch`), in the same transaction, on every path. The paths are §3.36, §3.37, the owner's direct write of `group_id`, a list created in G, a hard delete, and a server handover that takes a list out. Only `updated_at` and `last_modified_by` change. `last_modified_by` is the mover, or `null` when the server moved it (account deletion). A soft delete or archive of a grouped list sends no touch: its own row still has `group_id = G`.
+  - **Run the group pull on any event for G's own row**, your own echo included (another of your devices moved a list). For a member who had the list only through G, this is the only event when a list leaves. Its new row has `group_id` null and they can't read it, so it isn't sent to them.
+  - `grocery_lists` keeps the default replica identity: an UPDATE's `old_record` carries only `id`, never `group_id`.
+  - To an older app the group is a plain list saved with nothing visible changed.
 - Moves in and out of a shared group are online only, through §3.36 and §3.37, then a group pull.
 
 ### 5.16 Summary of Prefer headers

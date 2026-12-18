@@ -973,6 +973,15 @@ l.id HAVING count(*) > 1 OR bool_and(s.user_id <> l.user_id);` returns nothing).
 `history-purge.test.mjs`, `list-notify-groups.test.mjs`) stay unapplied until the owner says so (scope
 37). Both are step A: non-destructive, re-runnable, safe under the apps released today.
 
+**Edited in place on 19 December 2026 (GB-02), before any apply.** `20261219100000_list_groups` gained
+`grocery_lists_group_touch`: a list joining or leaving a live group now touches the group's row in the same
+transaction, so the group's realtime channel tells members who had the list only through the group (DESIGN §3.1
+4a, API_CONTRACT §5.23; test `groups-realtime.test.mjs`). Its guard now locks the group row `FOR NO KEY UPDATE`
+instead of `FOR SHARE`. `20261219100100` is unchanged. Neither file had been applied to any database (staging
+or production), so no new migration file was needed. A database that ever took the older text (a local
+`supabase db reset`) gets the change by running the file again: `db push` skips a version it has recorded, and
+the file is re-runnable (`CREATE OR REPLACE`, `DROP TRIGGER IF EXISTS`).
+
 Order:
 1. **Pre-check** (read-only): `SELECT count(*) FROM grocery_lists WHERE layout = 'group';` returns 0. The
    new CHECK `grocery_lists_group_shape` and the group guard treat such a row as a group.
@@ -1015,8 +1024,10 @@ memberships (P3; nobody already on one is removed).
 Before the push, in staging (two sessions, the races PGlite can't stage): a tick and a removal of one item at
 once, in both orders (the outcome must be one of the two serial ones: `item-rules.test.mjs`, "race safety"); a
 group's transfer racing a member's change on one of its lists; a list moved into a group while the group's rules
-change. Each must end with one owner per group (`SELECT g.id FROM grocery_lists g JOIN grocery_lists l ON l.group_id
-= g.id WHERE l.user_id <> g.user_id;` returns nothing) and no deadlock left unresolved.
+change; two lists moved into one group at once, by §3.36 and by the owner's direct writes (both must finish, each
+touching the group once, and the 50-list cap must hold). Each must end with one owner per group (`SELECT g.id
+FROM grocery_lists g JOIN grocery_lists l ON l.group_id = g.id WHERE l.user_id <> g.user_id;` returns nothing)
+and no deadlock left unresolved.
 
 Rollback: none needed for the apps (every change is additive for them). To stop the purge only:
 `SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'purge-item-history';`.

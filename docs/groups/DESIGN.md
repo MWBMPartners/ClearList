@@ -383,7 +383,7 @@ Realtime publishes the table without a column list, so the column reaches subscr
 4. **A group stays at the top level.** If `NEW.layout = 'group'` and `parent_list_id` or `group_id` is set, raise `clearlist_tree: a group stays at the top level` with hint `group_top_level`.
 5. If `NEW.group_id IS NULL`, return.
 6. **No trip in a group.** If `NEW.parent_list_id IS NOT NULL` or `NEW.layout = 'itinerary'`, raise `clearlist_tree: a list in a group can't be a trip or a stop` with hint `in_group`.
-7. **Read the group.** Read the row `NEW.group_id` `FOR SHARE`. If it is missing, isn't `layout = 'group'`, or has a parent, raise hint `not_a_group`.
+7. **Read the group.** Read the row `NEW.group_id` `FOR NO KEY UPDATE` (GB-02: the lock the touch of 4a takes; it was `FOR SHARE`). If it is missing, isn't `layout = 'group'`, or has a parent, raise hint `not_a_group`.
 8. **Same owner.** If the group's `user_id` differs from `v_owner` and `current_setting('clearlist.owner_transfer', true)` differs from `NEW.group_id::text`, raise hint `other_owner`.
 9. **On a move**, meaning an INSERT or a change of `group_id`, checks run in this order:
    1. `OLD.group_id` was set and differs: hint `in_other_group`.
@@ -401,6 +401,13 @@ Realtime publishes the table without a column list, so the column reaches subscr
 **4. `grocery_lists_group_release`** fires `AFTER UPDATE OF group_id` `WHEN (OLD.group_id IS NOT NULL AND NEW.group_id IS DISTINCT FROM OLD.group_id)`. For list `NEW.id` it:
 - sets `assignee_id` and `assignee_name` to NULL on items whose `assignee_id` now has `clearlist_list_role(NEW.id, assignee_id) IS NULL`;
 - deletes `list_rsvps` rows of `NEW.id` for users with no role left.
+
+**4a. `grocery_lists_group_touch`** (GB-02, DEFINER) touches the group's row when a list joins or leaves it, so the group's channel hears every move (§5.2, §4 §5.23).
+- Three row triggers: `AFTER UPDATE` `WHEN (NEW.group_id IS DISTINCT FROM OLD.group_id)` (no column list, so a value another trigger set counts too), `AFTER INSERT` `WHEN (NEW.group_id IS NOT NULL)` and `AFTER DELETE` `WHEN (OLD.group_id IS NOT NULL)`.
+- Body: `UPDATE grocery_lists SET updated_at = now(), last_modified_by = auth.uid() WHERE id IN (OLD.group_id, NEW.group_id) AND deleted_at IS NULL`. It runs in the move's transaction, so a pull run on the event sees the move. `last_modified_by` is the mover, or null on a server path, so no member's app drops the event as its own echo.
+- **No loop.** The touch names no column that any `grocery_lists` trigger watches, and a group's `group_id` is null, so it fires nothing further. A deleted group isn't touched: when a group is deleted, its own row is the event, not one touch per list it lets go.
+- **Race-safe.** The move and the touch commit together. Two moves into one group queue on the group row at the guard (step 7), which now takes the touch's lock mode. So neither holds a share lock while it waits for the other's, and the 50-list count sees the other's move.
+- A soft delete or archive of a grouped list keeps `group_id`, so it still arrives through `group_id=eq.G` and needs no touch.
 
 **5. The role helpers.** These are `CREATE OR REPLACE`, with the same signatures and grants.
 - `clearlist_tree_role(p_list)` returns `owner` when `l.user_id = auth.uid()`. Otherwise it returns `clearlist_role_max(r1, r2)`:
@@ -842,6 +849,10 @@ Reset a grouped list with `{"p_list":"…","p_follow_group":true}`. `listId` is 
   - `grocery_lists` filtered by `group_id=eq.G`;
   - `list_shares` filtered by `list_id=eq.G`;
   - `list_activity` filtered by `list_id=eq.G`.
+- **A list joining or leaving G touches G's row** (GB-02, §3.1 4a). On every path (§3.36, §3.37, the owner's direct write, a list created in G, a hard delete, a handover that takes a list out), the same transaction sends an UPDATE of G. Only `updated_at` and `last_modified_by` change; `last_modified_by` is the mover, or null on a server path.
+  - A list that left can't be heard any other way. Its new row fails `group_id=eq.G` and the read policy of anyone who reached it only through G, and `grocery_lists` keeps no old row (replica identity default), so `oldRecord` never names the group.
+  - Clients run the group pull on any event for G's own row, their own echo included (the mover's other devices).
+  - Older apps see a plain list saved with nothing visible changed.
 
 **§7.6.** The actions list is as in §2.5 above.
 
@@ -880,6 +891,8 @@ Reset a grouped list with `{"p_list":"…","p_follow_group":true}`. `listId` is 
   - The role is the higher of the group role and any list-level role.
   - A list-level membership whose `group_id` can't be read (the group GET is empty) is a normal list.
 - **The group channel** (§5.23) is open while Home shows the group or its page is open. The item channels per open list are unchanged.
+  - **An event for the group's own row** (`id=eq.G`) runs the group pull, even when `last_modified_by` is this account (another of its devices moved a list). Apply the row's metadata as today, then pull. The server touches that row whenever a list joins or leaves the group (GB-02, §3.1 4a). When a list leaves, that touch is the only event that reaches a member who had the list only through the group.
+  - **A list's row** (`group_id=eq.G`) is a list that joined, changed, was archived or was deleted. Its `oldRecord` carries only `id`, so never read the group from it.
 - **Revocation.**
   - Losing the group membership revokes every list held only through the group (read-only, archived, as today).
   - Lists with their own membership stay, with that role.
@@ -1093,6 +1106,7 @@ Also assert:
 - The owner's direct PATCH and the backup path, including parents first.
 - Deleting a group detaches its lists; "and its lists" deletes them.
 - Archive keeps the list rows.
+- The group's channel (`groups-realtime.test.mjs`, GB-02): each move, on every path, reaches the group-only members as one UPDATE of the group's row, in the move's transaction. Nothing else is written, and a deleted group is its own single event.
 
 ### 6.5 Membership and account deletion with groups (`groups-membership.test.mjs`, `groups-account-deletion.test.mjs`)
 
@@ -1190,6 +1204,41 @@ GB-01 built the backend on `local/groups-backend` (from `claude/list-groups`), 1
 **Tests.** `groups-rls`, `item-rules` (the removal and tick matrices: 10 rule sets × 9 actors × 4 item states, and × 4 actions), `list-rules`, `groups-old-app`, `groups-move`, `groups-membership`, `groups-account-deletion`, `history-purge` and `list-notify-groups`. PGlite has one connection, so the race of §6.2 is staged in both serial orders, and the decision is pinned to `OLD` (no second read). As for the membership file, two sessions in staging should also run a tick and a removal on one item at once before the owner applies (ROLLOUT).
 
 **Existing tests updated to the owner's new rules** (never weakened): `sync` (an editor no longer removes an unticked item someone else added), `plan-votes` and `trips-rls` (no client hard-deletes an item of a shared list, D26), `members-authority` and `trip-ai-admins` (P2), `trip-ai-accept` (eight new `list_items` columns), and the GDPR world (`gdpr/db-world.mjs`, `erasure-known.mjs`, the erasure and export tests seed and check the new columns and table). `full-schema` and `trips-rls` leave the two new files out where they rebuild an older schema on purpose.
+
+## Build notes (GB-02)
+
+GB-02, 19 December 2026, on `local/groups-backend-2` (from `claude/list-groups`). The Android agent found the gap; it applies to iOS too.
+
+**The gap.** Nothing touched a group's row when a list joined or left it. When a list left, the group's channel carried nothing that a member who reached the list only through the group could receive:
+- its new row has `group_id` null, so it fails `group_id=eq.G`;
+- that member can no longer read the row, so it fails the read policy realtime checks;
+- `grocery_lists` keeps the default replica identity, so the old row is the key alone, and both apps' `oldRecord["group_id"]` test never matches.
+
+Those members saw the change only at their next pull. A list joining did arrive through `group_id=eq.G`.
+
+**The fix: `grocery_lists_group_touch`** (§3.1 4a). Every way a list joins or leaves a live group touches the group's row in the same transaction (`updated_at`, and `last_modified_by` = the mover or null). Those ways are an UPDATE that changes `group_id`, an INSERT in a group, and a DELETE. There was no pattern to copy: `20261107150000` never touches a trip's root on a structural change. Its properties:
+- **Race-safe.** The touch commits with the move. The guard now locks the group `FOR NO KEY UPDATE`, the touch's own mode, instead of `FOR SHARE`. Otherwise two moves into one group would each hold a share lock and deadlock at their touches. As a side effect, the 50-list cap now holds under concurrent moves.
+- **Old apps.** To an older app the group is a plain list whose row was saved with nothing visible changed, as for a rules change.
+- **No loop.** The touch writes no watched column, so it fires no trigger of its own.
+
+**Edited in place, not a new file.** `20261219100000_list_groups.sql` (the guard's lock and the new section) was changed directly, because neither `20261219100000` nor `20261219100100` has been applied anywhere. `20261219100100` is unchanged (ROLLOUT says so).
+
+**Left as it is.** A direct owner write that takes a list out of a group locks the list, then the group. RPCs that lock the whole group first (`clearlist_members_lock(G, true)`, `clearlist_set_list_rules`, a group's delete) lock in the other order. So a direct move-out racing one of them on the same group can end in a deadlock: Postgres aborts one side (40P01), and that side retries; nothing is lost or half-applied. Direct writes of `group_id` are for personal groups (§5.2), so the only actor is the owner's own devices.
+
+**Clients (not changed here).**
+- Android already pulls the group on a group's `Root` event (`SharedListSyncEngine`, `TreeRoute.Root`), but returns early on its own echo.
+- iOS's `.root` route applies the row without a group pull. It needs `syncGroupIfGroup` there.
+- Both should pull on their own echo too (§5.2).
+
+**Tests.** `groups-realtime.test.mjs` (4 tests) records each `grocery_lists` change as the publication carries it (every column; the key alone as the old row). It then serves the group channel's bindings as Realtime does: the filter is matched on the new row, then the read policy is checked as the subscriber. It covers:
+- §3.37 reaching Gene, Gwen and Bea (group-only) as one UPDATE of G stamped by the mover, in the move's transaction, while Leo and Xena hear nothing;
+- each other path, including a server handover with a null stamp;
+- the writes that must not touch (an unchanged re-send, a member's kept write, archive, soft delete);
+- a group's delete as one event;
+- the backup's batch (one touch per list, nothing more);
+- the guard's lock mode and the three triggers.
+
+Three mutants (no touch, no stamp, touching deleted groups) each fail it. The full backend suite runs 1926 tests (1922 before), all passing.
 
 ## 9. Scope line → design section
 
