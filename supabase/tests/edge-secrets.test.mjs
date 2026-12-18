@@ -57,7 +57,7 @@ const SECRETS = {
   "link-preview": { required: [], optional: [] },
   "parse-receipt": { required: ["ANTHROPIC_API_KEY"], optional: [] },
   "list-notify": {
-    required: [], optional: [],
+    required: [], optional: ["PUSH_LEGACY_PLAINTEXT"],
     apns: ["APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_BUNDLE_ID"], fcm: ["FCM_PROJECT_ID", "FCM_CLIENT_EMAIL", "FCM_PRIVATE_KEY"],
   },
   places: { required: ["APPLE_TEAM_ID", "MAPS_KEY_ID", "MAPS_PRIVATE_KEY"], optional: ["CACHE_KEY_SECRET", "SUPABASE_SERVICE_ROLE_KEY"] },

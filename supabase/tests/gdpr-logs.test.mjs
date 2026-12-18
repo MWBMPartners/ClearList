@@ -22,6 +22,7 @@ import { postHandler } from "../functions/_shared/http.ts";
 import { runNotify } from "../functions/inbox-worker/notify.ts";
 import { createWorkerHandler } from "../functions/inbox-worker/handler.ts";
 import { android, iphone, notifyHarness } from "./notify-fixtures.mjs";
+import { PUSH_TEST_KEYS } from "./gdpr/capture.mjs";
 import { id } from "./scan-fixture.mjs";
 import { ingestFixture, multipartBody } from "./inbox-ingest-harness.mjs";
 import { envelope, textItem, urlItem } from "./inbox-fixture.mjs";
@@ -70,7 +71,7 @@ const KNOWN_RAW_INTERPOLATIONS = new Set([]);
 
 test("console inventory: the calls are the reviewed ones, and none interpolates anything but codes", () => {
   const calls = consoleCalls();
-  assert.equal(calls.length, 52, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
+  assert.equal(calls.length, 53, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
   const raw = new Set();
   for (const [file, args] of calls) {
     for (const m of args.matchAll(/\$\{([^}]*)\}/g)) if (!SAFE_INTERPOLATIONS.has(m[1].trim())) raw.add(`${file}: ${m[1].trim()}`);
@@ -206,6 +207,42 @@ const DRIVERS = {
     await throwing(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: `{"note":"${ECHO}` }));
   },
 
+  // End-to-end push (docs/gdpr/PUSH_E2E.md): devices with keys, every provider failing with an echo, a key lookup that
+  // throws with the key in its message, one that answers garbage, and the inbox notifier the same way. The keys
+  // (PUSH_TEST_KEYS, in KNOWN_SECRETS) must never be printed, nor any alert text.
+  async "push (end-to-end keys)"() {
+    const { createNotifyHandler } = await import("../functions/list-notify/handler.ts");
+    const pk = await (await import("./notify-fixtures.mjs")).pushKeys();
+    const keyMap = new Map([[iphone.token, PUSH_TEST_KEYS[0]], [android.token, PUSH_TEST_KEYS[1]]]);
+    const result = { status: "send", actor: AVA_NAME, list: { name: `${AVA_NAME}'s flat`, emoji: "🏠", type: "todo" },
+      batches: [{ count: 1, names: [AVA_ALL], all_done: false, devices: [iphone, android] }] };
+    const lookups = [
+      async () => keyMap,
+      async () => { throw new Error(`keys ${PUSH_TEST_KEYS.join(" ")} ${ECHO}`); },
+      async () => new Map([[iphone.token, `${PUSH_TEST_KEYS[0]}garbage`], [android.token, ECHO]]),
+    ];
+    for (const keys of lookups) {
+      for (const provider of [() => Response.json({ reason: ECHO }, { status: 400 }), () => { throw boom(); }, () => new Response(ECHO, { status: 500 })]) {
+        (await import("../functions/list-notify/apns.ts")).resetProviderToken(); (await import("../functions/list-notify/fcm.ts")).resetFcmAccessToken();
+        const handler = createNotifyHandler({ async user() { return { id: id(2) }; }, async prepare() { return result; }, async forget() { throw boom(); }, keys }, pk,
+          async url => url.includes("oauth2") ? Response.json({ access_token: "fcm-token", expires_in: 3600 }) : provider());
+        await handler(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify({ listId: id(5), kind: "collected" }) }));
+      }
+    }
+    const log = line => console.log(JSON.stringify(line));
+    for (const keys of lookups) {
+      const store = {
+        async candidates() { return { digest: [], urgent: [{ owner_id: inboxOwner, import_id: id(3), action_id: id(4), kind: ECHO, reason: "time_conflict", version: 1, updated_at: "2026-12-18T10:00:00Z" }] }; },
+        async owners() { return [{ owner_id: inboxOwner, digest: false, urgent: true }]; },
+        async context() { return { time_zone: "Europe/London", today: "2026-12-18", actions: [], shared_trips: [], devices: [iphone, android] }; },
+        async record() { return true; }, async forget() { throw boom(); }, keys,
+      };
+      await runNotify({ store, push: { config: pk.apns, fetcher: async () => Response.json({ reason: ECHO }, { status: 400 }) },
+        fcm: { config: pk.fcm, fetcher: async url => url.includes("oauth2") ? Response.json({ access_token: "fcm-token", expires_in: 3600 }) : new Response(ECHO, { status: 500 }) },
+        now: () => Date.UTC(2026, 11, 18, 12), log });
+    }
+  },
+
   async "delete-account"() {
     const nonce = "fresh-test-nonce-with-entropy";
     const store = { async find() { throw boom(); }, async user() { throw boom(); } };
@@ -304,7 +341,7 @@ test("logs: no canary, credential or raw body in anything the Edge functions pri
     if (lines.some(line => line.length >= 400)) found.add(`${name}: long-line`);
   }
   // The drivers must reach the code that logs, or this test proves nothing.
-  for (const name of ["parse-receipt", "fx", "places", "weather", "link-preview", "list-notify", "delete-account", "trip-ai (errors)", "_shared (http, kick)", "inbox-worker (notify)", "inbox-worker (handler)", "inbox-ingest and inbox-api"]) {
+  for (const name of ["parse-receipt", "fx", "places", "weather", "link-preview", "list-notify", "push (end-to-end keys)", "delete-account", "trip-ai (errors)", "_shared (http, kick)", "inbox-worker (notify)", "inbox-worker (handler)", "inbox-ingest and inbox-api"]) {
     assert.ok(printed[name] > 0, `${name} printed nothing: the driver no longer reaches its logging`);
   }
   ratchet(found, KNOWN_LEAKS, "logs");

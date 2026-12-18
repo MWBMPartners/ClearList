@@ -21,6 +21,8 @@
  *           APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY and APNS_BUNDLE_ID (optional, as list-notify): the Smart Inbox digest and
  *           urgent alerts (notify.ts, CONTRACT §16.6). Android devices need FCM_PROJECT_ID, FCM_CLIENT_EMAIL and FCM_PRIVATE_KEY
  *           (as list-notify) and are skipped without them. With neither set nothing is sent or recorded.
+ *           PUSH_LEGACY_PLAINTEXT (optional, as list-notify): "off" sends a device without an end-to-end key the generic
+ *           text instead of today's alert (docs/gdpr/PUSH_E2E.md).
  * PASSES    bounded (S1-15): at most 2 instant and 1 of each batch mode at once, with a gap between starts
  *           (inbox_worker_pass_begin); an instant pass also drains the retention purge queue through Storage.
  * LOGS      one line per request (status, mode) and per pass (counts). Never text, names, URLs, ids, headers or model replies.
@@ -35,6 +37,7 @@ import { fetchStructuredPage } from "../_shared/safe-fetch/structured.ts";
 import { configured } from "../_shared/apple.ts";
 import { createWorkerHandler } from "./handler.ts";
 import { createThrottledNotify, supabaseNotifyStore } from "./notify.ts";
+import { pushPolicy } from "../_shared/push-e2e.ts";
 import { WorkerStore } from "./store.ts";
 
 // Deno's types don't declare EdgeRuntime; Supabase's runtime defines it. Without it (local serve) the pass runs unawaited.
@@ -49,9 +52,10 @@ const client: ModelClient = live ? createModelClient({ mode: "live", apiKey: key
 const env = (name: string) => Deno.env.get(name) ?? "";
 const apns = configured({ teamID: env("APNS_TEAM_ID"), keyID: env("APNS_KEY_ID"), privateKey: env("APNS_PRIVATE_KEY"), bundleID: env("APNS_BUNDLE_ID") });
 const fcm = configured({ projectID: env("FCM_PROJECT_ID"), clientEmail: env("FCM_CLIENT_EMAIL"), privateKey: env("FCM_PRIVATE_KEY") });
+const policy = pushPolicy(Deno.env.get("PUSH_LEGACY_PLAINTEXT"));
 const notify = createThrottledNotify(() => ({
   store: supabaseNotifyStore(serviceAdapter), push: apns ? { config: apns, fetcher: (...a) => fetch(...a) } : null,
-  fcm: fcm ? { config: fcm, fetcher: (...a) => fetch(...a) } : null, now: () => Date.now(),
+  fcm: fcm ? { config: fcm, fetcher: (...a) => fetch(...a) } : null, now: () => Date.now(), policy,
   log: line => console.log(JSON.stringify(line)),
 }));
 

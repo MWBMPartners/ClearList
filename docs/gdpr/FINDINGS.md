@@ -27,10 +27,10 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | 3P-01 | S-3P | medium | Link fetches forward `email=`, `mc_eid=`, `utm_*` and token parameters to the target site | open: server-side strip with G-05's vectors (tracking always; tokens for previews) |
 | 3P-02 | S-3P | low | `Accept-Language` and a ClearList user agent go with link fetches | accepted: no person identified |
 | 3P-03 | S-3P | low | Place ETA sends the origin at about 0.1 m | open: round to 4 decimals (about 11 m) |
-| 3P-04 | S-3P | medium | List alerts carry the actor's full display name through Apple and Google | open: wave 3, encrypted push payloads (same text on screen, ciphertext to Apple and Google) |
-| 3P-05 | S-3P | low | The list name is the alert title | open: with 3P-04 |
-| 3P-06 | S-3P | medium | Item names and note text (possibly Article 9) go in list alerts | open: with 3P-04 |
-| 3P-07 | S-3P | low | Bill and settlement alerts carry merchant, payer name and amount | open: with 3P-04 |
+| 3P-04 | S-3P | medium | List alerts carry the actor's full display name through Apple and Google | backend fixed (P-01, `docs/gdpr/PUSH_E2E.md`): a device with a key gets ciphertext and "ClearList" / "New activity". Open until the apps send keys; then a transition for older apps until the owner sets `PUSH_LEGACY_PLAINTEXT=off` |
+| 3P-05 | S-3P | low | The list name is the alert title | as 3P-04 |
+| 3P-06 | S-3P | medium | Item names and note text (possibly Article 9) go in list alerts | as 3P-04 |
+| 3P-07 | S-3P | low | Bill and settlement alerts carry merchant, payer name and amount | as 3P-04 |
 | AI-01 | S-AI | high | parse-receipt text parts have no scrub: a pharmacy receipt sends the NHS number and medication; booking text sends passport, date of birth and references | open: T-01 (placeholder layer) |
 | AI-02 | S-AI | high | Inbox extract, change, batch and count_tokens send the whole text; only classify blanks anything | open: T-01 |
 | AI-03 | S-AI | high | Article 9 phrases (allergy, wheelchair, halal, pregnancy, medication) reach the provider on every path | open: T-01 |
