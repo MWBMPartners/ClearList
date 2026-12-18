@@ -223,6 +223,19 @@ public class InboxOutbox(
                 }
             }
             if (total == 0L) throw InboxOutboxException(InboxOutboxError.INVALID_INPUT)
+            // A photo or screenshot loses its EXIF, GPS, XMP and maker notes before anything is hashed or sent (DEV-03), and the
+            // size and SHA-256 are those of the stripped file, which the envelope and the server's check then carry.
+            if (mimeType == null || mimeType.startsWith("image/", ignoreCase = true)) {
+                val original = part.readBytes()
+                val stripped = InboxImageMetadata.strip(original)
+                if (stripped !== original) {
+                    if (stripped.size > MAX_FILE_BYTES) throw InboxOutboxException(InboxOutboxError.TOO_LARGE)
+                    part.writeBytes(stripped)
+                    total = stripped.size.toLong()
+                    digest.reset()
+                    digest.update(stripped)
+                }
+            }
         } catch (e: Throwable) {
             part.delete()
             throw e
