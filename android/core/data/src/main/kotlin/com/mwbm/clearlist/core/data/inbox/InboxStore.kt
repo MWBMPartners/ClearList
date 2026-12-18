@@ -108,8 +108,11 @@ public data class InboxRow(
     /** Counts toward the toolbar number. */
     val isUnresolved: Boolean get() = status?.isUnresolved ?: false
 
-    /** Something here waits for the person (a proposal to confirm, correct or dismiss). */
-    val hasProposal: Boolean get() = actions.any { it.state == "proposed" }
+    /**
+     * Something here waits for the person (a proposal to confirm, correct or dismiss). A typed draft held for later is never a
+     * proposal: nothing to confirm.
+     */
+    val hasProposal: Boolean get() = actions.any { it.state == "proposed" && !InboxActionKind.isTypedDraft(it.kind) }
 }
 
 /** What the screens read. */

@@ -14,6 +14,8 @@ import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.data.ShortcutRunner
 import com.mwbm.clearlist.core.data.WatchCompanion
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyRequests
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -105,6 +107,18 @@ class ShellViewModel
         /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:230-233). */
         val openListId: StateFlow<String> =
             settings.flow(AppSetting.OPEN_LIST_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_LIST_ID])
+
+        private val inboxRequests = InboxNotifyRequests()
+
+        /** A tapped Smart Inbox digest or urgent alert asks for the inbox sheet (iOS `InboxNotifyRoute`, `openInbox`). */
+        val openInbox: StateFlow<InboxNotifyRoute?> get() = inboxRequests.pending
+
+        fun openInbox(route: InboxNotifyRoute) = inboxRequests.store(route)
+
+        /** The sheet was opened for the request: one tap opens it once. */
+        fun inboxOpened() {
+            inboxRequests.consume()
+        }
 
         private val sharedBookingId = MutableStateFlow<String?>(null)
 

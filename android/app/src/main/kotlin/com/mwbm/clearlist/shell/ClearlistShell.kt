@@ -178,6 +178,8 @@ fun ClearlistAppShell(
                         // person wants to see. These sheets are windows of their own over every screen, so the list would
                         // open behind whichever was up: they go first. (iOS pushes the list under its sheet: Settings stays
                         // up over it until closed, while New List goes, docs/ios-reference/notification-tap.)
+                        // A tapped Smart Inbox alert (iOS `openInboxRequest`, ViewsHomeView.swift:390): the sheet opens, once.
+                        val inboxRequest by viewModel.openInbox.collectAsStateWithLifecycle()
                         val closeSheets = {
                             settingsShown = false
                             inboxShown = false
@@ -188,6 +190,13 @@ fun ClearlistAppShell(
                             openedBill = null
                             buyAgain = null
                             export = null
+                        }
+                        LaunchedEffect(inboxRequest) {
+                            if (inboxRequest != null) {
+                                closeSheets()
+                                inboxShown = true
+                                viewModel.inboxOpened()
+                            }
                         }
                         MainShell(
                             navController = navController,

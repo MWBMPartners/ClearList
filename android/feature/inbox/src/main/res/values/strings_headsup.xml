@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The "Heads Up" group of the Smart Inbox sheet (ViewsInboxSheet.swift, ViewsInboxHeadsUp.swift). Kept apart from strings.xml;
+        InboxHeadsUpSourcesTest pins every string here to the Swift it comes from.
+    -->
+    <!-- ViewsInboxSheet.swift:129 -->
+    <string name="inbox_headsup_title">Heads Up</string>
+    <!-- ViewsInboxSheet.swift:131 -->
+    <string name="inbox_headsup_footer">Suggestions only. ClearList never books, pays or sends anything for you.</string>
+    <!-- ViewsInboxHeadsUp.swift:69 -->
+    <string name="inbox_headsup_open_receipt">Open Receipt</string>
+    <!-- ViewsInboxHeadsUp.swift:70 -->
+    <string name="inbox_headsup_open_recipe">Open Recipe</string>
+    <!-- ViewsInboxHeadsUp.swift:71 -->
+    <string name="inbox_headsup_open_trip">Open Trip</string>
+    <!-- ViewsInboxHeadsUp.swift:98 -->
+    <string name="inbox_headsup_dismiss">Dismiss</string>
+</resources>

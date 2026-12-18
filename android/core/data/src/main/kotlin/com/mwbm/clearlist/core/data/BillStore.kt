@@ -288,6 +288,18 @@ public interface PersonalBillStore : BillStore {
     public fun observeBillCount(): Flow<Int>
 
     /**
+     * Saves [draft] as a private open bill under the ids it is given, with only "You" on it (paid by You, [mode]), and returns it:
+     * for a caller whose ids were allocated elsewhere (the Smart Inbox's draft split, whose bill id the server chose; iOS
+     * `LocalBillStore.insertBill`). [meId] is "You"'s place.
+     */
+    public suspend fun createUnder(
+        draft: BillDraft,
+        billId: UUID,
+        meId: UUID,
+        mode: BillMode,
+    ): BillSnapshot
+
+    /**
      * Every personal payment, whatever its list, newest first, now and again after every change to them, whichever screen or
      * store instance made it (Room's own flow; iOS reads them through `@Query`). The M8 milestone review: Settle Up's view
      * model holds its own environment, so a change signalled only to the Balances screen's never reached it.

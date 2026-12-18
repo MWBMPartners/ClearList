@@ -503,6 +503,13 @@ class StringResourcesTest {
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
                 // The Smart Inbox's original is shown by Quick Look on iOS, which has its own Done and page words.
+                // The Smart Inbox's push (CONTRACT 16.6): its words are the server's (inbox-worker/notify.ts), which iOS shows as the system's alert.
+                "channel_smart_inbox" to "Android notification channel (A-05): iOS has no per-kind notification settings",
+                "channel_smart_inbox_description" to "Android notification channel's description (A-05)",
+                "inbox_notify_title" to "The push's title, written by the server (inbox-worker/notify.ts) and shown by APNs on iOS",
+                "inbox_notify_body" to
+                    "The push's count sentence, written by the server (inbox-worker/notify.ts); Android re-words it so only the count is shown",
+                "inbox_notify_body_generic" to "The count sentence when a push carries no readable count (A-05)",
                 "inbox_original_close" to "Quick Look's own Done button, which Android's viewer needs from the app",
                 "inbox_original_page" to "Quick Look's page label, which Android's viewer needs for TalkBack",
                 // A combined shop's current list is always in: iOS's row says "Selected" as its value and "Always included" as its

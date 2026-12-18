@@ -5,14 +5,28 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxCheckInputBuilder
+import com.mwbm.clearlist.core.data.inbox.InboxChecks
 import com.mwbm.clearlist.core.data.inbox.InboxDecision
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
+import com.mwbm.clearlist.core.data.inbox.InboxFinding
+import com.mwbm.clearlist.core.data.inbox.InboxHeadsUpDismissals
+import com.mwbm.clearlist.core.data.inbox.InboxListChoices
+import com.mwbm.clearlist.core.data.inbox.InboxListMatcher
+import com.mwbm.clearlist.core.data.inbox.InboxPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReports
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
+import com.mwbm.clearlist.core.data.inbox.RecipeStore
+import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
@@ -23,7 +37,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -80,6 +99,10 @@ public class InboxViewModel
         private val applier: InboxApplier,
         private val prefs: PreferenceStore,
         private val originals: InboxOriginals,
+        private val auth: AuthClient,
+        private val lists: ListStore,
+        private val receipts: ReceiptStore,
+        private val recipes: RecipeStore,
     ) : ViewModel() {
         public val state: StateFlow<InboxStoreState> = store.state
 
@@ -111,6 +134,58 @@ public class InboxViewModel
                     originals.open(Ids.parse(importId) ?: throw InboxOriginalException(InboxOriginalError.FAILED))
 
                 override fun release(file: File) = originals.release(file)
+
+                override suspend fun planNames(action: InboxActionRow): Map<String, String> {
+                    val ids =
+                        ((action.payload as? JsonObject)?.get("plans") as? JsonArray)
+                            .orEmpty()
+                            .mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull?.lowercase() }
+                            .toSet()
+                    if (ids.isEmpty()) return emptyMap()
+                    val items =
+                        lists
+                            .visibleItems(action.accountScope)
+                            .first()
+                            .values
+                            .flatten()
+                    return items.filter { it.id.toString().lowercase() in ids }.associate { it.id.toString().lowercase() to it.name }
+                }
+
+                override suspend fun reconcileReport(action: InboxActionRow): InboxReconcileReport? {
+                    if (InboxActionKind.fromRaw(action.kind)?.isReconciling != true) return null
+                    return Ids.parse(action.id)?.let { InboxReconcileReports(prefs, action.accountScope).report(it) }
+                }
+
+                override suspend fun listOptions(action: InboxActionRow): List<InboxListOption>? {
+                    if (action.kind != "list.add_items") return null
+                    val payload = runCatching { InboxPayloads.items(action.payload) }.getOrNull() ?: return null
+                    val scope = action.accountScope
+                    val all = lists.activeLists(scope).first() + lists.templates(scope).first() + lists.archivedLists(scope).first()
+                    val choice = Ids.parse(action.id)?.let { InboxListChoices(prefs).choice(it) }
+                    if (InboxListMatcher.resolve(payload, all, scope, choice) !is InboxListMatcher.Resolution.NeedsAnswer) return null
+                    return InboxListMatcher.options(payload, all, scope).map { InboxListOption(it.id, it.name) }
+                }
+
+                override suspend fun chooseList(
+                    action: InboxActionRow,
+                    list: UUID,
+                ): InboxDecisionOutcome {
+                    Ids.parse(action.id)?.let { InboxListChoices(prefs).set(list, it) }
+                    return store.decide(action, InboxDecision.Confirm)
+                }
+
+                override suspend fun headsUp(): List<InboxFinding> {
+                    val scope = auth.accountScope
+                    val all = lists.activeLists(scope).first()
+                    val items = lists.visibleItems(scope).first()
+                    val input = InboxCheckInputBuilder.input(all, { items[it].orEmpty() }, receipts.all(), recipes.all())
+                    return InboxHeadsUpDismissals(prefs).visible(InboxChecks.run(input))
+                }
+
+                override fun dismissHeadsUp(finding: InboxFinding) = InboxHeadsUpDismissals(prefs).dismiss(finding.id)
+
+                // A recipe the inbox makes belongs to no list on this device, so there is nowhere to open.
+                override fun canOpenHeadsUp(finding: InboxFinding): Boolean = finding.link.kind != "recipe"
 
                 override fun relative(time: Instant): String =
                     DateUtils

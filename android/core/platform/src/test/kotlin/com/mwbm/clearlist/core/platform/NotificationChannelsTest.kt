@@ -49,6 +49,7 @@ class NotificationChannelsTest {
                 "event_countdown",
                 "trip_now_next",
                 "trip_leave",
+                "smart_inbox",
             ).toSet(),
             channels.keys,
         )
@@ -62,6 +63,7 @@ class NotificationChannelsTest {
                 "event_countdown" to "Event countdown",
                 "trip_now_next" to "Now and next",
                 "trip_leave" to "Leave reminders",
+                "smart_inbox" to "Smart Inbox",
             ),
             channels.mapValues { it.value.name.toString() },
         )
@@ -75,6 +77,7 @@ class NotificationChannelsTest {
                 "event_countdown" to "A countdown on the lock screen in the last hour before a list's event.",
                 "trip_now_next" to "Your trip's next plan and when to leave, while a trip is on.",
                 "trip_leave" to "A reminder 10 minutes before you need to set off for your next plan.",
+                "smart_inbox" to "A count when items in your Smart Inbox need a look: a daily digest and urgent changes to a booking.",
             ),
             channels.mapValues { it.value.description },
         )
@@ -83,7 +86,7 @@ class NotificationChannelsTest {
     @Test
     fun `alerts drop down with a sound, and the shopping notification stays quiet and off the app's icon`() {
         val channels = channels()
-        for (id in listOf("reminders", "due_items", "store_arrival", "shared_lists", "trip_leave")) {
+        for (id in listOf("reminders", "due_items", "store_arrival", "shared_lists", "trip_leave", "smart_inbox")) {
             val channel = channels.getValue(id)
             assertEquals(id, NotificationManager.IMPORTANCE_HIGH, channel.importance)
             assertEquals(id, Settings.System.DEFAULT_NOTIFICATION_URI, channel.sound)

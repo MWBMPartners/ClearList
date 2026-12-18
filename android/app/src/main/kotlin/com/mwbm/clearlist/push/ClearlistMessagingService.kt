@@ -4,6 +4,8 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyDisplay
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -35,6 +37,16 @@ class ClearlistMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // A Smart Inbox digest or urgent alert (CONTRACT 16.6): shown from its count alone, never its text.
+        InboxNotifyRoute.of(message.data)?.let { route ->
+            ClearlistNotifications.postSmartInbox(
+                this,
+                route,
+                InboxNotifyDisplay.count(message.notification?.body ?: message.data["body"]),
+                message.messageId ?: UUID.randomUUID().toString(),
+            )
+            return
+        }
         val push = SharedListPush.of(message.data, message.notification?.title, message.notification?.body) ?: return
         ClearlistNotifications.postSharedList(this, push, message.messageId ?: UUID.randomUUID().toString())
     }
