@@ -24,9 +24,9 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | WEB-05 | S-WEB | low | Visitor IPs are processed by the host; host log retention unknown | owner: ask DreamHost |
 | LOG-01 | S-LOG | low | list-notify logged the push provider's `reason` verbatim | fixed `7040f27c` |
 | LOG-02 | S-LOG | low | The worker logged a database error's `hint` unchecked | fixed `7040f27c` |
-| 3P-01 | S-3P | medium | Link fetches forward `email=`, `mc_eid=`, `utm_*` and token parameters to the target site | open: server-side strip with G-05's vectors (tracking always; tokens for previews) |
+| 3P-01 | S-3P | medium | Link fetches forward `email=`, `mc_eid=`, `utm_*` and token parameters to the target site | fixed `08fcd6fe` (first hop of safeFetch: link-preview and the inbox page fetch; what is stored stays as shared) |
 | 3P-02 | S-3P | low | `Accept-Language` and a ClearList user agent go with link fetches | accepted: no person identified |
-| 3P-03 | S-3P | low | Place ETA sends the origin at about 0.1 m | open: round to 4 decimals (about 11 m) |
+| 3P-03 | S-3P | low | Place ETA sends the origin at about 0.1 m | fixed `e6aaf801` (origin and destinations at 4 decimals) |
 | 3P-04 | S-3P | medium | List alerts carry the actor's full display name through Apple and Google | backend fixed (P-01, `docs/gdpr/PUSH_E2E.md`): a device with a key gets ciphertext and "ClearList" / "New activity". Open until the apps send keys; then a transition for older apps until the owner sets `PUSH_LEGACY_PLAINTEXT=off` |
 | 3P-05 | S-3P | low | The list name is the alert title | as 3P-04 |
 | 3P-06 | S-3P | medium | Item names and note text (possibly Article 9) go in list alerts | as 3P-04 |
