@@ -88,8 +88,8 @@ function at(re: RegExp, text: string, index: number): RegExpExecArray | null {
   return re.exec(text);
 }
 
-const ASCII = /^[\x00-\x7f]*$/;
-const fold = (s: string) => ASCII.test(s) ? s.toLowerCase() : s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const ascii = (s: string) => { for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) return false; return true; };
+const fold = (s: string) => ascii(s) ? s.toLowerCase() : s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const translit = (s: string) => s.replace(/[äÄ]/g, "ae").replace(/[öÖ]/g, "oe").replace(/[üÜ]/g, "ue").replace(/ß/g, "ss");
 const letters = (s: string) => fold(s).replace(/[^\p{L}]/gu, "");
 
@@ -131,25 +131,10 @@ function protectedMask(text: string): Uint8Array {
 
 // ---------------------------------------------------------------- checksums
 
-function luhn(digits: string): boolean {
-  let sum = 0;
-  for (let i = 0; i < digits.length; i++) {
-    let d = digits.charCodeAt(digits.length - 1 - i) - 48;
-    if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
-    sum += d;
-  }
-  return sum % 10 === 0;
-}
-
-function mod97(iban: string): boolean {
-  const s = iban.slice(4) + iban.slice(0, 4);
-  let r = 0;
-  for (const ch of s) {
-    const v = ch >= "A" && ch <= "Z" ? ch.charCodeAt(0) - 55 : ch.charCodeAt(0) - 48;
-    if (v < 0 || v > 35) return false;
-    r = v > 9 ? (r * 100 + v) % 97 : (r * 10 + v) % 97;
-  }
-  return r === 1;
+/** [r], the remainder so far, with one more IBAN character: a letter counts as two digits (A = 10). */
+function mod97Append(r: number, ch: string): number {
+  const v = ch >= "A" && ch <= "Z" ? ch.charCodeAt(0) - 55 : ch.charCodeAt(0) - 48;
+  return v > 9 ? (r * 100 + v) % 97 : (r * 10 + v) % 97;
 }
 const IBAN_LENGTHS: Record<string, number> = {
   GB: 22, IE: 22, ES: 24, DE: 22, FR: 27, IT: 27, NL: 18, BE: 16, PT: 25, CH: 21, AT: 20, LU: 20, DK: 18, SE: 24, NO: 15,
@@ -212,9 +197,18 @@ function ibans(c: Ctx) {
     const raw = m[0];
     const alnum = raw.replace(/ /g, "").toUpperCase();
     const want = IBAN_LENGTHS[alnum.slice(0, 2)];
-    for (let n = Math.min(34, alnum.length); n >= 15; n--) {
-      if (want !== undefined && n !== want) continue;
-      if (!mod97(alnum.slice(0, n))) continue;
+    // The check moves the first four characters to the end: the body's remainder grows one character at a time, and
+    // the four are appended for each length, so every length is checked in one pass.
+    const valid: number[] = [];
+    let body = 0;
+    for (let n = 5; n <= Math.min(34, alnum.length); n++) {
+      body = mod97Append(body, alnum[n - 1]);
+      if (n < 15 || (want !== undefined && n !== want)) continue;
+      let r = body;
+      for (const ch of alnum.slice(0, 4)) r = mod97Append(r, ch);
+      if (r === 1) valid.push(n);
+    }
+    for (const n of valid.reverse()) {
       let seen = 0, end = 0;
       for (; end < raw.length && seen < n; end++) if (raw[end] !== " ") seen++;
       push(c, m.index, m.index + end, "iban", 85);
@@ -252,8 +246,9 @@ const DOUBLED = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
 function cards(c: Ctx, groups: Group[]) {
   for (const run of runs(c, groups, (s) => s.length <= 6 && CARD_SEP.test(s))) {
     // Luhn sums by parity, as prefix sums, so every window of groups is checked in constant time.
-    const digits = run.map((g) => g.digits).join("");
+    const digits = run.length === 1 ? run[0].digits : run.map((g) => g.digits).join("");
     const n = digits.length;
+    if (n < 13) continue;
     const plain = [new Int32Array(n + 1), new Int32Array(n + 1)], doubled = [new Int32Array(n + 1), new Int32Array(n + 1)];
     for (let p = 0; p < n; p++) {
       const d = digits.charCodeAt(p) - 48;
@@ -306,6 +301,10 @@ function phones(c: Ctx, groups: Group[]) {
       const first = run[i];
       const lead = c.text.slice(Math.max(0, first.start - 3), first.start);
       const intl = /\+[ \t(]{0,2}$/.test(lead) || first.digits.startsWith("00");
+      // Fewer than seven digits within reach is never a phone.
+      let reach = 0;
+      for (let j = i; j < Math.min(run.length, i + 16) && reach < 7; j++) reach += run[j].digits.length;
+      if (reach < 7) { i++; continue; }
       const label = labelOf(first);
       // Only a leading 0, a three-digit area or a 1 before one can start an unlabelled national number.
       if (!intl && !label && first.digits[0] !== "0" && first.digits.length !== 3 && !(first.digits === "1" && run[i + 1]?.digits.length === 3)) { i++; continue; }
@@ -370,7 +369,7 @@ function nationalIds(c: Ctx) {
 }
 
 // Labelled values: the label is case-insensitive, the value keeps its case rules (sticky, at the label's end).
-const SEP = `[ \\t]{0,3}(?:\\([^()\\n]{1,24}\\)[ \\t]{0,3})?(?:(?:${ci("no|nr|n[º°o]|num|number|code|id")})\\.?[ \\t]{1,2})?(?<colon>[:：#=–—-])?[ \\t]{0,3}`;
+const SEP = `\\.?[ \\t]{0,3}(?:\\([^()\\n]{1,24}\\)[ \\t]{0,3})?(?:(?:${ci("no|nr|n[º°o]|num|number|code|id")})\\.?[ \\t]{1,2})?(?<colon>[:：#=–—-]{1,2})?[ \\t]{0,3}(?:(?:${ci("is|was|es|ist|est|è")})[ \\t]{1,2})?`;
 const labelRe = (labels: string) => rx(`${B0}(?:${ci(labels)})${B1}${SEP}`, "dgu");
 
 const REF_LABEL = labelRe(L.REF_LABELS);
@@ -379,7 +378,7 @@ const ID_LABEL = labelRe(L.ID_LABELS);
 const ID_VALUE = sticky(`[A-Za-z0-9]{1,16}(?:[ -][A-Za-z0-9]{1,8}){0,4}`);
 const DOB_LABEL = labelRe(L.DOB_LABELS);
 const MONTH = ci(L.MONTHS);
-const DOB_VALUE = sticky(`(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}\\.?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?(?:${MONTH})\\.?,?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?\\d{4}|(?:${MONTH})\\.?[ \\t]{1,2}\\d{1,2}(?:st|nd|rd|th)?,?[ \\t]{1,2}\\d{4})(?![\\p{L}\\p{N}])`);
+const DOB_VALUE = sticky(`(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:${ci("of")}[ \\t]{1,2})?(?:${ci("de")}[ \\t]{1,2})?(?:${MONTH})\\.?,?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?\\d{4}|(?:${MONTH})\\.?[ \\t]{1,2}\\d{1,2}(?:st|nd|rd|th)?,?[ \\t]{1,2}\\d{4})(?![\\p{L}\\p{N}])`);
 const PLATE_LABEL = labelRe(L.PLATE_LABELS);
 const PLATE_VALUE = sticky(`[A-Za-z0-9]{1,8}(?:[ -][A-Za-z0-9]{1,4}){0,2}(?![\\p{L}\\p{N}])`);
 const SORT_LABEL = labelRe(L.SORT_CODE_LABELS);
@@ -480,13 +479,18 @@ const NAME_LABEL = rx(`${B0}(?:${ci(L.NAME_LABELS)})${B1}[ \\t]{0,3}(?:\\([^()\\
 const NAME_PHRASE = rx(`${B0}(?:${ci(L.NAME_PHRASES)})${B1}[ \\t]{1,2}`);
 const GREETING = rx(`(?<![^\\n])[ \\t]{0,3}(?:${ci(L.GREETINGS)})${B1},?[ \\t]{1,2}`);
 const HONOR = rx(`${B0}${HONORIFIC}`);
+// "Thanks for riding, Priya": a thank-you addressed to someone.
+const THANKS = rx(`${B0}(?:${ci("thanks|thank you|cheers|gracias|danke|merci|grazie")})(?:[ \\t]{1,2}${ci("for")}[ \\t]{1,2}[\\p{L}' ]{1,25}?)?,[ \\t]{1,2}`);
 const WITH = rx(`${B0}(?:${ci("with|w\\/|con|mit|avec|insieme a")})[ \\t]{1,2}`);
 const HEADER = rx(`(?<![^\\n])(?:${ci("from|to|cc|reply-to|sender")})[ \\t]{0,2}:[ \\t]{0,3}`);
 const CLOSING = rx(`(?<![^\\n])[ \\t]{0,3}(?:${ci(L.CLOSINGS)})[ \\t]{0,2}[,.!]?[ \\t]{0,3}$`, "gmu");
 const AIRLINE_ANY = rx(`(?<![\\p{L}\\p{N}/])${AIRLINE}(?![\\p{L}\\p{N}/])`);
+// A boarding pass's bar code text (IATA BCBP): "M1" then the passenger's SURNAME/GIVEN in a 20-character field.
+const BCBP = /(?<![A-Z0-9])M[1-4]([A-Z][A-Z'\/ -]{19})[E ]([A-Z0-9]{5,7}) {0,2}(?=[A-Z]{6})/g;
 const VALUE = sticky(`(?:${HONORIFIC})?(?:${AIRLINE}|${NAMESEQ})`);
 const SEQ = sticky(NAMESEQ);
-const AIRLINE_AT = sticky(AIRLINE);
+const HON_START = rx(`^${HONORIFIC}`, "u");
+const TITLED = new RegExp(` (?:${L.PAX_TITLES})$`);
 const CONTINUATION = sticky(`\\p{Ll}{1,8}(?:[ \\t]{1,2}${NW}){0,3}[ \\t]*(?=\\n|$)`);
 /** Whether only spaces or tabs stand between [i] and the end of its line (256 blanks count as the end). */
 function endsLine(text: string, i: number): boolean {
@@ -519,10 +523,12 @@ function nameAt(c: Ctx, index: number, min = 1): [number, number] | null {
   const m = at(VALUE, c.text, index);
   if (!m) return null;
   let start = index;
-  const hon = new RegExp(`^${HONORIFIC}`, "u").exec(m[0]);
+  const hon = HON_START.exec(m[0]);
   if (hon) start += hon[0].length;
   const body = c.text.slice(start, index + m[0].length);
-  const n = body.includes("/") ? body.length : nameLength(body);
+  let n = body.includes("/") ? body.length : nameLength(body);
+  // A full stop after a whole word ends the sentence, not an initial: "Your driver was Kwame."
+  if (n > 2 && body[n - 1] === "." && /\p{L}{2}\.$/u.test(body.slice(0, n))) n -= 1;
   if (n <= 0) return null;
   const value = body.slice(0, n);
   if (wordsIn(value).length < min && !value.includes("/")) return null;
@@ -545,7 +551,12 @@ function names(c: Ctx) {
     const ln = c.lines.of(m.index);
     const lineStart = m.index - c.lines.start(ln) <= 3 && /^[ \t]*$/.test(text.slice(c.lines.start(ln), m.index));
     if (!colon && !lineStart) continue;
-    const span = nameAt(c, end);
+    let span = nameAt(c, end);
+    // "Bill to:" with the name on the next line, alone.
+    if (!span && colon && endsLine(text, end) && ln + 1 < c.lines.count) {
+      const next = nameAt(c, c.lines.start(ln + 1));
+      if (next && endsLine(text, next[1])) span = next;
+    }
     if (!span) continue;
     let [s, e] = span;
     const eol = endsLine(text, e);
@@ -561,6 +572,10 @@ function names(c: Ctx) {
     const phrase = m[0].trim().toLowerCase();
     const span = nameAt(c, m.index + m[0].length, /for$/.test(phrase) ? 2 : 1);
     if (span) addName(c, span[0], span[1]);
+  }
+  for (const m of matches(THANKS, text)) {
+    const span = nameAt(c, m.index + m[0].length);
+    if (span && /^[ \t]*(?:[,!.;]|\r?\n|$)/.test(text.slice(span[1], span[1] + 3))) addName(c, span[0], span[1]);
   }
   for (const m of matches(GREETING, text)) {
     const span = nameAt(c, m.index + m[0].length);
@@ -583,7 +598,6 @@ function names(c: Ctx) {
     const span = nameAt(c, m.index + m[0].length, 2);
     if (!span || text.slice(span[0], span[1]).includes("/")) continue;
     if (wordsIn(text.slice(span[0], span[1])).some((w) => w.length < 2)) continue;
-    if (!/^(?:[ \t]*(?:\r?\n|$|[,.;:!?()])|[ \t]+[+\d(]|[ \t]+[-–])/.test(text.slice(span[1], span[1] + 3))) continue;
     addName(c, span[0], span[1]);
   }
   for (const m of matches(HEADER, text)) {
@@ -602,14 +616,22 @@ function names(c: Ctx) {
     const s = at(SEQ, text, start);
     if (!s) continue;
     const n = nameLength(s[0]);
-    if (n > 0 && n === s[0].length && endsLine(text, start + n) && wordsIn(s[0]).length <= 4) addName(c, start, start + n);
+    // The whole line, or the name then a role: "Ana Ruiz | Front Office", "Ana Ruiz - Bookings".
+    const role = /^[ \t]{1,3}[|–—-][ \t]/.test(text.slice(start + n, start + n + 5));
+    if (n > 0 && n === s[0].length && (endsLine(text, start + n) || role) && wordsIn(s[0]).length <= 4) addName(c, start, start + n);
+  }
+  for (const m of matches(BCBP, text)) {
+    if (!m[1].includes("/")) continue;
+    addName(c, m.index + 2, m.index + 2 + m[1].trimEnd().length);
+    const pnr = m.index + 3 + m[1].length;
+    push(c, pnr, pnr + m[2].length, "ref", 80);
   }
   // SURNAME/GIVEN: upper case, with a title, or after a name label or phrase (handled above).
   for (const m of matches(AIRLINE_ANY, text)) {
     const s = m[0];
     const [left, right] = s.split("/");
     const upper = s === s.toUpperCase();
-    const titled = new RegExp(` (?:${L.PAX_TITLES})$`).test(s);
+    const titled = TITLED.test(s);
     if (!upper && !titled) continue;
     const l = left.replace(/[^\p{L}]/gu, ""), r = right.replace(/ (?:MR|MRS|MS|MISS|MSTR|MX|DR|PROF|CHD|INF)$/, "").replace(/[^\p{L}]/gu, "");
     if (!titled && (l.length + r.length < 5 || (l.length === 3 && r.length === 3))) continue;
@@ -640,7 +662,7 @@ function knownNames(c: Ctx) {
   const seen = new Set<string>();
   for (const n of c.names) {
     if (seen.size >= 50) break;
-    const v = c.text.slice(n.start, n.end).replace(new RegExp(` (?:${L.PAX_TITLES})$`), "");
+    const v = c.text.slice(n.start, n.end).replace(TITLED, "");
     if (v.length <= 80) seen.add(v);
   }
   const fromEmail = (email: string) => {
@@ -695,12 +717,46 @@ const NUM = "\\d{1,5}[A-Za-z]?(?:[-–/]\\d{1,5}[A-Za-z]?)?";
 // and name words around it are checked in a bounded window: no pattern scans far from a type word.
 const TYPE_WORD = rx(`${B0}${TYPE}\\.?${B1}`);
 const COMPOUND = rx(`${B0}\\p{Lu}[\\p{L}-]{2,40}${B1}`);
-const SUFFIX = new RegExp(`(?:${L.STREET_SUFFIXES})$`, "iu");
+const SUFFIX_WORDS = L.STREET_SUFFIXES.replace("stra(?:ß|ss)e", "straße|strasse").split("|");
+const hasSuffix = (w: string) => { const l = w.toLowerCase(); return SUFFIX_WORDS.some((x) => l.endsWith(x)); };
+const TYPE_ONLY = rx(`^${TYPE}$`, "u");
 const WINDOW = 140;
-// Before a type word: "14 Quillfeather " (number then names); "45 " (number only); "Kranichsteiner " (names only).
-const NUM_NAMES_BEFORE = rx(`(?<![\\p{L}\\p{N}])${NUM},?[ \\t]{1,2}(?:${WORD}[ \\t]{1,2}){1,3}$`, "u");
+// Before a type word: "14 " (a house number, read from a short slice that ends at it).
 const NUM_BEFORE = rx(`(?<![\\p{L}\\p{N}])${NUM},?[ \\t]{1,2}$`, "u");
-const NAMES_BEFORE = rx(`(?<![\\p{L}\\p{N}])(?:${WORD}[ \\t]{1,2}){1,3}$`, "u");
+const WORD_CHAR = /[\p{L}\p{M}'’.-]/u;
+/** A street-name character: ASCII by its code, anything else by its Unicode class. */
+const isWordChar = (ch: string) => {
+  const k = ch.charCodeAt(0);
+  if (k < 128) return (k >= 65 && k <= 90) || (k >= 97 && k <= 122) || k === 39 || k === 45 || k === 46;
+  return WORD_CHAR.test(ch);
+};
+const UPPER = /\p{Lu}/u;
+const ALNUM = /[\p{L}\p{N}]/u;
+
+/** The starts of up to three capitalised words that end right before [end], each followed by one or two spaces, nearest
+ *  first: "14 Quillfeather Lane" read backwards from "Lane". A plain scan, no pattern. */
+function wordsBefore(text: string, end: number, floor: number): number[] {
+  const starts: number[] = [];
+  let i = end;
+  for (let k = 0; k < 3; k++) {
+    let spaces = 0;
+    while (i - 1 >= floor && (text[i - 1] === " " || text[i - 1] === "\t") && spaces < 3) { i--; spaces++; }
+    if (spaces < 1 || spaces > 2) break;
+    let j = i;
+    while (j - 1 >= floor && i - (j - 1) <= 31 && isWordChar(text[j - 1])) j--;
+    if (j === i || !UPPER.test(text[j]) || (j - 1 >= floor && ALNUM.test(text[j - 1]))) break;
+    starts.push(j);
+    i = j;
+  }
+  return starts;
+}
+
+/** The start of a house number ending right before [at] (then a space or two), or -1. */
+function numberBefore(text: string, at: number, floor: number): number {
+  const from = Math.max(floor, at - 16);
+  const m = NUM_BEFORE.exec(text.slice(from, at));
+  return m ? from + m.index : -1;
+}
 // After a type word: " Raspail" (names); " del Membrillo 23" (names then number); " 19" (number).
 const NAMES_AFTER = sticky(`[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}(?:[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}){0,2}`);
 const NAMES_NUM_AFTER = sticky(`[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}(?:[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}){0,3},?[ \\t]{1,2}${NUM}(?![\\p{L}\\p{N}])`);
@@ -708,33 +764,42 @@ const NUM_AFTER = sticky(`[ \\t]{1,2}${NUM}(?![\\p{L}\\p{N}])`);
 
 /** The street around a type word at [ts, te), or null: [start, end]. */
 function streetAround(c: Ctx, ts: number, te: number, compound: boolean): [number, number] | null {
-  const ln = c.lines.of(ts);
-  const ls = Math.max(c.lines.start(ln), ts - WINDOW);
-  const before = c.text.slice(ls, ts);
+  const ls = Math.max(c.lines.start(c.lines.of(ts)), ts - WINDOW);
+  const words = wordsBefore(c.text, ts, ls);
+  const farthest = words.length ? words[words.length - 1] : -1;
   if (compound) {
     const n = at(NUM_AFTER, c.text, te);
-    if (!n) return null;
-    const w = NAMES_BEFORE.exec(before);
-    return [w ? ls + w.index : ts, te + n[0].length];
+    return n ? [farthest >= 0 ? farthest : ts, te + n[0].length] : null;
   }
-  let m = NUM_NAMES_BEFORE.exec(before);
-  if (m) return [ls + m.index, te];
-  m = NUM_BEFORE.exec(before);
-  if (m) { const a = at(NAMES_AFTER, c.text, te); if (a) return [ls + m.index, te + a[0].length]; }
+  // "14 Quillfeather Lane": a number before the names before the type word (the most names that have one).
+  for (let k = words.length - 1; k >= 0; k--) {
+    const num = numberBefore(c.text, words[k], ls);
+    if (num >= 0) return [num, te];
+  }
+  // "45 Boulevard Raspail"
+  const num = numberBefore(c.text, ts, ls);
+  if (num >= 0) { const a = at(NAMES_AFTER, c.text, te); if (a) return [num, te + a[0].length]; }
+  // "Calle del Membrillo 23"
   const b = at(NAMES_NUM_AFTER, c.text, te);
   if (b) return [ts, te + b[0].length];
-  m = NAMES_BEFORE.exec(before);
-  if (m) { const n = at(NUM_AFTER, c.text, te); if (n) return [ls + m.index, te + n[0].length]; }
+  // "Kranichsteiner Weg 19"
+  if (farthest >= 0) { const n = at(NUM_AFTER, c.text, te); if (n) return [farthest, te + n[0].length]; }
   return null;
 }
 
 function streetCandidates(c: Ctx): [number, number][] {
   const out: [number, number][] = [];
   let last = -1;
-  const take = (r: [number, number] | null) => { if (r && r[0] >= last) { out.push(r); last = r[1]; } };
+  const take = (r: [number, number] | null) => {
+    if (!r) return;
+    const prev = out[out.length - 1];
+    // "12 Upper St Martin's Lane": a later type word that extends the street from the same number wins.
+    if (prev && r[0] <= prev[0] && r[1] > prev[1]) { out[out.length - 1] = r; last = r[1]; return; }
+    if (r[0] >= last) { out.push(r); last = r[1]; }
+  };
   const tokens: [number, number, boolean][] = [];
   for (const m of matches(TYPE_WORD, c.text)) tokens.push([m.index, m.index + m[0].length, false]);
-  for (const m of matches(COMPOUND, c.text)) if (SUFFIX.test(m[0]) && !new RegExp(`^${TYPE}$`, "u").test(m[0])) tokens.push([m.index, m.index + m[0].length, true]);
+  for (const m of matches(COMPOUND, c.text)) if (hasSuffix(m[0]) && !TYPE_ONLY.test(m[0])) tokens.push([m.index, m.index + m[0].length, true]);
   tokens.sort((a, b) => a[0] - b[0]);
   for (const [ts, te, compound] of tokens) {
     if (ts < last) continue;
@@ -743,14 +808,15 @@ function streetCandidates(c: Ctx): [number, number][] {
   return out;
 }
 
-const UNIT = `(?:(?:${ci(L.UNITS)})(?![\\p{L}])[ \\t]{0,2}(?:\\p{N}[\\p{L}\\p{N}-]{0,5}|\\p{Lu}(?![\\p{L}]))|\\d{1,2}[ \\t]?[ºª°](?:[ \\t]?(?:\\p{Lu}(?![\\p{L}])|${ci("izq(?:da|uierda)?|dcha|derecha|centro|ctro")}\\.?))?|(?:\\d{1,2}|[PGB])F\\d{1,2}|#[ \\t]?\\d{1,5}\\p{Lu}?)`;
+const UNIT = `(?:(?:${ci(L.UNITS)})(?![\\p{L}])[ \\t]{0,2}(?:\\p{N}[\\p{L}\\p{N}-]{0,5}|\\p{Lu}(?![\\p{L}]))|\\d{1,2}[ \\t]?[ºª°](?:[ \\t]?(?:\\p{Lu}(?![\\p{L}])|${ci("izq(?:da|uierda)?|dcha|derecha|centro|ctro|esq(?:uerdo)?|dto|direito|frente")}\\.?))?|(?:\\d{1,2}|[PGB])F\\d{1,2}|#[ \\t]?\\d{1,5}\\p{Lu}?)`;
 const UNIT_AFTER = sticky(`,?[ \\t]{1,2}${UNIT}`);
 const UNIT_BEFORE = rx(`${UNIT},?[ \\t]{1,2}$`, "u");
 const ADDRESS_LABEL = rx(`${B0}(?:${ci(L.ADDRESS_LABELS)})${B1}`);
 const ADDRESS_LABEL_ANY = rx(`${B0}(?:${ci(L.ADDRESS_LABELS)})${B1}`, "u");
 const BUSINESS_LABEL = rx(`${B0}${ci(L.BUSINESS_ADDRESS)}[^:\\n]{0,20}[:：]`, "u");
 const BLOCK_LABEL = rx(`^[ \\t]{0,3}(?:${ci(L.ADDRESS_LABELS)}|${ci("bill(?:ed)? to|ship(?:ped)? to|sold to|account holder|customer|card ?holder|guest|name|recipient|addressee|patient|titular|cliente|gast|kunde|client|destinataire|intestatario")})${B1}`, "u");
-const BUSINESS_PREFIX = rx(`(?:^|[\\s(])(?:${ci("at")}[ \\t]{1,2})?(?:${WORD}|${PART})(?:[ \\t]{1,2}(?:${WORD}|${PART}|&)){0,5},[ \\t]{0,2}$`, "u");
+// A business name and a comma right before the street: "Hôtel Lutetia, 45 Boulevard Raspail" (its last word is enough).
+const BUSINESS_PREFIX = rx(`(?:^|[\\s(])(?:${WORD}|${PART}),[ \\t]{0,2}$`, "u");
 const HEADER_LINE = rx(`^[ \\t]{0,3}(?:${ci("title|link|subject|from|to|date|sent|re|fwd")})[ \\t]{0,2}:`, "u");
 
 const POSTCODES: [RegExp, "strong" | "weak"][] = [
@@ -779,7 +845,8 @@ function addresses(c: Ctx) {
     for (let k = 0; k < ln; k++) {
       const l = c.lines.line(k).slice(0, 200);
       if (HEADER_LINE.test(l) || !l.trim()) continue;
-      if (/\d|:/.test(l)) return false;
+      // A business name: short, no digits, colon or comma, every word capitalised but a few connectors.
+      if (/[\d:,]/.test(l) || l.length > 50 || l.trim().split(/\s+/).some((w) => !/^[\p{Lu}&'’.-]/u.test(w) && !/^(?:of|the|and|de|la|le|du|des|del|da|di|y|e|et|und|&)$/i.test(w))) return false;
       real++;
     }
     return real >= 1 && real <= 3;
@@ -788,8 +855,8 @@ function addresses(c: Ctx) {
     for (let k = ln - 1; k >= Math.max(0, ln - 2); k--) if (BLOCK_LABEL.test(c.lines.line(k).slice(0, 80))) return true;
     return false;
   };
-  /** Up to WINDOW characters of [s]'s line before it. */
-  const lineBefore = (s: number) => text.slice(Math.max(c.lines.start(c.lines.of(s)), s - WINDOW), s);
+  /** Up to 60 characters of [s]'s line before it: where a label or a business name stands. */
+  const lineBefore = (s: number, n = 60) => text.slice(Math.max(c.lines.start(c.lines.of(s)), s - n), s);
   const personalLabelBefore = (s: number) => ADDRESS_LABEL_ANY.test(lineBefore(s));
   const namesByLine = new Map<number, Found[]>();
   for (const n of nameSpans) { const k = c.lines.of(n.start); const list = namesByLine.get(k); if (list) list.push(n); else namesByLine.set(k, [n]); }
@@ -855,10 +922,10 @@ function addresses(c: Ctx) {
 // ---------------------------------------------------------------- putting it together
 
 /** The personal values in [text], as non-overlapping spans in order. [timings], when given, gets each stage's time in
- *  milliseconds (the ReDoS bound is tested per stage). */
-export function detect(text: string, context: PiiContext = {}, timings?: Record<string, number>): Span[] {
+ *  milliseconds by [clock] (the ReDoS bound is tested per stage, on CPU time). */
+export function detect(text: string, context: PiiContext = {}, timings?: Record<string, number>, clock: () => number = () => performance.now()): Span[] {
   if (typeof text !== "string" || text.length === 0) return [];
-  const t0 = timings ? performance.now() : 0;
+  const t0 = timings ? clock() : 0;
   const c: Ctx = { text, lines: new Lines(text), mask: protectedMask(text), out: [], names: [], context };
   let groups: Group[] = [];
   const stages: [string, () => void][] = [
@@ -869,14 +936,14 @@ export function detect(text: string, context: PiiContext = {}, timings?: Record<
     ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
     ["addresses", () => addresses(c)], ["numbers", () => numbers(c, groups)],
   ];
-  if (timings) timings.setup = performance.now() - t0;
+  if (timings) timings.setup = clock() - t0;
   for (const [name, run] of stages) {
-    const start = timings ? performance.now() : 0;
+    const start = timings ? clock() : 0;
     run();
-    if (timings) timings[name] = performance.now() - start;
+    if (timings) timings[name] = clock() - start;
   }
   for (const n of c.names) c.out.push(n);
-  const tr = timings ? performance.now() : 0;
+  const tr = timings ? clock() : 0;
 
   // The strongest claim wins an overlap: priority, then length, then position.
   const sorted = c.out.sort((a, b) => b.priority - a.priority || (b.end - b.start) - (a.end - a.start) || a.start - b.start);
@@ -897,6 +964,6 @@ export function detect(text: string, context: PiiContext = {}, timings?: Record<
     if (last && last.kind === "name" && s.kind === "name" && /^[ \t-]{0,2}$/.test(text.slice(last.end, s.start))) last.end = s.end;
     else merged.push({ ...s });
   }
-  if (timings) timings.resolve = performance.now() - tr;
+  if (timings) timings.resolve = clock() - tr;
   return merged.map((s) => ({ start: s.start, end: s.end, kind: s.kind, value: text.slice(s.start, s.end) }));
 }

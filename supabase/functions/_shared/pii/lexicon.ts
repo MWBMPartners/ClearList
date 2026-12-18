@@ -32,7 +32,9 @@ export const NAME_LABELS = alt([
 
 /** Phrases a name follows in running text, with no colon: "served by", "booked under", "in the name of". */
 export const NAME_PHRASES = alt([
-  "served by", "you were served by", "your server (?:is|was|today was)", "your host (?:is|was)", "booked (?:under|by|for)",
+  "served by", "you were served by", "booked (?:under|by|for)",
+  "(?:your )?(?:server|host|driver|guide|agent|courier|rider|instructor|therapist|stylist|cleaner|nanny|tutor)(?: today)? (?:is|was|will be)",
+  "your (?:server|host|driver|guide|agent|courier)",
   "reserved (?:under|by|for)", "under the name(?: of)?", "in the name of", "attn\\.?", "c\\/o", "care of", "prepared by",
   "(?:bank )?transfer to", "pay(?:able|ment)? to", "paid to", "remit to", "made out to",
   "a nombre de", "reservado por", "atendido por", "le atendi[óo]", "bedient von", "es bediente sie", "gebucht von",
@@ -185,7 +187,7 @@ export const STREET_TYPES = alt([
   "street", "st", "road", "rd", "lane", "ln", "avenue", "ave", "av", "drive", "close", "court", "ct", "crescent", "cres",
   "place", "pl", "square", "sq", "terrace", "terr", "way", "gardens", "gdns", "grove", "mews", "row", "hill", "walk", "wynd",
   "boulevard", "blvd", "parkway", "highway", "hwy", "park", "green", "rise", "vale", "parade", "quay", "wharf", "yard",
-  "esplanade", "embankment", "broadway", "alley", "trail", "circle", "plaza", "path",
+  "esplanade", "embankment", "broadway", "alley", "trail", "circle", "plaza", "path", "pkwy", "cir", "trl", "fwy",
   "calle", "c\\/", "avenida", "avda", "paseo", "camino", "carrera", "ronda", "traves[íi]a", "glorieta", "callej[óo]n",
   "stra(?:ß|ss)e", "str\\.", "weg", "allee", "platz", "gasse", "ring", "damm", "ufer", "chaussee",
   "rue", "bd", "all[ée]e", "chemin", "impasse", "quai", "cours", "route", "passage",
@@ -212,7 +214,7 @@ export const ADDRESS_LABELS = alt([
 ]);
 
 /** A business address label: its street is kept ("Hotel address:", "Venue:"). */
-export const BUSINESS_ADDRESS = "(?:hotel|property|venue|restaurant|store|shop|office|branch|museum|pick-?up|drop-?off|return|meeting point|location|station|airport)";
+export const BUSINESS_ADDRESS = "(?:hotel|property|venue|restaurant|store|shop|office|branch|museum|meeting point|station|airport)";
 
 // ---------------------------------------------------------------- Article 9 (health, disability, pregnancy, religion)
 
@@ -220,7 +222,7 @@ const ALLERGENS = "peanuts?|nuts?|tree[ -]nuts?|shellfish|seafood|fish|gluten|wh
 const SEVERITY = "severe|serious|mild|life[- ]threatening|anaphylactic|deadly|strong|bad";
 
 /**
- * Article 9 phrases, by category. Bounded: about 160 stems in five languages. A medication is caught by a
+ * Article 9 phrases, by category. Bounded: about 220 alternatives in five languages. A medication is caught by a
  * prescription cue ("Rx", "prescription:") or by a drug-class suffix with a dose; common over-the-counter painkillers
  * (paracetamol, ibuprofen, aspirin) are left alone, as a receipt needs them.
  */

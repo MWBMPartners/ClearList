@@ -91,7 +91,7 @@ export function blank(text: string, ctx: PiiContext = {}, mark = "…"): string 
 function restoreString(s: string, map: PiiMap): string {
   if (!s.includes("⟦") && !s.includes("⟧")) return s;
   let dropped = false;
-  const out = s.replace(PLACEHOLDER, (whole, label: string, n: string) => {
+  const out = s.replace(PLACEHOLDER, (_whole, label: string, n: string) => {
     const value = map.get(`⟦${label}_${Number(n)}⟧`);
     if (value === undefined) { dropped = true; return ""; }
     return value;
