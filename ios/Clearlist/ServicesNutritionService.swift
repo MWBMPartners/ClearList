@@ -173,7 +173,10 @@ struct NutritionService {
         }
 
         // Rate limit then fetch
-        guard await rateLimiter.waitForSlot(), let url = searchURL(for: normalized) else { return fallback() }
+        // Open Food Facts gets the generic product name ("semi skimmed milk"), never the printed line ("TESCO FINEST SEMI SKIM 2L"):
+        // a third party sees what the product is, not what a shop's till printed (GDPR sweep DEV-08). The cache stays keyed by the item name.
+        let searchTerm = ProductName.canonical(normalized)
+        guard await rateLimiter.waitForSlot(), let url = searchURL(for: searchTerm.isEmpty ? normalized : searchTerm) else { return fallback() }
 
         do {
             let (data, httpResponse) = try await load(url)
