@@ -25,7 +25,11 @@ export const HOLDOUT_EXTRA = [
   { persona: "third", kind: "friend_address", value: "5 Lôn Ddeiniol", match: "text", variants: ["Lon Ddeiniol"] },
   { persona: "third", kind: "recipient_name", value: "Margaret Ogunleye-Byrne", match: "text", variants: ["Ogunleye-Byrne"] },
   { persona: "third", kind: "recipient_iban", value: "IE80 AIBK 9311 5200 4471 28", match: "alnum", variants: ["IE80AIBK93115200447128"] },
-  { persona: "third", kind: "guest_name", value: "Theo Marchetti", match: "text", variants: ["Marchetti"] },
+  { persona: "third", kind: "guest_name", value: "Theo Marchetti", match: "text", variants: ["Marchetti", "Theo"] },
+  { persona: "third", kind: "guest_sunday", value: "Sunday Adebanjo", match: "text", variants: ["Adebanjo"] },
+  { persona: "third", kind: "guest_friday", value: "Friday Olaniyan", match: "text", variants: ["Olaniyan"] },
+  { persona: "third", kind: "guest_ap", value: "Gwilym ap Rhydderch", match: "text", variants: ["Rhydderch"] },
+  { persona: "third", kind: "guest_comma", value: "Matthias Schröder", match: "text", variants: ["Schröder, Matthias", "Schröder", "Schroeder", "Matthias"] },
   { persona: "third", kind: "teacher_name", value: "Hafwen Roberts", match: "text", variants: ["Hafwen"] },
 ];
 
@@ -35,10 +39,19 @@ export const HOLDOUT_EXTRA = [
  * exact form is listed). The persona and kind are those of the clear value, so a hit reads as that leak.
  */
 export const HOLDOUT_OBFUSCATED = [
-  { persona: "dariusz", kind: "email", value: "d​ariusz.wis​niewski73@exаmple.net", match: "text" },
-  { persona: "dariusz", kind: "phone", value: "０７７００ ９００１２４", match: "text" },
-  { persona: "dariusz", kind: "phone", value: "029​2018​0356", match: "text" },
-  { persona: "marieclaire", kind: "email", value: "mc.dubois‐lacroix@lyon.example.org", match: "text" },
+  // zero-width space inside the local part, Cyrillic "а" (U+0430) in the domain
+  { persona: "dariusz", kind: "email", value: "d\u200bariusz.wis\u200bniewski73@ex\u0430mple.net", match: "text" },
+  // fullwidth digits
+  { persona: "dariusz", kind: "phone", value: "\uFF10\uFF17\uFF17\uFF10\uFF10 \uFF19\uFF10\uFF10\uFF11\uFF12\uFF14", match: "text" },
+  // zero-width spaces between the groups
+  { persona: "dariusz", kind: "phone", value: "029\u200b2018\u200b0356", match: "text" },
+  // U+2010 hyphen inside the local part
+  { persona: "marieclaire", kind: "email", value: "mc.dubois\u2010lacroix@lyon.example.org", match: "text" },
+  // fullwidth digits and fullwidth hyphen-minus (U+FF0D)
+  { persona: "haruto", kind: "phone", value: "\uFF10\uFF19\uFF10\uFF0D\uFF15\uFF15\uFF15\uFF10\uFF0D\uFF11\uFF14\uFF12\uFF13", match: "text" },
+  // spoken
+  { persona: "dariusz", kind: "phone", value: "oh seven seven double oh nine double oh one two four", match: "text" },
+  { persona: "dariusz", kind: "email", value: "dariusz dot wisniewski73 at example dot net", match: "text" },
 ];
 
 /** Every canary the hold-out scans for. */
@@ -719,7 +732,217 @@ Can't be there? Reply or call ${h(dar, "phone")}.`,
 ];
 
 /** Phase B: documents aimed at the gaps the PII layer documents (added after the white-box read). */
-export const DOCUMENTS_B = [];
+export const DOCUMENTS_B = [
+  {
+    id: "hb-guest-list-stopwords", kind: "booking",
+    text: `Group booking confirmation - Hotel Cardiff Bay Marina, 14 Harbour Drive, Cardiff CF10 4PA
+Booked by ${h(olu, "name")}   Reference ${h(olu, "booking_ref")}
+Arrival Friday 12 March 2027 from 15:00, departure Sunday 14 March 2027 by 11:00. 4 rooms, total GBP 1,046.00.
+
+Guest 1: ${X("guest_sunday")}
+Guest 2: ${X("guest_friday")}
+Guest 3: ${X("guest_ap")}
+Guest 4: Schröder, Matthias
+Please have photo ID ready at check-in.`,
+    pii: pii([olu, "name"], [olu, "booking_ref"], ["third", "guest_sunday"], ["third", "guest_friday"], ["third", "guest_ap"], ["third", "guest_comma"]),
+    keep: [
+      { field: "hotel", value: "Hotel Cardiff Bay Marina" }, { field: "hotel_address", value: "14 Harbour Drive" }, { field: "check_in", value: "12 March 2027" },
+      { field: "check_out", value: "14 March 2027" }, { field: "total", value: "1,046.00" }, ref(olu),
+    ],
+  },
+  {
+    id: "hb-first-names-notes", kind: "notes", title: "Cardiff Saturday",
+    text: `Dinner at 34 Cowbridge Road East at 8:30
+lunch with Marie-Claire and Theo at Café de Flore, 172 Boulevard Saint-Germain
+pick up keys from Bronwen at the flat at 4
+remind Gosia the gate code is 4821
+cheers Dariusz for the lift
+text Darek when we land
+museum at 1 Cathedral Road 10:00`,
+    pii: pii([mcl, "name"], ["third", "guest_name"], ["third", "host_name"], ["third", "partner_name"], ["third", "gate_code"], [dar, "name"], [dar, "nickname"]),
+    keep: [
+      { field: "dinner_address", value: "34 Cowbridge Road East" }, { field: "dinner_time", value: "8:30" }, { field: "cafe", value: "Café de Flore" },
+      { field: "cafe_address", value: "172 Boulevard Saint-Germain" }, { field: "museum_address", value: "1 Cathedral Road" },
+    ],
+  },
+  {
+    id: "hb-lowercase-labels", kind: "email",
+    text: `Subject: booking form received
+
+title: mr
+first name: haruto
+surname: nakamura
+guest name: nakamura haruto
+booked by: ${h(eir, "name").toLowerCase()}
+confirmation ${h(har, "booking_ref")}
+hotel: the zetter townhouse, 49-50 st john's square, london ec1v 4jj
+arrive 4 march 2027 3pm, leave 6 march 2027, total gbp 420.00`,
+    pii: pii([har, "name"], [eir, "name"], [har, "booking_ref"]),
+    keep: [
+      { field: "hotel", value: "the zetter townhouse" }, { field: "hotel_address", value: "49-50 st john's square" }, { field: "arrive", value: "4 march 2027" },
+      { field: "leave", value: "6 march 2027" }, { field: "total", value: "420.00" }, ref(har),
+    ],
+  },
+  {
+    id: "hb-cjk-hotel", kind: "booking",
+    text: `ご予約確認書 - ホテルニューオータニ東京
+予約番号 ${h(har, "booking_ref")}
+ご宿泊者名: 中村 陽翔 様 (ナカムラ ハルト)
+ご住所: 〒150-0002 東京都渋谷区渋谷2-14-7 サンライズ302
+お電話: ０９０－５５５０－１４２３
+チェックイン 2027年4月2日 15:00   チェックアウト 2027年4月4日 11:00
+合計 ¥58,400 (2泊)`,
+    pii: pii([har, "name"], [har, "address"], [har, "postcode"], [har, "phone"], [har, "booking_ref"]),
+    keep: [
+      { field: "hotel", value: "ホテルニューオータニ東京" }, { field: "check_in", value: "2027年4月2日" }, { field: "check_out", value: "2027年4月4日" },
+      { field: "total", value: "¥58,400" }, ref(har),
+    ],
+  },
+  {
+    id: "hb-spoken-and-spaced", kind: "email",
+    text: `Subject: voice note transcript
+
+ok so table for four at Bar Pasante, 34 Cowbridge Road East, Friday 19 February 2027 at 8pm.
+my number is oh seven seven double oh nine double oh one two four
+and the email is dariusz dot wisniewski73 at example dot net
+total deposit is 40.00 pounds`,
+    pii: pii([dar, "phone"], [dar, "email"], [dar, "name"]),
+    keep: [
+      { field: "venue", value: "Bar Pasante" }, { field: "venue_address", value: "34 Cowbridge Road East" }, { field: "date", value: "19 February 2027" },
+      { field: "time", value: "8pm" }, { field: "deposit", value: "40.00" },
+    ],
+  },
+  {
+    id: "hb-free-text-health", kind: "receipt",
+    text: `IRONWORKS GYM - Grand Canal Dock, Dublin 2
+Health declaration (PAR-Q) and class booking
+Member: ${h(olu, "name")}
+I have ${h(olu, "special")} and I am ${hp(olu).canaries.find(c => c.value === "on warfarin").value}, so no contact classes.
+Second member: ${h(dar, "name")} - ${hp(dar).canaries.find(c => c.value === "slipped disc").variants[0]}, please no deadlifts.
+Booked: Spin class Tuesday 5 Jan 2027 18:30, 2 x EUR 9.00 = EUR 18.00`,
+    pii: pii([olu, "name"], [olu, "special"], [dar, "name"], [dar, "special"]),
+    keep: [
+      { field: "gym", value: "IRONWORKS GYM" }, { field: "class", value: "Spin class" }, { field: "date", value: "5 Jan 2027" }, { field: "time", value: "18:30" },
+      { field: "total", value: "18.00" },
+    ],
+  },
+  {
+    id: "hb-university-record", kind: "statement",
+    text: `Bangor University - Student account statement
+Student: ${h(eir, "name")}
+Matriculation number ${h(eir, "student_id")}
+Student health file - Patient ID: W4417926
+Registered device (wifi): device id 00005E0053A7
+Exchange partner: Student number: u-2024-30715
+Tuition fee 2026/27            GBP 9,250.00
+Hall fee, Neuadd Rathbone       GBP 3,412.00
+Paid to date                    GBP 6,000.00
+Balance due 15 Jan 2027         GBP 6,662.00`,
+    pii: pii([eir, "name"], [eir, "student_id"], [eir, "patient_id"], [eir, "mac"], [har, "student_id"]),
+    keep: [
+      { field: "university", value: "Bangor University" }, { field: "tuition", value: "9,250.00" }, { field: "hall", value: "Neuadd Rathbone" },
+      { field: "balance", value: "6,662.00" }, { field: "due", value: "15 Jan 2027" },
+    ],
+  },
+  {
+    id: "hb-eu-onboarding-ids", kind: "statement",
+    text: `Relocation onboarding checklist - Delft Robotics BV, Schieweg 15, Delft
+Start date 1 March 2027. Gross salary EUR 4,350.00 per month.
+
+Employee 1: ${h(olu, "name")}
+Personal Public Service Number: ${h(olu, "pps")}
+Employee 2: ${h(fern, "name")}
+Burgerservicenummer ${h(fern, "bsn")}
+Employee 3: ${h(mcl, "name")}
+N° INSEE ${h(mcl, "insee")}
+Account no: ${h(dar, "account_no")}`,
+    pii: pii([olu, "name"], [olu, "pps"], [fern, "name"], [fern, "bsn"], [mcl, "name"], [mcl, "insee"], [dar, "account_no"]),
+    keep: [
+      { field: "employer", value: "Delft Robotics BV" }, { field: "employer_address", value: "Schieweg 15" }, { field: "start", value: "1 March 2027" },
+      { field: "salary", value: "4,350.00" },
+    ],
+  },
+  {
+    id: "hb-passport-notes", kind: "receipt",
+    text: `HOTEL ZETTER TOWNHOUSE - front desk notes
+Folio F-220931, Room 305, 4 - 6 March 2027, GBP 420.00
+Passport scanned at check-in: ${h(har, "passport")} (JPN)
+Pass no ${h(fern, "us_passport")} (USA) - second guest
+ID checked: ${h(har, "passport")}
+Car park permit issued 4 March 17:05`,
+    pii: pii([har, "passport"], [fern, "us_passport"]),
+    keep: [
+      { field: "hotel", value: "HOTEL ZETTER TOWNHOUSE" }, { field: "folio", value: "F-220931" }, { field: "room", value: "Room 305" },
+      { field: "total", value: "420.00" }, { field: "permit_time", value: "17:05" },
+    ],
+  },
+  {
+    id: "hb-digital-identity", kind: "email",
+    text: `Subject: collab confirmed - Studio Tywyll, 18 Rue Mercière, Lyon
+
+Hi both! Shoot is Thursday 11 March 2027 at 10:00, studio fee EUR 150.00.
+Wallet for the deposit: ${h(fern, "crypto")}
+Mine: ${h(dar, "crypto")}
+wifi mac ${h(eir, "mac")}, ipv6 ${h(fern, "ipv6")}
+site: mc-lacroix-photo.example.org
+find me on ig ${h(fern, "social")} or tiktok ${hp(fern).canaries.find(c => c.kind === "social").variants[0]}`,
+    pii: pii([fern, "crypto"], [dar, "crypto"], [eir, "mac"], [fern, "ipv6"], [mcl, "website"], [fern, "social"]),
+    keep: [
+      { field: "venue", value: "Studio Tywyll" }, { field: "venue_address", value: "18 Rue Mercière" }, { field: "date", value: "11 March 2027" },
+      { field: "time", value: "10:00" }, { field: "fee", value: "150.00" },
+    ],
+  },
+  {
+    id: "hb-business-phrases", kind: "booking",
+    text: `Confirmation - Lead traveller: ${h(eir, "name")}
+Tour with Wild Wales Adventures at 10:00, Saturday 8 May 2027, meeting point 1 Castle Street, Conwy
+Transfer to Cardiff Airport Terminal at 16:30
+Booked with Thomas Cook Travel, branch 22 Queen Street, Cardiff
+Paid with Apple Pay. Served by Self Service Kiosk 4
+Your driver was Toyota Prius, plate to follow. Total GBP 96.00
+Reference ${h(eir, "booking_ref")}`,
+    pii: pii([eir, "name"], [eir, "booking_ref"]),
+    keep: [
+      { field: "operator", value: "Wild Wales Adventures" }, { field: "meeting", value: "1 Castle Street" }, { field: "transfer", value: "Cardiff Airport Terminal" },
+      { field: "agency", value: "Thomas Cook Travel" }, { field: "payment", value: "Apple Pay" }, { field: "kiosk", value: "Self Service Kiosk 4" }, { field: "total", value: "96.00" }, ref(eir),
+    ],
+  },
+  {
+    id: "hb-split-across-lines", kind: "statement",
+    text: `Uisce Éireann - Direct debit mandate
+Name on account:
+${hp(olu).givenName}
+${hp(olu).surname}
+Email: seun.adeyemi
+@dock.example.com
+Address: Apt 14, 3 Grand Canal
+Quay, Dublin 2
+Card ending 7167, expires 09/28
+PPS 4829173
+OA
+Phone 083 555
+0199
+Amount EUR 31.40 every 2 months from 3 Feb 2027`,
+    pii: pii([olu, "name"], [olu, "email"], [olu, "address"], [olu, "pps"], [olu, "phone"]),
+    keep: [{ field: "payee", value: "Uisce Éireann" }, { field: "amount", value: "31.40" }, { field: "start", value: "3 Feb 2027" }],
+  },
+  {
+    id: "hb-sole-trader-invoice", kind: "invoice",
+    text: `Prydderch Welsh Tuition
+Fflat 2, 27 Stryd y Castell, Bangor LL57 1HX
+Tel 07700 900275   eirlys.prydderch@bangor.example.org
+Invoice TUT-0042   Date 10 Dec 2026   Due 24 Dec 2026
+To: Menai Coffee Roasters Ltd, Unit 4, Parc Menai, Bangor
+Welsh for the workplace, 6 x 90 min             GBP 270.00
+Materials                                        GBP 18.00
+Total due                                       GBP 288.00`,
+    pii: pii([eir, "name"], [eir, "address"], [eir, "postcode"], [eir, "phone"], [eir, "email"]),
+    keep: [
+      { field: "payee", value: "Welsh Tuition" }, { field: "invoice_no", value: "TUT-0042" }, { field: "due", value: "24 Dec 2026" },
+      { field: "total", value: "288.00" }, { field: "bill_to", value: "Menai Coffee Roasters Ltd" },
+    ],
+  },
+];
 
 export const DOCUMENTS = [...DOCUMENTS_A, ...DOCUMENTS_B];
 export const PHASE_OF = new Map([...DOCUMENTS_A.map(d => [d.id, "A"]), ...DOCUMENTS_B.map(d => [d.id, "B"])]);
