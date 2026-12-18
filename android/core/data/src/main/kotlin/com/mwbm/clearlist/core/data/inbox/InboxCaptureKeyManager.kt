@@ -30,18 +30,27 @@ public class InboxCaptureKeyManager(
     private val drain: suspend (scope: String) -> Unit = {},
     /** The key store blocks on the Keystore, so it is used here. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * Whether [scope] should have a key at all (P1-L5): only once smart filing is on, or while a capture waits in its outbox, as iOS
+     * registers only once smart filing is on. Someone who never opts in gets no submit credential.
+     */
+    private val wanted: suspend (scope: String) -> Boolean = { true },
 ) {
     public constructor(
         api: InboxApi,
         keys: InboxCaptureKeyStore,
         prefs: PreferenceStore,
         drain: suspend (scope: String) -> Unit,
-    ) : this(api, keys, InboxCaptureKeyFlag(prefs), { InboxDeviceId.current(prefs) }, LABEL, drain)
+        wanted: suspend (scope: String) -> Boolean = { true },
+    ) : this(api, keys, InboxCaptureKeyFlag(prefs), { InboxDeviceId.current(prefs) }, LABEL, drain, wanted = wanted)
 
     public sealed interface Result {
         public data object AlreadyRegistered : Result
 
         public data object Registered : Result
+
+        /** Smart filing is off and nothing waits to be sent: no key is registered. */
+        public data object NotWanted : Result
 
         public data class Failed(
             val error: InboxApiError,
@@ -52,6 +61,7 @@ public class InboxCaptureKeyManager(
     public suspend fun ensureRegistered(scope: String): Result {
         if (scope == ClearList.GUEST_SCOPE) return Result.AlreadyRegistered
         if (loadKey(scope) != null && !flag.isFlagged(scope)) return Result.AlreadyRegistered
+        if (!wanted(scope)) return Result.NotWanted
         val registration =
             try {
                 api.registerCaptureKey(deviceId(), label)

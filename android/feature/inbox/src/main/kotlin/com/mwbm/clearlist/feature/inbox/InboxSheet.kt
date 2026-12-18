@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -74,6 +75,7 @@ import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
+import com.mwbm.clearlist.core.network.inbox.InboxRulesText
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -140,6 +142,12 @@ public fun inboxListQuestionTag(id: String): String = "inbox-list-question-$id"
 
 public fun inboxListOptionTag(list: String): String = "inbox-list-option-$list"
 
+public fun inboxRulesNoteTag(id: String): String = "inbox-rules-note-$id"
+
+public fun inboxRulesAlwaysTag(id: String): String = "inbox-rules-always-$id"
+
+public fun inboxRulesSavedTag(id: String): String = "inbox-rules-saved-$id"
+
 public fun inboxFieldTag(
     action: String,
     field: String,
@@ -199,6 +207,24 @@ public interface InboxHost {
 
     /** False for a suggestion with nowhere to go (a recipe that isn't in a list). */
     public fun canOpenHeadsUp(finding: InboxFinding): Boolean = true
+
+    /** Whether the host makes rules ("Always Do This"); a screenshot's stand-in doesn't, so only the app's own host shows the button. */
+    public val supportsRules: Boolean get() = false
+
+    /** "Always Do This": a rule from a confirmed item (CONTRACT section 14.3 `inbox_rule_from_action`). */
+    public suspend fun alwaysDo(action: InboxActionRow): InboxAlwaysOutcome =
+        InboxAlwaysOutcome.Failed(InboxRulesText.message(InboxApiError.Offline))
+}
+
+/** What "Always Do This" came to: the rule's own explanation to show, or a plain sentence for why not. */
+public sealed interface InboxAlwaysOutcome {
+    public data class Saved(
+        val text: String,
+    ) : InboxAlwaysOutcome
+
+    public data class Failed(
+        val message: String,
+    ) : InboxAlwaysOutcome
 }
 
 /** A list the which-list question offers (iOS `(id, name)`). */
@@ -383,6 +409,9 @@ internal class RowUi(
     val edits = mutableStateMapOf<String, String>()
     var original by mutableStateOf<File?>(null)
 
+    /** What a rule made from an action says, by action (iOS `ruleSaved`). */
+    val ruleSaved = mutableStateMapOf<String, String>()
+
     /** What TalkBack says once an action finished (iOS posts an accessibility announcement); a polite live region reads it. */
     var announcement by mutableStateOf<String?>(null)
 }
@@ -518,6 +547,25 @@ internal fun InboxRowView(
                         ui.working = false
                     }
                 },
+                onAlways =
+                    if (host.supportsRules) {
+                        {
+                            scope.launch {
+                                ui.working = true
+                                when (val outcome = host.alwaysDo(action)) {
+                                    is InboxAlwaysOutcome.Saved -> {
+                                        ui.ruleSaved[action.id] = outcome.text
+                                        ui.note = null
+                                        announce(R.string.inbox_rules_saved_announce)
+                                    }
+                                    is InboxAlwaysOutcome.Failed -> ui.note = outcome.message
+                                }
+                                ui.working = false
+                            }
+                        }
+                    } else {
+                        null
+                    },
             )
         }
         if (row.original != null && row.importId != null) {
@@ -561,6 +609,13 @@ internal fun InboxRowView(
                     contentDescription = said
                 },
             )
+        }
+    }
+    // P1-L4: a preview that is left any other way than its close button (the sheet dismissed) still leaves no file behind.
+    DisposableEffect(ui) {
+        onDispose {
+            ui.original?.let { host.release(it) }
+            ui.original = null
         }
     }
     ui.original?.let { file ->
@@ -625,6 +680,7 @@ private fun ActionCard(
     onSave: () -> Unit,
     onAnswer: (InboxTripChoice) -> Unit,
     onUndo: () -> Unit,
+    onAlways: (() -> Unit)?,
 ) {
     val colors = ClearlistTheme.colors
     val id = action.id.lowercase()
@@ -648,6 +704,10 @@ private fun ActionCard(
         }
         FieldList(action, id, ui, extras.names)
         FlagNotes(action, id)
+        // "Filed by your rule: ..." where a rule filed it, the rule's explanation where it only held it back (S2-02).
+        InboxRulesText.ruleNote(action)?.let { note ->
+            BasicText(note, Modifier.testTag(inboxRulesNoteTag(id)), style = appText(13f, colors.textSecondary))
+        }
         if (action.state == "proposed" && InboxActionKind.fromRaw(action.kind)?.isReconciling == true) {
             InboxReconcileText.question(action)?.let { question ->
                 BasicText(question, Modifier.testTag(inboxQuestionTag(id)), style = appText(15f, colors.text, FontWeight.SemiBold))
@@ -672,7 +732,7 @@ private fun ActionCard(
                     onChooseList,
                 )
             "approved", "applying" -> BasicText(stringResource(R.string.inbox_adding), style = appText(13f, colors.textSecondary))
-            "applied" -> AppliedControls(action, id, ui, destination, kept, openers, onUndo)
+            "applied" -> AppliedControls(action, id, ui, destination, kept, openers, onUndo, onAlways)
         }
     }
 }
@@ -934,6 +994,7 @@ private fun AppliedControls(
     kept: Int,
     openers: InboxOpeners,
     onUndo: () -> Unit,
+    onAlways: (() -> Unit)?,
 ) {
     val colors = ClearlistTheme.colors
     if (kept > 0) {
@@ -967,6 +1028,15 @@ private fun AppliedControls(
                 )
             null -> Unit
         }
+        if (onAlways != null && InboxRulesText.canOfferAlways(action) && ui.ruleSaved[action.id] == null) {
+            PillButton(
+                stringResource(R.string.inbox_rules_always),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxRulesAlwaysTag(id),
+                onClick = onAlways,
+            )
+        }
         if (InboxSheetModel.canUndo(action)) {
             PillButton(
                 stringResource(R.string.inbox_undo),
@@ -976,6 +1046,9 @@ private fun AppliedControls(
                 onClick = onUndo,
             )
         }
+    }
+    ui.ruleSaved[action.id]?.let { saved ->
+        BasicText(saved, Modifier.testTag(inboxRulesSavedTag(id)), style = appText(13f, colors.textSecondary))
     }
 }
 

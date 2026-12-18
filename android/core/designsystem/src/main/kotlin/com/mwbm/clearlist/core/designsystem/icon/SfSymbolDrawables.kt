@@ -301,5 +301,6 @@ internal val sfSymbolsNotDrawn: Map<String, String> =
         "location.fill" to "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
         "photo" to "The half-folded scanners' photo area (ViewsComponentsScannerCamera.swift:439); Choose Photo uses another symbol",
         "suitcase.rolling" to "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
-        "tray.and.arrow.down" to "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift:35): the Smart Inbox is not on Android yet",
+        "tray.and.arrow.down" to "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift): Android draws tray",
+        "bolt.horizontal" to "Settings ▸ Smart Inbox ▸ Capture Shortcuts (ViewsInboxCaptureHelp.swift): Android draws bolt.fill",
     )

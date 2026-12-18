@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        Settings ▸ Smart Inbox, Learned Rules and Capture Shortcuts (A-04). Kept apart from strings.xml; InboxSettingsSourcesTest pins
+        each string to the Swift it comes from (ViewsInboxSettingsSection.swift, ViewsInboxRulesView.swift, ViewsInboxCaptureHelp.swift),
+        apart from the few that are Android's own and say so.
+    -->
+    <!-- ViewsInboxSettingsSection.swift:118 -->
+    <string name="inbox_settings_header">Smart Inbox</string>
+    <!-- ViewsInboxSettingsSection.swift:36 -->
+    <string name="inbox_settings_unavailable">Smart Inbox isn\'t available on your account yet.</string>
+    <!-- ViewsInboxSettingsSection.swift:42 -->
+    <string name="inbox_settings_smart_filing">Smart Filing</string>
+    <!-- ViewsInboxSettingsSection.swift:47-49 -->
+    <string name="inbox_settings_reading">Reading</string>
+    <string name="inbox_settings_lane_instant">Straight Away</string>
+    <string name="inbox_settings_lane_overnight">Overnight</string>
+    <!-- ViewsInboxSettingsSection.swift:53 -->
+    <string name="inbox_settings_auto_file">File Low-Risk Items Automatically</string>
+    <!-- ViewsInboxSettingsSection.swift:59, :63, :67 -->
+    <string name="inbox_settings_digest">Daily Digest</string>
+    <string name="inbox_settings_digest_time">Digest Time</string>
+    <string name="inbox_settings_urgent_alerts">Urgent Alerts</string>
+    <!-- ViewsInboxSettingsSection.swift:78-81 -->
+    <string name="inbox_settings_keep_originals">Keep Originals</string>
+    <string name="inbox_settings_keep_none">Don\'t Keep</string>
+    <string name="inbox_settings_keep_30">30 Days</string>
+    <string name="inbox_settings_keep_90">90 Days</string>
+    <!-- ViewsInboxSettingsSection.swift:30 -->
+    <string name="inbox_settings_retention_note">ClearList removes the originals and text you shared after this time. Records already filed stay in ClearList.</string>
+    <!-- ViewsInboxSettingsSection.swift:92, :97, :108 -->
+    <string name="inbox_settings_export">Export Smart Inbox Data</string>
+    <string name="inbox_settings_delete">Delete Smart Inbox Data</string>
+    <string name="inbox_settings_withdraw">Withdraw Consent</string>
+    <!-- ViewsInboxSettingsSection.swift:122-123 -->
+    <string name="inbox_settings_footer_on">Things you send to ClearList are read and proposed for you to confirm. Automatic filing only covers low-risk items, and you can undo any of it.</string>
+    <string name="inbox_settings_footer_off">Send a booking, receipt, recipe or link to ClearList and have it filed for you. Off by default.</string>
+    <!-- ViewsInboxSettingsSection.swift:27-28 (OWNER REVIEW there), :127 -->
+    <string name="inbox_settings_consent_title">Let ClearList Read What You Send?</string>
+    <string name="inbox_settings_consent_message">To file a booking, receipt, recipe or link you send, ClearList reads it with an AI service. It keeps the original for 30 days, and nothing is filed until you confirm it, unless you turn on automatic filing. You can withdraw this at any time.</string>
+    <string name="inbox_settings_consent_agree">Agree and Turn On</string>
+    <!-- ViewsInboxSettingsSection.swift:135, :31 -->
+    <string name="inbox_settings_delete_title">Delete Smart Inbox Data?</string>
+    <!-- iOS says "this iPhone" (ViewsInboxSettingsSection.swift:31); the rest is word for word. -->
+    <string name="inbox_settings_delete_message">This removes everything the Smart Inbox holds for you, on our servers and on this phone: what you sent, what ClearList read, proposals and learned rules. Records already filed into your lists and trips stay. This can\'t be undone.</string>
+    <!-- ViewsInboxSettingsSection.swift:141, :145 -->
+    <string name="inbox_settings_withdraw_title">Withdraw Consent?</string>
+    <string name="inbox_settings_withdraw_message">Smart filing turns off. What\'s already filed stays.</string>
+    <string name="inbox_settings_cancel">Cancel</string>
+    <!-- Android's own: the digest time's picker (iOS uses a compact date picker). -->
+    <string name="inbox_settings_digest_time_title">Digest Time</string>
+    <string name="inbox_settings_digest_time_save">Save</string>
+
+    <!-- ViewsInboxRulesView.swift:25, :69 -->
+    <string name="inbox_rules_title">Learned Rules</string>
+    <!-- ViewsInboxRulesView.swift:47-48 -->
+    <string name="inbox_rules_empty_title">No Rules Yet</string>
+    <string name="inbox_rules_empty_message">When you file the same kind of item the same way a few times, ClearList suggests a rule here.</string>
+    <!-- ViewsInboxRulesView.swift:56-57 -->
+    <string name="inbox_rules_footer_on">Rules only file things by themselves while automatic filing is on. Sensitive items, payments, shared lists and anything unclear always wait for you.</string>
+    <string name="inbox_rules_footer_off">Automatic filing is off, so rules only suggest. You confirm each item.</string>
+    <!-- ViewsInboxRulesView.swift:61, :88-92 -->
+    <string name="inbox_rules_reset_all">Reset All Rules</string>
+    <string name="inbox_rules_reset_all_title">Reset All Rules?</string>
+    <string name="inbox_rules_reset_all_message">ClearList forgets every rule and the choices it learned from. What\'s already filed stays.</string>
+    <!-- ViewsInboxRulesView.swift:78-86 -->
+    <string name="inbox_rules_reset_title">Reset “%1$s”?</string>
+    <string name="inbox_rules_reset_confirm">Reset Rule</string>
+    <string name="inbox_rules_reset_message">ClearList forgets this rule and the choices it learned from. What\'s already filed stays.</string>
+    <!-- ViewsInboxRulesView.swift:179, :163-169, :176, :186 -->
+    <string name="inbox_rules_edit_title">Edit Rule</string>
+    <string name="inbox_rules_edit_what">What to Do</string>
+    <string name="inbox_rules_edit_file">File It</string>
+    <string name="inbox_rules_edit_dismiss">Suggest Dismissing</string>
+    <string name="inbox_rules_edit_list">List Name (Optional)</string>
+    <string name="inbox_rules_edit_footer">A rule you edit becomes your own. It counts from today.</string>
+    <string name="inbox_rules_edit_save">Save</string>
+    <string name="inbox_rules_cancel">Cancel</string>
+
+    <!-- ViewsInboxCaptureHelp.swift:19, :89 -->
+    <string name="inbox_help_title">Capture Shortcuts</string>
+    <!--
+        Android's own text (house style): iOS's steps are for the Action Button, Back Tap, Siri and Safari, which Android hasn't. These say
+        only what ClearList does today: it takes things from the share sheet. It has no Quick Settings tile, no home screen shortcut and
+        no Assistant phrase for the Smart Inbox, and the page says so.
+    -->
+    <string name="inbox_help_intro">The quickest way to save something is the Share button. Choose ClearList in the share sheet. Which other ways you have depends on your phone and your Android version, and none of them works in every app. You set each one up yourself in Android.</string>
+    <string name="inbox_help_share_title">Share Sheet</string>
+    <string name="inbox_help_share_note">On every phone that runs ClearList, from any app that can share.</string>
+    <string name="inbox_help_share_1">Open the booking, receipt, recipe or page, then tap Share.</string>
+    <string name="inbox_help_share_2">Choose ClearList. If it isn\'t in the first row, tap More or See All.</string>
+    <string name="inbox_help_share_3">With Smart Filing on, ClearList sends it to be read without asking again. Open the Smart Inbox to confirm where it goes.</string>
+    <string name="inbox_help_pin_title">Keep ClearList Near the Top</string>
+    <string name="inbox_help_pin_note">On Android 11 and later, where your phone offers it.</string>
+    <string name="inbox_help_pin_1">Open the share sheet and touch and hold ClearList.</string>
+    <string name="inbox_help_pin_2">Choose Pin, if your phone shows it.</string>
+    <string name="inbox_help_assistant_title">Assistant</string>
+    <string name="inbox_help_assistant_note">Google Assistant and Gemini.</string>
+    <string name="inbox_help_assistant_1">ClearList\'s own Assistant phrases cover lists and shopping. None of them saves to the Smart Inbox yet.</string>
+    <string name="inbox_help_assistant_2">To save something, use the share sheet above.</string>
+    <string name="inbox_help_footer">ClearList can\'t set these up for you, and none of them works in every app or on every phone. It has no Quick Settings tile or home screen shortcut for saving yet. If a step looks different on your phone, search Settings for the name.</string>
+</resources>

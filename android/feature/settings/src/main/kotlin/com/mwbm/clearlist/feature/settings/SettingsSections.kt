@@ -87,11 +87,14 @@ internal fun settingsSections(
     leaveRemindersRefused: Boolean = false,
     /** Settings ▸ Payments (signed in only), right after Shared List Alerts (iOS `PaymentLinksSection`, ViewsSettingsView.swift:122). */
     payments: FormSection? = null,
+    /** Settings ▸ Smart Inbox (signed in only), right after Payments (iOS `InboxSettingsSection`, ViewsSettingsView.swift:129). */
+    inbox: FormSection? = null,
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onBackUpUnassigned, actions),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         payments,
+        inbox,
         appearanceSection(state, actions, onCurrency),
         listsSection(state, actions),
         shoppingSection(state, actions),

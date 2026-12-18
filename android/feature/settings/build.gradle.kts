@@ -41,4 +41,10 @@ iosSourceInputs(
     "ViewsPaymentLinksSection.swift",
     "ViewsSettingsView.swift",
     "UtilitiesPaymentLinks.swift",
+    // InboxSettingsSourcesTest (A-04).
+    "ViewsInboxSettingsSection.swift",
+    "ViewsInboxRulesView.swift",
+    "ViewsInboxCaptureHelp.swift",
+    "ServicesInboxRules.swift",
+    "ServicesInboxSettings.swift",
 )

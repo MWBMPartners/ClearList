@@ -115,6 +115,36 @@ class InboxAccountLifecycleTest {
             assertTrue(rig.server.revoked.isEmpty())
         }
 
+    // P1-L4: a previewed original must not outlive the account it showed.
+    @Test
+    fun `an account that leaves removes the previewed originals`() =
+        runTest {
+            val rig = rig()
+            var originalsRemoved = 0
+            val account = MutableStateFlow(state("alice"))
+            InboxAccountLifecycle(account, rig.manager, rig.outbox, backgroundScope, removeOriginals = { originalsRemoved++ }).follow()
+            runCurrent()
+            assertEquals(0, originalsRemoved)
+            account.value = state(null)
+            waitUntil { originalsRemoved > 0 }
+            assertEquals(1, originalsRemoved)
+        }
+
+    @Test
+    fun `signing out removes the previewed originals too`() =
+        runTest {
+            val rig = rig()
+            var originalsRemoved = 0
+            InboxAccountLifecycle(
+                MutableStateFlow(state("alice")),
+                rig.manager,
+                rig.outbox,
+                backgroundScope,
+                removeOriginals = { originalsRemoved++ },
+            ).willSignOut("alice")
+            assertEquals(1, originalsRemoved)
+        }
+
     @Test
     fun `a rejected key is replaced at once for the signed in account only`() =
         runTest {

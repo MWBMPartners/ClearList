@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -373,7 +374,7 @@ internal fun temperatureUnitName(unit: TemperatureUnit): String =
  * side by side; a tap opens [entries] with the chosen one ticked.
  */
 @Composable
-private fun <T> MenuPickerRow(
+internal fun <T> MenuPickerRow(
     position: RowPosition,
     title: String,
     tag: String,
@@ -382,6 +383,7 @@ private fun <T> MenuPickerRow(
     selection: T,
     name: @Composable (T) -> String,
     onPick: (T) -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = ClearlistTheme.colors
     var open by remember { mutableStateOf(false) }
@@ -390,7 +392,8 @@ private fun <T> MenuPickerRow(
         FormRow(
             position,
             Modifier
-                .clickable(role = Role.DropdownList) { open = true }
+                .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
+                .alpha(if (enabled) 1f else DISABLED_PICKER_ALPHA)
                 .clearAndSetSemantics {
                     testTag = tag
                     contentDescription = title
@@ -520,3 +523,6 @@ private val PICKER_ICON_WIDTH = 28.dp
 private val STACKED_VALUE_INDENT = 12.dp
 private val STACKED_SPACING = 10.dp
 private val MENU_RADIUS = 22.dp
+
+/** A picker row that is off draws at half strength, as a disabled iOS control dims. */
+private const val DISABLED_PICKER_ALPHA = 0.5f

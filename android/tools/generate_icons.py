@@ -359,7 +359,8 @@ NOT_DRAWN = {
     "doc.richtext": "Choose PDF's icon (ViewsBookingImportView.swift:265): Android draws doc.text",
     "envelope.open": "Trip ▸ More ▸ Import Booking… (ViewsTripRootView.swift:353): Android draws envelope",
     "suitcase.rolling": "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
-    "tray.and.arrow.down": "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift:35): the Smart Inbox is not on Android yet",
+    "tray.and.arrow.down": "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift): Android draws tray",
+    "bolt.horizontal": "Settings ▸ Smart Inbox ▸ Capture Shortcuts (ViewsInboxCaptureHelp.swift): Android draws bolt.fill",
 }
 
 # How large a glyph sits inside a ring or disc, as a share of the icon (Material's circled icons use about this).

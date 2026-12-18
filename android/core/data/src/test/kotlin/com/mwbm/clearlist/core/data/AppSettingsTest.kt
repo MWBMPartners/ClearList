@@ -15,6 +15,7 @@ import java.time.Instant
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -259,5 +260,12 @@ class AppSettingsTest {
         )
         // Every Settings-screen choice moves with the app's data, as iOS restores UserDefaults.
         assertTrue(AppSetting.ALL.take(17).all { it.backedUp })
+    }
+
+    // P1-M2: the smart-filing opt-in is the signed-in account's, so a backup or a new phone never carries it.
+    @Test
+    fun `the smart filing switch is not backed up and is off by default`() {
+        assertFalse(AppSetting.INBOX_SMART_FILING.backedUp)
+        assertFalse(AppSetting.INBOX_SMART_FILING.default)
     }
 }

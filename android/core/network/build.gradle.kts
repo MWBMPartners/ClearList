@@ -19,7 +19,12 @@ dependencies {
 val iosTripAiSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
 tasks.withType<Test>().configureEach {
     inputs
-        .files(fileTree(iosTripAiSources) { include("*TripAI*.swift") })
-        .withPropertyName("iosTripAiSources")
+        .files(
+            fileTree(iosTripAiSources) {
+                include("*TripAI*.swift")
+                // InboxSourcesTest: the words of the settings, rules and export models (A-04).
+                include("ServicesInboxRules.swift", "ServicesInboxSettings.swift", "ServicesInboxExport.swift", "ServicesInboxNotify.swift")
+            },
+        ).withPropertyName("iosTripAiSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }

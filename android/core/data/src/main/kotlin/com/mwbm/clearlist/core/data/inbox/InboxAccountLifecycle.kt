@@ -29,6 +29,8 @@ public class InboxAccountLifecycle(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** The store of the account's rows (A-03): it drops its cache, pending acknowledgements and ledger as an account leaves. */
     private val state: () -> InboxStateForgetter? = { null },
+    /** Removes the previewed originals' temporary files (P1-L4): a preview must not outlive the account it showed. */
+    private val removeOriginals: suspend () -> Unit = {},
 ) {
     /** The signed-in account's scope, or null (guest). */
     private val current: String? get() =
@@ -72,5 +74,6 @@ public class InboxAccountLifecycle(
         withContext(io) { runCatching { outbox.removeAccountData(account) }.onFailure { if (it !is IOException) throw it } }
         keys.forget(account)
         state()?.forget(account)
+        withContext(io) { runCatching { removeOriginals() } }
     }
 }

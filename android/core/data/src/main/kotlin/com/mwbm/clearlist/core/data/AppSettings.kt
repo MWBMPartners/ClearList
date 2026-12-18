@@ -261,9 +261,10 @@ public class AppSetting<T> private constructor(
         /**
          * Smart Inbox: file what is shared and captured automatically, off until turned on, read and written through
          * [com.mwbm.clearlist.core.data.inbox.InboxSmartFiling] only (iOS `InboxSmartFiling.defaultsKey`, ServicesInboxUploader.swift).
-         * Its settings row arrives with the Smart Inbox settings (A-04), so it is not in [ALL] yet.
+         * Not backed up and cleared whenever an account leaves (P1-M2): it is the signed-in account's opt-in, so a restore or the next
+         * account on the phone never inherits it. Its settings row is Settings ▸ Smart Inbox (A-04), which reads the server's.
          */
-        internal val INBOX_SMART_FILING: AppSetting<Boolean> = bool("clearlist.inbox.smartFiling", false)
+        internal val INBOX_SMART_FILING: AppSetting<Boolean> = bool("clearlist.inbox.smartFiling", false, backedUp = false)
 
         /** Every setting, in the order above. */
         public val ALL: List<AppSetting<*>> =
