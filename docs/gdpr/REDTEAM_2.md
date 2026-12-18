@@ -173,3 +173,63 @@ member's own values to the layer. Pass `receipt.booking` through the same sensit
 - Corpus checks: every canary found is about someone the document holds, unique ids, 35 or more documents, and the common
   request checks (headers, no metadata, fixed system prompts) all pass.
 - Checksum-valid values were generated, not looked up; none belongs to a real person.
+
+## Outcome (round R-03)
+
+Round R-03 fixed classes a and c and the losses, on the rules' own invented examples (`gdpr-pii.test.mjs`, "R-03 …"), never
+on the hold-out's strings: no person's name, number or address from `holdout2-*.mjs` is in production code. The harness now
+passes the member's own display name and e-mail as known names on the Inbox and parse-receipt paths, as production does (the
+member is the person the document holds most canaries of), and keeps a run with none (`<path>.nonames`) for the worst case.
+Hold-out 1 runs the same way. Measured with `GDPR_PRINT=1 node supabase/tests/gdpr-holdout2.test.mjs`.
+
+| Hold-out 2 | Before | After, known names (production) | After, no names |
+| --- | --- | --- | --- |
+| Leaks, unique (a / b / c) | 67 (41 / 19 / 7) | 14 (0 / 14 / 0) | 18 (0 / 18 / 0) |
+| Leaks, ratchet entries | 398 | 91 | 115 |
+| Losses, unique | 10 (9 a, 1 b) | 1 (a choice, below) | 1 |
+| Losses, ratchet entries | 38 | 6 | 6 |
+
+Every remaining entry is marked `// residue:` (PII_LAYER.md, "Limits"): bare first names of people who are not the member (4),
+nicknames (5), free-text Article 9 (4), a secret given in a chat reply with no label (1), and, with no names only, the member's
+own name with no label (4: the bank line, the OCR noise, "Mitsa (Papageorgiou)", the voice note's "this is …"). One class b
+entry closed by rule: the untimestamped chat's speaker ("Sukarsih: …"). Hold-out 1: 10 unique leaks (63 entries) before; 8 on
+the Inbox paths with known names (the member's own bare name in two notes closes), 10 with none; no loss either way. The egress
+corpus stays at 0 leaks and 0 losses, and the redaction plan's shared vectors are unchanged.
+
+What closed which finding:
+
+- **Names (a):** labels in Turkish, Greek (both scripts), Arabic (with an Arabic-script value too) and Portuguese; German
+  insurance and English finance roles; `Seller is`, `Organizer:`; greetings in those languages and after a sentence's end
+  (`#1482: Hi …`); a middle initial; a name in brackets after a name; chat-export speakers (`[date, time] Name:`, and plain
+  `Name:` when two speakers each write two prose lines); iCalendar `CN=`; a sole trader's `From:` line. An id's label after
+  a name ends it, so `Employee: … SIN 528 …` gives both. Known names: Greek and Cyrillic in Latin letters, and a member's
+  e-mail as initial and surname.
+- **Postcodes (a):** Canadian `A1A 1A1` everywhere; Portuguese, Greek and Swedish, Polish, Brazilian and bare five- or
+  six-digit codes only beside a personal street, under one or after an address label (never a year).
+- **Ids (a):** check digits for SIN, TFN, Medicare, Steuer-ID, AHV, personnummer and VIN; labels for those and for AFM, TC
+  Kimlik, employee, staff and `sicil` numbers, Matrikelnummer, library cards, an Rx number, an IMEI (above the card rule);
+  passport MRZ lines; an opaque `fp_enroll_…` token; a value in brackets after its label.
+- **Secrets (a):** a new `SECRET` kind, never restored (no schema field takes one; the booking prompt forbids one): Wi-Fi,
+  WLAN, password, passcode and PIN values that read as secrets; entry codes moved here from `ID`.
+- **Lexicon and streets (a):** ADHD medicines; a dosed prescription cue in the languages where it also means "recipe";
+  `Odos`, `Rathad`, `Sokak`, `Caddesi`, `ul.`, Scandinavian compounds; `No: 17` house numbers; `Daire` and `3rd floor`.
+- **c1, `receipt.booking`:** strict mode, chosen over a refusal (PII_LAYER.md, "Strict mode"). A booking text the Inbox's gate
+  would stop is placeholdered more strictly: name-like runs, numbers that are not dates, times, prices, flight or train
+  numbers or a venue's room or gate, and specialty words. The pharmacy SMS, the NHS letter, the mental-health appointment and
+  the passport MRZ mail go strict on this path and keep every needed value (date, time, clinic, room, city); all their
+  canaries are held. `gdpr-booking-strict.test.mjs` tests both outcomes on one invented letter: the strict read on
+  parse-receipt and the Inbox's refusal.
+- **c2, `receipt.bill`:** the paths differed because the Inbox's `prepareSource` collapses runs of white space before
+  placeholdering, while parse-receipt placeholders the OCR text as printed; the street rule allowed two spaces at most
+  between a street's words, so `Wellesley   Mews` was missed on the bill path only. It now reads up to three (an OCR
+  column's padding). Folding wide gaps for every rule was tried and dropped: it joined a name to the next column's label.
+- **c3, known names:** above.
+- **Losses:** receipt and order numbers are kept (`Receipt …`, `Kvitto`, `Sipariş No`); a company's tax number after its
+  legal form is kept (the class b loss); `c/ IVA 23%` is a rate, not a street; a letterhead under a document title or with
+  a legal form and tax number, and `Appointment confirmed - … Clinic`, keep their streets; a shop's `Pick up by Dec 22 at …`
+  keeps its street; a city an e-mail spells is a name only in a person context (`Munich weekend`); the Arabic booking label
+  and the German parcel label make the reference and the tracking number restorable.
+
+One loss is new and kept on purpose: the Swedish pharmacy receipt's `Concerta 36 mg, 30 st` is an item the corpus wants in
+clear, and an Article 9 medicine the brief wants hidden. It is a `HEALTH` placeholder, restored in the reply, so the receipt
+line still reaches the person; the ratchet lists it as `// residue: Article 9 placeholder over a plain item`.

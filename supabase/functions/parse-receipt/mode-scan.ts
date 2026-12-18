@@ -32,19 +32,29 @@ export interface ModeSpec<B> {
   preflight?(body: B, apiKey: string, fetcher: typeof fetch): Promise<[number, string, string] | null>;
   /** True: a timeout while reading the reply body is a 504 NETWORK like one on the call (grocery and bill keep the 502). */
   readTimeoutIsNetwork?: boolean;
+  /** Whether a shared `text` is a sensitive document (health, identity, bank, legal), read from the original and from
+   *  its placeholdered form: it is then placeholdered in strict mode (G-D1, R-03; docs/gdpr/PII_LAYER.md). */
+  sensitive?(original: string, placeholdered: string): boolean;
 }
 
 /** The body as the provider gets it (G-D1): its text (`ocrText`, `text`) with every personal value a placeholder, and
- *  the map to restore them. Images and PDFs stay as they are (the device redacts those). */
-export function placeholderBody<B>(body: B, ctx: PiiContext = {}): { body: B; map: PiiMap } {
+ *  the map to restore them. Images and PDFs stay as they are (the device redacts those). A shared `text` that
+ *  [sensitive] calls a sensitive document is placeholdered in strict mode (`strict` is then true): every name-like run
+ *  and every number but dates, times, prices, flight and train numbers and a venue's room or gate. A redacted photo's
+ *  `ocrText` is never strict: its labels must be the ones the device drew from the plan. */
+export function placeholderBody<B>(body: B, ctx: PiiContext = {}, sensitive?: (original: string, placeholdered: string) => boolean):
+  { body: B; map: PiiMap; strict: boolean } {
   const fields = body as Record<string, unknown>;
   for (const key of ["ocrText", "text"]) {
     if (typeof fields[key] === "string" && fields[key] !== "") {
-      const t = tokenise(fields[key] as string, ctx);
-      return { body: { ...fields, [key]: t.text } as B, map: t.map };
+      const original = fields[key] as string;
+      let t = tokenise(original, ctx);
+      const strict = key === "text" && sensitive !== undefined && sensitive(original, t.text);
+      if (strict) t = tokenise(original, { ...ctx, strict: true });
+      return { body: { ...fields, [key]: t.text } as B, map: t.map, strict };
     }
   }
-  return { body, map: new PiiMap() };
+  return { body, map: new PiiMap(), strict: false };
 }
 
 /** Calls Claude for a reserved scan. Every path out records the outcome, and every failure gives the reserved scan back.
@@ -73,7 +83,7 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
   };
   const m = spec.messages;
   // The map lives in this call only: never logged, stored or sent.
-  const sent = placeholderBody(body, pii);
+  const sent = placeholderBody(body, pii, spec.sensitive);
 
   try {
     const refused = await spec.preflight?.(sent.body, apiKey, fetcher);

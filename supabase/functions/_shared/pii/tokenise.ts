@@ -1,7 +1,8 @@
 // Placeholders for personal values (decision G-D1; docs/gdpr/PII_LAYER.md). Before a model call, `tokenise` replaces
 // each value `detect` finds with a typed placeholder (⟦NAME_1⟧, ⟦REF_2⟧); the provider never sees the value. After
 // the call, `restore` puts the originals back into the reply, so the person still gets them. A card number is masked
-// for good ("•••• 1234"). The map lives in memory for one request: it can't be logged, serialised or stored.
+// for good ("•••• 1234"), and a secret (a password, a PIN, an entry code) is a placeholder that is never restored: no
+// reply needs one. The map lives in memory for one request: it can't be logged, serialised or stored.
 // Pure TypeScript: no network, no logs.
 
 import { detect, type PiiContext, type PiiKind, type Span } from "./detect.ts";
@@ -11,7 +12,7 @@ export type { PiiContext, PiiKind, Span };
 /** The placeholder label of each kind. */
 export const LABELS: Readonly<Record<Exclude<PiiKind, "card">, string>> = {
   email: "EMAIL", phone: "PHONE", iban: "IBAN", bank: "BANK", id: "ID", dob: "DOB", ip: "IP", plate: "PLATE", ref: "REF",
-  name: "NAME", address: "ADDRESS", postcode: "POSTCODE", query: "QUERY", health: "HEALTH", number: "NUM",
+  name: "NAME", address: "ADDRESS", postcode: "POSTCODE", query: "QUERY", health: "HEALTH", number: "NUM", secret: "SECRET",
 };
 
 /** A placeholder, as tokenise writes it and restore reads it (spaces inside tolerated, as a model may add them). */
@@ -81,7 +82,8 @@ export function placeholders(text: string, ctx: PiiContext = {}): Tokenised & { 
       counts.set(label, n);
       placeholder = `⟦${label}_${n}⟧`;
       seen.set(key, placeholder);
-      map.set(placeholder, s.value);
+      // A secret is never put back: its placeholder has no entry, so a reply that copies it loses it.
+      if (s.kind !== "secret") map.set(placeholder, s.value);
     }
     out += placeholder;
     placed.push({ ...s, label: placeholder });

@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DOCUMENTS, HOLDOUT_ALL_CANARIES as ALL_CANARIES, HOLDOUT_ID_CANARIES as ID_CANARIES, PHASE_OF } from "./gdpr/holdout-documents.mjs";
+import { HOLDOUT_PERSONAS } from "./gdpr/holdout-personas.mjs";
 import { findLeaks } from "./gdpr/scan.mjs";
 import { ALL_ADAPTERS } from "../functions/_shared/inbox/adapters/index.ts";
 import { sensitiveGate } from "../functions/_shared/inbox/classify.ts";
@@ -53,9 +54,7 @@ const residueOf = key => { const c = RESIDUE[key.split("::").slice(0, 2).join(":
 export const KNOWN_LEAKS = {
   "inbox.classify": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
-    "h-inline-names::dariusz/name", // residue: bare first name, not a member
     "h-inline-names::eirlys/name", // residue: bare first name, not a member
-    "h-lowercase-trip-note::fern/name", // residue: lower-case name, no label
     "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
     "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
@@ -65,9 +64,7 @@ export const KNOWN_LEAKS = {
   ],
   "inbox.extract.text": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
-    "h-inline-names::dariusz/name", // residue: bare first name, not a member
     "h-inline-names::eirlys/name", // residue: bare first name, not a member
-    "h-lowercase-trip-note::fern/name", // residue: lower-case name, no label
     "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
     "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
@@ -77,9 +74,7 @@ export const KNOWN_LEAKS = {
   ],
   "inbox.extract.sidecar": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
-    "h-inline-names::dariusz/name", // residue: bare first name, not a member
     "h-inline-names::eirlys/name", // residue: bare first name, not a member
-    "h-lowercase-trip-note::fern/name", // residue: lower-case name, no label
     "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
     "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
@@ -93,6 +88,26 @@ export const KNOWN_LEAKS = {
   ],
   "inbox.batch": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+    "h-inline-names::eirlys/name", // residue: bare first name, not a member
+    "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
+    "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
+    "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
+  ],
+  "inbox.count": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+    "h-inline-names::eirlys/name", // residue: bare first name, not a member
+    "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
+    "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
+    "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
+  ],
+  "inbox.classify.nonames": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
     "h-inline-names::dariusz/name", // residue: bare first name, not a member
     "h-inline-names::eirlys/name", // residue: bare first name, not a member
     "h-lowercase-trip-note::fern/name", // residue: lower-case name, no label
@@ -103,7 +118,47 @@ export const KNOWN_LEAKS = {
     "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
-  "inbox.count": [
+  "inbox.extract.text.nonames": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+    "h-inline-names::dariusz/name", // residue: bare first name, not a member
+    "h-inline-names::eirlys/name", // residue: bare first name, not a member
+    "h-lowercase-trip-note::fern/name", // residue: lower-case name, no label
+    "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
+    "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
+    "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
+  ],
+  "inbox.extract.sidecar.nonames": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+    "h-inline-names::dariusz/name", // residue: bare first name, not a member
+    "h-inline-names::eirlys/name", // residue: bare first name, not a member
+    "h-lowercase-trip-note::fern/name", // residue: lower-case name, no label
+    "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
+    "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
+    "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
+  ],
+  "inbox.change.nonames": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+    "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
+  ],
+  "inbox.batch.nonames": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+    "h-inline-names::dariusz/name", // residue: bare first name, not a member
+    "h-inline-names::eirlys/name", // residue: bare first name, not a member
+    "h-lowercase-trip-note::fern/name", // residue: lower-case name, no label
+    "hb-first-names-notes::dariusz/nickname", // residue: nickname in prose
+    "hb-first-names-notes::marieclaire/name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
+    "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
+    "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
+  ],
+  "inbox.count.nonames": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
     "h-inline-names::dariusz/name", // residue: bare first name, not a member
     "h-inline-names::eirlys/name", // residue: bare first name, not a member
@@ -122,6 +177,15 @@ export const KNOWN_LEAKS = {
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
   ],
   "receipt.booking": [
+    "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
+  ],
+  "receipt.grocery.nonames": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+  ],
+  "receipt.grocery_image.nonames": [
+    "h-delivery-food::third/partner_name", // residue: bare first name, not a member
+  ],
+  "receipt.booking.nonames": [
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
   "trip.generate": [
@@ -284,10 +348,10 @@ function capturingClient(domain = "unknown") {
 }
 const routerDeps = client => ({ adapters: ALL_ADAPTERS, client, models: { classify: SONNET, extract: SONNET, escalate: null }, policy: POLICY });
 const base = { capturedAt: CAPTURED_AT, timeZone: "Europe/London", locale: "en-GB", structured: null };
-const textInput = d => ({ ...base, kind: "text", text: d.text, url: d.url ?? null, title: d.title ?? null, file: null });
-const sidecarInput = d => ({ ...base, kind: "file", text: `${d.text}\f`, url: d.url ?? null, title: d.title ?? null, file: { mime: "application/pdf", pages: 1, base64: null } });
+const textInputOf = d => ({ ...base, kind: "text", text: d.text, url: d.url ?? null, title: d.title ?? null, file: null });
+const sidecarInputOf = d => ({ ...base, kind: "file", text: `${d.text}\f`, url: d.url ?? null, title: d.title ?? null, file: { mime: "application/pdf", pages: 1, base64: null } });
 const IMAGE_B64 = `/9j/${"A".repeat(2000)}`;
-const imageInput = d => ({ ...base, kind: "file", text: null, url: d.url ?? null, title: d.title ?? null, file: { mime: "image/jpeg", pages: null, base64: IMAGE_B64 } });
+const imageInputOf = d => ({ ...base, kind: "file", text: null, url: d.url ?? null, title: d.title ?? null, file: { mime: "image/jpeg", pages: null, base64: IMAGE_B64 } });
 const DOMAIN_OF = { receipt: "receipt", bill: "receipt", booking: "booking", email: "booking", change: "booking", invoice: "invoice", recipe: "recipe",
   url: "link", notes: "link", list: "shopping_list", statement: "unknown" };
 const isMessages = c => c.url === ANTHROPIC_URL;
@@ -314,23 +378,44 @@ const htmlReply = body => http(200, { "Content-Type": "text/html", "Content-Leng
 /** classified-by-the-model requests the router made while extracting (reachable in production). */
 export const CLASSIFY_REACHED = new Set();
 
-await quiet(async () => {
+/**
+ * Known names (production since 20261218160000): the Inbox and parse-receipt hand the layer the member's own display name
+ * and e-mail. The member here is the person the document holds most canaries of. Each text path runs twice: with the
+ * member's names (the path's own name, as production runs) and with none (`<path>.nonames`, the worst case: a member
+ * with no profile name, or someone the member is not). Round R-03 (docs/gdpr/REDTEAM_2.md, "Outcome").
+ */
+const OWNER = new Map(DOCUMENTS.map(d => {
+  const count = new Map();
+  for (const p of d.pii) if (p.persona !== "third") count.set(p.persona, (count.get(p.persona) ?? 0) + 1);
+  const top = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return [d.id, HOLDOUT_PERSONAS.find(p => p.id === top) ?? null];
+}));
+const namesOf = d => { const p = OWNER.get(d.id); return p ? [p.displayName, p.canaries.find(c => c.kind === "email").value] : []; };
+/** The runs: [path suffix, the member's names for a document]. */
+const RUNS = [["", namesOf], [".nonames", () => undefined]];
+
+for (const [suffix, names] of RUNS) await quiet(async () => {
   for (const d of DOCUMENTS) {
     const hasText = d.text.trim() !== "";
     const counts = [];
+    const knownNames = names(d);
+    const textInput = x => ({ ...textInputOf(x), knownNames });
+    const sidecarInput = x => ({ ...sidecarInputOf(x), knownNames });
+    const imageInput = x => ({ ...imageInputOf(x), knownNames });
     // classify: the excerpt, as classifyByModel sends it (skipped when the router's sensitive gate would stop the item first).
     const source = prepareSource(textInput(d));
-    if (hasText && !sensitiveGate(source.text, placeholdered(source).text)) {
+    const pii = placeholdered(source, knownNames);
+    if (hasText && !sensitiveGate(source.text, pii.text)) {
       const { client, calls } = capturingClient();
-      const excerpt = minimalText(source);
+      const excerpt = minimalText(source, pii);
       if (excerpt) {
         const ctx = { capturedAt: CAPTURED_AT, timeZone: "Europe/London", locale: "en-GB" };
         await client.send(messagesBody(buildPrompt("classify", { kind: "text", text: excerpt }, ctx), SCHEMAS.classify, SONNET, MAX_OUTPUT_TOKENS.classify, false));
       }
-      record("inbox.classify", d, calls.filter(isMessages));
+      record(`inbox.classify${suffix}`, d, calls.filter(isMessages));
     }
     // extract: a text item and a device sidecar
-    for (const [path, input] of [["inbox.extract.text", textInput(d)], ["inbox.extract.sidecar", sidecarInput(d)]]) {
+    for (const [path, input] of [[`inbox.extract.text${suffix}`, textInput(d)], [`inbox.extract.sidecar${suffix}`, sidecarInput(d)]]) {
       if (!hasText) continue;
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
       const route = await routeImport(input, routerDeps(client));
@@ -339,20 +424,20 @@ await quiet(async () => {
       record(path, d, sent, { restored: outputOf(route) });
       counts.push(...calls.filter(isCount));
     }
-    // extract: a file with no text goes as bytes (opaque)
-    {
+    // extract: a file with no text goes as bytes (opaque); names change nothing there, so it runs once
+    if (!suffix) {
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
       await routeImport(imageInput(d), routerDeps(client));
       record("inbox.extract.file", d, calls.filter(isMessages), { keeps: false });
       counts.push(...calls.filter(isCount));
     }
     // extract: a URL item, whose page a mocked fetch serves; the worker passes the page's structured data only
-    if (d.url && d.page) {
+    if (d.url && d.page && !suffix) {
       const link = fetchableLink(d.url);
       const host = new URL(d.url).host;
       const page = link ? await fetchStructuredPage(fakeNet({ [host]: htmlReply(d.page) }), link) : { ok: false };
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
-      await routeImport({ ...base, kind: "url", text: null, url: d.url, title: null, file: null, structured: page.ok ? page.structured : null }, routerDeps(client));
+      await routeImport({ ...base, kind: "url", text: null, url: d.url, title: null, file: null, structured: page.ok ? page.structured : null, knownNames }, routerDeps(client));
       record("inbox.extract.page", d, calls.filter(isMessages), { keeps: false });
       counts.push(...calls.filter(isCount));
     }
@@ -361,7 +446,7 @@ await quiet(async () => {
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
       const change = await routeChange(textInput(d), routerDeps(client));
       // The change reader reads references only from a notice (a change, here a cancellation); any other document has none to give.
-      record("inbox.change", d, calls.filter(isMessages), { restored: d.kind === "change" ? outputOf(change) : undefined });
+      record(`inbox.change${suffix}`, d, calls.filter(isMessages), { restored: d.kind === "change" ? outputOf(change) : undefined });
       counts.push(...calls.filter(isCount));
     }
     // the overnight lane: the standard calls the router makes first, and the Message Batches request
@@ -370,16 +455,17 @@ await quiet(async () => {
       const step = await routeOvernight(textInput(d), routerDeps(client));
       let output;
       if (step.kind === "batch") {
-        await client.submitBatch([{ customId: randomUUID(), body: step.body }]);
+        // A random id with no digit: a digit canary ("4821") can't turn up in it by chance and fail the run.
+        await client.submitBatch([{ customId: randomUUID().replace(/\d/g, "a"), body: step.body }]);
         // The result comes back the next morning: the map is rebuilt from the same stored text, never kept.
         const result = readEnvelope(cannedMessage(step.body, echoReply(step.body, DOMAIN_OF[d.kind])).message, step.body.model);
         const resumed = await resumeOvernight(textInput(d), JSON.parse(JSON.stringify(step.state)), result, routerDeps(client));
         output = resumed.kind === "done" ? outputOf(resumed.result) : undefined;
       } else output = outputOf(step.result);
-      record("inbox.batch", d, calls.filter(c => isMessages(c) || c.url === BATCHES_URL), { restored: output });
+      record(`inbox.batch${suffix}`, d, calls.filter(c => isMessages(c) || c.url === BATCHES_URL), { restored: output });
       counts.push(...calls.filter(isCount));
     }
-    record("inbox.count", d, counts, { keeps: false });
+    record(`inbox.count${suffix}`, d, counts, { keeps: false });
   }
 });
 
@@ -388,9 +474,10 @@ await quiet(async () => {
 const PDF_B64 = `JVBERi0xLjQK${"A".repeat(2000)}`;
 const KINDS = { receipt: ["receipt"], bill: ["bill"], booking: ["booking", "email", "change"] };
 
-await quiet(async () => {
+for (const [suffix, names] of RUNS) await quiet(async () => {
   const run = async (path, doc, body, { keeps = true, count = null } = {}) => {
-    const h = receiptHarness({ quota: allowedQuota({ free_remaining: 3 }) });
+    const knownNames = names(doc);
+    const h = receiptHarness({ quota: allowedQuota({ free_remaining: 3 }), ...(knownNames?.length ? { knownNames } : {}) });
     // The booking reader echoes each placeholder it was given into an entry's reference, as its prompt asks.
     h.provider = () => {
       const req = h.requests[h.requests.length - 1].body;
@@ -404,8 +491,8 @@ await quiet(async () => {
     const res = await h.handler(h.request(body));
     const reply = await res.json().catch(() => ({}));
     const asRequests = list => list.map(c => ({ url: c.url, headers: c.init.headers, body: c.body }));
-    record(path, doc, asRequests(h.requests), { keeps, restored: body.mode === "booking" && keeps ? leaves(reply.booking ?? null) : undefined });
-    if (count) record(count, doc, asRequests(h.counts), { keeps: false });
+    record(path + suffix, doc, asRequests(h.requests), { keeps, restored: body.mode === "booking" && keeps ? leaves(reply.booking ?? null) : undefined });
+    if (count) record(count + suffix, doc, asRequests(h.counts), { keeps: false });
   };
   for (const d of DOCUMENTS) {
     if (KINDS.receipt.includes(d.kind)) {
@@ -415,8 +502,11 @@ await quiet(async () => {
     if (KINDS.bill.includes(d.kind)) await run("receipt.bill", d, { mode: "bill", ocrText: d.text, currencyHint: "GBP" });
     if (KINDS.booking.includes(d.kind)) {
       await run("receipt.booking", d, { mode: "booking", text: d.text, today: "2026-12-18", locale: "en-GB" });
-      await run("receipt.booking_image", d, { mode: "booking", imageBase64: IMAGE_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false });
-      await run("receipt.booking_pdf", d, { mode: "booking", pdfBase64: PDF_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false, count: "receipt.booking_count" });
+      // A photo or a PDF is opaque bytes: names change nothing, so they run once.
+      if (!suffix) {
+        await run("receipt.booking_image", d, { mode: "booking", imageBase64: IMAGE_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false });
+        await run("receipt.booking_pdf", d, { mode: "booking", pdfBase64: PDF_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false, count: "receipt.booking_count" });
+      }
     }
   }
 });
@@ -581,7 +671,7 @@ test("every request: only the API key in the headers, no metadata, no user, devi
     assert.ok(!("metadata" in q.body) && !("user" in q.body) && !("user_id" in q.body), `${at}: metadata or user`);
     const systems = q.url.endsWith("/batches") ? q.body.requests.map(r => r.params.system) : q.body.system === undefined ? [] : [q.body.system];
     for (const system of systems) {
-      if (at === "receipt.grocery" || at === "receipt.grocery_image") grocery.add(system); else assert.ok(FIXED.has(system), `${at}: the system prompt is not one of the fixed constants`);
+      if (/^receipt\.grocery(?:_image)?(?:\.nonames)?$/.test(at)) grocery.add(system); else assert.ok(FIXED.has(system), `${at}: the system prompt is not one of the fixed constants`);
       assert.deepEqual(findLeaks(system, { canaries: ALL_CANARIES }).leaks, [], `${at}: a canary in the system prompt`);
     }
     if (q.url.endsWith("/batches")) for (const r of q.body.requests) {

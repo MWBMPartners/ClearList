@@ -3,6 +3,7 @@ import { bookingPayload, bookingRequest } from "./booking.ts";
 import { COUNT_TOKENS_URL } from "./anthropic.ts";
 import { BookingParseError, parseBookingJson, type BookingBody } from "./booking-validation.ts";
 import type { ModeSpec } from "./mode-scan.ts";
+import { sensitiveGate } from "../_shared/inbox/classify.ts";
 
 const UNREADABLE = "Couldn't read the booking's details. Please try again.";
 
@@ -43,4 +44,8 @@ export const BOOKING_MODE: ModeSpec<BookingBody> = {
   parseErrors: error => error instanceof BookingParseError ? [422, "Couldn't find a booking in this.", error.code] : null,
   preflight: pdfPreflight,
   readTimeoutIsNetwork: true,
+  // R-03: a booking the person imports on purpose may be a clinic's letter or a pharmacy's message. The Inbox's gate
+  // stops such a document; here it is read in strict mode instead, so the appointment's date, time, clinic and city are
+  // still read and everything else that could name or describe the person is a placeholder (docs/gdpr/PII_LAYER.md).
+  sensitive: (original, placeholdered) => sensitiveGate(original, placeholdered) !== null,
 };
