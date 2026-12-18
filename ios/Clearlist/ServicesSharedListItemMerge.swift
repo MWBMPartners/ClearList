@@ -475,7 +475,8 @@ struct SyncedItemFields: Equatable, Codable {
         quantity = ServerBounds.quantity(item.quantity)
         unit = item.unit
         category = item.category.rawValue
-        isChecked = item.isChecked
+        // A tick waiting to be sent (shown as pending already) goes up as a tick.
+        isChecked = item.isChecked || item.tickAsked == true
         sortOrder = item.sortOrder
         notes = item.notes
         price = ServerBounds.amount(item.estimatedPrice)
@@ -789,7 +790,9 @@ struct SyncedItemFields: Equatable, Codable {
         if item.quantity != quantity { item.quantity = quantity }
         if item.unit != unit { item.unit = unit }
         if let aisle = AisleCategory(rawValue: category), item.category != aisle { item.category = aisle }
-        if item.isChecked != isChecked { item.isChecked = isChecked }
+        // A tick still asked for stays shown as waiting until the server answers (`takeStoredTick`).
+        let shownChecked = isChecked && item.tickAsked != true
+        if item.isChecked != shownChecked { item.isChecked = shownChecked }
         if item.sortOrder != sortOrder { item.sortOrder = sortOrder }
         if item.notes != notes { item.notes = notes }
         if item.estimatedPrice != price { item.estimatedPrice = price }
@@ -869,6 +872,8 @@ enum ItemAttribution {
         if let added = remote.userId?.lowercased(), item.addedByUserID != added { item.addedByUserID = added }
         let ticker = remote.isChecked ? remote.checkedById?.lowercased() : nil
         if item.checkedByUserID != ticker, remote.isChecked || item.checkedByUserID != nil { item.checkedByUserID = ticker }
+        // My own tick, asked for and not yet answered, is waiting locally: the server hasn't heard of it.
+        if item.tickAsked == true, !remote.isChecked, remote.tickPendingBy == nil { return }
         let pendingBy = remote.isChecked ? nil : remote.tickPendingBy?.lowercased()
         if item.tickPendingBy != pendingBy { item.tickPendingBy = pendingBy }
         let pendingAt = pendingBy == nil ? nil : SupabaseTimestamp.parse(remote.tickPendingAt)

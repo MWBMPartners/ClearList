@@ -34,7 +34,9 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 25 | Review sheet: approve, reject, approve all | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsPendingTicksSheet.swift; gallery `-ClearlistGallery pendingreview` | PendingTicks.kt `PendingTicksSheet` (pending-review-admin, pending-review-member) |
 | 26 | Done and removed history with Restore and Empty history | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsItemHistoryView.swift; gallery `-ClearlistGallery history` | HistoryPage.kt (history-admin, history-member, history-empty-asking) |
 | 27 | Bulk-clear undo toast | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsListDetailView.swift (`ToastBar`); gallery `-ClearlistGallery cleartoast` | UndoBar with `cleared_toast` (clear-toast) |
-| Total | | 135 of 135 | 135 of 135 | | |
+| 28 | Archive with groups: an archived group and its lists, a live group's archived lists (GI-02) | ✓ ✓ ✓ ✓ ✓ | pending (GA-02) | ViewsArchivedListsView.swift (`styledList`, `StyleSectionTitle`, the existing row); gallery `-ClearlistGallery archivegroup` | |
+| 29 | People sheet of a list in a group: "Through {group}" and the note to use the group (GI-02) | ✓ ✓ ✓ ✓ ✓ | pending (GA-02) | ViewsShareListSheet.swift (the sheet's own chrome); gallery `-ClearlistGallery grouppeoplelist` | |
+| Total | | 145 of 145 | 135 of 145 (rows 28 and 29 pending GA-02) | | |
 
 Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
 
@@ -50,6 +52,7 @@ Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 i
 - **iOS.** Every screen draws through `styledList`, `styledRow`, `styledCard`, `styledCanvas`, `appFont` and `StyleSectionTitle`; the preset chips take `theme.selection`. The pure views (`ListRulesForm`, `ItemHistoryContent`, `PendingTicksContent`, `ShareChoiceContent`, `GroupCard`) take values, so `UtilitiesGroupGallery.swift` draws them with no server: `-ClearlistGallery groupcard | grouppage | newgroup | movetogroup | sharegroup | grouppeople | listrules | pendingticks | pendingreview | history | cleartoast`, captured in all five styles by `StylesAndKindsUITests.testNewerScreensShowInEveryStyle`.
 - **Compile-checked only.** The simulator is blocked, so none of rows 17-27 has been looked at on screen in any style.
 - **Android (GA-01).** Every row draws through `ClearlistTheme` tokens, the Form rows and `Modifier.styledCard()`, with a Roborazzi golden per style, light and dark: 240 in `feature/groups/src/test/screenshots/groups` (24 states plus the pending row, ×10), 20 in `feature/home/src/test/screenshots/home-groups`. New goldens only; no existing golden changed. The Android screens are compile- and golden-checked, not looked at on a device or emulator.
+- **Widgets and Watch (GI-02).** The pending glyph (a clock in place of the circle, read as "Waiting for approval") is the system's own symbol in the widget and Watch rows. Widgets and the Watch draw with system fonts and colours in every style, so they have no per-style cell; the glyph is the same in all five.
 
 ## Notes and exceptions
 

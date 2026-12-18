@@ -129,6 +129,10 @@ struct MediumWidgetView: View {
                             .font(.system(size: 13))
                             .lineLimit(1)
                         Spacer()
+                        if item.isPending == true {
+                            // Waiting for an admin's approval (OWNER REVIEW).
+                            Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
                         if !item.quantityText.isEmpty {
                             Text(item.quantityText)
                                 .font(.system(size: 11))
@@ -138,6 +142,7 @@ struct MediumWidgetView: View {
                     .padding(.vertical, 2)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
+                    .accessibilityValue(item.isPending == true ? "Waiting for approval" : "")
                 }
 
                 Spacer(minLength: 4)
@@ -194,7 +199,7 @@ struct LargeWidgetView: View {
                 ForEach(Array(unchecked)) { item in
                     Button(intent: ToggleItemIntent(listID: s.id, itemID: item.id, isChecked: item.isChecked, accountScope: s.accountScope ?? "")) {
                         HStack(spacing: 8) {
-                            Image(systemName: "circle")
+                            Image(systemName: item.isPending == true ? "clock" : "circle")
                                 .font(.system(size: 15))
                                 .foregroundStyle(accent(s).opacity(0.6))
 
@@ -217,8 +222,8 @@ struct LargeWidgetView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
-                    .accessibilityHint("Collects it")
-                    .disabled(!s.allowsChanges)
+                    .accessibilityHint(item.isPending == true ? "Waiting for approval" : "Collects it")
+                    .disabled(!s.allowsChanges || item.isPending == true)
                 }
 
                 Spacer(minLength: 6)

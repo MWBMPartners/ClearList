@@ -559,6 +559,9 @@ struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
     let unit:     String
     var isChecked: Bool     // var — optimistic companion check-offs
     var category: String?   // optional — backward-compatible addition for AI export
+    /// This person's tick is waiting for an admin's approval (list groups, docs/groups/DESIGN.md D33). Optional: older
+    /// builds and snapshots have none.
+    var isPending: Bool? = nil
 
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
 
@@ -572,6 +575,7 @@ struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
         try container.encode(unit, forKey: .unit)
         try container.encode(isChecked, forKey: .isChecked)
         try container.encodeIfPresent(category, forKey: .category)
+        try container.encodeIfPresent(isPending == true ? true : nil, forKey: .isPending)
     }
 }
 

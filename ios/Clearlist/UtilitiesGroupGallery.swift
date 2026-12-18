@@ -4,7 +4,7 @@
 //
 //  Debug builds only: the group, item-rule and List Rules screens, each openable in every style
 //  (`-ClearlistGallery groupcard | grouppage | newgroup | movetogroup | sharegroup | grouppeople | listrules |
-//  pendingticks | pendingreview | history | cleartoast`; docs/STYLE_COVERAGE.md rows 17-27). Like the other gallery
+//  pendingticks | pendingreview | history | cleartoast | archivegroup | grouppeoplelist`; docs/STYLE_COVERAGE.md rows 17-29). Like the other gallery
 //  screens they draw from sample values with no server.
 //
 
@@ -15,7 +15,8 @@ import SwiftUI
 
 enum GroupGallery {
     static let keys: Set<String> = ["groupcard", "grouppage", "newgroup", "movetogroup", "sharegroup", "grouppeople",
-                                    "listrules", "pendingticks", "pendingreview", "history", "cleartoast"]
+                                    "listrules", "pendingticks", "pendingreview", "history", "cleartoast", "archivegroup",
+                                    "grouppeoplelist"]
     static let groupName = "Birthday weekend"
     static let collapsedName = "Home"
     static let me = "00000000-0000-4000-a000-000000000001"
@@ -53,6 +54,31 @@ enum GroupGallery {
         return group
     }
 
+    /// A list in the shared group that Alex owns: its own people, and "Through" the group's (the People sheet of a
+    /// list in a group, whose Leave and hand-over are the group's).
+    @MainActor static func sharedGroupedList(in context: ModelContext) -> ClearList? {
+        let group = sharedGroup(in: context)
+        let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        guard let list = all.first(where: { $0.groupID == group.id && !$0.isGroup }) else { return nil }
+        list.isSharedRemotely = true
+        list.sharedAccountScope = UITestTripSeed.votesAccountScope
+        list.shareRole = "owner"
+        list.shareOwnerId = me
+        let state = try? MembersState.decode(Data("""
+        {"listId":"\(list.id.uuidString)","ownerId":"\(me)","isTrip":false,"isGroup":false,"groupId":"\(group.id.uuidString.lowercased())",
+         "myRole":"owner","canManageMembers":true,"canManageAdmins":false,"canTransfer":false,"successorId":null,
+         "members":[{"userId":"\(me)","role":"owner","displayName":"Alex"}],
+         "groupMembers":[{"userId":"\(sam)","role":"editor","displayName":"Sam","isAdmin":true},
+                         {"userId":"\(jo)","role":"editor","displayName":"Jo"}]}
+        """.utf8))
+        if let state {
+            SharedListSyncEngine.shared.seedMembersForUITests(state.shareMembers, of: list.id)
+            SharedListSyncEngine.shared.seedMembershipForUITests(state, of: list.id)
+            SharedListSyncEngine.shared.seedInvitesForUITests([], of: list.id, me: me)
+        }
+        return list
+    }
+
     /// A waiting tick and an ordinary item, not stored.
     static func sampleItems() -> [ListItem] {
         let waiting = ListItem(name: "Wash the car", sortOrder: 0)
@@ -81,13 +107,17 @@ struct GroupGalleryScreen: View {
     @State private var group: ClearList?
     @State private var rules = ListRules.chores
     @State private var chosen: Set<UUID> = []
+    @State private var groupedList: ClearList?
 
     var body: some View {
         Group {
             if let group { screen(group) } else { Color.clear }
         }
         .task {
-            group = key == "grouppeople" ? GroupGallery.sharedGroup(in: modelContext) : GroupGallery.group(in: modelContext)
+            group = key == "grouppeople" || key == "grouppeoplelist" ? GroupGallery.sharedGroup(in: modelContext)
+                                                                       : GroupGallery.group(in: modelContext)
+            if key == "grouppeoplelist" { groupedList = GroupGallery.sharedGroupedList(in: modelContext) }
+            if key == "archivegroup" { group.map { GroupEdits.archive($0) } }
         }
     }
 
@@ -119,6 +149,10 @@ struct GroupGalleryScreen: View {
             ShareChoiceContent(groupName: group.name, listName: "Groceries")
         case "grouppeople":
             ShareListSheet(list: group)
+        case "grouppeoplelist":
+            if let groupedList { ShareListSheet(list: groupedList) } else { Color.clear }
+        case "archivegroup":
+            ArchivedListsView(archived: all.filter { $0.isArchived && $0.parentListID == nil }, deleter: ListDeleter(), onOpen: { _ in })
         case "listrules":
             ListRulesForm(rules: $rules, canEdit: true, ownerName: "Alex", groupState: .following(groupName: group.name))
                 .navigationTitle("List Rules")

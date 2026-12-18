@@ -418,7 +418,8 @@ struct ContentView: View {
                         quantity:  ServerBounds.quantity(item.quantity),
                         unit:      item.unit,
                         isChecked: item.isChecked,
-                        category:  item.category.rawValue
+                        category:  item.category.rawValue,
+                        isPending: item.isTickPending ? true : nil
                     )
                 },
                 accountScope: accountScope,
@@ -432,7 +433,7 @@ struct ContentView: View {
     /// (for widget and Watch) to the shared App Group.
     private func syncListsToAppGroup(_ allLists: [ClearList]) {
         // List summaries — Share Extension / AppIntent picker
-        AppGroupService.syncLists(allLists.filter { !$0.isSharedViewer }.map {
+        AppGroupService.syncLists(allLists.filter(CompanionInboxApplier.mayFile(into:)).map {
             ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope)
         }, accountScope: accountScope)
 

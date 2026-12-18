@@ -21,6 +21,8 @@ struct GroupCard<Row: View>: View {
     @ViewBuilder var row: (ClearList) -> Row
 
     @AppStorage private var expanded: Bool
+    /// This card holds the group's realtime channel while it is open, so lists added by others appear live (§5.2).
+    @State private var holdsChannel = false
 
     init(group: ClearList, lists: [ClearList], people: [String] = [], onOpen: @escaping () -> Void = {},
          @ViewBuilder row: @escaping (ClearList) -> Row) {
@@ -97,5 +99,17 @@ struct GroupCard<Row: View>: View {
         }
         .styledCard()
         .accessibilityIdentifier("group-card-\(group.name)")
+        .onAppear { syncChannel() }
+        .onChange(of: expanded) { _, _ in syncChannel() }
+        .onChange(of: group.isSharedRemotely) { _, _ in syncChannel() }
+        .onDisappear { setChannel(false) }
+    }
+
+    private func syncChannel() { setChannel(expanded && group.isSharedRemotely && group.shareRole != "revoked") }
+
+    private func setChannel(_ wanted: Bool) {
+        guard wanted != holdsChannel else { return }
+        holdsChannel = wanted
+        if wanted { SharedListSyncEngine.shared.subscribe(to: group) } else { SharedListSyncEngine.shared.unsubscribe(from: group.id) }
     }
 }
