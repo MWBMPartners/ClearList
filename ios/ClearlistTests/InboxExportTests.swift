@@ -176,7 +176,7 @@ private final class ExportFakeServer {
         await model.setRetention(90)
         #expect(model.settings.retentionDays == 90)
         await model.setRetention(14)
-        #expect(bodies.count == 2 && bodies.allSatisfy { $0.keys == ["retention_days"] })
+        #expect(bodies.count == 2 && bodies.allSatisfy { Set($0.keys) == ["retention_days"] })
     }
 
     @Test func aFailedRetentionSaveKeepsTheOldChoice() async {

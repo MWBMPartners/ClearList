@@ -164,11 +164,11 @@ final class InboxDataModel {
 
     @ObservationIgnored private let api: InboxExportAPI
     @ObservationIgnored private let tempDirectory: URL
-    @ObservationIgnored private let forgetDevice: () -> Void
+    @ObservationIgnored private let forgetDevice: @MainActor () -> Void
 
     init(api: InboxExportAPI? = nil,
          tempDirectory: URL = FileManager.default.temporaryDirectory,
-         forgetDevice: @escaping () -> Void = { InboxStore.shared.forgetCurrentAccount() }) {
+         forgetDevice: @escaping @MainActor () -> Void = { InboxStore.shared.forgetCurrentAccount() }) {
         self.api = api ?? .live
         self.tempDirectory = tempDirectory
         self.forgetDevice = forgetDevice
