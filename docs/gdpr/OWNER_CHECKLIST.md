@@ -40,7 +40,8 @@ Everything the owner must do or decide for the GDPR sweep (`docs/gdpr/PLAN.md`).
     - `ios/Clearlist/ServicesPhotoRedactionLogic.swift` and `android/core/features-logic/src/main/kotlin/com/mwbm/clearlist/core/featureslogic/PhotoRedaction.kt`: "Personal details couldn't be hidden on the photo, so it stayed on your phone."
     - `ios/Clearlist/ViewsInboxSettingsSection.swift` and `android/feature/settings/src/main/res/values/strings_inbox.xml`: the consent title and message, the footer, and the row title "Download My Data" (was "Export Smart Inbox Data").
     - `ios/Clearlist/ServicesInboxExport.swift` and `android/core/network/src/main/kotlin/com/mwbm/clearlist/core/network/inbox/InboxExport.kt`: the zip's name and the README note.
-    - Not yet in code, to decide: the AI notice does not say that personal details are blacked out (`IMAGE_REDACTION.md` §9 step 3); and the Smart filing setting has no line for files the phone can't read (`IMAGE_REDACTION.md` §13).
+    - Added by TXT-01: the AI notice's new sentence, identical on both apps: "Personal details it finds, like names, card numbers and booking references, are blacked out before Anthropic sees it." (it does not yet say that text the phone can't read is sent as it is; the Legal draft does). `web/src/pages/Legal.tsx` also has a new draft "Smart Inbox" section (`#smart-inbox`): what is captured, what is read on the device, placeholders, consent and withdrawal, retention (0, 30 or 90 days), Download My Data, Delete Smart Inbox Data, sealed alerts. It is inside a draft block and marked OWNER REVIEW.
+    - Not yet in code, to decide: the AI notice does not say that text the phone can't read is sent as it is (`IMAGE_REDACTION.md` §9 step 3, §13); and the Smart filing setting has no line for files the phone can't read (`IMAGE_REDACTION.md` §13).
 
 ## Published wording that is now out of date
 
@@ -49,7 +50,7 @@ Everything the owner must do or decide for the GDPR sweep (`docs/gdpr/PLAN.md`).
     - Privacy, "Camera and photos": "text read on the device stays on it". A redacted scan now sends the recognised text, with personal details replaced by labels (DV-02).
     - Delete page, "What is kept": "Your display name stays on them as plain text" (DB-01, `b6974096`: the name is removed; items stay).
     - Delete page, "Delete some data": "Deleting a personal list or item in the app doesn't delete its cloud-backup copy" (DEV-05).
-    - Privacy: no Smart Inbox text at all, though Smart Inbox sends content to Anthropic once it is on. A section is needed before it reaches users.
+    - Privacy: no Smart Inbox text at all, though Smart Inbox sends content to Anthropic once it is on. A draft section now exists in `Legal.tsx` (TXT-01); it needs approval and publishing before it reaches users.
 
 ## Legal
 
