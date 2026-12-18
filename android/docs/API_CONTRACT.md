@@ -2778,3 +2778,33 @@ Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.
 - **Refusals:** `42501` `account_unavailable` (no session, or a deletion in progress); `22023` `invalid_request` (a bad cursor or limit). A server without the migration answers `404 PGRST202`: say the export isn't available yet.
 - **What the apps should do:** Settings → Privacy → "Download My Data": fetch every page of this export and every page of the inbox export (with its originals, §11.4), write them into one archive (for example `account.json`, `inbox.json` and `originals/`), and offer it through the share sheet. Never log a page or a URL. Keep the files only until the share sheet closes.
 
+
+## 13. List groups, item rules and List Rules (migrations `20261219100000` and `20261219100100`, unapplied until the owner says so)
+
+The server contract is `docs/groups/DESIGN.md` §3 and §4; this section is what the Android client reads and sends. Where the two differ, the design and the migrations win.
+
+### 13.1 Columns
+
+- **`grocery_lists`, read:** `group_id`, `rule_members_add`, `rule_members_tick`, `rule_tick_approval`, `rule_members_clear`, `rule_members_delete_own`, `rules_follow_group`, `rules_rev`. The rules are written only through `clearlist_set_list_rules` and are pinned for clients. A missing column reads as its default (no group, the Everyday rules). `RemoteList`, `ServerRules.rules`.
+- **`grocery_lists`, written (owner only, one structure group):** `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent` and **`group_id`**. All five go once any is set; the sole-writer rows (first share, backup) always send all five. `SyncedListMetadata.STRUCTURE_COLUMN_NAMES`, `SupabaseRows.list`. A group root has `layout = 'group'`, a top-level row with no items in new apps.
+- **`SupabaseRows.listBatches`** puts a group before the lists whose `group_id` names it (as a stop waits for its parent). The personal backup sends a group root whenever one of its lists goes, even an archived one (`PersonalBackup.backedUp`).
+- **`list_items`, read:** `user_id` (the author), `checked_by_id`, `tick_pending_by`, `tick_pending_at`, `tick_pending_name`, `removed_at`, `removed_by`, `removed_kind` (`removed`, `cleared`, `not_added`), `purged_at`. Never written by the app. `RemoteListItem`, `ServerRules.apply`.
+- **`list_activity`:** new `item_count`; new actions `cleared` (client-posted, one per bulk clear), `restored`, `rules_changed` (`item_name` is the preset), `tick_confirmed`, `tick_rejected`, `history_emptied` (server-only). `ActivityAction`, `ActivityEntry`.
+
+### 13.2 Replies that are not errors
+
+- **A removal** is `PATCH list_items?id=eq.{id}&select=id,deleted_at`. A row back with `deleted_at` null means the server accepted the request and did not apply it: the app drops the tombstone, pulls the list again so the item is back, and says so once. No row means nothing matched (the old handling). `SupabaseRest.removeListItem`, `ItemRemoval`.
+- **A tick** is asked back with `select=id,is_checked,tick_pending_by,crossed_out_at`. Pending is `tick_pending_by` = me with `is_checked` false; refused is `is_checked` differing from what was sent with no pending of mine. Both are followed by a full pull of the list (the stored state wins). `SupabaseRest.patchListItemRowStored`, `ItemRules.tickReply`.
+- **A pulled `not_added` tombstone** whose author is me and whose `removed_at` is recent says "Not added: only admins add items to this list." once.
+- Older servers answer neither differently from today; the default backend methods fall back to the old calls.
+
+### 13.3 RPCs (`GroupsWire`, `GroupsClient`; refusals are `GroupError`)
+
+`clearlist_group_add_list(p_group, p_list)`, `clearlist_group_remove_list(p_list)`, `clearlist_set_list_rules(p_list, p_rules, p_follow_group)`, `clearlist_review_ticks(p_list, p_items, p_action)` with `confirm`, `reject` or `withdraw`, `clearlist_item_history(p_list, p_before, p_limit)`, `clearlist_restore_items(p_list, p_items)` and `clearlist_empty_item_history(p_list)`. Replies and the refusal hints (`group_top_level`, `in_group`, `not_a_group`, `in_other_group`, `group_missing`, `other_owner`, `has_children`, `has_bills`, `too_many`; `not_admin`, `owner_only`, `forbidden`, `invalid_request`, `account_unavailable`, `PGRST202`) are as in DESIGN.md §3.1 13, §3.2 10 and §4. The members reply gains `isGroup`, `groupId` and `groupMembers` (`MembersState`).
+
+### 13.4 Sync
+
+- **Group pull:** `GET grocery_lists?group_id=eq.<G>&or=(deleted_at.is.null,id.in.(<known ids>))&select=*&order=id.asc&limit=100` (`SupabaseRest.groupPath`). `reconcileAllShared` imports each live list of a joined group as a shared copy with the higher of the group role and any list-level role, revokes a list that left the group unless it has its own membership, and revokes every list held only through a group whose own copy was revoked. A list-level share whose group can't be read is a normal list. The realtime group channel (`realtime:coop:<G>`, DESIGN.md §4 §5.23) is **not** joined yet: group changes arrive at the next foreground, reconnect or open.
+- **Sharing a group:** `shareGroup` uploads the root and its lists as sole-writer rows (group first), bootstraps the owner row on the root, upserts the items and creates the invite on the root. Sharing one list stays `shareList`.
+- **Moves:** shared groups are online only (`moveListIntoGroup`, `moveListOutOfGroup`, then a pull); personal groups are a local change that goes in the next backup.
+- **list-notify:** `collected` from a non-admin on an approval list is turned into `pending` by the server; Android adds no new kind. The "reviewed" alert to the ticker (lead decision P6) is a server kind the Android push path has not been given yet.

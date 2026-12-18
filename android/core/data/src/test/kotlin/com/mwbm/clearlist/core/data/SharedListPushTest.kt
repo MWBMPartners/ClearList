@@ -81,4 +81,25 @@ class SharedListPushTest {
             assertEquals(BillBannerStore.LIMIT, BillBannerStore.decode(BillBannerStore.encode(many)).size)
             assertEquals(UUID(0, 399), BillBannerStore.decode(BillBannerStore.encode(many)).last())
         }
+
+    /**
+     * Approvals (docs/groups/DESIGN.md D33, lead decision P6): the "pending" alert to admins and the "reviewed" alert to whoever
+     * ticked arrive as the same shared-list push as any other kind, whatever its kind, with the list named, whether FCM shows it or
+     * a sealed one is opened here. A tap opens the list.
+     */
+    @Test
+    fun `approval alerts are ordinary list pushes that open the list`() {
+        val data = mapOf("listID" to list.toString())
+        for ((title, body) in listOf(
+            "🧹 Chores" to "Alex ticked Take out the bins. Tap to approve.",
+            "🧹 Chores" to "Sam approved your tick",
+        )) {
+            val push = SharedListPush.of(data, title, body)
+            assertEquals(SharedListPush(title, body, list), push)
+        }
+        assertEquals(
+            "clearlist://list?id=$list",
+            SharedListPush.openLink(data + ("google.message_id" to "0:1")),
+        )
+    }
 }
