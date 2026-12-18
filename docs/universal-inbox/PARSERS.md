@@ -44,14 +44,14 @@ The raw draft is the booking schema's: `{bookings: [{kind: "event", title, refer
 
 ### 1.5 Dates, times and zones
 
-- **All-day** (`VALUE=DATE`, `YYYYMMDD`): `start.date` only, no time. `DTEND` of a date is exclusive: `end.date` is `DTEND` less one day, left out when it is `start.date`. No `DTEND`: one day. `DURATION:P<n>D`: `end.date` is `start.date` plus n less one days. A plan with only days is untimed (`start_date`, `end_date`); no midnight is invented.
+- **All-day** (`VALUE=DATE`, `YYYYMMDD`): `start.date` only, no time. `DTEND` of a date is exclusive: `end.date` is `DTEND` less one day, left out when it is `start.date`. No `DTEND`: one day. `DURATION:P<n>D`: `end.date` is `start.date` plus n less one days (n at most 366, else no end). A plan with only days is untimed (`start_date`, `end_date`); no midnight is invented.
 - **A timed value is an exact instant**:
   - with `Z`, a UTC instant;
   - with `TZID`, the local time in that zone. A `TZID` is used when `ianaZone()` accepts it; else its last `Area/City` part when that is accepted (`/mozilla.org/20050126_1/Europe/Paris`); else it is unresolved;
   - with neither (a floating time), or an unresolved `TZID`, the local time in the capture's zone, and the import is flagged `zone_assumed` (S2-10 adds the flag), which keeps it in review.
 - **A local time that doesn't exist** (a spring-forward gap) moves forward by the length of the gap; **an ambiguous one** (a fall-back hour) is its first occurrence (RFC 5545 §3.3.5).
 - **Writing the endpoint.** The draft's `date` and `time` are the instant's wall time in the event's zone when the zone is known and the event has a `LOCATION` (so the validator keeps `time_zone`, which must rest on a place); otherwise its wall time in the capture's zone, with `time_zone` empty. Either way `proposeBookings` writes the same instant.
-- **The end.** `DTEND` wins over `DURATION`. A timed `DURATION` (`P…W`, `D`, `H`, `M`, `S`) is added to the start instant; a negative one is ignored. An end before the start is dropped (the validator's `end_before_start`).
+- **The end.** `DTEND` wins over `DURATION`. A timed `DURATION` (`P…W`, `D`, `H`, `M`, `S`) is added to the start instant; a negative one is ignored, and so is one longer than 366 days (`ICS_LIMITS.durationDays`, S2-18: a huge one threw an invalid-date error). An end before the start is dropped (the validator's `end_before_start`).
 
 ### 1.6 Recurrence
 

@@ -49,13 +49,25 @@ function servingsOf(value: unknown): string | null {
   return null;
 }
 
+/** The digits just before the first `unit` letter that has any, as `/(\d+)H/` read them, in linear time (S2-18, P1-H2:
+ *  the unanchored regex rescanned every digit run, so 256,000 digits took minutes). 0 when there are none, and when the
+ *  run is too long to be a duration (the old code printed "1e+21h"; iOS gives nil). */
+function unitValue(rest: string, unit: "H" | "M"): number {
+  for (let at = rest.indexOf(unit); at >= 0; at = rest.indexOf(unit, at + 1)) {
+    let start = at;
+    while (start > 0 && rest.charCodeAt(start - 1) >= 48 && rest.charCodeAt(start - 1) <= 57) start--;
+    if (start < at) return at - start > 15 ? 0 : Number(rest.slice(start, at));
+  }
+  return 0;
+}
+
 /** "PT1H15M" is "1h 15m", "PT30M" is "30m", "PT2H" is "2h"; "PT45S" has neither and is null; anything not starting
  *  with "PT" comes back unchanged; null stays null. */
 export function formatISODuration(iso: string | null | undefined): string | null {
   if (typeof iso !== "string") return null;
   if (!iso.startsWith("PT")) return iso;
   const rest = iso.slice(2);
-  const hours = Number(/(\d+)H/.exec(rest)?.[1] ?? 0), minutes = Number(/(\d+)M/.exec(rest)?.[1] ?? 0);
+  const hours = unitValue(rest, "H"), minutes = unitValue(rest, "M");
   if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`;
   if (hours > 0) return `${hours}h`;
   if (minutes > 0) return `${minutes}m`;

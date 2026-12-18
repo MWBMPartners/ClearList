@@ -76,6 +76,21 @@ nonisolated enum InboxLimits {
     static let maxInlineTextBytes = 2_000
     static let allowedMimes: Set<String> = ["application/pdf", "image/jpeg", "image/png", "image/heic", "image/heif", "text/plain"]
 
+    /// `value` cut to at most `limit` Unicode scalars, keeping whole characters: the server counts code points
+    /// (CONTRACT section 5), and `prefix` counts characters, so a title of flags or combining marks passed the
+    /// device and was refused as a whole envelope (S2-18, P1-L2). As `ServerBounds.text`, which the extensions don't build.
+    static func clip(_ value: String, scalars limit: Int) -> String {
+        guard value.unicodeScalars.count > limit else { return value }
+        var scalars = 0
+        var end = value.startIndex
+        for character in value {
+            scalars += character.unicodeScalars.count
+            guard scalars <= limit else { break }
+            end = value.index(after: end)
+        }
+        return String(value[..<end])
+    }
+
     /// Lower case, without parameters such as `; charset=utf-8`.
     static func normalizeMime(_ mime: String?) -> String {
         guard let mime else { return "" }
@@ -304,7 +319,7 @@ nonisolated enum InboxEnvelopeBuilder {
     }
 
     private static func clip500(_ title: String) -> String? {
-        let clipped = String(title.prefix(500))
+        let clipped = InboxLimits.clip(title, scalars: 500)
         return clipped.isEmpty ? nil : clipped
     }
 

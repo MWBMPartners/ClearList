@@ -7,8 +7,10 @@
 import type { DomainAdapter, ProposedAction, RecipeDraft } from "../adapter.ts";
 import { decodeEntities } from "../../../link-preview/parse.ts";
 import { parseRecipeFromBlocks } from "../recipe-jsonld.ts";
+import { stripTags } from "./jsonld.ts";
 
-const clean = (s: string) => decodeEntities(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+// Linear (S2-18, P1-H2): `stripTags` gives what `/<[^>]*>/g` gave without rescanning from every unclosed `<`.
+const clean = (s: string) => decodeEntities(stripTags(s)).replace(/\s+/g, " ").trim();
 
 /** The first integer of a servings text, only when it has exactly one ("4", "Serves 4", "4 servings"); "4-6" has two. */
 function servingsOf(printed: string): number | null {

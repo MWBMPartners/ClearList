@@ -47,6 +47,19 @@ struct SafariHandlerTests {
         #expect(InboxSafariPage(message: message(title: 7, selection: ["x"]))?.title == nil)
     }
 
+    // S2-18 (P1-L2): the server counts code points, so the title is cut by Unicode scalars, keeping whole characters.
+    // 300 flags were 600 code points and the whole capture came back 400.
+    @Test func titlesAreCutByScalarsAsTheServerCountsThem() {
+        let flags = String(repeating: "🇬🇧", count: 300)
+        let page = InboxSafariPage(message: message(title: flags))
+        #expect(page?.title?.unicodeScalars.count == InboxSafariPage.maxTitleLength)
+        #expect(page?.title == String(repeating: "🇬🇧", count: InboxSafariPage.maxTitleLength / 2))
+        let marks = String(repeating: "e" + String(repeating: "\u{0301}", count: 20), count: 300)
+        #expect((InboxLimits.clip(marks, scalars: 500).unicodeScalars.count) <= 500)
+        #expect(InboxLimits.clip(marks, scalars: 500).count == 500 / 21)
+        #expect(InboxLimits.clip("plain", scalars: 500) == "plain")
+    }
+
     @Test func unknownMessageIsIgnored() throws {
         let outbox = box()
         let capture = capture(outbox)

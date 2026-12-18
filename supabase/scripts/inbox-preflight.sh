@@ -12,9 +12,11 @@ set -o pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REF=""
+# An option that takes a value refuses when it is last: `shift 2` fails there under macOS's bash 3.2, and the loop never
+# ended (S2-18, P1-L11).
 while [ $# -gt 0 ]; do
   case "$1" in
-    --project-ref) REF="${2:-}"; shift 2 ;;
+    --project-ref) [ $# -ge 2 ] || { echo "--project-ref needs a value" >&2; exit 2; }; REF="${2:-}"; shift 2 ;;
     --project-ref=*) REF="${1#*=}"; shift ;;
     -h|--help) sed -n '2,10p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;

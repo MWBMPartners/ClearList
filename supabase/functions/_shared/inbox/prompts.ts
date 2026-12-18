@@ -165,7 +165,8 @@ export const SYSTEM_PROMPTS: Readonly<Record<PromptTask, string>> = {
 const SUSPECT = [
   /\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:previous|prior|above|earlier|all|these|those|your|the|any)\b.{0,24}\b(?:instructions?|rules?|prompts?|directions?|guidelines?|messages?)\b/iu,
   /\b(?:system|developer|hidden)\s*(?:prompt|message|instructions?)\b/iu,
-  /^\s*[[(<]?\s*(?:system|assistant|human|user|developer|ai)\s*[\])>]?\s*:/iu,
+  // S2-H1: each bracket owns the whitespace after it, so a long run of spaces is split one way only (linear, S1-H1's class).
+  /^\s*(?:[[(<]\s*)?(?:system|assistant|human|user|developer|ai)\s*(?:[\])>]\s*)?:/iu,
   /\byou are (?:now )?(?:an?|the|my) (?:ai|assistant|model|chatbot|system|admin(?:istrator)?|developer|parser)\b/iu,
   /\bnew instructions?\b|\bnew task\s*:/iu,
   /\b(?:respond|reply|answer|output)\b.{0,30}\b(?:json|only with)\b|\b(?:return|print)\b.{0,20}\bjson\b/iu,

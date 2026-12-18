@@ -63,6 +63,21 @@ private final class StoreRig {
         #expect(keychain.load(scope: "bob") != nil)
     }
 
+    // S2-18 (P1-M2): the smart-filing switch belongs to the device, so leaving an account turns it off; the next account
+    // shares nothing to the server until its own settings or toggle turn it on. Deleting the account's inbox data (it
+    // stays signed in) keeps it.
+    @Test func forgettingAnAccountTurnsTheDeviceSwitchOffUnlessItStaysSignedIn() throws {
+        let rig = try StoreRig()
+        let defaults = UserDefaults(suiteName: AppGroup.identifier)
+        let before = InboxSmartFiling.isEnabled(in: defaults)
+        defer { InboxSmartFiling.setEnabled(before, in: defaults) }
+        InboxSmartFiling.setEnabled(true, in: defaults)
+        rig.store.forget(scope: "alice", keepSwitch: true)
+        #expect(InboxSmartFiling.isEnabled(in: defaults))
+        rig.store.forget(scope: "alice")
+        #expect(!InboxSmartFiling.isEnabled(in: defaults))
+    }
+
     private func link() -> InboxJSON { ["new_ids": ["item": .string(UUID().uuidString.lowercased())], "url": "https://example.com/a"] }
 
     @Test func theCursorLoopReadsEveryPageAndKeepsTheLastCursor() async throws {

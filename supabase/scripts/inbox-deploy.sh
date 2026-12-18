@@ -19,13 +19,15 @@ CORE_FUNCTIONS="inbox-ingest inbox-api inbox-worker"
 BRANCHES="${INBOX_DEPLOY_BRANCHES:-claude/smart-inbox local/inbox-* release/*}"
 
 APPLY=0; REF=""; ALSO=""; SINCE=""
+# An option that takes a value refuses when it is last: `shift 2` fails there under macOS's bash 3.2, and the loop never
+# ended (S2-18, P1-L11).
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply) APPLY=1; shift ;;
-    --project-ref) REF="${2:-}"; shift 2 ;;
+    --project-ref) [ $# -ge 2 ] || { echo "--project-ref needs a value" >&2; exit 2; }; REF="${2:-}"; shift 2 ;;
     --project-ref=*) REF="${1#*=}"; shift ;;
-    --also) ALSO="$ALSO ${2:-}"; shift 2 ;;
-    --since) SINCE="${2:-}"; shift 2 ;;
+    --also) [ $# -ge 2 ] || { echo "--also needs a value" >&2; exit 2; }; ALSO="$ALSO ${2:-}"; shift 2 ;;
+    --since) [ $# -ge 2 ] || { echo "--since needs a value" >&2; exit 2; }; SINCE="${2:-}"; shift 2 ;;
     -h|--help) sed -n '2,12p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac

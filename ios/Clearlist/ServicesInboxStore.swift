@@ -194,7 +194,11 @@ final class InboxStore {
     /// Sign-out (normal or forced), account deletion or an account switch: nothing of `scope` stays in memory, in
     /// the cache, in the outbox (shared documents waiting to send) or in the Keychain (the capture key). Local
     /// only, no network, safe to call twice. The records the inbox filed stay: they are the person's own.
-    func forget(scope: String) {
+    /// The device's smart-filing switch belongs to the App Group, not to an account, so it is turned off too: the
+    /// next account's shares never upload until its own settings (`adopt`) or its own toggle turn it on (S2-18,
+    /// P1-M2). `keepSwitch` is for an account that stays signed in (its data deleted, its settings kept).
+    func forget(scope: String, keepSwitch: Bool = false) {
+        if !keepSwitch { InboxSmartFiling.setEnabled(false) }
         try? FileManager.default.removeItem(at: cacheURL(scope))
         InboxPendingAcks.removeAll(scope: scope, defaults: .standard)
         InboxReconcileReports.removeAll(scope: scope, defaults: .standard)
@@ -212,7 +216,7 @@ final class InboxStore {
     func forgetCurrentAccount() {
         let account = scope == "guest" ? scopeProvider() : scope
         guard account != "guest" else { return }
-        forget(scope: account)
+        forget(scope: account, keepSwitch: true)
     }
 
     /// Makes `account` the one the store shows; the previous account's rows leave memory.

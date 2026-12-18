@@ -116,6 +116,9 @@ nonisolated enum InboxChecks {
     static let recipeWindowDays = 7
     static let recipeMinIngredients = 3
     static let titleChars = 40
+    /// S2-18 (P1-M1): the nights check walks a trip night by night only when it spans at most this many days. A longer
+    /// one has a mistyped or far-off date, not a missing hotel, and a plan dated 9999 made the walk take minutes.
+    static let nightsSpanDays = 366
 
     // MARK: Dates and times
 
@@ -388,7 +391,7 @@ nonisolated enum InboxChecks {
             if let a = s.startDay, let b = s.endDay { return b > a }
             return false
         }
-        if known {
+        if known && v.last - v.first <= nightsSpanDays {
             var nights: [Int] = []
             var d = v.first
             while d < v.last {
@@ -401,8 +404,10 @@ nonisolated enum InboxChecks {
                 d += 1
             }
             if let runStart = nights.first {
-                var runEnd = runStart
-                while nights.contains(runEnd + 1) { runEnd += 1 }
+                // The first run of consecutive nights: `nights` is ascending, so walk it (a search per night was quadratic).
+                var k = 0
+                while k + 1 < nights.count && nights[k + 1] == nights[k] + 1 { k += 1 }
+                let runEnd = nights[k]
                 let whereText = runStart == runEnd ? "the night of \(dayLabel(runStart))" : "the nights of \(dayLabel(runStart)) to \(dayLabel(runEnd))"
                 let more = nights.count - (runEnd - runStart + 1)
                 let tail = more > 0 ? ", and \(more) more night\(more == 1 ? "" : "s")" : ""

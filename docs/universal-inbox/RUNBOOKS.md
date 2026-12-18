@@ -67,7 +67,7 @@ Conventions:
 **When:** a bad automatic filing is found, or any time the owner asks.
 
 1. Switch the flag off: `select public.inbox_set_flag('auto_file', 'off', '<actor>', '<reason>');`. From then on the gate trigger `inbox_actions_auto_file_gate` stores any automatic approval as a proposal (CONTRACT §16.1).
-2. Pull back what no device has claimed: `select public.inbox_recall_auto_approved('<actor>', '<reason>');`. It answers `{recalled, more}`. Repeat while `more` is true, after checking the function's `more` semantics (check: not stated in CONTRACT §16.1).
+2. Pull back what no device has claimed: `select public.inbox_recall_auto_approved('<actor>', '<reason>');`. It answers `{recalled, more}`. A call recalls at most 1,000 actions; `more` is true when it stopped at that cap, so run it again until `more` is false (checked in the code, S2-18: `20261218110200` `inbox_recall_auto_approved`).
 3. Actions already applied are not recalled. Each person undoes theirs in the app (device RPC `inbox_undo`, CONTRACT §11.5). An undo is compensating and does not overwrite later edits (BRIEF §4).
 
 **Confirm:** `action.recalled` events exist in `inbox_events` for each recalled action. `inbox_ops_alerts()` is clean. The `auto_file` flag reads `off`.
@@ -173,7 +173,7 @@ Left out of an export: secrets (a capture key's hash) and the keyed reference ha
 2. A single import: the user dismisses it (`inbox_dismiss_import`, CONTRACT §11.8). Its retention clock then starts. Originals and bodies go when retention ends (CONTRACT §16.4). No operator per-import delete is documented (check).
 3. Retention 0 means the original is deleted by the next hourly retention pass after the import ends (CONTRACT §16.4).
 
-**Confirm:** no inbox rows remain for the account (check: the owner column name on `inbox_imports`). The account's prefix is empty in `inbox-private` (check: Storage listing). Capture keys for a deleting account get 401 (SECURITY_REVIEW_S1, "Checked and sound").
+**Confirm:** no inbox rows remain for the account (`select count(*) from inbox_imports where owner_id = '<user>'`; every inbox table names its owner `owner_id`, the ledger tables `user_id`). The account's prefix is empty in `inbox-private` (check: Storage listing). Capture keys for a deleting account get 401 (SECURITY_REVIEW_S1, "Checked and sound").
 
 ---
 
@@ -182,7 +182,7 @@ Left out of an export: secrets (a capture key's hash) and the keyed reference ha
 **When:** a wrong field, a wrong filing or a bad action is found in review or reported.
 
 1. Stop it spreading: breaker on (runbook 3) if the faults continue; `auto_file` off and recall (runbook 4); pause the domain (runbook 5).
-2. Scope it with ids and counts, not content. Use `inbox_events` (`action.recalled`, `worker.processed`) and `inbox_actions` filtered to the automatic policy (check: exact column names). Worker logs hold codes and counts only (CONTRACT §13). Reading an import's content is a service-role act. Follow the access rule the owner sets (check: no operator-access rule is in the files).
+2. Scope it with ids and counts, not content. Use `inbox_events` (column `event`: `action.recalled`, `worker.processed`) and `inbox_actions` filtered to the automatic policy (`policy = 'auto'`). Worker logs hold codes and counts only (CONTRACT §13). Reading an import's content is a service-role act. Follow the access rule the owner sets (check: no operator-access rule is in the files).
 3. Tell the people concerned. They undo applied actions in the app (`inbox_undo`, CONTRACT §11.5). Support wording is not in these files (check).
 4. Fix the cause: prompt, schema, adapter or rule. If a learned rule caused it, the user can disable it in Learned Rules (S2-02).
 5. Requeue the affected jobs only after the fix (runbook 6).

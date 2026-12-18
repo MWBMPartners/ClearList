@@ -43,7 +43,7 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
 | Capture keys | `inbox_capture_keys` | A key unused for 90 days (`key_idle_days`) is refused (ROLLOUT "Smart Inbox review follow-ups"). |
 | Typed drafts | `inbox_typed_drafts` | Cascade with their import (CONTRACT §17.3). |
 | Content hash | The import row | Kept after the body is blanked, with the status, ledger and history (CONTRACT §16.4). It is a hash of personal content (see open question 9). |
-| Extracted fields after body purge | `inbox_extractions` | Not stated (check; open question 8). |
+| Extracted fields after body purge | `inbox_extractions`, `inbox_actions`, `inbox_typed_drafts`, `inbox_entity_versions` | Kept (checked in the code, S2-18). The body step blanks only the import's text, URL and source names and links. The extraction's `draft` and `evidence` (a verbatim quote of each field's printed line), the action payloads and `match` (a link's URL, a receipt's lines, a trip's plans and places), typed drafts and entity snapshots stay until "Delete Smart Inbox Data" (`inbox_delete_my_data`) or account deletion (SECURITY_REVIEW_P1, P1-M3; open question 8 is now a decision on what to keep). |
 | On the device | App Group files and the Keychain | Undo markers are kept under `inbox:<scope>`; `forget` clears the outbox, cache and key on sign-out and on deletion (PROGRESS, S1-15b row). The Keychain item is `AfterFirstUnlockThisDeviceOnly` and not synchronised (SECURITY_REVIEW_S1, "Checked and sound"). |
 | Account deletion | All inbox tables | Every table cascades from `auth.users`. The account's `inbox-private` prefix is removed by `clearlist_deletion_storage` (PLAN §2; ROLLOUT "Smart Inbox core"). |
 | Backups | Supabase backups | Not covered in these files (check; open question 7). |
@@ -55,19 +55,20 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
 **The AI provider (Anthropic, through `ANTHROPIC_API_KEY`).** Only after consent.
 
 - **Consent gate.** Without consent there is no model call. A deterministic parse still runs, and the import is `consent_held` (CONTRACT §13, "consent, object"). The database checks consent again at every model call (`clearlist_ai_call_begin`, CONTRACT §13, "route").
-- **What is sent, per the documents:**
-  - the device's sidecar text, if there is one (CONTRACT §13, "object"; PLAN §0 #11);
-  - if there is no sidecar, the file's bytes, as a document or an image, within the cost ceiling (PLAN §0 #11; CONTRACT §13);
-  - the text of a text import;
-  - the text of a shared link's page, fetched by the server through its SSRF-safe fetcher (CONTRACT §13, "object");
-  - for the overnight lane, the same content in a Message Batches request (CONTRACT §13, "The overnight lane").
-- **Limits on what is sent.** At most 10 relevant pages (PLAN §5, lever 4). The per-task ceiling applies (PLAN §5). BRIEF §3 asks that a user's whole history is not sent. Context matching runs on the server against the owner's earlier imports and shared trips the owner belongs to (CONTRACT §13, "load"). Whether that matching context reaches the model is not stated (check; open question 2).
+- **What is sent (checked in the code, S2-18; SECURITY_REVIEW_P1, fact 4).** Only after consent, and only for an item the rules could not read. A JSON-LD page, an ICS file, a plain link, a duplicate and a reconciliation the rules settle send nothing.
+  - **Classification**, when the rules can't tell the domain: an excerpt of at most 2,000 characters, with suspect lines removed and contact details, links and ids blanked (`prompts.ts` `minimalText`).
+  - **Extraction:** one document block titled "Shared content", marked untrusted. It holds "Title:" (the share's title), "Link:" (the shared or source URL), then the item's cleaned text, at most 10 pages, cut at a line boundary. The text is a text item's body, the device's sidecar (PDF text or OCR), a `text/plain` file's own text, or the fetched page's text.
+  - **A file with no text:** its bytes instead, as a PDF document or a JPEG or PNG image, within the cost ceiling.
+  - **A fixed instruction after it:** the capture's local date, its IANA time zone and the device's locale.
+  - **A `count_tokens` call** with the same content before a large request, and one small `routeChange` call for a change notice the rules couldn't read.
+  - **The overnight lane:** the same request in a Message Batches call.
+- **Limits on what is sent.** At most 10 relevant pages (PLAN §5, lever 4). The per-task ceiling applies (PLAN §5). BRIEF §3 asks that a user's whole history is not sent. Context matching runs on the server against the owner's earlier imports and shared trips the owner belongs to (CONTRACT §13, "load"), after the model call: the request holds the one item only, never the matching context, the person's other imports, trips, lists, receipts or rules (checked in the code, S2-18; `prompts.ts` `buildPrompt`).
 - **What is never sent, as the documents describe it:**
   - no personal history is uploaded to the server for device matching (PLAN §0 #5);
   - the server never writes personal domain data (PLAN §0 #4);
   - no global model is trained on personal content (BRIEF §4, "Learning");
   - logs never carry text, names, URLs, ids, headers or model replies (CONTRACT §13, "Logs").
-- **Not established.** Whether the owner id, the device id or the capture key appears in the model request (check; open question 2).
+- **Identifiers (checked in the code, S2-18).** No owner id, device id, capture key, import id or account detail is in a model request. The headers carry the API key and the API version only, and no `metadata` field is sent. The one identifier is the overnight lane's `custom_id`, the job's random server UUID, which names nothing outside the database (`model.ts`, `batch.ts`). The content itself can still identify the person: whatever the shared document prints, and the share's title and URL.
 - **Known leak in the trip-ai path.** `trip-ai`'s `outgoing()` leaves a UUID's first 8 characters unblanked. This is live in production and needs a redeploy (PROGRESS, S1-05 row). It is not in the inbox path, but it is a disclosure to the same provider (open question 3).
 
 **Supabase** hosts the database, Storage, the Edge functions and the cron jobs (ROLLOUT; `inbox-rollout.md`). Its processor terms and hosting region are not in these files (check).
@@ -88,9 +89,9 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
 - A capture made before consent is `consent_held` until the user chooses to organise it.
 
 **Withdrawal**
-- `inbox_settings` has a `consent_revoked_at` column (PLAN §2). The RPC that records a withdrawal is not named in these files (check; open question 4).
+- `inbox_revoke_consent()` (authenticated) records a withdrawal: it sets `inbox_settings.consent_revoked_at` and writes the event `consent.revoked`; `consent_at` stays as the record of when consent was given. The iOS Settings section calls it (`ServicesInboxSettings.swift`). Checked in the code, S2-18.
 - Once consent is gone, the database refuses the next model call, so no new content goes to the provider (CONTRACT §13, "route").
-- A batch already sent to the overnight lane before withdrawal is not covered by these files (check; open question 4).
+- A batch already sent to the overnight lane before withdrawal can't be recalled from the provider. When its result is read, the worker finds no consent: the import is held `consent_held` with no action and no charge, and the call's cost still counts against the month (`batch.ts` `resolve`, `policy.ts` `decide`). Checked in the code, S2-18.
 
 **Export (access and portability)**
 - `inbox_export` (authenticated), or `inbox-api` `{"op":"export"}` with the JWT. One page at a time, 1 to 100 items, default 25 (CONTRACT §16.5).
@@ -164,13 +165,13 @@ These are candidates drawn from the data in section 1, not answers. Check every 
 ## 8. Open questions
 
 1. **Anthropic terms.** What do the API and Message Batches terms say about retention, abuse logging and training? Is a data processing agreement in place?
-2. **Model request contents.** Does the request include the owner id, the device id, the capture key, or the matching context from the owner's earlier imports? CONTRACT §13 does not say.
+2. **Model request contents.** Answered (S2-18): none of them. See section 3, "What is sent" and "Identifiers".
 3. **trip-ai UUID leak.** Approve the `trip-ai` redeploy that fixes `outgoing()` (PROGRESS, S1-05; `OWNER_CHECKLIST.md` item 17).
-4. **Withdrawal.** Which RPC records `consent_revoked_at`? Does it stop an overnight batch already sent? The files name no RPC.
+4. **Withdrawal.** Answered (S2-18): `inbox_revoke_consent()`. A batch already sent can't be recalled, but its result is held, not filed (section 4). Is that acceptable, and should the consent text say so?
 5. **Operator access.** May an operator read an import's content for support or an incident? By what rule, and who is logged?
 6. **Operator-run deletion.** There is no operator procedure for a deletion request from a user without app access (RUNBOOKS 10). Is one needed?
 7. **Backups.** How long do Supabase backups keep deleted data? Does restoring a backup bring back purged originals, and would that breach the retention promise? (RUNBOOKS 12.)
-8. **Extracted fields after body purge.** CONTRACT §16.4 keeps the status, the hash, the ledger and the history of a purged import. It does not say whether the extracted fields (amounts, names, dates) are kept. Decide, then state it.
+8. **Extracted fields after body purge.** They are kept today (section 2; SECURITY_REVIEW_P1, P1-M3), verbatim quotes included. Decide what to keep, and for how long. The review recommends blanking `evidence` at the body step, and a separate clock for drafts, payloads and snapshots (matching, reconciliation and undo read them).
 9. **Content hash.** The hash of personal content is kept after the body is blanked (CONTRACT §16.4). Is it personal data for the owner's purposes? Is it needed, and for how long?
 10. **Retention wording.** Confirm that a retention of 0 means the original goes at the next hourly pass after the import ends, and say so in the consent text (D7; CONTRACT §16.4).
 11. **Held imports.** Is 45 days (D8) right for held content the user has not chosen to organise (CONTRACT §11.8)?

@@ -27,10 +27,29 @@ export function jsonLdNodes(blocks: unknown[] | undefined, limit = 200): Dict[] 
   return out;
 }
 
+/**
+ * Every `<…>` tag replaced by a space, exactly as `s.replace(/<[^>]*>/g, " ")` did, in linear time (S2-18, P1-H2: that
+ * regex rescanned to the end of the value from every unclosed `<`, so a page's JSON-LD value of 256 KiB of `<` took a
+ * minute). A `<` with no `>` after it ends the scan and stays, as it did.
+ */
+export function stripTags(s: string): string {
+  if (!s.includes("<")) return s;
+  let out = "", from = 0;
+  for (;;) {
+    const lt = s.indexOf("<", from);
+    if (lt < 0) break;
+    const gt = s.indexOf(">", lt + 1);
+    if (gt < 0) break;
+    out += s.slice(from, lt) + " ";
+    from = gt + 1;
+  }
+  return out + s.slice(from);
+}
+
 /** A printed text: tags removed, entities decoded, control, hidden and bidi characters removed, whitespace collapsed, cut. */
 export function clean(v: unknown, max = 300): string {
   if (typeof v === "number" && Number.isFinite(v)) return String(v);
-  return typeof v === "string" ? cleanText(decodeEntities(v.replace(/<[^>]*>/g, " "))).slice(0, max).trim() : "";
+  return typeof v === "string" ? cleanText(decodeEntities(stripTags(v))).slice(0, max).trim() : "";
 }
 
 /** A number as printed: a JSON number, or a string of digits with at most four decimals ("89.40"); else null. */
