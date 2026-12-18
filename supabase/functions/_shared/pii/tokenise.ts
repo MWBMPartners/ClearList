@@ -48,20 +48,31 @@ export function maskCard(value: string): string {
 /** The same value (case and spacing aside) gets the same placeholder within a request. */
 const keyOf = (kind: PiiKind, value: string) => `${kind}\u0000${value.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim()}`;
 
-/** [text] with every personal value replaced by a placeholder, and the map to restore them. Deterministic: the same
- *  text and context give the same text and map (the overnight lane rebuilds the map from the stored item). */
-export function tokenise(text: string, ctx: PiiContext = {}): Tokenised {
+/** A span with what stands for it in the text sent: its placeholder ("⟦REF_1⟧"), or a card's mask ("•••• 1234"). */
+export type Placed = Span & { label: string };
+
+/** [text] with every personal value replaced by a placeholder, the map to restore them, and the spans with their
+ *  labels (indices in UTF-16 units of [text]). Deterministic: the same text and context give the same result. The
+ *  numbering is tokenise's, so an image redaction plan built from it (parse-receipt `redact-plan`) draws the very
+ *  placeholders the same text gets on the later scan. */
+export function placeholders(text: string, ctx: PiiContext = {}): Tokenised & { spans: Placed[] } {
   const map = new PiiMap();
-  if (typeof text !== "string" || text === "") return { text: typeof text === "string" ? text : "", map };
+  if (typeof text !== "string" || text === "") return { text: typeof text === "string" ? text : "", map, spans: [] };
   const safe = neutralise(text);
   const spans = detect(safe, ctx);
   const seen = new Map<string, string>();
   const counts = new Map<string, number>();
+  const placed: Placed[] = [];
   let out = "", at = 0;
   for (const s of spans) {
     out += safe.slice(at, s.start);
     at = s.end;
-    if (s.kind === "card") { out += maskCard(s.value); continue; }
+    if (s.kind === "card") {
+      const mask = maskCard(s.value);
+      out += mask;
+      placed.push({ ...s, label: mask });
+      continue;
+    }
     const key = keyOf(s.kind, s.value);
     let placeholder = seen.get(key);
     if (!placeholder) {
@@ -73,8 +84,16 @@ export function tokenise(text: string, ctx: PiiContext = {}): Tokenised {
       map.set(placeholder, s.value);
     }
     out += placeholder;
+    placed.push({ ...s, label: placeholder });
   }
-  return { text: out + safe.slice(at), map };
+  return { text: out + safe.slice(at), map, spans: placed };
+}
+
+/** [text] with every personal value replaced by a placeholder, and the map to restore them. Deterministic: the same
+ *  text and context give the same text and map (the overnight lane rebuilds the map from the stored item). */
+export function tokenise(text: string, ctx: PiiContext = {}): Tokenised {
+  const { text: out, map } = placeholders(text, ctx);
+  return { text: out, map };
 }
 
 /** [text] with every personal value replaced by [mark] ("…"): for text no reply needs to restore (trip-ai). */
