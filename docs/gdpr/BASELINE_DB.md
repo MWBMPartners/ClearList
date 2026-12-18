@@ -253,7 +253,7 @@ Four new migrations, none live (`supabase/ROLLOUT.md` "GDPR erasure, minimisatio
 
 **Fixed by E-01** (branch `local/gdpr-export-clients`): both client changes above are built, on iOS and Android.
 - DEV-05: after each backup run both apps call `clearlist_backup_prune` (iOS `SupabaseSyncService.prune`, Android `PersonalBackup.prune`) with the full item ids of every list that landed and the lists gone from the device (`clearlist.backup.<scope>.forget`, kept until a call answers 200). A failure is quiet and retried next run; `PGRST202` skips. Never sent for a list that failed to upload, nor for an archived, template, shared or re-scoped list.
-- DB-07: Settings ▸ Smart Inbox row "Download My Data" (was "Export Smart Inbox Data") builds ONE zip: `clearlist-account-export.json` (every page of `clearlist_account_export`), the Smart Inbox files when the account has the inbox, and a README. A server without the RPC gets the inbox-only zip and a README that says so.
+- DB-07: Settings ▸ Account row "Download My Data" (first built in Smart Inbox; moved to Account 12-18) (was "Export Smart Inbox Data") builds ONE zip: `clearlist-account-export.json` (every page of `clearlist_account_export`), the Smart Inbox files when the account has the inbox, and a README. A server without the RPC gets the inbox-only zip and a README that says so.
 - Strings marked `OWNER REVIEW`: the row title "Download My Data", the zip's name "ClearList data export", and the new README text. iOS tests compile only (simulator blocked); Android tests run.
 
 ## 10. Owner decisions

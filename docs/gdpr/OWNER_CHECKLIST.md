@@ -27,7 +27,7 @@ Everything the owner must do or decide for the GDPR sweep (`docs/gdpr/PLAN.md`).
 12. **DB-09, capture-key labels after "Delete Smart Inbox Data"** (`BASELINE_DB.md` §10): keep them and say so in the sheet, blank them, or revoke the keys.
 13. **AI-07, invoice payee bank details.** `INVOICE_SCHEMA` has no field for them, so the read drops them. Add a field, or accept the loss (`PII_LAYER.md`, "Exceptions").
 14. **DEV-08, nutrition lookups.** Names are now generic, but the device IP still goes to Open Food Facts by default. The Settings switch is not built. Decide whether to add it.
-15. **DB-07, where "Download My Data" sits.** It is in Settings ▸ Smart Inbox now. Decide whether to move it to the Account section; the Legal draft names its current place.
+15. **DB-07, where "Download My Data" sits.** DECIDED 12-18: it moved to Settings ▸ Account, beside Delete Account (iOS `account-download-my-data`). The Legal draft now says "open the Account section"; approve that wording with the rest.
 16. **Photos, three questions** (`IMAGE_REDACTION.md` §11). (Q1) a per-scan "send the photo as it is" for when redaction can't run: the design says no. (Q2) the own-key path: built as proposed, painted when a plan exists. (Q3) faces and signatures: not blacked out on receipts and bookings; adding face detection is a new Android dependency.
 17. **DEV-10, list text on the Lock Screen.** Accepted. You may choose `.privacySensitive()` on the widgets and notifications.
 
