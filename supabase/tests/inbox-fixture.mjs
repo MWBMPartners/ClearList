@@ -702,3 +702,10 @@ export const P1_LOWS_VERSION = "20261218130100";
 /** Service-only: EXECUTE to service_role alone. */
 export const P1_LOWS_SERVICE_RPCS = ["inbox_action_target_error(uuid,text,jsonb)"];
 SERVICE_RPCS.push(...P1_LOWS_SERVICE_RPCS);
+
+// ── GDPR S-01: derived data at the body purge, content-free events (20261218150100_gdpr_inbox_minimise) ────────────
+
+export const GDPR_MINIMISE_VERSION = "20261218150100";
+/** The event-detail cleaner on inbox_events and the minimisation on inbox_imports.body_purged_at (EXECUTE to nobody). */
+export const GDPR_TRIGGER_FUNCTIONS = ["inbox_events_clean_detail()", "inbox_imports_minimise()"];
+TRIGGER_FUNCTIONS.push(...GDPR_TRIGGER_FUNCTIONS);

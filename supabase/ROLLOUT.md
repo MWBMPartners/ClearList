@@ -119,6 +119,13 @@
 > commit, before app builds that send a key ship (such a build falls back to a keyless registration on `PGRST202`);
 > see "End-to-end push alerts" below.
 >
+> **`20261218150000_gdpr_account_erasure` and `20261218150100_gdpr_inbox_minimise` are NOT applied to any database.** GDPR
+> sweep S-01 (branch `local/gdpr-sql`, 18 December 2026): account deletion takes the leaver's name and id off what the others
+> keep and finds every object under the leaver's prefix (DB-01, DB-03, DB-04); an ended import's derived data keeps only what
+> a feature still reads once its body is purged, and inbox events hold no content (DB-05, DB-06). No Edge function changes.
+> The first needs nothing new; the second needs every inbox file (it is a no-op guard without them). See "GDPR erasure,
+> minimisation and export" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -183,7 +190,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has forty-six files and no table
+Pending migrations go out in two pushes. Step A has forty-eight files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -202,9 +209,11 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts"), the forty-third,
 `20261218120200_inbox_loose_ends` (see "Smart Inbox loose ends"), the forty-fourth,
 `20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data"), the forty-fifth,
-`20261218130100_inbox_p1_lows` (see "Smart Inbox final review lows") and the forty-sixth,
-`20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"). Step B, the one destructive
-file, waits for the legacy-table export. Thirty-seven step A files sort after the drop
+`20261218130100_inbox_p1_lows` (see "Smart Inbox final review lows"), the forty-sixth,
+`20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"), and the forty-seventh and forty-eighth,
+`20261218150000_gdpr_account_erasure` and `20261218150100_gdpr_inbox_minimise` (GDPR sweep; see "GDPR erasure,
+minimisation and export"). Step B, the one destructive
+file, waits for the legacy-table export. Thirty-nine step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -213,7 +222,8 @@ file, waits for the legacy-table export. Thirty-seven step A files sort after th
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
-`20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`), so production applies
+`20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
+`20261218150100`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -242,7 +252,7 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last fifteen are live (membership_succession
+# Expected: these files in this order. All but the last seventeen are live (membership_succession
 # since 17 December 2026), so the dry run now lists only the Smart Inbox files
 # 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
 # 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
@@ -251,7 +261,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # 20261218110400_inbox_domains_more, 20261218120000_inbox_s1_fixes,
 # 20261218120100_inbox_notify, 20261218120200_inbox_loose_ends,
 # 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows, and the
-# GDPR sweep's 20261218140000_push_e2e_keys:
+# GDPR sweep's 20261218140000_push_e2e_keys, 20261218150000_gdpr_account_erasure and
+# 20261218150100_gdpr_inbox_minimise:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -298,6 +309,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218120300_inbox_delete_my_data
 #   20261218130100_inbox_p1_lows
 #   20261218140000_push_e2e_keys
+#   20261218150000_gdpr_account_erasure
+#   20261218150100_gdpr_inbox_minimise
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1939,6 +1952,31 @@ findings 3P-04 to 3P-07). It needs `20261027120000_android_push_devices` only.
   to register until the migration is back; their devices lose alerts, not data.
 - Evidence: `supabase/tests/push-e2e.test.mjs`, `supabase/tests/push-e2e-sql.test.mjs`,
   `supabase/tests/gdpr-third-party.test.mjs` and `supabase/tests/gdpr-logs.test.mjs`.
+
+## GDPR erasure, minimisation and export (`20261218150000`, `20261218150100`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by the GDPR sweep (S-01; `docs/gdpr/BASELINE_DB.md`
+findings DB-01 and DB-03 to DB-06). Two files, each re-runnable (functions and triggers
+are created or replaced by name). No table, column, policy or grant on an existing table changes, and no Edge function
+needs redeploying: the deployed `delete-account` calls the same three RPCs in the same order.
+
+- **`20261218150000_gdpr_account_erasure`.** Replaces `clearlist_handover_shared_items(uuid)` (it now runs the new
+  `clearlist_leaver_names(uuid)` and `clearlist_release_list_names(uuid, text[])` first, and clears the leaver's own items in the write that hands them over) and `clearlist_deletion_storage(uuid)` (the leaver's prefix in every bucket,
+  not only `inbox-private`). The leaver's `added_by`, `checked_by`, `crossed_out_by`, `list_activity.target_name` and both
+  `last_modified_by` become NULL on what the others keep; both apps already render NULL ("Added 2 min ago", "someone").
+  Existing rows are not rewritten until an account is deleted. Rows outside the 20260927100200 text bounds are left
+  alone (the "Text bounds" pre-check finds none).
+- **`20261218150100_gdpr_inbox_minimise`.** Adds a trigger on `inbox_imports.body_purged_at` that runs
+  `clearlist_inbox_minimise(uuid)` when the retention pass blanks a body, and a trigger on `inbox_events` that keeps only
+  the writers' keys with ids, codes, counts and flags. Once, it cleans every stored event and minimises every import
+  already body-purged (none before the inbox ships). The retention pass itself is unchanged. With no inbox file applied it
+  creates only functions.
+- **Rollout check.** As `postgres`: `SELECT tgname FROM pg_trigger WHERE tgname IN ('inbox_events_clean_detail',
+  'inbox_imports_minimise')` lists both once the inbox files are applied.
+- **Rollback.** Re-create `clearlist_handover_shared_items` from `20261217120000` and `clearlist_deletion_storage` from
+  `20261218100000`; `DROP TRIGGER inbox_imports_minimise ON public.inbox_imports; DROP TRIGGER inbox_events_clean_detail ON
+  public.inbox_events;`. What was already cleared or minimised stays so.
+- Evidence: `supabase/tests/gdpr-erasure.test.mjs` and `gdpr-inbox-minimise.test.mjs`.
 
 ## Smoke and lifecycle checks
 

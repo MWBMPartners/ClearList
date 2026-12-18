@@ -99,7 +99,15 @@ test("account deletion, as delete-account runs it: nothing of Ava survives excep
     // The people who stay lose nothing: Kai owns the trip and the list, and every row he wrote is still there.
     const kai = async (sql, p = []) => (await w.q(sql, p)).rows;
     assert.deepEqual((await kai("SELECT id FROM grocery_lists WHERE user_id = $1 ORDER BY id", [KAI.userId])).map(r => r.id), [ids.trip, ids.stop, ids.shared].sort());
-    assert.equal((await kai("SELECT count(*)::int AS n FROM list_items WHERE user_id = $1", [KAI.userId]))[0].n, 4, "Ava's items on shared lists are now his");
+    assert.equal((await kai("SELECT count(*)::int AS n FROM list_items WHERE user_id = $1", [KAI.userId]))[0].n, 6, "Ava's items on shared lists are now his (4 with his own, plus his two she ticked and crossed out)");
+    // DB-01 and DB-03: what Kai keeps no longer names her, and keeps its state. His own attribution stays.
+    const items = Object.fromEntries((await kai("SELECT name, added_by, is_checked, checked_by, crossed_out_at IS NOT NULL AS crossed, crossed_out_by, last_modified_by FROM list_items")).map(r => [r.name, r]));
+    assert.deepEqual([items.Bread.is_checked, items.Bread.checked_by, items.Eggs.crossed, items.Eggs.crossed_out_by], [true, null, true, null]);
+    assert.equal(items.Bread.added_by, KAI.displayName);
+    assert.deepEqual(Object.values(items).filter(r => r.added_by === AVA.displayName || r.last_modified_by === AVA.userId), []);
+    const about = await kai("SELECT action, target_name FROM list_activity WHERE list_id = $1 AND action IN ('assigned', 'admin_added') ORDER BY action", [ids.trip]);
+    assert.deepEqual(about, [{ action: "admin_added", target_name: null }, { action: "assigned", target_name: null }], "the feed rows about her stay, unnamed");
+    assert.deepEqual(await kai("SELECT id FROM grocery_lists WHERE last_modified_by = $1", [AVA.userId]), []);
     assert.equal((await kai("SELECT count(*)::int AS n FROM bills WHERE list_id = $1", [ids.shared]))[0].n, 1);
     assert.equal((await kai("SELECT count(*)::int AS n FROM bill_settlements WHERE list_id = $1 AND deleted_at IS NULL", [ids.shared]))[0].n >= 3, true);
     assert.equal((await kai("SELECT count(*)::int AS n FROM inbox_imports WHERE owner_id = $1", [KAI.userId]))[0].n, 2);
