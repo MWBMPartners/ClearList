@@ -4,3 +4,21 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 
 | Id | Surface | Severity | Finding | Status |
 | --- | --- | --- | --- | --- |
+| DEV-01 | S-DEV | high | Receipt and bill photos go to Anthropic whole, with no notice before the first scan (booking import has one) | open: wave 3 (notice + on-device redaction) |
+| DEV-02 | S-WEB | medium | The policy says OCR text is sent for scans; the apps send only the image | open: G-05 (text) |
+| DEV-03 | S-DEV | medium | Inbox images keep EXIF and GPS (share extension, picker, App Intents, Android share) | open: G-05 |
+| DEV-04 | S-DEV | medium | A personal Anthropic key silently re-sends a failed scan from the device | open: wave 3 (one line of notice) |
+| DEV-05 | S-DB | medium | Deleting a list or item in the app leaves its server backup copy until account deletion | open: wave 2 (SQL) |
+| DEV-06 | S-DEV | medium | Play data-safety notes lack the Smart Inbox; the extension privacy manifests declare nothing; the manifest says place search stays on the device | open: G-05 (text) |
+| DEV-07 | S-DEV | low-medium | Shared and Safari URLs go with their fragment and token or tracking parameters | open: G-05 |
+| DEV-08 | S-3P | low-medium | Printed item names go to Open Food Facts with the device IP, by default | open: G-05 (send the canonical name) |
+| DEV-09 | S-LOG | low | Android release builds log error text | open: G-05 |
+| DEV-10 | S-DEV | low | Widgets and notifications show list text on the Lock Screen | accepted: the glanceable list is the feature; owner may choose `.privacySensitive()` |
+| DEV-11 | S-DEV | low | No app-switcher masking; Android backup includes receipts (deliberate, disclosed in draft) | accepted: disclosure via WEB-01 |
+| DEV-12 | S-DEV | low | Android inbox files get no on-device OCR sidecar, so the model sees the whole image | open: wave 3 |
+| DEV-13 | S-DEV | low | MapKit search text goes to Apple; plain place search is not disclosed | open: G-05 (text) |
+| WEB-01 | S-WEB | high | The published privacy page omits the Article 13 sections (they are draft-flagged off): lawful bases, processors, transfers, retention, rights, controller address, Smart Inbox | owner: approve text, fill address and company number, then publish |
+| WEB-02 | S-WEB | medium | Draft text discloses FCM, OpenFreeMap, backup, usage records and transfers that the published page doesn't | owner: with WEB-01 |
+| WEB-03 | S-WEB | low | No Content-Security-Policy | open: G-05 |
+| WEB-04 | S-WEB | low | The invite token in `/join?token=` reaches the host's access logs | owner: moving it to the fragment changes the invite format on both apps |
+| WEB-05 | S-WEB | low | Visitor IPs are processed by the host; host log retention unknown | owner: ask DreamHost |
