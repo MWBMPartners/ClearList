@@ -46,7 +46,7 @@ BEGIN
       WHERE l.list_type = 'trip' AND l.deleted_at IS NULL
         AND (l.user_id = p_owner OR EXISTS (SELECT 1 FROM public.list_shares s WHERE s.list_id = l.id AND s.user_id = p_owner))), '[]'::jsonb),
     'devices', COALESCE((SELECT jsonb_agg(jsonb_build_object('token', d.token, 'environment', d.environment, 'platform', d.platform))
-      FROM public.clearlist_push_devices d WHERE d.user_id = p_owner AND d.platform = 'apns'), '[]'::jsonb));
+      FROM public.clearlist_push_devices d WHERE d.user_id = p_owner AND d.platform IN ('apns', 'fcm')), '[]'::jsonb));
 END;
 $$;
 REVOKE ALL ON FUNCTION public.inbox_notify_context(uuid) FROM PUBLIC, anon, authenticated;

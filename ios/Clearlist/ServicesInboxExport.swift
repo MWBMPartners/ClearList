@@ -4,10 +4,16 @@
 //
 //  Settings ▸ Smart Inbox ▸ Export and Delete (S2-14; CONTRACT 16.5, BRIEF 5, UK GDPR).
 //
-//  Export pages through `inbox-api` `{"op":"export"}` (25 imports a page), joins the pages into one JSON file, writes it
-//  with a short README into a temporary folder, hands both to the share sheet, and removes the folder when the sheet
-//  closes. The signed links the server adds to each original (valid 600 seconds) are dropped before anything is written,
-//  and nothing in this file logs the export's content or a link.
+//  Export pages through `inbox-api` `{"op":"export"}` (25 imports a page) and joins the pages into one JSON file. The
+//  server adds a signed link to each retained original (valid 600 seconds), so each page's originals are downloaded
+//  straight away into the export folder (UK GDPR access: the person gets their files, not only a list). The links are
+//  dropped before the JSON is written. The folder (JSON, README and `originals/`) is bundled into ONE zip with
+//  `NSFileCoordinator`'s `.forUploading` reading option (no third-party zip), handed to the share sheet, and removed with
+//  everything else when the sheet closes.
+//
+//  The download is bounded (`maxTotalBytes`, `maxOriginalBytes`). An original that can't be fetched, has no link or
+//  doesn't fit is listed in the README by its ids, and the rest of the export carries on. Nothing in this file logs the
+//  export's content, a file name or a link.
 //
 //  Delete calls `inbox_delete_my_data()` (migration 20261218120300), then clears this device's inbox data
 //  (`InboxStore.forget`). It never touches the lists and trips the inbox already filed into. If the server call
@@ -24,6 +30,19 @@ import Observation
 @MainActor
 struct InboxExportAPI {
     var send: (_ path: String, _ body: [String: Any]) async throws -> (status: Int, data: Data)
+    /// Downloads one signed link to a temporary file the caller owns (and must move or remove).
+    var download: (_ url: URL) async throws -> (status: Int, file: URL) = InboxExportAPI.liveDownload
+
+    /// A plain GET with no cookies or cache, so a signed link is kept nowhere.
+    static func liveDownload(_ url: URL) async throws -> (status: Int, file: URL) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 300
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        let (file, response) = try await session.download(from: url)
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, file)
+    }
 
     static var live: InboxExportAPI {
         InboxExportAPI { path, body in
@@ -53,32 +72,83 @@ struct InboxExportAPI {
     }
 }
 
-/// Joins the export's pages into one document.
+/// An original left out of the export, named by ids only (never a file name or a link).
+struct InboxExportMissing: Equatable {
+    enum Reason: String, Equatable { case noLink = "no download link", failed = "couldn't be downloaded", tooLarge = "too large for this export" }
+    var importID: String
+    var attachmentID: String
+    var reason: Reason
+}
+
+/// Joins the export's pages into one document and downloads the originals into a folder.
 @MainActor
 enum InboxExportBuilder {
     static let pageSize = 25
     /// A stop against a server that never ends the list (400 pages is 10,000 imports).
     static let maxPages = 400
+    /// The originals' folder inside the export.
+    static let originalsFolder = "originals"
+    /// The most all originals together may take, and the most one may (bytes). Beyond either, an original is listed instead.
+    static let maxTotalBytes: Int64 = 200 * 1024 * 1024
+    static let maxOriginalBytes: Int64 = 50 * 1024 * 1024
 
     struct Built {
         var json: Data
         var imports: Int
         var originals: Int
+        var included: Int
+        var missing: [InboxExportMissing]
     }
 
-    static func build(api: InboxExportAPI) async throws -> Built {
+    /// The file extension for a mime type the server stores.
+    static func fileExtension(forMime mime: String?) -> String {
+        switch mime?.lowercased() {
+        case "application/pdf": return "pdf"
+        case "image/jpeg": return "jpg"
+        case "image/png": return "png"
+        case "image/heic": return "heic"
+        case "image/webp": return "webp"
+        case "text/plain": return "txt"
+        case "text/html": return "html"
+        case "text/calendar": return "ics"
+        case "message/rfc822": return "eml"
+        default: return "bin"
+        }
+    }
+
+    /// An attachment id is a uuid; anything else is never used as a file name.
+    static func safeName(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 64 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+    }
+
+    /// Pages the export; downloads each page's originals into `folder/originals` before its links expire.
+    static func build(api: InboxExportAPI, folder: URL) async throws -> Built {
         var cursor: String?
         var first: [String: Any] = [:]
         var imports: [Any] = []
         var originals: [[String: Any]] = []
+        var missing: [InboxExportMissing] = []
+        var included = 0
+        var bytes: Int64 = 0
         for page in 0..<maxPages {
             let object = try await api.page(cursor: cursor, limit: pageSize)
             if page == 0 { first = object }
             imports += object["imports"] as? [Any] ?? []
             for var original in object["originals"] as? [[String: Any]] ?? [] {
                 // A signed link is a credential for 10 minutes; it has no place in a file the person keeps.
+                let link = (original["url"] as? String).flatMap(URL.init(string:))
                 original.removeValue(forKey: "url")
                 original.removeValue(forKey: "expires_in")
+                let importID = original["import_id"] as? String ?? ""
+                let attachmentID = original["attachment_id"] as? String ?? ""
+                switch try await fetch(original: original, link: link, api: api, folder: folder, bytes: &bytes) {
+                case .saved(let relative):
+                    original["file"] = relative
+                    included += 1
+                case .left(let reason):
+                    original["not_included"] = reason.rawValue
+                    missing.append(InboxExportMissing(importID: importID, attachmentID: attachmentID, reason: reason))
+                }
                 originals.append(original)
             }
             guard object["more"] as? Bool == true else {
@@ -91,7 +161,7 @@ enum InboxExportBuilder {
                     "originals": originals,
                 ]
                 let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
-                return Built(json: data, imports: imports.count, originals: originals.count)
+                return Built(json: data, imports: imports.count, originals: originals.count, included: included, missing: missing)
             }
             // The next cursor must move, or the loop would never end.
             guard let next = object["cursor"] as? String, next != cursor else { throw InboxAPIError.malformed }
@@ -99,44 +169,101 @@ enum InboxExportBuilder {
         }
         throw InboxAPIError.malformed
     }
+
+    private enum Outcome { case saved(String), left(InboxExportMissing.Reason) }
+
+    /// One original: never throws except to stop the whole export (cancellation).
+    private static func fetch(original: [String: Any], link: URL?, api: InboxExportAPI, folder: URL, bytes: inout Int64) async throws -> Outcome {
+        let attachmentID = original["attachment_id"] as? String ?? ""
+        guard let link, link.scheme?.lowercased() == "https", safeName(attachmentID) else { return .left(.noLink) }
+        let declared = (original["byte_size"] as? NSNumber)?.int64Value ?? 0
+        if declared > maxOriginalBytes || bytes + declared > maxTotalBytes { return .left(.tooLarge) }
+        let relative = "\(originalsFolder)/\(attachmentID).\(fileExtension(forMime: original["mime"] as? String))"
+        let destination = folder.appendingPathComponent(relative)
+        let manager = FileManager.default
+        let downloaded: (status: Int, file: URL)
+        do { downloaded = try await api.download(link) }
+        catch is CancellationError { throw CancellationError() }
+        catch { return .left(.failed) }
+        defer { try? manager.removeItem(at: downloaded.file) }
+        guard (200..<300).contains(downloaded.status) else { return .left(.failed) }
+        let size = (try? manager.attributesOfItem(atPath: downloaded.file.path)[.size] as? NSNumber)?.int64Value ?? 0
+        if size > maxOriginalBytes || bytes + size > maxTotalBytes { return .left(.tooLarge) }
+        do {
+            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? manager.removeItem(at: destination)
+            try manager.copyItem(at: downloaded.file, to: destination)
+        } catch { return .left(.failed) }
+        bytes += size
+        return .saved(relative)
+    }
 }
 
-/// The files handed to the share sheet, in a folder of their own.
+/// The zip handed to the share sheet, in a folder of its own.
 struct InboxExportFiles: Equatable {
     static let folderPrefix = "clearlist-inbox-export-"
     static let jsonName = "clearlist-smart-inbox-export.json"
     static let readmeName = "README.txt"
+    /// The folder the zip holds (and so the zip's own name).
+    static let contentName = "ClearList Smart Inbox export"
+    static var zipName: String { contentName + ".zip" }
 
-    /// One short note that travels with the file.
-    static let readme = """
-    ClearList Smart Inbox export
+    /// One short note that travels with the file. `missing` adds the originals that couldn't be included.
+    static func readme(missing: [InboxExportMissing] = []) -> String {
+        var text = """
+        ClearList Smart Inbox export
 
-    This file is a copy of the Smart Inbox data ClearList holds for your account: what you sent, what ClearList read from it, what it proposed and what you decided, your Smart Inbox settings and the rules it learned.
+        This is a copy of the Smart Inbox data ClearList holds for your account: what you sent, what ClearList read from it, what it proposed and what you decided, your Smart Inbox settings and the rules it learned.
 
-    clearlist-smart-inbox-export.json is plain JSON. "imports" lists everything you sent. "originals" lists the files ClearList still keeps, without the files themselves.
+        clearlist-smart-inbox-export.json is plain JSON. "imports" lists everything you sent. "originals" lists the files ClearList still keeps. Each one saved here has a "file" path inside the "originals" folder next to it.
 
-    Records already filed into your lists and trips are not part of this file; they stay in ClearList.
+        Records already filed into your lists and trips are not part of this file; they stay in ClearList.
 
-    Keep this file somewhere private. It can contain the full text of what you sent.
-    """
+        Keep this file somewhere private. It can contain the full text of what you sent, and your original files.
+        """
+        if !missing.isEmpty {
+            text += "\n\nOriginals not included (\(missing.count)). Each is marked \"not_included\" in the JSON. Export again later to try once more.\n"
+            for item in missing {
+                text += "\n- import \(item.importID), attachment \(item.attachmentID): \(item.reason.rawValue)"
+            }
+        }
+        return text
+    }
 
+    /// The README without a missing list.
+    static var readme: String { readme(missing: []) }
+
+    /// The folder that holds everything for one export (removed when the sheet closes).
     var directory: URL
+    /// What the share sheet gets: the one zip.
     var urls: [URL]
 
-    /// Writes both files into a new folder under `base`.
-    static func write(json: Data, in base: URL) throws -> InboxExportFiles {
-        let directory = base.appendingPathComponent(folderPrefix + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        do {
-            let jsonURL = directory.appendingPathComponent(jsonName)
-            let readmeURL = directory.appendingPathComponent(readmeName)
-            try json.write(to: jsonURL, options: [.atomic, .completeFileProtection])
-            try Data(readme.utf8).write(to: readmeURL, options: [.atomic, .completeFileProtection])
-            return InboxExportFiles(directory: directory, urls: [jsonURL, readmeURL])
-        } catch {
-            try? FileManager.default.removeItem(at: directory)
-            throw error
+    /// A new folder under `base` and, inside it, the folder that becomes the zip.
+    static func makeFolders(in base: URL) throws -> (container: URL, content: URL) {
+        let container = base.appendingPathComponent(folderPrefix + UUID().uuidString, isDirectory: true)
+        let content = container.appendingPathComponent(contentName, isDirectory: true)
+        try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)
+        return (container, content)
+    }
+
+    /// Writes the JSON and README into `content`, bundles `content` into one zip beside it and removes `content`.
+    static func bundle(json: Data, missing: [InboxExportMissing], container: URL, content: URL) throws -> InboxExportFiles {
+        try json.write(to: content.appendingPathComponent(jsonName), options: [.atomic, .completeFileProtection])
+        try Data(readme(missing: missing).utf8).write(to: content.appendingPathComponent(readmeName), options: [.atomic, .completeFileProtection])
+        let zip = container.appendingPathComponent(zipName)
+        try zipFolder(content, to: zip)
+        try? FileManager.default.removeItem(at: content)
+        return InboxExportFiles(directory: container, urls: [zip])
+    }
+
+    /// One zip of a folder, made by the system: reading a directory with `.forUploading` gives a zip of it.
+    static func zipFolder(_ folder: URL, to destination: URL) throws {
+        var coordinationError: NSError?
+        var copyError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &coordinationError) { zipped in
+            do { try FileManager.default.copyItem(at: zipped, to: destination) } catch { copyError = error }
         }
+        if let error = coordinationError ?? copyError { throw error }
     }
 
     func remove() { try? FileManager.default.removeItem(at: directory) }
@@ -183,10 +310,14 @@ final class InboxDataModel {
         message = nil
         defer { phase = .idle }
         InboxExportFiles.removeStale(in: tempDirectory)
+        var container: URL?
         do {
-            let built = try await InboxExportBuilder.build(api: api)
-            shareFiles = try InboxExportFiles.write(json: built.json, in: tempDirectory)
+            let folders = try InboxExportFiles.makeFolders(in: tempDirectory)
+            container = folders.container
+            let built = try await InboxExportBuilder.build(api: api, folder: folders.content)
+            shareFiles = try InboxExportFiles.bundle(json: built.json, missing: built.missing, container: folders.container, content: folders.content)
         } catch {
+            if let container { try? FileManager.default.removeItem(at: container) }
             fail("ClearList couldn't prepare your export. Check your connection and try again.")
         }
     }

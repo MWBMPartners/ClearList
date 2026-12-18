@@ -2135,7 +2135,7 @@ same commit. `list-notify` is unchanged (its APNs code moved to `_shared/push.ts
 - **What the worker does with them.** An instant pass runs the notifier at most once in five minutes per isolate
   (`inbox-worker/notify.ts`). It sends only when the `notify:digest` or `notify:urgent` flag is on for the account and the
   APNs secrets (`APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID`) are set on `inbox-worker`; without
-  them nothing is claimed. Both flags are off as seeded. Android devices are skipped until A-05.
+  them nothing is claimed. Both flags are off as seeded. Android devices (S2-21) are sent through FCM when `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` and `FCM_PRIVATE_KEY` are set on `inbox-worker` too, and skipped without them.
 - **Rollout check.** Turn `notify:urgent` on for the beta first, set the secrets, and watch the worker's `notify` log line
   (counts only).
 
