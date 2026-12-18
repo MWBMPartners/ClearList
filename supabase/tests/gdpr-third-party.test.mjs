@@ -1,0 +1,246 @@
+// GDPR sweep, surface S-3P (docs/gdpr/PLAN.md): what leaves for third parties other than the AI provider. Outgoing fetches
+// (and, for link fetches, the raw request bytes) are captured and scanned for persona canaries. `KNOWN_LEAKS` lists, per
+// transport, what is sent today that a canary shows is more than needed or unavoidable; each entry names a finding in
+// docs/gdpr/BASELINE_3P_LOGS.md. A new leak fails; a fixed one must be taken out of the list.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { PERSONAS } from "./gdpr/personas.mjs";
+import { ratchet } from "./gdpr/capture.mjs";
+import { findLeaks } from "./gdpr/scan.mjs";
+import { allowed, makeStore, post, reply, testKey, testKeys } from "./apple-fixtures.mjs";
+import { createPlacesHandler } from "../functions/places/handler.ts";
+import { resetMapsToken } from "../functions/places/maps.ts";
+import { createWeatherHandler } from "../functions/weather/handler.ts";
+import { resetWeatherToken } from "../functions/weather/weatherkit.ts";
+import { createLinkPreviewHandler } from "../functions/link-preview/handler.ts";
+import { createNotifyHandler } from "../functions/list-notify/handler.ts";
+import { resetProviderToken } from "../functions/list-notify/apns.ts";
+import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
+import { runNotify } from "../functions/inbox-worker/notify.ts";
+import { fcmToken, id, token } from "./scan-fixture.mjs";
+import { pushKeys } from "./notify-fixtures.mjs";
+
+const P = Object.fromEntries(PERSONAS.map(p => [p.id, p]));
+const val = (pid, kind) => P[pid].canaries.find(c => c.kind === kind).value;
+const leaksOf = (value) => [...new Set(findLeaks(value).leaks.map(l => `${l.persona}/${l.kind}`))].sort();
+/** Decimal places of every number in [text]'s coordinate-shaped parts. */
+const decimals = (n) => (String(n).split(".")[1] ?? "").length;
+
+// ── Apple Maps and WeatherKit ───────────────────────────────────────────────────────────────────────────────────────
+
+const mapsKey = await testKey();
+const mapsCfg = { teamID: "TEAM123456", keyID: "MAPSKEY123", privateKey: mapsKey.pem };
+const weatherCfg = { teamID: "TEAM123456", serviceID: "com.example.clearlist.weather", keyID: "WKKEY12345", privateKey: mapsKey.pem };
+const NOTE = `${val("ava", "name")} ${val("ava", "email")} ${val("ava", "phone")} ${val("ava", "address")} ${val("ava", "special")}`;
+
+/** Every outgoing request: url, method, header names and values, and body. */
+function recorder(respond) {
+  const calls = [];
+  const fetcher = async (url, init = {}) => {
+    const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+    calls.push({ url: new URL(url), method: init.method ?? "GET", headers, body: init.body ?? null });
+    return respond(new URL(url));
+  };
+  return { calls, fetcher };
+}
+const asText = c => `${c.method} ${c.url} ${JSON.stringify(c.headers)} ${c.body ?? ""}`;
+/** Outgoing calls minus the token exchange (whose only secret is the signed JWT). */
+const api = calls => calls.filter(c => !c.url.pathname.endsWith("/token"));
+const stripAuth = c => ({ ...c, headers: Object.fromEntries(Object.entries(c.headers).filter(([k]) => k !== "authorization")) });
+
+test("Apple Maps: query text and coordinates go out as typed, other fields never do; coordinates are as coarse as the feature allows", async () => {
+  resetMapsToken();
+  const { calls, fetcher } = recorder(u => u.pathname === "/v1/token" ? reply(200, { accessToken: "acc", expiresInSeconds: 1800 })
+    : u.pathname === "/v1/etas" ? reply(200, { etas: [] }) : reply(200, { results: [] }));
+  const { store } = makeStore();
+  const handler = createPlacesHandler(store, fetcher, mapsCfg, { deadlineMs: 500, now: () => Date.UTC(2026, 10, 7, 12), cacheKey: testKeys });
+  const extra = { userId: P.ava.userId, deviceId: P.ava.deviceId, email: val("ava", "email"), notes: NOTE, tripNotes: val("ava", "special") };
+  await handler(post({ op: "autocomplete", q: "coffee shop", near: { lat: 51.539214, lng: -0.142633 }, lang: "en-GB", ...extra }, { jwt: "test" }));
+  await handler(post({ op: "geocode", q: "coffee shop", ...extra }));
+  await handler(post({ op: "eta", from: { lat: 51.539214, lng: -0.142633 }, to: [{ lat: 51.501364, lng: -0.14189 }], mode: "walk", ...extra }));
+  const out = api(calls);
+  assert.equal(out.length, 3);
+  // What goes out: path, the query text, our language, a coordinate. No identifier, no trip note, no device or user id.
+  const [ac, geo, eta] = out;
+  assert.deepEqual([...ac.url.searchParams.keys()].sort(), ["lang", "q", "resultTypeFilter", "searchLocation"]);
+  assert.deepEqual([...geo.url.searchParams.keys()].sort(), ["lang", "q"]);
+  assert.deepEqual([...eta.url.searchParams.keys()].sort(), ["destinations", "origin", "transportType"]);
+  for (const c of out) assert.deepEqual(Object.keys(c.headers), ["authorization"], "only the Maps token is sent as a header");
+  const found = new Set();
+  for (const c of out) for (const l of leaksOf(asText(stripAuth(c)))) found.add(`maps: ${l}`);
+  // Precision: autocomplete's bias point is rounded to 1 place (~11 km), ETA's origin and destinations keep 6 (~0.1 m).
+  assert.deepEqual(ac.url.searchParams.get("searchLocation").split(",").map(x => decimals(x)), [1, 1]);
+  const etaPlaces = Math.max(...[eta.url.searchParams.get("origin"), ...eta.url.searchParams.get("destinations").split("|")].flatMap(s => s.split(",")).map(decimals));
+  if (etaPlaces > 4) found.add("maps: eta coordinates finer than 4 places");
+  ratchet(found, new Set([
+    // 3P-03: places eta sends the person's origin to 6 decimal places (about 0.1 m); trip-ai's own eta rounds to 4. Pinned by places-handler.test.mjs.
+    "maps: eta coordinates finer than 4 places",
+  ]), "maps");
+});
+
+test("WeatherKit: coordinates to 2 places (about 1 km), a time zone and a language, no identifier", async () => {
+  resetWeatherToken();
+  const { calls, fetcher } = recorder(() => reply(200, { forecastDaily: { days: [] }, forecastHourly: { hours: [] } }));
+  const { store } = makeStore();
+  const handler = createWeatherHandler(store, fetcher, weatherCfg, { deadlineMs: 500, callTimeoutMs: 200, historyConcurrency: 2, typical: true, now: () => Date.UTC(2026, 10, 7, 12), cacheKey: testKeys });
+  const res = await handler(post({ lat: 51.539214, lng: -0.142633, from: "2026-11-07", to: "2026-11-09", tz: "Europe/London", lang: "en-GB", userId: P.ava.userId, notes: NOTE, email: val("ava", "email") }));
+  assert.equal(res.status, 200);
+  const out = calls.filter(c => c.url.pathname.startsWith("/api/"));
+  assert.ok(out.length >= 1);
+  const found = new Set();
+  for (const c of out) {
+    const [, , , , lat, lng] = c.url.pathname.split("/");
+    assert.ok(decimals(lat) <= 2 && decimals(lng) <= 2, `coordinates ${lat},${lng} are rounded to 2 places`);
+    assert.deepEqual([...c.url.searchParams.keys()].sort(), ["dataSets", "timezone"].concat(c.url.searchParams.has("dailyStart") ? ["dailyEnd", "dailyStart"] : []).sort());
+    assert.deepEqual(Object.keys(c.headers), ["authorization"]);
+    for (const l of leaksOf(asText(stripAuth(c)))) found.add(`weather: ${l}`);
+    assert.ok(!asText(stripAuth(c)).includes(P.ava.userId));
+  }
+  ratchet(found, new Set(), "weather");
+});
+
+// ── Link fetches ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test("link fetches: a browser-like request with no cookie, credential or identifier; the shared URL's query string goes out whole", async () => {
+  const requests = [];
+  const html = `<!doctype html><html><head><title>Casserole</title><meta property="og:title" content="Casserole"><link rel="icon" href="/i.png"></head><body></body></html>`;
+  const bytes = Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(html)}\r\n\r\n${html}`, "latin1");
+  const net = {
+    async resolve() { return ["93.184.216.34"]; },
+    async connect() {
+      let sent = false;
+      const conn = {
+        close() {},
+        writable: new WritableStream({ write(chunk) { requests.push(new TextDecoder().decode(chunk)); } }),
+        readable: new ReadableStream({ pull(c) { if (!sent) { sent = true; c.enqueue(new Uint8Array(bytes)); } else c.close(); } }),
+      };
+      return conn;
+    },
+  };
+  const store = { async user(jwt) { return jwt === "test" ? { id: P.ava.userId } : null; }, async reserve() { return allowed; } };
+  const handler = createLinkPreviewHandler(store, net);
+  const shared = `https://shop.example.com/p/1?email=${encodeURIComponent(val("ava", "email"))}&mc_eid=abc123&utm_source=newsletter&utm_campaign=${encodeURIComponent(val("ava", "name"))}&token=${"t".repeat(24)}`;
+  const res = await handler(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer test", Cookie: "session=secret", "X-Forwarded-For": val("ava", "ip") },
+    body: JSON.stringify({ url: shared, language: "en-GB", notes: NOTE }) }));
+  assert.equal(res.status, 200);
+  assert.ok(requests.length >= 1);
+  const found = new Set();
+  const raw = requests.join("\n");
+  const headerNames = [...new Set(requests.flatMap(r => [...r.matchAll(/\r\n([A-Za-z-]+):/g)].map(m => m[1])))].sort();
+  assert.deepEqual(headerNames, ["Accept", "Accept-Encoding", "Accept-Language", "Connection", "Host", "User-Agent"], "no Cookie, Authorization, Referer, X-Forwarded-For or user header");
+  assert.match(raw, /User-Agent: Mozilla\/5\.0 \(compatible; ClearListLinkPreview\/1\.0\)/);
+  assert.ok(!raw.includes(P.ava.userId) && !raw.includes("session=secret") && !raw.includes(val("ava", "ip")) && !raw.includes("Bearer"));
+  for (const l of leaksOf(raw)) found.add(`link: ${l}`);
+  for (const q of ["email=", "mc_eid=", "utm_source=", "token="]) if (raw.includes(q)) found.add(`link: ${q} forwarded`);
+  ratchet(found, new Set([
+    // 3P-01: the page is fetched at the exact URL the person shared, so a tracking or login parameter in it (e-mail address,
+    // newsletter id, token) reaches that site. Stripping parameters can break a fetch, so this stays a finding (owner decision).
+    "link: ava/email", "link: ava/name", "link: email= forwarded", "link: mc_eid= forwarded", "link: utm_source= forwarded", "link: token= forwarded",
+  ]), "link");
+});
+
+// ── Push: APNs and FCM ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const ACTOR = val("ava", "name");
+const LIST_NAME = val("jose", "name");
+const ITEM = `${val("siobhan", "phone")}`;
+const NOTE_TEXT = val("minh", "email");
+const MERCHANT = val("hamish", "name");
+const PAYER = val("kai", "name");
+const iphone = { token: token("a"), environment: "production", platform: "apns" };
+const android = { token: fcmToken("b"), environment: "production", platform: "fcm" };
+const sendResult = (extra = {}, batch = {}) => ({ status: "send", actor: ACTOR, list: { name: LIST_NAME, emoji: "🛒", type: "shopping" },
+  batches: [{ count: 1, names: [ITEM], all_done: false, note: NOTE_TEXT, devices: [iphone, android], ...batch }], ...extra });
+
+async function pushOf(kind, prepared, body = {}) {
+  resetProviderToken(); resetFcmAccessToken();
+  const { calls, fetcher } = recorder(u => u.hostname.includes("oauth2") ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }));
+  const store = { async user() { return { id: P.ava.userId }; }, async forget() {}, async prepare() { return prepared; }, async prepareBill() { return prepared; }, async prepareSettlement() { return prepared; } };
+  const handler = createNotifyHandler(store, await pushKeys(), fetcher);
+  const res = await handler(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer jwt" }, body: JSON.stringify({ listId: id(5), kind, itemIds: [id(21)], ...body }) }));
+  assert.equal(res.status, 200, kind);
+  const sent = calls.filter(c => !c.url.hostname.includes("oauth2"));
+  const apns = sent.find(c => c.url.hostname.includes("apple.com")), fcm = sent.find(c => c.url.hostname.includes("googleapis.com"));
+  return { apns, fcm, all: sent };
+}
+
+const NOTIFIERS = {
+  collected: () => pushOf("collected", sendResult({ list: { name: LIST_NAME, emoji: "🛒", type: "todo" } })),
+  shopping: () => pushOf("shopping", sendResult()),
+  given: () => pushOf("given", sendResult()),
+  noted: () => pushOf("noted", sendResult()),
+  bill: () => pushOf("bill", sendResult({ bill: { id: id(60), merchant: MERCHANT, source: "scan" } }, { names: [], count: 0 }), { billId: id(60), itemIds: [] }),
+  settlement: () => pushOf("settlement", sendResult({ settlement: { event: "pending", amount_minor: 2340, currency: "GBP", converted: false, payer: PAYER } }, { names: [], count: 0 }), { settlementId: id(61), itemIds: [] }),
+};
+
+test("push, list notifiers: what each alert carries, and that no device token, user id or credential rides in a payload", async () => {
+  const found = new Set();
+  const table = {};
+  for (const [kind, run] of Object.entries(NOTIFIERS)) {
+    const { apns, fcm } = await run();
+    assert.ok(apns && fcm, `${kind} reached both services`);
+    const payload = JSON.parse(apns.body), message = JSON.parse(fcm.body).message;
+    // Fields: APNs aps.alert {title, body}, listID/billID/settlementID (opaque ids); FCM notification + data of the same.
+    assert.deepEqual(Object.keys(payload).sort(), Object.keys(payload).includes("billID") ? ["aps", "billID", "listID"] : Object.keys(payload).includes("settlementID") ? ["aps", "listID", "settlementID"] : ["aps", "listID"]);
+    assert.deepEqual(message.notification, payload.aps.alert, `${kind}: both platforms show the same text`);
+    assert.ok(!apns.body.includes(iphone.token) && !fcm.body.includes(iphone.token), "the other device's token is not in a payload");
+    assert.ok(!apns.body.includes(P.ava.userId) && !JSON.stringify(message).includes(P.ava.userId), "no user id");
+    assert.ok(!apns.body.includes("jwt") && !JSON.stringify(message).includes("jwt"), "no session token");
+    assert.equal(apns.headers["apns-push-type"], "alert");
+    const text = `${payload.aps.alert.title} | ${payload.aps.alert.body}`;
+    table[kind] = text;
+    for (const l of leaksOf(text)) found.add(`${kind}: ${l}`);
+  }
+  assert.ok(Object.keys(table).length === 6);
+  ratchet(found, new Set([
+    // 3P-04: the actor's full display name is in every alert ("Ava Okonkwo-Hale ticked off ..."); a first name would do.
+    "collected: ava/name", "shopping: ava/name", "given: ava/name", "noted: ava/name", "bill: ava/name", "settlement: ava/name",
+    // 3P-05: the list's name is the alert title (people name lists after people or places); the notification needs a title.
+    "collected: jose/name", "shopping: jose/name", "given: jose/name", "noted: jose/name", "bill: jose/name", "settlement: jose/name",
+    // 3P-06: item text is on the lock screen ("collected 3 items: ..."), and so is a note's text (Article 9 risk).
+    "collected: siobhan/phone", "given: siobhan/phone", "noted: siobhan/phone", "noted: minh/email",
+    // 3P-07: the bill's merchant and the payer's name are in the alert.
+    "bill: hamish/name", "settlement: kai/name",
+  ]), "list push");
+});
+
+test("push, Smart Inbox digest and urgent: content-free by construction, whatever the documents held", async () => {
+  const keys = await pushKeys();
+  const sent = [];
+  const fetcher = async (url, init) => { sent.push({ url: new URL(url), body: init?.body ?? "" }); return url.includes("oauth2") ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }); };
+  const bait = `${val("ava", "booking_ref")} ${val("ava", "name")} ${val("ava", "iban")}`;
+  const store = {
+    async candidates() { return { digest: [{ owner_id: P.ava.userId, local_day: "2026-12-18", time_zone: "Europe/London", unresolved: 2, total: 2, new: 2,
+      groups: [{ group: bait, count: 2, new: 2, low_value: false, import_ids: [id(1), id(2)] }] }],
+      urgent: [{ owner_id: P.siobhan.userId, import_id: id(3), action_id: id(4), kind: bait, reason: "time_conflict", version: 1, updated_at: "2026-12-18T10:00:00Z" }] }; },
+    async owners() { return [{ owner_id: P.ava.userId, digest: true, urgent: false }, { owner_id: P.siobhan.userId, digest: false, urgent: true }]; },
+    async context(owner) { return { time_zone: "Europe/London", today: "2026-12-18", actions: [], shared_trips: [], devices: [{ ...iphone, token: owner === P.ava.userId ? token("a") : token("c") }, { ...android, token: owner === P.ava.userId ? fcmToken("b") : fcmToken("d") }] }; },
+    async record() { return true; }, async forget() {},
+  };
+  resetProviderToken(); resetFcmAccessToken();
+  const summary = await runNotify({ store, push: { config: keys.apns, fetcher }, fcm: { config: keys.fcm, fetcher }, now: () => Date.UTC(2026, 11, 18, 12) });
+  assert.ok(summary.pushes >= 2, JSON.stringify(summary));
+  const payloads = sent.filter(c => !c.url.hostname.includes("oauth2"));
+  assert.ok(payloads.length >= 4);
+  const found = new Set();
+  for (const p of payloads) {
+    const b = JSON.parse(p.body);
+    const alert = b.aps?.alert ?? b.message.notification;
+    assert.equal(alert.title, "Smart Inbox");
+    assert.match(alert.body, /^\d+ items? needs? a look$|^\d+ items need a look$/);
+    for (const l of leaksOf(p.body)) found.add(`inbox: ${l}`);
+    // Only the import id of a single urgent alert and the kind: no user id, no device token, no document text.
+    assert.ok(!p.body.includes(P.ava.userId) && !p.body.includes(P.siobhan.userId));
+  }
+  ratchet(found, new Set(), "inbox push");
+});
+
+test("push transports: the device token is in the URL (APNs) or the message (FCM) and nowhere else; the credentials are standard", async () => {
+  const { apns, fcm } = await pushOf("shopping", sendResult());
+  assert.ok(apns.url.pathname.endsWith(`/${iphone.token}`));
+  assert.deepEqual(Object.keys(apns.headers).sort(), ["apns-expiration", "apns-priority", "apns-push-type", "apns-topic", "authorization", "content-type"]);
+  assert.ok(!apns.body.includes(iphone.token));
+  assert.deepEqual(Object.keys(JSON.parse(fcm.body).message).sort(), ["android", "data", "notification", "token"]);
+  assert.deepEqual(Object.keys(fcm.headers).sort(), ["authorization", "content-type"]);
+  assert.deepEqual(Object.keys(JSON.parse(fcm.body).message.data), ["listID"]);
+});
