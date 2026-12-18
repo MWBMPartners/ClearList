@@ -27,7 +27,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | 3P-01 | S-3P | medium | Link fetches forward `email=`, `mc_eid=`, `utm_*` and token parameters to the target site | fixed `08fcd6fe` (first hop of safeFetch: link-preview and the inbox page fetch; what is stored stays as shared) |
 | 3P-02 | S-3P | low | `Accept-Language` and a ClearList user agent go with link fetches | accepted: no person identified |
 | 3P-03 | S-3P | low | Place ETA sends the origin at about 0.1 m | fixed `e6aaf801` (origin and destinations at 4 decimals) |
-| 3P-04 | S-3P | medium | List alerts carry the actor's full display name through Apple and Google | backend fixed (P-01, `docs/gdpr/PUSH_E2E.md`): a device with a key gets ciphertext and "ClearList" / "New activity". Open until the apps send keys; then a transition for older apps until the owner sets `PUSH_LEGACY_PLAINTEXT=off` |
+| 3P-04 | S-3P | medium | List alerts carry the actor's full display name through Apple and Google | fixed: backend `1c28b04a` (P-01), apps `c1f2225e` (PC-01: iOS Notification Service Extension, Android). Apple and Google see "ClearList / New activity" plus ciphertext. Owner: register the NotificationService App ID and push keychain group; set `PUSH_LEGACY_PLAINTEXT=off` once old app versions are gone |
 | 3P-05 | S-3P | low | The list name is the alert title | as 3P-04 |
 | 3P-06 | S-3P | medium | Item names and note text (possibly Article 9) go in list alerts | as 3P-04 |
 | 3P-07 | S-3P | low | Bill and settlement alerts carry merchant, payer name and amount | as 3P-04 |
