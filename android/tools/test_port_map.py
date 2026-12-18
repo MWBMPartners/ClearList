@@ -453,7 +453,7 @@ aSharedPdfSavedLongAgoSurvivesTheLaunchSweep = P BookingInboxStoreTest › the s
 oversizePdfIsRefused = P BookingInboxStoreTest › a pdf over ten megabytes is refused and leaves nothing behind
 importBookingEnqueuesPreparedText = P ShareViewModelTest › text of at least twenty characters can be imported as a booking and is kept prepared for the app
 theActivationRuleParsesAndTakesAPdfTextAndAWebLink = P SharedIntentTest › a text share offers its text, and no pdf
-theActivationRuleOffersImagesAndLeavesFileLinksAndOtherFilesAlone = G sharing | the share target now offers images and leaves file links and other files alone
+theActivationRuleOffersImagesAndLeavesFileLinksAndOtherFilesAlone = P ShareTargetActivationPortTest › the activation rule leaves photos and file links alone
 ## ShareSeed
 titleSplitsAndCaps = P ShareImportTest › long shares are capped, never splitting a character
 seedTextIsTheTitleElseTheLastPathComponentWithSpaces = P ShareImportTest › a shared link list takes its first web link
@@ -717,6 +717,63 @@ MANUAL += """
 #   PlaceResolver.theSearchIsCentredOnTheStopsPlaceWithin50Km, resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace and
 #   resolveGivesUpAtTheTimeout (TripViewModelRoomTest; the add bar's lookup sends the stop's place as near, gives up at 5 s).
 
+
+# GDPR sweep tidy: the cases the sweep's tests left as gaps, each ported under another name, not applicable, or kept as a gap with its
+# reason. Reasons are added to NA here, so the shared table above is untouched.
+NA.update(
+    {
+        "safari": "iOS Safari Web Extension handler (SafariWebExtensionHandler, the page the extension sends and its one-line reply): Android has no browser extension; a page reaches the inbox through the share target (InboxShareCaptureTest, InboxShareViewModelTest).",
+        "intents": "iOS App Intent `Save to ClearList` (Shortcuts, Siri, the Action button) and its `ios_shortcut` channel: Android has no such intent; its one capture from outside the app is the share target on the `android_share` channel (InboxShareCaptureTest, InboxShareViewModelTest, ShareInboxFlowTest).",
+        "inboxhold": "iOS share extension's memory and time limits (InboxReadPolicy, the hold flag): the extension may not have room to run Vision, so it holds the file and the app attaches the text later. Android's share activity runs inside the app, reads within its time budget, and a read with no room or no result saves the file without text (InboxSidecarTest, with too little time left a capture saves the file and reads no text).",
+        "pdftextlayer": "iOS PDFKit's own text layer (PDFDocument.string) read before any OCR: Android's PdfRenderer has no text layer before Android 15, so every PDF is rendered and read page by page (InboxSidecarTest, a scanned PDF is read only to its first five pages).",
+        "forcedsignout": "iOS's forced sign-out note (`sessionEnded`, `tokenLeftBehind`, `resolveLeftBehindToken`): a forced sign-out leaves the token noted so the next sign-in re-keys it. Android has no forced-sign-out note: its only sign-out path is `forgetDevice`, which drops the token and keys (ListAlertsTest, forgetting the device reports what's waiting, then unregisters the token), and account deletion drops them in `removeDeletedAccountData`.",
+        "bgrefresh": "iOS BGAppRefresh interval for the inbox (15 minutes while a file is held, 4 hours otherwise): Android has no held file and pulls through WorkManager and its push (InboxNotifyRouteTest).",
+    },
+)
+MANUAL += """
+## AIScanNotice
+forgettingTheChoiceBringsTheNoticeBack = P AiScanNoticeTest › forgetting the choice brings the notice back, for that account only
+wordingNamesWhatIsSentAndPromisesNoRemoval = P AiScanNoticeSourcesTest › the notice says what it must, and both apps mark it for the owner
+## BookingImport
+pdfWithATextLayerGoesAsTextNeverAsBytes = P BookingImporterTest › a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes
+pdfWithNoUsableTextGoesAsAPhotoOfPageOne = P BookingImporterTest › a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes
+textLayerThresholds = P BookingImporterTest › the text-layer threshold needs enough characters that are mostly letters and digits
+## InboxExport
+deleteStopsUploadsInFlightBeforeItCallsTheServer = G other | Android has no stop for uploads in flight: delete calls the server then the device (InboxExportTest), and nothing cancels a running send first
+## InboxStore
+forgettingAnAccountStopsItsUploadsInFlight = G other | Android's forget clears the outbox, cache and key (InboxStoreTest) but does not stop a send already running
+## InboxUploader
+cancelAllStopsOnlyThatAccountsSendsAndRemovesTheirBodyFiles = G other | Android has no cancel-all for an account's sends; only one item's cancel (InboxUploaderTest, cancel stops the upload)
+## InboxOCR
+aCaptureRefusedWhileAnotherRunsRemovesItsCopiesAtOnce = G other | Android has no in-app capture (Add: Files, Photos, Scan; the `android_app` channel is unbuilt), so no busy gate or temporary copies to test
+theCaptureStaysBusyWhileThePickersFilesAreCopied = G other | Android has no in-app capture (the `android_app` channel is unbuilt)
+theLaunchSweepRemovesLeftoverCapturesAndOnlyThose = G other | Android has no in-app capture (the `android_app` channel is unbuilt), so no leftover temporary copies
+appCaptureEnqueuesWithTheReadersTextAndFallsBackWithoutIt = G other | Android has no in-app capture (the `android_app` channel is unbuilt)
+guestModeSavesNothingFromTheInAppCapture = G other | Android has no in-app capture (the `android_app` channel is unbuilt)
+smartFilingOffSavesNothing = G other | Android has no in-app capture (the `android_app` channel is unbuilt); the share target's own gate is InboxShareViewModelTest's
+aFileOverTheLimitIsTurnedAwayBeforeItIsRead = G other | Android's share capture caps a file while it streams it in (InboxShareCaptureTest, a file over the limit is too large) but no test shows the text reader is never asked about it
+aScannedPDFWithNoTextLayerIsReadWithVision = G other | Android reads a scanned PDF with ML Kit (MlKitInboxSidecarReader) and no test runs it: it needs a device
+recognisesTextInARenderedImage = G other | Android reads an image with ML Kit (MlKitInboxSidecarReader) and no test runs it: it needs a device
+aHeldFileIsNotSentUntilTheAppAttachesItsText = N inboxhold
+aPhotoIsReadWhenThereIsRoomAndHeldOtherwise = N inboxhold
+headroomDecidesWhetherToRead = N inboxhold
+theTimeBudgetAndAnEmptyReadingHold = N inboxhold
+planRoutesPDFsAndImages = N inboxhold
+aTextLayerStillWinsOverTheScanFallbackAndACancelledReadGivesNothing = N pdftextlayer
+extractsTextFromAGeneratedPDF = N pdftextlayer
+aPDFWithATextLayerGetsASidecarFromThePlanAndTheEnvelopeCarriesIt = P InboxSidecarTest › a PDF and a photo from the share path both reach the envelope with the device's text (DV-03)
+nonImageOrPDFHasNoSidecarAndGarbageFailsQuietly = P InboxSidecarTest › non image or PDF has no sidecar
+theRefreshComesSoonWhileAFileWaits = N bgrefresh
+cameraRequestIsConsumedOnce = N intents
+## ListAlerts
+aForcedSignOutLeavesTheTokenNotedAndTheNextSignInRekeysIt = N forcedsignout
+aFailedRegistrationKeepsTheNoteForTheNextLaunch = N forcedsignout
+aSettingsSignOutThatUnregisteredTheTokenLeavesNothingBehind = N forcedsignout
+## SafariHandler
+* = N safari
+## SaveToClearListIntent
+* = N intents
+"""
 
 # GDPR DV-02 (docs/gdpr/IMAGE_REDACTION.md §4): on-device photo redaction. iOS's PhotoRedactionTests and Android's
 # PhotoRedactionTest (:core:features-logic, the same server vectors), PhotoRedactorTest (:feature:receipts, real pixels),
