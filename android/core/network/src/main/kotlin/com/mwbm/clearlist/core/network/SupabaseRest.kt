@@ -415,6 +415,17 @@ public class SupabaseRest(
         request("/rest/v1/grocery_lists?id=eq.${listId.lowercase()}", "PATCH", buildJsonObject { put("deleted_at", deletedAt) }, MINIMAL)
     }
 
+    /** `clearlist_backup_prune` (API_CONTRACT 8.1): any status comes back, so the caller reads the code. */
+    public suspend fun backupPrune(
+        lists: List<JsonObject>,
+        forget: List<String>,
+    ): HttpResponse =
+        billRequest(
+            "/rest/v1/rpc/clearlist_backup_prune",
+            "POST",
+            JsonObject(mapOf("p_lists" to JsonArray(lists), "p_forget" to JsonArray(forget.map(::JsonPrimitive)))),
+        )
+
     /** Upserts item rows, one statement per group of rows with the same keys, as [upsertListRows]. */
     public suspend fun upsertListItemRows(rows: List<JsonObject>) {
         for (group in SupabaseRows.columnGroups(rows)) request("/rest/v1/list_items", "POST", JsonArray(group), UPSERT)

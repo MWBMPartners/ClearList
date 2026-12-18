@@ -1769,6 +1769,12 @@ final class SupabaseManager: ObservableObject {
         return stored
     }
 
+    /// `clearlist_backup_prune` (API_CONTRACT 8.1): the answer as a status and body, so the caller reads the code.
+    func backupPrune(lists: [[String: Any]], forget: [String]) async throws -> (status: Int, data: Data) {
+        try await billRequest(path: "/rest/v1/rpc/clearlist_backup_prune", method: "POST",
+                              body: ["p_lists": lists, "p_forget": forget])
+    }
+
     func upsertListItemRows(_ bodies: [[String: Any]]) async throws {
         for group in Self.columnGroups(bodies) {
             _ = try await sharingRequest(

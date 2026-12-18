@@ -104,16 +104,112 @@ enum SupabaseSyncService {
         guard (try? manager.validate(lease)) != nil else { return }
         await AccountOperation.$lease.withValue(lease) {
             guard manager.isAuthenticated, let userID = manager.currentUserId else { return }
-            let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            let fetched = try? context.fetch(FetchDescriptor<ClearList>())
+            let lists = fetched ?? []
             // Shared lists sync through SharedListSyncEngine. Backing them up here
             // would push stale local snapshots over collaborators' newer edits.
             let key = "clearlist.backup.\(lease.scope).fingerprints"
             var uploaded = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
             let snapshots = backupSnapshots(of: lists, scope: manager.accountScope, userID: userID, uploaded: uploaded)
-            await upload(snapshots, uploaded: &uploaded,
-                         using: Uploader(lists: manager.upsertListRows, items: manager.upsertListItemRows))
+            let before = Set(uploaded.keys.map { $0.lowercased() })
+            let landed = await upload(snapshots, uploaded: &uploaded,
+                                      using: Uploader(lists: manager.upsertListRows, items: manager.upsertListItemRows))
             guard (try? manager.validate(lease)) != nil else { return }
             UserDefaults.standard.set(uploaded, forKey: key)
+            // GDPR DEV-05 (API_CONTRACT 8.1): after the uploads, prune what this device no longer holds. A list is
+            // forgotten only when it is gone from the local store; a failed fetch forgets nothing.
+            var pending = PrunePending.load(scope: lease.scope)
+            if fetched != nil {
+                pending.forget = forgetting(pending.forget, backedUpBefore: before, lists: lists)
+            }
+            await prune(snapshots, uploaded: uploaded, landed: landed, pending: &pending,
+                        using: Pruner(call: manager.backupPrune))
+            guard (try? manager.validate(lease)) != nil else { return }
+            pending.save(scope: lease.scope)
+        }
+    }
+
+    // MARK: Prune (clearlist_backup_prune, API_CONTRACT 8.1)
+
+    /// What the server still has to be told, per account: lists to prune to their sent item ids, lists to forget.
+    /// Lowercase ids. `forget` is `clearlist.backup.<scope>.forget`, `lists` is `clearlist.backup.<scope>.prune`.
+    struct PrunePending: Equatable {
+        var lists: Set<String> = []
+        var forget: Set<String> = []
+
+        static func defaultsKey(scope: String) -> String { "clearlist.backup.\(scope).forget" }
+        static func listsKey(scope: String) -> String { "clearlist.backup.\(scope).prune" }
+
+        static func load(scope: String, defaults: UserDefaults = .standard) -> PrunePending {
+            PrunePending(lists: Set(defaults.stringArray(forKey: listsKey(scope: scope)) ?? []),
+                         forget: Set(defaults.stringArray(forKey: defaultsKey(scope: scope)) ?? []))
+        }
+
+        func save(scope: String, defaults: UserDefaults = .standard) {
+            defaults.set(forget.sorted(), forKey: Self.defaultsKey(scope: scope))
+            defaults.set(lists.sorted(), forKey: Self.listsKey(scope: scope))
+        }
+    }
+
+    /// The pending forget set after a run: the lists this device backed up before that are gone from the local store.
+    /// A list that is archived, a template, shared or in another account's scope still exists, so it is never forgotten
+    /// (it merely stops being backed up); and an id that is back on the device leaves the set.
+    static func forgetting(_ pending: Set<String>, backedUpBefore: Set<String>, lists: [ClearList]) -> Set<String> {
+        let existing = Set(lists.filter { !$0.isDeleted }.map { $0.id.uuidString.lowercased() })
+        return pending.union(backedUpBefore).subtracting(existing)
+    }
+
+    /// The prune call, injectable so tests can count and fail it. The reply's status and body are read as any REST answer.
+    struct Pruner {
+        var call: (_ lists: [[String: Any]], _ forget: [String]) async throws -> (status: Int, data: Data)
+    }
+
+    static let pruneListsPerCall = 200
+    static let pruneForgetPerCall = 500
+    static let pruneItemsPerList = 10_000
+
+    /// Sends the prune for lists whose rows landed (this run, or an earlier run whose prune failed) and for the
+    /// forgotten ones. Never for a list whose current rows aren't on the server (`uploaded` doesn't hold its
+    /// fingerprint), so the server never loses an item it hasn't been sent. Quiet: a failure keeps the pending ids
+    /// for the next run, `PGRST202` (no RPC yet) sends nothing more, and only a code is ever logged.
+    static func prune(_ snapshots: [Snapshot], uploaded: [String: String], landed: [String], pending: inout PrunePending,
+                      using pruner: Pruner) async {
+        let current = Set(snapshots.map { $0.listID.lowercased() })
+        pending.lists.formUnion(landed.map { $0.lowercased() })
+        pending.lists.formIntersection(current)
+        let entries: [(id: String, entry: [String: Any])] = snapshots
+            .filter { pending.lists.contains($0.listID.lowercased()) && uploaded[$0.listID] == $0.fingerprint }
+            .compactMap { snapshot in
+                let ids = Array(Set(snapshot.items.compactMap { ($0["id"] as? String)?.lowercased() })).sorted()
+                guard ids.count <= pruneItemsPerList else { return nil }
+                return (snapshot.listID.lowercased(), ["list_id": snapshot.listID.lowercased(), "item_ids": ids])
+            }
+        let forget = pending.forget.sorted()
+        guard !entries.isEmpty || !forget.isEmpty else { return }
+        let listChunks = stride(from: 0, to: entries.count, by: pruneListsPerCall).map { Array(entries[$0..<min($0 + pruneListsPerCall, entries.count)]) }
+        let forgetChunks = stride(from: 0, to: forget.count, by: pruneForgetPerCall).map { Array(forget[$0..<min($0 + pruneForgetPerCall, forget.count)]) }
+        for index in 0..<max(listChunks.count, forgetChunks.count) {
+            let lists = index < listChunks.count ? listChunks[index] : []
+            let ids = index < forgetChunks.count ? forgetChunks[index] : []
+            let reply: (status: Int, data: Data)
+            do { reply = try await pruner.call(lists.map(\.entry), ids) } catch { return }
+            if (200..<300).contains(reply.status) {
+                pending.lists.subtract(lists.map(\.id))
+                pending.forget.subtract(ids)
+                continue
+            }
+            let code = BillWire.errorCode(reply.data)
+            #if DEBUG
+            print("SupabaseSyncService: backup prune answered \(reply.status) \(code ?? "-")")
+            #endif
+            if reply.status == 404, code == "PGRST202" { return }
+            if reply.status == 400, code == "22023" {
+                // A client bug: the whole call was refused. Drop it so it isn't resent every run.
+                pending.lists.subtract(lists.map(\.id))
+                pending.forget.subtract(ids)
+                continue
+            }
+            return
         }
     }
 
@@ -138,37 +234,43 @@ enum SupabaseSyncService {
     /// of it still backs up and it isn't retried every foreground. Offline or a
     /// server error stops the run and the next foreground retries. Lists that
     /// no longer exist are dropped from `uploaded`.
-    static func upload(_ snapshots: [Snapshot], uploaded: inout [String: String], using uploader: Uploader) async {
+    /// Returns the ids of the lists whose rows landed in this run (for the prune).
+    @discardableResult
+    static func upload(_ snapshots: [Snapshot], uploaded: inout [String: String], using uploader: Uploader) async -> [String] {
         let current = Set(snapshots.map(\.listID))
         uploaded = uploaded.filter { current.contains($0.key) }
         let changed = snapshots.filter { uploaded[$0.listID] != $0.fingerprint }
-        guard !changed.isEmpty else { return }
+        guard !changed.isEmpty else { return [] }
+        var landed: [String] = []
         do {
             try await send(changed, using: uploader)
-            for snapshot in changed { uploaded[snapshot.listID] = snapshot.fingerprint }
+            for snapshot in changed { uploaded[snapshot.listID] = snapshot.fingerprint; landed.append(snapshot.listID) }
         } catch where isRejection(error) {
             for snapshot in changed {
                 do {
                     try await send([snapshot], using: uploader)
                     uploaded[snapshot.listID] = snapshot.fingerprint
+                    landed.append(snapshot.listID)
                 } catch let error as SupabaseError where error.isTreeRefusal {
                     do {
                         try await send([snapshot.droppingStructure()], using: uploader)
                         uploaded[snapshot.listID] = snapshot.fingerprint
+                        landed.append(snapshot.listID)
                     } catch where isRejection(error) {
                         continue
                     } catch {
-                        return
+                        return landed
                     }
                 } catch where isRejection(error) {
                     continue
                 } catch {
-                    return
+                    return landed
                 }
             }
         } catch {
-            return
+            return landed
         }
+        return landed
     }
 
     private static func send(_ snapshots: [Snapshot], using uploader: Uploader) async throws {
