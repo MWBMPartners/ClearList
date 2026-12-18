@@ -39,3 +39,14 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | AI-06 | S-AI | medium | trip-ai sends typed names and addresses in plan names; coordinates to 4 decimals; the opted-in needs flags | open: T-01 (names, addresses); needs flags are the feature, under opt-in |
 | AI-07 | S-AI | medium | The sensitive gate holds back a sole trader's invoice (payee IBAN) and a shopping note naming a medication | open: T-01 to check whether placeholders let them through |
 | AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | open: wave 3 (device OCR plus region redaction) |
+| DB-01 | S-DB | medium | A deleted person's display name stays on other people's list items and feed rows | open: S-01 |
+| DB-02 | S-DB | medium | Text a leaver typed into shared trips, lists and bills stays whole with the group, including special-category notes | owner: keep (the group's content), scrub identifiers in it, or offer the leaver a choice |
+| DB-03 | S-DB | low | A deleted person's user id stays in `last_modified_by` on lists and items | open: S-01 |
+| DB-04 | S-DB | low | Account deletion misses owner-less storage objects outside `inbox-private` | open: S-01 |
+| DB-05 | S-DB | medium | Derived inbox data (evidence, drafts, payloads, snapshots) outlives the retention purge, even at 0 days (P1-M3) | open: S-01 (blank what nothing reads; reduce the rest to what reconciliation and undo read) |
+| DB-06 | S-DB | low | `inbox_jobs.carry` and `inbox_events.detail` run on their own clocks; events.detail held content | open: S-01 |
+| DB-07 | S-DB | medium | No account-wide export: access and portability are met for the inbox only | open: S-01 (RPC), then clients |
+| DB-08 | S-DB | low | The Apple Maps cache can hold an address for up to 24 hours after deletion | open: S-01 |
+| DB-09 | S-DB | low | Capture-key and plan-grant labels survive "Delete Smart Inbox Data" by design | owner: say so in the sheet's wording |
+| DB-10 | S-DB | info | Supabase Auth internals, Edge logs and backups can't be measured here | owner: ask Supabase |
+| DB-11 | S-DB | info | Ledger rows stay, with no link to the person | accepted: not personal data once unlinked |
