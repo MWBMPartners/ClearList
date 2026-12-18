@@ -31,7 +31,7 @@ struct ListAlertPrefs: Codable, Equatable {
 protocol ListAlertsBackend {
     var isAuthenticated: Bool { get }
     var accountScope: String { get }
-    func registerPushDevice(token: String, environment: String) async throws
+    func registerPushDevice(token: String, environment: String, key: String?) async throws
     func unregisterPushDevice(token: String) async throws
     func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data)
     func hasUnsentItems(in listID: UUID) -> Bool
@@ -43,8 +43,8 @@ struct LiveListAlertsBackend: ListAlertsBackend {
 
     var isAuthenticated: Bool { SupabaseManager.shared.isAuthenticated }
     var accountScope: String { SupabaseManager.shared.accountScope }
-    func registerPushDevice(token: String, environment: String) async throws {
-        try await SupabaseManager.shared.registerPushDevice(token: token, environment: environment)
+    func registerPushDevice(token: String, environment: String, key: String?) async throws {
+        try await SupabaseManager.shared.registerPushDevice(token: token, environment: environment, key: key)
     }
     func unregisterPushDevice(token: String) async throws {
         try await SupabaseManager.shared.unregisterPushDevice(token: token)
@@ -135,14 +135,19 @@ final class ListAlerts {
     private let leftBehindKey = "clearlist.listAlerts.tokenLeftBehind"
     /// The token an unregister already removed from the server, so the sign-out that follows doesn't mark it again.
     private let unregisteredKey = "clearlist.listAlerts.unregisteredToken"
+    /// Set when the token is new or changed: the next registration makes a new push key (PUSH_E2E.md section 4.1).
+    private let rotateKeyKey = "clearlist.listAlerts.rotatePushKey"
+    private let keyRing: PushKeyRing
     private var pending: Pending
     private var timers: [String: Task<Void, Never>] = [:]
 
     init(defaults: UserDefaults = .standard,
          backend: ListAlertsBackend = LiveListAlertsBackend(),
+         keyRing: PushKeyRing = .live,
          sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.defaults = defaults
         self.backend = backend
+        self.keyRing = keyRing
         self.sleep = sleep
         pending = defaults.data(forKey: pendingKey).flatMap { try? JSONDecoder().decode(Pending.self, from: $0) }
             ?? Pending(scope: "guest")
@@ -179,7 +184,9 @@ final class ListAlerts {
 
     /// From the app delegate: the token iOS issued (it can change; every launch re-sends it).
     func didRegister(deviceToken: Data) {
-        defaults.set(Self.hex(deviceToken), forKey: tokenKey)
+        let hex = Self.hex(deviceToken)
+        if defaults.string(forKey: tokenKey) != hex { defaults.set(true, forKey: rotateKeyKey) }
+        defaults.set(hex, forKey: tokenKey)
         Task { await uploadToken() }
     }
 
@@ -198,8 +205,12 @@ final class ListAlerts {
 
     func uploadToken() async {
         guard let token = deviceToken, backend.isAuthenticated else { return }
+        // Every registration carries the key: one without it deletes the server's copy. A new key is saved before
+        // it is sent, and stays current if the call fails.
+        let key = keyRing.keyForRegistration(force: defaults.bool(forKey: rotateKeyKey), scope: backend.accountScope)
+        defaults.removeObject(forKey: rotateKeyKey)
         do {
-            try await backend.registerPushDevice(token: token, environment: Self.environment)
+            try await backend.registerPushDevice(token: token, environment: Self.environment, key: key)
             // The server now keys the token to the signed-in account, wherever it was before.
             defaults.removeObject(forKey: leftBehindKey)
             defaults.removeObject(forKey: unregisteredKey)
@@ -210,6 +221,7 @@ final class ListAlerts {
     /// sends the old account's content-free pushes to it until another account signs in and takes the token. Remember
     /// that, and re-key the token at the next launch or sign-in (`resolveLeftBehindToken`).
     func sessionEnded() {
+        keyRing.deleteAll()
         guard let token = deviceToken, defaults.string(forKey: unregisteredKey) != token else { return }
         defaults.set(token, forKey: leftBehindKey)
     }
@@ -224,7 +236,7 @@ final class ListAlerts {
     /// Before signing out: report what's waiting, then stop this device getting
     /// the account's alerts. Gives up after a few seconds (offline) so sign-out isn't held.
     func forgetDevice() async {
-        guard backend.isAuthenticated else { return }
+        guard backend.isAuthenticated else { keyRing.deleteAll(); return }
         let token = deviceToken
         await withTaskGroup(of: Void.self) { group in
             group.addTask { @MainActor in
@@ -241,6 +253,8 @@ final class ListAlerts {
             await group.next()
             group.cancelAll()
         }
+        // After the unregister: this device's push keys go with the session.
+        keyRing.deleteAll()
         reset(scope: "guest")
     }
 

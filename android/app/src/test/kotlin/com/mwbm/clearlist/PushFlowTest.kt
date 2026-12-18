@@ -25,6 +25,9 @@ import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
+import com.mwbm.clearlist.core.sync.PushE2E
+import com.mwbm.clearlist.core.sync.PushKeyRecord
+import com.mwbm.clearlist.core.sync.PushKeyVault
 import com.mwbm.clearlist.di.PushMessagingModule
 import com.mwbm.clearlist.di.TestServer
 import com.mwbm.clearlist.push.ClearlistMessagingService
@@ -44,6 +47,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -149,6 +153,8 @@ class PushFlowTest {
 
     @Inject lateinit var lists: ListStore
 
+    @Inject lateinit var pushKeyVault: PushKeyVault
+
     // Read through providers: made at injection, they'd make the auth client before the session is saved.
     @Inject lateinit var alertSettings: Provider<SharedListAlertsSettings>
 
@@ -193,9 +199,19 @@ class PushFlowTest {
         launch()
         waitFor { calls("clearlist_register_push_device").isNotEmpty() }
         val register = calls("clearlist_register_push_device").single()
+        val registered = register.body as JsonObject
         assertEquals(
             json("p_token" to JsonPrimitive(TOKEN), "p_environment" to JsonPrimitive("production"), "p_platform" to JsonPrimitive("fcm")),
-            register.body,
+            JsonObject(registered - "p_key"),
+        )
+        // Every registration carries this device's end-to-end push key: 32 random bytes, base64.
+        val key = registered.getValue("p_key").jsonPrimitive.content
+        assertEquals(
+            32,
+            java.util.Base64
+                .getDecoder()
+                .decode(key)
+                .size,
         )
         assertEquals("a", register.bearer)
 
@@ -204,6 +220,8 @@ class PushFlowTest {
         val unregister = calls("clearlist_unregister_push_device").single()
         assertEquals(json("p_token" to JsonPrimitive(TOKEN)), unregister.body)
         assertEquals("a", unregister.bearer)
+        // Sign-out deletes every push key on the device.
+        assertTrue(pushKeyVault.readAll().isEmpty())
     }
 
     @Test
@@ -244,6 +262,79 @@ class PushFlowTest {
 
         launch(shadowOf(posted.notification.contentIntent).savedIntent.setClass(context, MainActivity::class.java))
         waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `a sealed alert is opened with this device's key, posted on Shared lists, and its tap opens the list`() {
+        allowNotifications()
+        val sealed = vector("bill")
+        pushKeyVault.writeAll(listOf(sealedKey(sealed)))
+        val service = Robolectric.setupService(ClearlistMessagingService::class.java)
+        service.onMessageReceived(sealedMessage(sealed, id = "0:7"))
+        val posted = context.getSystemService(NotificationManager::class.java).activeNotifications.single()
+        assertEquals("0:7", posted.tag)
+        assertEquals("shared_lists", posted.notification.channelId)
+        assertEquals(
+            "🍽️ Dinner",
+            posted.notification.extras
+                .getCharSequence("android.title")
+                .toString(),
+        )
+        assertEquals(
+            "Sam scanned a receipt at Dishoom — pick what you had",
+            posted.notification.extras
+                .getCharSequence("android.text")
+                .toString(),
+        )
+        // The envelope named a list the ids of the vector, not this test's: the tap still carries the bill's routing.
+        val tap = shadowOf(posted.notification.contentIntent).savedIntent
+        assertTrue(
+            tap.dataString
+                .orEmpty()
+                .lowercase()
+                .contains("bill=9c8b7a6d-5e4f-4321-8fed-cba987654321"),
+        )
+    }
+
+    @Test
+    fun `a sealed alert that won't open posts ClearList New activity, and a tap opens the app`() {
+        allowNotifications()
+        // No key held: the envelope can't be opened.
+        val service = Robolectric.setupService(ClearlistMessagingService::class.java)
+        service.onMessageReceived(sealedMessage(vector("bill"), id = "0:8"))
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val posted = notifications.activeNotifications.single()
+        assertEquals("shared_lists", posted.notification.channelId)
+        assertEquals(
+            "ClearList",
+            posted.notification.extras
+                .getCharSequence("android.title")
+                .toString(),
+        )
+        assertEquals(
+            "New activity",
+            posted.notification.extras
+                .getCharSequence("android.text")
+                .toString(),
+        )
+        val tap = shadowOf(posted.notification.contentIntent).savedIntent
+        assertTrue(tap.dataString == null || !tap.dataString!!.contains("list?id="))
+        // An inbox one is generic on its own channel.
+        service.onMessageReceived(sealedMessage(vector("inbox urgent"), id = "0:9"))
+        val inbox = notifications.activeNotifications.single { it.tag == "0:9" }
+        assertEquals("smart_inbox", inbox.notification.channelId)
+        assertEquals(
+            "ClearList",
+            inbox.notification.extras
+                .getCharSequence("android.title")
+                .toString(),
+        )
+        assertEquals(
+            "New activity",
+            inbox.notification.extras
+                .getCharSequence("android.text")
+                .toString(),
+        )
     }
 
     @Test
@@ -293,6 +384,38 @@ class PushFlowTest {
                     body?.let { putString("gcm.n.body", it) }
                     putString("gcm.n.android_channel_id", "shared_lists")
                 }
+            },
+        )
+
+    /** The shared vector named [name] (`supabase/tests/push-e2e-vectors.json`, found above the test's folder). */
+    private fun vector(name: String): JsonObject {
+        var dir: java.io.File? = java.io.File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
+        while (dir != null && !java.io.File(dir, "supabase/tests/push-e2e-vectors.json").exists()) dir = dir.parentFile
+        val root = Json.parseToJsonElement(java.io.File(dir!!, "supabase/tests/push-e2e-vectors.json").readText()) as JsonObject
+        return (root["vectors"] as kotlinx.serialization.json.JsonArray).map { it as JsonObject }.first {
+            (it["name"] as JsonPrimitive).content ==
+                name
+        }
+    }
+
+    private fun sealedKey(vector: JsonObject): PushKeyRecord {
+        val key =
+            java.util.Base64
+                .getDecoder()
+                .decode((vector["key"] as JsonPrimitive).content)
+        return PushKeyRecord(PushE2E.kid(key), key, System.currentTimeMillis(), null, ACCOUNT)
+    }
+
+    /** An FCM message as the server seals it: data only (no notification block), the envelope's fields as text. */
+    private fun sealedMessage(
+        vector: JsonObject,
+        id: String,
+    ): RemoteMessage =
+        RemoteMessage(
+            Bundle().apply {
+                putString("google.message_id", id)
+                putString("from", "000000000000")
+                for ((name, value) in vector["fcm_data"] as JsonObject) putString(name, (value as JsonPrimitive).content)
             },
         )
 

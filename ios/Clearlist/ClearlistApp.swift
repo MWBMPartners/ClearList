@@ -76,7 +76,9 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// 10 min" reminder (M9a §2.6) names the trip day it opens.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        let userInfo = response.notification.request.content.userInfo
+        // iOS can skip the Notification Service Extension: a tapped alert may still hold its sealed envelope
+        // (`e2e`). Open it here, so the tap routes the same; one that won't open routes by its category only.
+        let userInfo = PushE2E.routingInfo(response.notification.request.content.userInfo) { PushKeyRing.live.key(forKid: $0) }
         // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
         if let inbox = InboxNotifyRoute(userInfo: userInfo) {
             await MainActor.run { inbox.store(in: .standard) }

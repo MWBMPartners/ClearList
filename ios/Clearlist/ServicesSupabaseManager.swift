@@ -750,6 +750,11 @@ enum SupabaseError: LocalizedError {
         return body.hint ?? ""
     }
 
+    /// PostgREST's answer to a call of a function (or argument list) this database doesn't have: 404 `PGRST202`.
+    static func isMissingRPC(status: Int, data: Data) -> Bool {
+        status == 404 && (try? JSONDecoder().decode(SupabaseErrorBody.self, from: data))?.code == "PGRST202"
+    }
+
     /// The guard's hint for a stop that holds bills moving to another trip or out of its tree (20261107160100):
     /// its bills, claims and settlements stay with the trip's people (seams review S3).
     static let stopHasBillsHint = "has_bills"
@@ -1195,10 +1200,20 @@ final class SupabaseManager: ObservableObject {
 
     // ── MARK: Shared-list alerts (push) ──────────────────────────────────────
 
-    /// Links this device's APNs token to the signed-in account.
-    func registerPushDevice(token: String, environment: String) async throws {
-        _ = try await sharingRequest(path: "/rest/v1/rpc/clearlist_register_push_device", method: "POST",
-                                     body: ["p_token": token, "p_environment": environment])
+    /// Links this device's APNs token, and its end-to-end push key (`key`, base64 of 32 bytes), to the signed-in
+    /// account. A server from before the key migration answers 404 `PGRST202`: the call is repeated once without it.
+    func registerPushDevice(token: String, environment: String, key: String?) async throws {
+        let path = "/rest/v1/rpc/clearlist_register_push_device"
+        var body: [String: Any] = ["p_token": token, "p_environment": environment]
+        if let key { body["p_key"] = key }
+        let (data, http) = try await sharingResponse(path: path, method: "POST", body: body, prefer: nil, timeout: 30)
+        if (200..<300).contains(http.statusCode) { return }
+        if key != nil, SupabaseError.isMissingRPC(status: http.statusCode, data: data) {
+            _ = try await sharingRequest(path: path, method: "POST", body: ["p_token": token, "p_environment": environment])
+            return
+        }
+        let failure = try? decoder.decode(SupabaseErrorBody.self, from: data)
+        throw SupabaseError.httpError(statusCode: http.statusCode, message: failure?.displayMessage ?? "HTTP \(http.statusCode)")
     }
 
     func unregisterPushDevice(token: String) async throws {
@@ -2035,6 +2050,7 @@ final class SupabaseManager: ObservableObject {
             try syncEngine.removeDeletedAccountData(scope: lease.scope)
             try AppGroupService.removeAccountData(scope: lease.scope)
             InboxStore.shared.forget(scope: lease.scope) // Smart Inbox: outbox, cache, pending acks and the capture key
+            PushKeyRing.live.deleteAll() // the end-to-end push keys (PUSH_E2E.md section 4.1)
             try prepareIdentityTransition(completingDeletion: true)
         }, persistSignedOutState: {
             try saveAuthState(PersistedAuthState(session: nil, deletionAttempt: nil))

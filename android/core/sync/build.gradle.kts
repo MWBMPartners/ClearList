@@ -12,3 +12,9 @@ dependencies {
     // CrossOutSyncTest checks a merged item's counts and Collected group as iOS's port does (ListStats, ListDetail.collected).
     testImplementation(project(":core:features-logic"))
 }
+
+// PushE2ETest and SealedPushTest read the shared push vectors from the backend's tests folder (never a copy).
+val pushVectors = rootProject.layout.projectDirectory.file("../supabase/tests/push-e2e-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(pushVectors).withPropertyName("pushE2eVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

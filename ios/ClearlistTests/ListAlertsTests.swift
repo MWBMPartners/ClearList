@@ -81,9 +81,11 @@ import Testing
         private(set) var registered: [String] = []
         private(set) var unregistered: [String] = []
         var registerFails = false
-        func registerPushDevice(token: String, environment: String) async throws {
+        private(set) var keys: [String?] = []
+        func registerPushDevice(token: String, environment: String, key: String?) async throws {
             if registerFails { throw URLError(.notConnectedToInternet) }
             registered.append(token)
+            keys.append(key)
         }
         func unregisterPushDevice(token: String) async throws { unregistered.append(token) }
         func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data) {
@@ -110,7 +112,7 @@ import Testing
     }
 
     private func make(_ backend: StubBackend, waits: Waits) -> ListAlerts {
-        ListAlerts(defaults: defaults(), backend: backend, sleep: { await waits.wait($0) })
+        ListAlerts(defaults: defaults(), backend: backend, keyRing: PushKeyRing.isolated(), sleep: { await waits.wait($0) })
     }
 
     private func until(_ condition: () -> Bool) async {
@@ -214,11 +216,44 @@ import Testing
         var old = ListAlerts.Pending(scope: "someone-else")
         old.collected = [UUID()]
         store.set(try! JSONEncoder().encode(old), forKey: "clearlist.listAlerts.pending")
-        let alerts = ListAlerts(defaults: store, backend: backend, sleep: { await waits.wait($0) })
+        let alerts = ListAlerts(defaults: store, backend: backend, keyRing: PushKeyRing.isolated(), sleep: { await waits.wait($0) })
         let list = UUID()
         alerts.itemCollected(in: list, listIsDone: false)
         #expect(alerts.waiting.scope == "account-1")
         #expect(alerts.waiting.collected == [list])
+    }
+
+    @Test func everyRegistrationCarriesTheKeyAndANewTokenMakesANewOne() async {
+        let backend = StubBackend(), ring = PushKeyRing.isolated()
+        defer { ring.deleteAll() }
+        let alerts = ListAlerts(defaults: defaults(), backend: backend, keyRing: ring, sleep: { _ in })
+        alerts.didRegister(deviceToken: Data([0x01]))
+        await until { backend.keys.count == 1 }
+        await alerts.uploadToken()   // the next launch: the same token, the same key
+        #expect(backend.keys.count == 2 && backend.keys[0] != nil && backend.keys[0] == backend.keys[1])
+        #expect(Data(base64Encoded: backend.keys[0]!)?.count == 32)
+        alerts.didRegister(deviceToken: Data([0x02]))   // a new token
+        await until { backend.keys.count == 3 }
+        #expect(backend.keys[2] != nil && backend.keys[2] != backend.keys[1])
+        // A registration that fails keeps its key as the current one, and sends it again.
+        backend.registerFails = true
+        await alerts.uploadToken()
+        backend.registerFails = false
+        await alerts.uploadToken()
+        #expect(backend.keys.count == 4 && backend.keys[3] == backend.keys[2])
+        await alerts.forgetDevice()
+        #expect(ring.all().isEmpty)
+    }
+
+    @Test func aSessionEndedWithoutAnUnregisterAlsoDropsTheKeys() async {
+        let backend = StubBackend(), ring = PushKeyRing.isolated()
+        defer { ring.deleteAll() }
+        let alerts = ListAlerts(defaults: defaults(), backend: backend, keyRing: ring, sleep: { _ in })
+        alerts.didRegister(deviceToken: Data([0x03]))
+        await until { backend.keys.count == 1 }
+        #expect(ring.all().count == 1)
+        alerts.sessionEnded()
+        #expect(ring.all().isEmpty)
     }
 
     @Test func forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken() async {

@@ -132,6 +132,33 @@ class SupabaseRpcTest {
         }
 
     @Test
+    fun `a registration carries the push key, and a server without the key function is asked again without it`() =
+        runBlocking<Unit> {
+            val key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+            reply()
+            rpc.registerPushDevice("fcm:Token_1-abc", "production", PushPlatform.FCM, key)
+            take().assertRpc(
+                "clearlist_register_push_device",
+                """{"p_token":"fcm:Token_1-abc","p_environment":"production","p_platform":"fcm","p_key":"$key"}""",
+            )
+            // A server before the migration: 404 PGRST202, then once more without the key.
+            reply("""{"code":"PGRST202","message":"Could not find the function public.clearlist_register_push_device"}""", code = 404)
+            reply()
+            rpc.registerPushDevice("fcm:Token_1-abc", "production", PushPlatform.FCM, key)
+            assertTrue(take().json().toString().contains("p_key"))
+            take().assertRpc(
+                "clearlist_register_push_device",
+                """{"p_token":"fcm:Token_1-abc","p_environment":"production","p_platform":"fcm"}""",
+            )
+            // Any other refusal is not retried, and the key is not echoed in it.
+            reply("""{"code":"22023","message":"Invalid push key"}""", code = 400)
+            val refused = assertFailsWith<SupabaseError.Http> { rpc.registerPushDevice("t", "production", PushPlatform.FCM, key) }
+            assertEquals("22023", refused.code)
+            take()
+            assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS))
+        }
+
+    @Test
     fun `alert preferences, mute and RSVPs`() =
         runBlocking<Unit> {
             reply("""{"itemsGiven":true,"itemsCollected":false}""")

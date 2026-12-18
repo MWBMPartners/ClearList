@@ -36,6 +36,8 @@ import com.mwbm.clearlist.core.network.TripAiClient
 import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.core.sync.ListAlertsHost
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.PushKeyRing
+import com.mwbm.clearlist.core.sync.PushKeyVault
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -67,6 +69,7 @@ object SyncModule {
         settings: AppSettings,
         travelEtas: Provider<TravelEtaStore>,
         inbox: Provider<InboxAccountLifecycle>,
+        pushKeys: Provider<PushKeyRing>,
     ): SharedListAccountTransitions =
         SharedListAccountTransitions(
             scope,
@@ -74,6 +77,7 @@ object SyncModule {
             settings,
             travelEtas = { travelEtas.get() },
             inbox = { inbox.get() },
+            pushKeys = { pushKeys.get() },
         ) {
             engine.get()
         }
@@ -93,6 +97,10 @@ object SyncModule {
         engine: Provider<SharedListSyncEngine>,
     ): ListAlertsHost = SupabaseListAlertsHost(auth, rpc) { listId -> engine.get().hasUnsentItems(listId) }
 
+    @Provides
+    @Singleton
+    fun pushKeyRing(vault: PushKeyVault): PushKeyRing = PushKeyRing(vault)
+
     /** Android registers FCM tokens as `production` (API_CONTRACT §3.4). */
     @Provides
     @Singleton
@@ -100,7 +108,8 @@ object SyncModule {
         prefs: PreferenceStore,
         host: ListAlertsHost,
         @ApplicationScope scope: CoroutineScope,
-    ): ListAlerts = ListAlerts(prefs, host, scope)
+        pushKeys: PushKeyRing,
+    ): ListAlerts = ListAlerts(prefs, host, scope, keys = pushKeys)
 
     @Provides
     @Singleton

@@ -14,6 +14,8 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -31,6 +33,8 @@ class ListAlertsTest {
         override var accountScope = "account-1"
         val calls = mutableListOf<Call>()
         val registered = mutableListOf<Triple<String, String, PushPlatform>>()
+        val keys = mutableListOf<String?>()
+        var fail = false
         val unregistered = mutableListOf<String>()
         var reply: suspend () -> NotifyReply = { NotifyReply(200, """{"sent":1}""") }
         val unsent = mutableSetOf<UUID>()
@@ -48,8 +52,11 @@ class ListAlertsTest {
             token: String,
             environment: String,
             platform: PushPlatform,
+            key: String?,
         ) {
             registered += Triple(token, environment, platform)
+            keys += key
+            if (fail) throw IOException("offline")
         }
 
         override suspend fun unregisterPushDevice(token: String) {
@@ -94,6 +101,50 @@ class ListAlertsTest {
             runCurrent()
             assertEquals(token, alerts.deviceToken)
             assertEquals(listOf(Triple(token, "production", PushPlatform.FCM)), host.registered)
+        }
+
+    @Test
+    fun `every registration carries the key and a new token makes a new one`() =
+        runTest {
+            val host = FakeHost()
+            val ring = PushKeyRing(InMemoryPushKeyVault())
+            val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope, keys = ring)
+            alerts.didRegister("token-token-token-token-token-token")
+            runCurrent()
+            alerts.uploadToken() // the next launch: the same token, the same key
+            runCurrent()
+            assertEquals(2, host.keys.size)
+            assertNotNull(host.keys[0])
+            assertEquals(host.keys[0], host.keys[1])
+            assertEquals(
+                32,
+                java.util.Base64
+                    .getDecoder()
+                    .decode(host.keys[0])
+                    .size,
+            )
+            alerts.didRegister("token-two-token-two-token-two-token")
+            runCurrent()
+            assertEquals(3, host.keys.size)
+            assertNotEquals(host.keys[1], host.keys[2])
+            // A registration that fails keeps its key as the current one, and sends it again.
+            host.fail = true
+            alerts.uploadToken()
+            host.fail = false
+            alerts.uploadToken()
+            assertEquals(host.keys[2], host.keys[3])
+            assertEquals(host.keys[2], host.keys[4])
+            alerts.forgetDevice()
+            assertTrue(ring.kids().isEmpty())
+        }
+
+    @Test
+    fun `a build without keys registers without one`() =
+        runTest {
+            val host = FakeHost()
+            alerts(host).didRegister("token-token-token-token-token-token")
+            runCurrent()
+            assertEquals(listOf<String?>(null), host.keys)
         }
 
     @Test

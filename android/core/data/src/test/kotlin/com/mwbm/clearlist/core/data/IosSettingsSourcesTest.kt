@@ -47,6 +47,7 @@ class IosSettingsSourcesTest {
             PersonalBackup.ledgerKey("scope").removeSuffix("scope.fingerprints") to "PersonalBackup ledger",
             ListAlerts.PENDING_KEY to "ListAlerts",
             ListAlerts.TOKEN_KEY to "ListAlerts",
+            ListAlerts.ROTATE_KEY to "ListAlerts, a new token starts a new end-to-end push key",
             PendingItemDelete.KEY to "PendingItemDelete",
             // The list the person picked for a `list.add_items` action (A-05).
             InboxListChoices.KEY to "InboxListChoices",
