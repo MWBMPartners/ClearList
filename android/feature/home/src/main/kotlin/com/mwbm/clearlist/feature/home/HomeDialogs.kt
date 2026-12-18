@@ -36,6 +36,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.feature.groups.MoveConfirmKind
+import com.mwbm.clearlist.feature.groups.MoveConfirmation
+import com.mwbm.clearlist.feature.groups.MoveTarget
+import com.mwbm.clearlist.feature.groups.MoveToGroupPicker
 import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 // The prompts Home's row actions open (ViewsHomeView.swift:518-574; ViewsComponentsListDeletionUndo.swift:120-127):
@@ -258,3 +262,31 @@ internal fun DeleteGroupDialog(
 
 internal const val DELETE_GROUP_KEEP_TAG: String = "delete-group-keep"
 internal const val DELETE_GROUP_ALL_TAG: String = "delete-group-all"
+
+/**
+ * Move to Group… (docs/groups/DESIGN.md §5.3 4): the groups the list can go into, then the confirmation that everyone in the group will
+ * see and edit it. The picker is a page over Home; the confirmation a prompt over it.
+ */
+@Composable
+internal fun MoveToGroupDialogs(
+    list: ClearList,
+    groups: List<ClearList>,
+    onMove: (ClearList) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var chosen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<ClearList?>(null) }
+    MoveToGroupPicker(
+        targets = groups.map { MoveTarget(it.id, it.name, it.emoji, it.accentColorHex) },
+        onPick = { target -> chosen = groups.firstOrNull { it.id == target.id } },
+        onCancel = onCancel,
+    )
+    chosen?.let { group ->
+        MoveConfirmation(
+            if (group.isSharedRemotely && list.isSharedRemotely) MoveConfirmKind.JOIN_OWNER_CHANGES else MoveConfirmKind.JOIN,
+            group.name,
+            null,
+            onConfirm = { onMove(group) },
+            onDismiss = { chosen = null },
+        )
+    }
+}

@@ -36,6 +36,8 @@ import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.feature.groups.MoveConfirmKind
+import com.mwbm.clearlist.feature.groups.MoveConfirmation
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -85,6 +87,11 @@ internal data class HomeActions(
     val onShareGroup: (ClearList) -> Unit = {},
     /** Deletes the group: [keepLists] "Delete group, keep its lists", else "Delete group and its N lists" (D17). */
     val onDeleteGroup: (ClearList, List<ClearList>, Boolean) -> Unit = { _, _, _ -> },
+    /** "Move to Group…": [list] goes into the group chosen (§5.3 4). Null hides the entry. */
+    val onMoveToGroup: ((ClearList, ClearList) -> Unit)? = null,
+    /** "Remove from Group": the list leaves its group. Null hides the entry. */
+    val onRemoveFromGroup: ((ClearList) -> Unit)? = null,
+    val onDismissGroupMessage: () -> Unit = {},
 )
 
 /**
@@ -150,6 +157,9 @@ public fun HomeScreen(
                 onOpenGroup = onOpenGroup,
                 onShareGroup = onShareGroup,
                 onDeleteGroup = viewModel::deleteGroup,
+                onMoveToGroup = viewModel::moveToGroup,
+                onRemoveFromGroup = viewModel::removeFromGroup,
+                onDismissGroupMessage = viewModel::dismissGroupMessage,
             )
         }
     HomeScreen(
@@ -226,6 +236,15 @@ private sealed interface HomeDialog {
         override val list: ClearList,
     ) : HomeDialog
 
+    /** Move to Group…: the picker, then the confirmation (docs/groups/DESIGN.md §5.3 4). */
+    data class MoveToGroup(
+        override val list: ClearList,
+    ) : HomeDialog
+
+    data class RemoveFromGroup(
+        override val list: ClearList,
+    ) : HomeDialog
+
     /** Delete group: keep its lists, or delete them with it (docs/groups/DESIGN.md D17). */
     data class DeleteGroup(
         override val list: ClearList,
@@ -272,6 +291,14 @@ internal fun HomeScreen(
 
                 override fun clearCollected(list: ClearList) {
                     dialog = HomeDialog.ClearCollected(list, state.content.stats(list).checkedCount)
+                }
+
+                override fun moveToGroup(list: ClearList) {
+                    dialog = HomeDialog.MoveToGroup(list)
+                }
+
+                override fun removeFromGroup(list: ClearList) {
+                    dialog = HomeDialog.RemoveFromGroup(list)
                 }
 
                 override fun deleteGroup(
@@ -382,6 +409,33 @@ internal fun HomeScreen(
                     },
                     onCancel = { dialog = null },
                 )
+            is HomeDialog.MoveToGroup ->
+                MoveToGroupDialogs(
+                    shown.list,
+                    state.content.groups
+                        .map { it.group }
+                        .filter { !it.isArchived && (!it.isSharedRemotely || !it.isSharedViewer) },
+                    onMove = { group ->
+                        dialog = null
+                        actions.onMoveToGroup?.invoke(shown.list, group)
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.RemoveFromGroup ->
+                MoveConfirmation(
+                    MoveConfirmKind.LEAVE,
+                    state.content.groups
+                        .firstOrNull { it.group.id == shown.list.groupId }
+                        ?.group
+                        ?.name
+                        .orEmpty(),
+                    null,
+                    onConfirm = {
+                        dialog = null
+                        actions.onRemoveFromGroup?.invoke(shown.list)
+                    },
+                    onDismiss = { dialog = null },
+                )
             is HomeDialog.DeleteGroup ->
                 DeleteGroupDialog(
                     shown.list.name,
@@ -396,6 +450,7 @@ internal fun HomeScreen(
         }
         if (archiveShown) ArchiveSheet(state, actions, onDismiss = onArchiveClosed)
         state.deleteError?.let { message -> CouldntDeleteDialog(message, actions.onDismissDeleteError) }
+        state.groupMessage?.let { message -> CouldntDeleteDialog(message, actions.onDismissGroupMessage) }
     }
 }
 

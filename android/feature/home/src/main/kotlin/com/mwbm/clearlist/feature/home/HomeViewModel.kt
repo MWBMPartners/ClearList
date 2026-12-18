@@ -39,6 +39,8 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.GroupError
+import com.mwbm.clearlist.core.network.GroupText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -113,6 +115,8 @@ public data class HomeState(
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
     /** The group cards the person collapsed, per device (§5.3 1); every other group is open. */
     val collapsedGroups: Set<UUID> = emptySet(),
+    /** Why a move into or out of a group was refused (docs/groups/DESIGN.md D13, D14), until it is dismissed. */
+    val groupMessage: String? = null,
 ) {
     /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
     val showsNoResults: Boolean get() = HomeListSections.showsNoResults(query, content.sections)
@@ -145,7 +149,7 @@ public class HomeViewModel
         private val repository: ListRepository,
         private val trips: TripRepository,
         private val cardsStore: HomeCardsStore,
-        engine: SharedListSyncEngine,
+        private val engine: SharedListSyncEngine,
         private val rememberedEmoji: RememberedEmoji,
         private val aisleMemory: AisleMemoryStore,
         private val clock: Clock,
@@ -231,10 +235,13 @@ public class HomeViewModel
             val quickAddTarget: UUID?,
             val currency: String,
             val collapsedGroups: Set<UUID>,
+            val groupMessage: String?,
         )
 
+        private val groupMessage = MutableStateFlow<String?>(null)
+
         private val screenChoices: Flow<ScreenChoices> =
-            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupExpansion.collapsed, ::ScreenChoices)
+            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupExpansion.collapsed, groupMessage, ::ScreenChoices)
 
         public val state: StateFlow<HomeState> =
             combine(shown, deleter.state, cardInputs, members, screenChoices) { home, deletion, cards, others, choices ->
@@ -253,6 +260,7 @@ public class HomeViewModel
                     archive = home.archive,
                     currencyCode = choices.currency,
                     collapsedGroups = choices.collapsedGroups,
+                    groupMessage = choices.groupMessage,
                 )
             }.stateIn(
                 viewModelScope,
@@ -323,6 +331,54 @@ public class HomeViewModel
                 }
                 repository.deleteList(group)
             }
+        }
+
+        /**
+         * Moves [list] into [group] (§5.3 4): a personal group is a local change that starts by following the group's rules; a shared one
+         * goes through the server ([SharedListSyncEngine.moveListIntoGroup]), and a refusal is said as the server's words.
+         */
+        public fun moveToGroup(
+            list: ClearList,
+            group: ClearList,
+        ) {
+            viewModelScope.launch {
+                if (!group.isSharedRemotely) {
+                    repository.editList(list) { it.copy(groupId = group.id, rules = group.rules, rulesFollowGroup = true) }
+                    return@launch
+                }
+                try {
+                    engine.moveListIntoGroup(list.id, group.id)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: GroupError) {
+                    groupMessage.value = e.text() ?: GroupText.TRY_AGAIN
+                } catch (_: Exception) {
+                    groupMessage.value = GroupText.OFFLINE
+                }
+            }
+        }
+
+        /** Takes [list] out of its group (§5.3 4): it keeps its current rules as its own (D14, D31). */
+        public fun removeFromGroup(list: ClearList) {
+            viewModelScope.launch {
+                if (!list.isSharedRemotely) {
+                    repository.editList(list) { it.copy(groupId = null, rulesFollowGroup = true) }
+                    return@launch
+                }
+                try {
+                    engine.moveListOutOfGroup(list.id)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: GroupError) {
+                    groupMessage.value = e.text() ?: GroupText.TRY_AGAIN
+                } catch (_: Exception) {
+                    groupMessage.value = GroupText.OFFLINE
+                }
+            }
+        }
+
+        public fun dismissGroupMessage() {
+            groupMessage.value = null
         }
 
         /** The group card's chevron: collapses an open group and opens a collapsed one, kept on this device. */

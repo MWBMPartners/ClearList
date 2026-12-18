@@ -79,6 +79,10 @@ internal interface HomeRequests {
         group: ClearList,
         lists: List<ClearList>,
     )
+
+    fun moveToGroup(list: ClearList)
+
+    fun removeFromGroup(list: ClearList)
 }
 
 /**
