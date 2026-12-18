@@ -1404,7 +1404,7 @@ private fun MoreMenu(
                     }
                     // Removed items are kept for 30 days and restorable (docs/groups/DESIGN.md D18); the rules are the owner's to set.
                     actions.onOpenHistory?.let { open ->
-                        add(MenuEntry(stringResource(GroupsR.string.history_title), "arrow.uturn.backward", onClick = open))
+                        add(MenuEntry(stringResource(GroupsR.string.history_title), "arrow.uturn.backward.circle", onClick = open))
                     }
                     actions.onOpenRules?.let { open ->
                         add(MenuEntry(stringResource(GroupsR.string.rules_title), "slider.horizontal.3", onClick = open))

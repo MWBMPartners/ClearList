@@ -96,9 +96,9 @@ internal fun ListMenu(
         if (groupEntry != 0) {
             HorizontalDivider()
             if (groupEntry == 1) {
-                MenuEntry(stringResource(GroupsR.string.groups_page_remove_list), "folder") { run { requests.removeFromGroup(list) } }
+                MenuEntry(stringResource(GroupsR.string.groups_page_remove_list), "rectangle.badge.minus") { run { requests.removeFromGroup(list) } }
             } else {
-                MenuEntry(stringResource(GroupsR.string.groups_move_title) + "…", "folder") { run { requests.moveToGroup(list) } }
+                MenuEntry(stringResource(GroupsR.string.groups_move_title) + "…", "folder.badge.plus") { run { requests.moveToGroup(list) } }
             }
         }
         if (!list.isPermanent) {
