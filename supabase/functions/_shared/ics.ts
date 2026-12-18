@@ -12,7 +12,9 @@ import { decodeEntities } from "../link-preview/parse.ts";
 import { cleanText } from "./notice-text.ts";
 import { ianaZone } from "./inbox/schemas.ts";
 
-export const ICS_LIMITS = { chars: 100_000, lines: 5_000, value: 1_000, events: 50, plans: 20, title: 200, place: 300 } as const;
+/** `durationDays` (S2-18, P1-L9): a `DURATION` longer than this is read as no end. A huge one threw a `RangeError` (an
+ *  invalid date), which sent the calendar to the model at the sharer's cost. */
+export const ICS_LIMITS = { chars: 100_000, lines: 5_000, value: 1_000, events: 50, plans: 20, title: 200, place: 300, durationDays: 366 } as const;
 
 export type IcsFlag = "zone_assumed" | "recurrence_ignored" | "truncated";
 type RawEndpoint = { date: string; time: string; quote: string; place: string; time_zone: string; offset: string };
@@ -169,7 +171,7 @@ function durationMs(value: string): number | null {
   if (!m || m[1] === "-" || m.slice(2).every((x) => x === undefined)) return null;
   const n = (i: number) => Number(m[i] ?? 0);
   const total = ((n(2) * 7 + n(3)) * 24 * 3600 + n(4) * 3600 + n(5) * 60 + n(6)) * 1000;
-  return total > 0 && Number.isSafeInteger(total) ? total : null;
+  return total > 0 && total <= ICS_LIMITS.durationDays * DAY_MS ? total : null;
 }
 
 // ---------------------------------------------------------------- events
@@ -217,7 +219,7 @@ function eventOf(p: Parsed, captureZone: string): Event | null {
     } else if (!endLine && durLine) {
       const days = /^\+?P(?:(\d+)W)?(?:(\d+)D)?$/.exec(durLine.value.trim().toUpperCase());
       const n = days ? Number(days[1] ?? 0) * 7 + Number(days[2] ?? 0) : 0;
-      if (n > 1) to = dayEndpoint(isoDay(start.ms + (n - 1) * DAY_MS), "");
+      if (n > 1 && n <= ICS_LIMITS.durationDays) to = dayEndpoint(isoDay(start.ms + (n - 1) * DAY_MS), "");
     }
   } else {
     const named = start.zone !== null && place !== "";
