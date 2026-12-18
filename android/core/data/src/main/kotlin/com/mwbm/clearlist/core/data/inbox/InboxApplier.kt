@@ -578,12 +578,15 @@ public class InboxApplier(
                 val payload = InboxReconcilePayloads.parse(kind, row.payload)
                 if (row.state == "approved") {
                     val applied = hasMarker(payload.targetAction, account)
-                    when (val readiness = reconcile.readiness(
-                            payload,
-                            applied,
-                            InboxReconcileWriter.allowedIds(payload, InboxAppliedLedger(prefs, account)),
-                            account,
-                        )) {
+                    when (
+                        val readiness =
+                            reconcile.readiness(
+                                payload,
+                                applied,
+                                InboxReconcileWriter.allowedIds(payload, InboxAppliedLedger(prefs, account)),
+                                account,
+                            )
+                    ) {
                         InboxReconcileWriter.Readiness.Ready -> Unit
                         InboxReconcileWriter.Readiness.Waiting -> return done(
                             InboxApplyOutcome.Ignored(InboxIgnoreReason.TARGET_NOT_APPLIED),

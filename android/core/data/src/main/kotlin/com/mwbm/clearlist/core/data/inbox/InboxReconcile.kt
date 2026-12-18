@@ -953,7 +953,12 @@ public class InboxReconcileWriter(
         public fun allowedIds(
             payload: InboxReconcilePayload,
             ledger: InboxAppliedLedger,
-        ): Set<String>? = ledger.recorded(payload.targetAction)?.keys?.map { it.lowercase() }?.toSet()
+        ): Set<String>? =
+            ledger
+                .recorded(payload.targetAction)
+                ?.keys
+                ?.map { it.lowercase() }
+                ?.toSet()
 
         public const val PLANS_GONE: String = "These plans aren't on this device any more, so nothing was changed."
         public const val RECEIPT_GONE: String = "This receipt isn't on this device any more, so nothing was changed."

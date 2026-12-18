@@ -435,7 +435,10 @@ class InboxReconcileApplyTest {
                 obj(
                     "new_ids" to obj(),
                     "target" to obj("action" to id(trip.actionId)),
-                    "plans" to array(obj("id" to id(foreign.id), "changes" to array(change("title", s("BA 501 to Lisbon"), s("Hijacked"))))),
+                    "plans" to
+                        array(
+                            obj("id" to id(foreign.id), "changes" to array(change("title", s("BA 501 to Lisbon"), s("Hijacked")))),
+                        ),
                 )
             val action = phone.server.addAction("trip.update_plans", payload)
             assertEquals(InboxApplyOutcome.SentToReview, phone.applier.apply(phone.row(action)).outcome)
@@ -475,7 +478,14 @@ class InboxReconcileApplyTest {
             val note = InboxReconcileReports(phone.prefs, ALICE).report(action)?.review
             assertTrue(note == InboxReconcileWriter.NOT_PERSONAL || note == InboxReconcileWriter.PLANS_GONE)
             assertFalse(phone.applier.hasMarker(action, ALICE))
-            assertEquals("BA 501 to Lisbon", phone.allLists().flatMap { phone.itemsOf(it) }.first { it.id == trip.planIds[0] }.name)
+            assertEquals(
+                "BA 501 to Lisbon",
+                phone
+                    .allLists()
+                    .flatMap { phone.itemsOf(it) }
+                    .first { it.id == trip.planIds[0] }
+                    .name,
+            )
         }
 
     @Test
@@ -492,7 +502,12 @@ class InboxReconcileApplyTest {
             assertTrue(outcome.report.applied.isEmpty())
             assertEquals("Hotel Avenida", plan(phone, trip.planIds[1]).name)
             // And with nothing allowed, nothing changes at all.
-            assertTrue(writer.write(parsed, emptySet(), ALICE).report.applied.isEmpty())
+            assertTrue(
+                writer
+                    .write(parsed, emptySet(), ALICE)
+                    .report.applied
+                    .isEmpty(),
+            )
             assertEquals("Hotel Avenida", plan(phone, trip.planIds[1]).name)
         }
 
