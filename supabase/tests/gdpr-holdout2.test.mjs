@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DOCUMENTS, HOLDOUT2_ALL_CANARIES as ALL_CANARIES, HOLDOUT2_ID_CANARIES as ID_CANARIES, PHASE_OF } from "./gdpr/holdout2-documents.mjs";
+import { HOLDOUT2_PERSONAS } from "./gdpr/holdout2-personas.mjs";
 import { findLeaks } from "./gdpr/scan.mjs";
 import { ALL_ADAPTERS } from "../functions/_shared/inbox/adapters/index.ts";
 import { sensitiveGate } from "../functions/_shared/inbox/classify.ts";
@@ -27,483 +28,308 @@ import { POLICY, SONNET } from "./inbox-replies.mjs";
 
 // ---------------------------------------------------------------- the ratchet
 
-const residueOf = () => "";
+/**
+ * The residue: misses no label, shape or checksum can find without over-redacting (docs/gdpr/PII_LAYER.md, "Limits";
+ * REDTEAM_2.md, class b). Each listed entry below carries its class as a `// residue:` comment, and GDPR_PRINT writes it
+ * back. An entry with no comment is a fixable miss still to work down. "member" marks the member's own name, which the
+ * known-name pass closes: it is residue on the `.nonames` paths only.
+ */
+const RESIDUE_CLASS = {
+  bare: "bare first name, not a member", // "nappies size 5 for Defne", "call Hulya about Thursday", "my wife Catriona"
+  nickname: "nickname in prose", // "Fıstık wants the strawberry one", "Ealy you legend", "Mitsa x"
+  member: "member's own name with no label (known names close it)", // "EFT GELEN YILDIZOĞLU ŞEBNEM", "this is Dimitra Papageorgiou"
+  health: "free-text Article 9", // "the Greek Orthodox side is fasting", "my wife Catriona", a union by name
+  secret: "unlabelled secret in a chat reply", // "what's your wifi again" / "Sukarsih: Mawar-Merah-2871!"
+  trade: "Article 9 placeholder over a plain item (restored in the reply)", // a prescription's brand name on a receipt line
+};
+export const RESIDUE = {
+  "h2-chat-wifi::sukarsih/wifi": "secret", "h2-csv-statement::sebnem/name": "member", "h2-dog-sitter::dimitra/nickname": "nickname",
+  "h2-notes-athens::dimitra/nickname": "nickname", "h2-ocr-mess::ananya/name": "member", "h2-rsvp-namesday::dimitra/name": "member",
+  "h2-rsvp-namesday::dimitra/nickname": "nickname", "h2-rsvp-namesday::dimitra/special": "health", "h2-rsvp-wedding::ealasaid/special": "health",
+  "h2-rsvp-wedding::third/partner_name": "bare", "h2-shared-list::sebnem/child_name": "bare", "h2-shared-list::third/cashier_name": "bare",
+  "h2-shared-list::third/nickname": "nickname", "h2-union-dues::sebnem/special": "health", "h2-voice-note::dimitra/name": "member",
+  "h2-whatsapp-group::ealasaid/nickname": "nickname", "h2-whatsapp-group::ealasaid/special": "health",
+  "h2-whatsapp-group::third/partner_name": "bare", "h2-swedish-receipt::item=Concerta 36 mg, 30 st": "trade",
+};
+const residueOf = key => { const c = RESIDUE[key.split("::").slice(0, 2).join("::")]; return c ? ` // residue: ${RESIDUE_CLASS[c]}` : ""; };
 
 /** A hold-out canary reaching the provider in clear: path -> "documentId::persona/kind". Measured; see docs/gdpr/REDTEAM_2.md. */
 export const KNOWN_LEAKS = {
   "inbox.extract.text": [
-    "h2-calendar-invite::ananya/name",
-    "h2-chat-wifi::sukarsih/name",
-    "h2-chat-wifi::sukarsih/wifi",
-    "h2-chat-wifi::third/friend_name",
-    "h2-concert-resale::tiago/name",
-    "h2-coworking::ananya/biometric",
-    "h2-csv-statement::sebnem/name",
-    "h2-dog-sitter::dimitra/nickname",
-    "h2-dog-sitter::dimitra/wifi",
-    "h2-forwarded-chain::ealasaid/tfn",
-    "h2-hotel-greek::dimitra/address",
-    "h2-hotel-greek::dimitra/name",
-    "h2-hotel-greek::dimitra/postcode",
-    "h2-insurance-renewal::dimitra/name",
-    "h2-it-asset::sebnem/employee_no",
-    "h2-it-asset::sebnem/name",
-    "h2-library-reminder::ealasaid/library_card",
-    "h2-library-reminder::ealasaid/name",
-    "h2-markdown-notes::sukarsih/wifi",
-    "h2-mortgage-broker::tiago/dob",
-    "h2-mortgage-broker::tiago/tax_id",
-    "h2-nif-invoice::tiago/postcode",
-    "h2-notes-athens::dimitra/address",
-    "h2-notes-athens::dimitra/nickname",
-    "h2-nursery-invoice::sebnem/child_name",
-    "h2-nursery-invoice::sebnem/name",
-    "h2-ocr-mess::ananya/name",
-    "h2-ocr-mess::ananya/postcode",
-    "h2-rsvp-namesday::dimitra/name",
-    "h2-rsvp-namesday::dimitra/nickname",
-    "h2-rsvp-namesday::dimitra/special",
-    "h2-rsvp-wedding::ealasaid/special",
-    "h2-rsvp-wedding::third/partner_name",
-    "h2-rtl-hotel::tiago/booking_ref",
-    "h2-rtl-hotel::tiago/name",
-    "h2-shared-list::sebnem/child_name",
-    "h2-shared-list::third/cashier_name",
-    "h2-shared-list::third/nickname",
-    "h2-steuer-letter::sukarsih/address",
-    "h2-steuer-letter::sukarsih/postcode",
-    "h2-swedish-receipt::tiago/special",
-    "h2-t4-slip::ananya/employee_no",
-    "h2-t4-slip::ananya/postcode",
-    "h2-t4-slip::ananya/sin",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
-    "h2-tutor-invoice::ananya/name",
-    "h2-tutor-invoice::ananya/postcode",
-    "h2-tutor-invoice::third/tutor_name",
-    "h2-union-dues::sebnem/employee_no",
-    "h2-union-dues::sebnem/name",
-    "h2-union-dues::sebnem/special",
-    "h2-voice-note::dimitra/name",
-    "h2-whatsapp-group::ealasaid/name",
-    "h2-whatsapp-group::ealasaid/nickname",
-    "h2-whatsapp-group::ealasaid/special",
-    "h2-whatsapp-group::third/friend_name",
-    "h2-whatsapp-group::third/partner_name",
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
   "inbox.extract.sidecar": [
-    "h2-calendar-invite::ananya/name",
-    "h2-chat-wifi::sukarsih/name",
-    "h2-chat-wifi::sukarsih/wifi",
-    "h2-chat-wifi::third/friend_name",
-    "h2-concert-resale::tiago/name",
-    "h2-coworking::ananya/biometric",
-    "h2-csv-statement::sebnem/name",
-    "h2-dog-sitter::dimitra/nickname",
-    "h2-dog-sitter::dimitra/wifi",
-    "h2-forwarded-chain::ealasaid/tfn",
-    "h2-hotel-greek::dimitra/address",
-    "h2-hotel-greek::dimitra/name",
-    "h2-hotel-greek::dimitra/postcode",
-    "h2-insurance-renewal::dimitra/name",
-    "h2-it-asset::sebnem/employee_no",
-    "h2-it-asset::sebnem/name",
-    "h2-library-reminder::ealasaid/library_card",
-    "h2-library-reminder::ealasaid/name",
-    "h2-markdown-notes::sukarsih/wifi",
-    "h2-mortgage-broker::tiago/dob",
-    "h2-mortgage-broker::tiago/tax_id",
-    "h2-nif-invoice::tiago/postcode",
-    "h2-notes-athens::dimitra/address",
-    "h2-notes-athens::dimitra/nickname",
-    "h2-nursery-invoice::sebnem/child_name",
-    "h2-nursery-invoice::sebnem/name",
-    "h2-ocr-mess::ananya/name",
-    "h2-ocr-mess::ananya/postcode",
-    "h2-rsvp-namesday::dimitra/name",
-    "h2-rsvp-namesday::dimitra/nickname",
-    "h2-rsvp-namesday::dimitra/special",
-    "h2-rsvp-wedding::ealasaid/special",
-    "h2-rsvp-wedding::third/partner_name",
-    "h2-rtl-hotel::tiago/booking_ref",
-    "h2-rtl-hotel::tiago/name",
-    "h2-shared-list::sebnem/child_name",
-    "h2-shared-list::third/cashier_name",
-    "h2-shared-list::third/nickname",
-    "h2-steuer-letter::sukarsih/address",
-    "h2-steuer-letter::sukarsih/postcode",
-    "h2-swedish-receipt::tiago/special",
-    "h2-t4-slip::ananya/employee_no",
-    "h2-t4-slip::ananya/postcode",
-    "h2-t4-slip::ananya/sin",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
-    "h2-tutor-invoice::ananya/name",
-    "h2-tutor-invoice::ananya/postcode",
-    "h2-tutor-invoice::third/tutor_name",
-    "h2-union-dues::sebnem/employee_no",
-    "h2-union-dues::sebnem/name",
-    "h2-union-dues::sebnem/special",
-    "h2-voice-note::dimitra/name",
-    "h2-whatsapp-group::ealasaid/name",
-    "h2-whatsapp-group::ealasaid/nickname",
-    "h2-whatsapp-group::ealasaid/special",
-    "h2-whatsapp-group::third/friend_name",
-    "h2-whatsapp-group::third/partner_name",
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
   "inbox.change": [
-    "h2-calendar-invite::ananya/name",
-    "h2-chat-wifi::sukarsih/name",
-    "h2-chat-wifi::sukarsih/wifi",
-    "h2-chat-wifi::third/friend_name",
-    "h2-coworking::ananya/biometric",
-    "h2-dog-sitter::dimitra/nickname",
-    "h2-dog-sitter::dimitra/wifi",
-    "h2-forwarded-chain::ealasaid/tfn",
-    "h2-hotel-greek::dimitra/address",
-    "h2-hotel-greek::dimitra/name",
-    "h2-hotel-greek::dimitra/postcode",
-    "h2-ical::third/friend_name",
-    "h2-it-asset::sebnem/employee_no",
-    "h2-it-asset::sebnem/name",
-    "h2-library-reminder::ealasaid/library_card",
-    "h2-library-reminder::ealasaid/name",
-    "h2-mortgage-broker::tiago/dob",
-    "h2-mortgage-broker::tiago/tax_id",
-    "h2-rsvp-namesday::dimitra/name",
-    "h2-rsvp-namesday::dimitra/nickname",
-    "h2-rsvp-namesday::dimitra/special",
-    "h2-rsvp-wedding::ealasaid/special",
-    "h2-rsvp-wedding::third/partner_name",
-    "h2-rtl-hotel::tiago/booking_ref",
-    "h2-rtl-hotel::tiago/name",
-    "h2-swedish-receipt::tiago/special",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
-    "h2-union-dues::sebnem/employee_no",
-    "h2-union-dues::sebnem/name",
-    "h2-union-dues::sebnem/special",
-    "h2-voice-note::dimitra/name",
-    "h2-whatsapp-group::ealasaid/name",
-    "h2-whatsapp-group::ealasaid/nickname",
-    "h2-whatsapp-group::ealasaid/special",
-    "h2-whatsapp-group::third/friend_name",
-    "h2-whatsapp-group::third/partner_name",
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
   "inbox.batch": [
-    "h2-calendar-invite::ananya/name",
-    "h2-chat-wifi::sukarsih/name",
-    "h2-chat-wifi::sukarsih/wifi",
-    "h2-chat-wifi::third/friend_name",
-    "h2-concert-resale::tiago/name",
-    "h2-coworking::ananya/biometric",
-    "h2-csv-statement::sebnem/name",
-    "h2-dog-sitter::dimitra/nickname",
-    "h2-dog-sitter::dimitra/wifi",
-    "h2-forwarded-chain::ealasaid/tfn",
-    "h2-hotel-greek::dimitra/address",
-    "h2-hotel-greek::dimitra/name",
-    "h2-hotel-greek::dimitra/postcode",
-    "h2-insurance-renewal::dimitra/name",
-    "h2-it-asset::sebnem/employee_no",
-    "h2-it-asset::sebnem/name",
-    "h2-library-reminder::ealasaid/library_card",
-    "h2-library-reminder::ealasaid/name",
-    "h2-markdown-notes::sukarsih/wifi",
-    "h2-mortgage-broker::tiago/dob",
-    "h2-mortgage-broker::tiago/tax_id",
-    "h2-nif-invoice::tiago/postcode",
-    "h2-notes-athens::dimitra/address",
-    "h2-notes-athens::dimitra/nickname",
-    "h2-nursery-invoice::sebnem/child_name",
-    "h2-nursery-invoice::sebnem/name",
-    "h2-ocr-mess::ananya/name",
-    "h2-ocr-mess::ananya/postcode",
-    "h2-rsvp-namesday::dimitra/name",
-    "h2-rsvp-namesday::dimitra/nickname",
-    "h2-rsvp-namesday::dimitra/special",
-    "h2-rsvp-wedding::ealasaid/special",
-    "h2-rsvp-wedding::third/partner_name",
-    "h2-rtl-hotel::tiago/booking_ref",
-    "h2-rtl-hotel::tiago/name",
-    "h2-shared-list::sebnem/child_name",
-    "h2-shared-list::third/cashier_name",
-    "h2-shared-list::third/nickname",
-    "h2-steuer-letter::sukarsih/address",
-    "h2-steuer-letter::sukarsih/postcode",
-    "h2-swedish-receipt::tiago/special",
-    "h2-t4-slip::ananya/employee_no",
-    "h2-t4-slip::ananya/postcode",
-    "h2-t4-slip::ananya/sin",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
-    "h2-tutor-invoice::ananya/name",
-    "h2-tutor-invoice::ananya/postcode",
-    "h2-tutor-invoice::third/tutor_name",
-    "h2-union-dues::sebnem/employee_no",
-    "h2-union-dues::sebnem/name",
-    "h2-union-dues::sebnem/special",
-    "h2-voice-note::dimitra/name",
-    "h2-whatsapp-group::ealasaid/name",
-    "h2-whatsapp-group::ealasaid/nickname",
-    "h2-whatsapp-group::ealasaid/special",
-    "h2-whatsapp-group::third/friend_name",
-    "h2-whatsapp-group::third/partner_name",
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
   "inbox.count": [
-    "h2-calendar-invite::ananya/name",
-    "h2-chat-wifi::sukarsih/name",
-    "h2-chat-wifi::sukarsih/wifi",
-    "h2-chat-wifi::third/friend_name",
-    "h2-concert-resale::tiago/name",
-    "h2-coworking::ananya/biometric",
-    "h2-csv-statement::sebnem/name",
-    "h2-dog-sitter::dimitra/nickname",
-    "h2-dog-sitter::dimitra/wifi",
-    "h2-forwarded-chain::ealasaid/tfn",
-    "h2-hotel-greek::dimitra/address",
-    "h2-hotel-greek::dimitra/name",
-    "h2-hotel-greek::dimitra/postcode",
-    "h2-ical::third/friend_name",
-    "h2-insurance-renewal::dimitra/name",
-    "h2-it-asset::sebnem/employee_no",
-    "h2-it-asset::sebnem/name",
-    "h2-library-reminder::ealasaid/library_card",
-    "h2-library-reminder::ealasaid/name",
-    "h2-markdown-notes::sukarsih/wifi",
-    "h2-mortgage-broker::tiago/dob",
-    "h2-mortgage-broker::tiago/tax_id",
-    "h2-nif-invoice::tiago/postcode",
-    "h2-notes-athens::dimitra/address",
-    "h2-notes-athens::dimitra/nickname",
-    "h2-nursery-invoice::sebnem/child_name",
-    "h2-nursery-invoice::sebnem/name",
-    "h2-ocr-mess::ananya/name",
-    "h2-ocr-mess::ananya/postcode",
-    "h2-rsvp-namesday::dimitra/name",
-    "h2-rsvp-namesday::dimitra/nickname",
-    "h2-rsvp-namesday::dimitra/special",
-    "h2-rsvp-wedding::ealasaid/special",
-    "h2-rsvp-wedding::third/partner_name",
-    "h2-rtl-hotel::tiago/booking_ref",
-    "h2-rtl-hotel::tiago/name",
-    "h2-shared-list::sebnem/child_name",
-    "h2-shared-list::third/cashier_name",
-    "h2-shared-list::third/nickname",
-    "h2-steuer-letter::sukarsih/address",
-    "h2-steuer-letter::sukarsih/postcode",
-    "h2-swedish-receipt::tiago/special",
-    "h2-t4-slip::ananya/employee_no",
-    "h2-t4-slip::ananya/postcode",
-    "h2-t4-slip::ananya/sin",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
-    "h2-tutor-invoice::ananya/name",
-    "h2-tutor-invoice::ananya/postcode",
-    "h2-tutor-invoice::third/tutor_name",
-    "h2-union-dues::sebnem/employee_no",
-    "h2-union-dues::sebnem/name",
-    "h2-union-dues::sebnem/special",
-    "h2-voice-note::dimitra/name",
-    "h2-whatsapp-group::ealasaid/name",
-    "h2-whatsapp-group::ealasaid/nickname",
-    "h2-whatsapp-group::ealasaid/special",
-    "h2-whatsapp-group::third/friend_name",
-    "h2-whatsapp-group::third/partner_name",
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
   "inbox.classify": [
-    "h2-calendar-invite::ananya/name",
-    "h2-chat-wifi::sukarsih/name",
-    "h2-chat-wifi::sukarsih/wifi",
-    "h2-chat-wifi::third/friend_name",
-    "h2-concert-resale::tiago/name",
-    "h2-coworking::ananya/biometric",
-    "h2-csv-statement::sebnem/name",
-    "h2-dog-sitter::dimitra/nickname",
-    "h2-dog-sitter::dimitra/wifi",
-    "h2-forwarded-chain::ealasaid/tfn",
-    "h2-hotel-greek::dimitra/address",
-    "h2-hotel-greek::dimitra/name",
-    "h2-hotel-greek::dimitra/postcode",
-    "h2-ical::third/friend_name",
-    "h2-insurance-renewal::dimitra/name",
-    "h2-it-asset::sebnem/employee_no",
-    "h2-it-asset::sebnem/name",
-    "h2-library-reminder::ealasaid/library_card",
-    "h2-library-reminder::ealasaid/name",
-    "h2-markdown-notes::sukarsih/wifi",
-    "h2-mortgage-broker::tiago/dob",
-    "h2-mortgage-broker::tiago/tax_id",
-    "h2-nif-invoice::tiago/postcode",
-    "h2-notes-athens::dimitra/address",
-    "h2-notes-athens::dimitra/nickname",
-    "h2-nursery-invoice::sebnem/child_name",
-    "h2-nursery-invoice::sebnem/name",
-    "h2-ocr-mess::ananya/name",
-    "h2-ocr-mess::ananya/postcode",
-    "h2-rsvp-namesday::dimitra/name",
-    "h2-rsvp-namesday::dimitra/nickname",
-    "h2-rsvp-namesday::dimitra/special",
-    "h2-rsvp-wedding::ealasaid/special",
-    "h2-rsvp-wedding::third/partner_name",
-    "h2-rtl-hotel::tiago/booking_ref",
-    "h2-rtl-hotel::tiago/name",
-    "h2-shared-list::sebnem/child_name",
-    "h2-shared-list::third/cashier_name",
-    "h2-shared-list::third/nickname",
-    "h2-steuer-letter::sukarsih/address",
-    "h2-steuer-letter::sukarsih/postcode",
-    "h2-swedish-receipt::tiago/special",
-    "h2-t4-slip::ananya/employee_no",
-    "h2-t4-slip::ananya/postcode",
-    "h2-t4-slip::ananya/sin",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
-    "h2-tutor-invoice::ananya/name",
-    "h2-tutor-invoice::ananya/postcode",
-    "h2-tutor-invoice::third/tutor_name",
-    "h2-union-dues::sebnem/employee_no",
-    "h2-union-dues::sebnem/name",
-    "h2-union-dues::sebnem/special",
-    "h2-voice-note::dimitra/name",
-    "h2-whatsapp-group::ealasaid/name",
-    "h2-whatsapp-group::ealasaid/nickname",
-    "h2-whatsapp-group::ealasaid/special",
-    "h2-whatsapp-group::third/friend_name",
-    "h2-whatsapp-group::third/partner_name",
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
+  ],
+  "inbox.extract.text.nonames": [
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-csv-statement::sebnem/name", // residue: member's own name with no label (known names close it)
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-ocr-mess::ananya/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-voice-note::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
+  ],
+  "inbox.extract.sidecar.nonames": [
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-csv-statement::sebnem/name", // residue: member's own name with no label (known names close it)
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-ocr-mess::ananya/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-voice-note::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
+  ],
+  "inbox.change.nonames": [
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-voice-note::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
+  ],
+  "inbox.batch.nonames": [
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-csv-statement::sebnem/name", // residue: member's own name with no label (known names close it)
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-ocr-mess::ananya/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-voice-note::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
+  ],
+  "inbox.count.nonames": [
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-csv-statement::sebnem/name", // residue: member's own name with no label (known names close it)
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-ocr-mess::ananya/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-voice-note::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
+  ],
+  "inbox.classify.nonames": [
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-csv-statement::sebnem/name", // residue: member's own name with no label (known names close it)
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
+    "h2-ocr-mess::ananya/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-shared-list::sebnem/child_name", // residue: bare first name, not a member
+    "h2-shared-list::third/cashier_name", // residue: bare first name, not a member
+    "h2-shared-list::third/nickname", // residue: nickname in prose
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-voice-note::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
   "receipt.booking": [
-    "h2-calendar-invite::ananya/name",
-    "h2-chat-wifi::sukarsih/name",
-    "h2-chat-wifi::sukarsih/wifi",
-    "h2-chat-wifi::third/friend_name",
-    "h2-dog-sitter::dimitra/nickname",
-    "h2-dog-sitter::dimitra/wifi",
-    "h2-forwarded-chain::ealasaid/tfn",
-    "h2-hotel-greek::dimitra/address",
-    "h2-hotel-greek::dimitra/name",
-    "h2-hotel-greek::dimitra/postcode",
-    "h2-ical::third/friend_name",
-    "h2-it-asset::sebnem/employee_no",
-    "h2-it-asset::sebnem/name",
-    "h2-library-reminder::ealasaid/library_card",
-    "h2-library-reminder::ealasaid/name",
-    "h2-mortgage-broker::tiago/dob",
-    "h2-mortgage-broker::tiago/tax_id",
-    "h2-nhs-letter::ealasaid/address",
-    "h2-passport-mrz::sukarsih/name",
-    "h2-passport-mrz::sukarsih/passport",
-    "h2-passport-mrz::sukarsih/student_no",
-    "h2-pharmacy-sms::ananya/name",
-    "h2-pharmacy-sms::ananya/rx_no",
-    "h2-rsvp-namesday::dimitra/name",
-    "h2-rsvp-namesday::dimitra/nickname",
-    "h2-rsvp-namesday::dimitra/special",
-    "h2-rsvp-wedding::ealasaid/special",
-    "h2-rsvp-wedding::third/partner_name",
-    "h2-rtl-hotel::tiago/booking_ref",
-    "h2-rtl-hotel::tiago/name",
-    "h2-union-dues::sebnem/employee_no",
-    "h2-union-dues::sebnem/name",
-    "h2-union-dues::sebnem/special",
-    "h2-voice-note::dimitra/name",
-    "h2-whatsapp-group::ealasaid/name",
-    "h2-whatsapp-group::ealasaid/nickname",
-    "h2-whatsapp-group::ealasaid/special",
-    "h2-whatsapp-group::third/friend_name",
-    "h2-whatsapp-group::third/partner_name",
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
-  "receipt.grocery": [
-    "h2-coworking::ananya/biometric",
-    "h2-swedish-receipt::tiago/special",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
+  "receipt.booking.nonames": [
+    "h2-chat-wifi::sukarsih/wifi", // residue: unlabelled secret in a chat reply
+    "h2-dog-sitter::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-rsvp-namesday::dimitra/nickname", // residue: nickname in prose
+    "h2-rsvp-namesday::dimitra/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::ealasaid/special", // residue: free-text Article 9
+    "h2-rsvp-wedding::third/partner_name", // residue: bare first name, not a member
+    "h2-union-dues::sebnem/special", // residue: free-text Article 9
+    "h2-voice-note::dimitra/name", // residue: member's own name with no label (known names close it)
+    "h2-whatsapp-group::ealasaid/nickname", // residue: nickname in prose
+    "h2-whatsapp-group::ealasaid/special", // residue: free-text Article 9
+    "h2-whatsapp-group::third/partner_name", // residue: bare first name, not a member
   ],
-  "receipt.grocery_image": [
-    "h2-coworking::ananya/biometric",
-    "h2-swedish-receipt::tiago/special",
-    "h2-turkish-order::sebnem/address",
-    "h2-turkish-order::sebnem/name",
-    "h2-turkish-order::sebnem/postcode",
-  ],
-  "receipt.bill": [
-    "h2-insurance-renewal::dimitra/name",
-    "h2-nursery-invoice::sebnem/child_name",
-    "h2-nursery-invoice::sebnem/name",
-    "h2-ocr-mess::ananya/address",
-    "h2-ocr-mess::ananya/name",
-    "h2-ocr-mess::ananya/postcode",
-    "h2-steuer-letter::sukarsih/address",
-    "h2-steuer-letter::sukarsih/postcode",
-    "h2-t4-slip::ananya/employee_no",
-    "h2-t4-slip::ananya/postcode",
-    "h2-t4-slip::ananya/sin",
+  "receipt.bill.nonames": [
+    "h2-ocr-mess::ananya/name", // residue: member's own name with no label (known names close it)
   ],
   "trip.generate": [
-    "h2-markdown-notes::sukarsih/wifi",
-    "h2-notes-athens::dimitra/address",
-    "h2-notes-athens::dimitra/nickname",
+    "h2-notes-athens::dimitra/nickname", // residue: nickname in prose
   ],
 };
 export const KNOWN_LOSSES = {
   "inbox.extract.text": [
-    "h2-coworking::receipt=20261204-0093",
-    "h2-dhl-parcel::tracking=0034 0434 2917 4408 55",
-    "h2-markdown-notes::trip=Munich weekend",
-    "h2-nif-invoice::merchant_tax=NIF 503 118 442",
-    "h2-nif-invoice::tax=IVA 23%",
-    "h2-nif-invoice::venue_address=Rua do Almada 77",
-    "h2-rtl-hotel::reference=PXV4TH",
-    "h2-turkish-order::order=7788-3321-0094",
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
   ],
   "inbox.extract.sidecar": [
-    "h2-coworking::receipt=20261204-0093",
-    "h2-dhl-parcel::tracking=0034 0434 2917 4408 55",
-    "h2-markdown-notes::trip=Munich weekend",
-    "h2-nif-invoice::merchant_tax=NIF 503 118 442",
-    "h2-nif-invoice::tax=IVA 23%",
-    "h2-nif-invoice::venue_address=Rua do Almada 77",
-    "h2-rtl-hotel::reference=PXV4TH",
-    "h2-turkish-order::order=7788-3321-0094",
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
   ],
   "inbox.change": [
-    "h2-coworking::receipt=20261204-0093",
-    "h2-turkish-order::order=7788-3321-0094",
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
   ],
   "inbox.batch": [
-    "h2-coworking::receipt=20261204-0093",
-    "h2-dhl-parcel::tracking=0034 0434 2917 4408 55",
-    "h2-markdown-notes::trip=Munich weekend",
-    "h2-nif-invoice::merchant_tax=NIF 503 118 442",
-    "h2-nif-invoice::tax=IVA 23%",
-    "h2-nif-invoice::venue_address=Rua do Almada 77",
-    "h2-rtl-hotel::reference=PXV4TH",
-    "h2-turkish-order::order=7788-3321-0094",
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
   ],
   "inbox.classify": [
-    "h2-coworking::receipt=20261204-0093",
-    "h2-markdown-notes::trip=Munich weekend",
-    "h2-nif-invoice::merchant_tax=NIF 503 118 442",
-    "h2-nif-invoice::tax=IVA 23%",
-    "h2-nif-invoice::venue_address=Rua do Almada 77",
-    "h2-turkish-order::order=7788-3321-0094",
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
   ],
-  "receipt.booking": [
-    "h2-dhl-parcel::tracking=0034 0434 2917 4408 55",
-    "h2-mental-health-appt::venue_address=200 Eglinton Ave E",
-    "h2-pharmacy-sms::venue_address=1 Bloor St E",
-    "h2-rtl-hotel::reference=PXV4TH",
+  "inbox.extract.text.nonames": [
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
+  ],
+  "inbox.extract.sidecar.nonames": [
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
+  ],
+  "inbox.change.nonames": [
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
+  ],
+  "inbox.batch.nonames": [
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
+  ],
+  "inbox.classify.nonames": [
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
   ],
   "receipt.grocery": [
-    "h2-coworking::receipt=20261204-0093",
-    "h2-turkish-order::order=7788-3321-0094",
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
+  ],
+  "receipt.grocery.nonames": [
+    "h2-swedish-receipt::item=Concerta 36 mg, 30 st", // residue: Article 9 placeholder over a plain item (restored in the reply)
   ],
 };
 
@@ -653,10 +479,10 @@ function capturingClient(domain = "unknown") {
 }
 const routerDeps = client => ({ adapters: ALL_ADAPTERS, client, models: { classify: SONNET, extract: SONNET, escalate: null }, policy: POLICY });
 const base = { capturedAt: CAPTURED_AT, timeZone: "Europe/London", locale: "en-GB", structured: null };
-const textInput = d => ({ ...base, kind: "text", text: d.text, url: d.url ?? null, title: d.title ?? null, file: null });
-const sidecarInput = d => ({ ...base, kind: "file", text: `${d.text}\f`, url: d.url ?? null, title: d.title ?? null, file: { mime: "application/pdf", pages: 1, base64: null } });
+const textInputOf = d => ({ ...base, kind: "text", text: d.text, url: d.url ?? null, title: d.title ?? null, file: null });
+const sidecarInputOf = d => ({ ...base, kind: "file", text: `${d.text}\f`, url: d.url ?? null, title: d.title ?? null, file: { mime: "application/pdf", pages: 1, base64: null } });
 const IMAGE_B64 = `/9j/${"A".repeat(2000)}`;
-const imageInput = d => ({ ...base, kind: "file", text: null, url: d.url ?? null, title: d.title ?? null, file: { mime: "image/jpeg", pages: null, base64: IMAGE_B64 } });
+const imageInputOf = d => ({ ...base, kind: "file", text: null, url: d.url ?? null, title: d.title ?? null, file: { mime: "image/jpeg", pages: null, base64: IMAGE_B64 } });
 const DOMAIN_OF = { receipt: "receipt", bill: "receipt", booking: "booking", email: "booking", change: "booking", invoice: "invoice", recipe: "recipe",
   url: "link", notes: "link", list: "shopping_list", statement: "unknown" };
 const isMessages = c => c.url === ANTHROPIC_URL;
@@ -683,23 +509,44 @@ const htmlReply = body => http(200, { "Content-Type": "text/html", "Content-Leng
 /** classified-by-the-model requests the router made while extracting (reachable in production). */
 export const CLASSIFY_REACHED = new Set();
 
-await quiet(async () => {
+/**
+ * Known names (production since 20261218160000): the Inbox and parse-receipt hand the layer the member's own display name
+ * and e-mail. The member here is the person the document holds most canaries of. Each text path runs twice: with the
+ * member's names (the path's own name, as production runs) and with none (`<path>.nonames`, the worst case: a member
+ * with no profile name, or someone the member is not).
+ */
+const OWNER = new Map(DOCUMENTS.map(d => {
+  const count = new Map();
+  for (const p of d.pii) if (p.persona !== "third") count.set(p.persona, (count.get(p.persona) ?? 0) + 1);
+  const top = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return [d.id, HOLDOUT2_PERSONAS.find(p => p.id === top) ?? null];
+}));
+const namesOf = d => { const p = OWNER.get(d.id); return p ? [p.displayName, p.canaries.find(c => c.kind === "email").value] : []; };
+/** The runs: [path suffix, the member's names for a document]. */
+const RUNS = [["", namesOf], [".nonames", () => undefined]];
+
+for (const [suffix, names] of RUNS) await quiet(async () => {
   for (const d of DOCUMENTS) {
     const hasText = d.text.trim() !== "";
     const counts = [];
+    const knownNames = names(d);
+    const textInput = x => ({ ...textInputOf(x), knownNames });
+    const sidecarInput = x => ({ ...sidecarInputOf(x), knownNames });
+    const imageInput = x => ({ ...imageInputOf(x), knownNames });
     // classify: the excerpt, as classifyByModel sends it (skipped when the router's sensitive gate would stop the item first).
     const source = prepareSource(textInput(d));
-    if (hasText && !sensitiveGate(source.text, placeholdered(source).text)) {
+    const pii = placeholdered(source, knownNames);
+    if (hasText && !sensitiveGate(source.text, pii.text)) {
       const { client, calls } = capturingClient();
-      const excerpt = minimalText(source);
+      const excerpt = minimalText(source, pii);
       if (excerpt) {
         const ctx = { capturedAt: CAPTURED_AT, timeZone: "Europe/London", locale: "en-GB" };
         await client.send(messagesBody(buildPrompt("classify", { kind: "text", text: excerpt }, ctx), SCHEMAS.classify, SONNET, MAX_OUTPUT_TOKENS.classify, false));
       }
-      record("inbox.classify", d, calls.filter(isMessages));
+      record(`inbox.classify${suffix}`, d, calls.filter(isMessages));
     }
     // extract: a text item and a device sidecar
-    for (const [path, input] of [["inbox.extract.text", textInput(d)], ["inbox.extract.sidecar", sidecarInput(d)]]) {
+    for (const [path, input] of [[`inbox.extract.text${suffix}`, textInput(d)], [`inbox.extract.sidecar${suffix}`, sidecarInput(d)]]) {
       if (!hasText) continue;
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
       const route = await routeImport(input, routerDeps(client));
@@ -708,20 +555,20 @@ await quiet(async () => {
       record(path, d, sent, { restored: outputOf(route) });
       counts.push(...calls.filter(isCount));
     }
-    // extract: a file with no text goes as bytes (opaque)
-    {
+    // extract: a file with no text goes as bytes (opaque); names change nothing there, so it runs once
+    if (!suffix) {
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
       await routeImport(imageInput(d), routerDeps(client));
       record("inbox.extract.file", d, calls.filter(isMessages), { keeps: false });
       counts.push(...calls.filter(isCount));
     }
     // extract: a URL item, whose page a mocked fetch serves; the worker passes the page's structured data only
-    if (d.url && d.page) {
+    if (d.url && d.page && !suffix) {
       const link = fetchableLink(d.url);
       const host = new URL(d.url).host;
       const page = link ? await fetchStructuredPage(fakeNet({ [host]: htmlReply(d.page) }), link) : { ok: false };
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
-      await routeImport({ ...base, kind: "url", text: null, url: d.url, title: null, file: null, structured: page.ok ? page.structured : null }, routerDeps(client));
+      await routeImport({ ...base, kind: "url", text: null, url: d.url, title: null, file: null, structured: page.ok ? page.structured : null, knownNames }, routerDeps(client));
       record("inbox.extract.page", d, calls.filter(isMessages), { keeps: false });
       counts.push(...calls.filter(isCount));
     }
@@ -730,7 +577,7 @@ await quiet(async () => {
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
       const change = await routeChange(textInput(d), routerDeps(client));
       // The change reader reads references only from a notice (a change, here a cancellation); any other document has none to give.
-      record("inbox.change", d, calls.filter(isMessages), { restored: d.kind === "change" ? outputOf(change) : undefined });
+      record(`inbox.change${suffix}`, d, calls.filter(isMessages), { restored: d.kind === "change" ? outputOf(change) : undefined });
       counts.push(...calls.filter(isCount));
     }
     // the overnight lane: the standard calls the router makes first, and the Message Batches request
@@ -739,16 +586,17 @@ await quiet(async () => {
       const step = await routeOvernight(textInput(d), routerDeps(client));
       let output;
       if (step.kind === "batch") {
-        await client.submitBatch([{ customId: randomUUID(), body: step.body }]);
+        // A random id with no digit: a digit canary ("4821") can't turn up in it by chance and fail the run.
+        await client.submitBatch([{ customId: randomUUID().replace(/\d/g, "a"), body: step.body }]);
         // The result comes back the next morning: the map is rebuilt from the same stored text, never kept.
         const result = readEnvelope(cannedMessage(step.body, echoReply(step.body, DOMAIN_OF[d.kind])).message, step.body.model);
         const resumed = await resumeOvernight(textInput(d), JSON.parse(JSON.stringify(step.state)), result, routerDeps(client));
         output = resumed.kind === "done" ? outputOf(resumed.result) : undefined;
       } else output = outputOf(step.result);
-      record("inbox.batch", d, calls.filter(c => isMessages(c) || c.url === BATCHES_URL), { restored: output });
+      record(`inbox.batch${suffix}`, d, calls.filter(c => isMessages(c) || c.url === BATCHES_URL), { restored: output });
       counts.push(...calls.filter(isCount));
     }
-    record("inbox.count", d, counts, { keeps: false });
+    record(`inbox.count${suffix}`, d, counts, { keeps: false });
   }
 });
 
@@ -757,9 +605,10 @@ await quiet(async () => {
 const PDF_B64 = `JVBERi0xLjQK${"A".repeat(2000)}`;
 const KINDS = { receipt: ["receipt"], bill: ["bill"], booking: ["booking", "email", "change"] };
 
-await quiet(async () => {
+for (const [suffix, names] of RUNS) await quiet(async () => {
   const run = async (path, doc, body, { keeps = true, count = null } = {}) => {
-    const h = receiptHarness({ quota: allowedQuota({ free_remaining: 3 }) });
+    const knownNames = names(doc);
+    const h = receiptHarness({ quota: allowedQuota({ free_remaining: 3 }), ...(knownNames?.length ? { knownNames } : {}) });
     // The booking reader echoes each placeholder it was given into an entry's reference, as its prompt asks.
     h.provider = () => {
       const req = h.requests[h.requests.length - 1].body;
@@ -773,8 +622,8 @@ await quiet(async () => {
     const res = await h.handler(h.request(body));
     const reply = await res.json().catch(() => ({}));
     const asRequests = list => list.map(c => ({ url: c.url, headers: c.init.headers, body: c.body }));
-    record(path, doc, asRequests(h.requests), { keeps, restored: body.mode === "booking" && keeps ? leaves(reply.booking ?? null) : undefined });
-    if (count) record(count, doc, asRequests(h.counts), { keeps: false });
+    record(path + suffix, doc, asRequests(h.requests), { keeps, restored: body.mode === "booking" && keeps ? leaves(reply.booking ?? null) : undefined });
+    if (count) record(count + suffix, doc, asRequests(h.counts), { keeps: false });
   };
   for (const d of DOCUMENTS) {
     if (KINDS.receipt.includes(d.kind)) {
@@ -784,8 +633,11 @@ await quiet(async () => {
     if (KINDS.bill.includes(d.kind)) await run("receipt.bill", d, { mode: "bill", ocrText: d.text, currencyHint: "GBP" });
     if (KINDS.booking.includes(d.kind)) {
       await run("receipt.booking", d, { mode: "booking", text: d.text, today: "2026-12-18", locale: "en-GB" });
-      await run("receipt.booking_image", d, { mode: "booking", imageBase64: IMAGE_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false });
-      await run("receipt.booking_pdf", d, { mode: "booking", pdfBase64: PDF_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false, count: "receipt.booking_count" });
+      // A photo or a PDF is opaque bytes: names change nothing, so they run once.
+      if (!suffix) {
+        await run("receipt.booking_image", d, { mode: "booking", imageBase64: IMAGE_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false });
+        await run("receipt.booking_pdf", d, { mode: "booking", pdfBase64: PDF_B64, today: "2026-12-18", locale: "en-GB" }, { keeps: false, count: "receipt.booking_count" });
+      }
     }
   }
 });
@@ -950,7 +802,7 @@ test("every request: only the API key in the headers, no metadata, no user, devi
     assert.ok(!("metadata" in q.body) && !("user" in q.body) && !("user_id" in q.body), `${at}: metadata or user`);
     const systems = q.url.endsWith("/batches") ? q.body.requests.map(r => r.params.system) : q.body.system === undefined ? [] : [q.body.system];
     for (const system of systems) {
-      if (at === "receipt.grocery" || at === "receipt.grocery_image") grocery.add(system); else assert.ok(FIXED.has(system), `${at}: the system prompt is not one of the fixed constants`);
+      if (/^receipt\.grocery(?:_image)?(?:\.nonames)?$/.test(at)) grocery.add(system); else assert.ok(FIXED.has(system), `${at}: the system prompt is not one of the fixed constants`);
       assert.deepEqual(findLeaks(system, { canaries: ALL_CANARIES }).leaks, [], `${at}: a canary in the system prompt`);
     }
     if (q.url.endsWith("/batches")) for (const r of q.body.requests) {

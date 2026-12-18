@@ -272,7 +272,8 @@ test("a label alone at the end of its line, its value alone on the next (OCR spl
 test("held-out formats: a rental stay, a ride, a delivery, letters in four languages, a boarding pass, a free-text note", () => {
   const cases = [
     ["Your stay at Lisbon Loft with Joana Ferreira is confirmed.", "Your stay at Lisbon Loft with ⟦NAME_1⟧ is confirmed."],
-    ["Address: Rua da Rosa 120, 2º Esq, 1200-389 Lisboa, Portugal", "Address: ⟦ADDRESS_1⟧, 1200-389 Lisboa, Portugal"],
+    // R-03: the Portuguese postcode on a personal address line is a placeholder too (it was left in clear).
+    ["Address: Rua da Rosa 120, 2º Esq, 1200-389 Lisboa, Portugal", "Address: ⟦ADDRESS_1⟧, ⟦POSTCODE_1⟧ Lisboa, Portugal"],
     ["Thanks for riding, Priya\nPickup: 221B Baker Street, London NW1 6XE", "Thanks for riding, ⟦NAME_1⟧\nPickup: ⟦ADDRESS_1⟧, London ⟦POSTCODE_1⟧"],
     ["Your driver was Kwame. Total 12.40", "Your driver was ⟦NAME_1⟧. Total 12.40"],
     ["Deliver to: Ms K. Brown, 3 Holly Close, Bath BA2 4QS", "Deliver to: Ms ⟦NAME_1⟧, ⟦ADDRESS_1⟧, Bath ⟦POSTCODE_1⟧"],
@@ -375,8 +376,9 @@ test("R-02 new shapes: crypto wallets (bech32 checksum), MAC addresses, handles,
   assert.deepEqual(found("Contact: ilse.b [at] example [dot] org", "id"), []);
   finds("Portfolio: https://ilse-makes.example.net/work?ref=x\nsite: ilse-makes.example.net", "id", "https://ilse-makes.example.net/work", "ilse-makes.example.net");
   keeps("site: tbc, see the venue page", "tbc");
-  finds("Key safe code: 5512. The gate code is 0923#", "id", "5512", "0923#");
-  finds("entry pin 4471 then lift to 3", "id", "4471");
+  // R-03: an entry code is a secret (never restored), no longer an id.
+  finds("Key safe code: 5512. The gate code is 0923#", "secret", "5512", "0923#");
+  finds("entry pin 4471 then lift to 3", "secret", "4471");
   keeps("Postcode 4471 and promo code 2244", "4471", "2244");
 });
 
@@ -434,6 +436,174 @@ test("R-02 Article 9: named medicines, more conditions, devices and needs, a bod
   keeps("Paracetamol 16s 1.50\nOmeprazole 14s 4.20", "Paracetamol", "Omeprazole");
   keeps("my back garden is big and the back door is open", "back garden", "back door");
   keeps("Meal prep for the week: rice, beans", "prep");
+});
+
+// ---------------------------------------------------------------- red team round 2 (docs/gdpr/REDTEAM_2.md)
+// Round R-03: every rule below has its own invented example, never a second hold-out document's (gdpr/holdout2-*.mjs).
+
+test("R-03 names: Turkish, Greek, Arabic and Portuguese labels, finance and insurance roles, a seller, an organiser", () => {
+  finds("Müşteri: Kerem Aydınlı\nTutar 120,00 TL", "name", "Kerem Aydınlı");
+  finds("Veli: Gülten Oralkan   Sınıf: Lale", "name", "Gülten Oralkan");
+  finds("Öğrenci: Ece Tunalı (4 yaş)", "name", "Ece Tunalı");
+  finds("Teslimat: Burak Sezgin, Çınar Sokak No: 4", "name", "Burak Sezgin");
+  finds("Πελάτης: Σπύρος Καλλιγάς\nΤηλ. 210 555 0199", "name", "Σπύρος Καλλιγάς");
+  finds("ΕΠΙΒΑΤΗΣ: ΑΡΙΣΤΕΙΔΗΣ ΒΟΥΡΤΣΑΣ", "name", "ΑΡΙΣΤΕΙΔΗΣ ΒΟΥΡΤΣΑΣ");
+  finds("الضيف: Inês Carvalhal", "name", "Inês Carvalhal");
+  finds("اسم النزيل: سليم حداد\nالغرفة 210", "name", "سليم حداد");
+  finds("Hóspede: Rui Vasconcelos Amaral", "name", "Rui Vasconcelos Amaral");
+  finds("Versicherungsnehmer: Jonas Pfleiderer, geb. 02.03.1971", "name", "Jonas Pfleiderer");
+  finds("Versicherte: Hanna Rümelin", "name", "Hanna Rümelin");
+  finds("Borrower: Moira Tennant   Card LB-2210-5531", "name", "Moira Tennant");
+  finds("Applicant: Dev Malhotra", "name", "Dev Malhotra");
+  finds("Policyholder: Agnes Kowalczyk", "name", "Agnes Kowalczyk");
+  finds("Seller is Bruno Esteves, call after six", "name", "Bruno Esteves");
+  finds("Organiser: Hamish Ure <h.ure@club.example.org>", "name", "Hamish Ure");
+  // A name in brackets after a name is the same person in another script or spelling.
+  finds("Πελάτης: Σπύρος Καλλιγάς (Spyros Kalligas)", "name", "Spyros Kalligas");
+  // "name-day" is a word, not a label and its value.
+  keeps("Her name-day party, Sunday at 14:00", "day party");
+  keeps("Guest: Nell Garvie (Adult)", "Adult");
+});
+
+test("R-03 names: greetings in four more languages and after a sentence, a middle initial, a sole trader, a label after a name", () => {
+  finds("City Pharmacy #22: Hi Leona Marsh, your order is ready.", "name", "Leona Marsh");
+  finds("Merhaba Ayşe Korkmaz,\nSiparişiniz yolda.", "name", "Ayşe Korkmaz");
+  finds("Sayın Ufuk Tanrıverdi,", "name", "Ufuk Tanrıverdi");
+  finds("Αγαπητή Ελένη Ζαχαρίου,", "name", "Ελένη Ζαχαρίου");
+  finds("Olá Mafalda Queirós,", "name", "Mafalda Queirós");
+  finds("Prezada Sílvia Antunes,", "name", "Sílvia Antunes");
+  // A middle initial between a known part (or an e-mail's) and the surname.
+  assert.deepEqual(found("Note for Kavya S. Raghunathan", "name", { knownNames: ["Kavya Raghunathan"] }), ["Kavya S. Raghunathan"]);
+  finds("Reply to kavya.r@mail.example.net (Kavya S. Raghunathan)", "name", "Kavya S. Raghunathan");
+  // A sole trader's own invoice line.
+  finds("From: Ines Varga, piano lessons (sole trader)\nTo: Lake School", "name", "Ines Varga");
+  keeps("From: London Gatwick, North Terminal", "London Gatwick");
+  // An id's label after a name ends the name; both are found.
+  finds("Employee: Ines Valdés SIN 317 942 100", "name", "Ines Valdés");
+  finds("Employee: Ines Valdés SIN 317 942 100", "id", "317 942 100");
+  // Words after a surname that run into a business word are the business's name: the surname alone is the person's.
+  assert.deepEqual(found("Hywel Garden Services\nceri.hywel@mail.example.org", "name"), ["Hywel"]);
+});
+
+test("R-03 chat speakers and calendar attendees", () => {
+  finds("[03/02/2027, 09:12:44] Tomasz Wierzbicki: see you at the gate\n[03/02/2027, 09:13:02] Lou: ok!", "name", "Tomasz Wierzbicki", "Lou");
+  finds("03/02/2027, 09:12 - Ines: running late", "name", "Ines");
+  finds("Ivo Sander: are you coming tonight\nMarta Quell: yes after work\nIvo Sander: bring the keys please\nMarta Quell: will do my best",
+    "name", "Ivo Sander", "Marta Quell");
+  // A form's labels, each on two lines, are not two people talking.
+  keeps("Depart: Mon 4 Jan 07:10 Bristol\nArrive: Mon 4 Jan 09:30 Faro\nDepart: Fri 8 Jan 10:00 Faro\nArrive: Fri 8 Jan 12:20 Bristol", "Depart", "Arrive");
+  const ics = "BEGIN:VEVENT\nATTENDEE;ROLE=REQ-PARTICIPANT;CN=Petra Lindgren;RSVP=TRUE:mailto:p@example.org\nORGANIZER;CN=\"Okoye, Chidi\":mailto:c@example.org\nLOCATION:Café Sol\\, Rua Augusta 40\\, Lisboa\nEND:VEVENT";
+  finds(ics, "name", "Petra Lindgren", "Okoye, Chidi");
+  keeps(ics, "Rua Augusta 40");
+});
+
+test("R-03 ids: SIN, TFN, Medicare, Steuer-ID, AHV and personnummer by check digit; work, student and library numbers; MRZ, VIN, IMEI; brackets", () => {
+  finds("number 317 942 100 on file", "id", "317 942 100");
+  finds("TFN (571 933 006) on file", "id", "571 933 006");
+  finds("Medicare 3152 88047 1", "id", "3152 88047 1");
+  finds("Medicare number 3152 88047 1 is on the form", "id", "3152 88047 1");
+  finds("Steuer-ID 57 306 192 484", "id", "57 306 192 484");
+  finds("Ihre steuerliche Identifikationsnummer: 57 306 192 484", "id", "57 306 192 484");
+  finds("AHV-Nr. 756.3182.4059.79", "id", "756.3182.4059.79");
+  finds("född 791122-4587", "id", "791122-4587");
+  finds("Employee no. EMP-55120 starts Monday", "id", "EMP-55120");
+  finds("Staff ID: ST-88213", "id", "ST-88213");
+  finds("Sicil no: KRT-10442. Teslim yarın.", "id", "KRT-10442");
+  finds("Matrikelnummer 04417286. Semester fee", "id", "04417286");
+  finds("Library card PL-5512-0091", "id", "PL-5512-0091");
+  finds("Rx# 4471902 ready", "id", "4471902");
+  finds("your NIF (123456789) please", "id", "123456789");
+  finds("and your date of birth (3 March 1979) confirmed", "dob", "3 March 1979");
+  // The ICAO specimen passport: names in the first line, the document's numbers in the second.
+  const mrz = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10";
+  finds(mrz, "name", "ERIKSSON<<ANNA<MARIA");
+  finds(mrz, "id", "L898902C36UTO7408122F1204159ZE184226B<<<<<10");
+  finds("chassis WF0KXXGCXK0P31872 serviced", "id", "WF0KXXGCXK0P31872");
+  // An IMEI is Luhn-valid: after its label it is an id, not a card.
+  finds("Phone handed over, IMEI 358471092543165.", "id", "358471092543165");
+  finds("Face ID enrolled (bio_tpl_7f3a9c21d0)", "id", "bio_tpl_7f3a9c21d0");
+  keeps("use snake_case_names here", "snake_case_names");
+  keeps("Card ending 6308, Card 1 of 3", "ending 6308", "1 of 3");
+  keeps("Habitación doble sin IVA 123,45", "IVA 123,45");
+});
+
+test("R-03 business values stay: a receipt's and an order's number, a company's tax number, a clinic's letterhead, a shop's pick-up street, a rate", () => {
+  keeps("Receipt 20270101-0042\nTotal 12.00", "20270101-0042");
+  keeps("Kvitto 5512-0091 2027-01-02 10:11", "5512-0091");
+  keeps("Sipariş No: 1234-5678-9012\nToplam 99,00 TL", "1234-5678-9012");
+  keeps("Lavandaria Sol, Lda   NIF 501 234 567", "501 234 567");
+  finds("NIF cliente: 234 567 899", "id", "234 567 899");
+  keeps("INVOICE 2027/118\nTipografia Ribeiro & Filhos, Lda   NIF 507 111 222\nRua das Flores 9, 4050 Porto\nCliente: Rui Matos", "Rua das Flores 9");
+  keeps("Booking confirmed - Harbour Physio Clinic\n33 Quay Street, Suite 2, Oban", "33 Quay Street");
+  keeps("Your order is ready. Pick up by Jan 9 at 12 Market Street.", "12 Market Street");
+  finds("Pick up Lara at 12 Elm Road", "address", "12 Elm Road");
+  keeps("Total c/ IVA 21% EUR 54,00", "c/ IVA 21%");
+  keeps("LOCATION:Trattoria Lucca\\, Kungsgatan 12\\, Stockholm", "Kungsgatan 12");
+  // A city an e-mail spells is a name only in a person context.
+  keeps("Title: Lisbon long weekend\nBook flights, ask r.lisbon@mail.example.org", "Lisbon long weekend");
+  finds("Remind Lisbon to send it, r.lisbon@mail.example.org", "name", "Lisbon");
+});
+
+test("R-03 addresses and postcodes: Canada, Portugal, Greece, Turkey, a bare code beside a home street; Odos, Rathad, Sokak; OCR gaps", () => {
+  finds("Address: 88 Larch Crescent, Unit 5, Ottawa K1A 0B1", "postcode", "K1A 0B1");
+  finds("Morada: Rua do Salitre 14, 1250-198 Lisboa", "postcode", "1250-198");
+  finds("Διεύθυνση: Σόλωνος 12, 106 71 Αθήνα", "postcode", "106 71");
+  finds("Διεύθυνση: Σόλωνος 12, 106 71 Αθήνα", "address", "Σόλωνος 12");
+  keeps("Διεύθυνση: Σόλωνος 12, 106 71 Αθήνα", "Αθήνα");
+  finds("Teslimat adresi: Lale Sokak No: 9 Daire 3, Beşiktaş / İstanbul 34353", "address", "Lale Sokak No: 9 Daire 3");
+  finds("Teslimat adresi: Lale Sokak No: 9 Daire 3, Beşiktaş / İstanbul 34353", "postcode", "34353");
+  finds("Stay at Odos Athinas 22, 2nd floor", "address", "Odos Athinas 22, 2nd floor");
+  finds("Patient: Mairi Lamont\n14 Rathad na Mara, Tarbert", "address", "14 Rathad na Mara");
+  finds("Finanzamt Köln\nHerr Lars Ebbing\nAachener Straße 220, 50931 Köln", "address", "Aachener Straße 220");
+  // An OCR column's gaps don't split a street ("12  Thistle   Mews"): the span keeps the original spacing.
+  finds("ACCOUNT\n12  Thistle   Mews  Flat 3   LEEDS", "address", "12  Thistle   Mews  Flat 3");
+  // Never a year, a date's day or a number off a home's line.
+  keeps("To: Ana Lee, 4 Elm Row, Leeds LS1 4AB\nDate: 18 December 2026 Due: 20 December 2026", "18 December 2026", "20 December 2026");
+  keeps("Order 55120 shipped from Leeds", "55120");
+  keeps("The flat is at Rua das Flores 88, 3.o Esq, 4050-262 Porto.", "4050-262");
+});
+
+test("R-03 secrets: Wi-Fi passwords, passcodes and PINs are SECRET placeholders, never restored; words after the label stay", () => {
+  finds("The Wi-Fi is Seagull!Harbour77 if you need it", "secret", "Seagull!Harbour77");
+  finds("- WLAN Birke-Linde-4471", "secret", "Birke-Linde-4471");
+  finds("WLAN-Passwort: 84729163", "secret", "84729163");
+  finds("password: tR33house", "secret", "tR33house");
+  finds("Dial in, PIN 5521 0094#", "secret", "5521 0094#");
+  finds("the lockbox code 2280", "secret", "2280");
+  keeps("Free Wi-Fi throughout. Wifi password is on the fridge. Wi-Fi: available", "Wi-Fi throughout", "on the fridge", "available");
+  const t = tokenise("Door code 4417, Wi-Fi Kestrel-Moss-55");
+  assert.equal(t.text, "Door code ⟦SECRET_1⟧, Wi-Fi ⟦SECRET_2⟧");
+  assert.equal(t.map.size, 0, "a secret is never in the map");
+  assert.equal(restore("Code ⟦SECRET_1⟧ at the door", t.map), "Code at the door");
+});
+
+test("R-03 Article 9: ADHD medicines, a dosed prescription cue in six more languages; a recipe stays", () => {
+  finds("Recept: Ritalin 10 mg, 30 st", "health", "Recept: Ritalin 10 mg");
+  finds("Resept: Elvanse 30 mg", "health", "Resept: Elvanse 30 mg");
+  finds("Reçete: metilfenidat 18 mg", "health", "Reçete: metilfenidat 18 mg");
+  finds("started methylphenidate last week", "health", "methylphenidate");
+  finds("collect the Medikinet on Friday", "health", "Medikinet");
+  keeps("Recept: pannenkoeken met appel", "pannenkoeken");
+});
+
+test("R-03 known names: a member's Greek or Cyrillic name in Latin letters, an address as an initial and a surname, a place only as a person", () => {
+  assert.deepEqual(found("Dinner with Spyros Kalligas tonight", "name", { knownNames: ["Σπύρος Καλλιγάς"] }), ["Spyros Kalligas"]);
+  assert.deepEqual(found("Olga Brusilova arrives at 10", "name", { knownNames: ["Ольга Брусилова"] }), ["Olga Brusilova"]);
+  assert.deepEqual(found("Ask Lindqvist about it", "name", { knownNames: ["mlindqvist@mail.example.org"] }), ["Lindqvist"]);
+  assert.deepEqual(found("Title: Porto weekend", "name", { knownNames: ["Inês Porto"] }), []);
+  assert.deepEqual(found("Remind Porto about the keys", "name", { knownNames: ["Inês Porto"] }), ["Porto"]);
+});
+
+test("R-03 strict mode: a sensitive document keeps its date, time, clinic, room and city; names, numbers and specialties go", () => {
+  const letter = "Riverside Health Centre\n14 Harbour Road, Portree\nYour psychiatry review is on Wednesday 3 March 2027 at 11:15, Room 6. Morag Lindsay will see you.\n" +
+    "Bring referral 55821 and your partner Eilidh Grant. Fee £240.00. Flight BA1442 if travelling.";
+  const normal = tokenise(letter).text, strict = tokenise(letter, { strict: true }).text;
+  for (const v of ["Morag Lindsay", "55821", "Eilidh Grant", "psychiatry"]) assert.ok(normal.includes(v) && !strict.includes(v), `${v} goes in strict mode only`);
+  for (const v of ["Riverside Health Centre", "14 Harbour Road", "Portree", "Wednesday 3 March 2027", "11:15", "Room 6", "£240.00", "BA1442"]) {
+    assert.ok(strict.includes(v), `${v} stays in strict mode: ${strict}`);
+  }
+  const t = tokenise(letter, { strict: true });
+  assert.equal(restore(t.text, t.map), letter, "strict placeholders are restored like any other");
 });
 
 // ---------------------------------------------------------------- tokenise and restore
@@ -530,19 +700,35 @@ test("ReDoS: a megabyte of hostile input takes under 500 ms of CPU in every dete
     venues: rep("museum at 1 Aa Street "), letterhead: `THE AA, AA   ${rep("1 Aa Road, ")}`,
     // Thousands of different names: each found name is looked for again everywhere.
     manyNames: Array.from({ length: 60_000 }, (_, i) => `Guest: Ab${i.toString(36)} Cd${(i * 7).toString(36)}\n`).join("").slice(0, MB),
+    // R-03: every new pattern, fed what it reads.
+    secrets: rep("Wi-Fi is "), secretValues: rep("password: a!"), pins: rep("PIN 1234 "), wlan: rep("WLAN-Passwort "),
+    chatStamped: rep("[1/1/2026, 10:00:00] "), chatNames: rep("[1/1/2026, 10:00] Aa Bb: hi there you\n"), chatPlain: rep("Aa Bb: hi there you\n"),
+    ical: rep("ATTENDEE;CN=A;"), icalLines: rep("\nORGANIZER;CN=\"A"), bracketNames: rep("Guest: Aa (Bb) "), brackets: rep("NIF (1 "),
+    mrz: rep("P<AAA" + "<".repeat(39) + "\n"), mrzDigits: rep("1".repeat(44) + "\n"), vins: rep("1HGCM82633A004352 "), vinLong: rep("A1"),
+    opaque: rep("ab_cd_12345678"), underscores: rep("a_"), contextPostcodes: rep("12 Aa Street 12345 105 63 1234-567 "),
+    labelledParts: `Address: ${rep("1, ")}`, greetingsMid: rep(": Hi Aa "), idCased: rep("SIN (1 "), taxAfterCompany: rep("Ltd NIF "),
+    rxDosed: rep("recept: aaa 1 mg "), arabic: rep("النزيل: ب "), arabicWords: rep("ب "), greek: rep("Πελάτης: Αα "),
+    nineGrouped: rep("123 456 789 "), personnummer: rep("123456-1234 "), ahv: rep("756.1234.5678.9"), initials: rep("Aa B. "),
+    houseNo: rep("Aa Sokak No: 1 "), ocrGaps: rep("12   Aa   Mews   "), letterheadTitle: `INVOICE 1\n${rep("Aa & Bb, Lda NIF 1 ")}`,
+    pickups: rep("pick up by Aa 1 at "), latinNames: rep("Spyros Kalligas "),
   };
   detect("warm up: Guest: Ann Lee, 12 High Street, +44 7700 900123, a@b.co, Rx ramipril 5mg");
+  detect("warm up: Wi-Fi is Aa1!", { strict: true, knownNames: ["Σπύρος Καλλιγάς", "s.kalligas@example.org"] });
   const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
   const slow = [];
+  // R-03: strict mode, with a Greek known name (read in Latin letters too) and an e-mail, runs on every input as well.
+  const contexts = { plain: {}, strict: { strict: true, knownNames: ["Σπύρος Καλλιγάς", "s.kalligas@example.org"] } };
   for (const [name, text] of Object.entries(inputs)) {
-    // CPU time (a busy machine's waits aren't work), the best of two runs per stage (nor is a garbage collection).
-    const best = {};
-    for (let k = 0; k < 2; k++) {
-      const timings = {};
-      detect(text, {}, timings, cpu);
-      for (const [stage, ms] of Object.entries(timings)) best[stage] = Math.min(best[stage] ?? Infinity, ms);
+    for (const [mode, ctx] of Object.entries(contexts)) {
+      // CPU time (a busy machine's waits aren't work), the best of two runs per stage (nor is a garbage collection).
+      const best = {};
+      for (let k = 0; k < 2; k++) {
+        const timings = {};
+        detect(text, ctx, timings, cpu);
+        for (const [stage, ms] of Object.entries(timings)) best[stage] = Math.min(best[stage] ?? Infinity, ms);
+      }
+      for (const [stage, ms] of Object.entries(best)) if (ms >= 500) slow.push(`${name}/${mode}/${stage} ${Math.round(ms)} ms`);
     }
-    for (const [stage, ms] of Object.entries(best)) if (ms >= 500) slow.push(`${name}/${stage} ${Math.round(ms)} ms`);
   }
   assert.deepEqual(slow, []);
 });
