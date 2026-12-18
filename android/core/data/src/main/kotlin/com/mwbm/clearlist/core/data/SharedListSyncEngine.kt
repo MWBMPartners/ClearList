@@ -4,7 +4,11 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.featureslogic.ItemActor
+import com.mwbm.clearlist.core.featureslogic.ItemRuleText
+import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ListStats
+import com.mwbm.clearlist.core.featureslogic.TickReply
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.model.ActivityAction
@@ -19,6 +23,7 @@ import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
+import com.mwbm.clearlist.core.network.ItemRemoval
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.MembersState
@@ -27,6 +32,7 @@ import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.StoredTick
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.VoteRows
 import com.mwbm.clearlist.core.network.isHasBillsRefusal
@@ -56,8 +62,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -169,6 +178,25 @@ public class SharedListSyncEngine(
     /** Items a collaborator just changed, for three seconds (drives the row glow). */
     public val recentlyChangedItemIds: StateFlow<Set<UUID>> get() = recentlyChanged.asStateFlow()
 
+    // Item rules (docs/groups/DESIGN.md §5.2): what the server accepted but did not apply, said to whoever is looking.
+    private val ruleRefusalFlow = MutableSharedFlow<RuleRefusal>(extraBufferCapacity = REFUSAL_BUFFER)
+
+    /**
+     * An add, tick or removal the server accepted but did not apply (the removal rule or the List Rules): the screen shows the
+     * words once. The change has been undone locally (the list is pulled again), so nothing stays queued.
+     */
+    public val ruleRefusals: SharedFlow<RuleRefusal> get() = ruleRefusalFlow.asSharedFlow()
+
+    private val notAddedTold = HashSet<UUID>()
+
+    private val optimisticPending = MutableStateFlow<Set<UUID>>(emptySet())
+
+    /**
+     * Items this person just ticked under an approval list, until the server's reply says pending or refused: shown as waiting
+     * from the first moment (§5.2 "Ticks").
+     */
+    public val optimisticPendingTickIds: StateFlow<Set<UUID>> get() = optimisticPending.asStateFlow()
+
     /** Lists whose realtime channel is joined, and the screens holding each one. */
     private val subscribedLists = HashSet<UUID>()
     private var subscriberCounts = ListSubscriberCounts()
@@ -260,6 +288,29 @@ public class SharedListSyncEngine(
     private val accountScope: String get() = configuredLease?.scope ?: ClearList.GUEST_SCOPE
     private val pullCursor: SharedPullCursor get() = SharedPullCursor(prefs, accountScope)
     private val myUserId: String? get() = auth.currentUserId?.lowercase()
+
+    /**
+     * Who this person is on [list] for the item rules: an unshared list is theirs alone; on a shared one their role is the
+     * list's, and they are an admin when they own it or the members state says so (a trip's or group's delegated admin, P2).
+     * Until the members state has been read, the owner is the only admin known.
+     */
+    public fun itemActor(list: ClearList): ItemActor {
+        if (!list.isSharedRemotely) return ItemActor.owner(myUserId)
+        val role = list.shareRole ?: ShareRole.EDITOR
+        val me = myUserId
+        val state = membersStateByList.value[treeOf[list.id] ?: list.id]
+        val admin =
+            role == ShareRole.OWNER ||
+                state?.member(me)?.isAdmin == true ||
+                state?.groupMembers?.firstOrNull { it.userId == me }?.isAdmin == true
+        return ItemActor(me, role, admin)
+    }
+
+    /** Whether this person may remove [item] from [list] under its rules, in any way (D20). A list that isn't shared has no rules. */
+    public fun canRemove(
+        item: ListItem,
+        list: ClearList,
+    ): Boolean = !list.isSharedRemotely || ItemRules.canRemove(item, itemActor(list), list.rules)
 
     /** "Someone" until the profile name has loaded. */
     public val myName: String get() = cachedDisplayName ?: "Someone"
@@ -580,6 +631,32 @@ public class SharedListSyncEngine(
         }
     }
 
+    /**
+     * Call before clearing ticked items in bulk (Clear Collected, a finished shop): one `cleared` row for the feed ("Sam cleared 6
+     * ticked items", D28), then each item's tombstone as for a single removal, without a `deleted` row apiece.
+     */
+    public fun itemsWillBeCleared(
+        items: List<ListItem>,
+        list: ClearList,
+    ) {
+        if (items.isEmpty() || !syncs(list)) return
+        if (list.isSharedViewer) {
+            pullCursor.restart(list.id)
+            return
+        }
+        val deletes = items.map { QueuedDelete(it.id.toString(), list.id.toString()) }
+        for ((item, delete) in items.zip(deletes)) {
+            itemJournal.removeItem(item.id)
+            queuedUpsertItemIds.remove(item.id.toString())
+            enqueueDelete(delete)
+        }
+        persistQueues()
+        launch {
+            backend.logActivity(list.id, ActivityAction.CLEARED, cachedDisplayName, null, null, itemCount = items.size)
+            for (delete in deletes) sendQueuedDelete(delete)
+        }
+    }
+
     /** Write-through for one item: journal first, then one request at a time. */
     public fun pushItem(
         item: ListItem,
@@ -712,9 +789,51 @@ public class SharedListSyncEngine(
         } else {
             val patch = entry.fields.changes(baseline)
             if (patch.isEmpty()) return
-            if (!backend.patchListItemRow(itemId, patch)) backend.upsertListItemRows(listOf(fullBody))
+            if ("is_checked" in patch) {
+                // A tick is asked back with its stored state: under approval or a refusal it isn't what was sent (§5.3).
+                val storedTick = backend.patchListItemRowStored(itemId, patch)
+                if (storedTick == null) {
+                    backend.upsertListItemRows(listOf(fullBody))
+                } else {
+                    readTickReply(itemId, list, sentChecked = patch["is_checked"]?.let { it.toString() == "true" } == true, storedTick)
+                }
+            } else if (!backend.patchListItemRow(itemId, patch)) {
+                backend.upsertListItemRows(listOf(fullBody))
+            }
         }
         if (isCurrentOperation()) serverFields[itemId] = entry.fields
+    }
+
+    /**
+     * What the server stored for a tick. Pending or refused: the sender's next pull brings the stored state, so the full pull is
+     * asked for now. [serverFields] stays what was sent, which makes that pull take the server's value over the local tick.
+     */
+    private fun readTickReply(
+        itemId: UUID,
+        list: ClearList,
+        sentChecked: Boolean,
+        stored: StoredTick,
+    ) {
+        optimisticPending.value = optimisticPending.value - itemId
+        when (ItemRules.tickReply(sentChecked, stored.isChecked, stored.tickPendingBy, myUserId)) {
+            TickReply.ACCEPTED -> Unit
+            TickReply.PENDING -> resync(list.id)
+            TickReply.REFUSED -> refused(list.id, RuleRefusal.Kind.TICK)
+        }
+    }
+
+    /** The server accepted something and did not apply it: undo it here with a full pull, and tell whoever is looking. */
+    private fun refused(
+        listId: UUID,
+        kind: RuleRefusal.Kind,
+    ) {
+        resync(listId)
+        ruleRefusalFlow.tryEmit(RuleRefusal(listId, kind))
+    }
+
+    private fun resync(listId: UUID) {
+        pullCursor.restart(listId)
+        launch { reconcile(listId) }
     }
 
     private suspend fun sendListMetadata(listId: UUID) {
@@ -2500,6 +2619,18 @@ public class SharedListSyncEngine(
         val existing = store.item(itemId, accountScope)?.takeIf { it.listId == list.id }?.item
 
         if (remote.deletedAt != null) {
+            // An add the server stored as a "not added" tombstone (D34): the adder is told once, and only of a recent one.
+            if (ServerRules.isNotAdded(remote) &&
+                remote.userId?.lowercase() == myUserId &&
+                notAddedTold.add(itemId) &&
+                SupabaseTimestamp
+                    .parse(
+                        remote.removedAt ?: remote.deletedAt,
+                    )?.let { java.time.Duration.between(it, Instant.now()) < NOT_ADDED_WINDOW } ==
+                true
+            ) {
+                ruleRefusalFlow.tryEmit(RuleRefusal(list.id, RuleRefusal.Kind.ADD))
+            }
             serverFields.remove(itemId)
             itemJournal.removeItem(itemId)
             queuedUpsertItemIds.remove(key)
@@ -2657,10 +2788,14 @@ public class SharedListSyncEngine(
             if (!isCurrentOperation() || delete !in queuedDeletes) return
             try {
                 prefs.flush()
-                if (backend.softDeleteListItem(UUID.fromString(delete.itemID))) {
-                    acknowledgeDelete(delete)
-                } else {
-                    resolveUnappliedDelete(delete)
+                when (backend.removeListItem(UUID.fromString(delete.itemID))) {
+                    ItemRemoval.REMOVED -> acknowledgeDelete(delete)
+                    // Accepted but not applied (D22): the row is live. Drop the tombstone, bring the item back with a full pull, say so.
+                    ItemRemoval.REFUSED -> {
+                        acknowledgeDelete(delete)
+                        refused(UUID.fromString(delete.listID), RuleRefusal.Kind.REMOVE)
+                    }
+                    ItemRemoval.NO_ROW -> resolveUnappliedDelete(delete)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -3082,6 +3217,12 @@ public class SharedListSyncEngine(
     internal val metadataJournal: ListMetadataJournal get() = listMetadataJournal
 
     public companion object {
+        /** Refusals the screens haven't taken yet. */
+        private const val REFUSAL_BUFFER = 8
+
+        /** A "not added" notice is for an add made just now, not for old history. */
+        private val NOT_ADDED_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(10)
+
         /**
          * Whether [me] (a user id, any case) muted the list whose [members] these are: their own row says so (iOS
          * `alertsMuted(listID:)`). Read a stop's through its root ([memberListId]).
@@ -3127,4 +3268,22 @@ public class SharedListSyncEngine(
         public val PUSH_DEBOUNCE: Duration = 400.milliseconds
         public val PULSE: Duration = 3.seconds
     }
+}
+
+/** An add, tick or removal the server accepted without applying (docs/groups/DESIGN.md D22, D35). */
+public data class RuleRefusal(
+    val listId: UUID,
+    val kind: Kind,
+) {
+    public enum class Kind { ADD, TICK, REMOVE, CLEAR }
+
+    /** What the person reads (OWNER REVIEW; no promise about anything the server decides). */
+    public val text: String
+        get() =
+            when (kind) {
+                Kind.REMOVE -> ItemRuleText.ONLY_ADMINS_DELETE
+                Kind.CLEAR -> ItemRuleText.ONLY_ADMINS_CLEAR
+                Kind.ADD -> ItemRuleText.ONLY_ADMINS_ADD
+                Kind.TICK -> ItemRuleText.TICK_NOT_ALLOWED
+            }
 }

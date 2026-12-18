@@ -162,6 +162,7 @@ public interface SharedListBackend {
         itemName: String?,
         itemEmoji: String?,
         targetName: String? = null,
+        itemCount: Int? = null,
     )
 
     public suspend fun fetchMyDisplayName(): String?
@@ -356,7 +357,8 @@ public class SupabaseSharedListBackend(
         itemName: String?,
         itemEmoji: String?,
         targetName: String?,
-    ): Unit = rest.logActivity(listId, action, displayName, itemName, itemEmoji, targetName)
+        itemCount: Int?,
+    ): Unit = rest.logActivity(listId, action, displayName, itemName, itemEmoji, targetName, itemCount)
 
     override suspend fun fetchMyDisplayName(): String? = rest.fetchMyDisplayName()
 

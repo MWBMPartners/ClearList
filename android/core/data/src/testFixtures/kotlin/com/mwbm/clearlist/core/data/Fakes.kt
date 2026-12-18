@@ -181,6 +181,7 @@ public data class Logged(
     val action: ActivityAction,
     val itemName: String?,
     val targetName: String? = null,
+    val itemCount: Int? = null,
 )
 
 /** A scripted server: records every call in order; can go offline or hold a call until released. */
@@ -414,9 +415,10 @@ public class FakeBackend : SharedListBackend {
         itemName: String?,
         itemEmoji: String?,
         targetName: String?,
+        itemCount: Int?,
     ) {
         if (offline) return
-        activity += Logged(action, itemName, targetName)
+        activity += Logged(action, itemName, targetName, itemCount)
     }
 
     public var activityRows: List<ListActivityRow> = emptyList()

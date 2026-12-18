@@ -656,6 +656,7 @@ public class SupabaseRest(
         itemName: String? = null,
         itemEmoji: String? = null,
         targetName: String? = null,
+        itemCount: Int? = null,
     ) {
         val me = auth.currentUserId?.lowercase() ?: return
         val body =
@@ -667,6 +668,7 @@ public class SupabaseRest(
                 if (itemName != null) put("item_name", ServerBounds.text(itemName, ServerBounds.NAME_LENGTH))
                 if (itemEmoji != null) put("item_emoji", itemEmoji)
                 if (targetName != null) put("target_name", ServerBounds.text(targetName, ServerBounds.DISPLAY_NAME_LENGTH))
+                if (itemCount != null) put("item_count", itemCount.coerceIn(1, 100_000))
             }
         bestEffort { request("/rest/v1/list_activity", "POST", body, MINIMAL) }
     }

@@ -38,4 +38,6 @@ public data class ListActivityRow(
     @SerialName("created_at") val createdAt: String,
     /** Who an "assigned" item went to. */
     @SerialName("target_name") val targetName: String? = null,
+    /** How many items a `cleared`, `restored`, `tick_confirmed` or `tick_rejected` row covers (docs/groups/DESIGN.md §4). */
+    @SerialName("item_count") val itemCount: Int? = null,
 )
