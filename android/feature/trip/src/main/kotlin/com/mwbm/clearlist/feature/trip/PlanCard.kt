@@ -106,6 +106,11 @@ internal class PlanActions(
     val moveEarlier: (() -> Unit)? = null,
     val moveLater: (() -> Unit)? = null,
     /**
+     * "Move to Stop" is a copy plus a removal (docs/groups/DESIGN.md D27): where the rules don't let this person remove the plan, the
+     * menu says "Copy to…" (iOS `PlanActions.movesAsCopy`, `ItemMove.stopTitle`). A duplicate is the worst case, never a loss.
+     */
+    val movesAsCopy: Boolean = false,
+    /**
      * F2 §4.1: the plan's start as a minute of its day in the stop's zone; null clears it (`TripPlanEdits.setTime`). Null
      * where the time can't be set here (iOS `PlanActions.setTime`).
      */
@@ -421,7 +426,8 @@ private fun planMenu(
     val toToday = stringResource(R.string.plan_move_to_today)
     val toDay = stringResource(R.string.plan_move_to_day)
     val toIdeas = stringResource(R.string.plan_move_to_ideas)
-    val toStop = stringResource(R.string.plan_move_to_stop)
+    val toStop = stringResource(if (actions.movesAsCopy) R.string.plan_copy_to_stop else R.string.plan_move_to_stop)
+    val copyTo = stringResource(R.string.plan_copy_to_action)
     val delete = stringResource(R.string.plan_delete)
     val moveTo = stringResource(R.string.plan_move_to_action)
     val setTime = stringResource(R.string.plan_set_time)
@@ -462,7 +468,11 @@ private fun planMenu(
             add(MenuEntry(toStop, null, header = true))
             for (stop in actions.stops) {
                 add(
-                    MenuEntry(moveTo.format(stop.name), "arrow.right.circle", onClick = { actions.moveToStop(stop) }),
+                    MenuEntry(
+                        (if (actions.movesAsCopy) copyTo else moveTo).format(stop.name),
+                        "arrow.right.circle",
+                        onClick = { actions.moveToStop(stop) },
+                    ),
                 )
             }
         }

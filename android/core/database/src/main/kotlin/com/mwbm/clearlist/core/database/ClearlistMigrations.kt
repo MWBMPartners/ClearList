@@ -193,6 +193,46 @@ public object ClearlistMigrations {
             }
         }
 
+    /**
+     * Version 10 (list groups and item rules, docs/groups/DESIGN.md §5.1): on `lists` the group id, the five List Rules
+     * toggles, whether the list follows its group's rules and the rules' revision; on `list_items` who added and ticked an item
+     * (account ids) and a tick waiting for an admin. Each statement is copied from the exported `schemas/.../10.json`'s tables,
+     * so the migration and the entities can't disagree. Every existing list keeps every value, with no group and the Everyday
+     * rules (the defaults), and every item reads as having no known author yet.
+     */
+    public val MIGRATION_9_10: Migration =
+        object : Migration(9, 10) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `lists` ADD COLUMN `groupId` TEXT",
+                    "ALTER TABLE `lists` ADD COLUMN `ruleMembersAdd` INTEGER NOT NULL DEFAULT 1",
+                    "ALTER TABLE `lists` ADD COLUMN `ruleMembersTick` INTEGER NOT NULL DEFAULT 1",
+                    "ALTER TABLE `lists` ADD COLUMN `ruleTickApproval` INTEGER NOT NULL DEFAULT 0",
+                    "ALTER TABLE `lists` ADD COLUMN `ruleMembersClear` INTEGER NOT NULL DEFAULT 1",
+                    "ALTER TABLE `lists` ADD COLUMN `ruleMembersDeleteOwn` INTEGER NOT NULL DEFAULT 1",
+                    "ALTER TABLE `lists` ADD COLUMN `rulesFollowGroup` INTEGER NOT NULL DEFAULT 1",
+                    "ALTER TABLE `lists` ADD COLUMN `rulesRev` INTEGER NOT NULL DEFAULT 0",
+                    "ALTER TABLE `list_items` ADD COLUMN `addedByUserId` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `checkedByUserId` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `tickPendingBy` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `tickPendingAt` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `tickPendingName` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
     public val all: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        listOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+        )
 }

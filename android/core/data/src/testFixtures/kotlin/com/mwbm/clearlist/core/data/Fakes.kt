@@ -181,6 +181,7 @@ public data class Logged(
     val action: ActivityAction,
     val itemName: String?,
     val targetName: String? = null,
+    val itemCount: Int? = null,
 )
 
 /** A scripted server: records every call in order; can go offline or hold a call until released. */
@@ -265,6 +266,7 @@ public class FakeBackend : SharedListBackend {
             text("parent_list_id"),
             text("root_list_id"),
             text("sort_order_in_parent")?.toInt(),
+            text("group_id"),
         )
     }
 
@@ -301,6 +303,26 @@ public class FakeBackend : SharedListBackend {
             it.await()
             treeHeld = false
         }
+        return TreeRows(rows, SupabaseRest.isCompletePull(rows.size))
+    }
+
+    /** Every group pull asked for: the group and the known ids. */
+    public val groupFetches: MutableList<Pair<UUID, List<UUID>>> = mutableListOf()
+
+    override suspend fun fetchGroupLists(
+        groupId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows {
+        reachable()
+        calls += "group"
+        groupFetches += groupId to knownIds
+        val group = groupId.toString()
+        val rows =
+            remoteLists.values
+                .filter {
+                    it.groupId?.lowercase() == group &&
+                        (it.deletedAt == null || knownIds.any { id -> id.toString() == it.id.lowercase() })
+                }.sortedBy { it.id.lowercase() }
         return TreeRows(rows, SupabaseRest.isCompletePull(rows.size))
     }
 
@@ -413,9 +435,10 @@ public class FakeBackend : SharedListBackend {
         itemName: String?,
         itemEmoji: String?,
         targetName: String?,
+        itemCount: Int?,
     ) {
         if (offline) return
-        activity += Logged(action, itemName, targetName)
+        activity += Logged(action, itemName, targetName, itemCount)
     }
 
     public var activityRows: List<ListActivityRow> = emptyList()

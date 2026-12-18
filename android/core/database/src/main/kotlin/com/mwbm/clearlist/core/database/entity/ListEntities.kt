@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
@@ -78,6 +79,18 @@ public data class ClearListEntity(
     val parentListId: UUID? = null,
     val rootListId: UUID? = null,
     val sortOrderInParent: Int? = null,
+    /**
+     * The group the list is in, and the List Rules the server wrote (iOS `groupID`, `rule…`, docs/groups/DESIGN.md §5.1);
+     * version 10 (`ClearlistMigrations.MIGRATION_9_10`). No group and the Everyday rules for every existing list.
+     */
+    val groupId: UUID? = null,
+    val ruleMembersAdd: Boolean = true,
+    val ruleMembersTick: Boolean = true,
+    val ruleTickApproval: Boolean = false,
+    val ruleMembersClear: Boolean = true,
+    val ruleMembersDeleteOwn: Boolean = true,
+    val rulesFollowGroup: Boolean = true,
+    val rulesRev: Int = 0,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -185,6 +198,15 @@ public data class ListItemEntity(
     val travelModeToNext: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
+    /**
+     * Who added and ticked the item as account ids, and a tick waiting for an admin (iOS `addedByUserID`, `checkedByUserID`,
+     * `tickPending*`, docs/groups/DESIGN.md §5.1); version 10. Server-written: null until a pull fills them.
+     */
+    val addedByUserId: String? = null,
+    val checkedByUserId: String? = null,
+    val tickPendingBy: String? = null,
+    val tickPendingAt: Instant? = null,
+    val tickPendingName: String? = null,
     /** The newest accepted watch toggle per source, as iOS writes it: `{"source":sequence}`. */
     val extensionToggleSequencesJSON: String? = null,
 )
@@ -236,6 +258,10 @@ public fun ClearListEntity.toDomain(): ClearList =
         parentListId = parentListId,
         rootListId = rootListId,
         sortOrderInParent = sortOrderInParent,
+        groupId = groupId,
+        rules = ListRules(ruleMembersAdd, ruleMembersTick, ruleTickApproval, ruleMembersClear, ruleMembersDeleteOwn),
+        rulesFollowGroup = rulesFollowGroup,
+        rulesRev = rulesRev,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -293,6 +319,14 @@ public fun ClearList.toEntity(): ClearListEntity =
         parentListId = parentListId,
         rootListId = rootListId,
         sortOrderInParent = sortOrderInParent,
+        groupId = groupId,
+        ruleMembersAdd = rules.membersAdd,
+        ruleMembersTick = rules.membersTick,
+        ruleTickApproval = rules.tickApproval,
+        ruleMembersClear = rules.membersClear,
+        ruleMembersDeleteOwn = rules.membersDeleteOwn,
+        rulesFollowGroup = rulesFollowGroup,
+        rulesRev = rulesRev,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -354,6 +388,11 @@ public fun ListItemEntity.toDomain(): ListItem =
         currency = currency,
         travelModeToNext = travelModeToNext,
         sortOrder = sortOrder,
+        addedByUserId = addedByUserId,
+        checkedByUserId = checkedByUserId,
+        tickPendingBy = tickPendingBy,
+        tickPendingAt = tickPendingAt,
+        tickPendingName = tickPendingName,
         createdAt = createdAt,
         extensionToggleSequences = ToggleSequencesJson.decode(extensionToggleSequencesJSON),
     )
@@ -416,6 +455,11 @@ public fun ListItem.toEntity(
         currency = currency,
         travelModeToNext = travelModeToNext,
         sortOrder = sortOrder,
+        addedByUserId = addedByUserId,
+        checkedByUserId = checkedByUserId,
+        tickPendingBy = tickPendingBy,
+        tickPendingAt = tickPendingAt,
+        tickPendingName = tickPendingName,
         createdAt = createdAt,
         extensionToggleSequencesJSON = ToggleSequencesJson.encode(extensionToggleSequences),
     )

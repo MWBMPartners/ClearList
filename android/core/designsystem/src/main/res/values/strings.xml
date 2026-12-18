@@ -24,6 +24,8 @@
     -->
     <string name="checkbox_collected">Collected</string>
     <string name="checkbox_not_collected">Not collected</string>
+    <!-- A tick waiting for an admin (ViewsComponentsItemRow.swift:427). -->
+    <string name="checkbox_pending">Waiting for approval</string>
     <string name="checkbox_action_collect">collect</string>
     <string name="checkbox_action_uncollect">uncollect</string>
     <!-- ItemRow (ViewsComponentsItemRow.swift:62, :170, :199). -->

@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.3, §5.6; docs/groups/SCOPE.md 33-35).
+
+    OWNER REVIEW: every string here is new copy. Where iOS has the same line it is the iOS line (the iOS screens are built in
+    parallel; the words follow DESIGN.md §5.6). None promises an outcome the server can't guarantee (the TXT-02 rule,
+    docs/gdpr/IMAGE_REDACTION.md:298): history is "shown for 30 days", never "deleted" or "erased".
+-->
+<resources>
+    <!-- Home's group card (§5.3 1). OWNER REVIEW. -->
+    <plurals name="groups_list_count">
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
+    </plurals>
+    <string name="groups_card_collapse">Collapse group</string>
+    <string name="groups_card_expand">Expand group</string>
+    <string name="groups_menu_open">Open Group</string>
+    <string name="groups_menu_rename">Rename</string>
+    <string name="groups_menu_share">Share Group</string>
+    <string name="groups_menu_archive">Archive</string>
+    <string name="groups_menu_delete">Delete</string>
+    <string name="groups_empty_card">No lists in this group yet.</string>
+
+    <!-- New Group and Add Lists (§5.3 2). OWNER REVIEW. -->
+    <string name="groups_new_title">New Group</string>
+    <string name="groups_new_name">Group name</string>
+    <string name="groups_new_name_hint">For example, Holiday or Family</string>
+    <string name="groups_new_emoji">Icon</string>
+    <string name="groups_new_accent">Colour</string>
+    <string name="groups_new_create">Create</string>
+    <string name="groups_cancel">Cancel</string>
+    <string name="groups_done">Done</string>
+    <string name="groups_add_lists_title">Add Lists</string>
+    <string name="groups_add_lists_footer">Trips, groups and lists already in a group can\'t be added.</string>
+    <string name="groups_add_lists_empty">No lists to add.</string>
+    <string name="groups_add_lists_add">Add</string>
+    <string name="groups_skip">Skip</string>
+
+    <!-- The group page (§5.3 3). OWNER REVIEW. -->
+    <string name="groups_page_lists">Lists</string>
+    <string name="groups_page_new_list">New list in this group</string>
+    <string name="groups_page_add_lists">Add Lists…</string>
+    <string name="groups_page_people">People</string>
+    <string name="groups_page_rules">List Rules</string>
+    <string name="groups_page_share">Share Group</string>
+    <string name="groups_page_other_items">Other items</string>
+    <string name="groups_page_other_items_footer">Items added to the group itself, before it held lists.</string>
+    <string name="groups_page_activity">Group activity</string>
+    <string name="groups_page_remove_list">Remove from Group</string>
+
+    <!-- Move to Group (§5.3 4). OWNER REVIEW. -->
+    <string name="groups_move_title">Move to Group</string>
+    <string name="groups_move_empty">You aren\'t the owner or an admin of any group.</string>
+    <string name="groups_move_confirm_visible">Everyone in %1$s will be able to see and edit this list.</string>
+    <string name="groups_move_confirm_owner">%1$s will own this list. You\'ll still be able to edit it.</string>
+    <string name="groups_move_confirm_remove">People who are only in %1$s will lose access.</string>
+    <string name="groups_move_button">Move</string>
+    <string name="groups_remove_button">Remove</string>
+
+    <!-- Delete a group (§2.4 D17). OWNER REVIEW. -->
+    <string name="groups_delete_title">Delete “%1$s”?</string>
+    <string name="groups_delete_message">Keeping its lists puts them back on Lists with the rules they have now.</string>
+    <string name="groups_delete_keep">Delete Group, Keep Its Lists</string>
+    <plurals name="groups_delete_with_lists">
+        <item quantity="one">Delete Group and Its %1$d List</item>
+        <item quantity="other">Delete Group and Its %1$d Lists</item>
+    </plurals>
+
+    <!-- The share choice (§5.3 5). OWNER REVIEW. -->
+    <string name="groups_share_choice_title">Share</string>
+    <string name="groups_share_group">Share %1$s</string>
+    <string name="groups_share_group_detail">Everyone you invite gets every list in the group, now and later.</string>
+    <string name="groups_share_list_only">Share this list only</string>
+    <string name="groups_share_list_only_detail">They see %1$s and nothing else in the group.</string>
+
+    <!-- Group people (§5.3 6). OWNER REVIEW. -->
+    <string name="groups_people_through">Through %1$s</string>
+    <string name="groups_people_through_plain">Also on this list</string>
+    <string name="groups_people_role_owner">Owner</string>
+    <string name="groups_people_role_admin">Admin</string>
+    <string name="groups_people_role_editor">Editor</string>
+    <string name="groups_people_role_viewer">Viewer</string>
+
+    <!-- List Rules (§5.3 7, §5.6). OWNER REVIEW. -->
+    <string name="rules_title">List Rules</string>
+    <string name="rules_preset_everyday">Everyday</string>
+    <string name="rules_preset_chores">Chores</string>
+    <string name="rules_preset_custom">Custom</string>
+    <string name="rules_preset_everyday_detail">Everyday: everyone can add, tick and tidy up.</string>
+    <string name="rules_preset_chores_detail">Chores: ticks wait for an admin to approve them, and only admins remove items.</string>
+    <string name="rules_preset_custom_detail">Custom: the switches below, set your own way.</string>
+    <string name="rules_members_add">Members can add items</string>
+    <string name="rules_members_tick">Members can tick items off</string>
+    <string name="rules_tick_approval">Ticks need an admin\'s approval</string>
+    <string name="rules_members_clear">Members can clear ticked items</string>
+    <string name="rules_members_delete_own">Members can delete items they added</string>
+    <string name="rules_toggles_header">Rules</string>
+    <string name="rules_toggles_footer">These apply to members who can edit. Viewers can only look, and admins can always do everything. Removed items go to Done and removed.</string>
+    <string name="rules_set_by">Set by %1$s</string>
+    <string name="rules_following_group">Following group rules</string>
+    <string name="rules_customise">Customise for this list</string>
+    <string name="rules_reset_to_group">Reset to group</string>
+    <string name="rules_customised">Rules for this list only</string>
+    <string name="rules_saving">Saving…</string>
+    <string name="rules_error">Couldn\'t save the rules. Try again.</string>
+    <string name="rules_presets_header">Preset</string>
+
+    <!-- Pending ticks (§5.3 8, §5.6). OWNER REVIEW. -->
+    <string name="pending_waiting">Waiting for approval</string>
+    <string name="pending_waiting_by">Waiting for approval · %1$s</string>
+    <plurals name="pending_banner">
+        <item quantity="one">%1$d tick to approve</item>
+        <item quantity="other">%1$d ticks to approve</item>
+    </plurals>
+    <string name="pending_review">Review</string>
+    <string name="pending_approve">Approve</string>
+    <string name="pending_reject">Reject</string>
+    <string name="pending_approve_all">Approve all</string>
+    <string name="pending_withdraw">Withdraw</string>
+    <string name="pending_sheet_title">Ticks to approve</string>
+    <string name="pending_sheet_empty">Nothing is waiting for approval.</string>
+    <string name="pending_ticked_by">Ticked by %1$s</string>
+
+    <!-- Done and removed (§5.3 9, §5.6). OWNER REVIEW. -->
+    <string name="history_title">Done and removed</string>
+    <string name="history_restore">Restore</string>
+    <string name="history_empty_action">Empty history</string>
+    <string name="history_empty_title">Empty the history?</string>
+    <string name="history_empty_message">Everything in Done and removed will be cleared from this list\'s history. Restoring won\'t be possible afterwards.</string>
+    <string name="history_footer">Removed items show here for 30 days.</string>
+    <string name="history_none">Nothing has been removed lately.</string>
+    <string name="history_added_by">Added by %1$s</string>
+    <string name="history_ticked_by">Ticked by %1$s</string>
+    <string name="history_ticked_by_on">Ticked by %1$s, %2$s</string>
+    <string name="history_removed_by_on">Removed by %1$s, %2$s</string>
+    <string name="history_cleared_by_on">Cleared by %1$s, %2$s</string>
+    <string name="history_not_added">Not added: only admins add items to this list.</string>
+    <string name="history_someone">Someone</string>
+    <string name="history_restore_error">Couldn\'t restore that item. Try again.</string>
+    <string name="history_empty_error">Couldn\'t empty the history. Try again.</string>
+
+    <!-- The refusals and the bulk-clear undo (§5.3 10, 11). OWNER REVIEW. -->
+    <string name="rules_only_admins_delete">Only admins can delete items others added.</string>
+    <string name="rules_only_admins_add">Only admins can add items to this list.</string>
+    <string name="rules_only_admins_clear">Only admins can clear items on this list.</string>
+    <plurals name="cleared_toast">
+        <item quantity="one">Cleared %1$d ticked item</item>
+        <item quantity="other">Cleared %1$d ticked items</item>
+    </plurals>
+</resources>

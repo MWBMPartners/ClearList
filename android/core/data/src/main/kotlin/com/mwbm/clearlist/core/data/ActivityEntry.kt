@@ -67,6 +67,32 @@ public data class ActivityEntry(
         /** The successor took over when the owner left (`became_owner`; iOS `.becameOwner`). */
         public data object BecameOwner : Kind
 
+        /** One bulk clear (`cleared`, D28): "Sam cleared 6 ticked items". */
+        public data class ClearedItems(
+            val count: Int,
+        ) : Kind
+
+        public data class RestoredItems(
+            val emoji: String,
+            val name: String,
+            val count: Int,
+        ) : Kind
+
+        /** The owner changed the List Rules; [preset] is `everyday`, `chores`, `custom` or `group`. */
+        public data class RulesChanged(
+            val preset: String,
+        ) : Kind
+
+        public data class TicksConfirmed(
+            val count: Int,
+        ) : Kind
+
+        public data class TicksRejected(
+            val count: Int,
+        ) : Kind
+
+        public data object HistoryEmptied : Kind
+
         public data object Joined : Kind
 
         public data object Left : Kind
@@ -86,6 +112,13 @@ public data class ActivityEntry(
             is Kind.AdminRemoved -> TripAiText.removedAdminPhrase(kind.target)
             is Kind.OwnerChanged -> MembershipText.madeOwnerPhrase(kind.target)
             Kind.BecameOwner -> MembershipText.BECAME_OWNER_PHRASE
+            is Kind.ClearedItems -> "cleared ${kind.count} ticked ${if (kind.count == 1) "item" else "items"}"
+            // OWNER REVIEW: the feed's new lines (docs/groups/DESIGN.md §5.6).
+            is Kind.RestoredItems -> if (kind.count > 1) "restored ${kind.count} items" else "restored ${kind.emoji} ${kind.name}"
+            is Kind.RulesChanged -> "changed the list rules"
+            is Kind.TicksConfirmed -> "approved ${kind.count} ${if (kind.count == 1) "tick" else "ticks"}"
+            is Kind.TicksRejected -> "declined ${kind.count} ${if (kind.count == 1) "tick" else "ticks"}"
+            Kind.HistoryEmptied -> "emptied the history"
             Kind.Joined -> "joined the list"
             Kind.Left -> "left the list"
         }
@@ -113,6 +146,12 @@ public data class ActivityEntry(
                     ActivityAction.ADMIN_REMOVED -> Kind.AdminRemoved(row.targetName ?: "someone")
                     ActivityAction.OWNER_CHANGED -> Kind.OwnerChanged(row.targetName ?: "someone")
                     ActivityAction.BECAME_OWNER -> Kind.BecameOwner
+                    ActivityAction.CLEARED -> Kind.ClearedItems(row.itemCount ?: 1)
+                    ActivityAction.RESTORED -> Kind.RestoredItems(emoji, name, row.itemCount ?: 1)
+                    ActivityAction.RULES_CHANGED -> Kind.RulesChanged(row.itemName ?: "custom")
+                    ActivityAction.TICK_CONFIRMED -> Kind.TicksConfirmed(row.itemCount ?: 1)
+                    ActivityAction.TICK_REJECTED -> Kind.TicksRejected(row.itemCount ?: 1)
+                    ActivityAction.HISTORY_EMPTIED -> Kind.HistoryEmptied
                     ActivityAction.JOINED -> Kind.Joined
                     ActivityAction.LEFT -> Kind.Left
                 }

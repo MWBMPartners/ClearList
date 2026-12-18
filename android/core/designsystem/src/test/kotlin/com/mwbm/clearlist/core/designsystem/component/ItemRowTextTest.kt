@@ -145,7 +145,7 @@ class ItemRowTextTest {
             ".accessibilityLabel(\"Has a photo\")",
             "\"💬 \" + note",
             "isShared, !item.isChecked, theme.style != .compact",
-            ".accessibilityValue(isChecked ? \"Collected\" : \"Not collected\")",
+            ".accessibilityValue(isChecked ? \"Collected\" : (isPending ? \"Waiting for approval\" : \"Not collected\"))",
             ".accessibilityHint(isChecked ? \"Double-tap to uncollect\" : \"Double-tap to collect\")",
             ".accessibilityIdentifier(\"item-toggle-\\(item.name)\")",
             "HapticFeedback.impact(isChecked ? .light : .medium)",

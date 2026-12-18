@@ -246,9 +246,10 @@ public class ListRepository(
         engine.localEdit {
             if (!isMine(list)) return@localEdit 0
             val current = store.list(list.key)?.takeIf { !it.isSharedViewer } ?: return@localEdit 0
-            val collected = store.items(current.key).filter { it.isChecked }
+            // Clearing follows the rules on a shared list ("Members can clear ticked items"); the server judges it again (D20).
+            val collected = store.items(current.key).filter { it.isChecked && engine.canRemove(it, current) }
             if (collected.isEmpty()) return@localEdit 0
-            collected.forEach { engine.itemWillBeDeleted(it, current) }
+            engine.itemsWillBeCleared(collected, current)
             val written =
                 store.edit(current.key) { stored ->
                     collected.forEach { deleteItem(it.id) }
@@ -277,8 +278,8 @@ public class ListRepository(
             val trip =
                 PermanentListCycle.archiveTripAndClear(current, store.items(current.key), now, backupScope(), zone, locale, now)
                     ?: return@localEdit null
-            val cleared = store.items(current.key).filter { it.id in trip.clearedItemIds }
-            cleared.forEach { engine.itemWillBeDeleted(it, current) }
+            val cleared = store.items(current.key).filter { it.id in trip.clearedItemIds && engine.canRemove(it, current) }
+            engine.itemsWillBeCleared(cleared, current)
             store.insertList(trip.archive, trip.archivedItems)
             engine.listEdited(trip.archive)
             val written =
@@ -651,6 +652,8 @@ public class ListRepository(
             if (!isMine(list)) return@localEdit false
             val current = store.list(list.key)?.takeIf { evenIfViewOnly || !it.isSharedViewer } ?: return@localEdit false
             val item = store.items(current.key).firstOrNull { it.id == itemId } ?: return@localEdit false
+            // Every removal follows the item rules (D20); the Undo window's end commits what the person was allowed to start.
+            if (!evenIfViewOnly && !engine.canRemove(item, current)) return@localEdit false
             engine.itemWillBeDeleted(item, current)
             val written =
                 store.edit(current.key) { stored ->

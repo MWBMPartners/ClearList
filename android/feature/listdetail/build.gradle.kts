@@ -11,6 +11,10 @@ dependencies {
     implementation(project(":core:features-logic"))
     // A shared list's screen asks once to post notifications, as iOS does.
     implementation(project(":core:platform"))
+    // The pending-tick words, the review sheet, the history and List Rules (docs/groups/DESIGN.md §5.3 7-9).
+    implementation(project(":feature:groups"))
+    // The wire types of a review (ReviewAction) and the removal refusals.
+    implementation(project(":core:network"))
     // Item Details, opened by a row tap or View Details.
     implementation(project(":feature:itemdetail"))
     // Share List, opened by Share (or Manage) and the header's people.

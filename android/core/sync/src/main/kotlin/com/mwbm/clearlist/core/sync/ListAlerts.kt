@@ -116,7 +116,7 @@ public class ListAlerts(
             when (kind) {
                 ListAlertKind.GIVEN -> given[listId].orEmpty()
                 ListAlertKind.NOTED -> noted[listId].orEmpty()
-                ListAlertKind.COLLECTED, ListAlertKind.SHOPPING -> emptySet()
+                ListAlertKind.COLLECTED, ListAlertKind.SHOPPING, ListAlertKind.REVIEWED -> emptySet()
             }
 
         /** The batch without what was sent; an emptied list's entry goes. */
@@ -129,7 +129,7 @@ public class ListAlerts(
                 ListAlertKind.COLLECTED -> copy(collected = collected - listId)
                 ListAlertKind.GIVEN -> copy(given = given.subtracting(listId, sent))
                 ListAlertKind.NOTED -> copy(noted = noted.subtracting(listId, sent))
-                ListAlertKind.SHOPPING -> this
+                ListAlertKind.SHOPPING, ListAlertKind.REVIEWED -> this
             }
 
         private fun Map<UUID, Set<UUID>>.subtracting(
@@ -265,6 +265,18 @@ public class ListAlerts(
             throw e
         } catch (_: Exception) {
             Outcome.Keep
+        }
+    }
+
+    /** An admin confirmed or rejected ticks: tells their tickers straight away (kind `reviewed`, P6). Best effort. */
+    public suspend fun tellReviewed(listId: UUID) {
+        if (!host.isAuthenticated) return
+        try {
+            host.notifyList(listId, ListAlertKind.REVIEWED, emptyList())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The ticker finds out at their next pull.
         }
     }
 

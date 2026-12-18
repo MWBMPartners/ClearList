@@ -78,6 +78,7 @@ import com.mwbm.clearlist.feature.bills.QuickExpenseRequest
 import com.mwbm.clearlist.feature.bills.QuickExpenseSheet
 import com.mwbm.clearlist.feature.bills.SettlementAlertEffect
 import com.mwbm.clearlist.feature.bills.TripBalancesSheet
+import com.mwbm.clearlist.feature.groups.GroupScreen
 import com.mwbm.clearlist.feature.home.HomeInbox
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
@@ -97,6 +98,8 @@ import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
 import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
+import com.mwbm.clearlist.feature.sharing.ShareListSheet
+import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.trip.AddToTripSheet
 import com.mwbm.clearlist.feature.trip.BookingAddedToast
 import com.mwbm.clearlist.feature.trip.BookingImportRoute
@@ -153,6 +156,8 @@ fun ClearlistAppShell(
                         val navController = rememberNavController()
                         // The template whose screen asked to start a list from it (its banner's Start List).
                         var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
+                        // The group Share Group opens the share sheet for (a group's root shares as a list does, docs/groups/DESIGN.md D7).
+                        var shareGroupId by remember { mutableStateOf<UUID?>(null) }
                         // The receipt scanner while it shows (iOS `showReceiptScanner` on Analytics and Receipts): a new
                         // showing each time it opens.
                         var receiptScan by rememberSaveable { mutableStateOf<String?>(null) }
@@ -207,6 +212,8 @@ fun ClearlistAppShell(
                                 HomeScreen(
                                     home,
                                     onOpenList = { openList(it.id) },
+                                    onOpenGroup = { navController.navigate(GroupRoute(it.id.toString())) { launchSingleTop = true } },
+                                    onShareGroup = { shareGroupId = it.id },
                                     onNewList = onNewList,
                                     tabBar = tabBar,
                                     onShowSettings = { settingsShown = true },
@@ -218,6 +225,17 @@ fun ClearlistAppShell(
                                             ?.let { buyAgain = BuyAgainRequest.FromHome(it.id) }
                                     },
                                 )
+                            },
+                            group = { route, onBack ->
+                                RouteId(route, onBack) { groupId ->
+                                    GroupScreen(
+                                        groupId,
+                                        onClose = onBack,
+                                        onOpenList = { navController.openList(it) },
+                                        onNewList = onNewList,
+                                        onShare = { shareGroupId = it },
+                                    )
+                                }
                             },
                             list = { route, onBack ->
                                 // Home opens lists by their UUID.
@@ -290,6 +308,13 @@ fun ClearlistAppShell(
                                 }
                                 // The "Start List" prompt over the template's screen; Start opens the new list in its place
                                 // (iOS sets `openListID`, ViewsListDetailView.swift:518).
+                                shareGroupId?.let { id ->
+                                    ShareListSheet(
+                                        shareListViewModel(id),
+                                        onDismiss = { shareGroupId = null },
+                                        onLeave = { shareGroupId = null },
+                                    )
+                                }
                                 templateStartId?.let(Ids::parse)?.let { templateId ->
                                     StartFromTemplatePrompt(
                                         home,
@@ -501,6 +526,7 @@ fun MainShell(
     modifier: Modifier = Modifier,
     home: @Composable (openList: (UUID) -> Unit, tabBar: @Composable (hasAnyLists: Boolean) -> Unit) -> Unit,
     list: @Composable (listId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
+    group: @Composable (groupId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
     analytics: @Composable (
         openReceipts: () -> Unit,
@@ -520,6 +546,7 @@ fun MainShell(
     // Read inside the destinations, so the graph itself never changes and no back stack is reset.
     val homeScreen by rememberUpdatedState(home)
     val listScreen by rememberUpdatedState(list)
+    val groupScreen by rememberUpdatedState(group)
     val analyticsScreen by rememberUpdatedState(analytics)
     val receiptsScreen by rememberUpdatedState(receipts)
     val receiptScreen by rememberUpdatedState(receipt)
@@ -561,6 +588,9 @@ fun MainShell(
                 }
                 composable<ListRoute> { entry ->
                     listScreen(entry.toRoute<ListRoute>().listId, navController.closer(entry))
+                }
+                composable<GroupRoute> { entry ->
+                    groupScreen(entry.toRoute<GroupRoute>().groupId, navController.closer(entry))
                 }
             }
             navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {

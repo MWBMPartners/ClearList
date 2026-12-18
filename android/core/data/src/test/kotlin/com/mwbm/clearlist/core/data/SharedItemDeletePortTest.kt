@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.ItemRemoval
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
@@ -129,6 +130,10 @@ class SharedItemDeletePortTest {
             gate.await()
             isHolding = false
         }
+
+        // The delegate would answer from its own softDeleteListItem; this server's is the one that counts (and holds).
+        override suspend fun removeListItem(itemId: UUID): ItemRemoval =
+            if (softDeleteListItem(itemId)) ItemRemoval.REMOVED else ItemRemoval.NO_ROW
 
         override suspend fun softDeleteListItem(itemId: UUID): Boolean {
             if (offline) throw IOException("offline")

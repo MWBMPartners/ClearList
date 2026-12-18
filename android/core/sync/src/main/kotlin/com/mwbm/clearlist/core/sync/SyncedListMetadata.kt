@@ -43,26 +43,34 @@ public data class SyncedListMetadata(
     val parentListId: String? = null,
     val rootListId: String? = null,
     val sortOrderInParent: Int? = null,
+    /**
+     * The group (`group_id`; 20261219100000, docs/groups/DESIGN.md D15): the fifth structure column, owner-only, sent with
+     * the other four once any is set. Journals written before groups decode it as null.
+     */
+    val groupId: String? = null,
 ) {
     // Structure (M5; ServicesListMetadataJournal.swift:77-127)
 
-    /** The four structure fields are equal. */
+    /** The five structure fields are equal. */
     public fun hasSameStructure(other: SyncedListMetadata): Boolean =
         layout == other.layout &&
             parentListId == other.parentListId &&
             rootListId == other.rootListId &&
-            sortOrderInParent == other.sortOrderInParent
+            sortOrderInParent == other.sortOrderInParent &&
+            groupId == other.groupId
 
     /** Whether any structure field is set (a trip, or a list in one). */
-    val hasStructure: Boolean get() = layout != null || parentListId != null || rootListId != null || sortOrderInParent != null
+    val hasStructure: Boolean
+        get() = layout != null || parentListId != null || rootListId != null || sortOrderInParent != null || groupId != null
 
-    /** A copy with [other]'s four structure fields (members always take the server's shape; a refused or corrected one snaps back). */
+    /** A copy with [other]'s five structure fields (members always take the server's shape; a refused or corrected one snaps back). */
     public fun adoptingStructure(other: SyncedListMetadata): SyncedListMetadata =
         copy(
             layout = other.layout,
             parentListId = other.parentListId,
             rootListId = other.rootListId,
             sortOrderInParent = other.sortOrderInParent,
+            groupId = other.groupId,
         )
 
     /** A copy with the remote row's four structure fields. */
@@ -75,6 +83,7 @@ public data class SyncedListMetadata(
             parentListId = shape.parentListId?.lowercase(),
             rootListId = shape.rootListId?.lowercase(),
             sortOrderInParent = ServerBounds.sortOrderInParent(shape.sortOrderInParent),
+            groupId = shape.groupId?.lowercase(),
         )
 
     /**
@@ -96,6 +105,7 @@ public data class SyncedListMetadata(
             "parent_list_id" to (parentListId?.let(::JsonPrimitive) ?: JsonNull),
             "root_list_id" to (rootListId?.let(::JsonPrimitive) ?: JsonNull),
             "sort_order_in_parent" to (sortOrderInParent?.let(::JsonPrimitive) ?: JsonNull),
+            "group_id" to (groupId?.let(::JsonPrimitive) ?: JsonNull),
         )
 
     /**
@@ -113,7 +123,7 @@ public data class SyncedListMetadata(
     }
 
     /**
-     * The four structure fields onto [list] (iOS `applyStructure`, :244-253). A parent or root id that isn't a uuid reads as
+     * The five structure fields onto [list] (iOS `applyStructure`, :244-253). A parent or root id that isn't a uuid reads as
      * null.
      */
     public fun applyStructure(list: ClearList): ClearList =
@@ -122,6 +132,7 @@ public data class SyncedListMetadata(
             parentListId = parentListId?.let(::uuidOrNull),
             rootListId = rootListId?.let(::uuidOrNull),
             sortOrderInParent = sortOrderInParent,
+            groupId = groupId?.let(::uuidOrNull),
         )
 
     /**
@@ -238,7 +249,8 @@ public data class SyncedListMetadata(
 
     public companion object {
         /** The structure columns a patch carries (`patchListMetadataRow` asks for the stored shape back). */
-        public val STRUCTURE_COLUMN_NAMES: Set<String> = setOf("layout", "parent_list_id", "root_list_id", "sort_order_in_parent")
+        public val STRUCTURE_COLUMN_NAMES: Set<String> =
+            setOf("layout", "parent_list_id", "root_list_id", "sort_order_in_parent", "group_id")
 
         private fun uuidOrNull(id: String): UUID? = runCatching { UUID.fromString(id) }.getOrNull()
 
@@ -258,6 +270,7 @@ public data class SyncedListMetadata(
                 parentListId = list.parentListId?.toString()?.lowercase(),
                 rootListId = list.rootListId?.toString()?.lowercase(),
                 sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent),
+                groupId = list.groupId?.toString()?.lowercase(),
             )
         }
 
@@ -285,6 +298,7 @@ public data class SyncedListMetadata(
                 parentListId = remote.parentListId?.lowercase(),
                 rootListId = remote.rootListId?.lowercase(),
                 sortOrderInParent = ServerBounds.sortOrderInParent(remote.sortOrderInParent),
+                groupId = remote.groupId?.lowercase(),
             )
         }
 

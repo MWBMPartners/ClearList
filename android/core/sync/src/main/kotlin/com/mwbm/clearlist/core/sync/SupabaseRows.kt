@@ -112,13 +112,16 @@ public object SupabaseRows {
             row: JsonObject,
             column: String,
         ): String? = (row[column] as? JsonPrimitive)?.takeIf { it.isString }?.content?.lowercase()
+
+        // A grouped list waits for its group as a stop waits for its parent (a row has one or the other; D15, §8 of the contract).
+        fun parentOf(row: JsonObject): String? = key(row, "parent_list_id") ?: key(row, "group_id")
         val ids = rows.mapNotNullTo(HashSet()) { key(it, "id") }
         val layerOf = HashMap<String, Int>()
         val layers = mutableListOf<List<JsonObject>>()
         var waiting = mutableListOf<JsonObject>()
         val first = mutableListOf<JsonObject>()
         for (row in rows) {
-            val parent = key(row, "parent_list_id")
+            val parent = parentOf(row)
             if (parent != null && parent in ids) {
                 waiting += row
             } else {
@@ -132,7 +135,7 @@ public object SupabaseRows {
             val layer = mutableListOf<JsonObject>()
             val next = mutableListOf<JsonObject>()
             for (row in waiting) {
-                if (key(row, "parent_list_id")?.let(layerOf::get) == depth - 1) layer += row else next += row
+                if (parentOf(row)?.let(layerOf::get) == depth - 1) layer += row else next += row
             }
             if (layer.isEmpty()) {
                 layers += next // a cycle

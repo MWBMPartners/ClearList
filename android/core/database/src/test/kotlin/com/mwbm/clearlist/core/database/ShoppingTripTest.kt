@@ -270,7 +270,7 @@ class ShoppingTripTest {
             runCurrent()
 
             assertEquals(listOf("delete"), backend.requests())
-            assertEquals(listOf(ActivityAction.DELETED), backend.activity.map { it.action })
+            assertEquals(listOf(ActivityAction.CLEARED), backend.activity.map { it.action })
             assertEquals(listOf("Eggs"), app.items(permanent).map { it.name })
             assertEquals(listOf("Milk"), app.items(archive!!).map { it.name })
             assertNull(archive.sharedAccountScope)

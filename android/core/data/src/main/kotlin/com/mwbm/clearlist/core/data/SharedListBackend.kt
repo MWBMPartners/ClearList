@@ -2,14 +2,24 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
+import com.mwbm.clearlist.core.network.GroupMoveReply
+import com.mwbm.clearlist.core.network.GroupsClient
+import com.mwbm.clearlist.core.network.HistoryPage
+import com.mwbm.clearlist.core.network.ItemRemoval
 import com.mwbm.clearlist.core.network.LeaveReply
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.MembersState
 import com.mwbm.clearlist.core.network.MembershipClient
+import com.mwbm.clearlist.core.network.RestoreReply
+import com.mwbm.clearlist.core.network.ReviewAction
+import com.mwbm.clearlist.core.network.ReviewReply
+import com.mwbm.clearlist.core.network.RulesReply
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.StoredTick
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.TreeRows
@@ -60,6 +70,73 @@ public interface SharedListBackend {
     /** False when no row changed. */
     public suspend fun softDeleteListItem(itemId: UUID): Boolean
 
+    /**
+     * A removal as new apps ask it (`select=id,deleted_at`, docs/groups/DESIGN.md §5.7): [ItemRemoval.REFUSED] when the server
+     * accepted the request but kept the item live. The default is the old call, which can't tell a refusal apart.
+     */
+    public suspend fun removeListItem(itemId: UUID): ItemRemoval =
+        if (softDeleteListItem(itemId)) ItemRemoval.REMOVED else ItemRemoval.NO_ROW
+
+    /**
+     * A tick PATCH as new apps ask it (§5.3): the stored state back, or null when no live row matched. The default is the old
+     * call, which has no stored state to read.
+     */
+    public suspend fun patchListItemRowStored(
+        itemId: UUID,
+        fields: JsonObject,
+    ): StoredTick? =
+        if (patchListItemRow(itemId, fields)) {
+            StoredTick(
+                itemId.toString(),
+                isChecked =
+                    fields["is_checked"]?.toString() == "true",
+            )
+        } else {
+            null
+        }
+
+    /** A group's lists and the tombstones of [knownIds] (§5.23). */
+    public suspend fun fetchGroupLists(
+        groupId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows = TreeRows(emptyList(), true)
+
+    // List groups, List Rules, pending ticks and history (docs/groups/DESIGN.md §3.36-§3.42). A server without them answers
+    // PGRST202 (`GroupError.Reason.UNAVAILABLE`); an offline call throws.
+
+    public suspend fun groupAddList(
+        group: UUID,
+        list: UUID,
+    ): GroupMoveReply = throw UnsupportedOperationException("group RPCs")
+
+    public suspend fun groupRemoveList(list: UUID): GroupMoveReply = throw UnsupportedOperationException("group RPCs")
+
+    public suspend fun setListRules(
+        list: UUID,
+        rules: ListRules,
+    ): RulesReply = throw UnsupportedOperationException("group RPCs")
+
+    public suspend fun followGroupRules(list: UUID): RulesReply = throw UnsupportedOperationException("group RPCs")
+
+    public suspend fun reviewTicks(
+        list: UUID,
+        items: List<UUID>,
+        action: ReviewAction,
+    ): ReviewReply = throw UnsupportedOperationException("group RPCs")
+
+    public suspend fun itemHistory(
+        list: UUID,
+        before: String?,
+        limit: Int,
+    ): HistoryPage = throw UnsupportedOperationException("group RPCs")
+
+    public suspend fun restoreItems(
+        list: UUID,
+        items: List<UUID>,
+    ): RestoreReply = throw UnsupportedOperationException("group RPCs")
+
+    public suspend fun emptyItemHistory(list: UUID): Int = throw UnsupportedOperationException("group RPCs")
+
     /** Null when no row is readable. */
     public suspend fun fetchRemoteItemIsLive(itemId: UUID): Boolean?
 
@@ -85,6 +162,7 @@ public interface SharedListBackend {
         itemName: String?,
         itemEmoji: String?,
         targetName: String? = null,
+        itemCount: Int? = null,
     )
 
     public suspend fun fetchMyDisplayName(): String?
@@ -182,7 +260,53 @@ public class SupabaseSharedListBackend(
     private val rest: SupabaseRest,
     private val rpc: SupabaseRpc,
     private val membership: MembershipClient = MembershipClient(rest),
+    private val groups: GroupsClient = GroupsClient(rest),
 ) : SharedListBackend {
+    override suspend fun removeListItem(itemId: UUID): ItemRemoval = rest.removeListItem(itemId)
+
+    override suspend fun patchListItemRowStored(
+        itemId: UUID,
+        fields: JsonObject,
+    ): StoredTick? = rest.patchListItemRowStored(itemId, fields)
+
+    override suspend fun fetchGroupLists(
+        groupId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows = rest.fetchGroupLists(groupId, knownIds)
+
+    override suspend fun groupAddList(
+        group: UUID,
+        list: UUID,
+    ): GroupMoveReply = groups.addList(group, list)
+
+    override suspend fun groupRemoveList(list: UUID): GroupMoveReply = groups.removeList(list)
+
+    override suspend fun setListRules(
+        list: UUID,
+        rules: ListRules,
+    ): RulesReply = groups.setRules(list, rules)
+
+    override suspend fun followGroupRules(list: UUID): RulesReply = groups.followGroup(list)
+
+    override suspend fun reviewTicks(
+        list: UUID,
+        items: List<UUID>,
+        action: ReviewAction,
+    ): ReviewReply = groups.review(list, items, action)
+
+    override suspend fun itemHistory(
+        list: UUID,
+        before: String?,
+        limit: Int,
+    ): HistoryPage = groups.history(list, before, limit)
+
+    override suspend fun restoreItems(
+        list: UUID,
+        items: List<UUID>,
+    ): RestoreReply = groups.restore(list, items)
+
+    override suspend fun emptyItemHistory(list: UUID): Int = groups.emptyHistory(list)
+
     override suspend fun upsertListItemRows(rows: List<JsonObject>): Unit = rest.upsertListItemRows(rows)
 
     override suspend fun patchListItemRow(
@@ -233,7 +357,8 @@ public class SupabaseSharedListBackend(
         itemName: String?,
         itemEmoji: String?,
         targetName: String?,
-    ): Unit = rest.logActivity(listId, action, displayName, itemName, itemEmoji, targetName)
+        itemCount: Int?,
+    ): Unit = rest.logActivity(listId, action, displayName, itemName, itemEmoji, targetName, itemCount)
 
     override suspend fun fetchMyDisplayName(): String? = rest.fetchMyDisplayName()
 

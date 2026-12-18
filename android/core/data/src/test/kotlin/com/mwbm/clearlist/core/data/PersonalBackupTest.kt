@@ -650,4 +650,29 @@ class PersonalBackupTest {
             assertEquals(listOf(mine.id.toString().lowercase()), server.calls[2].second)
             assertEquals("[]", prefs.getString(PersonalBackup.forgetKey("user-a")))
         }
+
+    /**
+     * Groups on the backup (docs/groups/DESIGN.md §5.7, §8): a group root is sent whenever any of its lists is, even when the group
+     * is archived itself (D16), and the batches write the group before its lists.
+     */
+    @Test
+    fun `the backup sends a group root with its lists, group first`() {
+        val group = ClearList(name = "Holiday", layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP, isArchived = true)
+        val packing = ClearList(name = "Packing", groupId = group.id)
+        val plain = ClearList(name = "Plain")
+        val all = listOf(packing, plain, group)
+        val sent = PersonalBackup.backedUp(all, ClearList.UNASSIGNED_SCOPE)
+        // The archived group root isn't a list in its own right, but its lists' group_id names it.
+        assertEquals(setOf(group.id, packing.id, plain.id), sent.map { it.id }.toSet())
+        assertTrue(sent.indexOf(group) < sent.indexOf(packing))
+        val rows = sent.map { SupabaseRows.list(it, "user-1", soleWriter = true, backup = true) }
+        val batches = SupabaseRows.listBatches(rows)
+        val order = batches.flatten().map { (it["name"] as JsonPrimitive).content }
+        assertTrue(order.indexOf("Holiday") < order.indexOf("Packing"), order.toString())
+        // A group with no lists in the backup isn't sent on its own when archived.
+        assertEquals(listOf(plain.id), PersonalBackup.backedUp(listOf(plain, group), ClearList.UNASSIGNED_SCOPE).map { it.id })
+        // The rows carry all five structure columns: the group's layout, and its lists' group.
+        assertEquals(JsonPrimitive("group"), rows[0]["layout"])
+        assertEquals(JsonPrimitive(group.id.toString()), rows[1]["group_id"])
+    }
 }

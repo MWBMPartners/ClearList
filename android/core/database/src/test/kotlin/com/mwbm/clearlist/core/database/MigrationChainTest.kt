@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * The whole chain, from every version a user can still hold. Each version n from 1 to 8 is built from its exported schema
+ * The whole chain, from every version a user can still hold. Each version n from 1 to 9 is built from its exported schema
  * with two rows in every table it has (one with every column set to an awkward value, one with every nullable column null),
  * then taken to the current version both ways the app can meet it: [MigrationTestHelper.runMigrationsAndValidate] with every
  * migration, and the app's own opener, [ClearlistDatabase.open]. Every row must come out with every value it went in with,
@@ -56,11 +56,11 @@ class MigrationChainTest {
     )
 
     @Test
-    fun `every version from 1 to 8 opens at 9 with everything it held`() =
+    fun `every version from 1 to 9 opens at 10 with everything it held`() =
         runTest {
             val current = ClearlistDatabase.VERSION
-            assertEquals(9, current)
-            for (version in 1..8) {
+            assertEquals(10, current)
+            for (version in 1..9) {
                 // Through the migration test helper.
                 val seeded = seed(version)
                 val migrated = helper.runMigrationsAndValidate(current, ClearlistMigrations.all)
@@ -131,7 +131,7 @@ class MigrationChainTest {
         currentTables: Map<String, Table>,
         query: suspend (String) -> List<Map<String, Any?>>,
     ) {
-        assertTrue("$label: version 9 has every table version ${seeded.version} had", currentTables.keys.containsAll(seeded.tables.keys))
+        assertTrue("$label: version 10 has every table version ${seeded.version} had", currentTables.keys.containsAll(seeded.tables.keys))
         for ((name, table) in currentTables) {
             val actual = query("SELECT * FROM `$name`").map { canonical(it) }.sorted()
             val before = seeded.rows[name].orEmpty()
@@ -139,8 +139,10 @@ class MigrationChainTest {
                 before
                     .map { row ->
                         val whole = LinkedHashMap<String, Any?>(row)
-                        // A column added after the seeded version: nullable ones start null, `hadNone` starts 0.
-                        for (column in table.columns) if (column.name !in whole) whole[column.name] = if (column.notNull) 0L else null
+                        // A column added after the seeded version: nullable ones start null, `hadNone` starts 0, and List Rules start Everyday.
+                        for (column in table.columns) {
+                            if (column.name !in whole) whole[column.name] = if (column.notNull) (NEW_DEFAULTS[column.name] ?: 0L) else null
+                        }
                         canonical(whole)
                     }.sorted()
             assertEquals("$label: $name", expected, actual)
@@ -267,6 +269,16 @@ class MigrationChainTest {
         }
 
     private companion object {
+        /** The columns version 10 added that don't start at 0: the Everyday rules, and a list that follows its group (all on but approval). */
+        val NEW_DEFAULTS: Map<String, Long> =
+            mapOf(
+                "ruleMembersAdd" to 1L,
+                "ruleMembersTick" to 1L,
+                "ruleMembersClear" to 1L,
+                "ruleMembersDeleteOwn" to 1L,
+                "rulesFollowGroup" to 1L,
+            )
+
         const val UNICODE_TEXT = "Zoë's crème brûlée 🍮 — 家族 👨‍👩‍👧‍👦 \"party\" &"
         const val NANOS_INSTANT = "2026-10-28T09:15:30.123456789Z"
         const val ROUND_INSTANT = "2026-01-01T00:00:00.000000000Z"

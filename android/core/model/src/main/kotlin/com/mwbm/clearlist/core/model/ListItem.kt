@@ -71,6 +71,17 @@ public data class ListItem(
     val currency: String? = null,
     /** How to get to the next plan ("walk", "drive", "transit"; M6). No UI in M5. */
     val travelModeToNext: String? = null,
+    /** Who added it, as an account id (`list_items.user_id`, lowercased); null until a pull fills it (D20). */
+    val addedByUserId: String? = null,
+    /** Who ticked it, as an account id the server stamped (`checked_by_id`, D25). */
+    val checkedByUserId: String? = null,
+    /**
+     * A tick waiting for an admin (D33): stored unticked, with who, when and their display name. All three or none, and
+     * never with [isChecked]. Server-written.
+     */
+    val tickPendingBy: String? = null,
+    val tickPendingAt: Instant? = null,
+    val tickPendingName: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
     /** The newest widget/watch toggle accepted from each source, by sequence (iOS `extensionToggleSequencesJSON`). Device-only. */
@@ -81,6 +92,9 @@ public data class ListItem(
      * item is never crossed out, even with a leftover [crossedOutAt] (an older build ticked it; ModelsListItem.swift:149-152).
      */
     val isCrossedOut: Boolean get() = crossedOutAt != null && !isChecked
+
+    /** Waiting for an admin to confirm a tick (D33): shown unticked, with a clock. */
+    val isTickPending: Boolean get() = tickPendingBy != null && !isChecked
 
     /**
      * Still to get: neither collected nor crossed out; every "remaining" count uses this. It reads the raw [crossedOutAt]:

@@ -4,7 +4,12 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.featureslogic.GroupLogic
+import com.mwbm.clearlist.core.featureslogic.ItemActor
+import com.mwbm.clearlist.core.featureslogic.ItemRuleText
+import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ListStats
+import com.mwbm.clearlist.core.featureslogic.TickReply
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.model.ActivityAction
@@ -12,6 +17,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.ShareRole
@@ -19,6 +25,9 @@ import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
+import com.mwbm.clearlist.core.network.GroupMoveReply
+import com.mwbm.clearlist.core.network.HistoryPage
+import com.mwbm.clearlist.core.network.ItemRemoval
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.MembersState
@@ -26,7 +35,12 @@ import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
+import com.mwbm.clearlist.core.network.RestoreReply
+import com.mwbm.clearlist.core.network.ReviewAction
+import com.mwbm.clearlist.core.network.ReviewReply
+import com.mwbm.clearlist.core.network.RulesReply
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.StoredTick
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.VoteRows
 import com.mwbm.clearlist.core.network.isHasBillsRefusal
@@ -43,6 +57,7 @@ import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import com.mwbm.clearlist.core.sync.RemoteListShape
 import com.mwbm.clearlist.core.sync.SerialItemPushCoordinator
+import com.mwbm.clearlist.core.sync.ServerRules
 import com.mwbm.clearlist.core.sync.SharedPullCursor
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
@@ -55,8 +70,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -168,6 +186,25 @@ public class SharedListSyncEngine(
     /** Items a collaborator just changed, for three seconds (drives the row glow). */
     public val recentlyChangedItemIds: StateFlow<Set<UUID>> get() = recentlyChanged.asStateFlow()
 
+    // Item rules (docs/groups/DESIGN.md §5.2): what the server accepted but did not apply, said to whoever is looking.
+    private val ruleRefusalFlow = MutableSharedFlow<RuleRefusal>(extraBufferCapacity = REFUSAL_BUFFER)
+
+    /**
+     * An add, tick or removal the server accepted but did not apply (the removal rule or the List Rules): the screen shows the
+     * words once. The change has been undone locally (the list is pulled again), so nothing stays queued.
+     */
+    public val ruleRefusals: SharedFlow<RuleRefusal> get() = ruleRefusalFlow.asSharedFlow()
+
+    private val notAddedTold = HashSet<UUID>()
+
+    private val optimisticPending = MutableStateFlow<Set<UUID>>(emptySet())
+
+    /**
+     * Items this person just ticked under an approval list, until the server's reply says pending or refused: shown as waiting
+     * from the first moment (§5.2 "Ticks").
+     */
+    public val optimisticPendingTickIds: StateFlow<Set<UUID>> get() = optimisticPending.asStateFlow()
+
     /** Lists whose realtime channel is joined, and the screens holding each one. */
     private val subscribedLists = HashSet<UUID>()
     private var subscriberCounts = ListSubscriberCounts()
@@ -259,6 +296,29 @@ public class SharedListSyncEngine(
     private val accountScope: String get() = configuredLease?.scope ?: ClearList.GUEST_SCOPE
     private val pullCursor: SharedPullCursor get() = SharedPullCursor(prefs, accountScope)
     private val myUserId: String? get() = auth.currentUserId?.lowercase()
+
+    /**
+     * Who this person is on [list] for the item rules: an unshared list is theirs alone; on a shared one their role is the
+     * list's, and they are an admin when they own it or the members state says so (a trip's or group's delegated admin, P2).
+     * Until the members state has been read, the owner is the only admin known.
+     */
+    public fun itemActor(list: ClearList): ItemActor {
+        if (!list.isSharedRemotely) return ItemActor.owner(myUserId)
+        val role = list.shareRole ?: ShareRole.EDITOR
+        val me = myUserId
+        val state = membersStateByList.value[treeOf[list.id] ?: list.id]
+        val admin =
+            role == ShareRole.OWNER ||
+                state?.member(me)?.isAdmin == true ||
+                state?.groupMembers?.firstOrNull { it.userId == me }?.isAdmin == true
+        return ItemActor(me, role, admin)
+    }
+
+    /** Whether this person may remove [item] from [list] under its rules, in any way (D20). A list that isn't shared has no rules. */
+    public fun canRemove(
+        item: ListItem,
+        list: ClearList,
+    ): Boolean = !list.isSharedRemotely || ItemRules.canRemove(item, itemActor(list), list.rules)
 
     /** "Someone" until the profile name has loaded. */
     public val myName: String get() = cachedDisplayName ?: "Someone"
@@ -579,6 +639,32 @@ public class SharedListSyncEngine(
         }
     }
 
+    /**
+     * Call before clearing ticked items in bulk (Clear Collected, a finished shop): one `cleared` row for the feed ("Sam cleared 6
+     * ticked items", D28), then each item's tombstone as for a single removal, without a `deleted` row apiece.
+     */
+    public fun itemsWillBeCleared(
+        items: List<ListItem>,
+        list: ClearList,
+    ) {
+        if (items.isEmpty() || !syncs(list)) return
+        if (list.isSharedViewer) {
+            pullCursor.restart(list.id)
+            return
+        }
+        val deletes = items.map { QueuedDelete(it.id.toString(), list.id.toString()) }
+        for ((item, delete) in items.zip(deletes)) {
+            itemJournal.removeItem(item.id)
+            queuedUpsertItemIds.remove(item.id.toString())
+            enqueueDelete(delete)
+        }
+        persistQueues()
+        launch {
+            backend.logActivity(list.id, ActivityAction.CLEARED, cachedDisplayName, null, null, itemCount = items.size)
+            for (delete in deletes) sendQueuedDelete(delete)
+        }
+    }
+
     /** Write-through for one item: journal first, then one request at a time. */
     public fun pushItem(
         item: ListItem,
@@ -589,6 +675,10 @@ public class SharedListSyncEngine(
         val fields = SyncedItemFields.from(item.fitServerBounds())
         val baseline = itemPushCoordinator.sentFields[item.id] ?: serverFields[item.id]
         noteAlerts(item, list, fields, baseline)
+        // Under approval a member's tick shows as waiting at once, until the server's reply settles it (§5.2 "Ticks").
+        if (fields.isChecked && baseline?.isChecked != true && list.rules.tickApproval && !itemActor(list).isAdmin) {
+            optimisticPending.value = optimisticPending.value + item.id
+        }
         itemJournal.record(item.id, list.id, fields, baseline)
         // Journal before starting I/O: the process may die before the request fails.
         enqueueUpsert(item.id)
@@ -653,7 +743,7 @@ public class SharedListSyncEngine(
                     launch { alerts.itemCollected(list.id, ListStats(store.items(list.id, list.copyScope), null).allCollected) }
                 ListAlertKind.GIVEN -> alerts.itemGiven(item.id, list.id)
                 ListAlertKind.NOTED -> alerts.itemNoted(item.id, list.id)
-                ListAlertKind.SHOPPING -> Unit
+                ListAlertKind.SHOPPING, ListAlertKind.REVIEWED -> Unit
             }
         }
     }
@@ -711,9 +801,51 @@ public class SharedListSyncEngine(
         } else {
             val patch = entry.fields.changes(baseline)
             if (patch.isEmpty()) return
-            if (!backend.patchListItemRow(itemId, patch)) backend.upsertListItemRows(listOf(fullBody))
+            if ("is_checked" in patch) {
+                // A tick is asked back with its stored state: under approval or a refusal it isn't what was sent (§5.3).
+                val storedTick = backend.patchListItemRowStored(itemId, patch)
+                if (storedTick == null) {
+                    backend.upsertListItemRows(listOf(fullBody))
+                } else {
+                    readTickReply(itemId, list, sentChecked = patch["is_checked"]?.let { it.toString() == "true" } == true, storedTick)
+                }
+            } else if (!backend.patchListItemRow(itemId, patch)) {
+                backend.upsertListItemRows(listOf(fullBody))
+            }
         }
         if (isCurrentOperation()) serverFields[itemId] = entry.fields
+    }
+
+    /**
+     * What the server stored for a tick. Pending or refused: the sender's next pull brings the stored state, so the full pull is
+     * asked for now. [serverFields] stays what was sent, which makes that pull take the server's value over the local tick.
+     */
+    private fun readTickReply(
+        itemId: UUID,
+        list: ClearList,
+        sentChecked: Boolean,
+        stored: StoredTick,
+    ) {
+        optimisticPending.value = optimisticPending.value - itemId
+        when (ItemRules.tickReply(sentChecked, stored.isChecked, stored.tickPendingBy, myUserId)) {
+            TickReply.ACCEPTED -> Unit
+            TickReply.PENDING -> resync(list.id)
+            TickReply.REFUSED -> refused(list.id, RuleRefusal.Kind.TICK)
+        }
+    }
+
+    /** The server accepted something and did not apply it: undo it here with a full pull, and tell whoever is looking. */
+    private fun refused(
+        listId: UUID,
+        kind: RuleRefusal.Kind,
+    ) {
+        resync(listId)
+        ruleRefusalFlow.tryEmit(RuleRefusal(listId, kind))
+    }
+
+    private fun resync(listId: UUID) {
+        pullCursor.restart(listId)
+        launch { reconcile(listId) }
     }
 
     private suspend fun sendListMetadata(listId: UUID) {
@@ -1148,6 +1280,8 @@ public class SharedListSyncEngine(
         withLease {
             // Sharing a trip shares the whole tree, from its root (M5 §4.2; ServicesSharedListSyncEngine.swift:690-691).
             if (requireList(listId).isTripNode) return@withLease shareTree(listId, inviteRole)
+            // Sharing a group shares its root and every list in it, present and future (D7, D38).
+            if (requireList(listId).isGroup && !requireList(listId).isSharedRemotely) return@withLease shareGroupInLease(listId, inviteRole)
             val uid = myUserId
             if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
             var list = requireList(listId)
@@ -1321,6 +1455,214 @@ public class SharedListSyncEngine(
             }
             throw e
         }
+    }
+
+    /**
+     * The first share of a group (docs/groups/DESIGN.md D38): the group root and the lists in it as sole-writer rows (the group
+     * first), the owner's membership on the root, every list's items, then the invite on the root. Every list becomes the owner's
+     * shared copy. Sharing one list of a group stays [shareList].
+     */
+    public suspend fun shareGroup(
+        groupId: UUID,
+        inviteRole: InviteRole = InviteRole.EDITOR,
+    ): ShareInvite = withLease { shareGroupInLease(groupId, inviteRole) }
+
+    private suspend fun shareGroupInLease(
+        groupId: UUID,
+        inviteRole: InviteRole,
+    ): ShareInvite =
+        run {
+            val uid = myUserId
+            if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
+            val group = requireList(groupId)
+            if (!group.isGroup) throw SharedListError.JoinFailed("This isn't a group.")
+            val mine =
+                store.allLists().filter { list ->
+                    if (list.isSharedRemotely) {
+                        list.sharedAccountScope == accountScope && list.shareRole == ShareRole.OWNER
+                    } else {
+                        list.backupAccountScope == ClearList.UNASSIGNED_SCOPE || list.backupAccountScope == accountScope
+                    }
+                }
+            if (!group.isVisible(accountScope) ||
+                !(
+                    group.isSharedRemotely ||
+                        group.backupAccountScope == ClearList.UNASSIGNED_SCOPE ||
+                        group.backupAccountScope == accountScope
+                )
+            ) {
+                throw SharedListError.JoinFailed(
+                    "This list belongs to another backup account. Make a personal copy before sharing it from this account.",
+                )
+            }
+            val ids =
+                listOf(groupId) + mine.filter { it.groupId == groupId }.map { it.id }.distinct()
+            loadMyDisplayName()
+            requireList(groupId)
+            val all =
+                ids.mapNotNull { id ->
+                    store.updateList(id, accountScope) { it.copy(backupAccountScope = accountScope) }
+                    store.fitToServerBounds(id, accountScope)
+                }
+            val sent = all.map { (list, _) -> list.id to SyncedListMetadata.from(list) }
+            val outbound =
+                all.flatMap { (list, items) ->
+                    items.map { item ->
+                        val (attributed, row) = ItemAttribution.firstPushRow(item, list.id, uid, cachedDisplayName, soleWriter = true)
+                        if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it, list.copyScope) }
+                        Triple(list.id, item.id, SyncedItemFields.from(attributed)) to row
+                    }
+                }
+            backend.upsertListRows(all.map { (list, _) -> SupabaseRows.list(list, uid, soleWriter = true) })
+            requireList(groupId)
+            for ((id, fields) in sent) {
+                val current = store.list(id, accountScope) ?: continue
+                listMetadataJournal.receive(fields, SyncedListMetadata.from(current), id)
+            }
+            persistQueues()
+            backend.bootstrapOwnerMembership(groupId, cachedDisplayName)
+            val lists = all.map { it.first }
+            try {
+                requireList(groupId)
+                backend.upsertListItemRows(outbound.map { it.second })
+                requireList(groupId)
+                for ((key, _) in outbound) {
+                    val (listId, itemId, fields) = key
+                    serverFields[itemId] = fields
+                    itemJournal.remember(fields, itemId, listId)
+                }
+                persistQueues()
+                markGroupShared(lists, uid)
+                backend.createShareInvite(groupId, inviteRole)
+            } catch (e: Exception) {
+                if (e !is CancellationException && isCurrentOperation()) runCatching { markGroupShared(lists, uid) }
+                throw e
+            }
+        }
+
+    /**
+     * Moves a list into a shared group (docs/groups/DESIGN.md D13, §5.2): online only. A list not yet on the server first goes up
+     * as sole-writer rows with its items (as a share does, without an invite), then the server moves it, then the group is pulled so
+     * the list shows as the group's. A refusal throws the `GroupError` unchanged.
+     */
+    public suspend fun moveListIntoGroup(
+        listId: UUID,
+        groupId: UUID,
+    ): GroupMoveReply =
+        withLease {
+            val uid = myUserId
+            if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
+            var list = requireList(listId)
+            if (!list.isSharedRemotely) {
+                loadMyDisplayName()
+                store.updateList(listId, accountScope) { it.copy(backupAccountScope = accountScope) }
+                val (bounded, items) = store.fitToServerBounds(listId, accountScope) ?: throw CancellationException("The list is gone")
+                list = bounded
+                val outbound =
+                    items.map { item ->
+                        val (attributed, row) = ItemAttribution.firstPushRow(item, listId, uid, cachedDisplayName, soleWriter = true)
+                        if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it, list.copyScope) }
+                        Triple(item.id, SyncedItemFields.from(attributed), row)
+                    }
+                val sentMetadata = SyncedListMetadata.from(list)
+                backend.upsertListRows(listOf(SupabaseRows.list(list, uid, soleWriter = true)))
+                list = requireList(listId)
+                listMetadataJournal.receive(sentMetadata, SyncedListMetadata.from(list), listId)
+                backend.upsertListItemRows(outbound.map { it.third })
+                for ((itemId, fields, _) in outbound) {
+                    serverFields[itemId] = fields
+                    itemJournal.remember(fields, itemId, listId)
+                }
+                persistQueues()
+                markShared(listId, uid)
+            }
+            val reply = backend.groupAddList(groupId, listId)
+            // The list is the group's now: its owner, its rules and its group come from the server's row.
+            backend.fetchRemoteList(listId)?.let { remote -> applyRemoteList(remote, requireList(listId)) }
+            reply
+        }
+
+    /** Takes a list out of its shared group (D14): online only; the server's row says what became of the list. */
+    public suspend fun moveListOutOfGroup(listId: UUID): GroupMoveReply =
+        withLease {
+            val reply = backend.groupRemoveList(listId)
+            val current = store.list(listId, accountScope)
+            val remote = runCatching { backend.fetchRemoteList(listId) }.getOrNull()
+            if (current != null && remote != null) {
+                applyRemoteList(remote, current)
+            } else if (current != null) {
+                handleRevocation(listId)
+            }
+            reply
+        }
+
+    /** The owner sets the list's (or group's) rules, or resets a grouped list to follow its group (D30, D31). */
+    public suspend fun setListRules(
+        listId: UUID,
+        rules: ListRules?,
+    ): RulesReply =
+        withLease {
+            val reply = if (rules == null) backend.followGroupRules(listId) else backend.setListRules(listId, rules)
+            store.updateList(listId, accountScope) {
+                it.copy(rules = reply.rules, rulesFollowGroup = reply.followGroup, rulesRev = reply.rev)
+            }
+            // A group's rules are copied into every list that follows it, in the same transaction on the server: read them again.
+            if (store.list(listId, accountScope)?.isGroup == true) reconcileAllShared()
+            reply
+        }
+
+    /** Admins confirm or reject pending ticks, or the ticker withdraws one (D33). */
+    public suspend fun reviewTicks(
+        listId: UUID,
+        items: List<UUID>,
+        action: ReviewAction,
+    ): ReviewReply =
+        withLease {
+            val reply = backend.reviewTicks(listId, items, action)
+            // The ticker is told by the server from this call (P6); a withdraw sends nothing.
+            if (action != ReviewAction.WITHDRAW) alerts?.tellReviewed(listId)
+            optimisticPending.value = optimisticPending.value - items.toSet()
+            resync(listId)
+            reply
+        }
+
+    /** The history's page (D18): admins see everything removed in the last 30 days, others only what they added. */
+    public suspend fun itemHistory(
+        listId: UUID,
+        before: String? = null,
+    ): HistoryPage = withLease { backend.itemHistory(listId, before, HISTORY_PAGE) }
+
+    /** Restores history entries with one tap (D23); the list is pulled so they show again. */
+    public suspend fun restoreItems(
+        listId: UUID,
+        items: List<UUID>,
+    ): RestoreReply =
+        withLease {
+            val reply = backend.restoreItems(listId, items)
+            // The restored rows are live again with a newer `updated_at`: a forced full pull brings them in.
+            resync(listId)
+            reply
+        }
+
+    /** Admins empty the history early (scope 15); the count the server scrubbed. */
+    public suspend fun emptyItemHistory(listId: UUID): Int = withLease { backend.emptyItemHistory(listId) }
+
+    /** The group and every list in it become the owner's shared copies, in one transaction (D38). */
+    private suspend fun markGroupShared(
+        lists: List<ClearList>,
+        ownerId: String,
+    ) {
+        val shared =
+            lists.mapNotNull { store.list(it.id, accountScope) }.map {
+                it.copy(isSharedRemotely = true, sharedAccountScope = accountScope, shareRole = ShareRole.OWNER, shareOwnerId = ownerId)
+            }
+        rowsTurn { store.saveLists(shared) }
+        for (list in shared) {
+            sharedListIds += list.id
+            treeOf[list.id] = list.id
+            sharedRootIds += list.id
+        }
+        for (list in shared) store.list(list.id, accountScope)?.let(::openChannel)
     }
 
     /** Every list of [tree] becomes the owner's shared copy, stops filed, in one transaction; returns the root as stored. */
@@ -2057,12 +2399,32 @@ public class SharedListSyncEngine(
         reconcileAllRunner.run {
             withContext(AccountOperation(lease)) {
                 if (!isCurrentOperation()) return@withContext
-                importRemoteSharedLists()
+                val direct = importRemoteSharedLists()
                 if (!isCurrentOperation()) return@withContext
+                if (direct != null) {
+                    importGroupLists(direct)
+                    if (!isCurrentOperation()) return@withContext
+                }
                 rebuildSharedListCache()
                 // A tree is reconciled once, through its root (M5 §4.1).
                 for (rootId in sharedRootIds.toList()) reconcileUnit(rootId)
+                if (direct != null && isCurrentOperation()) revokeEndedGroupAccess(direct)
             }
+        }
+    }
+
+    /**
+     * Access through a group that ended (the group's copy was revoked by its pull): a list held only through it goes read-only and
+     * archived, as for any revocation. A list with a membership of its own in [direct] stays, at that role.
+     */
+    private suspend fun revokeEndedGroupAccess(direct: Map<UUID, ShareRole>) {
+        for (list in store.sharedLists(accountScope)) {
+            val groupId = list.groupId ?: continue
+            if (list.shareRole == ShareRole.REVOKED || list.shareRole == ShareRole.OWNER) continue
+            val group = store.list(groupId, accountScope) ?: continue
+            if (!group.isGroup || group.shareRole != ShareRole.REVOKED) continue
+            val own = direct[list.id]
+            if (own == null) handleRevocation(list.id) else setShareRole(own, list)
         }
     }
 
@@ -2072,24 +2434,27 @@ public class SharedListSyncEngine(
      * membership was granted again. A local list stays private unless it's
      * already shared.
      */
-    private suspend fun importRemoteSharedLists() {
-        if (!auth.isAuthenticated) return
+    private suspend fun importRemoteSharedLists(): Map<UUID, ShareRole>? {
+        if (!auth.isAuthenticated) return null
         val shares =
             try {
                 backend.fetchMyShares()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                return
+                return null
             }
-        if (!isCurrentOperation()) return
+        if (!isCurrentOperation()) return null
+        val direct = HashMap<UUID, ShareRole>()
         for (share in shares) {
             val listId = runCatching { UUID.fromString(share.listId) }.getOrNull() ?: continue
             val role = ShareRole.fromRaw(share.role) ?: ShareRole.EDITOR
+            direct[listId] = role
             val existing = store.list(listId, accountScope)
             if (existing != null && existing.shareRole != ShareRole.REVOKED) {
-                // Memberships exist only on a trip's root; its role is every stop's (M5 §4.7).
-                if (existing.isSharedRemotely) setTreeShareRole(role, existing)
+                // Memberships exist only on a trip's root; its role is every stop's (M5 §4.7). A grouped list's role is the higher of
+                // its own and its group's (D6), so a pass never lowers what the group gives.
+                if (existing.isSharedRemotely) setTreeShareRole(effectiveRole(existing, role), existing)
                 continue
             }
             val remote =
@@ -2101,7 +2466,7 @@ public class SharedListSyncEngine(
                     null
                 }
             if (remote == null || remote.deletedAt != null) continue
-            if (!isCurrentOperation()) return
+            if (!isCurrentOperation()) return null
             // A join or another pass may have created the copy meanwhile.
             val current = store.list(listId, accountScope)
             if (current != null) {
@@ -2120,6 +2485,96 @@ public class SharedListSyncEngine(
                     budget = ServerBounds.amount(remote.budget),
                 )
             activateSharedCopy(created, role, remote.userId, SyncedListMetadata.from(remote))
+        }
+        return direct
+    }
+
+    /**
+     * The higher of [direct] and the role the group gives [list] (D6): the group's copy here, when it is live. A list whose group
+     * can't be read here has only [direct].
+     */
+    private suspend fun effectiveRole(
+        list: ClearList,
+        direct: ShareRole?,
+    ): ShareRole {
+        val group = list.groupId?.let { store.list(it, accountScope) }?.takeIf { it.isGroup && it.shareRole != ShareRole.REVOKED }
+        return GroupLogic.higher(direct, group?.shareRole) ?: direct ?: ShareRole.EDITOR
+    }
+
+    /**
+     * A shared group's lists (docs/groups/DESIGN.md §5.2, §5.23): each live list in the group is imported as a shared copy with the
+     * higher of the group role and any list-level role; a list that left the group, or whose group access ended, is revoked unless it
+     * has a membership of its own (then it stays, with that role). A list-level membership whose group can't be read is a normal
+     * list: it never reaches here. [direct] is this account's own list-level roles.
+     */
+    private suspend fun importGroupLists(direct: Map<UUID, ShareRole>) {
+        val local = store.sharedLists(accountScope)
+        val groups = local.filter { it.isGroup && it.shareRole != ShareRole.REVOKED }
+        for (group in groups) {
+            val groupRole = group.shareRole ?: ShareRole.EDITOR
+            val here = local.filter { it.groupId == group.id }
+            val rows =
+                try {
+                    backend.fetchGroupLists(group.id, here.map { it.id })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    continue
+                }
+            if (!isCurrentOperation()) return
+            val live = HashSet<UUID>()
+            for (remote in rows.rows) {
+                val id = runCatching { UUID.fromString(remote.id) }.getOrNull() ?: continue
+                val existing = store.list(id, accountScope)
+                if (remote.deletedAt != null) {
+                    // Deleted by its owner: nobody keeps it, as a revoked list.
+                    if (existing != null &&
+                        existing.shareRole != ShareRole.OWNER &&
+                        existing.shareRole != ShareRole.REVOKED
+                    ) {
+                        handleRevocation(id)
+                    }
+                    continue
+                }
+                live += id
+                val role = GroupLogic.higher(direct[id], groupRole) ?: groupRole
+                val metadata = SyncedListMetadata.from(remote)
+                when {
+                    existing == null ->
+                        activateSharedCopy(
+                            ServerRules.apply(
+                                remote,
+                                ClearList(
+                                    id = id,
+                                    name = remote.name,
+                                    listType = ListType.fromRaw(remote.listType),
+                                    emoji = remote.emoji,
+                                    accentColorHex = remote.accentColorHex,
+                                    budget = ServerBounds.amount(remote.budget),
+                                ),
+                            ),
+                            role,
+                            remote.userId,
+                            metadata,
+                        )
+                    existing.shareRole == ShareRole.REVOKED -> activateSharedCopy(existing, role, remote.userId, metadata)
+                    else -> if (existing.isSharedRemotely) setShareRole(role, existing)
+                }
+            }
+            // A page that wasn't full tells us what's gone: a list of this group that isn't there any more left it (D14).
+            if (rows.complete) {
+                for (stale in here) {
+                    if (stale.id in live || stale.shareRole == ShareRole.REVOKED || stale.shareRole == ShareRole.OWNER) continue
+                    if (direct[stale.id] == null) handleRevocation(stale.id) else setShareRole(direct.getValue(stale.id), stale)
+                }
+            }
+        }
+        // Losing a list-level membership while still in the group only lowers the role (D6).
+        for ((id, _) in direct) {
+            val list = store.list(id, accountScope) ?: continue
+            if (list.shareRole == ShareRole.REVOKED || !list.isSharedRemotely) continue
+            val group = list.groupId?.let { store.list(it, accountScope) } ?: continue
+            if (group.isGroup && group.shareRole != ShareRole.REVOKED) setShareRole(effectiveRole(list, direct[id]), list)
         }
     }
 
@@ -2499,6 +2954,18 @@ public class SharedListSyncEngine(
         val existing = store.item(itemId, accountScope)?.takeIf { it.listId == list.id }?.item
 
         if (remote.deletedAt != null) {
+            // An add the server stored as a "not added" tombstone (D34): the adder is told once, and only of a recent one.
+            if (ServerRules.isNotAdded(remote) &&
+                remote.userId?.lowercase() == myUserId &&
+                notAddedTold.add(itemId) &&
+                SupabaseTimestamp
+                    .parse(
+                        remote.removedAt ?: remote.deletedAt,
+                    )?.let { java.time.Duration.between(it, Instant.now()) < NOT_ADDED_WINDOW } ==
+                true
+            ) {
+                ruleRefusalFlow.tryEmit(RuleRefusal(list.id, RuleRefusal.Kind.ADD))
+            }
             serverFields.remove(itemId)
             itemJournal.removeItem(itemId)
             queuedUpsertItemIds.remove(key)
@@ -2524,7 +2991,7 @@ public class SharedListSyncEngine(
                 existing == null -> incoming
                 else -> incoming.merging(local, serverFields[itemId])
             }
-        store.saveItem(list.id, merged.applyTo(received), list.copyScope)
+        store.saveItem(list.id, ServerRules.apply(remote, merged.applyTo(received)), list.copyScope)
         serverFields[itemId] = incoming
         itemJournal.remember(incoming, itemId, list.id)
         queueWriter.request()
@@ -2576,7 +3043,7 @@ public class SharedListSyncEngine(
                 }
             val merged = listMetadataJournal.receive(incoming, local, current.id)
             // is_pinned and is_archived are personal: never applied from the server.
-            var applied = merged.applyTo(current)
+            var applied = ServerRules.apply(remote, merged.applyTo(current))
             if (applied.parentListId != current.parentListId) {
                 // Filed when it joined a trip, an everyday list again when it left one.
                 applied = TripTreeSync.refile(applied, wasStop = current.isStop)
@@ -2656,10 +3123,14 @@ public class SharedListSyncEngine(
             if (!isCurrentOperation() || delete !in queuedDeletes) return
             try {
                 prefs.flush()
-                if (backend.softDeleteListItem(UUID.fromString(delete.itemID))) {
-                    acknowledgeDelete(delete)
-                } else {
-                    resolveUnappliedDelete(delete)
+                when (backend.removeListItem(UUID.fromString(delete.itemID))) {
+                    ItemRemoval.REMOVED -> acknowledgeDelete(delete)
+                    // Accepted but not applied (D22): the row is live. Drop the tombstone, bring the item back with a full pull, say so.
+                    ItemRemoval.REFUSED -> {
+                        acknowledgeDelete(delete)
+                        refused(UUID.fromString(delete.listID), RuleRefusal.Kind.REMOVE)
+                    }
+                    ItemRemoval.NO_ROW -> resolveUnappliedDelete(delete)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -3081,6 +3552,15 @@ public class SharedListSyncEngine(
     internal val metadataJournal: ListMetadataJournal get() = listMetadataJournal
 
     public companion object {
+        /** Refusals the screens haven't taken yet. */
+        private const val REFUSAL_BUFFER = 8
+
+        /** The history's page size (the server's most is 200). */
+        public const val HISTORY_PAGE: Int = 100
+
+        /** A "not added" notice is for an add made just now, not for old history. */
+        private val NOT_ADDED_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(10)
+
         /**
          * Whether [me] (a user id, any case) muted the list whose [members] these are: their own row says so (iOS
          * `alertsMuted(listID:)`). Read a stop's through its root ([memberListId]).
@@ -3126,4 +3606,22 @@ public class SharedListSyncEngine(
         public val PUSH_DEBOUNCE: Duration = 400.milliseconds
         public val PULSE: Duration = 3.seconds
     }
+}
+
+/** An add, tick or removal the server accepted without applying (docs/groups/DESIGN.md D22, D35). */
+public data class RuleRefusal(
+    val listId: UUID,
+    val kind: Kind,
+) {
+    public enum class Kind { ADD, TICK, REMOVE, CLEAR }
+
+    /** What the person reads (OWNER REVIEW; no promise about anything the server decides). */
+    public val text: String
+        get() =
+            when (kind) {
+                Kind.REMOVE -> ItemRuleText.ONLY_ADMINS_DELETE
+                Kind.CLEAR -> ItemRuleText.ONLY_ADMINS_CLEAR
+                Kind.ADD -> ItemRuleText.ONLY_ADMINS_ADD
+                Kind.TICK -> ItemRuleText.TICK_NOT_ALLOWED
+            }
 }

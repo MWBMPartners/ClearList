@@ -85,6 +85,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
@@ -98,12 +99,20 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.WeatherHour
+import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.platform.AskForNotifications
 import com.mwbm.clearlist.core.platform.ListenForShakes
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.platform.rememberMicrophoneAccess
 import com.mwbm.clearlist.feature.barcode.BarcodeScanner
+import com.mwbm.clearlist.feature.groups.HistoryPage
+import com.mwbm.clearlist.feature.groups.ListRulesPage
+import com.mwbm.clearlist.feature.groups.ListRulesState
+import com.mwbm.clearlist.feature.groups.PendingTickRowState
+import com.mwbm.clearlist.feature.groups.PendingTicksBanner
+import com.mwbm.clearlist.feature.groups.PendingTicksSheet
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.receipts.OcrScanSheet
@@ -120,6 +129,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
@@ -175,6 +185,14 @@ public class ListDetailActions(
     public val addBulk: (names: List<String>) -> Unit = {},
     /** Swipe left or the menu's Delete, with the four-second Undo; false when nothing was deleted. */
     public val onDeleteItem: ((ListItem) -> Boolean)? = null,
+    /** An admin approves or rejects waiting ticks, or the ticker withdraws one (docs/groups/DESIGN.md D33). */
+    public val onReviewTicks: ((List<UUID>, ReviewAction) -> Unit)? = null,
+    /** More ▸ Done and removed: the history of removed items, with restore (§5.3 9). Shared lists only. */
+    public val onOpenHistory: (() -> Unit)? = null,
+    /** The banner's Review: the sheet of waiting ticks (§5.3 8). */
+    public val onOpenReview: (() -> Unit)? = null,
+    /** More ▸ List Rules (§5.3 7). Shared lists only. */
+    public val onOpenRules: (() -> Unit)? = null,
     public val undoDelete: () -> Unit = {},
     public val onShare: (() -> Unit)? = null,
     public val onStartShopping: (() -> Unit)? = null,
@@ -332,7 +350,9 @@ public fun ListDetailScreen(
     /** The caller shows something over this screen (the template's Start List prompt): a shake does nothing. */
     callerPresenting: Boolean = false,
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val baseState by viewModel.state.collectAsStateWithLifecycle()
+    val itemRules by viewModel.itemRules.collectAsStateWithLifecycle()
+    val state = remember(baseState, itemRules) { baseState.copy(itemRules = itemRules) }
     val bills by viewModel.bills.collectAsStateWithLifecycle()
     val shakeSheet by viewModel.shake.collectAsStateWithLifecycle()
     val listensForShakes by viewModel.listensForShakes.collectAsStateWithLifecycle()
@@ -375,6 +395,10 @@ public fun ListDetailScreen(
     var sharingListId by rememberSaveable { mutableStateOf<String?>(null) }
     // More ▸ Activity (iOS `showActivityFeed`).
     var showingActivity by rememberSaveable { mutableStateOf(false) }
+    // More ▸ Done and removed, List Rules, and the review of waiting ticks (docs/groups/DESIGN.md §5.3 7-9).
+    var showingHistory by rememberSaveable { mutableStateOf(false) }
+    var showingRules by rememberSaveable { mutableStateOf(false) }
+    var showingReview by rememberSaveable { mutableStateOf(false) }
     // The list Start Shopping is under way for (iOS `showCombineSheet`, then `showShoppingMode`), as it was when tapped.
     var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     // The add bar's barcode button (iOS `showBarcodeScanner`).
@@ -434,6 +458,13 @@ public fun ListDetailScreen(
                 addFromBank = viewModel::addFromBank,
                 addBulk = viewModel::addBulk,
                 onDeleteItem = viewModel::deleteItem,
+                onReviewTicks = viewModel::reviewTicks,
+                onOpenHistory = {
+                    showingHistory = true
+                    viewModel.openHistory()
+                },
+                onOpenRules = { showingRules = true },
+                onOpenReview = { showingReview = true },
                 undoDelete = viewModel::undoDelete,
                 onOpenItem = { detailItemId = it.id.toString() },
                 onRenameItem = { item ->
@@ -529,6 +560,24 @@ public fun ListDetailScreen(
         key(sharing) { shareSheet(sharing, { sharingListId = null }) { back() } }
     }
     if (showingActivity) activitySheet(activity) { showingActivity = false }
+    if (showingHistory || showingRules || showingReview) {
+        // Each is a full page over the list: a box of its own, so they stack on it however the caller lays its screens out.
+        Box(Modifier.fillMaxSize()) {
+            state.content?.let { content ->
+                GroupSheets(
+                    viewModel,
+                    state,
+                    content,
+                    showingHistory,
+                    showingRules,
+                    showingReview,
+                    closeHistory = { showingHistory = false },
+                    closeRules = { showingRules = false },
+                    closeReview = { showingReview = false },
+                )
+            }
+        }
+    }
     addingToTripId?.let(UUID::fromString)?.let { adding -> key(adding) { addToTripSheet(adding) { addingToTripId = null } } }
     shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
@@ -781,6 +830,11 @@ internal fun ListDetailScreen(
             }
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
+            // Ticks waiting for an admin (docs/groups/DESIGN.md D33): the admin's banner with Review.
+            val waitingTicks = content.items.count { it.isTickPending }
+            if (state.itemRules.enforced && waitingTicks > 0 && ItemRules.canReview(state.itemRules.actor)) {
+                PendingTicksBanner(waitingTicks, onReview = { actions.onOpenReview?.invoke() })
+            }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
             bills.pick?.let { pick ->
                 BillPickBanner(pick, listAccent(content.list), { actions.onPickBill(pick.id) }, { actions.dismissBillPick(pick.id) })
@@ -1348,6 +1402,13 @@ private fun MoreMenu(
                             ),
                         )
                     }
+                    // Removed items are kept for 30 days and restorable (docs/groups/DESIGN.md D18); the rules are the owner's to set.
+                    actions.onOpenHistory?.let { open ->
+                        add(MenuEntry(stringResource(GroupsR.string.history_title), "arrow.uturn.backward", onClick = open))
+                    }
+                    actions.onOpenRules?.let { open ->
+                        add(MenuEntry(stringResource(GroupsR.string.rules_title), "slider.horizontal.3", onClick = open))
+                    }
                     actions.setAlertsMuted?.let { setMuted ->
                         add(
                             MenuEntry(
@@ -1563,3 +1624,68 @@ private fun ClearCollectedAlert(
 }
 
 private val TOOLBAR_HEIGHT = 52.dp
+
+/**
+ * The pages the group features open over the list (docs/groups/DESIGN.md §5.3 7-9): the review of waiting ticks, "Done and removed",
+ * and List Rules. Each is a full page over the list, closed by its Done.
+ */
+@Composable
+private fun GroupSheets(
+    viewModel: ListDetailViewModel,
+    state: ListDetailState,
+    content: ListDetailContent,
+    history: Boolean,
+    rules: Boolean,
+    review: Boolean,
+    closeHistory: () -> Unit,
+    closeRules: () -> Unit,
+    closeReview: () -> Unit,
+) {
+    if (review) {
+        val me = state.itemRules.actor
+        val waiting =
+            content.items.filter { it.isTickPending }.map {
+                PendingTickRowState(it.id, it.name, it.emoji, it.tickPendingName, isMine = ItemRules.canWithdraw(it, me))
+            }
+        PendingTicksSheet(
+            waiting,
+            canReview = ItemRules.canReview(me),
+            onApprove = { viewModel.reviewTicks(listOf(it), ReviewAction.CONFIRM) },
+            onReject = { viewModel.reviewTicks(listOf(it), ReviewAction.REJECT) },
+            onWithdraw = { viewModel.reviewTicks(listOf(it), ReviewAction.WITHDRAW) },
+            onApproveAll = { viewModel.reviewTicks(waiting.map { it.id }, ReviewAction.CONFIRM) },
+            onDone = closeReview,
+        )
+    }
+    if (history) {
+        val shown by viewModel.history.collectAsStateWithLifecycle()
+        shown?.let {
+            HistoryPage(
+                it,
+                onDone = {
+                    viewModel.closeHistory()
+                    closeHistory()
+                },
+                onRestore = viewModel::restoreFromHistory,
+                onEmpty = viewModel::emptyHistory,
+            )
+        }
+    }
+    if (rules) {
+        val list = content.list
+        ListRulesPage(
+            ListRulesState(
+                name = list.name,
+                rules = list.rules,
+                canEdit = list.shareRole == ShareRole.OWNER,
+                ownerName = content.participants.firstOrNull { it.id.equals(list.shareOwnerId, ignoreCase = true) }?.name,
+                followGroup = list.rulesFollowGroup.takeIf { list.isGrouped },
+            ),
+            onDone = closeRules,
+            onPreset = { preset -> preset.rules?.let(viewModel::setRules) },
+            onToggle = { toggle, on -> viewModel.setRules(toggle.set(list.rules, on)) },
+            onCustomise = { viewModel.setRules(list.rules) },
+            onReset = { viewModel.setRules(null) },
+        )
+    }
+}

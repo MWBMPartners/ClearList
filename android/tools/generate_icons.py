@@ -361,6 +361,12 @@ NOT_DRAWN = {
     "suitcase.rolling": "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
     "tray.and.arrow.down": "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift): Android draws tray",
     "bolt.horizontal": "Settings ▸ Smart Inbox ▸ Capture Shortcuts (ViewsInboxCaptureHelp.swift): Android draws bolt.fill",
+    # List groups and item rules (docs/groups/DESIGN.md §5.3): Android draws the nearest symbol it has.
+    "arrow.uturn.backward.circle": "Done and removed (ViewsListDetailView.swift:1384) and a refund's mark (ViewsInboxRow.swift:267): Android draws arrow.uturn.backward",
+    "clock.badge.checkmark": "The review sheet's heading (ViewsPendingTicksSheet.swift:32): Android draws clock",
+    "folder.badge.plus": "Move to Group… and New Group (ViewsHomeView.swift:1385, ViewsNewListSheet.swift:141): Android draws folder",
+    "rectangle.badge.minus": "Remove from Group (ViewsHomeView.swift:1383, ViewsGroupPage.swift:63): Android draws folder",
+    "rectangle.badge.plus": "Add lists (ViewsGroupPage.swift:75): Android draws square.on.square",
 }
 
 # How large a glyph sits inside a ring or disc, as a share of the icon (Material's circled icons use about this).

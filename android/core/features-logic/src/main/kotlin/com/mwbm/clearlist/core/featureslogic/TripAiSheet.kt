@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.common.TripAiStamp
+import com.mwbm.clearlist.core.network.GroupAdminText
 import com.mwbm.clearlist.core.network.TripAiPreferences
 import com.mwbm.clearlist.core.network.TripAiQuestions
 import com.mwbm.clearlist.core.network.TripAiRun
@@ -453,6 +454,22 @@ public object TripAiAdminRules {
             }
             Action.REMOVE -> Confirmation(TripAiText.removeAdminTitle(name), TripAiText.REMOVE_ADMIN_NOTE)
             Action.STEP_DOWN -> Confirmation(TripAiText.STEP_DOWN_TITLE, TripAiText.STEP_DOWN_NOTE)
+        }
+
+    /** The confirmation on a plain shared list or a group, where admins aren't about AI planning (iOS `GroupText.confirmation`, P2). */
+    public fun groupConfirmation(
+        action: Action,
+        name: String,
+        role: String,
+    ): Confirmation =
+        when (action) {
+            Action.MAKE ->
+                Confirmation(
+                    GroupAdminText.makeAdminTitle(name),
+                    GroupAdminText.ADMIN_POWERS + if (role == "viewer") " " + GroupAdminText.VIEWER_BECOMES_EDITOR else "",
+                )
+            Action.REMOVE -> Confirmation(GroupAdminText.removeAdminTitle(name), GroupAdminText.REMOVE_ADMIN_NOTE)
+            Action.STEP_DOWN -> Confirmation(GroupAdminText.STEP_DOWN_TITLE, GroupAdminText.STEP_DOWN_NOTE)
         }
 
     /** The "AI Planning Privacy" row: the caller's own permission for this trip, shown while it is "always". */
