@@ -85,11 +85,11 @@ describe("privacy policy", () => {
     expect(words).not.toContain("[POSTAL ADDRESS");
     for (const phrase of [
       "Last updated 28 November 2026.", "data controller", "[POSTAL ADDRESS — owner to supply]",
-      "[COMPANY NUMBER — owner to supply]", "Article 6(1)(b)", "coming in a later update",
+      "[COMPANY NUMBER — owner to supply]", "Article 6(1)(b)",
       "eu-west-1", "Standard Contractual Clauses", "https://ico.org.uk/make-a-complaint/",
       "aged 18 and over", "PECR regulation 6(4)", "clearlist.db", "90 days",
       "Apple Maps Server API", "WeatherKit", "Google Play services", "within one month",
-      "Booking import tells you before reading", "Receipt and bill scans do not yet show that notice",
+      "Booking import tells you before reading", "The first time you read a receipt or a bill with AI, the app tells you",
       "names from lists shared with you", "about 1.1 km", "about 11 km",
       "DraftPolicy",
     ]) expect(legalSource).toContain(phrase);

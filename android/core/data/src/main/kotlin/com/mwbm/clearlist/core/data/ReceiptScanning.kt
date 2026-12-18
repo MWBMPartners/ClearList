@@ -121,25 +121,34 @@ public class ClaudeReceiptService(
      * Throws [ClaudeReceiptError], [SupabaseError] or [ScanLimitError] (the month's scans are used up and there's no
      * personal key), or the transport's `IOException`; the scanner then reads the receipt on the device.
      */
-    public suspend fun parse(encode: suspend () -> ByteArray?): ParsedReceipt {
+    public suspend fun parse(encode: suspend () -> ByteArray?): ParsedReceipt = parseReporting(encode).receipt
+
+    /** A receipt read, and whether the person's own Anthropic key read it (GDPR sweep DEV-04). */
+    public data class AiRead(
+        val receipt: ParsedReceipt,
+        val usedPersonalKey: Boolean,
+    )
+
+    /** [parse], also saying whether the personal key read it: the direct route, or the fallback from the Edge Function. Routing is unchanged. */
+    public suspend fun parseReporting(encode: suspend () -> ByteArray?): AiRead {
         val viaSupabase = auth.isAuthenticated
         if (!viaSupabase && keys.apiKey == null) throw ClaudeReceiptError.NoApiKey()
         val jpeg = encode() ?: throw ClaudeReceiptError.ImageEncodingFailed()
         val base64 = Base64.getEncoder().encodeToString(jpeg)
         if (viaSupabase) {
             try {
-                return parseViaSupabase(base64)
+                return AiRead(parseViaSupabase(base64), false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 val key = keys.apiKey
                 if (key == null || !shouldRetryWithPersonalKey(e)) throw e
-                return parseDirect(base64, key)
+                return AiRead(parseDirect(base64, key), true)
             }
         }
         val key = keys.apiKey ?: throw ClaudeReceiptError.NoApiKey()
-        return parseDirect(base64, key)
+        return AiRead(parseDirect(base64, key), true)
     }
 
     private suspend fun parseDirect(
@@ -223,11 +232,15 @@ public class ReceiptScanner(
 
     public suspend fun read(
         photo: ReceiptPhoto,
+        onDeviceOnly: Boolean = false,
+        onPersonalKey: () -> Unit = {},
         onAiFailed: (message: String) -> Unit,
     ): ParsedReceipt {
-        if (ai.isConfigured) {
+        if (!onDeviceOnly && ai.isConfigured) {
             try {
-                return ai.parse(photo::uploadJpeg)
+                val read = ai.parseReporting(photo::uploadJpeg)
+                if (read.usedPersonalKey) onPersonalKey()
+                return read.receipt
             } catch (e: Exception) {
                 // Only a scan that was itself cancelled stops here: the account changing mid-request also throws a
                 // CancellationException (AccountRequestGate), and iOS reads that receipt on the device instead.

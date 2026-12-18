@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -238,6 +239,19 @@ internal fun ReceiptReviewScreen(
             state.aiFallbackMessage?.let { message ->
                 item(key = "fallback") {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) { AiFallbackBanner(message) }
+                }
+            }
+            if (state.usedPersonalKey) {
+                item(key = "personal-key") {
+                    BasicText(
+                        stringResource(R.string.review_personal_key),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 6.dp)
+                            .testTag("receipt-personal-key-note"),
+                        style = appText(12f, ClearlistTheme.colors.textSecondary),
+                    )
                 }
             }
             item(key = "store") { StoreDetails(state, actions, locale) }

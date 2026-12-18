@@ -42,6 +42,8 @@ class IosSettingsSourcesTest {
         mapOf(
             // SharedListSyncEngine queues and journals, one DataStore file per account (SYNC_SPEC §2.1).
             "clearlist.coopQueue." to "SharedListSyncEngine queues (DataStorePreferenceStore.SCOPED_PREFIXES)",
+            // ServicesAIScanNotice.swift (DEV-01): the accounts past the one-time AI notice; Android keeps them in SharedPrefsAiScanNoticeStore.
+            "clearlist.aiScanNotice." to "SharedPrefsAiScanNoticeStore (per account)",
             // SharedPullCursor, and DisplayNamePrompt's per-user flag.
             DisplayNamePrompt.key("u").removeSuffix("u.displayNamePrompted") to "SharedPullCursor, DisplayNamePrompt",
             PersonalBackup.ledgerKey("scope").removeSuffix("scope.fingerprints") to "PersonalBackup ledger",

@@ -67,6 +67,8 @@ public data class ReceiptReviewState(
     val form: ReceiptReviewForm,
     /** Why the AI read failed, when the lines came from the device's own reading. */
     val aiFallbackMessage: String? = null,
+    /** The lines were read by the person's own Anthropic key (GDPR sweep DEV-04): one line says so. */
+    val usedPersonalKey: Boolean = false,
     /** Lines whose price moved 5% or more against their six-month median, by line: the move in percent. */
     val priceDeltas: Map<UUID, Double> = emptyMap(),
     /** The loyalty cards, oldest first: the Loyalty Card row shows when there are any. */
@@ -164,6 +166,7 @@ public class ReceiptReviewViewModel
                 ReceiptReviewState(
                     form = current.form,
                     aiFallbackMessage = scanned.aiFallbackMessage,
+                    usedPersonalKey = scanned.usedPersonalKey,
                     priceDeltas = current.priceDeltas,
                     loyaltyCards = loyalty,
                     householdMembers = household,
@@ -177,7 +180,7 @@ public class ReceiptReviewViewModel
             }.stateIn(
                 viewModelScope,
                 SharingStarted.Eagerly,
-                ReceiptReviewState(review.value.form, scanned.aiFallbackMessage),
+                ReceiptReviewState(review.value.form, scanned.aiFallbackMessage, scanned.usedPersonalKey),
             )
 
         private fun edit(change: (ReceiptReviewForm) -> ReceiptReviewForm) {

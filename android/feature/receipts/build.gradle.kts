@@ -39,4 +39,5 @@ iosSourceInputs(
     "ViewsReceiptScannerView.swift",
     "ViewsGrocerySplitSheet.swift",
     "ViewsReceiptReviewView.swift",
+    "ServicesAIScanNotice.swift",
 )
