@@ -4,28 +4,30 @@
 
     <!-- Android only: the back button, which UIKit's navigation bar labels "Back" itself. -->
     <string name="list_back">Back</string>
-    <!-- Toolbar (ViewsListDetailView.swift:934, :946, :1066). -->
+    <!-- Toolbar (ViewsListDetailView.swift:938, :950, :1070). -->
     <string name="list_done">Done</string>
     <string name="list_share">Share list</string>
     <string name="list_manage_share">Manage shared list</string>
     <string name="list_more">More options</string>
 
-    <!-- The More menu (ViewsListDetailView.swift:955-1067). -->
+    <!-- The More menu (ViewsListDetailView.swift:959-1071). -->
     <string name="menu_clear_collected">Clear Collected (%1$d)</string>
     <string name="menu_sort_by">Sort By</string>
     <string name="menu_reorder">Reorder Items</string>
-    <string name="menu_set_budget">Set Budget</string>
-    <string name="menu_edit_budget">Edit Budget</string>
-    <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:994). -->
-    <string name="menu_scan_receipt">Scan Receipt</string>
-    <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
-    <string name="menu_start_from_template">Start List from Template</string>
+    <string name="menu_set_budget">Set Budget…</string>
+    <string name="menu_edit_budget">Edit Budget…</string>
+    <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:1238). -->
+    <string name="menu_scan_receipt">Scan Receipt…</string>
     <!-- More ▸ Trips (ViewsListDetailView.swift:1213-1226; holiday plan M5, design 6.2). -->
     <string name="list_make_trip">Make This a Trip</string>
     <string name="list_add_to_trip">Add to Trip…</string>
+    <!--
+        More's Save Copy as Template (ViewsListDetailView.swift:1311-1318) and the toast a copy shows (:1314). A template
+        starts a list from its banner's Start List only (template_start).
+    -->
     <string name="menu_save_as_template">Save Copy as Template</string>
     <string name="template_saved">Saved %1$s as a template</string>
-    <!-- More's last section on a shared list (ViewsListDetailView.swift:1052-1059) and its toasts (:1414-1431). -->
+    <!-- More's last section on a shared list (ViewsListDetailView.swift:1056-1063) and its toasts (:1414-1431). -->
     <string name="menu_activity">Activity</string>
     <string name="menu_mute_alerts">Mute Alerts</string>
     <string name="menu_unmute_alerts">Unmute Alerts</string>
@@ -34,7 +36,7 @@
     <string name="alerts_failed">Couldn\'t change alerts. Check your connection.</string>
 
     <!--
-        Header (ViewsListDetailView.swift:1838, :1863, :1869, :1886, :1891, :1923). iOS doesn't pluralise its counts. The
+        Header (ViewsListDetailView.swift:1844, :1869, :1875, :1892, :1897, :1929). iOS doesn't pluralise its counts. The
         hint follows TalkBack's own "Double-tap to": iOS's "Manage who it's shared with" (:1923).
     -->
     <string name="header_with">With %1$s</string>
@@ -44,28 +46,28 @@
     <string name="header_progress">%1$d/%2$d</string>
     <string name="header_share_hint">manage who it\'s shared with</string>
 
-    <!-- Template banner (ViewsListDetailView.swift:668-690). -->
+    <!-- Template banner (ViewsListDetailView.swift:669-691). -->
     <string name="template_title">Template</string>
     <string name="template_message">Edit it here. Starting a list copies these items.</string>
     <string name="template_start">Start List</string>
 
-    <!-- Budget banner (ViewsListDetailView.swift:593-664). -->
+    <!-- Budget banner (ViewsListDetailView.swift:594-665). -->
     <string name="budget_of">of %1$s budget</string>
     <string name="budget_tap_to_set">Tap to set a budget</string>
     <string name="budget_estimated">estimated</string>
     <string name="budget_over">Over budget</string>
 
     <!--
-        Event card (ViewsListEventSheet.swift:123-167): its hint follows TalkBack's own "Double-tap to", iOS's "Shows the
+        Event card (ViewsListEventSheet.swift:128-172): its hint follows TalkBack's own "Double-tap to", iOS's "Shows the
         event details" (:165).
     -->
     <string name="event_card_hint">show the event details</string>
 
-    <!-- More's event entry (ViewsListDetailView.swift:1012-1015). -->
-    <string name="menu_add_event">Add Event Details</string>
-    <string name="menu_event">Event Details</string>
+    <!-- More's event entry (ViewsListDetailView.swift:1016-1019). -->
+    <string name="menu_add_event">Add Event Details…</string>
+    <string name="menu_event">Event Details…</string>
 
-    <!-- The Event sheet (ViewsListEventSheet.swift:171-336). -->
+    <!-- The Event sheet (ViewsListEventSheet.swift:176-341). -->
     <string name="event_title">Event</string>
     <string name="event_when">When</string>
     <string name="event_date_and_time">Date &amp; Time</string>
@@ -74,21 +76,21 @@
     <string name="event_place">Place or address</string>
     <string name="event_open_in_maps">Open in Maps</string>
     <string name="event_whos_coming">Who\'s Coming</string>
-    <string name="event_your_reply">Your reply</string>
+    <string name="event_your_reply">Your Reply</string>
     <string name="event_no_reply_choice">No Reply</string>
-    <string name="event_no_reply">No reply</string>
+    <string name="event_no_reply">No Reply</string>
     <string name="event_going">Going</string>
     <string name="event_maybe">Maybe</string>
     <string name="event_not_going">Can\'t Go</string>
     <string name="event_reply_failed">Couldn\'t save your reply. Check your connection.</string>
     <string name="event_remove">Remove Event Details</string>
 
-    <!-- The Event sheet's M4 rows (ViewsListEventSheet.swift:298-427). -->
+    <!-- The Event sheet's M4 rows (ViewsListEventSheet.swift:303-432). -->
     <string name="event_end_date">End Date</string>
     <string name="event_ends">Ends</string>
     <string name="event_find_on_map">Find on Map</string>
     <string name="event_remove_place">Remove Place</string>
-    <!-- Follows TalkBack's own "Double-tap to": iOS's hint "Changes the place" (ViewsListEventSheet.swift:401). -->
+    <!-- Follows TalkBack's own "Double-tap to": iOS's hint "Changes the place" (ViewsListEventSheet.swift:406). -->
     <string name="event_place_hint">change the place</string>
 
     <!-- Find a Place (ViewsPlaceSearchView.swift:25-81). -->
@@ -110,19 +112,24 @@
     <string name="weather_rain_percent">%1$d%%</string>
     <!-- "\(day.precipChance)% chance of rain" (ViewsWeatherStrip.swift:255), the percentage as weather_rain_percent. -->
     <string name="weather_rain_chance">%1$s chance of rain</string>
-    <string name="weather_typical_detail" tools:ignore="PluralsCandidate">Typical for this time of year, from the same dates in the last %1$d years.</string>
+    <!-- WeatherSheetText.typicalDetail (ViewsWeatherStrip.swift:324-328): one sample reads "last year"; more inflect "year". -->
+    <string name="weather_typical_detail_one_year">Typical for this time of year, from the same dates last year.</string>
+    <plurals name="weather_typical_detail">
+        <item quantity="one">Typical for this time of year, from the same dates in the last %1$d year.</item>
+        <item quantity="other">Typical for this time of year, from the same dates in the last %1$d years.</item>
+    </plurals>
     <string name="weather_hourly">Hourly</string>
     <string name="weather_hourly_unavailable">Hourly forecast isn\'t available for this day yet.</string>
 
-    <!-- Empty states (ViewsListDetailView.swift:694-718, 766). -->
+    <!-- Empty states (ViewsListDetailView.swift:814-824, :877); the message only for someone who can add. -->
     <string name="empty_title">Your list is empty</string>
     <string name="empty_message">Tap below to start adding items</string>
     <string name="filter_empty_nobody">Everything is someone\'s.</string>
     <string name="filter_empty_person">Nothing here yet. Items added now go to them.</string>
 
     <!--
-        The Collected section (ViewsListDetailView.swift:1671-1708): its value isn't pluralised (:1694), the Clear
-        button's label is (:1704).
+        The Collected section (ViewsListDetailView.swift:2269-2314): its value isn't pluralised (:2294), the Clear
+        button's label is, inflected (:2310).
     -->
     <string name="collected_title">Collected</string>
     <string name="collected_clear">Clear</string>
@@ -134,22 +141,22 @@
         <item quantity="other">Clear %1$d collected items</item>
     </plurals>
 
-    <!-- Item rows (ViewsListDetailView.swift:850-895). -->
+    <!-- Item rows (ViewsListDetailView.swift:854-899). -->
     <string name="row_details">%1$s, details</string>
     <string name="swipe_collect">Collect</string>
-    <string name="swipe_restore">Restore</string>
+    <string name="swipe_uncollect">Uncollect</string>
     <string name="swipe_delete">Delete</string>
     <string name="menu_view_details">View Details</string>
-    <!-- The row's long-press menu: Rename, right after View Details (ViewsListDetailView.swift:985). -->
-    <string name="menu_rename">Rename</string>
-    <!-- The toast after a pasted link is added (UtilitiesLinkURL.swift:199) and its button (ViewsListDetailView.swift:3269). -->
+    <!-- The row's long-press menu: Rename, right after View Details (ViewsListDetailView.swift:989). -->
+    <string name="menu_rename">Rename…</string>
+    <!-- The toast after a pasted link is added (UtilitiesLinkURL.swift:199) and its button (ViewsListDetailView.swift:3307). -->
     <string name="link_toast">Named from the link</string>
     <string name="link_toast_rename">Rename</string>
-    <!-- The row's context menu and its accessibility action (ViewsListDetailView.swift:873, :903). -->
+    <!-- The row's context menu and its accessibility action (ViewsListDetailView.swift:877, :907). -->
     <string name="menu_open_link">Open Link</string>
-    <string name="menu_mark_collected">Mark Collected</string>
-    <string name="menu_mark_uncollected">Mark Uncollected</string>
-    <!-- Cross Out / Restore: the context menu's label and the row's accessibility action (ViewsListDetailView.swift:885, :924). -->
+    <string name="menu_mark_collected">Collect</string>
+    <string name="menu_mark_uncollected">Uncollect</string>
+    <!-- Cross Out / Restore: the context menu's label and the row's accessibility action (ViewsListDetailView.swift:889, :928). -->
     <string name="menu_cross_out">Cross Out</string>
     <string name="menu_restore_crossed_out">Restore</string>
     <!-- Android only: UIKit's reorder control reads "Reorder" and the row itself; TalkBack gets actions to move a row. -->
@@ -157,44 +164,49 @@
     <string name="reorder_up">Move Up</string>
     <string name="reorder_down">Move Down</string>
 
-    <!-- Bottom bar (ViewsListDetailView.swift:1104-1142). -->
+    <!-- Bottom bar (ViewsListDetailView.swift:1108-1146). -->
     <string name="start_shopping">Start Shopping</string>
     <string name="viewer_footer">View only — ask the owner for edit access</string>
 
-    <!-- The add panel's strips (ViewsListDetailView.swift:2566, 2615, 2646, 2695). -->
+    <!-- The add panel's strips (ViewsListDetailView.swift:3260, 2622, 2655, 2704). -->
     <string name="receipt_variants_title">From receipts:</string>
     <string name="bought_together_title">Often with %1$s:</string>
     <string name="bought_together_dismiss">Dismiss suggestions</string>
     <string name="quantity_suggestion">You usually buy %1$s — tap to use</string>
 
-    <!-- Quick Add's More sheet (ViewsComponentsQuickAddChips.swift:180-181, 221). -->
+    <!-- Quick Add's More sheet (ViewsComponentsQuickAddChips.swift:206-207, 247). -->
     <string name="more_title">All %1$s Items</string>
-    <string name="more_search">Search items…</string>
+    <string name="more_search">Search items</string>
     <string name="more_seasonal">Seasonal</string>
 
-    <!-- Bulk Add (ViewsListDetailView.swift:2763, 2772, 2778). -->
+    <!-- Bulk Add (ViewsListDetailView.swift:2773, 2782, 2788). -->
     <string name="bulk_title">Bulk Add</string>
-    <string name="bulk_header">DETECTED ITEMS</string>
+    <string name="bulk_header">Detected Items</string>
     <string name="bulk_add">Add %1$d</string>
 
     <!-- Set Budget (ViewsListDetailView.swift:399-420). -->
     <string name="budget_alert_title">Set Budget</string>
     <string name="budget_alert_field">Budget (e.g. 80.00)</string>
-    <string name="budget_alert_message">Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.</string>
+    <string name="budget_alert_message">Enter a spending target for this list. Your estimated spend shows against it at the top of the list and in Shopping Mode.</string>
     <string name="budget_alert_save">Save</string>
     <string name="budget_alert_remove">Remove Budget</string>
     <string name="cancel">Cancel</string>
+    <!-- More ▸ Rename (F3 §3; ViewsListDetailView.swift, the More menu's Rename and its alert, as ViewsHomeView.swift:546-556) -->
+    <string name="menu_rename_list">Rename…</string>
+    <string name="rename_alert_title">Rename List</string>
+    <string name="rename_alert_field">List name</string>
+    <string name="rename_alert_save">Save</string>
+    <!-- On a template, the same prompt in the template's words (ViewsListDetailView.swift:527-528). -->
+    <string name="rename_template_alert_title">Rename Template</string>
+    <string name="rename_template_alert_field">Template name</string>
 
-    <!-- Clear Collected (ViewsListDetailView.swift:503-514). -->
-    <plurals name="clear_collected_title">
-        <item quantity="one">Clear %1$d collected item?</item>
-        <item quantity="other">Clear %1$d collected items?</item>
-    </plurals>
-    <string name="clear_collected_confirm">Clear Collected</string>
+    <!-- Clear Collected (ViewsListDetailView.swift:615-627): as Home's, the count on the button. -->
+    <string name="clear_collected_title">Clear Collected Items?</string>
+    <string name="clear_collected_confirm" tools:ignore="PluralsCandidate">Clear %1$d Collected</string>
     <string name="clear_collected_shared">They\'re removed for everyone on this list. Items still to get stay put.</string>
     <string name="clear_collected_personal">They\'re removed from this list. Items still to get stay put.</string>
     <!--
-        Who's getting what (ViewsListDetailView.swift:316-342, 820-896, 1018-1035, 1436-1465, 2012-2108). The hint
+        Who's getting what (ViewsListDetailView.swift:316-342, 824-900, 1022-1039, 1440-1469, 2018-2114). The hint
         follows TalkBack's own "Double-tap to": iOS's "Choose who's getting it" (:839).
     -->
     <string name="assign_me_get">I\'ll Get It</string>
@@ -206,9 +218,10 @@
     <string name="assign_label_person">%1$s: %2$s</string>
     <string name="assign_hint">choose who\'s getting it</string>
     <string name="menu_whos_getting_it">Who\'s Getting It</string>
-    <string name="someone_else_title">Someone Else</string>
+    <!-- The alert is Share Out's Add Someone, whichever way it is opened (ViewsListDetailView.swift:392). -->
+    <string name="someone_else_title">Add Someone</string>
     <string name="someone_else_field">Name</string>
-    <string name="someone_else_message">For someone without Clearlist, like a child. Everyone on the list sees the name.</string>
+    <string name="someone_else_message">For someone without ClearList, like a child. Everyone on the list sees the name.</string>
     <string name="someone_else_add">Add</string>
     <string name="menu_clear_assignments">Clear Who\'s Getting What</string>
     <string name="clear_assignments_title">Clear Who\'s Getting What?</string>
@@ -221,7 +234,7 @@
     <!-- What VoiceOver reads for a chip's crown and star (:2093): "Leader, Sam", "stars 2/5". -->
     <string name="filter_chip_leader">Leader, %1$s</string>
     <string name="filter_chip_stars">stars %1$s</string>
-    <!-- Share Out and Take Turns (ViewsListDetailView.swift:1018-1029, :1494-1497; ViewsShareOutSheet.swift:72-228). -->
+    <!-- Share Out and Take Turns (ViewsListDetailView.swift:1022-1033, :1498-1501; ViewsShareOutSheet.swift:72-240). -->
     <string name="menu_share_out">Share Out Items…</string>
     <string name="menu_take_turns">Take Turns</string>
     <string name="took_turns">Everyone\'s moved on to the next person\'s items</string>
@@ -237,7 +250,11 @@
     </plurals>
     <string name="share_out_preview">Preview</string>
     <string name="share_out_nothing_left">Nothing left to share out: every open item is already someone\'s.</string>
-    <string name="share_out_more_kept">+%1$d (has %2$d)</string>
+    <!-- "3 new items, 2 kept" for what a person gets and what they already had (ViewsShareOutSheet.swift:240). -->
+    <plurals name="share_out_more_kept">
+        <item quantity="one">%1$d new item, %2$d kept</item>
+        <item quantity="other">%1$d new items, %2$d kept</item>
+    </plurals>
     <plurals name="share_out_items">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
@@ -253,8 +270,8 @@
         The AI hint under the header (ViewsListDetailView.swift:351-354). Android wording, an owner decision: iOS says
         "Add items with Siri"; the phrase works once M13c's App Actions do.
     -->
-    <string name="ai_hint_list">Add items with Google Assistant — try \"Add milk to my grocery list in Clearlist\"</string>
-    <!-- Voice input (ViewsListDetailView.swift:573-584, :1164-1172, :1209-1222) -->
+    <string name="ai_hint_list">Add items with Google Assistant — try \"Add milk to my grocery list in ClearList\"</string>
+    <!-- Voice input (ViewsListDetailView.swift:573-584, :1209-1222); the tip (:1546-1557) from a list's first item on. -->
     <string name="mic_tip">Tip: Tap %1$s to add multiple items at once</string>
     <!-- Android only: what TalkBack reads for the tip's mic, which VoiceOver reads from the SF Symbol itself (:575). -->
     <string name="mic_tip_symbol">Microphone</string>
@@ -263,22 +280,22 @@
         <item quantity="other">Added %1$d items</item>
     </plurals>
     <string name="mic_access_title">Microphone Access Required</string>
-    <string name="mic_access_message">To use voice input, allow microphone access in Settings &gt; Privacy &gt; Microphone.</string>
+    <string name="mic_access_message">Allow microphone access in Settings to add items by voice.</string>
     <string name="mic_access_open_settings">Open Settings</string>
-    <!-- Shake to suggest (ViewsShakeSuggestSheet.swift:59, :62, :63, :91); iOS doesn't pluralise the count. -->
+    <!-- Shake to suggest (ViewsShakeSuggestSheet.swift:61, :64, :65, :93); iOS doesn't pluralise the count. -->
     <string name="shake_title">Forgotten something? 🤔</string>
     <string name="shake_personalized">Based on your past purchases</string>
     <string name="shake_common">Common items people forget</string>
     <string name="shake_dismiss">Dismiss</string>
     <string name="shake_done" tools:ignore="PluralsCandidate">Done · %1$d added</string>
     <!--
-        Schedule & Reminders (ViewsListScheduleSheet.swift:17-120; More, ViewsListDetailView.swift:1006-1012), the
-        repeats' names (ModelsList.swift:179-182).
+        Schedule & Reminders (ViewsListScheduleSheet.swift:17-120; More, ViewsListDetailView.swift:1263-1267, with "On"
+        under it once the list has a schedule), the repeats' names (ModelsList.swift:179-182).
     -->
-    <string name="menu_schedule">Schedule &amp; Reminders</string>
-    <string name="menu_schedule_set">Schedule &amp; Reminders ✓</string>
+    <string name="menu_schedule">Schedule &amp; Reminders…</string>
+    <string name="menu_schedule_on">On</string>
     <string name="schedule_title">Schedule &amp; Reminders</string>
-    <string name="schedule_recurring">Recurring reset</string>
+    <string name="schedule_recurring">Recurring Reset</string>
     <string name="schedule_repeat">Repeat</string>
     <string name="schedule_off">Off</string>
     <string name="schedule_daily">Daily</string>
@@ -294,33 +311,40 @@
         <item>Fri</item>
         <item>Sat</item>
     </string-array>
-    <string name="schedule_day_of_month">Day of month</string>
+    <string name="schedule_day_of_month">Day of Month</string>
     <string name="schedule_time">Time</string>
     <string name="schedule_recurring_shared">The list un-ticks everything for everyone on it, keeping the items and who\'s doing them — perfect for weekly chores.</string>
     <string name="schedule_recurring_personal">The list un-ticks everything (keeping the same items) and alerts you — perfect for weekly packing or trips.</string>
-    <string name="schedule_reminder">Completion reminder</string>
-    <string name="schedule_remind_me">Remind me to finish</string>
-    <string name="schedule_remind_at">Remind at</string>
-    <string name="schedule_reminder_footer">You\'ll only be alerted if items are still unticked — e.g. a nudge before you leave to check you\'ve packed everything.</string>
-    <string name="schedule_note">Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time.</string>
+    <string name="schedule_reminder">Completion Reminder</string>
+    <string name="schedule_remind_me">Remind Me to Finish</string>
+    <string name="schedule_remind_at">Remind At</string>
+    <string name="schedule_reminder_footer">You\'ll only be alerted if items are still to collect — e.g. a nudge before you leave to check you\'ve packed everything.</string>
+    <string name="schedule_note">Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open ClearList after the scheduled time.</string>
     <string name="schedule_note_member">Reminders are delivered on this device. Only the list\'s owner can make a shared list repeat.</string>
     <!--
-        Import Recipe (ViewsRecipeImportSheet.swift:39-200; More's entry, ViewsListDetailView.swift:989-991). iOS
-        doesn't pluralise its counts, and writes "..." in the field's prompt.
+        Import Recipe (ViewsRecipeImportSheet.swift:39-200; More's entry, ViewsListDetailView.swift:993-995). iOS
+        doesn't pluralise "selected", which has no noun.
     -->
-    <string name="menu_import_recipe">Import Recipe</string>
+    <string name="menu_import_recipe">Import Recipe…</string>
     <string name="recipe_title">Import Recipe</string>
-    <string name="recipe_prompt">Paste a recipe URL to import ingredients</string>
-    <string name="recipe_url_placeholder" tools:ignore="TypographyEllipsis">https://example.com/recipe...</string>
+    <string name="recipe_prompt">Paste a link to a recipe to import its ingredients</string>
+    <!-- The field's name for a screen reader, and its example (ViewsRecipeImportSheet.swift:170); "Importing" over the spinner (:193). -->
+    <string name="recipe_link_label">Recipe link</string>
+    <string name="recipe_url_placeholder">https://example.com/recipe</string>
+    <string name="recipe_importing">Importing</string>
     <string name="recipe_import">Import Recipe</string>
     <string name="recipe_prep">Prep: %1$s</string>
     <string name="recipe_cook">Cook: %1$s</string>
     <string name="recipe_selected" tools:ignore="PluralsCandidate">%1$d of %2$d selected</string>
     <string name="recipe_select_all">Select All</string>
     <string name="recipe_deselect_all">Deselect All</string>
-    <string name="recipe_add" tools:ignore="PluralsCandidate">Add %1$d Items to %2$s</string>
-    <!-- Icon & Colour (ListLookSheet, ViewsComponentsListKinds.swift:245-330; More's entry, ViewsListDetailView.swift:986-988) -->
-    <string name="menu_icon_colour">Icon &amp; Colour</string>
+    <!-- %2$s: the list's name. iOS inflects "Item" (ViewsRecipeImportSheet.swift:309). -->
+    <plurals name="recipe_add">
+        <item quantity="one">Add %1$d Item to %2$s</item>
+        <item quantity="other">Add %1$d Items to %2$s</item>
+    </plurals>
+    <!-- Icon & Colour (ListLookSheet, ViewsComponentsListKinds.swift:247-332; More's entry, ViewsListDetailView.swift:986-988) -->
+    <string name="menu_icon_colour">Icon &amp; Colour…</string>
     <string name="look_title">Icon &amp; Colour</string>
     <string name="look_icon">Icon</string>
     <string name="look_colour">Colour</string>
@@ -332,9 +356,9 @@
 
 
     <!-- Bills (holiday plan M7): the More menu and the pick banner. -->
-    <!-- ViewsListDetailView.swift:1208 -->
-    <string name="menu_scan_bill">Scan Bill</string>
-    <!-- ViewsListDetailView.swift:1214 -->
+    <!-- ViewsListDetailView.swift:1255 -->
+    <string name="menu_scan_bill">Scan Bill…</string>
+    <!-- ViewsListDetailView.swift:1218 -->
     <string name="menu_bills">Bills (%1$d)</string>
     <!-- UtilitiesBillText.swift:264 -->
     <string name="bill_pick_banner_at">Pick what you had at %1$s</string>
@@ -346,8 +370,8 @@
     <string name="bill_pick_dismiss">Dismiss</string>
 
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
-    <!-- ViewsListDetailView.swift:1219 -->
-    <string name="menu_add_expense">Add Expense</string>
-    <!-- ViewsListDetailView.swift:1229 -->
+    <!-- ViewsListDetailView.swift:1260 -->
+    <string name="menu_add_expense">Add Expense…</string>
+    <!-- ViewsListDetailView.swift:1233 -->
     <string name="menu_balances">Balances</string>
 </resources>

@@ -503,6 +503,7 @@ private final class BookingStub {
     var places: [String: Place] = [:]
     var asked: [String] = []
     var signedIn = true
+    var pdfText: [String] = []
 
     init(_ script: [Result<SupabaseBookingResponse, Error>]) { self.script = script }
 
@@ -519,6 +520,7 @@ private final class BookingStub {
                 return self.places[query]
             },
             firstPageJPEG: { _ in Data([0xFF, 0xD8, 0xFF, 0xD9]) },
+            pdfPageTexts: { _ in self.pdfText },
             now: { flowNow })
     }
 }
@@ -669,17 +671,40 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         #expect(stub.bodies.isEmpty)
     }
 
-    @Test func pdfOverTenPagesFallsBackToFirstPage() async {
-        #expect(BookingPDF.inspect(makePDF(pages: 10)) == .sendWhole)
-        #expect(BookingPDF.inspect(makePDF(pages: 11)) == .firstPageOnly)
-        let stub = BookingStub([reply(hotelAndDinner())])
-        let outcome = await BookingImportService.read(.pdf(makePDF(pages: 11)), trip: nil, backend: stub.backend, zone: flowLondon)
-        guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
-        #expect(result.firstPageOnly)
-        #expect(stub.bodies[0]["imageBase64"] != nil && stub.bodies[0]["pdfBase64"] == nil)
-        let whole = BookingStub([reply(hotelAndDinner())])
-        _ = await BookingImportService.read(.pdf(makePDF(pages: 3)), trip: nil, backend: whole.backend, zone: flowLondon)
-        #expect(whole.bodies[0]["pdfBase64"] != nil && whole.bodies[0]["imageBase64"] == nil)
+    @Test func pdfWithATextLayerGoesAsTextNeverAsBytes() async {
+        let layer = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
+        for pages in [3, 11] {
+            let stub = BookingStub([reply(hotelAndDinner())])
+            stub.pdfText = [layer]
+            let outcome = await BookingImportService.read(.pdf(makePDF(pages: pages)), trip: nil, backend: stub.backend, zone: flowLondon)
+            guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
+            #expect(!result.firstPageOnly)
+            #expect(stub.bodies[0]["text"] as? String == layer)
+            #expect(stub.bodies[0]["pdfBase64"] == nil && stub.bodies[0]["imageBase64"] == nil)
+        }
+    }
+
+    @Test func pdfWithNoUsableTextGoesAsAPhotoOfPageOne() async {
+        for layer in [[], ["12"], [String(repeating: "* # - ", count: 60)]] {
+            let stub = BookingStub([reply(hotelAndDinner())])
+            stub.pdfText = layer
+            let outcome = await BookingImportService.read(.pdf(makePDF(pages: 3)), trip: nil, backend: stub.backend, zone: flowLondon)
+            guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
+            #expect(result.firstPageOnly)
+            #expect(stub.bodies[0]["imageBase64"] != nil && stub.bodies[0]["pdfBase64"] == nil && stub.bodies[0]["text"] == nil)
+        }
+    }
+
+    @Test func textLayerThresholds() {
+        let ok = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
+        #expect(BookingPDFText.isUsable(ok))
+        #expect(!BookingPDFText.isUsable("Page 1 of 2"))
+        #expect(!BookingPDFText.isUsable(String(repeating: "* # - ", count: 60)))
+        #expect(!BookingPDFText.isUsable(String(repeating: " \n", count: 200)))
+        #expect(BookingPDFText.route(pageTexts: [ok, ""]) == .text(ok))
+        #expect(BookingPDFText.route(pageTexts: ["", ""]) == .firstPagePhoto)
+        // Several short pages add up.
+        #expect(BookingPDFText.route(pageTexts: [String(ok.prefix(60)), String(ok.suffix(60))]) != .firstPagePhoto)
     }
 
     @Test func pdfOverSizeFallsBackToFirstPage() {
@@ -700,15 +725,6 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
             #expect(outcome == .failed(message: "This PDF is locked or damaged, so it can't be read.", refunded: false))
         }
         #expect(stub.bodies.isEmpty)
-    }
-
-    @Test func aPdfTheServerCallsTooLongIsReadAgainFromItsFirstPage() async {
-        let tooLong = SupabaseError.httpError(statusCode: 413, message: "This PDF is too long to read in one scan.")
-        let stub = BookingStub([.failure(tooLong), reply(hotelAndDinner())])
-        let outcome = await BookingImportService.read(.pdf(makePDF(pages: 2)), trip: nil, backend: stub.backend, zone: flowLondon)
-        guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
-        #expect(result.firstPageOnly && stub.bodies.count == 2)
-        #expect(stub.bodies[0]["pdfBase64"] != nil && stub.bodies[1]["imageBase64"] != nil && stub.bodies[1]["pdfBase64"] == nil)
     }
 
     @Test func aFailedOrEmptyReplyBecomesAMessage() async {
@@ -1232,5 +1248,324 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
                                   parse: BookingBackend.liveParse(manager: offline, record: { _, _ in }, refresh: {}), now: { flowNow })
         #expect(await BookingImportService.read(.text("Your booking, long enough to read"), trip: nil, backend: down)
                 == .failed(message: BookingImportService.offlineMessage, refunded: false))
+    }
+}
+
+/// F5 §3 (docs/plans/designs/F5-trip-setup.md): a stay added by hand is the import's check-in and check-out. Android:
+/// `TripStayTest` (same names, same answers).
+@Suite struct TripStayTests {
+    private let johannesburg = TimeZone(identifier: "Africa/Johannesburg")!
+    private let hotel = Place(name: "Hotel A", address: "Sandton, Johannesburg", latitude: -26.107, longitude: 28.057,
+                              appleMapsID: nil, timeZoneID: "Africa/Johannesburg")
+    private let week = ["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05", "2027-03-06", "2027-03-07",
+                        "2027-03-08"]
+
+    @Test func aStayIsACheckInAndACheckOutAsImportNamesThem() {
+        let drafts = TripStay.drafts(name: " Hotel A ", place: hotel, first: "2027-03-01", last: "2027-03-04",
+                                     zone: johannesburg, stopID: "jnb")
+        #expect(drafts.map(\.name) == ["Check in: Hotel A", "Check out: Hotel A"])
+        #expect(drafts.map(\.role) == [.checkIn, .checkOut])
+        #expect(drafts.allSatisfy { $0.kind == .hotel && $0.place == hotel && $0.end == nil && $0.included })
+        #expect(drafts.map(\.dayDate) == ["2027-03-01", "2027-03-04"])
+        // 15:00 and 11:00 in Johannesburg (UTC+2).
+        #expect(drafts.map(\.start) == [1_803_906_000, 1_804_150_800])
+        #expect(drafts.map(\.minute) == [900, 660])
+        #expect(TripStay.drafts(name: "  ", place: hotel, first: "2027-03-01", last: "2027-03-04", zone: johannesburg,
+                                stopID: "jnb").isEmpty)
+        #expect(TripStay.checkInName("Hotel A") == "Check in: Hotel A")
+        #expect(TripStay.checkOutName("Hotel A") == "Check out: Hotel A")
+    }
+
+    @Test func aStayIsProposedFromTheLastCheckOut() {
+        #expect(TripStay.proposal(stopDays: week, plans: [])
+                == DateRangePick(first: "2027-03-01", last: "2027-03-08", proposed: true))
+        let plans: [(name: String, day: String?)] = [("Check in: Hotel A", "2027-03-01"), ("Check out: Hotel A", "2027-03-04"),
+                                                     ("Check out: Elsewhere", "2027-03-20"), ("Check out: Untimed", nil),
+                                                     ("Dinner", "2027-03-06")]
+        #expect(TripStay.proposal(stopDays: week, plans: plans)
+                == DateRangePick(first: "2027-03-04", last: "2027-03-08", proposed: true))
+        // A stay that checks out on the stop's last day leaves only that day: a tap on a later one is needed.
+        #expect(TripStay.proposal(stopDays: week, plans: [("Check out: Hotel B", "2027-03-08")])
+                == DateRangePick(first: "2027-03-08", proposed: true))
+        #expect(TripStay.proposal(stopDays: [], plans: []) == nil)
+    }
+
+    @Test func aStayNeedsANightInsideTheStop() {
+        #expect(TripStay.canAdd(DateRangePick(first: "2027-03-01", last: "2027-03-04"), stopDays: week))
+        #expect(TripStay.canAdd(DateRangePick(first: "2027-03-04", last: "2027-03-08", proposed: true), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-04", last: "2027-03-04"), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-04"), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-07", last: "2027-03-10"), stopDays: week))
+        #expect(!TripStay.isInside(DateRangePick(first: "2027-03-07", last: "2027-03-10"), stopDays: week))
+        #expect(TripStay.isInside(DateRangePick(first: "2027-03-04"), stopDays: week))
+        #expect(!TripStay.canAdd(DateRangePick(first: "2027-03-01", last: "2027-03-04"), stopDays: []))
+    }
+
+    // MARK: F6 §1: the leg a stay goes in (docs/plans/designs/F6-stay-finds-its-leg.md)
+
+    private let jnbPoint = TravelPoint(lat: -26.2041, lng: 28.0473)
+    private let cptPoint = TravelPoint(lat: -33.9249, lng: 18.4241)
+
+    private func days(_ first: Int, _ last: Int) -> [String] { (first...last).map { String(format: "2027-03-%02d", $0) } }
+
+    private func leg(_ id: String, _ name: String, _ point: TravelPoint?, _ first: Int, _ last: Int,
+                     plans: [(name: String, day: String?)] = []) -> TripStay.Leg {
+        TripStay.Leg(id: id, name: name, point: point, days: days(first, last), plans: plans)
+    }
+
+    private func place(_ name: String, _ address: String, _ lat: Double, _ lng: Double) -> Place {
+        Place(name: name, address: address, latitude: lat, longitude: lng)
+    }
+
+    @Test func aStayGoesToTheLegNearestTheHotel() {
+        let legs = [leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15)]
+        let tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        #expect(TripStay.leg(for: tableBay, among: legs, current: "jnb") == TripStay.Match(leg: "cpt", byPlace: true, far: false))
+        // Stellenbosch, 40 km from Cape Town: a day trip's distance.
+        let winelands = place("Lanzerac", "Lanzerac Rd, Stellenbosch", -33.9321, 18.8602)
+        #expect(TripStay.leg(for: winelands, among: legs, current: nil) == TripStay.Match(leg: "cpt", byPlace: true, far: false))
+        let sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
+        #expect(TripStay.leg(for: sandton, among: legs, current: "cpt") == TripStay.Match(leg: "jnb", byPlace: true, far: false))
+        // Before a hotel is picked: the leg the sheet is on.
+        #expect(TripStay.leg(for: nil, among: legs, current: "cpt") == TripStay.Match(leg: "cpt", byPlace: false, far: false))
+        #expect(TripStay.leg(for: sandton, among: [], current: nil) == nil)
+    }
+
+    @Test func aStayInATownVisitedTwiceGoesToTheVisitWithNightsLeft() {
+        let sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
+        // The first visit is covered: its stay checks out on its last day.
+        let legs = [leg("jnb1", "Johannesburg", jnbPoint, 1, 4, plans: [("Check in: Hotel A", "2027-03-01"),
+                                                                       ("Check out: Hotel A", "2027-03-04")]),
+                    leg("cpt", "Cape Town", cptPoint, 4, 12), leg("jnb2", "Johannesburg", jnbPoint, 12, 15)]
+        #expect(TripStay.leg(for: sandton, among: legs, current: nil)?.leg == "jnb2")
+        #expect(TripStay.leg(for: sandton, among: legs, current: "cpt")?.leg == "jnb2")
+        // The visit the sheet is on wins over the other.
+        #expect(TripStay.leg(for: sandton, among: legs, current: "jnb1")?.leg == "jnb1")
+        // With nights left on both, the first.
+        let open = [leg("jnb1", "Johannesburg", jnbPoint, 1, 4), legs[1], legs[2]]
+        #expect(TripStay.leg(for: sandton, among: open, current: nil)?.leg == "jnb1")
+        // Before a hotel is picked, from the trip: the first leg with nights left.
+        #expect(TripStay.leg(for: nil, among: legs, current: nil)?.leg == "cpt")
+    }
+
+    @Test func aStayMatchesALegWithoutAPlaceByName() {
+        let legs = [leg("cpt", "Cape Town", nil, 1, 8), leg("bath", "Bath", nil, 8, 10), leg("sao", "São Paulo", nil, 10, 15)]
+        let silo = place("The Silo Hotel", "Silo Square, V&A Waterfront, Cape Town, 8001, South Africa", -33.9081, 18.4223)
+        #expect(TripStay.leg(for: silo, among: legs, current: "bath") == TripStay.Match(leg: "cpt", byPlace: true, far: false))
+        // Case and accents ignored.
+        let unique = place("Hotel Unique", "Av. Brigadeiro Luis Antonio, 4700, SAO PAULO", -23.5822, -46.6656)
+        #expect(TripStay.leg(for: unique, among: legs, current: nil)?.leg == "sao")
+        // Whole words only: "Bathurst" isn't Bath. Nothing matches, and with no places "far" isn't known.
+        let sydney = place("Hotel B", "Bathurst St, Sydney", -33.8757, 151.2067)
+        #expect(TripStay.leg(for: sydney, among: legs, current: "sao") == TripStay.Match(leg: "sao", byPlace: false, far: false))
+        #expect(TripStay.containsWords("cape town, 8001", "cape town"))
+        #expect(!TripStay.containsWords("bathurst st", "bath"))
+        #expect(!TripStay.containsWords("x", "bath"))
+    }
+
+    @Test func aStayLegIsASuggestionUntilTheUserConfirmsIt() {
+        let jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 8)
+        let cpt = leg("cpt", "Cape Town", cptPoint, 8, 15)
+        let tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        // Opened on Johannesburg's card: the user chose it.
+        let fromJnb = TripStay.Pick.opening(from: "jnb", legs: [jnb])
+        #expect(fromJnb == TripStay.Pick(leg: "jnb", chosen: "jnb"))
+        #expect(!fromJnb.isSuggestion)
+        // A Cape Town hotel suggests Cape Town; it isn't chosen until tapped.
+        let suggested = fromJnb.hotel(TripStay.leg(for: tableBay, among: [jnb, cpt], current: "jnb"))
+        #expect(suggested == TripStay.Pick(leg: "cpt", chosen: "jnb", byHotel: true))
+        #expect(suggested.isSuggestion)
+        #expect(suggested.confirmed() == TripStay.Pick(leg: "cpt", chosen: "cpt", byHotel: true))
+        #expect(!suggested.confirmed().isSuggestion)
+        // Or another leg from the menu, chosen at once.
+        #expect(suggested.choosing("jnb") == TripStay.Pick(leg: "jnb", chosen: "jnb"))
+        // The hotel replaced by a far one, or removed: its suggestion goes, back to the user's choice.
+        let kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
+        #expect(suggested.hotel(TripStay.leg(for: kruger, among: [jnb, cpt], current: "jnb")) == fromJnb)
+        #expect(suggested.hotel(TripStay.leg(for: nil, among: [jnb, cpt], current: "jnb")) == fromJnb)
+        // A hotel where the user already is changes nothing.
+        let sandton = place("Hotel A", "Sandton, Johannesburg", -26.1076, 28.0567)
+        let agreed = fromJnb.hotel(TripStay.leg(for: sandton, among: [jnb, cpt], current: "jnb"))
+        #expect(agreed == TripStay.Pick(leg: "jnb", chosen: "jnb", byHotel: true))
+        #expect(!agreed.isSuggestion)
+        // From the trip: its first leg with nights left is only a suggestion, and a far hotel leaves it so.
+        let fromTrip = TripStay.Pick.opening(from: "trip", legs: [jnb, cpt])
+        #expect(fromTrip == TripStay.Pick(leg: "jnb", chosen: nil))
+        #expect(fromTrip.isSuggestion)
+        let far = fromTrip.hotel(TripStay.leg(for: kruger, among: [jnb, cpt], current: "jnb"))
+        #expect(far == TripStay.Pick(leg: "jnb", chosen: nil))
+        #expect(far.isSuggestion)
+        // A trip with one leg has nothing to choose between; none, nothing to suggest.
+        #expect(!TripStay.Pick.opening(from: "trip", legs: [cpt]).isSuggestion)
+        #expect(TripStay.Pick.opening(from: "trip", legs: []) == TripStay.Pick(leg: nil, chosen: nil))
+        #expect(!TripStay.Pick.opening(from: "trip", legs: []).isSuggestion)
+    }
+
+    /// F7 §4: after a stay is added, Add Next Stay suggests the first leg with nights left, counting the new check-out.
+    @Test func aStayAddedSuggestsTheNextLegWithNightsLeft() {
+        let legs = [leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15)]
+        #expect(TripStay.nextLeg(afterStay: "Saxon", in: "jnb", checkOut: "2027-03-08", among: legs)?.id == "cpt")
+        // Checking out before the leg's last day leaves nights there: the next stay is in the same leg.
+        #expect(TripStay.nextLeg(afterStay: "Saxon", in: "jnb", checkOut: "2027-03-05", among: legs)?.id == "jnb")
+        // Every night booked: nothing to suggest.
+        let booked = [leg("jnb", "Johannesburg", jnbPoint, 1, 8),
+                      leg("cpt", "Cape Town", cptPoint, 8, 15, plans: [(name: "Check out: Table Bay", day: "2027-03-15")])]
+        #expect(TripStay.nextLeg(afterStay: "Saxon", in: "jnb", checkOut: "2027-03-08", among: booked) == nil)
+        // A check-in alone books nothing.
+        let checkIn = [leg("jnb", "Johannesburg", jnbPoint, 1, 8, plans: [(name: "Check in: Saxon", day: "2027-03-01")])]
+        #expect(TripStay.nextLeg(afterStay: "Other", in: "cpt", checkOut: "2027-03-15", among: checkIn)?.id == "jnb")
+    }
+
+    /// F7 §2: the suggestion says why: how far the hotel is from the leg's place, in whole kilometres or miles.
+    @Test func aStaySaysHowFarTheHotelIsFromItsLeg() {
+        let cpt = leg("cpt", "Cape Town", cptPoint, 8, 15)
+        let tableBay = place("The Table Bay Hotel", "Quay 6, V&A Waterfront, Cape Town", -33.9022, 18.4210)
+        let meters = TripStay.meters(from: tableBay, to: cpt) ?? 0
+        #expect(meters > 2_500 && meters < 2_600)
+        #expect(TripStay.distanceText(meters: meters, miles: false) == "3 km")
+        #expect(TripStay.distanceText(meters: meters, miles: true) == "2 mi")
+        #expect(TripStay.meters(from: tableBay, to: leg("cpt", "Cape Town", nil, 8, 15)) == nil)
+        #expect(TripStay.distanceText(meters: 120, miles: false) == "1 km")
+        #expect(TripStay.distanceText(meters: 120, miles: true) == "1 mi")
+        #expect(TripStay.distanceText(meters: 45_400, miles: false) == "45 km")
+        #expect(TripStay.distanceText(meters: 45_500, miles: false) == "46 km")
+        #expect(TripStay.usesMiles(region: "GB") && TripStay.usesMiles(region: "us"))
+        #expect(!TripStay.usesMiles(region: "ZA") && !TripStay.usesMiles(region: nil))
+    }
+
+    @Test func aStayFarFromEveryLegStaysWhereItIsAndSaysSo() {
+        let legs = [leg("jnb", "Johannesburg", jnbPoint, 1, 8), leg("cpt", "Cape Town", cptPoint, 8, 15)]
+        // Skukuza, in the Kruger, is 380 km from Johannesburg.
+        let kruger = place("Skukuza Rest Camp", "Kruger National Park, South Africa", -24.9948, 31.5969)
+        #expect(TripStay.leg(for: kruger, among: legs, current: "cpt") == TripStay.Match(leg: "cpt", byPlace: false, far: true))
+        #expect(TripStay.leg(for: kruger, among: legs, current: nil) == TripStay.Match(leg: "jnb", byPlace: false, far: true))
+        // A leg with a place never matches by name: "Paris" in Las Vegas is far from Paris.
+        let paris = [leg("par", "Paris", TravelPoint(lat: 48.8566, lng: 2.3522), 1, 4)]
+        let vegas = place("Paris Las Vegas", "3655 Las Vegas Blvd S, Las Vegas", 36.1125, -115.1707)
+        #expect(TripStay.leg(for: vegas, among: paris, current: "par") == TripStay.Match(leg: "par", byPlace: false, far: true))
+        // With a leg without a place, "far" isn't known.
+        let mixed = [legs[0], leg("cpt", "Cape Town", nil, 8, 15)]
+        #expect(TripStay.leg(for: kruger, among: mixed, current: "jnb") == TripStay.Match(leg: "jnb", byPlace: false, far: false))
+    }
+
+    // MARK: F8 §1: the user's stays teach a leg where it is (docs/plans/designs/F8-suggestions-you-can-trust.md)
+
+    @Test func aHotelNearAnEarlierStaySuggestsThatStaysLeg() {
+        let pta = TravelPoint(lat: -25.7479, lng: 28.2293)
+        // The InterContinental at the airport: 20 km from Johannesburg, 43 km from Pretoria.
+        let airport = place("InterContinental O.R. Tambo", "O.R. Tambo International Airport, Kempton Park", -26.1325, 28.2321)
+        let protea = place("Protea O.R. Tambo", "Kempton Park", -26.1360, 28.2290)
+        let checkIn = TripStay.checkInName(protea.name)
+        let stays = TripStay.stays(plans: [(name: checkIn, place: protea), (name: TripStay.checkOutName(protea.name), place: protea)])
+        #expect(stays == [TripStay.Stay(hotel: "Protea O.R. Tambo", point: TravelPoint(lat: -26.1360, lng: 28.2290))])
+        let jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 4)
+        func pretoria(checkOut: Int) -> TripStay.Leg {
+            var result = leg("pta", "Pretoria", pta, 4, 8, plans: [(name: checkIn, day: days(4, 4)[0]),
+                                                                    (name: TripStay.checkOutName(protea.name), day: days(checkOut, checkOut)[0])])
+            result.stays = stays
+            return result
+        }
+        // Before any stay, the nearest place wins: Johannesburg.
+        #expect(TripStay.leg(for: airport, among: [jnb, leg("pta", "Pretoria", pta, 4, 8)], current: nil)
+                == TripStay.Match(leg: "jnb", byPlace: true, far: false))
+        // The user put the Protea, 500 m away, in Pretoria, which still has nights: the airport hotel goes there too.
+        let learned = [jnb, pretoria(checkOut: 5)]
+        #expect(TripStay.leg(for: airport, among: learned, current: nil) == TripStay.Match(leg: "pta", byPlace: true, far: false))
+        let near = TripStay.near(TravelPoint(lat: airport.latitude, lng: airport.longitude), to: learned[1])
+        #expect(near?.stay == "Protea O.R. Tambo" && (near?.meters ?? 0) > 450 && (near?.meters ?? 0) < 550)
+        #expect(TripStay.near(TravelPoint(lat: airport.latitude, lng: airport.longitude), to: jnb)?.stay == nil)
+        // A leg whose nights are all booked doesn't pull: its own place counts, as before.
+        let full = [jnb, pretoria(checkOut: 8)]
+        #expect(TripStay.leg(for: airport, among: full, current: nil) == TripStay.Match(leg: "jnb", byPlace: true, far: false))
+        #expect(TripStay.near(TravelPoint(lat: airport.latitude, lng: airport.longitude), to: full[1])?.stay == nil)
+    }
+
+    @Test func aLegWithoutAPlaceLearnsItFromItsStays() {
+        // Skukuza is the user's first stay in "Safari", a leg without a place; Lower Sabie is 35 km from it.
+        let skukuza = place("Skukuza Rest Camp", "Skukuza, Mpumalanga", -24.9948, 31.5969)
+        let lowerSabie = place("Lower Sabie Rest Camp", "Lower Sabie, Mpumalanga", -25.1197, 31.9168)
+        var safari = leg("saf", "Safari", nil, 4, 8, plans: [(name: TripStay.checkInName(skukuza.name), day: days(4, 4)[0]),
+                                                             (name: TripStay.checkOutName(skukuza.name), day: days(6, 6)[0])])
+        let jnb = leg("jnb", "Johannesburg", jnbPoint, 1, 4)
+        #expect(TripStay.leg(for: lowerSabie, among: [jnb, safari], current: "jnb") == TripStay.Match(leg: "jnb", byPlace: false, far: false))
+        safari.stays = TripStay.stays(plans: [(name: TripStay.checkInName(skukuza.name), place: skukuza)])
+        #expect(TripStay.leg(for: lowerSabie, among: [jnb, safari], current: "jnb") == TripStay.Match(leg: "saf", byPlace: true, far: false))
+        // Every leg now says where it is, so a hotel near none of them is far.
+        let vegas = place("Paris Las Vegas", "3655 Las Vegas Blvd S, Las Vegas", 36.1125, -115.1707)
+        #expect(TripStay.leg(for: vegas, among: [jnb, safari], current: "jnb") == TripStay.Match(leg: "jnb", byPlace: false, far: true))
+        // Only check-ins with a place and a hotel's name are stays.
+        #expect(TripStay.stays(plans: [(name: "Check in: ", place: skukuza), (name: "Check in: Somewhere", place: nil),
+                                       (name: "Dinner", place: skukuza)]).isEmpty)
+    }
+
+    // MARK: F8 §2: an import points out a hotel near another stop than its dates
+
+    @Test func anImportedHotelNearAnotherStopIsPointedOutAndMovesInOneTap() throws {
+        let zone = try #require(TimeZone(identifier: "Africa/Johannesburg"))
+        let nodes = [BookingNode(id: "root", name: "South Africa", zoneID: "Africa/Johannesburg", firstDay: "2027-03-01", lastDay: "2027-03-15"),
+                     BookingNode(id: "jnb", parent: "root", name: "Johannesburg", firstDay: "2027-03-01", lastDay: "2027-03-08",
+                                 latitude: jnbPoint.lat, longitude: jnbPoint.lng, order: 0),
+                     BookingNode(id: "cpt", parent: "root", name: "Cape Town", firstDay: "2027-03-08", lastDay: "2027-03-15",
+                                 latitude: cptPoint.lat, longitude: cptPoint.lng, order: 1)]
+        func hotel(_ name: String, _ city: String, from: String, to: String) -> BookingEntry {
+            let at = BookingPlace(name: name, city: city, country: "South Africa", timeZone: "Africa/Johannesburg")
+            return BookingEntry(kind: .hotel, title: name, start: BookingEndpoint(date: from, time: "15:00", place: at),
+                                end: BookingEndpoint(date: to, time: "11:00", place: at))
+        }
+        // The Table Bay, in Cape Town, booked on Johannesburg's days (the dates or the stops are wrong); the
+        // Saxon, in Johannesburg, on its own; dinner in Cape Town on a Johannesburg day is a day out, not a hotel.
+        let tableBay = hotel("The Table Bay Hotel", "Cape Town", from: "2027-03-03", to: "2027-03-06")
+        let saxon = hotel("The Saxon", "Johannesburg", from: "2027-03-01", to: "2027-03-03")
+        let dinnerAt = BookingPlace(name: "La Colombe", city: "Cape Town", country: "South Africa", timeZone: "Africa/Johannesburg")
+        let dinner = BookingEntry(kind: .restaurant, title: "La Colombe", start: BookingEndpoint(date: "2027-03-04", time: "19:00", place: dinnerAt))
+        var resolved: [String: Place] = [:]
+        for (entry, point) in [(tableBay, (-33.9022, 18.4210)), (saxon, (-26.1186, 28.0336)), (dinner, (-34.0263, 18.4189))] {
+            let query = try #require(BookingText.placeQuery(entry.start?.place, kind: entry.kind))
+            resolved[query] = Place(name: entry.title, address: nil, latitude: point.0, longitude: point.1, appleMapsID: nil,
+                                    timeZoneID: "Africa/Johannesburg")
+        }
+        let context = BookingContext(today: "2027-02-01", deviceZone: zone, canEdit: true, canShape: false, nodes: nodes,
+                                     resolved: resolved)
+        var review = BookingReview(entries: [tableBay, saxon, dinner], context: context)
+        let table = review.drafts.filter { $0.name.hasSuffix("The Table Bay Hotel") }
+        #expect(table.count == 2 && table.allSatisfy { $0.target == .node("jnb") }, "its dates are Johannesburg's")
+        #expect(table.allSatisfy { review.nearStop($0)?.name == "Cape Town" })
+        #expect(BookingRowText.spokenLabel(table[0], targetLine: "Johannesburg · Day 3", nearStop: "Cape Town")
+            .hasSuffix(", near Cape Town: check the stop"))
+        #expect(review.drafts.filter { $0.name.hasSuffix("The Saxon") }.allSatisfy { review.nearStop($0) == nil })
+        #expect(review.drafts.filter { $0.kind == .restaurant }.allSatisfy { $0.flags.nearStop == nil }, "only hotels")
+        // One tap moves the check-in and the check-out; the rows then are the person's, so nothing is pointed out.
+        review.moveToNearStop(table[0].key)
+        let moved = review.drafts.filter { $0.name.hasSuffix("The Table Bay Hotel") }
+        #expect(moved.allSatisfy { $0.target == .node("cpt") && review.nearStop($0) == nil })
+        // A row the person moved somewhere else isn't pointed out either.
+        var other = BookingReview(entries: [tableBay], context: context)
+        let checkIn = try #require(other.drafts.first { $0.role == .checkIn })
+        other.retarget(checkIn.key, to: .notInStop)
+        #expect(other.nearStop(try #require(other.drafts.first { $0.role == .checkIn })) == nil)
+        #expect(other.nearStop(try #require(other.drafts.first { $0.role == .checkOut }))?.name == "Cape Town")
+    }
+}
+
+/// F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md). Android: `SuggestionTallyTest`.
+@Suite struct SuggestionTallyTests {
+    @Test func suggestionsKeptAndChangedAreCountedPerKind() {
+        var tally = SuggestionTally()
+        #expect(tally.line == nil)
+        #expect(tally.feedbackMail("mailto:a@b.c?subject=Hi") == "mailto:a@b.c?subject=Hi")
+        for _ in 0..<9 { tally.record(.hotelStop, kept: true) }
+        for _ in 0..<3 { tally.record(.hotelStop, kept: false) }
+        tally.record(.tripDays, kept: false)
+        #expect(tally.kept(.hotelStop) == 9 && tally.changed(.hotelStop) == 3 && tally.kept(.nextStop) == 0)
+        #expect(tally.line == "Suggestions kept as offered: hotel stops 9 of 12, trip days 0 of 1.")
+        #expect(tally.counts == ["hotel-stop.kept": 9, "hotel-stop.changed": 3, "trip-days.changed": 1])
+    }
+
+    @Test func feedbackMailCarriesTheLineUnderRoomToWrite() {
+        var tally = SuggestionTally()
+        tally.record(.nextStop, kept: true)
+        #expect(tally.feedbackMail("mailto:a@b.c?subject=Hi")
+                == "mailto:a@b.c?subject=Hi&body=%0A%0A%0A---%0ASuggestions%20kept%20as%20offered%3A%20next%20stops%201%20of%201.")
+        #expect(SuggestionTally.percentEncoded("a-._~ é—") == "a-._~%20%C3%A9%E2%80%94")
     }
 }

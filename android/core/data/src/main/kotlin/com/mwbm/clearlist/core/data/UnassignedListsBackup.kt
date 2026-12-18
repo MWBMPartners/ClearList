@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.SupabaseError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,9 @@ public class UnassignedListsBackup(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SharedListError.describe(e)
+                // A failure on the phone (iOS `ErrorText.message(for:otherwise: ErrorText.tryAgain)`): the app's own
+                // errors in their words, anything else "Try again."
+                ErrorText.message(e, ErrorText.TRY_AGAIN)
             }
         }
 }

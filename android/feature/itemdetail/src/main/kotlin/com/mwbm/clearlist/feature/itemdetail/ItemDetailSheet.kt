@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +45,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -83,12 +85,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -112,6 +116,7 @@ import coil3.request.ImageRequest
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -199,6 +204,11 @@ public fun ItemDetailSheet(
      * long-press menu or the link toast, ViewsItemDetailSheet.swift:26, :208).
      */
     startsRenaming: Boolean = false,
+    /**
+     * Deletes the item with the list's own Undo toast (iOS `onDelete`; the swipe's way): true once it is deleted. Without it
+     * (a trip's plan, which has no Undo) Delete Item asks first, as it always did.
+     */
+    deleteWithUndo: ((ListItem) -> Boolean)? = null,
 ) {
     viewModel.forceReadOnly = forceReadOnly
     val loaded by viewModel.state.collectAsStateWithLifecycle()
@@ -240,9 +250,14 @@ public fun ItemDetailSheet(
             )
         }
     if (state.loaded) {
-        ItemDetailSheet(state, actions, onDismiss, startsRenaming = startsRenaming, planPlacePicker = { query, onBack ->
-            planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack)
-        })
+        ItemDetailSheet(
+            state,
+            actions,
+            onDismiss,
+            startsRenaming = startsRenaming,
+            onDeleteWithUndo = deleteWithUndo?.let { delete -> { item -> delete(item) } },
+            planPlacePicker = { query, onBack -> planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack) },
+        )
     }
 }
 
@@ -259,6 +274,7 @@ internal fun ItemDetailSheet(
     initialEmojiPicker: Boolean = false,
     initialDeleteConfirm: Boolean = false,
     startsRenaming: Boolean = false,
+    onDeleteWithUndo: ((ListItem) -> Unit)? = null,
     planPlacePicker: @Composable (initialQuery: String, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
@@ -310,7 +326,15 @@ internal fun ItemDetailSheet(
                     accent,
                     actions,
                     onPickEmoji = { picking = true },
-                    onDelete = { confirmingDelete = true },
+                    onDelete = {
+                        if (onDeleteWithUndo == null) {
+                            confirmingDelete = true
+                        } else {
+                            // The row goes at once and the list offers Undo (iOS `onDelete`): no question first.
+                            if (!state.isReadOnly) onDeleteWithUndo(item)
+                            close()
+                        }
+                    },
                     onFindPlace = { placeQuery = it },
                     startsRenaming = startsRenaming,
                 )
@@ -369,6 +393,7 @@ private fun ItemDetailContent(
             state.linkPreview,
             state.linkPicture,
             accent,
+            state.list?.let { ClearlistTheme.tokens.listColors(it.accentColorHex).ink } ?: accent,
             readOnly,
             actions.setLink,
             state.linkPrice,
@@ -494,7 +519,10 @@ private fun NameField(
             Modifier.weight(1f, fill = false).focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
             enabled = !readOnly,
             textStyle = appText(24f, labels.primary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
-            singleLine = true,
+            // A long name shows in full over up to three lines, as iOS's (a one-line field cut "…4 x 415g" off, FL2-L2).
+            singleLine = false,
+            minLines = 1,
+            maxLines = NAME_MAX_LINES,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions =
                 androidx.compose.foundation.text
@@ -522,7 +550,7 @@ private fun NameField(
             Box(
                 Modifier
                     .padding(start = 8.dp)
-                    .size(32.dp)
+                    .size(MinTouch)
                     .testTag(ITEM_NAME_EDIT_TAG)
                     .clickable(interactionSource = null, indication = null, role = Role.Button) { renames++ }
                     .semantics { contentDescription = rename },
@@ -714,6 +742,7 @@ private fun AssigneeRow(
                 }
                 if (current != null) {
                     val red = tokens.system.red
+                    HorizontalDivider()
                     DropdownMenuItem(
                         text = { BasicText(stringResource(R.string.item_assign_nobody), style = systemText(red), maxLines = 1) },
                         onClick = { pick(null) },
@@ -1005,8 +1034,8 @@ internal fun PickerRow(
 }
 
 /**
- * The price (iOS `TextField("0.00")` on the decimal pad, 70 wide, trailing): opened with the stored price, then every
- * change goes to [onChange], which keeps what parses.
+ * The price (iOS `TextField("0.00")` on the decimal pad, at least 70 wide and wider for a longer price, trailing): opened
+ * with the stored price, then every change goes to [onChange], which keeps what parses.
  */
 @Composable
 private fun PriceField(
@@ -1016,10 +1045,13 @@ private fun PriceField(
     onChange: (String) -> Unit,
 ) {
     val labels = systemLabels()
+    val label = stringResource(R.string.item_estimated_price)
     var text by rememberSaveable { mutableStateOf(ItemDetail.priceText(price, locale)) }
     val style = systemText(labels.primary).copy(textAlign = TextAlign.End)
     // iOS's 70 points fit "0.00" at its fixed size; Android's text grows with the font size, and "0.00" split across
-    // two lines at the largest (M14a device check), so the field grows as its text does.
+    // two lines at the largest (M14a device check), so the field's least width grows as its text does, and a longer
+    // price widens it rather than being cut off (iOS `.frame(minWidth: 70)`). It is as wide as that and no wider: left
+    // to its own width the field took the whole row and split the label's words ("Estimated") at the largest font.
     val density = LocalDensity.current
     val grows = with(density) { style.fontSize.toPx() / (style.fontSize.value * density.density) }.coerceAtLeast(1f)
     BasicTextField(
@@ -1030,7 +1062,11 @@ private fun PriceField(
                 onChange(new)
             }
         },
-        Modifier.width(PRICE_FIELD_WIDTH * grows),
+        Modifier
+            .widthIn(min = PRICE_FIELD_WIDTH * grows)
+            .width(IntrinsicSize.Max)
+            // The label is a sibling text, so a screen reader read the field as "0.00" (FL2-L3).
+            .semantics { contentDescription = label },
         enabled = !readOnly,
         textStyle = style,
         singleLine = true,
@@ -1041,8 +1077,9 @@ private fun PriceField(
                 if (text.isEmpty()) {
                     BasicText(
                         stringResource(R.string.item_price_placeholder),
+                        // The field is named by its label above; the placeholder isn't read again after it.
+                        Modifier.semantics { hideFromAccessibility() },
                         style = systemText(ClearlistTheme.tokens.system.placeholder).copy(textAlign = TextAlign.End),
-                        modifier = Modifier.fillMaxWidth(),
                         maxLines = 1,
                     )
                 }
@@ -1052,7 +1089,7 @@ private fun PriceField(
     )
 }
 
-// Purchase Intelligence (iOS `purchaseIntelligenceSection`, :498-533)
+// Price History (iOS `purchaseIntelligenceSection`, :578-605)
 
 @Composable
 private fun PurchaseIntelligence(
@@ -1061,7 +1098,7 @@ private fun PurchaseIntelligence(
     locale: Locale,
 ) {
     fun money(value: Double) = CurrencyFormat.asCurrency(value, currencyCode, locale)
-    Section(stringResource(R.string.item_purchase_intelligence)) {
+    Section(stringResource(R.string.item_price_history)) {
         Card(Arrangement.spacedBy(12.dp)) {
             StatRow(stringResource(R.string.item_avg_price), money(stats.averagePrice))
             Divider()
@@ -1077,9 +1114,9 @@ private fun PurchaseIntelligence(
                 Divider()
                 StatRow(stringResource(R.string.item_cheapest_at), it)
             }
-            ItemDetail.purchaseIntervalText(stats.averageDaysBetween)?.let {
+            ItemDetail.purchaseIntervalDays(stats.averageDaysBetween)?.let {
                 Divider()
-                StatRow(stringResource(R.string.item_buy_every), it)
+                StatRow(stringResource(R.string.item_buy_every), pluralStringResource(R.plurals.buy_every_days, it, it))
             }
         }
     }
@@ -1201,7 +1238,7 @@ private data class CaretView(
  */
 internal val LocalItemDetailZone: ProvidableCompositionLocal<ZoneId?> = staticCompositionLocalOf { null }
 
-/** Created, Collected (once it is) and Added by (on a shared list), 13 in tertiary and secondary. */
+/** Created, Collected (once it is) and Added by (on a shared list), 13 in secondary (tertiary was too faint). */
 @Composable
 private fun InfoSection(
     item: ListItem,
@@ -1226,7 +1263,7 @@ private fun InfoRow(
     LabelValueRow(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
         },
-        label = { BasicText(label, style = appText(13f, labels.tertiary)) },
+        label = { BasicText(label, style = appText(13f, labels.secondary)) },
     ) {
         BasicText(value, style = appText(13f, labels.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -1364,8 +1401,11 @@ private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 /** An iOS 26 menu picker's label: about 29 tall, so its row stands taller than its text (item-*.png). */
 private val PICKER_MIN_HEIGHT = 29.dp
 
-/** iOS's price field, `.frame(width: 70)` (ViewsItemDetailSheet.swift:557), at font scale 1.0. */
+/** iOS's price field's least width, `.frame(minWidth: 70)` (ViewsItemDetailSheet.swift:557), at font scale 1.0. */
 private val PRICE_FIELD_WIDTH = 70.dp
+
+/** A long item name takes up to three lines (iOS `lineLimit(1...3)`). */
+private const val NAME_MAX_LINES = 3
 
 /** iOS 26's bar at the medium detent: content 66 below the sheet's top, the title and Done 37 down (item-*.png). */
 private val ITEM_BAR_HEIGHT = 66.dp

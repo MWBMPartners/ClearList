@@ -104,13 +104,13 @@ class ComponentBehaviourTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not collected"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
-        assertEquals("mark collected", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        assertEquals("collect", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         box.performClick()
         assertTrue(checked)
         box
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collected"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
-        assertEquals("mark not collected", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        assertEquals("uncollect", box.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         box.performClick()
         assertFalse(checked)
     }
@@ -149,7 +149,7 @@ class ComponentBehaviourTest {
     @Test
     fun `soft's round New list button is labelled`() {
         show(ClearlistStyle.SOFT) { StyleTabBar(ClearlistTab.LISTS, onSelect = {}, onNewList = {}) }
-        compose.onNodeWithTag("new-list").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("New list")))
+        compose.onNodeWithTag("new-list").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("New List")))
     }
 
     @Test
@@ -187,7 +187,7 @@ class ComponentBehaviourTest {
         var chips by mutableStateOf(emptyList<QuickAddChip>())
         show {
             Box(Modifier.testTag("strip").width(360.dp)) {
-                QuickAddChipsRow(chips, tapped = emptySet(), accentColor = Color.Green, onTap = {}, onMoreTap = {})
+                QuickAddChipsRow(chips, tapped = emptySet(), accentColor = Color.Green, ink = Color.Green, onTap = {}, onMoreTap = {})
             }
         }
         val names = listOf("Pumpkin", "Sweets", "Toffee Apples", "Apples", "Bananas", "Oranges", "Lemons", "Grapes")
@@ -228,9 +228,9 @@ class ComponentBehaviourTest {
     }
 
     @Test
-    fun `a collected shopping row offers Mark Not Collected and reads as selected`() {
+    fun `a collected shopping row offers Uncollect and reads as selected`() {
         show { SwipeToConfirmRow(true, onSwipeConfirm = {}, modifier = Modifier.testTag("row")) { BasicText("Sourdough") } }
-        assertEquals(listOf("Mark Not Collected"), actionLabels("row"))
+        assertEquals(listOf("Uncollect"), actionLabels("row"))
         compose.onNodeWithTag("row").assertIsSelected()
     }
 
@@ -518,12 +518,12 @@ class ComponentBehaviourTest {
         compose.onNodeWithTag("collected").assertIsSelected()
     }
 
-    /** A Quick Add chip and a suggestion say "Selected" once ticked, and nothing before: iOS's say nothing. */
+    /** A Quick Add chip and a suggestion say "Selected" once ticked, and nothing before, as iOS's do. */
     @Test
     fun `chips read no state until ticked`() {
         show {
-            QuickAddChipButton("Turkey", checked = false, accentColor = Color.Green, onClick = {}, Modifier.testTag("chip"))
-            QuickAddChipButton("Apples", checked = true, accentColor = Color.Green, onClick = {}, Modifier.testTag("ticked"))
+            QuickAddChipButton("Turkey", checked = false, Color.Green, Color.Green, onClick = {}, Modifier.testTag("chip"))
+            QuickAddChipButton("Apples", checked = true, Color.Green, Color.Green, onClick = {}, Modifier.testTag("ticked"))
             PillChip("Milk", onClick = {}, Modifier.testTag("pill"))
         }
         for (tag in listOf("chip", "pill")) {
@@ -538,6 +538,47 @@ class ComponentBehaviourTest {
             )
         }
         compose.onNodeWithTag("ticked").assertIsSelected()
+    }
+
+    /** A seasonal chip says its orange dot in words after its name, as iOS's label does; a plain chip only its name. */
+    @Test
+    fun `a seasonal chip reads its dot as Seasonal`() {
+        show {
+            QuickAddChipButton(
+                "Asparagus",
+                checked = false,
+                accentColor = Color.Green,
+                ink = Color.Green,
+                onClick = {},
+                Modifier.testTag("seasonal"),
+                isSeasonal = true,
+            )
+            QuickAddChipButton(
+                "Turkey",
+                checked = false,
+                accentColor = Color.Green,
+                ink = Color.Green,
+                onClick = {},
+                Modifier.testTag("plain"),
+            )
+        }
+        assertEquals(
+            listOf("Asparagus, Seasonal"),
+            compose
+                .onNodeWithTag("seasonal")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            null,
+            compose
+                .onNodeWithTag("plain")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription),
+        )
+        compose.onNodeWithText("Asparagus").assertIsDisplayed()
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -94,6 +95,8 @@ internal fun LinkSection(
     preview: LinkPreview?,
     picture: LinkPicture?,
     accent: Color,
+    /** The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours. */
+    ink: Color,
     readOnly: Boolean,
     onSetLink: (String?) -> Unit,
     linkPrice: LinkPriceUi? = null,
@@ -143,6 +146,7 @@ internal fun LinkSection(
                         preview,
                         picture,
                         accent,
+                        ink,
                         readOnly,
                         linkPrice,
                         locale,
@@ -159,7 +163,7 @@ internal fun LinkSection(
                         },
                     )
                 else ->
-                    AddLinkButton(accent) {
+                    AddLinkButton(accent, ink) {
                         draft = ""
                         showsError = false
                         editing = true
@@ -169,10 +173,11 @@ internal fun LinkSection(
     }
 }
 
-/** "Add Link" (iOS :52-66): the field's tint at 8% under the accent, as Add Photo is. */
+/** "Add Link" (iOS :52-66): in the list's [ink] on the accent's tint at 8%, as Add Photo is. */
 @Composable
 private fun AddLinkButton(
     accent: Color,
+    ink: Color,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -187,8 +192,8 @@ private fun AddLinkButton(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol("link", 15f, accent)
-        BasicText(stringResource(R.string.item_add_link), style = appText(15f, accent, FontWeight.Medium))
+        Symbol("link", 15f, ink)
+        BasicText(stringResource(R.string.item_add_link), style = appText(15f, ink, FontWeight.Medium))
     }
 }
 
@@ -268,7 +273,7 @@ private fun LinkEditor(
             BasicText(
                 stringResource(R.string.item_link_invalid),
                 Modifier.testTag("item-link-error"),
-                style = appText(13f, tokens.system.red),
+                style = appText(13f, WarningText.color()),
             )
         }
     }
@@ -281,6 +286,7 @@ private fun LinkRow(
     preview: LinkPreview?,
     picture: LinkPicture?,
     accent: Color,
+    ink: Color,
     readOnly: Boolean,
     linkPrice: LinkPriceUi?,
     locale: Locale,
@@ -356,6 +362,8 @@ private fun LinkRow(
                         }
                     }
                     if (!readOnly) {
+                        // The destructive one, last and on its own (iOS's Divider).
+                        HorizontalDivider()
                         LinkMenuItem(stringResource(R.string.item_remove_link), "trash", tokens.system.red) {
                             menuOpen = false
                             onRemove()
@@ -364,8 +372,8 @@ private fun LinkRow(
                 }
             }
         }
-        if (host != null && preview != null) LinkPreviewCard(preview, picture, accent) { context.openLink(link) }
-        if (linkPrice != null) LinkPriceBlock(linkPrice, readOnly, accent, locale, zone, onCheckPrice)
+        if (host != null && preview != null) LinkPreviewCard(preview, picture, ink) { context.openLink(link) }
+        if (linkPrice != null) LinkPriceBlock(linkPrice, readOnly, accent, ink, locale, zone, onCheckPrice)
     }
 }
 
@@ -397,12 +405,12 @@ private fun LinkIcon(preview: LinkPreview?) {
     }
 }
 
-/** The page's picture, title and price; tapping it opens the link (iOS `LinkPreviewCard`, :376-420). */
+/** The page's picture, title and price (in the list's [ink]); tapping it opens the link (iOS `LinkPreviewCard`, :382-432). */
 @Composable
 private fun LinkPreviewCard(
     preview: LinkPreview,
     picture: LinkPicture?,
-    accent: Color,
+    ink: Color,
     onOpen: () -> Unit,
 ) {
     val hint = stringResource(R.string.item_link_preview_hint)
@@ -421,7 +429,7 @@ private fun LinkPreviewCard(
             overflow = TextOverflow.Ellipsis,
         )
         preview.price?.let { price ->
-            BasicText(MinorUnits.text(price.amountMinor, price.currency), style = appText(15f, accent, FontWeight.SemiBold))
+            BasicText(MinorUnits.text(price.amountMinor, price.currency), style = appText(15f, ink, FontWeight.SemiBold))
         }
     }
 }
@@ -436,6 +444,7 @@ private fun LinkPriceBlock(
     price: LinkPriceUi,
     readOnly: Boolean,
     accent: Color,
+    ink: Color,
     locale: Locale,
     zone: ZoneId,
     onCheck: () -> Unit,
@@ -461,7 +470,7 @@ private fun LinkPriceBlock(
                 style = priceText(13f, systemLabels().secondary),
             )
         }
-        if (price.canCheck) CheckPriceButton(price.checking, coolingDown, accent, onCheck)
+        if (price.canCheck) CheckPriceButton(price.checking, coolingDown, accent, ink, onCheck)
     }
 }
 
@@ -501,7 +510,7 @@ private fun LinkPriceResult(
                     when (lines.mark) {
                         LinkPriceText.Mark.UP -> WarningText.color()
                         LinkPriceText.Mark.DOWN -> tokens.colors.text
-                        null -> labels.secondary
+                        null -> tokens.colors.textSecondary
                     }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     // A drop's arrow in the accent, a rise's in the warning colour with its words (§5.3; iOS :258-263).
@@ -535,6 +544,7 @@ private fun CheckPriceButton(
     checking: Boolean,
     coolingDown: Boolean,
     accent: Color,
+    ink: Color,
     onCheck: () -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -553,7 +563,7 @@ private fun CheckPriceButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
-            BasicText(stringResource(R.string.item_link_checking_price), style = priceText(15f, accent, FontWeight.Medium))
+            BasicText(stringResource(R.string.item_link_checking_price), style = priceText(15f, ink, FontWeight.Medium))
         }
     } else {
         Row(
@@ -565,8 +575,8 @@ private fun CheckPriceButton(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Symbol("arrow.triangle.2.circlepath", 15f, accent)
-            BasicText(stringResource(R.string.item_link_check_price), style = priceText(15f, accent, FontWeight.Medium))
+            Symbol("arrow.triangle.2.circlepath", 15f, ink)
+            BasicText(stringResource(R.string.item_link_check_price), style = priceText(15f, ink, FontWeight.Medium))
         }
     }
 }

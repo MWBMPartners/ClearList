@@ -87,7 +87,9 @@ class TripTreeEngineTest {
 
     private val prefs = InMemoryPreferenceStore()
     private val store = InMemoryStore()
-    private val backend = FakeBackend()
+
+    /** This account is on every list it owns here: a missing own membership is a revocation, the owner's too. */
+    private val backend = FakeBackend().apply { members = listOf(ListShareMember("m-me", "list", "user-a", "owner")) }
     private val sockets = mutableListOf<FakeSocket>()
     private val socket get() = sockets.last()
     private lateinit var realtime: RealtimeClient

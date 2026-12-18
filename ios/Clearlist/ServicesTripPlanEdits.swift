@@ -155,6 +155,36 @@ enum TripPlanEdits {
         stop.markAsUpdated()
     }
 
+    /// F2 §4.1 (docs/plans/designs/F2-fewer-taps-itineraries.md): the plan starts at `minute` (0...1439) of its day in
+    /// `zone`; nil clears its time. The one rule behind Item Details' Time toggle and Starts, the card's time and
+    /// "Set Time…".
+    /// - A timed plan keeps its day and its end's offset, then its day re-flows (`before`: the old span).
+    /// - An untimed plan starts at `minute` on its day (in Ideas, on `anchorDay`: the time is remembered there), then
+    ///   its day re-flows as if it had just arrived.
+    /// - nil clears the start, the end and the duration, then normalises the day.
+    static func setTime(_ plan: ListItem, minute: Int?, in stop: ClearList, zone: TimeZone, anchorDay: String? = nil,
+                        enabled: Bool = ShiftLaterPlans.isOn) {
+        guard let minute else {
+            plan.startAt = nil
+            plan.endAt = nil
+            plan.durationMinutes = nil
+            if let day = plan.dayDate { normalize(day: day, in: stop) }
+            return
+        }
+        if let old = plan.startAt {
+            let before: PlanSpan? = plan.dayDate == nil ? nil
+                : PlanSpan(start: TripTime.epoch(old), end: plan.planEnd.map(TripTime.epoch) ?? TripTime.epoch(old))
+            guard let start = TripTime.instant(day: TripTime.localDate(old, zone: zone), minute: minute, zone: zone) else { return }
+            if let end = plan.endAt { plan.endAt = start.addingTimeInterval(max(0, end.timeIntervalSince(old))) }
+            plan.startAt = start
+            if let day = plan.dayDate { reflow(day: day, in: stop, changed: plan, before: before, zone: zone, enabled: enabled) }
+        } else {
+            guard let day = plan.dayDate ?? anchorDay, let start = TripTime.instant(day: day, minute: minute, zone: zone) else { return }
+            plan.startAt = start
+            if let day = plan.dayDate { reflow(day: day, in: stop, changed: plan, before: nil, zone: zone, enabled: enabled) }
+        }
+    }
+
     /// Adds a plan from the add bar (or the Day screen's quick add) and re-flows its day. `startMinute` wins over
     /// `fallbackMinute` (the time button). In Ideas a time is remembered on the stop's first day (else today).
     @discardableResult
@@ -220,6 +250,38 @@ enum TripPlanEdits {
             item.notes = cut.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : cut
         }
         item.travelModeToNext = draft.travelModeToNext
+        if let day {
+            let others = plans(of: stop).filter { $0.dayDate == day }
+            item.sortOrder = (others.map(\.sortOrder).max() ?? -1) + 1
+        }
+        context.insert(item)
+        stop.items.append(item)
+        stop.markAsUpdated()
+        if let day { normalize(day: day, in: stop) }
+        SharedListSyncEngine.shared.itemAdded(item, in: stop)
+        return item
+    }
+
+    /// Adds an accepted AI suggestion of a local trip as an ordinary plan (AI trips I1; `TripAILocalApply`): the id the
+    /// server returned is set before the insert, so the same plan is never added twice, and every field goes
+    /// through its `ServerBounds` rule. The draft's name, day, times, place and travel mode are kept; there are no
+    /// notes and no attribution on a local trip. Like `addImported`, the day's order is normalised but nothing is
+    /// re-flowed: the person's other plans keep their days and times. Nil for a blank name or a plan already on
+    /// the stop. `zone` is the zone the draft's day was worked out in.
+    @discardableResult
+    static func addAccepted(_ draft: TripAISuggestion, id: UUID, to stop: ClearList, zone: TimeZone, in context: ModelContext) -> ListItem? {
+        let name = ServerBounds.text(draft.name.trimmingCharacters(in: .whitespacesAndNewlines), limit: ServerBounds.nameLength)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !stop.items.contains(where: { $0.id == id }) else { return nil }
+        let item = ListItem(id: id, name: name, emoji: "", quantity: 1, unit: "each", category: .other, sortOrder: stop.nextSortOrder)
+        let times = ServerBounds.planTimes(start: draft.startAt.flatMap(ServerBounds.epochSeconds),
+                                           end: draft.endAt.flatMap(ServerBounds.epochSeconds), duration: nil)
+        item.startAt = times.start.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        item.endAt = times.end.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        let day = ServerBounds.dayDate(draft.dayDate) ?? item.startAt.flatMap { ServerBounds.dayDate(TripTime.localDate($0, zone: zone)) }
+        item.dayDate = day
+        item.place = ServerBounds.place(draft.place?.value)
+        item.travelModeToNext = ServerBounds.travelMode(draft.travelMode)
         if let day {
             let others = plans(of: stop).filter { $0.dayDate == day }
             item.sortOrder = (others.map(\.sortOrder).max() ?? -1) + 1

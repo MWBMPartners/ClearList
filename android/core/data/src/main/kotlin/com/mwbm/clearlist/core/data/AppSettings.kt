@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.featureslogic.ShiftLaterPlans
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -249,6 +250,21 @@ public class AppSetting<T> private constructor(
 
         /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:48, :76, :103). This device only. */
         public val LOCATION_REQUESTED_ALWAYS: AppSetting<Boolean> = bool("clearlist.location.requestedAlways", false, backedUp = false)
+
+        /**
+         * F8 §3: how often a suggestion was kept as offered, read and written through [SuggestionTallyStore] only (iOS
+         * `SuggestionTally.defaultsKey`, UtilitiesSuggestionTally.swift, a dictionary in `UserDefaults`, restored with the device). Not
+         * a setting, so not in [ALL]: counts on this device, never synced or sent; Send Feedback shows them in the email.
+         */
+        internal val SUGGESTION_TALLY: AppSetting<String> = text(SuggestionTally.KEY, "")
+
+        /**
+         * Smart Inbox: file what is shared and captured automatically, off until turned on, read and written through
+         * [com.mwbm.clearlist.core.data.inbox.InboxSmartFiling] only (iOS `InboxSmartFiling.defaultsKey`, ServicesInboxUploader.swift).
+         * Not backed up and cleared whenever an account leaves (P1-M2): it is the signed-in account's opt-in, so a restore or the next
+         * account on the phone never inherits it. Its settings row is Settings ▸ Smart Inbox (A-04), which reads the server's.
+         */
+        internal val INBOX_SMART_FILING: AppSetting<Boolean> = bool("clearlist.inbox.smartFiling", false, backedUp = false)
 
         /** Every setting, in the order above. */
         public val ALL: List<AppSetting<*>> =

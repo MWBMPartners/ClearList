@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomBillStore
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
@@ -107,8 +108,9 @@ object BillsModule {
     ): BillScanner =
         BillScanner(
             auth,
-            { image, hint -> rpc.parseBill(image, hint) },
+            { image, hint, redaction -> rpc.parseBill(image, hint, redaction) },
             allowance,
+            PhotoRedaction(rpc::redactPlan),
             { settings[AppSetting.CURRENCY_CODE] },
             clock::instant,
             ZoneId::systemDefault,

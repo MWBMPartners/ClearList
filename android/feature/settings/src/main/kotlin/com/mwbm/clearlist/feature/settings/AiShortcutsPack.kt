@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AiDataExport
+import com.mwbm.clearlist.core.network.ErrorText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,7 +132,8 @@ public class AiShortcutsViewModel
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        mutableState.update { it.copy(error = e.message) }
+                        // AI & Automation's refusals in their own words; anything else plainly (the export is made on the phone).
+                        mutableState.update { it.copy(error = ErrorText.message(e, ErrorText.TRY_AGAIN)) }
                         return@launch
                     }
                 mutableState.update { it.copy(sharing = made) }

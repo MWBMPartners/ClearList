@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -72,7 +73,8 @@ public class ScanLimitError(
     public val serverMessage: String,
     now: Instant = Instant.now(),
     locale: Locale = Locale.getDefault(),
-) : Exception("$serverMessage ${ScanBalanceText.resets(balance, now, locale)}.") {
+) : Exception("$serverMessage ${ScanBalanceText.resets(balance, now, locale)}."),
+    LocalizedError {
     public companion object {
         /** The typed refusal for a 402 `scan_limit` body; null for anything else. */
         public fun from(
@@ -150,7 +152,8 @@ public data class BillResponse(
 /** The bill reader isn't on this server yet: it answered a bill scan with a grocery receipt (iOS `BillScanError`, ServicesBillScanService.swift:14-22). */
 public sealed class BillScanError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class Unavailable : BillScanError("Bill reading isn't available yet.")
 }
 
@@ -233,7 +236,8 @@ public data class BookingResponse(
 /** The server has no booking mode yet (422 `Unsupported mode`, or a 200 without a `booking`; iOS `BookingImportError`). */
 public sealed class BookingImportError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class Unavailable : BookingImportError(UNAVAILABLE_MESSAGE)
 
     public companion object {

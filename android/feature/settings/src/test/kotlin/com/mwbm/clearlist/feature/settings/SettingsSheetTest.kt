@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -38,15 +40,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -87,7 +92,6 @@ class SettingsSheetTest {
             signOut = { calls += "sign out" },
             signIn = { calls += "sign in" },
             shareApp = { calls += "share" },
-            getApp = { calls += "get" },
             sendFeedback = { calls += "feedback" },
             resetRoute = { calls += "reset $it" },
             clearHistory = { calls += "clear history" },
@@ -98,6 +102,7 @@ class SettingsSheetTest {
             clearKey = { calls += "clear key" },
             openLink = { calls += "link $it" },
             scanCalendar = { calls += "scan calendar" },
+            openAppSettings = { calls += "app settings" },
             dismissTravelScan = {
                 calls += "scan seen"
                 state = state.copy(travelScanFound = null)
@@ -148,7 +153,7 @@ class SettingsSheetTest {
         )
 
     /**
-     * Holiday plan M9a §2.6 (ViewsSettingsView.swift:782-789): Settings ▸ Lists ▸ Leave Reminders, a switch tagged
+     * Holiday plan M9a §2.6 (ViewsSettingsView.swift:764-770): Settings ▸ Travel ▸ Leave Reminders, a switch tagged
      * `settings-leave-reminders`, on by default; the footnote `settings-leave-reminders-off` shows only while it is on and notifications
      * are refused.
      */
@@ -169,7 +174,7 @@ class SettingsSheetTest {
         show()
         compose.onNodeWithTag("settings-leave-reminders").performScrollTo()
         compose.onNodeWithTag("settings-leave-reminders-off").assertExists()
-        compose.onNodeWithText("Turn on notifications for Clearlist in Settings to get them.").assertExists()
+        compose.onNodeWithText("Turn on notifications for ClearList in Settings to get them.").assertExists()
         // Off, there is nothing to get: the footnote goes.
         state = state.copy(switches = state.switches + (AppSetting.LEAVE_REMINDERS to false))
         compose.waitForIdle()
@@ -181,7 +186,7 @@ class SettingsSheetTest {
         show(state.copy(style = AppStyle.LEDGER))
         val summaries =
             mapOf(
-                AppStyle.NATIVE to "Native: Familiar iOS lists",
+                AppStyle.NATIVE to "Native: Clean, familiar lists",
                 AppStyle.LEDGER to "Ledger: Black and white, editorial",
                 AppStyle.TINT to "Tint: Every list in its own colour",
                 AppStyle.SOFT to "Soft: Warm, rounded cards",
@@ -205,12 +210,12 @@ class SettingsSheetTest {
             listOf(
                 "Account",
                 "Appearance",
+                "Lists",
                 "Shopping",
                 "Learned Shopping Routes",
+                "Travel",
                 "Features",
                 "AI & Automation",
-                "Travel",
-                "Lists",
                 "Data",
                 "About",
             )
@@ -275,7 +280,7 @@ class SettingsSheetTest {
     }
 
     @Test
-    fun `Default Accent Color offers Auto and the ten presets by name`() {
+    fun `Default Accent Colour offers Auto and the ten presets by name`() {
         show()
         compose.onNodeWithContentDescription("Auto").assertIsSelected()
         compose.onNodeWithContentDescription("Coral").assertIsNotSelected().performClick()
@@ -284,6 +289,26 @@ class SettingsSheetTest {
         compose.onNodeWithContentDescription("Coral").assertIsSelected()
         compose.onNodeWithContentDescription("Auto").performClick()
         assertEquals("accent ", calls.last())
+    }
+
+    /** The row's scroll view reaches past its edges, so the circles at either end keep their whole 48 dp to touch. */
+    @Test
+    fun `Auto and the last colour take a touch just outside their circle`() {
+        show(state.copy(defaultAccentHex = "#FF6B6B"))
+        val auto = compose.onNodeWithContentDescription("Auto").performScrollTo()
+        // Compose's 48 dp reaches 9 past each 30 dp circle.
+        auto.performTouchInput { click(Offset(-8.dp.toPx(), centerY)) }
+        assertEquals("accent ", calls.last())
+
+        val last = AccentColors.presets.last()
+        compose
+            // The accent row alone scrolls sideways; the sheet's own column (which also holds Auto) scrolls up and down.
+            .onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                    hasAnyDescendant(hasContentDescription("Auto")),
+            ).performSemanticsAction(SemanticsActions.ScrollBy) { it(10_000f, 0f) }
+        compose.onNodeWithContentDescription(last.label).performTouchInput { click(Offset(width + 8.dp.toPx(), centerY)) }
+        assertEquals("accent ${last.hex}", calls.last())
     }
 
     @Test
@@ -307,20 +332,26 @@ class SettingsSheetTest {
         compose
             .onNodeWithText(
                 "Crossing out keeps an item on the list, struck through, without collecting it. " +
-                    "With Double Tap, opening an item waits a moment for a second tap.\n\n" +
+                    "With Double Tap, opening an item waits a moment for a second tap.",
+            ).assertExists()
+        // The trip settings' paragraphs are Travel's footer now, after its calendar line (ViewsSettingsView.swift:775-781).
+        compose
+            .onNodeWithText(
+                "Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.\n\n" +
                     "When a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\n" +
                     "The travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\n" +
                     "During a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.",
             ).assertExists()
-        // Holiday plan M6: Default Travel Mode, a picker tagged `settings-travel-mode` (ViewsSettingsView.swift:776-780), Walk by default.
+        // Holiday plan M6: Default Travel Mode, a picker tagged `settings-travel-mode` (ViewsSettingsView.swift:759-763), Walk by default.
         compose.onNodeWithTag("settings-travel-mode").performScrollTo().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Walk"),
         )
-        // Holiday plan M5: Shift Later Plans, a switch tagged `settings-shift-later` (ViewsSettingsView.swift:774-775), on by default.
+        // Holiday plan M5: Shift Later Plans, a switch tagged `settings-shift-later` (ViewsSettingsView.swift:756-758), on by default.
         compose.onNodeWithTag("settings-shift-later").assertExists().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),
         )
-        picker.performClick()
+        // The page is taller by a calendar line or two than it was: bring the picker back before tapping it.
+        picker.performScrollTo().performClick()
         compose.onNodeWithText("Double Tap").assertExists()
         compose.onNodeWithText("Long-Press Menu").performClick()
         assertEquals(listOf("cross out longPress"), calls)
@@ -414,14 +445,14 @@ class SettingsSheetTest {
         compose.onNodeWithText("Sign in to use AI receipt scanning, cloud backup, and shared lists.").assertIsDisplayed()
         compose.onNodeWithText("Sign Out").assertDoesNotExist()
         compose.onNodeWithText("Display name").assertDoesNotExist()
-        compose.onNodeWithText("Sign In").performClick()
+        compose.onNodeWithText("Sign In…").performClick()
         assertEquals(listOf("sign in"), calls)
     }
 
     @Test
     fun `signed in, the name saves only once changed, and Sign Out asks first`() {
         show(SettingsSamples.signedIn(ClearlistStyle.NATIVE, dark = false))
-        compose.onNodeWithText("Signed in").assertIsDisplayed()
+        compose.onNodeWithText("Signed In").assertIsDisplayed()
         compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Display name").performTextReplacement("Sam Jones")
         assertEquals("name Sam Jones", calls.last())
@@ -433,7 +464,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Save").assertDoesNotExist()
 
         compose.onNodeWithText("Sign Out").performScrollTo().performClick()
-        compose.onNodeWithText("Sign out of collaboration?").assertIsDisplayed()
+        compose.onNodeWithText("Sign Out of Your ClearList Account?").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history " +
@@ -441,8 +472,9 @@ class SettingsSheetTest {
             ).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertTrue("sign out" !in calls)
+        // The row asks first; the question's button, of the same name, signs out.
         compose.onNodeWithText("Sign Out").performClick()
-        compose.onAllNodesWithText("Sign Out")[1].performClick()
+        compose.onNode(hasText("Sign Out") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         assertEquals("sign out", calls.last())
     }
 
@@ -461,19 +493,35 @@ class SettingsSheetTest {
     }
 
     @Test
-    fun `About shows the version and hands Share, Get, Feedback and the privacy policy to other apps`() {
+    fun `Calendar Scanning on without calendar access says what to do and opens Settings`() {
+        show()
+        compose.onNodeWithText("Turn on Calendars for ClearList in Settings to scan.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Open Settings").performScrollTo().performClick()
+        assertEquals(listOf("app settings"), calls)
+        calendarAccess = true
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("Turn on Calendars for ClearList in Settings to scan.").fetchSemanticsNodes().size)
+        calendarAccess = false
+        state = state.copy(switches = state.switches + (AppSetting.TRAVEL_DETECTION_ENABLED to false))
+        compose.waitForIdle()
+        assertEquals("Scanning off: nothing to explain", 0, compose.onAllNodesWithText("Open Settings").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `About shows the version and hands Share, Feedback and the privacy policy to other apps`() {
         show()
         compose.onNodeWithText("1.0 (1)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Share ClearList").performScrollTo().performClick()
-        compose.onNodeWithText("Get ClearList").performScrollTo().performClick()
-        compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
+        // Share ClearList's link is the only way to the app: the duplicate "Get ClearList" row is gone (owner, Dec 2026).
+        compose.onNodeWithText("Get ClearList").assertDoesNotExist()
+        compose.onNodeWithText("Send Feedback…").performScrollTo().performClick()
         // Android only (Play's User Data policy wants the policy linked in the app): the website's /privacy.
         compose
             .onNodeWithTag(PRIVACY_POLICY_TAG)
             .performScrollTo()
             .assertTextEquals("Privacy Policy")
             .performClick()
-        assertEquals(listOf("share", "get", "feedback", "link https://clearl1st.mwbm.io/privacy"), calls)
+        assertEquals(listOf("share", "feedback", "link https://clearl1st.mwbm.io/privacy"), calls)
     }
     // Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861)
 
@@ -482,14 +530,14 @@ class SettingsSheetTest {
         show()
         compose
             .onNodeWithText(
-                "Shop a list 3+ times and Clearlist will learn your route through the store",
+                "Shop a list 3+ times and ClearList will learn your route through the store.",
             ).performScrollTo()
             .assertIsDisplayed()
         compose.onNodeWithText("Swipe to reset one", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun `each learned route reads as one row with its trips and confidence, and Reset asks before it forgets`() {
+    fun `each learned route reads as one row with its shops and confidence, and Reset asks before it forgets`() {
         show(SettingsSamples.withData(ClearlistStyle.NATIVE, dark = false))
         compose.onNodeWithText("Shop a list 3+ times", substring = true).assertDoesNotExist()
         compose
@@ -497,29 +545,29 @@ class SettingsSheetTest {
             .performScrollTo()
             .assertIsDisplayed()
         val tesco = compose.onNodeWithTag(routeTag("tesco")).performScrollTo()
-        tesco.assert(hasText("Tesco") and hasText("8 trips learned") and hasText("92%"))
-        compose.onNodeWithTag(routeTag("sainsbury's")).assert(hasText("Sainsbury's") and hasText("4 trips learned") and hasText("67%"))
+        tesco.assert(hasText("Tesco") and hasText("8 shops learned") and hasText("92%"))
+        compose.onNodeWithTag(routeTag("sainsbury's")).assert(hasText("Sainsbury's") and hasText("4 shops learned") and hasText("67%"))
         compose.onNodeWithTag(routeTag("corner shop")).assert(hasText("Corner Shop") and hasText("45%"))
 
         // TalkBack offers the swipe's Reset as the row's action; Cancel leaves the route.
         customAction(tesco, "Reset")
         compose.onNodeWithText("Reset Learned Route?").assertIsDisplayed()
-        compose.onNodeWithText("This will delete all learned route data for Tesco. This cannot be undone.").assertIsDisplayed()
+        compose.onNodeWithText("This will delete all learned route data for Tesco. This can't be undone.").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Reset Learned Route?").assertDoesNotExist()
         assertTrue(calls.none { it.startsWith("reset") })
 
         customAction(compose.onNodeWithTag(routeTag("sainsbury's")), "Reset")
-        compose.onNodeWithText("This will delete all learned route data for Sainsbury's. This cannot be undone.").assertIsDisplayed()
+        compose.onNodeWithText("This will delete all learned route data for Sainsbury's. This can't be undone.").assertIsDisplayed()
         compose.onNode(hasText("Reset") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         assertEquals(listOf("reset sainsbury's"), calls)
         compose.onNodeWithText("Reset Learned Route?").assertDoesNotExist()
     }
 
     @Test
-    fun `a single trip reads in the singular, as iOS writes it`() {
+    fun `a single shop reads in the singular, as iOS writes it`() {
         show(state.copy(data = DataRows(routes = listOf(LearnedRoutes.Row("aldi", "Aldi", 1, 100, LearnedRoutes.Badge.GREEN)))))
-        compose.onNodeWithText("1 trip learned").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("1 shop learned").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -559,7 +607,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Clear Purchase History?").assertIsDisplayed()
         compose
             .onNodeWithText(
-                "This removes all 12 purchase records used for quantity suggestions and quick-add chips. This cannot be undone.",
+                "This removes all 12 purchase records used for quantity and item suggestions. This can't be undone.",
             ).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertTrue("clear history" !in calls)
@@ -572,9 +620,9 @@ class SettingsSheetTest {
     }
 
     @Test
-    fun `Export Spending opens Export Data, and Export All Lists counts the lists and shares them`() {
+    fun `Export Spending opens its sheet, and Export All Lists counts the lists and shares them`() {
         show()
-        compose.onNodeWithText("Export Spending (CSV)").performScrollTo().performClick()
+        compose.onNodeWithText("Export Spending…").performScrollTo().performClick()
         compose.onNodeWithText("5 lists").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Export All Lists (Text)").assertIsEnabled().performClick()
         assertEquals(listOf("export spending", "export lists"), calls)
@@ -598,7 +646,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("Active").assertDoesNotExist()
         compose.onNodeWithText("sk-ant-api03-…").assertExists()
         compose.onNodeWithText("Save Key").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Clear text").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear Key").assertDoesNotExist()
         compose
             .onNodeWithText(
                 "Signed-in accounts get 4 free AI receipt scans a month; after that, receipts are read on your phone until the 1st. " +
@@ -612,7 +660,7 @@ class SettingsSheetTest {
     fun `the month's AI scans carry iOS's identifier and read as one row, and a saved key shows masked and Active`() {
         show(SettingsSamples.receiptAi(ClearlistStyle.NATIVE, dark = false))
         val scans = compose.onNodeWithTag(RECEIPT_SCANS_TAG).performScrollTo()
-        scans.assert(hasText("AI scans") and hasText("3 of 4 left this month") and hasText("Resets 1 Nov"))
+        scans.assert(hasText("AI Scans") and hasText("3 of 4 left this month") and hasText("Resets 1 Nov"))
         compose.onNodeWithText("Active").performScrollTo().assertIsDisplayed()
         val field = compose.onNodeWithTag(ANTHROPIC_KEY_TAG)
         field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
@@ -642,10 +690,10 @@ class SettingsSheetTest {
             .performClick()
         assertEquals("save key", calls.last())
         state = state.copy(receiptAi = ReceiptAiRows(keyDraft = "sk-ant-api03-abc", hasSavedKey = true, keySaved = true))
-        compose.onNodeWithText("Saved ✓").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Saved").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Save Key").assertDoesNotExist()
         compose.onNodeWithText("Active").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Clear text").performClick()
+        compose.onNodeWithContentDescription("Clear Key").performClick()
         assertEquals("clear key", calls.last())
     }
 

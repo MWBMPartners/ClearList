@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -49,6 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -56,6 +59,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.scrollEdgeReach
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
@@ -128,9 +132,10 @@ internal fun LightDarkPicker(
 }
 
 /**
- * "Default Accent Color" (ViewsSettingsView.swift:408-461): Auto, then the ten presets, as 30-point circles 10 apart,
- * swiped sideways within the row. Auto is grey with an "A"; the chosen one is ringed in the text colour at 35% and
- * ticked (in the text colour on Auto, white on a colour). TalkBack reads each colour's name and which is chosen.
+ * "Default Accent Colour" (ViewsSettingsView.swift:425-489): Auto, then the ten presets, as 30-point circles 14 apart
+ * (each with a 44-point target), swiped sideways within the row. Auto is grey with an "A"; the chosen one is ringed in
+ * the text colour at 35% and ticked (in the text colour on Auto, white on a colour). TalkBack reads each colour's name
+ * and which is chosen.
  */
 @Composable
 internal fun AccentSwatches(
@@ -141,13 +146,16 @@ internal fun AccentSwatches(
     val colors = tokens.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BasicText(stringResource(R.string.settings_default_accent), style = appText(15f, colors.text))
+        // iOS sets them 14 apart, each with a 44 pt target; 18 gives each 30 dp circle Android's 48 dp to touch (M14a). The
+        // scroll view reaches past the row's edges by the 9 dp Compose adds round a circle, so Auto and the last colour
+        // keep theirs (iOS's 7, ViewsSettingsView.swift:439-442).
         Row(
             Modifier
                 .fillMaxWidth()
+                .scrollEdgeReach(ACCENT_REACH)
                 .horizontalScroll(rememberScrollState())
-                .padding(vertical = 2.dp)
+                .padding(horizontal = ACCENT_REACH, vertical = 2.dp)
                 .selectableGroup(),
-            // iOS sets them 10 apart; 18 gives each 30 dp circle Android's 48 dp to touch (M14a).
             horizontalArrangement = Arrangement.spacedBy(ACCENT_GAP),
         ) {
             AccentSwatch("", stringResource(R.string.settings_accent_auto), tokens.system.gray4, selectedHex.isEmpty(), onPick)
@@ -179,7 +187,7 @@ private fun AccentSwatch(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            isSelected -> Symbol("checkmark", 14f, if (auto) colors.text else Color.White)
+            isSelected -> Symbol("checkmark", 14f, if (auto) colors.text else Contrast.textOn(fill))
             auto ->
                 BasicText(
                     stringResource(R.string.settings_accent_auto_mark),
@@ -366,7 +374,7 @@ internal fun temperatureUnitName(unit: TemperatureUnit): String =
  * side by side; a tap opens [entries] with the chosen one ticked.
  */
 @Composable
-private fun <T> MenuPickerRow(
+internal fun <T> MenuPickerRow(
     position: RowPosition,
     title: String,
     tag: String,
@@ -375,6 +383,7 @@ private fun <T> MenuPickerRow(
     selection: T,
     name: @Composable (T) -> String,
     onPick: (T) -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = ClearlistTheme.colors
     var open by remember { mutableStateOf(false) }
@@ -383,7 +392,8 @@ private fun <T> MenuPickerRow(
         FormRow(
             position,
             Modifier
-                .clickable(role = Role.DropdownList) { open = true }
+                .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
+                .alpha(if (enabled) 1f else DISABLED_PICKER_ALPHA)
                 .clearAndSetSemantics {
                     testTag = tag
                     contentDescription = title
@@ -507,8 +517,12 @@ private val SEGMENT_HEIGHT = 32.dp
 private val SEGMENT_INSET = 2.dp
 private val ACCENT_SIZE = 30.dp
 private val ACCENT_GAP = 18.dp
+private val ACCENT_REACH = (MinTouch - ACCENT_SIZE) / 2
 private val PICKER_ROW_PADDING = 13.dp
 private val PICKER_ICON_WIDTH = 28.dp
 private val STACKED_VALUE_INDENT = 12.dp
 private val STACKED_SPACING = 10.dp
 private val MENU_RADIUS = 22.dp
+
+/** A picker row that is off draws at half strength, as a disabled iOS control dims. */
+private const val DISABLED_PICKER_ALPHA = 0.5f

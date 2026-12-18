@@ -123,14 +123,22 @@ class NowNextScreenTest {
 
     private fun has(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    /** The seeded trip's London stop, then its day (iOS `openLondonDay`). */
+    /**
+     * The seeded trip's London stop, then its day (iOS `openLondonDay`). During the trip the trip opens on today's stop, London, by
+     * itself (F2 §2.2); before it, the overview's London card is tapped.
+     */
     private fun openLondonDay(
         harness: TripHarness,
         day: String,
+        duringTrip: Boolean,
     ) {
-        val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
-        compose.onNodeWithTag("trip-overview").assertExists()
-        compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").performClick()
+        if (duringTrip) {
+            compose.onNodeWithTag("stop-agenda").assertExists()
+        } else {
+            val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
+            compose.onNodeWithTag("trip-overview").assertExists()
+            compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").performClick()
+        }
         compose.onNodeWithTag("day-open-$day").performClick()
         compose.onNodeWithTag("trip-day").assertExists()
     }
@@ -139,7 +147,7 @@ class NowNextScreenTest {
     @Test
     fun testTodaysDayAsksToKnowWhenToLeaveAndNotNowPutsItAway() {
         show(inProgress)
-        openLondonDay(inProgress, day(0, TripSeed.TODAY_OFFSET))
+        openLondonDay(inProgress, day(0, TripSeed.TODAY_OFFSET), duringTrip = true)
         compose.onNodeWithTag("leave-prompt").assertIsDisplayed()
         compose.onNode(hasText("Know when to leave")).assertIsDisplayed()
         compose.onNode(hasText("Get a reminder 10 minutes before you need to set off for your next plan.")).assertIsDisplayed()
@@ -171,7 +179,7 @@ class NowNextScreenTest {
     @Test
     fun testATripThatHasNotStartedDoesNotAsk() {
         show(notStarted)
-        openLondonDay(notStarted, day(0, TripSeed.FIRST_DAY_OFFSET))
+        openLondonDay(notStarted, day(0, TripSeed.FIRST_DAY_OFFSET), duringTrip = false)
         compose.onNodeWithTag("day-page-${day(0, TripSeed.FIRST_DAY_OFFSET)}").assertExists()
         assertFalse(has("leave-prompt"))
     }

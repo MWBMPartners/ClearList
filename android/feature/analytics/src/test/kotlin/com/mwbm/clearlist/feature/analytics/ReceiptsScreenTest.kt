@@ -72,13 +72,28 @@ class ReceiptsScreenTest : LondonTest() {
     fun `each receipt reads as one card and opens with one tap`() {
         showList()
         compose.onNodeWithText("This Month").assertIsDisplayed()
-        compose.onNodeWithText("2 trips").assertIsDisplayed()
-        compose.onNodeWithText("avg £21.08/trip").assertIsDisplayed()
+        compose.onNodeWithText("2 shops").assertIsDisplayed()
+        compose.onNodeWithText("£21.08 average per shop").assertIsDisplayed()
         val card = compose.onNodeWithTag(AnalyticsTags.receipt("UI Test Superstore"))
-        val read = card.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("🧾", "UI Test Superstore", "27 Oct 2026", "·", "16 items", "£42.17"), read)
+        // FL2-S7: one line in the order a person says it, not the emoji, a dot and the pieces.
+        val config = card.fetchSemanticsNode().config
+        assertEquals(emptyList<Any>(), config.getOrNull(SemanticsProperties.Text).orEmpty())
+        assertEquals(
+            listOf("UI Test Superstore, 27 October 2026, 16 items, £42.17"),
+            config[SemanticsProperties.ContentDescription].map { it.removeSuffix(", verified") },
+        )
         card.performClick()
         assertEquals(listOf<Any>(AnalyticsSamples.superstore.id), asked)
+    }
+
+    /** FL2-S6: a search nothing matches says so, as Home's does, and keeps the Bills row. */
+    @Test
+    fun `a search with no match says so instead of showing nothing`() {
+        showList(AnalyticsSamples.receiptsState().copy(query = "zzzqqq", shown = emptyList(), billCount = 2), onOpenBills = {})
+        compose.onNodeWithText("No Results for “zzzqqq”").assertIsDisplayed()
+        compose.onNodeWithText("Try a different store or item.").assertIsDisplayed()
+        compose.onNodeWithTag(AnalyticsTags.BILLS).assertIsDisplayed()
+        compose.onNodeWithText("This Month").assertDoesNotExist()
     }
 
     @Test
@@ -134,8 +149,8 @@ class ReceiptsScreenTest : LondonTest() {
     fun `without receipts the screen says so, and Scan Receipt shows once scanning exists`() {
         showList(AnalyticsSamples.receiptsState(emptyList()))
         compose.onNodeWithText("No Receipts Yet").assertIsDisplayed()
-        compose.onNodeWithText("Scan your first receipt to start\ntracking your spending.").assertIsDisplayed()
-        compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+        compose.onNodeWithText("Scan your first receipt to start tracking your spending.").assertIsDisplayed()
+        compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
         compose.onNodeWithContentDescription("Scan Receipt").assertDoesNotExist()
     }
 
@@ -143,7 +158,7 @@ class ReceiptsScreenTest : LondonTest() {
     fun `scan receipt shows on the empty screen and in the toolbar with the scanner`() {
         var scans = 0
         showList(AnalyticsSamples.receiptsState(emptyList()), onScanReceipt = { scans++ })
-        compose.onNodeWithText("Scan Receipt").performClick()
+        compose.onNodeWithText("Scan Receipt…").performClick()
         compose.onNodeWithContentDescription("Scan Receipt").performClick()
         assertEquals(2, scans)
     }
@@ -158,7 +173,7 @@ class ReceiptsScreenTest : LondonTest() {
         compose.onNodeWithText("16 items").assertIsDisplayed()
         compose
             .onNode(
-                hasText("Semi Skimmed Milk 4 Pints") and hasText("3x @ £1.45") and hasText("£4.35"),
+                hasText("Semi Skimmed Milk 4 Pints") and hasText("3 × £1.45") and hasText("£4.35"),
             ).performScrollTo()
             .assertIsDisplayed()
         compose.onNode(hasText("Subtotal") and hasText("£35.14")).performScrollTo().assertIsDisplayed()
@@ -168,7 +183,7 @@ class ReceiptsScreenTest : LondonTest() {
         compose.onNodeWithText("Protein 59g").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Seeded for UI tests").performScrollTo().assertIsDisplayed()
         // Buy Again comes with its sheet.
-        compose.onNodeWithText("Buy Again").assertDoesNotExist()
+        compose.onNodeWithText("Buy Again…").assertDoesNotExist()
     }
 
     @Test
@@ -205,7 +220,7 @@ class ReceiptsScreenTest : LondonTest() {
     fun `buy again shows with its sheet and passes the receipt`() {
         var bought: Receipt? = null
         showDetail(onBuyAgain = { bought = it })
-        compose.onNodeWithText("Buy Again").performScrollTo().performClick()
+        compose.onNodeWithText("Buy Again…").performScrollTo().performClick()
         assertEquals(AnalyticsSamples.superstore.id, bought?.id)
     }
 

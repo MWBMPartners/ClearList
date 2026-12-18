@@ -14,6 +14,8 @@ import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.data.ShortcutRunner
 import com.mwbm.clearlist.core.data.WatchCompanion
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyRequests
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -106,6 +108,18 @@ class ShellViewModel
         val openListId: StateFlow<String> =
             settings.flow(AppSetting.OPEN_LIST_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_LIST_ID])
 
+        private val inboxRequests = InboxNotifyRequests()
+
+        /** A tapped Smart Inbox digest or urgent alert asks for the inbox sheet (iOS `InboxNotifyRoute`, `openInbox`). */
+        val openInbox: StateFlow<InboxNotifyRoute?> get() = inboxRequests.pending
+
+        fun openInbox(route: InboxNotifyRoute) = inboxRequests.store(route)
+
+        /** The sheet was opened for the request: one tap opens it once. */
+        fun inboxOpened() {
+            inboxRequests.consume()
+        }
+
         private val sharedBookingId = MutableStateFlow<String?>(null)
 
         /** The shared booking whose Import Booking screen is up (its id in [BookingInboxStore]), if any. */
@@ -143,7 +157,7 @@ class ShellViewModel
 
         val joinNotice: StateFlow<JoinNotice?> get() = invites.notice
 
-        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:633, :647). */
+        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:634, :648). */
         val recipeNotice: StateFlow<RecipeLinkNotice?> get() = recipeLinks.notice
 
         /** A launcher shortcut's or App Action's reply (iOS: what Siri shows and says for an App Intent). */

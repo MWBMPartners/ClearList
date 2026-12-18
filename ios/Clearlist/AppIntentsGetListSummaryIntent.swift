@@ -29,6 +29,6 @@ struct GetListSummaryIntent: AppIntent {
         catch { return .result(dialog: "\(error.localizedDescription)") }
 
         let pct = spokenInt(list.progress * 100)
-        return .result(dialog: "\(list.emoji) \(list.name): \(list.totalCount) items total, \(list.checkedCount) done (\(pct)% complete).")
+        return .result(dialog: "\(list.emoji) \(list.name): \(spokenItems(list.totalCount)) total, \(list.checkedCount) done (\(pct)% complete).")
     }
 }

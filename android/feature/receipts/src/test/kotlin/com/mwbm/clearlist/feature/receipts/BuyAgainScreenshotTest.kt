@@ -99,14 +99,14 @@ class BuyAgainScreenshotTest(
         capture("buyagain-receipt")
     }
 
-    /** iOS `buyagain-empty-*`: "🧾 No Receipts Yet". */
+    /** iOS `buyagain-empty-*`: "No Receipts Yet". */
     @Test
     fun noReceipts() {
         show(home(emptyList()))
         capture("buyagain-empty")
     }
 
-    /** iOS `buyagain-onlist-*`: Co-op's lines are all on Groceries: "✅ All items already on list". */
+    /** iOS `buyagain-onlist-*`: Co-op's lines are all on Groceries: "Nothing New to Add". */
     @Test
     fun allOnTheList() {
         show(home(listOf(BuyAgainSamples.coop)))

@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.featureslogic.PaymentRow
 import com.mwbm.clearlist.core.featureslogic.PaymentRows
 import com.mwbm.clearlist.core.featureslogic.SettleUp
 import com.mwbm.clearlist.core.featureslogic.rowPending
+import com.mwbm.clearlist.core.network.ErrorText
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -169,6 +170,7 @@ internal object BalancesPresenter {
             rows = ledger.rows(myKey),
             home = input.home,
             table = input.table,
+            compliance = BalanceText.complianceText(input.bills.map { it.source }),
         )
     }
 
@@ -626,7 +628,7 @@ public class BalancesViewModel
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    dialogs.update { it.copy(error = failure.message ?: failure.toString()) }
+                    dialogs.update { it.copy(error = ErrorText.message(failure)) }
                 }
             }
         }

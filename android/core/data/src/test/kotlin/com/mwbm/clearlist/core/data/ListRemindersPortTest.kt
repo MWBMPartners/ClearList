@@ -219,7 +219,7 @@ class ListRemindersPortTest {
             val reminders = reminders()
             reminders.refresh()
             val reminder = alarms.armed.getValue(reminderId(once))
-            assertEquals("3 items still unticked — check you have everything.", reminder.notice.body)
+            assertEquals("3 items still to collect. Check you have everything.", reminder.notice.body)
             assertIs<ListNotifications.Trigger.Once>(ListNotifications.reminder(once, items, t0)!!.second)
             // It fires once, as the due date's minute starts (iOS's trigger matches its year to minute).
             assertEquals(Instant.parse("2026-10-31T09:41:00Z"), reminder.at)
@@ -229,7 +229,7 @@ class ListRemindersPortTest {
             store(once to one)
             reminders.refresh()
             assertEquals(
-                "1 item still unticked — check you have everything.",
+                "1 item still to collect. Check you have everything.",
                 alarms.armed
                     .getValue(reminderId(once))
                     .notice.body,
@@ -279,7 +279,7 @@ class ListRemindersPortTest {
             store(once to listOf(items[0].copy(isChecked = true), items[1]))
             settle()
             assertEquals(
-                "1 item still unticked — check you have everything.",
+                "1 item still to collect. Check you have everything.",
                 alarms.armed
                     .getValue(reminderId(once))
                     .notice.body,

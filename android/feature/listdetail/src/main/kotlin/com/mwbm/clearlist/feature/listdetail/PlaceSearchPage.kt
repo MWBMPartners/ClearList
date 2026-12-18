@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -58,9 +59,10 @@ import kotlinx.coroutines.launch
  * Find a Place (iOS `PlaceSearchView`, ViewsPlaceSearchView.swift:12-103), the Event sheet's place picker: a search field
  * (`place-search-field`, "Search for a place") over the suggestions, each a row (`place-result-<id>`) with its title
  * and subtitle. [initialQuery] is the place's text so far, searched once on opening (a typed place is how it gets
- * upgraded). Tapping a suggestion [onResolve]s it; the place found comes back through [onPicked]. While one resolves
- * the rows are off and a progress ring shows (`place-search-progress`); "Place search isn't available right now." and
- * "No places found" stand in for the rows (`place-search-error`, `place-search-empty`).
+ * upgraded); an empty one opens with the field focused (F2 §4.2). Tapping a suggestion [onResolve]s it; the place found
+ * comes back through [onPicked]. While one resolves the rows are off and a progress ring shows (`place-search-progress`);
+ * "Place search isn't available right now." and "No places found" stand in for the rows (`place-search-error`,
+ * `place-search-empty`).
  */
 @Composable
 public fun PlaceSearchPage(
@@ -109,9 +111,10 @@ public fun PlaceSearchPage(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()) {
             val prompt = stringResource(R.string.place_search_prompt)
             val focus = LocalFocusManager.current
-            // Focused on open, for typing at once (design §5; iOS `.searchable` with `isPresented`).
+            // An empty search is focused on open, for typing at once (design §5); one with a query shows its results with
+            // the keyboard down, so the first result is one tap (F2 §4.2; iOS `searchFocused`).
             val requester = remember { FocusRequester() }
-            LaunchedEffect(Unit) { requester.requestFocus() }
+            LaunchedEffect(Unit) { if (initialQuery.isEmpty()) requester.requestFocus() }
             FormRow(FormRowPosition.ONLY) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) BasicText(prompt, style = formBody(formTertiaryLabel()), maxLines = 1)
@@ -165,11 +168,11 @@ public fun PlaceSearchPage(
                     BasicText(
                         error,
                         Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp).testTag("place-search-error"),
-                        style = formBody(ClearlistTheme.tokens.system.red),
+                        style = formBody(WarningText.color()),
                     )
                 }
             } else if (state.resolveFailed) {
-                MessageRow(error, ClearlistTheme.tokens.system.red, "place-search-error")
+                MessageRow(error, WarningText.color(), "place-search-error")
             }
         }
     }

@@ -141,6 +141,15 @@ public data class ExpenseForm(
             return UUID(buffer.long, buffer.long)
         }
 
+        /** Why Save is off for a name, shown under the field once it has been visited (iOS `ExpenseForm.nameHint`). */
+        public const val NAME_HINT: String = "Add a name."
+
+        /** Why Save is off for an amount: "Enter an amount above 0 and up to £10,000,000.00." (iOS `amountHint`). */
+        public fun amountHint(
+            currency: String,
+            locale: Locale = Locale.getDefault(),
+        ): String = "Enter an amount above 0 and up to ${MinorUnits.text(BillMath.MAX_MINOR, currency, locale)}."
+
         /** "1 share" / "3 shares". */
         public fun sharesText(shares: Long): String = if (shares == 1L) "1 share" else "$shares shares"
 

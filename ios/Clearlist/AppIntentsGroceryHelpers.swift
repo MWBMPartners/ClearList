@@ -47,6 +47,11 @@ func spokenInt(_ value: Double) -> Int {
     return Int(exactly: value.rounded(.towardZero)) ?? (value > 0 ? Int.max : Int.min)
 }
 
+/// A count of items for a spoken reply: "1 item", "3 items", never "1 items" (house style 10; recommended change 1.10).
+func spokenItems(_ count: Int) -> String {
+    String(AttributedString(localized: "^[\(count) item](inflect: true)").characters)
+}
+
 /// Names for a spoken reply: all of them up to 10, otherwise the first 10 "and N more".
 func spokenList(_ names: [String]) -> String {
     guard names.count > 10 else { return ListFormatter.localizedString(byJoining: names) }

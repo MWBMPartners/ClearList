@@ -81,11 +81,12 @@ public class SupabaseRest(
         method: String,
         body: JsonElement? = null,
         prefer: String? = null,
+        timeout: Duration = HttpTransport.DEFAULT_TIMEOUT,
     ): HttpResponse {
-        val reply = send(path, method, body, prefer)
+        val reply = send(path, method, body, prefer, timeout)
         if (reply.status != 401) return reply
         auth.refreshSession()
-        return send(path, method, body, prefer)
+        return send(path, method, body, prefer, timeout)
     }
 
     /**
@@ -324,13 +325,14 @@ public class SupabaseRest(
         method: String,
         body: JsonElement?,
         prefer: String?,
+        timeout: Duration = HttpTransport.DEFAULT_TIMEOUT,
     ): HttpResponse {
         val lease = auth.accountLease
         auth.validate(lease)
         body?.let(::requireFinite)
         val token = auth.validToken()
         auth.validate(lease)
-        return auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer))
+        return auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer), timeout)
     }
 
     // Lists and items
@@ -412,6 +414,17 @@ public class SupabaseRest(
     ) {
         request("/rest/v1/grocery_lists?id=eq.${listId.lowercase()}", "PATCH", buildJsonObject { put("deleted_at", deletedAt) }, MINIMAL)
     }
+
+    /** `clearlist_backup_prune` (API_CONTRACT 8.1): any status comes back, so the caller reads the code. */
+    public suspend fun backupPrune(
+        lists: List<JsonObject>,
+        forget: List<String>,
+    ): HttpResponse =
+        billRequest(
+            "/rest/v1/rpc/clearlist_backup_prune",
+            "POST",
+            JsonObject(mapOf("p_lists" to JsonArray(lists), "p_forget" to JsonArray(forget.map(::JsonPrimitive)))),
+        )
 
     /** Upserts item rows, one statement per group of rows with the same keys, as [upsertListRows]. */
     public suspend fun upsertListItemRows(rows: List<JsonObject>) {

@@ -142,7 +142,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Template swipe Delete (:1205-1212) | `HomeList.kt:503` | ✅ |  |
 | Template menu: Start List, Edit Template, Rename, Move to Lists, Delete Template (:1213-1243) | `HomeMenus.kt:101-125` | ✅ |  |
 | Archive reasons with the light haptic (:391-412, :1317-1326) | `HomeDialogs.kt:110-126`, `HomeScreen.kt:322-331` | ✅ |  |
-| Rename List (:414-424) | `HomeDialogs.kt:130-154` | ✅ |  |
+| Rename List, Rename Template for a template (:414-424) | `HomeDialogs.kt:128-158` | ✅ |  |
 | Start from Template: Start (success haptic, opens it), Cancel (:425, :1433-1461) | `HomeDialogs.kt:162-187`, `HomeScreen.kt:352-365` | ✅ |  |
 | Clear Collected confirmation (:426-441, :1262-1273) | `HomeDialogs.kt:191-205` | ✅ |  |
 | Undo bar, Couldn't Delete List, committed on background (:186) | `HomeScreen.kt:312`, `:369`, `:435-446`; shell `:285` | ✅ |  |
@@ -423,15 +423,15 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 |---|---|---|---|
 | Card with countdown, when, where, replies; its tap (:94-167) | `ListDetailBanners.kt:193-249` | ✅ | M9f |
 | Done saves; Date & Time, Starts; Place; Open in Maps (:195-244) | `EventSheet.kt:158-421`, `:552-563` | ✅ |  |
-| Who's Coming: Your reply, members, failure (:255-316) | `EventSheet.kt:244-523` | ✅ |  |
+| Who's Coming: Your Reply, members, failure (:255-316) | `EventSheet.kt:244-523` | ✅ |  |
 | Remove Event Details; replies read on opening (:218-227, :250, :318-321) | `EventSheet.kt:132`, `:179-185`, `:258-259` | ✅ |  |
 
 **ViewsListScheduleSheet.swift**
 
 | iOS (file:line) | Android (file:line, how it's reached) | Status | Note |
 |---|---|---|---|
-| Done; Repeat (owner on a shared list), On / Day of month / Time (:52-82) | `ScheduleSheet.kt:94-180` | ✅ | M12n |
-| Remind me to finish, Remind at; footers; notifications asked (:87-187) | `ScheduleSheet.kt:87-343` | ✅ |  |
+| Done; Repeat (owner on a shared list), On / Day of Month / Time (:52-82) | `ScheduleSheet.kt:94-180` | ✅ | M12n |
+| Remind Me to Finish, Remind At; footers; notifications asked (:87-187) | `ScheduleSheet.kt:87-343` | ✅ |  |
 
 **ViewsShareOutSheet.swift**
 
@@ -570,7 +570,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 |---|---|---|---|
 | Cancel; the fallback note; Store, Date, Payment, Card, By (:83-206) | `ReceiptReviewScreen.kt:207-433` | ✅ | M11c |
 | Rows, editor, Verified with haptic, Remove Item; Add Missing Item (:237-456) | `ReceiptReviewScreen.kt:217-683` | ✅ |  |
-| Totals, mismatch, Add Difference (:464-508) | `ReceiptReviewScreen.kt:688-777` | ✅ |  |
+| Totals, mismatch, Add as Miscellaneous (:464-508) | `ReceiptReviewScreen.kt:688-777` | ✅ |  |
 | Needs review, Mark All Verified, Save Receipt with haptics (:529-579) | `ReceiptReviewScreen.kt:235-242`, `:782-827` | ✅ |  |
 | Check off grocery items? (:114-122) | `ReceiptReviewScreen.kt:245`, `:851-863` | ✅ |  |
 
@@ -656,7 +656,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 
 | iOS (file:line) | Android (file:line, how it's reached) | Status | Note |
 |---|---|---|---|
-| Six cards, How to set up (:15-73) | `AiShortcutsPage.kt:117-206` | ✅ | M12o |
+| Six cards, How to Set Up (:15-73) | `AiShortcutsPage.kt:117-206` | ✅ | M12o |
 | Open Shortcuts App (:75-85) | Open Assistant, Share Data for AI (`AiShortcutsPage.kt:207-218`) | ❌ | M12o |
 
 **ViewsDeleteAccountView.swift**
@@ -719,7 +719,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Home: Clearlist, the grocery list featured, Other Lists, "{n} remaining" (WatchHomeView.swift:23-62, :81-102) | `WatchHomeScreen.kt:44-82` | ✅ | M13d |
 | Empty Home: the title "Clearlist" over the icon and "Open Clearlist on your iPhone to sync" (:23-76) | `WatchHomeScreen.kt:49-52`, `:84-115`, `:136-157` | ✅ | G13: fixed in M13f. "your phone" is deliberate (M13d) |
 | A row opens its list; Couldn't Sync Changes (:24-55) | `WatchApp.kt:46`, `:62-86` | ✅ |  |
-| List: c of t, To Get, Done (n), toggles, List not found (WatchListDetailView.swift:20-97) | `WatchListDetailScreen.kt:59-127` | ✅ |  |
+| List: c of t, To Get, Collected (n), toggles, List not found (WatchListDetailView.swift:20-97) | `WatchListDetailScreen.kt:59-127` | ✅ |  |
 | All Done! (WatchCompletionView.swift) | `WatchCompletionView.kt:28-53` | ✅ |  |
 | Sync on activation; a refusal shown on the watch (WatchConnectivityManager.swift:98-243) | `WatchSession.kt:152`, `:230-235` | ✅ |  |
 | The phone says "Couldn't Save Changes" when it refuses a Watch tick (ServicesWatchConnectivityService.swift:150-155 → ContentView.swift:180-182, :206-212) | `WatchCompanion.kt:161-177` only answers the watch | **GAP** | G11. **Fixed in `c99e250c`** |

@@ -41,6 +41,7 @@ struct BillEditorView: View {
     @State private var showAddGuest = false
     @State private var guestName = ""
     @State private var removal: BillEditorForm.Person.Key?
+    @State private var showDiscard = false
     @State private var errorMessage: String?
     /// What a save left out (someone else's change got there first); shown once, then the editor closes.
     @State private var skippedNote: String?
@@ -69,6 +70,8 @@ struct BillEditorView: View {
         case .edit(let ref): ref.listID
         }
     }
+    /// A new bill that holds a scan or typing is kept behind a question; a grocery split's receipt stays on its list.
+    private var needsDiscardCheck: Bool { isNew && grocery == nil && form.hasEntries }
     private var editedBillID: UUID? { if case .edit(let ref) = mode { ref.id } else { nil } }
     private var isShared: Bool {
         switch mode {
@@ -94,7 +97,7 @@ struct BillEditorView: View {
         Form {
             #if canImport(UIKit)
             if let aiFallbackMessage {
-                Section { ReceiptAIFallbackBanner(message: aiFallbackMessage) }
+                Section { ReceiptAIFallbackBanner(message: aiFallbackMessage, isBill: true) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
             }
@@ -115,8 +118,10 @@ struct BillEditorView: View {
         #endif
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                BarButton("Cancel", systemImage: "xmark") { dismiss() }
-                    .accessibilityIdentifier("bill-cancel")
+                BarButton("Cancel", systemImage: "xmark") {
+                    if needsDiscardCheck { showDiscard = true } else { dismiss() }
+                }
+                .accessibilityIdentifier("bill-cancel")
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save Bill", action: save)
@@ -126,6 +131,11 @@ struct BillEditorView: View {
             }
         }
         .onAppear(perform: loadIfNeeded)
+        .interactiveDismissDisabled(needsDiscardCheck)
+        .confirmationDialog("Discard This Bill?", isPresented: $showDiscard, titleVisibility: .visible) {
+            Button("Discard Bill", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
         .onChange(of: form) { _, new in
             // An amount past the bound shows the bound it is stored as, not what was typed.
             var clamped = new
@@ -141,7 +151,7 @@ struct BillEditorView: View {
             }
             Button("Cancel", role: .cancel) { guestName = "" }
         }
-        .alert("Remove \(removalName)? Their claims become unclaimed.", isPresented: Binding(
+        .alert("Remove \(removalName)?", isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } })
         ) {
             Button("Remove", role: .destructive) {
@@ -149,6 +159,8 @@ struct BillEditorView: View {
                 removal = nil
             }
             Button("Cancel", role: .cancel) { removal = nil }
+        } message: {
+            Text("Their claims become unclaimed.")
         }
         .alert("Saved, With a Note", isPresented: Binding(
             get: { skippedNote != nil }, set: { if !$0 { skippedNote = nil } })
@@ -177,7 +189,9 @@ struct BillEditorView: View {
                     DatePicker("Date", selection: Binding(get: { date }, set: { form.date = $0 }),
                                in: BillDates.earliest..., displayedComponents: .date)
                         .accessibilityIdentifier("bill-date")
-                    Button { form.date = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { form.date = nil } label: {
+                        Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
                         .buttonStyle(.borderless)
                         .foregroundStyle(Theme.current.textSecondary)
                         .accessibilityLabel("Remove Date")
@@ -218,7 +232,7 @@ struct BillEditorView: View {
             if form.hasTooManyLines {
                 Text(BillStoreError.tooManyLines.errorDescription ?? "")
                     .font(.app(.footnote))
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("bill-too-many-lines")
             }
         }
@@ -249,8 +263,9 @@ struct BillEditorView: View {
                         #endif
                         .multilineTextAlignment(.center)
                         .frame(minWidth: 40, maxWidth: 56)
+                        .accessibilityLabel("Quantity")
                         .accessibilityIdentifier("bill-line-quantity-\(index)")
-                    Stepper("Qty", value: Binding(
+                    Stepper("Quantity", value: Binding(
                         get: { line.wrappedValue.quantity }, set: { line.wrappedValue.quantity = $0 }), in: 1...999)
                         .labelsHidden()
                         .accessibilityIdentifier("bill-line-stepper-\(index)")
@@ -329,7 +344,7 @@ struct BillEditorView: View {
             layout {
                 Text(line.name)
                     .foregroundStyle(Theme.current.text)
-                    .lineLimit(stacked ? nil : 1)
+                    .lineLimit(stacked ? nil : 2)
                     .truncationMode(.tail)
                 if !stacked { Spacer(minLength: 8) }
                 Text(text)
@@ -403,7 +418,7 @@ struct BillEditorView: View {
                 case .tooLarge:
                     Text(BillStoreError.tooLarge.errorDescription ?? "")
                         .font(.app(.footnote))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.warningText)
                         .accessibilityIdentifier("bill-too-large")
                 default:
                     EmptyView()
@@ -418,7 +433,7 @@ struct BillEditorView: View {
             ForEach($form.people) { $person in
                 personRow($person)
             }
-            Button { showAddGuest = true } label: { Label("Add Guest", systemImage: "person.badge.plus") }
+            Button { showAddGuest = true } label: { Label("Add Guest…", systemImage: "person.badge.plus") }
                 .accessibilityIdentifier("bill-add-guest")
             if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -559,7 +574,7 @@ struct BillEditorView: View {
         } catch BillStoreError.alreadySplit where onAlreadySplit != nil {
             onAlreadySplit?()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 }

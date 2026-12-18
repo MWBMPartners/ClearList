@@ -29,7 +29,7 @@ enum UITestTripSeed {
     static let votesAccountScope = "uitest-votes"
 
     static var isOn: Bool {
-        UserDefaults.standard.bool(forKey: launchKey) || StyleGallery.screen == "trip"
+        UserDefaults.standard.bool(forKey: launchKey) || StyleGallery.screen == "trip" || StyleGallery.screen == "tripai"
     }
 
     /// `-clearlist.uiTestSeedTripZone`: a zone id, "none", or nil for London's own.
@@ -180,6 +180,10 @@ enum UITestTripSeed {
             SharedVotes.shared.seedForUITests(me: votesMe, role: role == "personal" ? "editor" : role, rows: rows)
         }
         try? context.save()
+        if UITestTripAISeed.isOn, let stopLondon {
+            UITestTripAISeed.seed(root: root, london: stopLondon, zone: stopZone, firstDay: dayAt(0), secondDay: dayAt(1),
+                                  shared: votesRole != nil && votesRole != "personal", canManage: votesRole != "viewer")
+        }
         if let spec = UserDefaults.standard.string(forKey: openDayKey) {
             let parts = spec.split(separator: ":")
             if parts.count == 2, let offset = Int(parts[1]), let stop = lists.first(where: { $0.name == String(parts[0]) }) {
@@ -190,6 +194,41 @@ enum UITestTripSeed {
                 UserDefaults.standard.set(root.id.uuidString.lowercased(), forKey: "clearlist.openListID")
             }
         }
+    }
+}
+
+/// `-clearlist.uiTestSeedTripAI YES` (with the trip seed; AI trips I2): the London stop holds AI suggestions, with no
+/// server: a timed one on the first day (between the museum and lunch), an unchecked Idea, and on a second day one
+/// with a poll open. The trip stays a personal (local) one unless `-clearlist.uiTestSeedVotes editor|viewer` shares
+/// it; a viewer can't decide. Actions change the state in memory (`TripAIStore.seedForUITests`), and accepting on
+/// the local trip inserts the plan through `TripAILocalApply`.
+enum UITestTripAISeed {
+    static let key = "clearlist.uiTestSeedTripAI"
+    static let scope = "uitest-ai"
+    static let walk = UUID(uuidString: "00000000-0000-4000-c000-0000000000a1")!
+    static let idea = UUID(uuidString: "00000000-0000-4000-c000-0000000000a2")!
+    static let poll = UUID(uuidString: "00000000-0000-4000-c000-0000000000a3")!
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+
+    @MainActor
+    static func seed(root: ClearList, london: ClearList, zone: TimeZone, firstDay: String, secondDay: String, shared: Bool, canManage: Bool) {
+        let me = UUID(uuidString: UITestTripSeed.votesMe) ?? UUID()
+        let now = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded(.down) * 60)
+        func at(_ day: String, _ minute: Int) -> Date? { TripTime.instant(day: day, minute: minute, zone: zone) }
+        let park = TripAIPlace(name: "Hyde Park", address: "London W2", lat: 51.5073, lng: -0.1657, tz: "Europe/London", mapsId: nil)
+        let drafts = [
+            TripAISuggestion(id: walk, listId: london.id, name: "Walk in Hyde Park", dayDate: firstDay, startAt: at(firstDay, 720),
+                             endAt: at(firstDay, 765), zone: zone.identifier, place: park, reason: "A green break between the museum and lunch",
+                             travelMinutes: 10, routeSource: "apple", routeCheckedAt: now, createdAt: now),
+            TripAISuggestion(id: idea, listId: london.id, name: "Greenwich Market", zone: zone.identifier,
+                             reason: "Food stalls by the river", validation: "needs_checking", createdAt: now.addingTimeInterval(1)),
+            TripAISuggestion(id: poll, listId: london.id, name: "Sky Garden", dayDate: secondDay, startAt: at(secondDay, 600),
+                             endAt: at(secondDay, 660), zone: zone.identifier, reason: "Views over the city", travelMinutes: 15,
+                             pollOpen: shared, interested: shared ? 2 : 0, notInterested: shared ? 1 : 0, createdAt: now.addingTimeInterval(2)),
+        ]
+        let state = TripAIState(tripId: root.id, mode: shared ? .shared : .local, available: true, isOwner: canManage,
+                                canManage: canManage, ownerId: me, memberCount: shared ? 4 : 1, suggestions: drafts, serverTime: now)
+        TripAIStore.shared.seedForUITests(state, scope: scope)
     }
 }
 #endif

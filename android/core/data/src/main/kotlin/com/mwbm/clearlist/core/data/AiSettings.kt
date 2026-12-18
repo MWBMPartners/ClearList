@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -105,10 +106,11 @@ public class AiSettings(
 /** Why an AI action was refused (iOS `AIPermissionError`), with the wording shown. */
 public sealed class AiPermissionException(
     message: String,
-) : Exception(message) {
-    public class AiDisabled : AiPermissionException("AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.")
+) : Exception(message),
+    LocalizedError {
+    public class AiDisabled : AiPermissionException("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.")
 
     public class FeatureDisabled(
         public val action: String,
-    ) : AiPermissionException("$action is turned off. Enable it in Clearlist Settings → AI & Automation.")
+    ) : AiPermissionException("$action is turned off. Enable it in ClearList Settings → AI & Automation.")
 }

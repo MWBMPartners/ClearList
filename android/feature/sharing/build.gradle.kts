@@ -21,3 +21,14 @@ dependencies {
     // inMemoryClearlistDatabase.
     testImplementation(testFixtures(project(":core:database")))
 }
+
+// TripAdminSourcesTest and InviteSendSourcesTest read the Swift the sheet's words and identifiers come from: a change there reruns them.
+iosSourceInputs(
+    "../ios/Clearlist",
+    "ViewsShareListSheet.swift",
+    "UtilitiesTripAI*.swift",
+    "ServicesMembership.swift",
+    "ViewsComponentsCollaborationUI.swift",
+    "ViewsDeleteAccountView.swift",
+    "ServicesSharedListSyncEngine.swift",
+)

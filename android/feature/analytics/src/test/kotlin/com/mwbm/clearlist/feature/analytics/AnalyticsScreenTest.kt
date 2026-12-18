@@ -164,16 +164,17 @@ class AnalyticsScreenTest : LondonTest() {
     @Test
     fun `with no receipts the overview asks for one, and Scan Receipt shows once scanning exists`() {
         show(AnalyticsSamples.state(AnalyticsSection.OVERVIEW, inputs = AnalyticsInputs()))
-        compose.onNodeWithText("Scan receipts to unlock analytics").assertIsDisplayed()
+        compose.onNodeWithText("No Receipts Yet").assertIsDisplayed()
+        compose.onNodeWithText("Scan receipts to unlock analytics.").assertIsDisplayed()
         compose.onAllNodesWithText("£0.00").assertCountEquals(3)
-        compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+        compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
     }
 
     @Test
     fun `scan receipt starts the scanner`() {
         var scans = 0
         show(AnalyticsSamples.state(AnalyticsSection.OVERVIEW, inputs = AnalyticsInputs()), recording(onScanReceipt = { scans++ }))
-        compose.onNodeWithText("Scan Receipt").performClick()
+        compose.onNodeWithText("Scan Receipt…").performClick()
         assertEquals(1, scans)
     }
 
@@ -227,7 +228,7 @@ class AnalyticsScreenTest : LondonTest() {
             .assertContentDescriptionEquals(
                 "Store Comparison: UI Test Superstore, £42.17; UI Test Corner Shop 🛒, £3.20; UI Test Empty Receipt, £0.00",
             )
-        compose.onNodeWithText("avg £42.17/trip").assertIsDisplayed()
+        compose.onNodeWithText("£42.17 average per shop").assertIsDisplayed()
         compose.onAllNodesWithText("1 visit").assertCountEquals(3)
     }
 
@@ -248,7 +249,7 @@ class AnalyticsScreenTest : LondonTest() {
         val state = AnalyticsSamples.state(AnalyticsSection.NUTRITION, inputs = AnalyticsInputs())
         assertEquals(AnalyticsSectionData.Nutrition(null), state.data)
         show(state)
-        compose.onNodeWithText("No nutrition data yet").assertIsDisplayed()
+        compose.onNodeWithText("No Nutrition Data Yet").assertIsDisplayed()
     }
 
     @Test
@@ -290,14 +291,14 @@ class AnalyticsScreenTest : LondonTest() {
         assertEquals(listOf<Any>("lookup:ymilk"), chosen)
         compose.onNodeWithText("Whole Milk 1 Pint").performScrollTo().assertIsDisplayed()
         // Each figure reads with its title.
-        compose.onNode(hasText("Avg Qty") and hasText("2.0")).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Average Quantity") and hasText("2.0")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Cheapest At") and hasText("UI Test Corner Shop 🛒")).assertExists()
     }
 
     @Test
     fun `item lookup says when nothing is known`() {
         show(AnalyticsSamples.state(AnalyticsSection.ITEMS, lookupText = "tofu"))
-        compose.onNodeWithText("No purchase data found for \"tofu\"").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No purchase data found for “tofu”").performScrollTo().assertIsDisplayed()
     }
 
     @Test

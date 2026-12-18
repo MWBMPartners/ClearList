@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -120,8 +121,9 @@ internal fun ShakeSheet(
                     .background(if (added == 0) colors.field else accent, RoundedCornerShape(14.dp))
                     .clickable(role = Role.Button, onClick = close)
                     .padding(vertical = 14.dp),
+                // On the list's colour, white or black, whichever reads (white on a light list colour was 2.4:1).
                 style =
-                    appText(16f, if (added == 0) colors.textSecondary else Color.White, FontWeight.SemiBold)
+                    appText(16f, if (added == 0) colors.textSecondary else Contrast.textOn(accent), FontWeight.SemiBold)
                         .copy(textAlign = TextAlign.Center),
             )
         }
@@ -130,8 +132,8 @@ internal fun ShakeSheet(
 
 /**
  * A suggestion (iOS `ShakeChip`): ⊕ and the name on the field colour with a systemGray4 rim; added, the list's colour
- * with a white tick and the name in semibold, springing across (response 0.3, damping 0.7). TalkBack reads it as a
- * button, selected once added.
+ * with a tick and the name in semibold, white or black, whichever reads ([Contrast.textOn]), springing across
+ * (response 0.3, damping 0.7). TalkBack reads it as a button, selected once added.
  */
 @Composable
 private fun ShakeChip(
@@ -144,6 +146,7 @@ private fun ShakeChip(
     val colors = tokens.colors
     val shape = RoundedCornerShape(12.dp)
     val added = suggestion.isAdded
+    val onAccent = Contrast.textOn(accent)
     Row(
         modifier
             .clip(shape)
@@ -166,13 +169,13 @@ private fun ShakeChip(
             contentAlignment = Alignment.Center,
             label = "shake chip",
         ) { isAdded ->
-            if (isAdded) Symbol("checkmark.circle.fill", 18f, Color.White) else Symbol("plus.circle", 18f, colors.textSecondary)
+            if (isAdded) Symbol("checkmark.circle.fill", 18f, onAccent) else Symbol("plus.circle", 18f, colors.textSecondary)
         }
         BasicText(
             suggestion.name,
             Modifier.weight(1f),
-            style = appText(15f, if (added) tokens.onListColor else colors.text, if (added) FontWeight.SemiBold else FontWeight.Normal),
-            maxLines = 1,
+            style = appText(15f, if (added) onAccent else colors.text, if (added) FontWeight.SemiBold else FontWeight.Normal),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

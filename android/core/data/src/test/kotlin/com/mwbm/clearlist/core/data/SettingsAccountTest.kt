@@ -3,10 +3,10 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DisplayNames
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -122,7 +122,7 @@ class SettingsAccountTest {
             backend.failAt = "setName"
             val failed = app.account.saveDisplayName("Sam")
             runCurrent()
-            assertEquals(NetworkErrorText.CONNECTION_LOST, failed.await())
+            assertEquals(ErrorText.CONNECTION, failed.await())
             assertTrue(backend.savedNames.isEmpty())
         }
 

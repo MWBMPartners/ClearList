@@ -221,10 +221,10 @@ class InviteGraphTest {
         compose.waitForIdle()
         assertFalse(shows("Couldn't Join List"))
 
-        // No reply: the alert says what iOS says for a phone that is offline, not the exception's text.
+        // No reply: the alert says what iOS says for a phone that is offline (`ErrorText`), not the exception's text.
         project.accept = { throw UnknownHostException("Unable to resolve host \"awflqeelefizohkgcopn.supabase.co\"") }
         open("clearlist://joinList?token=t2")
-        waitFor { shows("The Internet connection appears to be offline.") }
+        waitFor { shows("Check your connection and try again.") }
         compose.onNodeWithText("Couldn't Join List").assertExists()
         assertFalse(shows("Unable to resolve host"))
         assertEquals("", settings[AppSetting.OPEN_LIST_ID])

@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -141,6 +142,21 @@ class ArchiveSheetTest {
         compose.onNodeWithText("Done").assertIsDisplayed()
     }
 
+    /** FL2-L1: a swipe through the Archive isn't "Restore" 12 times; each button says whose list it restores. */
+    @Test
+    fun `each row's Restore button is spoken with its list's name and still reads Restore`() {
+        show()
+        val spoken =
+            compose
+                .onNodeWithTag(archivedRestoreTag(weekend))
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription)
+                .orEmpty()
+        assertEquals(listOf("Restore $weekend"), spoken.filter { it.startsWith("Restore") && it != "Restore" })
+        compose.onNodeWithTag(archivedRestoreTag(weekend)).assertTextContains("Restore")
+    }
+
     @Test
     fun `Restore, swipes and TalkBack's actions restore or delete, and Done closes the sheet`() {
         show()
@@ -222,9 +238,36 @@ class ArchiveSheetTest {
         val seed = HomeSamples.seed()
         state = HomeSamples.state(seed = seed.copy(lists = seed.lists.map { it.copy(isArchived = false) }))
         compose.waitForIdle()
-        compose.onNodeWithText("Nothing archived").assertIsDisplayed()
+        compose.onNodeWithText("Nothing Archived").assertIsDisplayed()
         compose.onNodeWithText("Swipe left on a list and tap Archive to store it here.").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("1 item · 1 collected").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** F3 §17 (iOS `onOpen`): Restore in the read-only view opens the restored list, the archive closing first. */
+    @Test
+    fun `Restore in the read-only view opens the list once it's back, the archive closing, and the row's Restore keeps it open`() {
+        val seed = HomeSamples.seed()
+        val restored = HomeSamples.state(seed = seed.copy(lists = seed.lists.map { it.copy(isArchived = false) }))
+        show(actions.copy(onOpenList = record("open")))
+
+        // The row's Restore: the list goes back, and the archive stays up.
+        compose.onNodeWithTag(archivedRestoreTag(weekend)).performClick()
+        state = restored
+        compose.waitForIdle()
+        compose.onNodeWithText("Nothing Archived").assertIsDisplayed()
+        assertEquals("restore:$weekend", asked.last())
+
+        // Archived again, opened, and restored from its own view: once it's back, the archive closes and the list opens.
+        state = HomeSamples.state()
+        compose.waitForIdle()
+        row().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Restore").performClick()
+        assertEquals("restore:$weekend", asked.last())
+        state = restored
+        compose.waitForIdle()
+        assertEquals(listOf("closed", "open:$weekend"), asked.takeLast(2))
+        assertTrue(compose.onAllNodesWithTag(archivedTag(weekend)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -234,7 +277,7 @@ class ArchiveSheetTest {
         assertTrue(shows("No items"))
         row().performClick()
         compose.waitForIdle()
-        assertTrue(shows("No items"))
+        assertTrue(shows("No Items"))
         assertTrue(compose.onAllNodes(hasText("collected", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
@@ -249,7 +292,7 @@ class ArchiveSheetTest {
                 pending = ListDeleter.Pending(weekendList, ListDeleter.message(weekendList)),
             )
         show()
-        compose.onNodeWithText("Nothing archived").assertIsDisplayed()
+        compose.onNodeWithText("Nothing Archived").assertIsDisplayed()
         assertEquals(1, compose.onAllNodesWithTag("undo-delete").fetchSemanticsNodes().size)
         compose.onNodeWithContentDescription("Deleted “Weekend away”. Undo available.").assertExists()
         compose.onNodeWithTag("undo-delete").performClick()

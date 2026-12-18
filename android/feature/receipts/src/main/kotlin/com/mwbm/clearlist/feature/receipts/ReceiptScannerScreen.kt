@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,6 +68,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -90,6 +95,8 @@ public data class ScannedReceipt(
     val parsed: ParsedReceipt,
     val targetListId: UUID?,
     val aiFallbackMessage: String?,
+    /** The AI that read it was the person's own Anthropic key (GDPR sweep DEV-04): the review says so in one line. */
+    val usedPersonalKey: Boolean = false,
 )
 
 /**
@@ -188,6 +195,9 @@ public fun ReceiptScannerSheet(
                 uploadPhoto = { library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 importFiles = { files.launch(arrayOf("image/*", "application/pdf")) },
                 tryAnotherPhoto = viewModel::tryAnotherPhoto,
+                continueNotice = viewModel::continueNotice,
+                useOnDevice = viewModel::useOnDevice,
+                dismissNotice = viewModel::dismissNotice,
                 enterManually = viewModel::enterManually,
                 enterBillManually = viewModel::enterBillManually,
             )
@@ -214,6 +224,9 @@ internal class ReceiptScannerActions(
     val uploadPhoto: () -> Unit = {},
     val importFiles: () -> Unit = {},
     val tryAnotherPhoto: () -> Unit = {},
+    val continueNotice: () -> Unit = {},
+    val useOnDevice: () -> Unit = {},
+    val dismissNotice: () -> Unit = {},
     val enterManually: () -> Unit = {},
     val enterBillManually: () -> Unit = {},
 )
@@ -272,6 +285,24 @@ internal fun ReceiptScannerFrame(
             close()
         }
     }
+    // The one-time AI notice (GDPR sweep DEV-01; iOS `confirmationDialog(AIScanNotice.title…)`): the photo waits for it.
+    if (state.noticePending) {
+        AlertDialog(
+            onDismissRequest = actions.dismissNotice,
+            title = { Text(stringResource(R.string.ai_notice_title)) },
+            text = { Text(stringResource(R.string.ai_notice_message)) },
+            confirmButton = {
+                TextButton(actions.continueNotice, Modifier.testTag("ai-notice-continue")) {
+                    Text(stringResource(R.string.ai_notice_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(actions.useOnDevice, Modifier.testTag("ai-notice-on-device")) {
+                    Text(stringResource(R.string.ai_notice_on_device))
+                }
+            },
+        )
+    }
     LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = false, containerColor = sheetBackground()) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
@@ -302,7 +333,7 @@ internal fun ReceiptScannerFrame(
                             state.billDraft?.let { draft -> billReview?.Content(draft, state.aiFallbackMessage, close) }
                         } else {
                             state.parsed?.let { parsed ->
-                                review?.Content(ScannedReceipt(parsed, targetListId, state.aiFallbackMessage), close)
+                                review?.Content(ScannedReceipt(parsed, targetListId, state.aiFallbackMessage, state.usedPersonalKey), close)
                             }
                         }
                 }
@@ -344,7 +375,7 @@ private fun PickSource(
         title = stringResource(if (isBill) R.string.scanner_add_bill else R.string.scanner_add_receipt),
         message = stringResource(if (isBill) R.string.scanner_add_bill_message else R.string.scanner_add_receipt_message),
         accent = ScannerAccent,
-        cameraTitle = stringResource(R.string.scanner_scan_paper),
+        cameraTitle = stringResource(if (isBill) R.string.scanner_scan_paper_bill else R.string.scanner_scan_paper),
         libraryTitle = stringResource(R.string.scanner_upload_photo),
         onCamera = actions.scanPaperReceipt.takeIf { cameraAvailable },
         onLibrary = actions.uploadPhoto,
@@ -360,7 +391,7 @@ private fun PickSource(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val secondary = SystemLabel.secondary()
+                val secondary = ClearlistTheme.colors.textSecondary
                 Symbol("sparkles", 13f, secondary)
                 BasicText(
                     ScanBalanceText.scannerLine(balance, locale = LocalLocale.current.platformLocale),
@@ -383,8 +414,8 @@ private fun Processing(
     CentredColumn {
         state.photo?.let { photo -> PhotoPreview(photo) }
         if (state.usingAi) {
-            Box(Modifier.size(56.dp).background(ScannerAccent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                Symbol("sparkles", 24f, ScannerAccent)
+            Box(Modifier.size(56.dp).background(ScannerSparkle.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                Symbol("sparkles", 24f, ScannerSparkle)
             }
             BasicText(
                 stringResource(if (isBill) R.string.scanner_reading_bill else R.string.scanner_analysing),
@@ -392,20 +423,20 @@ private fun Processing(
             )
             BasicText(
                 stringResource(if (isBill) R.string.scanner_finding_lines else R.string.scanner_claude_reading),
-                style = appText(14f, SystemLabel.secondary()),
+                style = appText(14f, ClearlistTheme.colors.textSecondary),
             )
         } else {
             CircularProgressIndicator(Modifier.size(28.dp), color = SystemLabel.secondary(), strokeWidth = 3.dp)
             BasicText(
                 stringResource(if (isBill) R.string.scanner_reading_bill_ocr else R.string.scanner_reading),
-                style = appText(17f, SystemLabel.secondary()),
+                style = appText(17f, ClearlistTheme.colors.textSecondary),
             )
             BasicText(
                 stringResource(if (isBill) R.string.scanner_extracting_lines else R.string.scanner_extracting),
-                style = appText(14f, SystemLabel.tertiary()),
+                style = appText(14f, ClearlistTheme.colors.textSecondary),
             )
         }
-        state.aiFallbackMessage?.let { message -> AiFallbackBanner(message, Modifier.padding(horizontal = 20.dp)) }
+        state.aiFallbackMessage?.let { message -> AiFallbackBanner(message, Modifier.padding(horizontal = 20.dp), isBill) }
     }
 }
 
@@ -448,10 +479,10 @@ private fun NoItems(
             )
             BasicText(
                 stringResource(if (isBill) R.string.scanner_no_lines_message else R.string.scanner_no_items_message),
-                style = appText(15f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
+                style = appText(15f, ClearlistTheme.colors.textSecondary).copy(textAlign = TextAlign.Center),
             )
         }
-        state.aiFallbackMessage?.let { AiFallbackBanner(it) }
+        state.aiFallbackMessage?.let { AiFallbackBanner(it, isBill = isBill) }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val shape = RoundedCornerShape(14.dp)
             Box(
@@ -462,10 +493,16 @@ private fun NoItems(
                     .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = actions.tryAnotherPhoto)
                     .padding(vertical = 15.dp),
                 contentAlignment = Alignment.Center,
-            ) { BasicText(stringResource(R.string.scanner_try_another), style = appText(16f, Color.White, FontWeight.SemiBold)) }
+            ) {
+                // White or black, whichever reads on the teal (white in light mode, black on the bright dark-mode teal).
+                BasicText(
+                    stringResource(R.string.scanner_try_another),
+                    style = appText(16f, Contrast.textOn(ScannerAccent), FontWeight.SemiBold),
+                )
+            }
             Box(
                 Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = MinTouch)
                     .testTag(if (isBill) "scanner-bill-manual" else "scanner-items-manual")
                     .clickable(
                         interactionSource = null,
@@ -495,13 +532,17 @@ private fun CentredColumn(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** The AI read failed and the device read the receipt instead (iOS `ReceiptAIFallbackBanner`). */
+/**
+ * The AI didn't read the receipt or bill and the phone did instead (iOS `ReceiptAIFallbackBanner`); [message] says why
+ * (a dropped connection, or the AI's own refusal).
+ */
 @Composable
 public fun AiFallbackBanner(
     message: String,
     modifier: Modifier = Modifier,
+    isBill: Boolean = false,
 ) {
-    val text = stringResource(R.string.scanner_ai_unavailable, message)
+    val text = stringResource(if (isBill) R.string.scanner_ai_unavailable_bill else R.string.scanner_ai_unavailable, message)
     Row(
         modifier
             .background(ClearlistTheme.colors.field, RoundedCornerShape(10.dp))
@@ -511,6 +552,6 @@ public fun AiFallbackBanner(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol("exclamationmark.triangle", 12f, ClearlistTheme.tokens.system.orange)
-        BasicText(text, style = appText(12f, SystemLabel.secondary()))
+        BasicText(text, style = appText(12f, ClearlistTheme.colors.textSecondary))
     }
 }

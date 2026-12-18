@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.feature.trip
 
 import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +34,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -48,9 +52,14 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -65,24 +74,35 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.DayMap
+import com.mwbm.clearlist.core.featureslogic.IdeaSuggestions
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.StopAgendaSelection
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
-import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripAddBar
+import com.mwbm.clearlist.core.featureslogic.TripAiPlacement
+import com.mwbm.clearlist.core.featureslogic.TripAiRow
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripToday
 import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.TripAiSuggestion
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
 import java.util.UUID
@@ -91,6 +111,8 @@ import java.util.UUID
 internal class TripNodeActions(
     val addStop: (ClearList) -> Unit,
     val editStop: (ClearList) -> Unit,
+    /** F5 §3 (docs/plans/designs/F5-trip-setup.md): a hotel and its nights. */
+    val addStay: (ClearList) -> Unit,
     val deleteStop: (ClearList) -> Unit,
     val moveOut: (ClearList) -> Unit,
 )
@@ -134,6 +156,40 @@ private sealed interface AgendaRow {
     ) : AgendaRow {
         override val key: String = "empty-$day"
     }
+
+    /** Now and next at the top of today (F4 §1). */
+    data class NowNext(
+        val day: String,
+    ) : AgendaRow {
+        override val key: String = "now-next-$day"
+    }
+
+    /** The Ideas section's AI drafts get their own small label (AI trips A2). */
+    data object AiIdeasHeader : AgendaRow {
+        override val key: String = "ai-ideas"
+    }
+
+    /** An AI draft, in Ideas or on a day among the plans (AI trips A2). */
+    data class AiDraft(
+        val draft: TripAiSuggestion,
+    ) : AgendaRow {
+        override val key: String = "ai-draft-${draft.id}"
+    }
+
+    /** Accept Day, Discard Remaining and Undo Discard above a day's drafts (AI trips A2). */
+    data class AiDayActions(
+        val day: String,
+    ) : AgendaRow {
+        override val key: String = "ai-day-$day"
+    }
+
+    /** An empty day's ideas, one tap from it (F4 §3). */
+    data class DayIdeas(
+        val day: String,
+        val ideas: List<ListItem>,
+    ) : AgendaRow {
+        override val key: String = "day-ideas-$day"
+    }
 }
 
 /** What the screen shows, kept as a string so it survives a recreated screen (and a pushed Day screen). */
@@ -153,19 +209,36 @@ private fun decode(text: String): StopAgendaSelection? =
         else -> null
     }
 
-/** The rows [view] shows: the Ideas (also on a stop without days), one day, or the Ideas then every day (All). */
+/**
+ * The rows [view] shows: the Ideas (also on a stop without days), one day, or the Ideas then every day (All). [today] starts with Now
+ * and next (F4 §1); a single empty day offers [offered], the ideas picked for it (F4 §3), which All doesn't repeat under each day.
+ * Empty Ideas say what they are for only to someone who can drag one onto a day ([ideasTip], iOS `ideasBody`).
+ */
 private fun agendaRows(
     view: StopAgendaSelection?,
     ideas: List<ListItem>,
     items: List<ListItem>,
     days: List<String>,
     tripDays: List<String>,
+    today: String,
+    offered: List<ListItem>,
+    ideasTip: Boolean,
+    /** The stop's visible AI drafts (AI trips A2): the untimed ones go to Ideas, the timed ones among their day's plans. */
+    drafts: List<TripAiSuggestion> = emptyList(),
 ): List<AgendaRow> =
     buildList {
         if (view == null || view == StopAgendaSelection.Ideas || view == StopAgendaSelection.All) {
             add(AgendaRow.IdeasHeader)
-            if (ideas.isEmpty()) add(AgendaRow.IdeasEmpty)
+            if (ideas.isEmpty() && ideasTip) add(AgendaRow.IdeasEmpty)
             ideas.forEach { add(AgendaRow.Plan(it, true)) }
+            // AI suggestions with no time (or a day this stop no longer has), under their own label (iOS `ideasBody`).
+            val suggestions = TripAiPlacement.ideaDrafts(drafts, days)
+            if (suggestions.isNotEmpty()) {
+                add(AgendaRow.AiIdeasHeader)
+                TripAiPlacement.rows(emptyList(), suggestions, null).forEach { row ->
+                    if (row is TripAiRow.Draft) add(AgendaRow.AiDraft(row.draft))
+                }
+            }
         }
         val shown =
             when (view) {
@@ -176,12 +249,23 @@ private fun agendaRows(
         shown.forEach { day ->
             add(AgendaRow.DayHeader(day, TripTime.dayNumber(day, tripDays) ?: 1))
             val plans = TripPlanEdits.plans(items, day)
-            if (plans.isEmpty()) add(AgendaRow.DayEmpty(day))
+            // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row and gap.
+            if (day == today && plans.any { it.startAt != null && !it.isCrossedOut }) add(AgendaRow.NowNext(day))
+            val timedDrafts = drafts.any { it.dayDate == day && it.startAt != null }
+            if (plans.isEmpty() && !timedDrafts) add(AgendaRow.DayEmpty(day))
+            if (timedDrafts) add(AgendaRow.AiDayActions(day))
+            if (plans.isEmpty() && view is StopAgendaSelection.Day && offered.isNotEmpty()) add(AgendaRow.DayIdeas(day, offered))
             val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
             val byId = plans.associateBy { it.id.toString() }
-            plans.forEach { plan ->
-                add(AgendaRow.Plan(plan, false))
-                gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
+            TripAiPlacement.rows(plans.map(TripPlanEdits::timedPlan), drafts, day).forEach { row ->
+                when (row) {
+                    is TripAiRow.Draft -> add(AgendaRow.AiDraft(row.draft))
+                    is TripAiRow.Plan ->
+                        byId[row.id]?.let { plan ->
+                            add(AgendaRow.Plan(plan, false))
+                            gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
+                        }
+                }
             }
         }
     }
@@ -214,6 +298,8 @@ internal fun StopAgenda(
     val showsVotes = state.showsVotes(node)
     val tallies = if (showsVotes) state.votes.tallies(node.id) else null
     val ideas = TripPlanEdits.ideas(items, days, tallies)
+    // An empty day's chips (F4 §3): the first three live ideas, for people who can edit (iOS `daySection`'s `offered`).
+    val offered = if (access.canEdit) IdeaSuggestions.pick("", ideas) else emptyList()
     val byVotes = showsVotes && ideas.any { !it.isCrossedOut && state.votes.tally(node.id, it.id).count > 0 }
     val reduceMotion = rememberReduceMotion()
     // Today in the stop's zone (F1 §1.3; iOS `today`), never the phone's.
@@ -227,7 +313,13 @@ internal fun StopAgenda(
     var dayInView by remember { mutableStateOf<String?>(null) }
     var ideasAtTop by remember { mutableStateOf(true) }
     var text by remember { mutableStateOf("") }
+    // F2 §1.2: a trip just made in New List gives its add bar the keyboard, once (iOS `focusAddBar`).
+    var focusAddBar by remember(node.id) { mutableStateOf(false) }
+    LaunchedEffect(node.id) { if (TripStart.takeFresh(node.id)) focusAddBar = true }
     val context = LocalContext.current
+    // AI suggestions (AI trips A2; iOS `.tripAIVisible`): the trip's state is read and polled while this screen shows.
+    TripAiVisibility(actions.ai)
+    val drafts = remember(state.ai.state, node.id) { state.ai.drafts(node.id) }
     LaunchedEffect(node.id, state.wantsWeather(node), state.days(node)) { actions.loadWeather(node.id) }
     // Votes (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`): the cached ones show, then they're pulled.
     LaunchedEffect(node.id, state.readOnly) { if (!state.readOnly) actions.votesShown(node.id) }
@@ -271,7 +363,11 @@ internal fun StopAgenda(
                     actions,
                     nodeActions,
                     view,
-                    agendaRows(view, ideas, items, days, tripDays),
+                    // Worked out once per change of what it reads, never per scroll: the day in view (`dayInView`, `ideasAtTop`) is
+                    // written by the list's scroll and read below by the add bar, and must not take the drafts' placement with it.
+                    remember(view, ideas, items, days, tripDays, today, offered, state.access.allowsDrag, drafts) {
+                        agendaRows(view, ideas, items, days, tripDays, today, offered, ideasTip = state.access.allowsDrag, drafts = drafts)
+                    },
                     ideas.size,
                     byVotes,
                     showsVotes,
@@ -294,15 +390,29 @@ internal fun StopAgenda(
             }
         }
         if (access.showsAddBar) {
+            // The day the bar adds to is the day its idea suggestions go to (F2 §3; iOS `StopAgendaAddBar`): none in Ideas.
+            val target = TripAddBar.targetDay(current, days, dayInView, ideasAtTop)
+            val typed = IdeaSuggestions.typed(text)
+            val shown = if (target == null) emptyList() else IdeaSuggestions.pick(typed.query, ideas)
             PlanAddBar(
                 text,
                 { text = it },
                 TripAddBar.placeholder(current, days, dayInView, ideasAtTop),
                 "add-plan",
                 accent,
+                ideas = shown,
+                ideaDay = target,
+                onPickIdea = { idea ->
+                    if (target != null) {
+                        actions.planIdea(node.id, idea.id, target, typed.startMinute)
+                        text = ""
+                    }
+                },
+                focusRequest = focusAddBar,
             ) {
-                val target = TripAddBar.targetDay(current, days, dayInView, ideasAtTop)
-                if (actions.addPlan(node.id, text, target, null)) text = ""
+                val added = actions.addPlan(node.id, text, target, null)
+                if (added) text = ""
+                added
             }
         }
     }
@@ -335,6 +445,7 @@ private fun AgendaList(
     val access = state.access
     val days = state.days(node)
     val listState = rememberLazyListState()
+    val haptics = rememberClearlistHaptics()
     if (view == StopAgendaSelection.All) {
         val firstDayIndex = rows.indexOfFirst { it is AgendaRow.DayHeader }
         LaunchedEffect(rows) {
@@ -354,8 +465,14 @@ private fun AgendaList(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (days.isEmpty()) item(key = "no-dates") { NoDatesCard(access, onAddDates = { nodeActions.editStop(node) }) }
-        if (isEmptyTrip(node, state, days)) item(key = "empty") { EmptyTripCard(access, nodeActions, node) }
+        // One card, and only for someone who can add the dates: an empty trip's card already offers them (iOS `agenda`).
+        if (access.canShape) {
+            if (isEmptyTrip(node, state, days)) {
+                item(key = "empty") { EmptyTripCard(nodeActions, node) }
+            } else if (days.isEmpty()) {
+                item(key = "no-dates") { NoDatesCard(onAddDates = { nodeActions.editStop(node) }) }
+            }
+        }
         rows.forEach { row ->
             when (row) {
                 AgendaRow.IdeasHeader ->
@@ -400,6 +517,9 @@ private fun AgendaList(
                         )
                     }
                 is AgendaRow.Gap -> item(key = row.key) { TravelGapRow(row.from, row.to, node, zone, state, actions) }
+                AgendaRow.AiIdeasHeader -> item(key = row.key) { TripAiIdeasHeader(Modifier.padding(horizontal = 16.dp)) }
+                is AgendaRow.AiDraft -> item(key = row.key) { TripAiDraftRow(row.draft, state, zone, accent) }
+                is AgendaRow.AiDayActions -> item(key = row.key) { TripAiDayActions(state, node.id, row.day, accent) }
                 is AgendaRow.DayHeader ->
                     stickyHeader(key = row.key) {
                         DayHeader(row.number, row.day, weather[row.day], access.allowsDrag, { onOpenDay(row.day) }) { payloads ->
@@ -411,8 +531,31 @@ private fun AgendaList(
                         BasicText(
                             stringResource(R.string.day_empty),
                             Modifier.padding(horizontal = 16.dp).testTag("day-empty-${row.day}"),
-                            style = appText(13f, ClearlistTheme.colors.textSecondary),
+                            style = appText(15f, ClearlistTheme.colors.textSecondary),
                         )
+                    }
+                is AgendaRow.NowNext ->
+                    item(key = row.key) {
+                        val plans = TripPlanEdits.plans(state.items(node.id), row.day)
+                        NowNextBanner(
+                            plans.map(TripPlanEdits::timedPlan),
+                            zone,
+                            Modifier.padding(horizontal = 16.dp),
+                            pins = DayMap.pins(plans.map(::dayMapPlan), state.defaultTravelMode),
+                        )
+                    }
+                is AgendaRow.DayIdeas ->
+                    item(key = row.key) {
+                        IdeaSuggestionRow(
+                            row.ideas,
+                            row.day,
+                            accent,
+                            tag = "day-ideas-${row.day}",
+                            chipTag = "day-idea-${row.day}-",
+                        ) { idea ->
+                            haptics(ClearlistHaptic.SUCCESS)
+                            actions.planIdea(node.id, idea.id, row.day, null)
+                        }
                     }
             }
         }
@@ -464,6 +607,9 @@ internal fun planActions(
         stops = state.otherStops(stop),
         moveEarlier = if (TripPlanEdits.canShift(items, item.id, -1)) ({ actions.shift(stop.id, item.id, -1) }) else null,
         moveLater = if (TripPlanEdits.canShift(items, item.id, 1)) ({ actions.shift(stop.id, item.id, 1) }) else null,
+        // F2 §4.1: a plan on a day sets its time from the card; an idea's time stays in Item Details.
+        setTime = if (item.dayDate == null) null else ({ actions.setTime(stop.id, item.id, it) }),
+        today = TripToday.day(state.days(stop), state.zone(stop), state.now),
     )
 }
 
@@ -586,7 +732,7 @@ private fun StripChip(
             .widthIn(min = 48.dp)
             .background(
                 if (isSelected) {
-                    accent
+                    colors.accentFill
                 } else if (targeted) {
                     accent.copy(alpha = 0.3f)
                 } else {
@@ -609,14 +755,19 @@ private fun StripChip(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        BasicText(caption, style = appText(12f, if (isSelected) Color.White else colors.textSecondary, FontWeight.SemiBold), maxLines = 1)
-        val bigColor = if (isSelected) Color.White else colors.text
+        // Selected: the style's filled accent with its own ink (white on Tint's or Ledger's light dark-mode accent was 1.1–1.2:1).
+        BasicText(
+            caption,
+            style = appText(12f, if (isSelected) colors.onAccentFill else colors.textSecondary, FontWeight.SemiBold),
+            maxLines = 1,
+        )
+        val bigColor = if (isSelected) colors.onAccentFill else colors.text
         when (big) {
             is StripBig.Text -> BasicText(big.text, style = appNumber(20f, bigColor, FontWeight.SemiBold), maxLines = 1)
             is StripBig.Symbol -> Symbol(big.name, 20f, bigColor)
         }
         if (symbol != null) {
-            Symbol(symbol, 16f, if (isSelected) Color.White else colors.textSecondary)
+            Symbol(symbol, 16f, if (isSelected) colors.onAccentFill else colors.textSecondary)
         } else {
             Spacer(Modifier.requiredSize(symbolBox))
         }
@@ -653,7 +804,7 @@ private fun DayChip(
             .widthIn(min = 48.dp)
             .background(
                 if (isSelected) {
-                    accent
+                    colors.accentFill
                 } else if (targeted) {
                     accent.copy(alpha = 0.3f)
                 } else {
@@ -679,17 +830,17 @@ private fun DayChip(
     ) {
         BasicText(
             TripText.weekday(day),
-            style = appText(12f, if (isSelected) Color.White else colors.textSecondary, FontWeight.SemiBold),
+            style = appText(12f, if (isSelected) colors.onAccentFill else colors.textSecondary, FontWeight.SemiBold),
             maxLines = 1,
         )
         BasicText(
             TripText.dayOfMonth(day),
-            style = appNumber(20f, if (isSelected) Color.White else colors.text, FontWeight.SemiBold),
+            style = appNumber(20f, if (isSelected) colors.onAccentFill else colors.text, FontWeight.SemiBold),
             maxLines = 1,
         )
         if (weather != null) {
-            // The symbol on the selected chip is white on the accent; elsewhere its own colour (visible on the pale chip).
-            Symbol(weather.symbol, 16f, if (isSelected) Color.White else weatherTint(weather.symbol))
+            // The symbol on the selected chip is in the accent's ink; elsewhere its own colour (visible on the pale chip).
+            Symbol(weather.symbol, 16f, if (isSelected) colors.onAccentFill else weatherTint(weather.symbol))
         } else {
             Spacer(Modifier.requiredSize(symbolBox))
         }
@@ -803,10 +954,7 @@ private fun DayHeader(
 // Cards
 
 @Composable
-private fun NoDatesCard(
-    access: TripAccess,
-    onAddDates: () -> Unit,
-) {
+private fun NoDatesCard(onAddDates: () -> Unit) {
     val colors = ClearlistTheme.colors
     Row(
         Modifier
@@ -818,19 +966,16 @@ private fun NoDatesCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BasicText(stringResource(R.string.stop_no_dates), Modifier.weight(1f), style = appText(15f, colors.text))
-        if (access.canShape) {
-            OutlinedButton(
-                onAddDates,
-                Modifier.testTag("stop-add-dates"),
-            ) { Text(stringResource(R.string.stop_add_dates), color = colors.accent) }
-        }
+        OutlinedButton(
+            onAddDates,
+            Modifier.testTag("stop-add-dates"),
+        ) { Text(stringResource(R.string.stop_add_dates), color = colors.accent) }
     }
 }
 
 /** The empty trip's card: where and when (iOS `emptyCard`, :292-316; `trip-empty`). */
 @Composable
 private fun EmptyTripCard(
-    access: TripAccess,
     nodeActions: TripNodeActions,
     node: ClearList,
 ) {
@@ -846,14 +991,12 @@ private fun EmptyTripCard(
     ) {
         BasicText(stringResource(R.string.trip_empty_title), style = appText(17f, colors.text, FontWeight.SemiBold))
         BasicText(stringResource(R.string.trip_empty_message), style = appText(15f, colors.textSecondary))
-        if (access.canShape) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ nodeActions.editStop(node) }, Modifier.testTag("trip-add-details")) {
-                    Text(stringResource(R.string.trip_add_details), color = colors.accent)
-                }
-                OutlinedButton({ nodeActions.addStop(node) }, Modifier.testTag("trip-add-stop")) {
-                    Text(stringResource(R.string.trip_add_stop), color = colors.accent)
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ nodeActions.editStop(node) }, Modifier.testTag("trip-add-details")) {
+                Text(stringResource(R.string.trip_add_details), color = colors.accent)
+            }
+            OutlinedButton({ nodeActions.addStop(node) }, Modifier.testTag("trip-add-stop")) {
+                Text(stringResource(R.string.trip_add_stop), color = colors.accent)
             }
         }
     }
@@ -862,8 +1005,12 @@ private fun EmptyTripCard(
 // Add bar
 
 /**
- * The add bar's field in the lists' style, for plans (iOS `PlanAddBar`, :54-101): a plus, a field with its placeholder, and a trailing
- * slot (the Day screen's time button). Done on the keyboard submits.
+ * The add bar's field in the lists' style, for plans (iOS `PlanAddBar`): a plus, a field with its placeholder, and a trailing
+ * slot (the Day screen's time button). Done on the keyboard submits: [onSubmit] says whether a plan was added, and only then
+ * does the field keep the keyboard for the next one (F5 §4, docs/plans/designs/F5-trip-setup.md); Done on an empty bar lets go
+ * of the field and the keyboard, as iOS's Return ends editing. While the field has focus and the bar adds to a day
+ * ([ideaDay]), [ideas] (already picked by `IdeaSuggestions`) sit right above it, one tap from that day (F2 §3). [focusRequest]
+ * gives the field the keyboard (F2 §1.2: a trip just made in New List).
  */
 @Composable
 internal fun PlanAddBar(
@@ -873,12 +1020,62 @@ internal fun PlanAddBar(
     tag: String,
     accent: Color,
     trailing: @Composable () -> Unit = {},
-    onSubmit: () -> Unit,
+    ideas: List<ListItem> = emptyList(),
+    ideaDay: String? = null,
+    onPickIdea: (ListItem) -> Unit = {},
+    focusRequest: Boolean = false,
+    onSubmit: () -> Boolean,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val shape = RoundedCornerShape(if (tokens.style == com.mwbm.clearlist.core.designsystem.ClearlistStyle.COMPACT) 12.dp else 100.dp)
-    Box(Modifier.fillMaxWidth().background(colors.canvas).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    var focused by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(focusRequest) {
+        if (focusRequest) {
+            // After the screen's push settles, as iOS waits before asking.
+            kotlinx.coroutines.delay(FOCUS_DELAY_MILLIS)
+            requester.requestFocus()
+        }
+    }
+    val haptics = rememberClearlistHaptics()
+    val showsIdeas = focused && ideaDay != null && ideas.isNotEmpty()
+    val reduceMotion = rememberReduceMotion()
+    Column(Modifier.fillMaxWidth().background(colors.canvas)) {
+        val row: @Composable () -> Unit = {
+            if (ideaDay != null) {
+                IdeaSuggestionRow(ideas, ideaDay, accent) { idea ->
+                    haptics(ClearlistHaptic.SUCCESS)
+                    onPickIdea(idea)
+                }
+            }
+        }
+        if (reduceMotion) {
+            if (showsIdeas) row()
+        } else {
+            AnimatedVisibility(showsIdeas, enter = fadeIn(tween(IDEAS_FADE_MILLIS)), exit = fadeOut(tween(IDEAS_FADE_MILLIS))) { row() }
+        }
+        PlanAddField(text, onText, placeholder, tag, accent, shape, trailing, requester, { focused = it }, onSubmit)
+    }
+}
+
+/** The bar's field itself (iOS `PlanAddBar.field`). */
+@Composable
+private fun PlanAddField(
+    text: String,
+    onText: (String) -> Unit,
+    placeholder: String,
+    tag: String,
+    accent: Color,
+    shape: RoundedCornerShape,
+    trailing: @Composable () -> Unit,
+    requester: FocusRequester,
+    onFocused: (Boolean) -> Unit,
+    onSubmit: () -> Boolean,
+) {
+    val colors = ClearlistTheme.colors
+    val focusManager = LocalFocusManager.current
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -902,7 +1099,11 @@ internal fun PlanAddBar(
                 androidx.compose.foundation.text.BasicTextField(
                     text,
                     onText,
-                    Modifier.fillMaxWidth().testTag(tag),
+                    Modifier
+                        .fillMaxWidth()
+                        .focusRequester(requester)
+                        .onFocusChanged { onFocused(it.isFocused) }
+                        .testTag(tag),
                     textStyle = appText(16f, colors.text),
                     singleLine = true,
                     cursorBrush =
@@ -910,18 +1111,89 @@ internal fun PlanAddBar(
                             .SolidColor(accent),
                     keyboardOptions =
                         androidx.compose.foundation.text.KeyboardOptions(
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                            imeAction = ImeAction.Done,
                             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                         ),
-                    keyboardActions =
-                        androidx.compose.foundation.text
-                            .KeyboardActions(onDone = { onSubmit() }),
+                    // A handler of its own replaces Done's default (hiding the keyboard), so the field keeps it after a plan
+                    // is added; when nothing was, the field lets go of focus and the keyboard, as iOS's Return ends editing
+                    // (the idea chips, shown while it has focus, go too).
+                    keyboardActions = KeyboardActions(onDone = { if (!onSubmit()) focusManager.clearFocus() }),
                 )
             }
             trailing()
         }
     }
 }
+
+/**
+ * Up to three ideas above a day's add bar (F2 §3.2; iOS `IdeaSuggestionRow`, `idea-suggestions`), and under an empty day (F4 §3):
+ * `lightbulb` and the name in a capsule (`idea-suggestion-<uuid>`), read as "Plan Colosseum on Tue 16 Jun"; a tap plans the idea on
+ * [day]. An empty day's row and chips have their own [tag] and [chipTag] (`day-ideas-<day>`, `day-idea-<day>-<uuid>`). [inset] is the
+ * space before the first chip: none where the list already pads its rows (the Day screen).
+ */
+@Composable
+internal fun IdeaSuggestionRow(
+    ideas: List<ListItem>,
+    day: String,
+    accent: Color,
+    tag: String = "idea-suggestions",
+    chipTag: String = "idea-suggestion-",
+    inset: Dp = 16.dp,
+    onPick: (ListItem) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val locale = LocalConfiguration.current.locales[0]
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = inset)
+            .testTag(tag),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (idea in ideas) {
+            val label = TripText.planIdeaOn(idea.name, day, locale)
+            Box(
+                Modifier
+                    .heightIn(min = MinTouch)
+                    .clickable(role = Role.Button) { onPick(idea) }
+                    .clearAndSetSemantics {
+                        contentDescription = label
+                        role = Role.Button
+                        testTag = "$chipTag${idea.id.toString().lowercase()}"
+                        onClick {
+                            onPick(idea)
+                            true
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier
+                        .widthIn(max = 240.dp)
+                        .background(colors.field, RoundedCornerShape(100.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Symbol("lightbulb", 15f, accent)
+                    BasicText(
+                        idea.name,
+                        style = appText(15f, colors.text, FontWeight.Medium),
+                        // Two lines, as iOS: "Sagrada Família guided tour" isn't cut at the first (HOUSE_STYLE 15).
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val FOCUS_DELAY_MILLIS = 450L
+private const val IDEAS_FADE_MILLIS = 150
 
 // Drag and drop
 

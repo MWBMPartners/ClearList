@@ -280,8 +280,8 @@ public object ListNotifications {
         val body =
             when {
                 ListSchedule.isRecurring(list) -> "Check you have everything on your list."
-                remaining == 1 -> "1 item still unticked — check you have everything."
-                else -> "$remaining items still unticked — check you have everything."
+                remaining == 1 -> "1 item still to collect. Check you have everything."
+                else -> "$remaining items still to collect. Check you have everything."
             }
         return Notice("${list.emoji} ${list.name}", body, list.id) to trigger
     }

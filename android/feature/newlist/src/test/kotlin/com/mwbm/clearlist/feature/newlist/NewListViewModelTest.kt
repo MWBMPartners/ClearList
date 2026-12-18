@@ -8,7 +8,11 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.PlaceSearch
+import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -17,10 +21,16 @@ import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
+import com.mwbm.clearlist.core.featureslogic.TripStart
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
@@ -148,7 +158,16 @@ class NewListViewModelTest {
         backend.offline = true
         engine.configure()
         val repository = ListRepository(store, engine, auth, clock = { now })
-        val vm = NewListViewModel(store, auth, settings, repository, RoomRecentReceipts(db), clock)
+        // Find a Place, signed out: no test reaches the `places` function.
+        val places =
+            PlaceSearch(
+                backgroundScope,
+                { HttpResponse(500, "") },
+                { false },
+                ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { now },
+            )
+        val trips = TripRepository(RoomSharedListStore(db), engine, auth, { now }, ZoneId::systemDefault)
+        val vm = NewListViewModel(store, auth, settings, repository, RoomRecentReceipts(db), clock, places, trips)
         vm.present("first")
         runCurrent()
         return Sheet(vm, store, db)
@@ -308,13 +327,198 @@ class NewListViewModelTest {
             assertEquals(ListType.GENERAL, stored.listType)
             assertEquals("🧭", stored.emoji)
 
-            // Any other kind stays a plain list.
+            // Made without Where or When, it has no place or days, and its first add bar still takes the keyboard.
+            assertNull(stored.place)
+            assertNull(stored.eventDate)
+            assertTrue(TripStart.takeFresh(created.id))
+
+            // Any other kind stays a plain list; it too opens with its add bar focused, once (F3 §17).
             val plain = sheet()
             plain.vm.typeName("Tea")
             runCurrent()
             val tea = checkNotNull(plain.vm.create())
             runCurrent()
             assertNull(plain.store.list(tea.key)!!.layout)
+            assertTrue(TripStart.takeFresh(tea.id))
+            assertFalse(TripStart.takeFresh(tea.id))
+        }
+
+    /**
+     * F2 §1.1-1.2 (iOS `createList`'s trip branch): Where and When set before the trip exists are stored as Trip Details
+     * stores them, at noon in the place's zone; an empty name takes the place's; the first add bar takes the keyboard, once.
+     */
+    @Test
+    fun `a new trip keeps the place and days picked before it existed`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            runCurrent()
+            assertTrue(sheet.state.makesTrip)
+            val rome = Place("Rome", "Italy", 41.9028, 12.4964, null, "Europe/Rome")
+            sheet.vm.pickTripPlace(rome)
+            sheet.vm.pickTripDays(DateRangePick().tap("2026-12-03").tap("2026-12-06"))
+            runCurrent()
+            assertEquals("Rome", sheet.form.name)
+            val place = sheet.state.trip.place
+            assertEquals("Rome", place?.name)
+            val created = checkNotNull(sheet.vm.create())
+            runCurrent()
+            val stored = checkNotNull(sheet.store.list(created.key))
+            assertEquals("Rome", stored.name)
+            assertEquals("Rome", stored.place?.name)
+            val zone = ZoneId.of("Europe/Rome")
+            assertEquals(TripTime.noon("2026-12-03", zone), stored.eventDate)
+            assertEquals(TripTime.noon("2026-12-06", zone), stored.eventEndDate)
+            assertTrue(TripStart.takeFresh(created.id))
+            assertFalse(TripStart.takeFresh(created.id))
+        }
+
+    /**
+     * F5 §1 (docs/plans/designs/F5-trip-setup.md), the view model half of iOS TripSetupUITests `testSeveralPlacesMakeAStopEach`:
+     * two places and 1-15 March make a trip with the whole range and no place, and a stop for each, in order, sharing the
+     * middle day (1-8 and 8-15), stored at noon in each place's zone. A row's place can be changed or removed first.
+     */
+    @Test
+    fun testSeveralPlacesMakeAStopEach() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.typeName("South Africa")
+            runCurrent()
+            val johannesburg = Place("Johannesburg", "South Africa", -26.2041, 28.0473, null, "Africa/Johannesburg")
+            val capeTown = Place("Cape Town", "South Africa", -33.9249, 18.4241, null, "Africa/Johannesburg")
+            val durban = Place("Durban", "South Africa", -29.8587, 31.0218, null, "Africa/Johannesburg")
+            sheet.vm.pickTripPlace(johannesburg)
+            sheet.vm.pickTripPlace(durban)
+            sheet.vm.pickTripPlace(capeTown, 1)
+            sheet.vm.pickTripPlace(durban)
+            sheet.vm.removeTripPlace(2)
+            sheet.vm.pickTripDays(DateRangePick().tap("2027-03-01").tap("2027-03-15"))
+            runCurrent()
+            val places = sheet.state.trip.places
+            assertEquals(listOf("Johannesburg", "Cape Town"), places.map { it.name })
+            assertEquals(listOf("2027-03-01" to "2027-03-08", "2027-03-08" to "2027-03-15"), sheet.state.trip.shares)
+            // The typed name stays the trip's.
+            assertEquals("South Africa", sheet.form.name)
+
+            val created = checkNotNull(sheet.vm.create())
+            runCurrent()
+            val lists = RoomSharedListStore(sheet.db).listsInTree(created.id, accountA)
+            val root = checkNotNull(lists.firstOrNull { it.id == created.id })
+            assertEquals("South Africa", root.name)
+            assertNull(root.place)
+            assertEquals(TripTime.noon("2027-03-01", ZoneId.systemDefault()), root.eventDate)
+            assertEquals(TripTime.noon("2027-03-15", ZoneId.systemDefault()), root.eventEndDate)
+            val stops = TripTree.children(created.id, lists).sortedBy { it.sortOrderInParent }
+            assertEquals(listOf("Johannesburg", "Cape Town"), stops.map { it.name })
+            assertEquals(listOf("Johannesburg", "Cape Town"), stops.map { it.place?.name })
+            val zone = ZoneId.of("Africa/Johannesburg")
+            assertEquals(listOf(TripTime.noon("2027-03-01", zone), TripTime.noon("2027-03-08", zone)), stops.map { it.eventDate })
+            assertEquals(listOf(TripTime.noon("2027-03-08", zone), TripTime.noon("2027-03-15", zone)), stops.map { it.eventEndDate })
+            assertTrue(TripStart.takeFresh(created.id))
+        }
+
+    /**
+     * F7 §1 (docs/plans/designs/F7-suggest-dont-decide.md): the shares are a suggestion. A place's own days are kept and the
+     * others share the rest around them; days set past the trip's end widen it; a removed place takes its days with it and
+     * the rows after it keep theirs; "Use Suggested Days" shares again. Create writes the days shown.
+     */
+    @Test
+    fun `a place's own days are kept and the others share the rest`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.typeName("South Africa")
+            val zone = "Africa/Johannesburg"
+            val johannesburg = Place("Johannesburg", "South Africa", -26.2041, 28.0473, null, zone)
+            val kruger = Place("Kruger", "South Africa", -24.9948, 31.5969, null, zone)
+            val capeTown = Place("Cape Town", "South Africa", -33.9249, 18.4241, null, zone)
+            sheet.vm.pickTripPlace(johannesburg)
+            sheet.vm.pickTripPlace(kruger)
+            sheet.vm.pickTripPlace(capeTown)
+            sheet.vm.pickTripDays(DateRangePick().tap("2027-03-01").tap("2027-03-15"))
+            sheet.vm.pinTripDays(0, "2027-03-01" to "2027-03-04")
+            runCurrent()
+            assertEquals(
+                listOf("2027-03-01" to "2027-03-04", "2027-03-04" to "2027-03-10", "2027-03-10" to "2027-03-15"),
+                sheet.state.trip.shares,
+            )
+            // Past the trip's end: the trip widens to hold them.
+            sheet.vm.pinTripDays(2, "2027-03-12" to "2027-03-18")
+            runCurrent()
+            assertEquals("2027-03-01" to "2027-03-18", sheet.state.trip.range.saved)
+            assertEquals(
+                listOf("2027-03-01" to "2027-03-04", "2027-03-04" to "2027-03-12", "2027-03-12" to "2027-03-18"),
+                sheet.state.trip.shares,
+            )
+            // Kruger goes: Cape Town's own days move up with it; then Johannesburg's are suggested again.
+            sheet.vm.removeTripPlace(1)
+            runCurrent()
+            assertEquals(mapOf(0 to ("2027-03-01" to "2027-03-04"), 1 to ("2027-03-12" to "2027-03-18")), sheet.state.trip.pins)
+            sheet.vm.unpinTripDays(0)
+            runCurrent()
+            assertEquals(listOf("2027-03-01" to "2027-03-12", "2027-03-12" to "2027-03-18"), sheet.state.trip.shares)
+
+            val created = checkNotNull(sheet.vm.create())
+            runCurrent()
+            val lists = RoomSharedListStore(sheet.db).listsInTree(created.id, accountA)
+            val stops = TripTree.children(created.id, lists).sortedBy { it.sortOrderInParent }
+            val at = ZoneId.of(zone)
+            assertEquals(listOf(TripTime.noon("2027-03-01", at), TripTime.noon("2027-03-12", at)), stops.map { it.eventDate })
+            assertEquals(listOf(TripTime.noon("2027-03-12", at), TripTime.noon("2027-03-18", at)), stops.map { it.eventEndDate })
+        }
+
+    /**
+     * F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md; iOS `createList`, ViewsNewListSheet.swift:696-701): at Create,
+     * each place's share of the days is counted on this device: kept as suggested, or set by the user. A trip without dates
+     * had no shares to suggest, so it counts nothing.
+     */
+    @Test
+    fun `Create counts each place's days as kept or set`() =
+        runTest {
+            val undated = sheet()
+            undated.vm.pickKind(kind("trip"))
+            undated.vm.typeName("Two cities")
+            undated.vm.pickTripPlace(Place("Rome", "Italy", 41.9028, 12.4964, null, "Europe/Rome"))
+            undated.vm.pickTripPlace(Place("Florence", "Italy", 43.7696, 11.2558, null, "Europe/Rome"))
+            runCurrent()
+            checkNotNull(undated.vm.create())
+            runCurrent()
+            assertNull("No days, no shares: nothing counted", SuggestionTallyStore.tally(settings).line)
+
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.typeName("South Africa")
+            val zone = "Africa/Johannesburg"
+            sheet.vm.pickTripPlace(Place("Johannesburg", "South Africa", -26.2041, 28.0473, null, zone))
+            sheet.vm.pickTripPlace(Place("Kruger", "South Africa", -24.9948, 31.5969, null, zone))
+            sheet.vm.pickTripPlace(Place("Cape Town", "South Africa", -33.9249, 18.4241, null, zone))
+            sheet.vm.pickTripDays(DateRangePick().tap("2027-03-01").tap("2027-03-15"))
+            sheet.vm.pinTripDays(1, "2027-03-04" to "2027-03-07")
+            runCurrent()
+            checkNotNull(sheet.vm.create())
+            runCurrent()
+            val tally = SuggestionTallyStore.tally(settings)
+            assertEquals(2, tally.kept(SuggestionTally.Kind.TRIP_DAYS))
+            assertEquals(1, tally.changed(SuggestionTally.Kind.TRIP_DAYS))
+            assertEquals("Suggestions kept as offered: trip days 2 of 3.", tally.line)
+        }
+
+    /** The trip's Where and When start empty each time the sheet opens, and another kind hides them without losing them. */
+    @Test
+    fun `the trip rows are the trip kind's and start empty`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.pickTripDays(DateRangePick(first = "2026-12-03"))
+            runCurrent()
+            sheet.vm.pickKind(kind("groceries"))
+            runCurrent()
+            assertFalse(sheet.state.makesTrip)
+            assertEquals("2026-12-03", sheet.state.trip.range.first)
+            sheet.vm.present("second")
+            runCurrent()
+            assertEquals(DateRangePick(), sheet.state.trip.range)
         }
 
     @Test

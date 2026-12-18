@@ -63,9 +63,9 @@ import java.time.ZoneId
 
 /**
  * Schedule & Reminders (iOS `ListScheduleSheet`, ViewsListScheduleSheet.swift), from More: at the large detent, the
- * title with Done, then iOS 26's Form on the style's canvas. **Recurring reset** (a personal list, or a shared list's
- * owner: it repeats for everyone): Repeat (Off, Daily, Weekly, Monthly), then On (Sun … Sat) or Day of month (1 … 28),
- * and Time, with what a reset does underneath. **Completion reminder**: "Remind me to finish", then Remind at (a time on
+ * title with Done, then iOS 26's Form on the style's canvas. **Recurring Reset** (a personal list, or a shared list's
+ * owner: it repeats for everyone): Repeat (Off, Daily, Weekly, Monthly), then On (Sun … Sat) or Day of Month (1 … 28),
+ * and Time, with what a reset does underneath. **Completion Reminder**: "Remind Me to Finish", then Remind At (a time on
  * a recurring list, else a date and time), with when it alerts. Then where the alerts are delivered. Each change is
  * written at once ([onChange], as iOS binds the sheet to the list) and the list's notices follow it; turning a repeat or
  * the reminder on asks once to post notifications (iOS `requestAuthorizationIfNeeded`). Done, a drag or Back close it.
@@ -201,7 +201,7 @@ private fun scheduleSections(
                     add { position ->
                         FormToggleRow(position, stringResource(R.string.schedule_remind_me), list.reminderEnabled, { on ->
                             if (on) onArmed()
-                            onChange { stored, _ -> ListScheduleForm.reminding(stored, on) }
+                            onChange { stored, at -> ListScheduleForm.reminding(stored, on, at, zone) }
                         })
                     }
                     if (list.reminderEnabled) {
@@ -238,7 +238,7 @@ private fun scheduleSections(
 }
 
 /**
- * A Form picker in iOS 26's menu style ("Repeat", "On", "Day of month"): the choice in the style's accent with ⌃⌄, a tap
+ * A Form picker in iOS 26's menu style ("Repeat", "On", "Day of Month"): the choice in the style's accent with ⌃⌄, a tap
  * opening the choices with the current one ticked. Picking the same again changes nothing, as iOS's picker doesn't call
  * its binding then.
  */
@@ -277,7 +277,7 @@ private fun MenuPickerRow(
     }
 }
 
-/** "Time" or "Remind at" on a recurring list (iOS `DatePicker(displayedComponents: .hourAndMinute)`): the time's capsule, opening Android's picker. */
+/** "Time" or "Remind At" on a recurring list (iOS `DatePicker(displayedComponents: .hourAndMinute)`): the time's capsule, opening Android's picker. */
 @Composable
 private fun TimeRow(
     position: FormRowPosition,
@@ -306,7 +306,7 @@ private fun TimeRow(
 }
 
 /**
- * "Remind at" for a one-time reminder (iOS `DatePicker(displayedComponents: [.date, .hourAndMinute])`): the date and
+ * "Remind At" for a one-time reminder (iOS `DatePicker(displayedComponents: [.date, .hourAndMinute])`): the date and
  * the time in their capsules, the list's date or an hour from now until one is picked (iOS stores nothing till then).
  */
 @Composable

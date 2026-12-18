@@ -43,6 +43,8 @@ struct ListDetailView: View {
     // ── Add bar (its typing state lives in AddItemPanel) ──────────────
     @State private var addBarFocused = false
     @State private var addBarHasText = false
+    /// A list just made in New List gives its add bar the keyboard, once (F3 §17, as a new trip's agenda does, F2 §1.2).
+    @State private var focusAddBar = false
     /// The item just added: the list scrolls it into view above the add bar.
     @State private var lastAddedID: UUID?
 
@@ -61,6 +63,7 @@ struct ListDetailView: View {
 
     // ── Empty state ───────────────────────────────────────────────────
     @State private var emojiBobbing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // ── Quick add chips ───────────────────────────────────────────────
     @State private var tappedChips: Set<String>  = []   // currently showing checkmark
@@ -116,7 +119,7 @@ struct ListDetailView: View {
             showEventSheet, weatherDay != nil,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
-            showMicPermissionAlert, showBudgetEdit, showLookSheet,
+            showMicPermissionAlert, showBudgetEdit, showRename, showLookSheet,
             showBillScanner, showBills, openBill != nil, showExpense, showBalances,
         ].contains(true)
     }
@@ -181,6 +184,9 @@ struct ListDetailView: View {
     // ── Budget editing ────────────────────────────────────────────────
     @State private var showBudgetEdit = false
     @State private var budgetEditText = ""
+    /// More ▸ Rename (F3 §3): the "Rename List" prompt ("Rename Template" on a template), as on Lists.
+    @State private var showRename = false
+    @State private var renameText = ""
 
     // ── Schedule & reminders ──────────────────────────────────────────
     @State private var showScheduleSheet = false
@@ -383,7 +389,7 @@ struct ListDetailView: View {
         } message: {
             Text("Every item goes back to nobody. Items stay on the list.")
         }
-        .alert("Someone Else", isPresented: .init(
+        .alert("Add Someone", isPresented: .init(
             get: { itemForNewPerson != nil },
             set: { if !$0 { itemForNewPerson = nil } }
         )) {
@@ -430,10 +436,13 @@ struct ListDetailView: View {
         return VStack(spacing: 0) {
             ListDetailHeader(list: list, participants: shareParticipants) { showShareListSheet = true }
 
-            AIHintBanner(
-                message: "Add items with Siri — try \"Add milk to my grocery list in ClearList\"",
-                dismissKey: "clearlist.ai.hint.listdetail.dismissed"
-            )
+            // Siri's phrase adds to the grocery list, so the hint shows only where it can.
+            if list.listType == .grocery && !list.isTemplate && !isReadOnlyShare {
+                AIHintBanner(
+                    message: "Add items with Siri — try \"Add milk to my grocery list in ClearList\"",
+                    dismissKey: "clearlist.ai.hint.listdetail.dismissed"
+                )
+            }
 
             if list.isTemplate {
                 templateBanner
@@ -465,14 +474,20 @@ struct ListDetailView: View {
 
             if list.items.contains(where: { $0.assigneeKey != nil }) {
                 PeopleFilterBar(people: people, items: ListViewSafety.uniqueByID(list.items),
-                                accentColor: accentColor, isChores: list.listType == .todo,
+                                accentColor: accentColor, onAccent: Theme.current.listColors(list.accentColorHex).onBase,
+                                isChores: list.listType == .todo,
                                 selection: $personFilter, active: filter)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             Group {
                 if list.items.isEmpty {
-                    emptyState
+                    // Where the whole message doesn't fit (the Duo closed, with the keyboard up), it scrolls: it can't
+                    // push the add bar down under the keyboard's suggestions.
+                    ViewThatFits(in: .vertical) {
+                        emptyState
+                        ScrollView { emptyState.frame(maxWidth: .infinity) }
+                    }
                 } else {
                     listContent(people: people, filter: filter)
                 }
@@ -513,7 +528,17 @@ struct ListDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
+            Text("Enter a spending target for this list. Your estimated spend shows against it at the top of the list and in Shopping Mode.")
+        }
+        .alert(list.isTemplate ? "Rename Template" : "Rename List", isPresented: $showRename) {
+            TextField(list.isTemplate ? "Template name" : "List name", text: $renameText)
+            Button("Save") {
+                let name = renameText.trimmingCharacters(in: .whitespaces)
+                guard !isReadOnlyShare, !name.isEmpty else { return }
+                list.name = name
+                list.markAsUpdated()
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
         .linkPresenter($linkTarget)
@@ -525,7 +550,8 @@ struct ListDetailView: View {
                 let everyone = people
                 let canAssign = !isReadOnlyShare && !list.isTemplate && ListAssignments.offersAssigning(on: list, people: everyone)
                 ItemDetailSheet(item: item, accentColor: accentColor, people: canAssign ? everyone : [],
-                                onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id })
+                                onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id },
+                                onDelete: { deleteWithUndo($0) })
             }
         }
         .sheet(isPresented: $showQuickAddMore) {
@@ -577,6 +603,7 @@ struct ListDetailView: View {
         }
         .onAppear {
             isOnScreen = true
+            if TripStart.takeFresh(list.id) { focusAddBar = true }
             // Realtime channel for shared lists (a no-op for personal ones, but held so a
             // list shared from this screen is released on leave); also reconciles
             // changes made while closed. Balanced by the unsubscribe in onDisappear.
@@ -587,6 +614,8 @@ struct ListDetailView: View {
         }
         .onDisappear {
             isOnScreen = false
+            // Once: the bar's focus task runs again each time it reappears, so the request ends when this screen first goes.
+            focusAddBar = false
             hideLinkToast()
             tapGate.cancel()
             commitPendingDelete()
@@ -596,11 +625,11 @@ struct ListDetailView: View {
             }
         }
         .confirmationDialog(
-            "Clear \(list.collectedItems.count) collected item\(list.collectedItems.count == 1 ? "" : "s")?",
+            "Clear Collected Items?",
             isPresented: $showClearCollectedConfirm,
             titleVisibility: .visible
         ) {
-            Button("Clear Collected", role: .destructive) { clearCollected() }
+            Button("Clear \(list.collectedItems.count) Collected", role: .destructive) { clearCollected() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(list.isSharedRemotely
@@ -672,7 +701,7 @@ struct ListDetailView: View {
             #endif
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("To use voice input, allow microphone access in Settings > Privacy > Microphone.")
+            Text("Allow microphone access in Settings to add items by voice.")
         }
         .onChange(of: scenePhase) { _, phase in
             // The app may be killed in the background before the undo window ends.
@@ -696,25 +725,25 @@ struct ListDetailView: View {
                 // Left: icon + label
                 HStack(spacing: 5) {
                     Image(systemName: list.budget != nil ? CurrencyFormat.symbolName + ".fill" : CurrencyFormat.symbolName)
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(list.budget != nil
                             ? statusColor
                             : accentColor.opacity(0.7))
 
                     if let spent {
                         Text("\((spent).asCurrency)")
-                            .font(.app(size: 13, weight: .semibold))
+                            .appFont(size: 13, weight: .semibold)
                             .foregroundStyle(.primary)
                     }
 
                     if let budget = list.budget {
                         Text("of \((budget).asCurrency) budget")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.secondary)
                     } else {
                         // Viewers can't set a budget: just label the total.
                         Text(isReadOnlyShare ? "estimated" : "Tap to set a budget")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -725,12 +754,14 @@ struct ListDetailView: View {
                 if let ratio {
                     let barColor = statusColor
                     if ratio >= 1.0 {
+                        // The warning text (house rule §8) on the card colour: 5.1:1 light, 7:1 or more dark. White on
+                        // the red was 3.6:1, and an orange tint over the banner's own red tint stays under 4.5:1.
                         Text("Over budget")
-                            .font(.app(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .appFont(size: 11, weight: .semibold)
+                            .foregroundStyle(Color.warningText)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(barColor, in: Capsule())
+                            .background(Theme.current.surface, in: Capsule())
                     } else {
                         ZStack(alignment: .leading) {
                             Capsule().fill(barColor.opacity(0.15)).frame(width: 60, height: 5)
@@ -739,7 +770,7 @@ struct ListDetailView: View {
                     }
                 } else if !isReadOnlyShare {
                     Image(systemName: "chevron.right")
-                        .font(.app(size: 11))
+                        .appFont(size: 11)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -760,20 +791,21 @@ struct ListDetailView: View {
     private var templateBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "square.on.square")
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(accentColor)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Template")
-                    .font(.app(size: 14, weight: .semibold))
+                    .appFont(size: 14, weight: .semibold)
                 Text("Edit it here. Starting a list copies these items.")
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Button("Start List") { templateStart = TemplateStartRequest(list) }
-            .font(.app(size: 13, weight: .semibold))
+            .appFont(size: 13, weight: .semibold)
             .buttonStyle(.borderedProminent)
             .tint(accentColor)
+            .foregroundStyle(Theme.current.listColors(list.accentColorHex).onBase)
             .disabled(list.items.isEmpty)
         }
         .padding(.horizontal, 16)
@@ -787,22 +819,25 @@ struct ListDetailView: View {
         VStack(spacing: 20) {
             Spacer()
             Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
-                .font(.app(size: 56, weight: .light))
+                .appFont(size: 56, weight: .light)
                 .foregroundStyle(accentColor)
                 .offset(y: emojiBobbing ? -8 : 0)
                 .animation(
                     .easeInOut(duration: 1.1).repeatForever(autoreverses: true),
                     value: emojiBobbing
                 )
-                .onAppear { emojiBobbing = true }
+                .onAppear { if !reduceMotion { emojiBobbing = true } }
             Text("Your list is empty")
-                .font(.app(size: 22, weight: .bold))
-            Text("Tap below to start adding items")
-                .font(.app(size: 15))
-                .foregroundStyle(.secondary)
-            Image(systemName: "arrow.down")
-                .font(.app(size: 22, weight: .medium))
-                .foregroundStyle(accentColor)
+                .appFont(size: 22, weight: .bold)
+            // A view-only member has no add bar below to point at.
+            if !isReadOnlyShare {
+                Text("Tap below to start adding items")
+                    .appFont(size: 15)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "arrow.down")
+                    .appFont(size: 22, weight: .medium)
+                    .foregroundStyle(accentColor)
+            }
             Spacer()
             Spacer()
         }
@@ -895,7 +930,7 @@ struct ListDetailView: View {
                     // A template's ticked items are part of the template, not a finished shop.
                     onClear: isReadOnlyShare || list.isTemplate ? nil : { showClearCollectedConfirm = true }
                 )
-                .modifier(DetailTitleChrome())
+                .modifier(DetailTitleChrome(padded: false))
                 if isCollectedExpanded {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         itemRow(item, roster, position: RowPosition(index: index, count: items.count))
@@ -959,7 +994,7 @@ struct ListDetailView: View {
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !isReadOnlyShare {
                 Button { toggleCheck(item) } label: {
-                    Label(item.isChecked ? "Restore" : "Collect",
+                    Label(item.isChecked ? "Uncollect" : "Collect",
                           systemImage: item.isChecked ? "arrow.uturn.backward" : "checkmark.circle.fill")
                 }
                 .tint(item.isChecked ? .blue : .green)
@@ -981,14 +1016,14 @@ struct ListDetailView: View {
             }
             if !isReadOnlyShare {
                 Button { rename(item) } label: {
-                    Label("Rename", systemImage: "pencil")
+                    Label("Rename…", systemImage: "pencil")
                 }
             }
             if !isReadOnlyShare {
                 Button {
                     toggleCheck(item)
                 } label: {
-                    Label(item.isChecked ? "Mark Uncollected" : "Mark Collected",
+                    Label(item.isChecked ? "Uncollect" : "Collect",
                           systemImage: item.isChecked ? "circle" : "checkmark.circle")
                 }
                 if !item.isChecked {
@@ -1169,14 +1204,6 @@ struct ListDetailView: View {
 
     private func moreMenu(people: [AssignablePerson], @ViewBuilder label: () -> some View) -> some View {
         Menu {
-            if !list.collectedItems.isEmpty && !isReadOnlyShare && !list.isTemplate {
-                Button(role: .destructive) {
-                    showClearCollectedConfirm = true
-                } label: {
-                    Label("Clear Collected (\(list.collectedItems.count))", systemImage: "checkmark.circle.badge.xmark")
-                }
-            }
-
             Section {
                 Picker(selection: $sortOrder) {
                     ForEach(ItemSortOrder.allCases) { order in
@@ -1197,37 +1224,47 @@ struct ListDetailView: View {
             }
 
             if !isReadOnlyShare {
-                Section {
+                // A Divider, not a Section: on iOS 27 items inside a Menu's Section lose their accessibility identifiers.
+                Divider()
+                Group {
+                    Button {
+                        renameText = list.name
+                        showRename = true
+                    } label: {
+                        Label("Rename…", systemImage: "pencil")
+                    }
+                    .accessibilityIdentifier("list-rename")
                     Button { showLookSheet = true } label: {
-                        Label("Icon & Colour", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
+                        Label("Icon & Colour…", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
                     }
                     Button { showRecipeImport = true } label: {
-                        Label("Import Recipe", systemImage: "fork.knife")
+                        Label("Import Recipe…", systemImage: "fork.knife")
                     }
                     if list.listType == .grocery {
                         Button { showReceiptScanner = true } label: {
-                            Label("Scan Receipt", systemImage: "doc.text.viewfinder")
+                            Label("Scan Receipt…", systemImage: "doc.text.viewfinder")
                         }
                     }
                     Button {
                         budgetEditText = list.budget.map { String(format: "%.2f", $0) } ?? ""
                         showBudgetEdit = true
                     } label: {
-                        Label(list.budget == nil ? "Set Budget" : "Edit Budget", systemImage: CurrencyFormat.symbolName)
+                        Label(list.budget == nil ? "Set Budget…" : "Edit Budget…", systemImage: CurrencyFormat.symbolName)
                     }
                 }
             }
 
             if (billScanShown || billCount > 0 || hasSettlements) && !list.isTemplate {
-                Section {
+                Divider()
+                Group {
                     if billScanShown {
                         Button { showBillScanner = true } label: {
-                            Label("Scan Bill", systemImage: "person.2.crop.square.stack")
+                            Label("Scan Bill…", systemImage: "person.2.crop.square.stack")
                         }
                         .accessibilityIdentifier("list-scan-bill")
                     }
                     if expenseShown {
-                        Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                        Button { showExpense = true } label: { Label("Add Expense…", systemImage: "plus.circle") }
                             .accessibilityIdentifier("list-add-expense")
                     }
                     if billCount > 0 {
@@ -1244,20 +1281,22 @@ struct ListDetailView: View {
             }
 
             if !list.isTemplate && !isReadOnlyShare {
-                Section {
+                Divider()
+                Group {
                     Button { showScheduleSheet = true } label: {
-                        Label(list.hasSchedule ? "Schedule & Reminders ✓" : "Schedule & Reminders",
-                              systemImage: "bell.badge")
+                        Label("Schedule & Reminders…", systemImage: "bell.badge")
+                        if list.hasSchedule { Text("On") }
                     }
                     Button { showEventSheet = true } label: {
-                        Label(list.eventDate == nil && list.eventPlace == nil ? "Add Event Details" : "Event Details",
+                        Label(list.eventDate == nil && list.eventPlace == nil ? "Add Event Details…" : "Event Details…",
                               systemImage: "calendar")
                     }
                 }
             }
 
             if !list.isTemplate && !isReadOnlyShare {
-                Section {
+                Divider()
+                Group {
                     Button { showShareOut = true } label: {
                         Label("Share Out Items…", systemImage: "person.2.badge.gearshape")
                     }
@@ -1267,16 +1306,12 @@ struct ListDetailView: View {
                             Label("Take Turns", systemImage: "arrow.triangle.2.circlepath")
                         }
                     }
-                    if list.items.contains(where: { $0.assigneeKey != nil }) {
-                        Button(role: .destructive) { showClearAssignments = true } label: {
-                            Label("Clear Who's Getting What", systemImage: "person.crop.circle.badge.xmark")
-                        }
-                    }
                 }
             }
 
             if tripActionsShown {
-                Section {
+                Divider()
+                Group {
                     Button { makeTrip() } label: {
                         Label("Make This a Trip", systemImage: "signpost.right.and.left")
                     }
@@ -1291,12 +1326,8 @@ struct ListDetailView: View {
             }
 
             Section {
-                if list.isTemplate {
-                    Button { templateStart = TemplateStartRequest(list) } label: {
-                        Label("Start List from Template", systemImage: "plus.square.on.square")
-                    }
-                    .disabled(list.items.isEmpty)
-                } else if !list.items.isEmpty {
+                // A template starts a list from its banner's Start List, in plain sight.
+                if !list.isTemplate && !list.items.isEmpty {
                     Button {
                         ListTemplates.saveAsTemplate(list, in: modelContext)
                         showTemplateToast("Saved \(list.name) as a template")
@@ -1311,6 +1342,24 @@ struct ListDetailView: View {
                     Button { setAlertsMuted(!alertsMuted) } label: {
                         Label(alertsMuted ? "Unmute Alerts" : "Mute Alerts",
                               systemImage: alertsMuted ? "bell" : "bell.slash")
+                    }
+                }
+            }
+
+            // The clears, last and on their own: each asks first.
+            if !isReadOnlyShare && !list.isTemplate {
+                Section {
+                    if !list.collectedItems.isEmpty {
+                        Button(role: .destructive) {
+                            showClearCollectedConfirm = true
+                        } label: {
+                            Label("Clear Collected (\(list.collectedItems.count))", systemImage: "checkmark.circle.badge.xmark")
+                        }
+                    }
+                    if list.items.contains(where: { $0.assigneeKey != nil }) {
+                        Button(role: .destructive) { showClearAssignments = true } label: {
+                            Label("Clear Who's Getting What", systemImage: "person.crop.circle.badge.xmark")
+                        }
                     }
                 }
             }
@@ -1411,6 +1460,7 @@ struct ListDetailView: View {
         #endif
         hideLinkToast()
         withAnimation { templateToast = message }
+        AccessibilityNotification.Announcement(message).post()
         // A newer toast restarts the timer rather than being cut short by the old one.
         templateToastTask?.cancel()
         templateToastTask = Task {
@@ -1443,9 +1493,16 @@ struct ListDetailView: View {
         return VStack(spacing: 0) {
             // Start Shopping button (grocery lists, when there are unchecked items)
             if list.listType == .grocery && !list.isTemplate && !isReadOnlyShare && list.uncheckedCount > 0 {
-                Button { showCombineSheet = true } label: {
+                // F3 §2: the sheet only when there's another list to combine; otherwise straight to shopping.
+                Button {
+                    if CombineShoppingSheet.hasCombinable(with: list, in: modelContext) {
+                        showCombineSheet = true
+                    } else {
+                        showShoppingMode = true
+                    }
+                } label: {
                     Label("Start Shopping", systemImage: "cart")
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(theme.style == .tint ? colors.ink : theme.style == .ledger ? theme.text : colors.base)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -1460,6 +1517,7 @@ struct ListDetailView: View {
                     chips: visibleChips,
                     tappedChips: tappedChips,
                     accentColor: accentColor,
+                    ink: colors.ink,
                     onTap: { quickAdd(chip: $0) },
                     onMoreTap: { showQuickAddMore = true }
                 )
@@ -1472,9 +1530,9 @@ struct ListDetailView: View {
                 Divider()
                 HStack(spacing: 6) {
                     Image(systemName: "eye")
-                        .font(.app(size: 13, weight: .semibold))
+                        .appFont(size: 13, weight: .semibold)
                     Text("View only — ask the owner for edit access")
-                        .font(.app(size: 13, weight: .medium))
+                        .appFont(size: 13, weight: .medium)
                 }
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -1496,16 +1554,18 @@ struct ListDetailView: View {
                     onAddLink: addLinkItem,
                     onMicPermissionDenied: { showMicPermissionAlert = true },
                     onCameraTap: { showScanSheet = true },
-                    onBarcodeTap: { showBarcodeScanner = true }
+                    onBarcodeTap: { showBarcodeScanner = true },
+                    focusRequest: focusAddBar
                 ) {
                     bottomToasts
                 }
             }
 
-            // Tip label — shown first 5 times the view is opened
-            if tipShownCount <= 5 && !addBarFocused {
+            // Tip label — shown the first 5 times the view is opened, to someone who can add, from the first item on
+            // (an empty list's own message already points at the add bar)
+            if tipShownCount <= 5 && !addBarFocused && !isReadOnlyShare && !list.items.isEmpty {
                 Text("Tip: Tap \(Image(systemName: "mic")) to add multiple items at once")
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.horizontal, 16)
@@ -1538,6 +1598,7 @@ struct ListDetailView: View {
                 sourceName: fbtSourceName,
                 suggestions: fbtSuggestions,
                 accentColor: accentColor,
+                ink: Theme.current.listColors(list.accentColorHex).ink,
                 onSelect: { fbt in
                     addItem(name: fbt.name)
                     _ = fbtSuggestions.firstIndex(where: { $0.id == fbt.id }).map {
@@ -1554,9 +1615,9 @@ struct ListDetailView: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                    .font(.app(size: 15))
-                Text("Added \(voiceAddedCount) item\(voiceAddedCount == 1 ? "" : "s")")
-                    .font(.app(size: 14, weight: .medium))
+                    .appFont(size: 15)
+                Text("Added ^[\(voiceAddedCount) item](inflect: true)")
+                    .appFont(size: 14, weight: .medium)
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -1567,7 +1628,7 @@ struct ListDetailView: View {
         // Undo toast (never reads a pending item a remote change has deleted
         // before the didSave handler clears it)
         if showUndoToast, let item = ListViewSafety.available(pendingDelete, in: modelContext) {
-            UndoToast(itemName: item.name, onUndo: undoDelete)
+            ToastBar(message: Self.deletedMessage(item.name), action: undoDelete)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1582,13 +1643,7 @@ struct ListDetailView: View {
         }
 
         if let templateToast {
-            Label(templateToast, systemImage: "checkmark.circle.fill")
-                .font(.app(size: 14, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            ToastBar(message: templateToast, systemImage: "checkmark.circle.fill")
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1635,13 +1690,15 @@ struct ListDetailView: View {
     }
 
     /// Adds a typed item to `list` from outside its screen (Compact's quick add
-    /// on Lists), with the add bar's emoji, amount, sync and "Your Items".
+    /// on Lists), with the add bar's emoji, amount, typed amount (F3 §1), sync and "Your Items".
     @discardableResult
     static func addItem(named rawName: String, to list: ClearList, smartSuggestions: Bool,
                         in context: ModelContext) -> ListItem? {
         guard !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
-        return insertItem(named: rawName, into: list, smartSuggestions: smartSuggestions,
-                          learnsCustomItem: true, in: context)
+        let typed = TypedAmount.applies(to: list.listType) ? TypedAmount.parse(rawName) : nil
+        return insertItem(named: typed?.name ?? rawName, into: list,
+                          quantity: typed.map { (quantity: $0.quantity, unit: $0.unit) },
+                          smartSuggestions: smartSuggestions, learnsCustomItem: true, in: context)
     }
 
     /// Builds a new item and adds it to `list`, for every add path in and out of
@@ -2005,19 +2062,34 @@ struct ListDetailView: View {
         #if canImport(UIKit)
         HapticFeedback.notification(.warning)
         #endif
+        let message = Self.deletedMessage(item.name)
         withAnimation {
             list.removeItem(item)      // orphans the item (not yet deleted from context)
         }
         pendingDelete = item
         PendingItemDelete.record(item.id)
         showUndoToast = true
+        AccessibilityNotification.Announcement("\(message). Undo available.").post()
         undoTask?.cancel()
         undoTask = Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(Self.undoWindow))
             guard !Task.isCancelled else { return }
             await MainActor.run { commitPendingDelete() }
         }
     }
+
+    /// How long a deleted item can be brought back, in seconds. UI tests only (`-clearlist.uiTestUndoWindow <seconds>`): on a busy
+    /// simulator each XCUITest step takes a second, so the 4 s window can close before the test has looked for Undo.
+    private static var undoWindow: Double {
+        #if DEBUG
+        let override = UserDefaults.standard.double(forKey: "clearlist.uiTestUndoWindow")
+        if override > 0 { return override }
+        #endif
+        return 4
+    }
+
+    /// The Undo toast's words for a deleted item, as a deleted list's ("Deleted “Milk”").
+    static func deletedMessage(_ name: String) -> String { "Deleted \u{201C}\(name)\u{201D}" }
 
     private func commitPendingDelete() {
         guard let item = pendingDelete else { return }
@@ -2227,9 +2299,11 @@ private struct CollectedSectionHeader: View {
                 HStack(spacing: 6) {
                     StyleSectionTitle(title: "Collected", detail: "\(count)")
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.app(size: 11, weight: .semibold))
+                        .appFont(size: 11, weight: .semibold)
                         .foregroundStyle(theme.textSecondary)
                 }
+                // The row's own space above and below the title is the toggle's to touch.
+                .padding(detailTitleInsets(theme))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2237,14 +2311,20 @@ private struct CollectedSectionHeader: View {
             .accessibilityValue("\(count) collected")
 
             if let onClear {
-                Button("Clear", action: onClear)
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.red)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.red.opacity(0.1), in: Capsule())
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
+                // Destructive by its role, on no tint (red on the red tint was 3.1:1). The word sits where the title's
+                // padding puts it, and its 44 pt tap target takes in the row's space above and below as the title's
+                // does: reaching past the row instead, the first collected row just below would take those taps. The
+                // insets replace the 4 above and below the word had, so the row keeps its height at every text size.
+                Button(role: .destructive, action: onClear) {
+                    Text("Clear")
+                        .appFont(size: 12, weight: .semibold)
+                        .padding(.horizontal, 10)
+                        .padding(detailTitleInsets(theme))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Clear ^[\(count) collected item](inflect: true)"))
             }
         }
     }
@@ -2264,14 +2344,21 @@ private func detailSideInset(_ theme: Theme) -> CGFloat {
     }
 }
 
-/// A section title row: no background or separator.
+/// A section title's space above and below its words, inside its row.
+private func detailTitleInsets(_ theme: Theme) -> EdgeInsets {
+    EdgeInsets(top: 16, leading: 0, bottom: theme.style == .ledger ? 0 : 4, trailing: 0)
+}
+
+/// A section title row: no background or separator. `padded: false` leaves the space above and below to a title that
+/// pads itself (`detailTitleInsets`), so its buttons take the row's height to touch.
 private struct DetailTitleChrome: ViewModifier {
+    var padded = true
+
     func body(content: Content) -> some View {
         let theme = Theme.current
         let side = theme.style == .soft ? 24 : detailSideInset(theme)
         content
-            .padding(.top, 16)
-            .padding(.bottom, theme.style == .ledger ? 0 : 4)
+            .padding(padded ? detailTitleInsets(theme) : EdgeInsets())
             .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -2369,7 +2456,7 @@ private struct ListDetailHeader: View {
                 VStack(alignment: .leading, spacing: 6) {
                     title(size: 30, weight: .bold, tracking: -0.3, color: colors.title)
                     Text(nativeLine(total: total, checked: checked))
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(theme.textSecondary)
                 }
                 .padding(.horizontal, 20)
@@ -2380,7 +2467,7 @@ private struct ListDetailHeader: View {
                     title(size: 30, weight: .medium, tracking: -0.5, color: theme.text)
                     if !participants.isEmpty {
                         sharedButton { avatars(size: 24); Text("With \(others)") }
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(theme.textSecondary)
                     }
                 }
@@ -2393,7 +2480,7 @@ private struct ListDetailHeader: View {
                     title(size: 28, weight: .bold, tracking: -0.5, color: theme.text)
                         .padding(.top, 14)
                     Text(tintLine(total: total, checked: checked))
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                         .foregroundStyle(colors.ink)
                         .padding(.top, 6)
                 }
@@ -2405,17 +2492,17 @@ private struct ListDetailHeader: View {
                     HStack(spacing: 8) {
                         ListMarker(list: list)
                         Text("\(checked) of \(total) done")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(theme.textSecondary)
                     }
                     title(size: 28, weight: .bold, tracking: -0.5, color: theme.text)
                     if !participants.isEmpty {
                         sharedButton { avatars(size: 28); Text("Shared with \(others)") }
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(theme.textSecondary)
                             .padding(.leading, 4)
                             .padding(.trailing, 12)
-                            .frame(height: 36)
+                            .frame(minHeight: 36)
                             .background(theme.surface, in: Capsule())
                             .padding(.top, 4)
                     }
@@ -2428,12 +2515,12 @@ private struct ListDetailHeader: View {
                     HStack {
                         if !participants.isEmpty {
                             sharedButton { avatars(size: 22); Text("You & \(others)") }
-                                .font(.app(size: 13))
+                                .appFont(size: 13)
                                 .foregroundStyle(theme.textSecondary)
                         }
                         Spacer()
                         Text("\(checked)/\(total)")
-                            .font(.appNumber(size: 12))
+                            .appNumberFont(size: 12)
                             .foregroundStyle(theme.textSecondary)
                     }
                     StyleProgressBar(progress: total > 0 ? Double(checked) / Double(total) : 0, color: colors.base, height: 3)
@@ -2448,7 +2535,7 @@ private struct ListDetailHeader: View {
 
     private func title(size: CGFloat, weight: Font.Weight, tracking: CGFloat, color: Color) -> some View {
         Text(list.name)
-            .font(.app(size: size, weight: weight))
+            .appFont(size: size, weight: weight)
             .tracking(tracking)
             .foregroundStyle(color)
             .lineLimit(3)
@@ -2527,13 +2614,15 @@ private struct ShoppingNowBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "cart.fill")
+                .foregroundStyle(.green)
+            // The words in the text colour: green on the green tint was 2.0:1.
             Text(Self.text(names))
                 .fontWeight(.semibold)
-                .lineLimit(1)
+                .foregroundStyle(Theme.current.text)
+                .lineLimit(2)
             Spacer()
         }
         .font(.app(.subheadline))
-        .foregroundStyle(.green)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -2580,6 +2669,8 @@ private struct PeopleFilterBar: View {
     let people: [AssignablePerson]
     let items: [ListItem]
     let accentColor: Color
+    /// What's drawn on `accentColor` (`ListColors.onBase`).
+    let onAccent: Color
     var isChores = false
     @Binding var selection: PersonFilter
     let active: PersonFilter
@@ -2624,12 +2715,12 @@ private struct PeopleFilterBar: View {
             HStack(spacing: 6) {
                 icon()
                 Text(label)
-                    .font(.app(size: 14, weight: .semibold))
+                    .appFont(size: 14, weight: .semibold)
                 Text(detail)
-                    .font(.app(size: 12, weight: .medium))
-                    .foregroundStyle(isSelected ? Theme.current.onListColor.opacity(0.85) : .secondary)
+                    .appFont(size: 12, weight: .medium)
+                    .foregroundStyle(isSelected ? onAccent.opacity(0.85) : Theme.current.textSecondary)
             }
-            .foregroundStyle(isSelected ? Theme.current.onListColor : .primary)
+            .foregroundStyle(isSelected ? onAccent : .primary)
             .padding(.leading, 8)
             .padding(.trailing, 12)
             .frame(minHeight: 36)
@@ -2667,6 +2758,8 @@ private struct AddItemPanel<Toasts: View>: View {
     let onMicPermissionDenied: () -> Void
     let onCameraTap: () -> Void
     let onBarcodeTap: () -> Void
+    /// Set to true to give the field the keyboard (F3 §17: a list just made in New List).
+    var focusRequest = false
     /// Shown between the strips and the add bar.
     @ViewBuilder let toasts: Toasts
 
@@ -2708,7 +2801,7 @@ private struct AddItemPanel<Toasts: View>: View {
 
             // Quantity suggestion (typed item has purchase history + setting is on)
             if smartSuggestions, focused, let quantity = quantitySuggestion {
-                QuantitySuggestionBar(suggestion: quantity, accentColor: accentColor) {
+                QuantitySuggestionBar(suggestion: quantity, ink: Theme.current.listColors(colorHex).ink) {
                     add(text, quantity: quantity)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -2716,7 +2809,8 @@ private struct AddItemPanel<Toasts: View>: View {
 
             // Receipt variant suggestions (grocery lists only)
             if focused && !receiptVariants.isEmpty {
-                ReceiptVariantStrip(variants: receiptVariants, accentColor: accentColor) { variant in
+                ReceiptVariantStrip(variants: receiptVariants, accentColor: accentColor,
+                                    ink: Theme.current.listColors(colorHex).ink) { variant in
                     add(variant)
                     receiptVariants = []
                 }
@@ -2730,7 +2824,7 @@ private struct AddItemPanel<Toasts: View>: View {
                 liveEmoji:    liveEmoji,
                 colorHex:     colorHex,
                 focused:      _focused,
-                onSubmit:     { add(text) },
+                onSubmit:     { submit() },
                 isRecording:  isRecording,
                 isBusy:       addingLink,
                 onMicTap:     toggleDictation,
@@ -2742,6 +2836,13 @@ private struct AddItemPanel<Toasts: View>: View {
         .onAppear {
             isFocused = focused
             hasText = !text.isEmpty
+        }
+        .task(id: focusRequest) {
+            guard focusRequest else { return }
+            // After the push settles: focus asked for during a navigation transition is dropped (as `PlanAddBar` waits).
+            // A cancelled wait (the screen left, or the request ended) focuses nothing.
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            focused = true
         }
         .onChange(of: focused) { isFocused = focused }
         .onChange(of: addingLink) {
@@ -2777,6 +2878,16 @@ private struct AddItemPanel<Toasts: View>: View {
     }
 
     // MARK: Adding
+
+    /// The add bar's Return (F3 §1): an amount typed with the name ("2 milk", "500g mince", "milk x2") becomes the
+    /// item's quantity, except on to-do lists. A whole link stays a link item.
+    private func submit() {
+        if TypedAmount.applies(to: listType), LinkURL.pastedLink(text) == nil, let typed = TypedAmount.parse(text) {
+            add(typed.name, quantity: (quantity: typed.quantity, unit: typed.unit))
+        } else {
+            add(text)
+        }
+    }
 
     private func add(_ name: String, category: AisleCategory? = nil, quantity: Quantity? = nil) {
         if category == nil, quantity == nil, let link = LinkURL.pastedLink(name) {
@@ -2832,7 +2943,9 @@ private struct AddItemPanel<Toasts: View>: View {
         }
         // Catalog lookups are in memory — update immediately
         suggestions = EmojiMatchingService.suggestions(for: trimmed)
-        let key = EmojiMatchingService.key(for: trimmed)
+        // The emoji of the name without a typed amount: "2 milk" shows milk's.
+        let typedName = TypedAmount.applies(to: listType) ? TypedAmount.parse(trimmed)?.name : nil
+        let key = EmojiMatchingService.key(for: typedName ?? trimmed)
         liveEmoji = customEmojis.first { $0.itemName == key }?.emoji ?? ""
         // Receipt variants only for grocery lists with 3+ characters typed
         let wantsVariants = listType == .grocery && trimmed.count >= 3
@@ -2985,6 +3098,7 @@ private struct AddItemBar: View {
     var onBarcodeTap: () -> Void = {}
 
     @State private var micPulse: CGFloat = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The add field in the style: Native's grey capsule, Ledger's ruled line,
     /// Tint's and Soft's capsules with a filled mic, Compact's bordered box.
@@ -3009,7 +3123,7 @@ private struct AddItemBar: View {
             TextField(theme.style == .tint ? "Add something…" : "Add an item…", text: $text)
                 .accessibilityIdentifier("add-item")
                 .disabled(isBusy)
-                .font(.app(size: theme.style == .compact ? 15 : 16))
+                .appFont(size: theme.style == .compact ? 15 : 16)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(onSubmit)
@@ -3031,7 +3145,8 @@ private struct AddItemBar: View {
         }
         .padding(.leading, theme.style == .ledger ? 0 : 12)
         .padding(.trailing, theme.style == .ledger ? 0 : 6)
-        .frame(height: height(theme))
+        // At least the style's height; taller when a large text size needs it.
+        .frame(minHeight: height(theme))
         .background {
             switch theme.style {
             case .ledger: EmptyView()
@@ -3049,7 +3164,9 @@ private struct AddItemBar: View {
         .padding(.top, 6)
         .padding(.bottom, 10)
         .onChange(of: isRecording) {
-            if isRecording {
+            if isRecording && reduceMotion {
+                micPulse = 1.1          // a still, larger mic: no endless pulse under Reduce Motion
+            } else if isRecording {
                 withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
                     micPulse = 1.2
                 }
@@ -3120,7 +3237,7 @@ private struct SuggestionStrip: View {
                         onSelect(suggestion)
                     } label: {
                         Text(suggestion.name)
-                            .font(.app(size: 14, weight: .medium))
+                            .appFont(size: 14, weight: .medium)
                             .foregroundStyle(.primary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -3147,6 +3264,8 @@ private struct SuggestionStrip: View {
 private struct ReceiptVariantStrip: View {
     let variants: [String]
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`).
+    let ink: Color
     let onSelect: (String) -> Void
 
     var body: some View {
@@ -3157,9 +3276,9 @@ private struct ReceiptVariantStrip: View {
                     // Header label
                     HStack(spacing: 4) {
                         Image(systemName: "clock.arrow.circlepath")
-                            .font(.app(size: 11))
+                            .appFont(size: 11)
                         Text("From receipts:")
-                            .font(.app(size: 12, weight: .medium))
+                            .appFont(size: 12, weight: .medium)
                     }
                     .foregroundStyle(.secondary)
                     .padding(.trailing, 2)
@@ -3167,14 +3286,18 @@ private struct ReceiptVariantStrip: View {
                     ForEach(variants, id: \.self) { variant in
                         Button { onSelect(variant) } label: {
                             Text(variant)
-                                .font(.app(size: 13, weight: .medium))
-                                .foregroundStyle(accentColor)
+                                .appFont(size: 13, weight: .medium)
+                                .foregroundStyle(ink)
                                 .lineLimit(1)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .glassPill(accent: accentColor)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // A 44 pt tap target that reaches into the strip's padding, so the strip stays its height.
+                        .padding(.vertical, -6)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -3196,6 +3319,8 @@ private struct FrequentlyBoughtStrip: View {
     let sourceName: String
     let suggestions: [AnalyticsService.FrequentlyBoughtItem]
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`).
+    let ink: Color
     let onSelect: (AnalyticsService.FrequentlyBoughtItem) -> Void
     let onDismiss: () -> Void
 
@@ -3207,9 +3332,9 @@ private struct FrequentlyBoughtStrip: View {
                     // Label
                     HStack(spacing: 4) {
                         Image(systemName: "cart.badge.plus")
-                            .font(.app(size: 11))
+                            .appFont(size: 11)
                         Text("Often with \(sourceName):")
-                            .font(.app(size: 12, weight: .medium))
+                            .appFont(size: 12, weight: .medium)
                             .lineLimit(1)
                     }
                     .foregroundStyle(.secondary)
@@ -3220,26 +3345,22 @@ private struct FrequentlyBoughtStrip: View {
                             onSelect(item)
                         } label: {
                             Text(item.name)
-                                .font(.app(size: 13, weight: .medium))
-                                .foregroundStyle(accentColor)
+                                .appFont(size: 13, weight: .medium)
+                                .foregroundStyle(ink)
                                 .lineLimit(1)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(accentColor.opacity(0.08), in: Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // A 44 pt tap target that reaches into the strip's padding, so the strip stays its height.
+                        .padding(.vertical, -7)
                     }
 
                     // Dismiss button
-                    Button(action: onDismiss) {
-                        Image(systemName: "xmark")
-                            .font(.app(size: 11, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                            .frame(width: 22, height: 22)
-                            .background(Color.systemFill, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss suggestions")
+                    CardDismissButton(label: "Dismiss suggestions", overhang: 8, action: onDismiss)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -3249,58 +3370,17 @@ private struct FrequentlyBoughtStrip: View {
     }
 }
 
-// MARK: - Undo Toast
-
-private struct UndoToast: View {
-    let itemName: String
-    let onUndo: () -> Void
-
-    var body: some View {
-        HStack {
-            Text("\(itemName) deleted")
-                .font(.app(size: 14))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            Spacer()
-
-            Button("Undo", action: onUndo)
-                .font(.app(size: 14, weight: .semibold))
-                .foregroundStyle(.blue)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.bottom, 4)
-    }
-}
-
 // MARK: - Link Named Toast
 
-/// "Named from the link" with a Rename button, in the undo toast's style.
+/// "Named from the link" with a Rename button, in the app's one toast (`ToastBar`).
 private struct LinkNamedToast: View {
     let onRename: () -> Void
 
     var body: some View {
-        HStack {
-            Text(LinkItemNaming.toastText)
-                .font(.app(size: 14))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            Spacer()
-
-            Button("Rename", action: onRename)
-                .font(.app(size: 14, weight: .semibold))
-                .foregroundStyle(.blue)
-                .accessibilityIdentifier("link-toast-rename")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.bottom, 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("link-toast")
+        ToastBar(message: LinkItemNaming.toastText, systemImage: "link",
+                 actionTitle: "Rename", actionIdentifier: "link-toast-rename", action: onRename)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("link-toast")
     }
 }
 
@@ -3310,21 +3390,25 @@ private struct LinkNamedToast: View {
 /// Tapping adds the item immediately with the suggested quantity.
 private struct QuantitySuggestionBar: View {
     let suggestion: (quantity: Double, unit: String)
-    let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    let ink: Color
     let onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.app(size: 11, weight: .medium))
+                    .appFont(size: 11, weight: .medium)
                 Text("You usually buy \(quantityLabel) — tap to use")
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
             }
-            .foregroundStyle(accentColor)
+            .foregroundStyle(ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+            // The whole line takes the tap, at least 44 pt tall (the list above and the add bar below take their own).
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -3369,8 +3453,8 @@ private struct BulkAddSheet: View {
                                     }
                                 } label: {
                                     Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
-                                        .font(.app(size: 22))
-                                        .foregroundStyle(item.isSelected ? accentColor : Color.secondary)
+                                        .appFont(size: 22)
+                                        .foregroundStyle(item.isSelected ? accentColor : Theme.current.textSecondary)
                                 }
                                 .buttonStyle(.plain)
                                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: item.isSelected)
@@ -3378,17 +3462,15 @@ private struct BulkAddSheet: View {
                                 .accessibilityAddTraits(item.isSelected ? .isSelected : [])
     
                                 Text(item.name.prefix(1).uppercased() + item.name.dropFirst())
-                                    .font(.app(size: 16))
+                                    .appFont(size: 16)
                                     .strikethrough(!item.isSelected, color: .secondary)
-                                    .foregroundStyle(item.isSelected ? Color.primary : Color.secondary)
+                                    .foregroundStyle(item.isSelected ? Color.primary : Theme.current.textSecondary)
                                     .animation(.easeInOut(duration: 0.15), value: item.isSelected)
                                     .accessibilityHidden(true)   // the checkbox reads the name
                             }
                         }
                     } header: {
-                        Text("DETECTED ITEMS")
-                            .font(.app(size: 11, weight: .semibold))
-                            .tracking(0.6)
+                        Text("Detected Items")
                     }
                 }
                 .styledRow()
@@ -3399,6 +3481,7 @@ private struct BulkAddSheet: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Add \(selectedCount)", systemImage: "plus") {

@@ -78,9 +78,13 @@ import com.mwbm.clearlist.feature.bills.QuickExpenseRequest
 import com.mwbm.clearlist.feature.bills.QuickExpenseSheet
 import com.mwbm.clearlist.feature.bills.SettlementAlertEffect
 import com.mwbm.clearlist.feature.bills.TripBalancesSheet
+import com.mwbm.clearlist.feature.home.HomeInbox
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
+import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
+import com.mwbm.clearlist.feature.inbox.InboxOpeners
+import com.mwbm.clearlist.feature.inbox.InboxSheetHost
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
@@ -135,6 +139,18 @@ fun ClearlistAppShell(
                         val onNewList = { newListPresentation = UUID.randomUUID().toString() }
                         // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:352-354), from Home's toolbar.
                         var settingsShown by rememberSaveable { mutableStateOf(false) }
+                        // The Smart Inbox's sheet (iOS `showInbox`, ViewsHomeView.swift:51), opened from its toolbar icon, which shows
+                        // once smart filing is on or the inbox holds something.
+                        var inboxShown by rememberSaveable { mutableStateOf(false) }
+                        val inboxChrome by hiltViewModel<InboxChromeViewModel>().chrome.collectAsStateWithLifecycle()
+                        val homeInbox =
+                            remember(inboxChrome) {
+                                HomeInbox(inboxChrome.shown, inboxChrome.badge, inboxChrome.value) {
+                                    inboxShown =
+                                        true
+                                }
+                            }
+                        val navController = rememberNavController()
                         // The template whose screen asked to start a list from it (its banner's Start List).
                         var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
                         // The receipt scanner while it shows (iOS `showReceiptScanner` on Analytics and Receipts): a new
@@ -162,8 +178,11 @@ fun ClearlistAppShell(
                         // person wants to see. These sheets are windows of their own over every screen, so the list would
                         // open behind whichever was up: they go first. (iOS pushes the list under its sheet: Settings stays
                         // up over it until closed, while New List goes, docs/ios-reference/notification-tap.)
+                        // A tapped Smart Inbox alert (iOS `openInboxRequest`, ViewsHomeView.swift:390): the sheet opens, once.
+                        val inboxRequest by viewModel.openInbox.collectAsStateWithLifecycle()
                         val closeSheets = {
                             settingsShown = false
+                            inboxShown = false
                             newListPresentation = null
                             templateStartId = null
                             receiptScan = null
@@ -172,8 +191,15 @@ fun ClearlistAppShell(
                             buyAgain = null
                             export = null
                         }
+                        LaunchedEffect(inboxRequest) {
+                            if (inboxRequest != null) {
+                                closeSheets()
+                                inboxShown = true
+                                viewModel.inboxOpened()
+                            }
+                        }
                         MainShell(
-                            navController = rememberNavController(),
+                            navController = navController,
                             openListId = openListId,
                             onNewList = onNewList,
                             home = { openList, tabBar ->
@@ -184,6 +210,7 @@ fun ClearlistAppShell(
                                     onNewList = onNewList,
                                     tabBar = tabBar,
                                     onShowSettings = { settingsShown = true },
+                                    inbox = homeInbox,
                                     onOpenArchivedTrip = { archivedTrip = it.toString() },
                                     // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
                                     onBuyAgain = {
@@ -261,7 +288,7 @@ fun ClearlistAppShell(
                                     closeSheets()
                                     openList(id)
                                 }
-                                // "Start from Template" over the template's screen; Start opens the new list in its place
+                                // The "Start List" prompt over the template's screen; Start opens the new list in its place
                                 // (iOS sets `openListID`, ViewsListDetailView.swift:518).
                                 templateStartId?.let(Ids::parse)?.let { templateId ->
                                     StartFromTemplatePrompt(
@@ -273,6 +300,21 @@ fun ClearlistAppShell(
                                 }
                                 // Settings over Home, with a view model of its own made from Home's entry.
                                 if (settingsShown) SettingsSheet(settingsViewModel(homeEntry), onDismiss = { settingsShown = false })
+                                // A list or trip opens on Home once the sheet has closed; a receipt on the Analytics tab, over Receipts.
+                                if (inboxShown) {
+                                    InboxSheetHost(
+                                        InboxOpeners(
+                                            openList = openList,
+                                            openReceipt = { id ->
+                                                ShellTab.ANALYTICS.select(navController)
+                                                navController.navigate(ReceiptsRoute) { launchSingleTop = true }
+                                                navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
+                                            },
+                                        ),
+                                        onDismiss = { inboxShown = false },
+                                        viewModel = hiltViewModel(homeEntry),
+                                    )
+                                }
                                 // Over whatever the Lists tab shows, so it can slide away over the list it opens.
                                 newListPresentation?.let { presentation ->
                                     NewListSheet(
@@ -628,7 +670,7 @@ fun ShortcutReplyDialog(
     onDismiss: () -> Unit,
 ) = OkAlert(reply.title, reply.message, onDismiss)
 
-/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :633, :647). */
+/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :634, :648). */
 @Composable
 fun RecipeNoticeDialog(
     notice: RecipeLinkNotice,

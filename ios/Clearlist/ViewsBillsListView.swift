@@ -93,8 +93,9 @@ struct BillsListView: View {
         }
     }
 
+    /// Done top right, as on every other sheet.
     private var doneButton: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
+        ToolbarItem(placement: .confirmationAction) {
             BarButton("Done", systemImage: "checkmark") { dismiss() }
                 .accessibilityIdentifier("bills-done")
         }
@@ -184,11 +185,11 @@ struct BillsListView: View {
                 }
             }
         }
-        .alert("Delete this bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+        .alert("Delete This Bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete Bill", role: .destructive) {
                 if let deleting {
                     do { try store.delete(bill: deleting.id) } catch {
-                        errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                        errorMessage = ErrorText.message(for: error)
                     }
                 }
                 deleting = nil
@@ -230,7 +231,7 @@ struct BillsListView: View {
         let recurring = isShared && !isTrip && SharedBills.shared.balancesAvailable == true
         return Menu {
             if expense {
-                Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                Button { showExpense = true } label: { Label("Add Expense…", systemImage: "plus.circle") }
                     .accessibilityIdentifier("bills-add-expense")
             }
             Button { showBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }
@@ -328,6 +329,8 @@ struct BillPickBanner: View {
     let onPick: () -> Void
     let onDismiss: () -> Void
 
+    @Environment(\.self) private var environment
+
     var body: some View {
         let theme = Theme.current
         HStack(spacing: 10) {
@@ -342,12 +345,16 @@ struct BillPickBanner: View {
                 .font(.app(.subheadline, weight: .semibold))
                 .buttonStyle(.borderedProminent)
                 .tint(accent)
+                .foregroundStyle(accent.textOnFill(in: environment))
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.app(.footnote, weight: .semibold))
-                    .frame(minWidth: 32, minHeight: 32)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // The ✕ keeps its 32 pt place in the banner; its tap target reaches 6 pt past it.
+            .padding(-6)
             .foregroundStyle(theme.textSecondary)
             .accessibilityLabel("Dismiss")
         }

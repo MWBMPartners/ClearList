@@ -1,0 +1,1099 @@
+package com.mwbm.clearlist.feature.inbox
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxDecision
+import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
+import com.mwbm.clearlist.core.data.inbox.InboxFinding
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
+import com.mwbm.clearlist.core.data.inbox.InboxRow
+import com.mwbm.clearlist.core.data.inbox.InboxStoreState
+import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
+import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.styledCard
+import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.network.inbox.InboxApiError
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
+import com.mwbm.clearlist.core.network.inbox.InboxRulesText
+import kotlinx.coroutines.launch
+import java.io.File
+import java.time.Instant
+import java.util.UUID
+
+// The Smart Inbox's one surface (iOS `InboxSheet`, ViewsInboxSheet.swift; the rows are ViewsInboxRow.swift): a compact sheet opened
+// from a discreet toolbar icon on Home. No tab, no banner, no alert; the icon carries a count of what needs the person and nothing
+// else. Questions about where something goes are grouped in one section.
+
+/** iOS's identifiers (ViewsInboxSheet.swift, ViewsInboxRow.swift), for tests and TalkBack's automation. */
+public const val INBOX_SHEET_TAG: String = "inbox-sheet"
+public const val INBOX_DONE_TAG: String = "inbox-done"
+public const val INBOX_EMPTY_TAG: String = "inbox-empty"
+public const val INBOX_REFRESH_ERROR_TAG: String = "inbox-refresh-error"
+
+public fun inboxRowTag(id: String): String = "inbox-row-$id"
+
+public fun inboxStatusTag(id: String): String = "inbox-status-$id"
+
+public fun inboxConfirmTag(id: String): String = "inbox-confirm-$id"
+
+public fun inboxEditTag(id: String): String = "inbox-edit-$id"
+
+public fun inboxSaveTag(id: String): String = "inbox-save-$id"
+
+public fun inboxCancelEditTag(id: String): String = "inbox-cancel-edit-$id"
+
+public fun inboxDismissTag(id: String): String = "inbox-dismiss-$id"
+
+public fun inboxUndoTag(id: String): String = "inbox-undo-$id"
+
+public fun inboxKeptTag(id: String): String = "inbox-kept-$id"
+
+public fun inboxQuestionTag(id: String): String = "inbox-question-$id"
+
+public fun inboxOptionTag(tripId: String): String = "inbox-option-$tripId"
+
+public fun inboxNewTripTag(id: String): String = "inbox-new-trip-$id"
+
+public fun inboxOpenTag(id: String): String = "inbox-open-$id"
+
+public fun inboxOriginalTag(id: String): String = "inbox-original-$id"
+
+public fun inboxNoteTag(id: String): String = "inbox-note-$id"
+
+public fun inboxSavedLaterTag(id: String): String = "inbox-saved-later-$id"
+
+public fun inboxFlagTag(id: String): String = "inbox-flag-$id"
+
+public fun inboxReconcileNoteTag(
+    id: String,
+    index: Int,
+): String = "inbox-reconcile-note-$id-$index"
+
+public fun inboxAlternativesTag(bill: String): String = "inbox-alternatives-$bill"
+
+public fun inboxAlternativeJustMeTag(bill: String): String = "inbox-alternative-just-me-$bill"
+
+public fun inboxAlternativeSplitTag(bill: String): String = "inbox-alternative-split-$bill"
+
+public fun inboxAlternativeDismissTag(bill: String): String = "inbox-alternative-dismiss-$bill"
+
+public fun inboxListQuestionTag(id: String): String = "inbox-list-question-$id"
+
+public fun inboxListOptionTag(list: String): String = "inbox-list-option-$list"
+
+public fun inboxRulesNoteTag(id: String): String = "inbox-rules-note-$id"
+
+public fun inboxRulesAlwaysTag(id: String): String = "inbox-rules-always-$id"
+
+public fun inboxRulesSavedTag(id: String): String = "inbox-rules-saved-$id"
+
+public fun inboxFieldTag(
+    action: String,
+    field: String,
+): String = "inbox-field-$action-$field"
+
+/** The sheet's detents (iOS `.presentationDetents([.medium, .large])`): it opens at medium. */
+public val InboxDetents: List<SheetDetent> = listOf(SheetDetent.Medium, SheetDetent.Large)
+
+/** What the sheet asks of the store and the device (the view model answers; a screenshot test stands in). */
+public interface InboxHost {
+    public suspend fun refresh()
+
+    public suspend fun decide(
+        action: InboxActionRow,
+        decision: InboxDecision,
+    ): InboxDecisionOutcome
+
+    /** The person's answer to an ambiguous booking: kept against the action, then the proposal is confirmed. */
+    public suspend fun answer(
+        action: InboxActionRow,
+        choice: InboxTripChoice,
+    ): InboxDecisionOutcome
+
+    public suspend fun undo(action: InboxActionRow): InboxDecisionOutcome
+
+    public suspend fun tripCandidates(action: InboxActionRow): List<InboxApplier.TripCandidate>
+
+    public suspend fun destination(action: InboxActionRow): InboxApplier.Destination?
+
+    /** The import's retained original as a private file, to show and then [release]. Throws [InboxOriginalException] or [InboxApiError]. */
+    public suspend fun original(importId: String): File
+
+    public fun release(file: File)
+
+    /** How long ago a time was, in the system's words ("5 minutes ago"). */
+    public fun relative(time: Instant): String
+
+    /** A reconciling action's plans by id (lower case), as they are named on this device. */
+    public suspend fun planNames(action: InboxActionRow): Map<String, String> = emptyMap()
+
+    /** What this device did for a reconciling action (what was kept, why it went back to review); null when there is nothing. */
+    public suspend fun reconcileReport(action: InboxActionRow): InboxReconcileReport? = null
+
+    /** The lists a `list.add_items` question offers while no list is named or picked; null when there is nothing to ask. */
+    public suspend fun listOptions(action: InboxActionRow): List<InboxListOption>? = null
+
+    /** The list the person picked for shopping items: kept against the action, then the proposal is confirmed. */
+    public suspend fun chooseList(
+        action: InboxActionRow,
+        list: UUID,
+    ): InboxDecisionOutcome = decide(action, InboxDecision.Confirm)
+
+    /** The proactive checks' suggestions, recomputed on this device's own data. */
+    public suspend fun headsUp(): List<InboxFinding> = emptyList()
+
+    public fun dismissHeadsUp(finding: InboxFinding) {}
+
+    /** False for a suggestion with nowhere to go (a recipe that isn't in a list). */
+    public fun canOpenHeadsUp(finding: InboxFinding): Boolean = true
+
+    /** The in-app capture (the Add menu: Files, Photos, Scan Document); null shows no Add button, as a screenshot's stand-in has none. */
+    public val capture: InboxCaptureModel? get() = null
+
+    /** Whether the host makes rules ("Always Do This"); a screenshot's stand-in doesn't, so only the app's own host shows the button. */
+    public val supportsRules: Boolean get() = false
+
+    /** "Always Do This": a rule from a confirmed item (CONTRACT section 14.3 `inbox_rule_from_action`). */
+    public suspend fun alwaysDo(action: InboxActionRow): InboxAlwaysOutcome =
+        InboxAlwaysOutcome.Failed(InboxRulesText.message(InboxApiError.Offline))
+}
+
+/** What "Always Do This" came to: the rule's own explanation to show, or a plain sentence for why not. */
+public sealed interface InboxAlwaysOutcome {
+    public data class Saved(
+        val text: String,
+    ) : InboxAlwaysOutcome
+
+    public data class Failed(
+        val message: String,
+    ) : InboxAlwaysOutcome
+}
+
+/** A list the which-list question offers (iOS `(id, name)`). */
+public data class InboxListOption(
+    val id: UUID,
+    val name: String,
+)
+
+/** What the sheet opens elsewhere: a list or trip on Home (the sheet closes first), or a receipt. */
+public class InboxOpeners(
+    public val openList: (UUID) -> Unit = {},
+    public val openReceipt: (UUID) -> Unit = {},
+)
+
+/**
+ * The sheet over Home: the inbox's rows grouped, each with its source, where it is going, how far it got and what the person can
+ * do about it. Done, a drag down, the dim or Back close it; [onDismiss] runs once it has gone.
+ */
+@Composable
+public fun InboxSheet(
+    state: InboxStoreState,
+    host: InboxHost,
+    openers: InboxOpeners,
+    onDismiss: () -> Unit,
+    sheetState: ClearlistSheetState = rememberClearlistSheetState(InboxDetents),
+) {
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = {
+        scope.launch {
+            sheetState.hide()
+            onDismiss()
+        }
+    }
+    LaunchedEffect(host) { host.refresh() }
+    ClearlistBottomSheet(onDismissRequest = onDismiss, state = sheetState, containerColor = ClearlistTheme.colors.canvas) {
+        InboxSheetContent(
+            state,
+            host,
+            InboxOpeners(
+                openList = { id ->
+                    close()
+                    openers.openList(id)
+                },
+                openReceipt = { id ->
+                    close()
+                    openers.openReceipt(id)
+                },
+            ),
+            onDone = close,
+        )
+    }
+}
+
+/** The sheet's inside: the bar, then the groups, or "Nothing to Review". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+public fun InboxSheetContent(
+    state: InboxStoreState,
+    host: InboxHost,
+    openers: InboxOpeners,
+    onDone: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val groups = InboxSheetModel.grouped(state.rows)
+    val title = stringResource(R.string.inbox_title)
+    val scope = rememberCoroutineScope()
+    // Suggestions from the proactive checks on this device's own data, recomputed when the sheet opens and when the rows change.
+    var headsUp by remember { mutableStateOf<List<InboxFinding>>(emptyList()) }
+    LaunchedEffect(host, state.rows) { headsUp = host.headsUp() }
+    val capture = host.capture
+    val captureActions = capture?.let { rememberInboxCaptureActions(it) }
+    val captureState = capture?.state?.collectAsStateWithLifecycle()?.value ?: InboxCaptureState.Idle
+    Column(Modifier.fillMaxSize().testTag(INBOX_SHEET_TAG).semantics { paneTitle = title }) {
+        SheetBar(
+            title = title,
+            height = 64.dp,
+            leading = captureActions?.let { actions -> { InboxAddButton(captureState != InboxCaptureState.Saving, actions) } },
+            trailing = {
+                SheetButton(
+                    stringResource(R.string.inbox_done),
+                    appText(17f, colors.text),
+                    Modifier.testTag(INBOX_DONE_TAG),
+                    onClick = onDone,
+                )
+            },
+        )
+        InboxCaptureStatus(captureState)
+        if (groups.isEmpty() && headsUp.isEmpty()) {
+            InboxEmptyState(Modifier.weight(1f))
+        } else {
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = { scope.launch { host.refresh() } },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (state.lastError != null) {
+                        item(key = "refresh-error") {
+                            BasicText(
+                                stringResource(R.string.inbox_refresh_error),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(INBOX_REFRESH_ERROR_TAG),
+                                style = appText(13f, WarningText.color()),
+                            )
+                        }
+                    }
+                    inboxHeadsUpItems(
+                        headsUp,
+                        canOpen = host::canOpenHeadsUp,
+                        onOpen = { finding ->
+                            val target = Ids.parse(finding.link.id)
+                            if (target != null) {
+                                when (finding.link.kind) {
+                                    "receipt" -> openers.openReceipt(target)
+                                    "recipe" -> Unit
+                                    else -> openers.openList(target)
+                                }
+                            }
+                        },
+                        onDismiss = { finding ->
+                            host.dismissHeadsUp(finding)
+                            scope.launch { headsUp = host.headsUp() }
+                        },
+                    )
+                    for ((group, rows) in groups) {
+                        item(key = "header-${group.name}") { SectionHeader(group.title) }
+                        items(rows, key = { it.id }) { row ->
+                            InboxRowView(row, state.keptByUndo, host, openers)
+                        }
+                        if (group == InboxRowGroup.QUESTIONS) {
+                            item(key = "footer-${group.name}") { SectionFooter(stringResource(R.string.inbox_questions_footer)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    BasicText(
+        text.uppercase(),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 8.dp).semantics { heading() },
+        style = appText(12f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold).copy(letterSpacing = 0.5.sp),
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun SectionFooter(text: String) {
+    BasicText(
+        text,
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp),
+        style = appText(13f, ClearlistTheme.colors.textSecondary),
+    )
+}
+
+@Composable
+private fun InboxEmptyState(modifier: Modifier) {
+    val colors = ClearlistTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp).testTag(INBOX_EMPTY_TAG),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Symbol("tray", 44f, colors.textSecondary)
+        BasicText(
+            stringResource(R.string.inbox_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        BasicText(
+            stringResource(R.string.inbox_empty_detail),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
+    }
+}
+
+/** What a row's person is doing right now: editing an action's fields, working on a call, the note under the row. */
+internal class RowUi(
+    editing: String? = null,
+    note: String? = null,
+) {
+    var editing by mutableStateOf(editing)
+    var working by mutableStateOf(false)
+    var note by mutableStateOf(note)
+    val edits = mutableStateMapOf<String, String>()
+    var original by mutableStateOf<File?>(null)
+
+    /** What a rule made from an action says, by action (iOS `ruleSaved`). */
+    val ruleSaved = mutableStateMapOf<String, String>()
+
+    /** What TalkBack says once an action finished (iOS posts an accessibility announcement); a polite live region reads it. */
+    var announcement by mutableStateOf<String?>(null)
+}
+
+/**
+ * One item in the sheet (ViewsInboxRow.swift): where it came from, where it is going, how far it got, and what the person can do
+ * about it (confirm, edit, dismiss, undo, answer a question, open the result or the original). The words and rules are in
+ * [InboxSheetModel]; the store does the deciding.
+ */
+@Composable
+internal fun InboxRowView(
+    row: InboxRow,
+    keptByUndo: Map<String, List<UUID>>,
+    host: InboxHost,
+    openers: InboxOpeners,
+    ui: RowUi = remember(row.id) { RowUi() },
+) {
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val colors = ClearlistTheme.colors
+    val candidates = remember(row.id) { mutableStateMapOf<String, List<InboxApplier.TripCandidate>>() }
+    val destinations = remember(row.id) { mutableStateMapOf<String, InboxApplier.Destination>() }
+    val extras = remember(row.id) { mutableStateMapOf<String, ActionExtras>() }
+    // The trips an ambiguous booking could belong to, worked out the way the applier will; where an applied one went.
+    val versions = row.actions.map { "${it.id}${it.version}" }
+    LaunchedEffect(versions) {
+        for (action in row.actions) {
+            val found = host.tripCandidates(action)
+            if (found.isEmpty()) candidates.remove(action.id) else candidates[action.id] = found
+            val destination = host.destination(action)
+            if (destination == null) destinations.remove(action.id) else destinations[action.id] = destination
+            extras[action.id] =
+                ActionExtras(
+                    names = host.planNames(action),
+                    report = host.reconcileReport(action),
+                    lists = if (action.state == "proposed") host.listOptions(action) else null,
+                )
+        }
+    }
+    val announce: (Int) -> Unit = { id -> ui.announcement = view.context.getString(id) }
+    val finish: (InboxDecisionOutcome, Int) -> Unit = { outcome, announcement ->
+        ui.note = InboxSheetModel.message(outcome)
+        if (ui.note == null) announce(announcement)
+    }
+    val id = row.id
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(inboxRowTag(id)),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        RowHeader(row, host)
+        InboxSheetModel.holdNote(row)?.let { hold -> BasicText(hold, style = appText(13f, WarningText.color())) }
+        val pairs = InboxSheetModel.alternatives(row.actions)
+        val paired = pairs.flatMap { listOf(it.expense.id, it.split.id) }.toSet()
+        for (pair in pairs) {
+            AlternativeCard(
+                pair,
+                ui,
+                onDecide = { target, decision ->
+                    scope.launch {
+                        ui.working = true
+                        finish(
+                            host.decide(target, decision),
+                            if (decision is InboxDecision.Confirm) R.string.inbox_announce_confirmed else R.string.inbox_announce_dismissed,
+                        )
+                        ui.working = false
+                    }
+                },
+                onDismissBoth = {
+                    scope.launch {
+                        ui.working = true
+                        host.decide(pair.expense, InboxDecision.Dismiss)
+                        finish(host.decide(pair.split, InboxDecision.Dismiss), R.string.inbox_announce_dismissed)
+                        ui.working = false
+                    }
+                },
+            )
+        }
+        for (action in row.actions.filter { it.id !in paired && !InboxSheetModel.isHiddenAlternative(it) }) {
+            ActionCard(
+                action,
+                ui,
+                extras[action.id] ?: ActionExtras(),
+                onChooseList = { list ->
+                    scope.launch {
+                        ui.working = true
+                        finish(host.chooseList(action, list), R.string.inbox_announce_answered)
+                        ui.working = false
+                    }
+                },
+                trips = candidates[action.id].orEmpty(),
+                destination = destinations[action.id],
+                kept = keptByUndo[action.id]?.size ?: 0,
+                openers = openers,
+                onConfirm = {
+                    scope.launch {
+                        ui.working = true
+                        finish(host.decide(action, InboxDecision.Confirm), R.string.inbox_announce_confirmed)
+                        ui.working = false
+                    }
+                },
+                onDismiss = {
+                    scope.launch {
+                        ui.working = true
+                        finish(host.decide(action, InboxDecision.Dismiss), R.string.inbox_announce_dismissed)
+                        ui.working = false
+                    }
+                },
+                onSave = {
+                    scope.launch {
+                        try {
+                            val corrected = InboxSheetModel.corrected(action.payload, ui.edits.toMap())
+                            ui.editing = null
+                            ui.edits.clear()
+                            ui.working = true
+                            finish(host.decide(action, InboxDecision.Correct(corrected)), R.string.inbox_announce_corrected)
+                            ui.working = false
+                        } catch (error: InboxEditError) {
+                            ui.note = error.message
+                        }
+                    }
+                },
+                onAnswer = { choice ->
+                    scope.launch {
+                        ui.working = true
+                        finish(host.answer(action, choice), R.string.inbox_announce_answered)
+                        ui.working = false
+                    }
+                },
+                onUndo = {
+                    scope.launch {
+                        ui.working = true
+                        finish(host.undo(action), R.string.inbox_announce_undone)
+                        ui.working = false
+                    }
+                },
+                onAlways =
+                    if (host.supportsRules) {
+                        {
+                            scope.launch {
+                                ui.working = true
+                                when (val outcome = host.alwaysDo(action)) {
+                                    is InboxAlwaysOutcome.Saved -> {
+                                        ui.ruleSaved[action.id] = outcome.text
+                                        ui.note = null
+                                        announce(R.string.inbox_rules_saved_announce)
+                                    }
+                                    is InboxAlwaysOutcome.Failed -> ui.note = outcome.message
+                                }
+                                ui.working = false
+                            }
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
+        if (row.original != null && row.importId != null) {
+            Row(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag(inboxOriginalTag(id))
+                    .clickable(role = Role.Button) {
+                        scope.launch {
+                            try {
+                                ui.original = host.original(row.importId!!)
+                                ui.note = null
+                            } catch (error: InboxOriginalException) {
+                                ui.note =
+                                    view.context.getString(
+                                        if (error.error == InboxOriginalError.UNSUPPORTED || error.error == InboxOriginalError.TOO_LARGE) {
+                                            R.string.inbox_original_unsupported
+                                        } else {
+                                            R.string.inbox_original_failed
+                                        },
+                                    )
+                            } catch (_: InboxApiError) {
+                                ui.note = view.context.getString(R.string.inbox_original_failed)
+                            }
+                        }
+                    },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Symbol("doc.text", 15f, colors.accent)
+                BasicText(stringResource(R.string.inbox_view_original), style = appText(17f, colors.accent))
+            }
+        }
+        ui.note?.let { note ->
+            BasicText(note, Modifier.testTag(inboxNoteTag(id)), style = appText(13f, WarningText.color()))
+        }
+        ui.announcement?.let { said ->
+            Box(
+                Modifier.size(1.dp).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = said
+                },
+            )
+        }
+    }
+    // P1-L4: a preview that is left any other way than its close button (the sheet dismissed) still leaves no file behind.
+    DisposableEffect(ui) {
+        onDispose {
+            ui.original?.let { host.release(it) }
+            ui.original = null
+        }
+    }
+    ui.original?.let { file ->
+        InboxOriginalViewer(file, onClose = {
+            host.release(file)
+            ui.original = null
+        })
+    }
+}
+
+@Composable
+private fun RowHeader(
+    row: InboxRow,
+    host: InboxHost,
+) {
+    val colors = ClearlistTheme.colors
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            BasicText(
+                InboxSheetModel.title(row),
+                Modifier.weight(1f),
+                style = appText(17f, colors.text, FontWeight.SemiBold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            BasicText(
+                InboxSheetModel.statusLabel(row),
+                Modifier.testTag(inboxStatusTag(row.id)),
+                style = appText(13f, if (row.isUnresolved) WarningText.color() else colors.textSecondary, FontWeight.Medium),
+            )
+        }
+        BasicText(InboxSheetModel.sourceLine(row, host::relative), style = appText(13f, colors.textSecondary))
+    }
+}
+
+/** The kind's icon (iOS: airplane, receipt, fork.knife, link; Android draws doc.text for the receipt, which has no SF Symbol of its own here). */
+private fun symbolFor(kind: String): String =
+    when (kind) {
+        "trip.add_plans" -> "airplane"
+        "receipt.create" -> "doc.text"
+        "recipe.create" -> "fork.knife"
+        "list.add_link" -> "link"
+        "trip.update_plans", "trip.cancel_plans" -> "airplane"
+        "receipt.refund" -> "doc.text"
+        "expense.create", "bill.draft_split" -> "doc.text"
+        "list.add_items" -> "link"
+        else -> "tray"
+    }
+
+@Composable
+private fun ActionCard(
+    action: InboxActionRow,
+    ui: RowUi,
+    extras: ActionExtras,
+    onChooseList: (UUID) -> Unit,
+    trips: List<InboxApplier.TripCandidate>,
+    destination: InboxApplier.Destination?,
+    kept: Int,
+    openers: InboxOpeners,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    onAnswer: (InboxTripChoice) -> Unit,
+    onUndo: () -> Unit,
+    onAlways: (() -> Unit)?,
+) {
+    val colors = ClearlistTheme.colors
+    val id = action.id.lowercase()
+    if (InboxSheetModel.isSavedForLater(action)) {
+        // A typed draft the server keeps for a module the app doesn't have yet: a quiet note, nothing to confirm.
+        BasicText(
+            InboxSheetModel.SAVED_FOR_LATER_NOTE,
+            Modifier.testTag(inboxSavedLaterTag(id)),
+            style = appText(13f, colors.textSecondary),
+        )
+        return
+    }
+    Column(
+        Modifier.fillMaxWidth().styledCard().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Symbol(symbolFor(action.kind), 15f, colors.text)
+            BasicText(InboxSheetModel.destination(action), style = appText(15f, colors.text))
+        }
+        FieldList(action, id, ui, extras.names)
+        FlagNotes(action, id)
+        // "Filed by your rule: ..." where a rule filed it, the rule's explanation where it only held it back (S2-02).
+        InboxRulesText.ruleNote(action)?.let { note ->
+            BasicText(note, Modifier.testTag(inboxRulesNoteTag(id)), style = appText(13f, colors.textSecondary))
+        }
+        if (action.state == "proposed" && InboxActionKind.fromRaw(action.kind)?.isReconciling == true) {
+            InboxReconcileText.question(action)?.let { question ->
+                BasicText(question, Modifier.testTag(inboxQuestionTag(id)), style = appText(15f, colors.text, FontWeight.SemiBold))
+            }
+        }
+        for ((index, note) in InboxSheetModel.reconcileNotes(extras.report, extras.names).withIndex()) {
+            BasicText(note, Modifier.testTag(inboxReconcileNoteTag(id, index)), style = appText(13f, WarningText.color()))
+        }
+        when (action.state) {
+            "proposed" ->
+                ProposalControls(
+                    action,
+                    id,
+                    ui,
+                    trips,
+                    extras.lists,
+                    holdsForReview = extras.report?.review != null,
+                    onConfirm,
+                    onDismiss,
+                    onSave,
+                    onAnswer,
+                    onChooseList,
+                )
+            "approved", "applying" -> BasicText(stringResource(R.string.inbox_adding), style = appText(13f, colors.textSecondary))
+            "applied" -> AppliedControls(action, id, ui, destination, kept, openers, onUndo, onAlways)
+        }
+    }
+}
+
+@Composable
+private fun FieldList(
+    action: InboxActionRow,
+    id: String,
+    ui: RowUi,
+    names: Map<String, String> = emptyMap(),
+) {
+    val colors = ClearlistTheme.colors
+    val editing = ui.editing == action.id
+    val fields = InboxSheetModel.fields(action, names = names)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (field in fields) {
+            if (editing && field.isEditable) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(field.label, style = appText(12f, colors.textSecondary))
+                    val value = ui.edits[field.id] ?: field.value
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { ui.edits[field.id] = it },
+                        textStyle = appText(17f, colors.text),
+                        cursorBrush = SolidColor(colors.accent),
+                        singleLine = true,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .background(colors.field, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                                .testTag(inboxFieldTag(id, field.id)),
+                    )
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BasicText(field.label, style = appText(13f, colors.textSecondary))
+                    BasicText(field.value, Modifier.weight(1f), style = appText(15f, colors.text).copy(textAlign = TextAlign.End))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProposalControls(
+    action: InboxActionRow,
+    id: String,
+    ui: RowUi,
+    trips: List<InboxApplier.TripCandidate>,
+    lists: List<InboxListOption>?,
+    holdsForReview: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    onAnswer: (InboxTripChoice) -> Unit,
+    onChooseList: (UUID) -> Unit,
+) {
+    val question = InboxSheetModel.question(action)
+    if (ui.editing == action.id) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+            PillButton(
+                stringResource(R.string.inbox_save_confirm),
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxSaveTag(id),
+                onClick = onSave,
+            )
+            PillButton(
+                stringResource(R.string.inbox_cancel),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxCancelEditTag(id),
+                onClick = {
+                    ui.editing = null
+                    ui.edits.clear()
+                },
+            )
+        }
+        return
+    }
+    if (question != null || trips.isNotEmpty()) {
+        QuestionControls(id, question, trips, ui, onAnswer)
+    }
+    if (lists != null) ListQuestionControls(id, lists, ui, onChooseList)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+        if (trips.isEmpty() && lists == null && !holdsForReview) {
+            PillButton(
+                stringResource(R.string.inbox_confirm),
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxConfirmTag(id),
+                onClick = onConfirm,
+            )
+        }
+        if (InboxSheetModel.fields(action).any { it.isEditable }) {
+            PillButton(
+                stringResource(R.string.inbox_edit),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxEditTag(id),
+                onClick = {
+                    ui.edits.clear()
+                    ui.editing = action.id
+                },
+            )
+        }
+        PillButton(
+            stringResource(R.string.inbox_dismiss),
+            prominent = false,
+            enabled = !ui.working,
+            tag = inboxDismissTag(id),
+            onClick = onDismiss,
+        )
+    }
+}
+
+/** What a row loads about an action: plan names, what an apply kept, the lists a shopping question offers. */
+internal data class ActionExtras(
+    val names: Map<String, String> = emptyMap(),
+    val report: InboxReconcileReport? = null,
+    val lists: List<InboxListOption>? = null,
+)
+
+/** One line each for the flags that keep a proposal in review (`zone_assumed`, `recurrence_ignored`, `not_booked`, `truncated`). */
+@Composable
+private fun FlagNotes(
+    action: InboxActionRow,
+    id: String,
+) {
+    for (note in InboxSheetModel.reviewFlagNotes(action)) {
+        BasicText(note, Modifier.testTag(inboxFlagTag(id)), style = appText(13f, WarningText.color()))
+    }
+}
+
+/** An expense and a draft split of one receipt, shown as one choice: "Just Me" or "Split It" (CONTRACT section 8). */
+@Composable
+private fun AlternativeCard(
+    pair: InboxSheetModel.AlternativePair,
+    ui: RowUi,
+    onDecide: (InboxActionRow, InboxDecision) -> Unit,
+    onDismissBoth: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val bill = pair.bill.toString().lowercase()
+    Column(
+        Modifier.fillMaxWidth().styledCard().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BasicText(
+            InboxSheetModel.ALTERNATIVE_PROMPT,
+            Modifier.testTag(inboxAlternativesTag(bill)),
+            style = appText(15f, colors.text, FontWeight.SemiBold),
+        )
+        for (action in listOf(pair.expense, pair.split)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Symbol(symbolFor(action.kind), 15f, colors.text)
+                BasicText(InboxSheetModel.destination(action), style = appText(15f, colors.text))
+            }
+            FieldList(action, action.id.lowercase(), ui)
+            FlagNotes(action, action.id.lowercase())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+            PillButton(
+                InboxSheetModel.JUST_ME_LABEL,
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxAlternativeJustMeTag(bill),
+                onClick = { onDecide(pair.expense, InboxDecision.Confirm) },
+            )
+            PillButton(
+                InboxSheetModel.SPLIT_IT_LABEL,
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxAlternativeSplitTag(bill),
+                onClick = { onDecide(pair.split, InboxDecision.Confirm) },
+            )
+            PillButton(
+                stringResource(R.string.inbox_dismiss),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxAlternativeDismissTag(bill),
+                onClick = onDismissBoth,
+            )
+        }
+    }
+}
+
+/** Shopping items with no list to go to: pick one of the person's lists. Nothing is added until they answer. */
+@Composable
+private fun ListQuestionControls(
+    id: String,
+    lists: List<InboxListOption>,
+    ui: RowUi,
+    onChoose: (UUID) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            if (lists.isEmpty()) InboxSheetModel.NO_LIST_NOTE else InboxSheetModel.LIST_QUESTION_PROMPT,
+            Modifier.testTag(inboxListQuestionTag(id)),
+            style = appText(15f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+        )
+        for (list in lists) {
+            PillButton(
+                list.name,
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxListOptionTag(list.id.toString().lowercase()),
+                onClick = { onChoose(list.id) },
+            )
+        }
+    }
+}
+
+/** A grouped question: pick one of the trips it could be, or make a new one. Nothing is filed until the person answers. */
+@Composable
+private fun QuestionControls(
+    id: String,
+    question: InboxSheetModel.Question?,
+    trips: List<InboxApplier.TripCandidate>,
+    ui: RowUi,
+    onAnswer: (InboxTripChoice) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            question?.prompt ?: "Which trip does this belong to?",
+            Modifier.testTag(inboxQuestionTag(id)),
+            style = appText(15f, colors.text, FontWeight.SemiBold),
+        )
+        for (trip in trips) {
+            PillButton(
+                trip.name,
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxOptionTag(trip.id.toString().lowercase()),
+                onClick = { onAnswer(InboxTripChoice.Trip(trip.id)) },
+            )
+        }
+        if (question?.allowsNew != false) {
+            PillButton(
+                stringResource(R.string.inbox_new_trip),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxNewTripTag(id),
+                onClick = { onAnswer(InboxTripChoice.NewTrip) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppliedControls(
+    action: InboxActionRow,
+    id: String,
+    ui: RowUi,
+    destination: InboxApplier.Destination?,
+    kept: Int,
+    openers: InboxOpeners,
+    onUndo: () -> Unit,
+    onAlways: (() -> Unit)?,
+) {
+    val colors = ClearlistTheme.colors
+    if (kept > 0) {
+        BasicText(InboxSheetModel.keptNote(kept), Modifier.testTag(inboxKeptTag(id)), style = appText(13f, colors.textSecondary))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+        when (destination) {
+            is InboxApplier.Destination.ListOrTrip ->
+                PillButton(
+                    stringResource(
+                        R.string.inbox_open,
+                    ),
+                    prominent = false,
+                    enabled = !ui.working,
+                    tag = inboxOpenTag(id),
+                    onClick = {
+                        openers.openList(destination.id)
+                    },
+                )
+            is InboxApplier.Destination.ReceiptDetail ->
+                PillButton(
+                    stringResource(
+                        R.string.inbox_open_receipt,
+                    ),
+                    prominent = false,
+                    enabled = !ui.working,
+                    tag = inboxOpenTag(id),
+                    onClick = {
+                        openers.openReceipt(destination.id)
+                    },
+                )
+            null -> Unit
+        }
+        if (onAlways != null && InboxRulesText.canOfferAlways(action) && ui.ruleSaved[action.id] == null) {
+            PillButton(
+                stringResource(R.string.inbox_rules_always),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxRulesAlwaysTag(id),
+                onClick = onAlways,
+            )
+        }
+        if (InboxSheetModel.canUndo(action)) {
+            PillButton(
+                stringResource(R.string.inbox_undo),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxUndoTag(id),
+                onClick = onUndo,
+            )
+        }
+    }
+    ui.ruleSaved[action.id]?.let { saved ->
+        BasicText(saved, Modifier.testTag(inboxRulesSavedTag(id)), style = appText(13f, colors.textSecondary))
+    }
+}
+
+/** iOS's `.borderedProminent` (the accent) and `.bordered` (the field grey) capsule buttons, 44 points tall at least. */
+@Composable
+private fun PillButton(
+    text: String,
+    prominent: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val shape = StyleMetrics.Capsule
+    val fill = if (prominent) colors.accentFill else colors.field
+    val content = if (prominent) colors.onAccentFill else colors.accent
+    Box(
+        Modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(fill, shape)
+            .clickable(enabled = enabled, role = Role.Button, indication = ripple(), interactionSource = null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = appText(15f, content).copy(textAlign = TextAlign.Center), maxLines = 2)
+    }
+}
+
+/** The sheet over the tab that opened it, bound to the store (the shell shows it from Home's icon). */
+@Composable
+public fun InboxSheetHost(
+    openers: InboxOpeners,
+    onDismiss: () -> Unit,
+    viewModel: InboxViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    InboxSheet(state, viewModel.host, openers, onDismiss)
+}

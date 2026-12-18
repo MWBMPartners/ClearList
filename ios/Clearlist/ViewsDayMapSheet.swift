@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  The Day map (holiday plan M9a, docs/plans/designs/M9a-now-next-map-optimise.md §3.3): a sheet from the Day screen's
-//  "Map" button with numbered pins joined by a dashed line, the selected stop's card with "Open in Maps", and the
+//  "Map" button with numbered pins joined by a dashed line, the selected stop's card with "Directions", and the
 //  stops as a list (which VoiceOver users never need the map for). No user location, no geocoding, no directions
 //  request: MapKit draws the tiles and the app hands the route to Apple Maps or Google Maps on tap.
 //    day-map-sheet, day-map-done, day-map-view, day-map-pin-<uuid>, day-map-card, day-map-open, day-map-google,
@@ -61,14 +61,10 @@ struct DayMapSheet: View {
         NavigationStack {
             Group {
                 if pins.isEmpty {
-                    VStack(spacing: 6) {
-                        Text(DayMapText.emptyTitle).appFont(size: 17, weight: .semibold)
-                        Text(DayMapText.emptyMessage).appFont(size: 15).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("day-map-empty")
+                    // The app's empty state (house style 11), as the other empty screens draw it.
+                    ContentUnavailableView(DayMapText.emptyTitle, systemImage: "map", description: Text(DayMapText.emptyMessage))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("day-map-empty")
                 } else {
                     content(pins: pins, items: byID, unplaced: DayMap.unplacedCount(plans), selected: selected)
                 }
@@ -80,7 +76,7 @@ struct DayMapSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("day-map-done")
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }.accessibilityIdentifier("day-map-done")
                 }
             }
         }
@@ -171,7 +167,7 @@ struct DayMapSheet: View {
     // MARK: Card and rows
 
     private func details(_ item: ListItem) -> String {
-        let time = TripText.planTime(start: item.startAt, end: item.endAt, durationMinutes: item.durationMinutes, zone: zone) ?? "Any time"
+        let time = TripText.planTime(start: item.startAt, end: item.endAt, durationMinutes: item.durationMinutes, zone: zone) ?? "No time"
         if let place = item.placeName, !place.isEmpty, place != item.name { return "\(time) · \(place)" }
         return time
     }
@@ -192,7 +188,7 @@ struct DayMapSheet: View {
             .accessibilityIdentifier("day-map-card")
             Button {
                 if let url = DayMap.appleMaps(to: pin.point, mode: pin.modeIn) { TravelOpener.openAppleMaps(url) }
-            } label: { Label("Open in Maps", systemImage: "arrow.triangle.turn.up.right.diamond.fill") }
+            } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") }
                 .buttonStyle(.borderedProminent)
                 .contextMenu {
                     Button {
@@ -243,15 +239,18 @@ struct DayMapBadge: View {
     let accent: Color
     let selected: Bool
     let done: Bool
+    @Environment(\.self) private var environment
 
     var body: some View {
+        // The number and tick read on the list's colour (white on Teal or Amber is 1.4:1); the ring stays white.
+        let ink = accent.textOnFill(in: environment)
         ZStack {
             Circle().fill(accent)
             Circle().strokeBorder(.white, lineWidth: selected ? 3 : 2)
             if done {
-                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(ink)
             } else {
-                Text("\(number)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                Text("\(number)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(ink)
             }
         }
         .frame(width: selected ? 36 : 28, height: selected ? 36 : 28)

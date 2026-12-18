@@ -254,6 +254,43 @@ public object TripPlanEdits {
         return result
     }
 
+    /**
+     * F2 §4.1 (docs/plans/designs/F2-fewer-taps-itineraries.md; iOS `setTime`, ServicesTripPlanEdits.swift): [plan] starts
+     * at [minute] (0..1439) of its day in [zone]; null clears its time. The one rule behind Item Details' Time switch and
+     * Starts, the card's time and "Set Time…".
+     * - A timed plan keeps its day and its end's offset, then its day re-flows (`before`: the old span).
+     * - An untimed plan starts at [minute] on its day (in Ideas, on [anchorDay]: the time is remembered there), then its
+     *   day re-flows as if it had just arrived.
+     * - Null clears the start, the end and the duration, then normalises the day.
+     */
+    @Suppress("LongParameterList")
+    public fun setTime(
+        items: List<ListItem>,
+        plan: UUID,
+        minute: Int?,
+        zone: ZoneId,
+        enabled: Boolean,
+        anchorDay: String? = null,
+    ): List<ListItem> {
+        val current = items.firstOrNull { it.id == plan } ?: return items
+        val day = current.dayDate
+        if (minute == null) {
+            val untimed = replace(items, listOf(current.copy(startAt = null, endAt = null, durationMinutes = null)))
+            return if (day != null) normalize(untimed, day) else untimed
+        }
+        val old = current.startAt
+        if (old != null) {
+            val before = if (day == null) null else PlanSpan(old.epochSecond, current.planEnd?.epochSecond ?: old.epochSecond)
+            val start = TripTime.instant(TripTime.localDate(old, zone), minute, zone) ?: return items
+            val end = current.endAt?.let { start.plusSeconds(maxOf(0L, it.epochSecond - old.epochSecond)) }
+            val changed = replace(items, listOf(current.copy(startAt = start, endAt = end)))
+            return if (day != null) reflow(changed, day, plan, before, zone, enabled).items else changed
+        }
+        val start = TripTime.instant(day ?: anchorDay ?: return items, minute, zone) ?: return items
+        val changed = replace(items, listOf(current.copy(startAt = start)))
+        return if (day != null) reflow(changed, day, plan, null, zone, enabled).items else changed
+    }
+
     /** The stop's items with the new plan added, and the plan itself. */
     public data class Added(
         val items: List<ListItem>,

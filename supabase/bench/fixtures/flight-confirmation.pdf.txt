@@ -1,0 +1,8 @@
+Bluebird Airways - Itinerary receipt
+Booking reference: ZK4M9P
+
+Flight BB 108
+Departs: 20 Mar 2027 08:15 Edinburgh (EDI)
+Page 2 of 2
+Arrives: 20 Mar 2027 10:50 Amsterdam Schiphol (AMS)
+Total fare: GBP 89.40

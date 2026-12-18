@@ -78,30 +78,43 @@ extension ClaudeReceiptService {
     /// falls back to `ReceiptScannerService` (on-device OCR). `ScanLimitError` means the
     /// account has used this month's AI scans and has no personal key.
     static func parse(image: UIImage) async throws -> ParsedReceipt {
+        try await parseReporting(image: image).receipt
+    }
+
+    /// `parse`, also saying whether the person's own Anthropic key read it (the direct route, or the fallback
+    /// from our server), so the result can say so (GDPR sweep DEV-04). Routing is unchanged.
+    static func parseReporting(image: UIImage) async throws -> (receipt: ParsedReceipt, usedPersonalKey: Bool) {
         let viaSupabase = SupabaseManager.shared.isAuthenticated
         guard viaSupabase || apiKey != nil else { throw ClaudeReceiptError.noAPIKey }
 
-        // Encoded once: a fallback to the personal key reuses the same upload.
-        guard let imageData = await image.receiptUploadJPEG() else {
-            throw ClaudeReceiptError.imageEncodingFailed
-        }
-        let base64 = imageData.base64EncodedString()
-
         // ── Route 1: Supabase Edge Function (authenticated users) ───────────
+        // The photo is painted over on the phone first (GDPR sweep DV-02): the unpainted bitmap is never
+        // encoded or sent. When it can't be painted, `PhotoRedactionFailure` ends the AI read and the caller reads
+        // the receipt on the device; the personal key isn't tried for it.
         if viaSupabase {
+            let sent = SentPhoto()
             do {
-                return try await parseViaSupabase(base64: base64)
+                let receipt = try await PhotoRedaction.scan(image: image) { upload in
+                    sent.jpeg = upload.jpeg
+                    return try await parseViaSupabase(base64: upload.jpeg.base64EncodedString(), redaction: upload)
+                }
+                return (receipt, false)
             } catch {
-                guard !Task.isCancelled, let key = apiKey,
+                // A fallback to the personal key sends the same painted photo (no server, so no plan restore).
+                guard !Task.isCancelled, let key = apiKey, let jpeg = sent.jpeg,
                       shouldRetryWithPersonalKey(after: error) else { throw error }
-                return try await parseDirect(base64: base64, key: key)
+                return (try await parseDirect(base64: jpeg.base64EncodedString(), key: key), true)
             }
         }
 
-        // ── Route 2: Direct Anthropic API (user's own key) ──────────────────
+        // ── Route 2: Direct Anthropic API (user's own key, signed out: no plan, so the photo as it is) ────
         guard let key = apiKey else { throw ClaudeReceiptError.noAPIKey }
-        return try await parseDirect(base64: base64, key: key)
+        guard let imageData = await image.receiptUploadJPEG() else { throw ClaudeReceiptError.imageEncodingFailed }
+        return (try await parseDirect(base64: imageData.base64EncodedString(), key: key), true)
     }
+
+    /// The painted JPEG a scan sent, kept for a fallback to the personal key.
+    private final class SentPhoto { var jpeg: Data? }
 
     /// The account's AI scans are used up (402), too many attempts failed (429) or the
     /// Edge Function is failing (5xx): a personal key, which the scan allowance doesn't
@@ -149,11 +162,11 @@ extension ClaudeReceiptService {
 
     /// Calls the Supabase Edge Function and converts its response to a `ParsedReceipt`;
     /// the allowance it reports updates `ScanAllowance`.
-    private static func parseViaSupabase(base64: String) async throws -> ParsedReceipt {
+    private static func parseViaSupabase(base64: String, redaction: RedactedUpload) async throws -> ParsedReceipt {
         let lease = SupabaseManager.shared.accountLease
         let response: SupabaseReceiptResponse
         do {
-            response = try await SupabaseManager.shared.parseReceipt(imageBase64: base64)
+            response = try await SupabaseManager.shared.parseReceipt(imageBase64: base64, redaction: redaction)
         } catch let limit as ScanLimitError {
             ScanAllowance.shared.record(limit.balance, lease: lease)
             throw limit

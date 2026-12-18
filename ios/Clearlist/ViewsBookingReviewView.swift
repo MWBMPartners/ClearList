@@ -40,6 +40,7 @@ struct BookingReviewView: View {
                 plansSection(review)
             }
             .accessibilityIdentifier("booking-review")
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: onAdd) { Text(verbatim: review.addLabel).bold() }
@@ -63,10 +64,10 @@ struct BookingReviewView: View {
 
     // MARK: Sections
 
-    /// "Add to": the person's trips, then New Trip.
+    /// "Add to": the person's trips, then New Trip. The row says "Trip", so the header isn't said twice.
     private var targetSection: some View {
         Section("Add to") {
-            Picker("Add to", selection: Binding(get: { model.tripChoice },
+            Picker("Trip", selection: Binding(get: { model.tripChoice },
                                                 set: { choice in Task { await model.choose(choice, lists: lists) } })) {
                 ForEach(BookingTripContext.importableTrips(in: lists), id: \.id) { trip in
                     Text(verbatim: trip.name).tag(BookingTripChoice.trip(trip.id))
@@ -117,24 +118,29 @@ struct BookingReviewView: View {
 
     private func row(_ draft: BookingDraft, index: Int, review: BookingReview) -> some View {
         let target = BookingRowText.targetLine(draft, choices: review.choices, tripName: tripName(review))
-        let label = BookingRowText.spokenLabel(draft, targetLine: target)
+        // F8 §2: a hotel near another stop than its dates says so, one tap from moving there (in its editor).
+        let near = review.nearStop(draft)
+        let label = BookingRowText.spokenLabel(draft, targetLine: target, nearStop: near?.name)
         return HStack(alignment: .top, spacing: 12) {
             Button { model.mutate { $0.setIncluded(draft.key, !draft.included) } } label: {
                 Image(systemName: draft.included ? "checkmark.circle.fill" : "circle")
                     .font(.app(size: 22))
                     .foregroundStyle(draft.included ? Color.accentColor : .secondary)
-                    .frame(width: 32, height: 44)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(draft.included ? "Exclude" : "Include")
-            .accessibilityValue(draft.included ? "included" : "not included")
+            // One name for the control and its state as the value: "Include in Trip, On, switch button".
+            .accessibilityLabel("Include in Trip")
+            .accessibilityValue(draft.included ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
             .accessibilityIdentifier("booking-row-toggle-\(index)")
 
             Button { editing = draft.key } label: {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: BookingText.symbol(draft.kind)).foregroundStyle(.secondary).frame(width: 24)
                         .accessibilityHidden(true)
-                    BookingRowWords(draft: draft, target: target, index: index)
+                    BookingRowWords(draft: draft, target: target, index: index, nearStop: near?.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
@@ -148,6 +154,11 @@ struct BookingReviewView: View {
                 model.mutate { $0.setIncluded(draft.key, !draft.included) }
             }
             .accessibilityAction(named: "Edit") { editing = draft.key }
+            .accessibilityActions {
+                if let near {
+                    Button { model.mutate { $0.moveToNearStop(draft.key) } } label: { Text(verbatim: "Move to \(near.name)") }
+                }
+            }
             .accessibilityIdentifier("booking-row-\(index)")
         }
     }
@@ -164,6 +175,8 @@ struct BookingRowWords: View {
     let draft: BookingDraft
     let target: String
     let index: Int
+    /// F8 §2: the stop the hotel is near, when its dates put it elsewhere.
+    var nearStop: String?
     var locale: Locale = .current
 
     var body: some View {
@@ -172,11 +185,15 @@ struct BookingRowWords: View {
             Text(verbatim: BookingRowText.detailLine(draft, locale: locale)).font(.app(.subheadline)).foregroundStyle(.secondary)
             Text(verbatim: target).font(.app(.subheadline)).foregroundStyle(.secondary)
             if draft.flags.duplicate {
-                Text("Already in the trip").font(.app(.caption)).foregroundStyle(.orange)
+                Text("Already in the trip").font(.app(.caption)).foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("booking-duplicate-\(index)")
             }
             if draft.flags.zoneGuessed {
-                Text("Check the time: the time zone was guessed").font(.app(.caption)).foregroundStyle(.orange)
+                Text("Check the time: the time zone was guessed").font(.app(.caption)).foregroundStyle(Color.warningText)
+            }
+            if let nearStop {
+                Text(verbatim: "Near \(nearStop): check the stop").font(.app(.caption)).foregroundStyle(Color.warningText)
+                    .accessibilityIdentifier("booking-near-stop-\(index)")
             }
         }
     }
@@ -208,7 +225,7 @@ struct BookingRowEditor: View {
                         .accessibilityIdentifier("booking-edit-name")
                 }
                 if let review = model.review {
-                    Section("Stop") {
+                    Section {
                         Picker("Stop", selection: Binding(get: { draft?.target ?? .notInStop },
                                                           set: { target in model.mutate { $0.retarget(key, to: target) } })) {
                             ForEach(review.choices, id: \.target) { choice in
@@ -217,6 +234,17 @@ struct BookingRowEditor: View {
                             }
                         }
                         .accessibilityIdentifier("booking-edit-stop")
+                        // F8 §2: the hotel's stop by where it is, one tap away; its check-in and check-out move together.
+                        if let draft, let near = review.nearStop(draft) {
+                            Button { model.mutate { $0.moveToNearStop(key) } } label: { Text(verbatim: "Move to \(near.name)") }
+                                .accessibilityIdentifier("booking-edit-near-stop")
+                        }
+                    } header: {
+                        Text("Stop")
+                    } footer: {
+                        if let draft, let near = review.nearStop(draft) {
+                            Text(verbatim: "The hotel is near \(near.name), not the stop its dates are in.")
+                        }
                     }
                 }
                 Section {
@@ -229,9 +257,10 @@ struct BookingRowEditor: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")
                 }
             }
             .onAppear {

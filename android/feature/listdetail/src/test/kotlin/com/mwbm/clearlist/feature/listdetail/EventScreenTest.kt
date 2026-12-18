@@ -44,7 +44,7 @@ import java.time.Instant
 /**
  * The event under touch and TalkBack (iOS ViewsListEventSheet.swift; ViewsListDetailView.swift:1005-1016): More's
  * Add Event Details / Event Details, the card read as one button with its countdown, the sheet's switch, Starts
- * capsules, place and Open in Maps, Done and Remove Event Details, Who's Coming and Your reply with its failure, and a
+ * capsules, place and Open in Maps, Done and Remove Event Details, Who's Coming and Your Reply with its failure, and a
  * view-only copy that can reply but not change the event. In British English, as the iOS references.
  */
 @RunWith(AndroidJUnit4::class)
@@ -118,21 +118,21 @@ class EventScreenTest {
     fun `More offers Add Event Details, Event Details once there is one, never on a template or a view-only copy`() {
         show(Gallery.state(Gallery.loml, Gallery.lomlItems))
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Add Event Details").assertIsDisplayed()
-        noMenuEntry("Event Details")
+        menuEntry("Add Event Details…").assertIsDisplayed()
+        noMenuEntry("Event Details…")
         compose.onNodeWithContentDescription("More options").performClick()
 
         state = Gallery.state(Gallery.eventLoml, Gallery.lomlItems)
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Event Details").assertIsDisplayed()
-        noMenuEntry("Add Event Details")
+        menuEntry("Event Details…").assertIsDisplayed()
+        noMenuEntry("Add Event Details…")
         compose.onNodeWithContentDescription("More options").performClick()
 
         for (list in listOf(Gallery.eventLoml.copy(isTemplate = true), Gallery.eventShared.copy(shareRole = ShareRole.VIEWER))) {
             state = Gallery.state(list, Gallery.lomlItems)
             compose.onNodeWithContentDescription("More options").performClick()
-            noMenuEntry("Event Details")
-            noMenuEntry("Add Event Details")
+            noMenuEntry("Event Details…")
+            noMenuEntry("Add Event Details…")
             compose.onNodeWithContentDescription("More options").performClick()
         }
     }
@@ -163,7 +163,7 @@ class EventScreenTest {
     @Test
     fun `a new event's switch shows Starts at 7 pm, the place shows Open in Maps, and Done saves the form`() {
         show(Gallery.state(Gallery.loml, Gallery.lomlItems))
-        openFromMenu("Add Event Details")
+        openFromMenu("Add Event Details…")
         assertEquals(listOf("shown"), calls)
         dateSwitch.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off)).assert(role(Role.Switch))
         assertTrue(!shows("Starts"))
@@ -194,7 +194,7 @@ class EventScreenTest {
     @Test
     fun `Remove Event Details saves no date and no place and closes the sheet`() {
         show(Gallery.state(Gallery.eventLoml, Gallery.lomlItems))
-        openFromMenu("Event Details")
+        openFromMenu("Event Details…")
         dateSwitch.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
         compose.onNodeWithText("1 Nov 2026").assertIsDisplayed()
         compose
@@ -207,15 +207,15 @@ class EventScreenTest {
     }
 
     @Test
-    fun `Who's Coming reads each member's reply, and Your reply offers iOS's choices`() {
+    fun `Who's Coming reads each member's reply, and Your Reply offers iOS's choices`() {
         show(shared)
         compose.onNodeWithTag("event-card").performClick()
         compose.waitUntil(5_000) { shows("Who's Coming") }
         compose.onNodeWithText("Who's Coming").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        for ((name, reply) in listOf("You" to "Going", "Aleesha" to "Going", "Jo" to "No reply", "Sam" to "Maybe")) {
+        for ((name, reply) in listOf("You" to "Going", "Aleesha" to "Going", "Jo" to "No Reply", "Sam" to "Maybe")) {
             compose.onNode(hasText(name) and hasText(reply)).performScrollTo().assertIsDisplayed()
         }
-        val picker = compose.onNode(hasText("Your reply") and hasClickAction())
+        val picker = compose.onNode(hasText("Your Reply") and hasClickAction())
         picker.performScrollTo().assert(role(Role.DropdownList)).assert(hasText("Going"))
         picker.performClick()
         for (choice in listOf("No Reply", "Going", "Maybe", "Can't Go")) menuEntry(choice).assertIsDisplayed()
@@ -243,7 +243,7 @@ class EventScreenTest {
         assertTrue(!shows("Remove Event Details"))
         // Open in Maps still works, as on iOS.
         compose.onNodeWithText("Open in Maps").performScrollTo().performClick()
-        compose.onNode(hasText("Your reply") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Your Reply") and hasClickAction()).performScrollTo().performClick()
         menuEntry("Can't Go").performClick()
         compose.onNodeWithText("Done").performClick()
         assertEquals(listOf("shown", "maps Southbank Centre, London", "reply not_going"), calls)

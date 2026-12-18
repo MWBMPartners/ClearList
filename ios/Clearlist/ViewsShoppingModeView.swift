@@ -68,6 +68,14 @@ enum ShoppingItemOrdering {
         guard let first = toGet.first else { return nil }
         return ShoppingFocus(current: first.1, aisle: first.0, next: toGet.dropFirst().first?.1)
     }
+
+    /// The shopper's own swipe collected the last row still to get (F3 §17): the row was still to get before it
+    /// (`wasToGet`: not crossed out), and none of `rows` (what shopping mode shows, as they are after the swipe) is now.
+    /// Shopping mode then opens its summary at once, as Done Shopping does. A collaborator's tick never comes through a
+    /// swipe, so it never opens it.
+    static func collectedTheLast<Item: ShoppingModeItem>(wasToGet: Bool, rows: [Item]) -> Bool {
+        wasToGet && !rows.contains { !$0.isChecked && !$0.isCrossedOut }
+    }
 }
 
 /// The row Shopping Mode shows big while half-folded, and what follows it.
@@ -216,6 +224,7 @@ struct ShoppingModeView: View {
             ShoppingModeScaffold(
                 title: list.name,
                 accentColor: accentColor,
+                ink: Theme.current.listColors(list.accentColorHex).ink,
                 sections: uncheckedSections,
                 collected: checkedItems,
                 totalCount: list.countedCount,
@@ -277,6 +286,7 @@ struct ShoppingModeView: View {
                     collectedCount: summaryCollected,
                     totalCount:     summaryTotal,
                     accentColor:    accentColor,
+                    ink:            Theme.current.listColors(list.accentColorHex).ink,
                     isGrocery:      list.listType == .grocery,
                     clearsCollected: list.isPermanent && summaryCollected > 0,
                     onDismiss:      { finishShopping() },
@@ -341,7 +351,8 @@ struct ShoppingModeView: View {
 
     // MARK: Actions
 
-    /// Done Shopping: ends the Live Activity and shows the trip's summary.
+    /// Done Shopping, or the shopper's own swipe on the last item still to get (F3 §17): ends the Live Activity and
+    /// shows the trip's summary.
     private func showTripSummary() {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
         summaryCollected = list.checkedCount
@@ -359,6 +370,8 @@ struct ShoppingModeView: View {
               ListViewSafety.isAvailable(item, in: modelContext),
               !list.isSharedViewer, !item.isChecked else { return }
         let itemID = item.id
+        // Read before the tick, which clears a cross-out.
+        let wasToGet = !item.isCrossedOut
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             item.toggleChecked(by: list.isSharedRemotely ? SharedListSyncEngine.shared.myName : nil)
@@ -378,6 +391,8 @@ struct ShoppingModeView: View {
                 _ = justCheckedIDs.remove(itemID)
             }
         }
+        // F3 §17: the last thing to get, collected: the summary at once (Keep Shopping or a tap outside goes back).
+        if ShoppingItemOrdering.collectedTheLast(wasToGet: wasToGet, rows: rows) { showTripSummary() }
     }
 
     private func uncheckItem(_ item: ListItem) {
@@ -534,6 +549,8 @@ struct ShoppingHeaderAction {
 struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     let title: String
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`): the base shade of a light list colour is 2.4–4.4:1 on white.
+    let ink: Color
     /// Unchecked rows plus rows still flashing after a check-off, by aisle.
     let sections: [(category: AisleCategory, items: [Item])]
     let collected: [Item]
@@ -634,7 +651,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             }
             Label(focus.aisle.displayName, systemImage: "location.fill")
                 .font(.app(.subheadline, weight: .semibold))
-                .foregroundStyle(accentColor)
+                .foregroundStyle(ink)
             Text(item.name)
                 .font(.app(size: focusNameSize, weight: .bold))
                 .foregroundStyle(Theme.current.text)
@@ -645,13 +662,13 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 Text(details.joined(separator: " · "))
                     .font(.app(.title3))
                     .foregroundStyle(Theme.current.textSecondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             if showsNext, let next = focus.next {
                 Text("Then \(next.name)")
                     .font(.app(.subheadline))
                     .foregroundStyle(Theme.current.textTertiary)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .padding(.top, 6)
             }
         }
@@ -688,7 +705,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 Text(title)
                     .font(.app(.title2, weight: .bold))
                     .lineLimit(2)
-                Text("\(checkedCount) of \(totalCount) items")
+                Text("\(checkedCount) of ^[\(totalCount) item](inflect: true)")
                     .font(.app(.body))
                     .foregroundStyle(.secondary)
                 if let headerAction {
@@ -698,9 +715,13 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                             .padding(.horizontal, 12)
                             .frame(minHeight: 34)
                             .background(accentColor.opacity(0.12), in: Capsule())
-                            .foregroundStyle(headerAction.isDone ? Color.secondary : accentColor)
+                            .foregroundStyle(headerAction.isDone ? Theme.current.textSecondary : ink)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // A 44 pt tap target that reaches into the space around the pill, so the header stays its height.
+                    .padding(.vertical, -5)
                     .disabled(headerAction.isDone)
                     .padding(.top, 4)
                     .accessibilityIdentifier("tell-everyone")
@@ -712,7 +733,8 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             Button(action: onClose) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.app(size: 30))
-                    .foregroundStyle(Theme.current.textTertiary.opacity(0.5))
+                    // The only way out of the cover: a control's 3:1 at least (the tertiary grey at half strength was 1.7:1).
+                    .foregroundStyle(Theme.current.textSecondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -742,7 +764,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
         .padding(.bottom, 16)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Shopping progress")
-        .accessibilityValue("\(checkedCount) of \(totalCount) items collected")
+        .accessibilityValue(Text("\(checkedCount) of ^[\(totalCount) item](inflect: true) collected"))
     }
 
     private var learnedRouteIndicator: some View {
@@ -807,12 +829,14 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                                 Spacer()
                                 Image(systemName: showCollected ? "chevron.up" : "chevron.down")
                             }
-                            .font(.app(size: 15, weight: .medium))
+                            .appFont(size: 15, weight: .medium)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 14)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityValue(showCollected ? "Expanded" : "Collapsed")
+                        .accessibilityHint("Shows or hides the collected items")
 
                         if showCollected {
                             ForEach(collected) { item in
@@ -853,18 +877,18 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 let subtotal = prices.moneySum
                 HStack {
                     Label("Basket", systemImage: "cart.fill")
-                        .font(.app(size: 14, weight: .medium))
+                        .appFont(size: 14, weight: .medium)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(subtotal.asCurrency)
-                        .font(.app(size: 22, weight: .bold))
+                        .appFont(size: 22, weight: .bold)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: subtotal)
 
                     if let budget, budget > 0 {
                         Text("of \(budget.asCurrencyWhole)")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -912,7 +936,7 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
                     .font(.app(.title3, weight: .bold))
-                    .foregroundStyle(item.isChecked ? Color.secondary : Color.primary)
+                    .foregroundStyle(item.isChecked ? Theme.current.textSecondary : Color.primary)
                     .strikethrough(item.isChecked || item.isCrossedOut,
                                    color: item.isCrossedOut ? .primary : .secondary)
                     .opacity(fade)
@@ -921,8 +945,9 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
                 if let subtitle = item.shoppingSubtitle {
                     Text(subtitle)
                         .font(subtitleFont)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                        // `.tertiary` in this cover is UIKit's tertiary label (1.7:1), not the style's.
+                        .foregroundStyle(Theme.current.textSecondary)
+                        .lineLimit(2)
                         .opacity(fade)
                 }
             }
@@ -956,7 +981,7 @@ private struct ShoppingSectionHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(category.displayName)
-                .font(.app(size: 20, weight: .bold))
+                .appFont(size: 20, weight: .bold)
             Spacer()
         }
         .padding(.horizontal, 20)
@@ -971,6 +996,8 @@ private struct ShoppingSummaryView: View {
     let collectedCount: Int
     let totalCount: Int
     let accentColor: Color
+    /// Text and icons on the list's wash (Scan Receipt's capsule): the list's `ink`.
+    let ink: Color
     let isGrocery: Bool
     let clearsCollected: Bool
     let onDismiss: () -> Void
@@ -984,36 +1011,39 @@ private struct ShoppingSummaryView: View {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
                 .onTapGesture { onKeepShopping() }
-                .accessibilityLabel("Keep Shopping")
-                .accessibilityAddTraits(.isButton)
+                // The real Keep Shopping is on the card; a screen reader doesn't need the dim as a second one.
+                .accessibilityHidden(true)
 
             // Half-folded, the card sits on the flat bottom half, off the
             // crease; a short half gets the tighter card.
             ViewThatFits(in: .vertical) {
                 card(compact: false)
                 card(compact: true)
+                // At the largest text sizes even the compact card is taller than the screen: it scrolls.
+                ScrollView { card(compact: true) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .keepingClearOfFolds(keep: .after)
         }
         .onAppear { appeared = true }
+        // The summary opens by itself when the last item is collected: say so, and keep VoiceOver on it (not on the
+        // list behind).
+        .accessibilityAddTraits(.isModal)
+        .onAppear { AccessibilityNotification.ScreenChanged(nil).post() }
     }
 
     private func card(compact: Bool) -> some View {
         VStack(spacing: compact ? 14 : 24) {
             Text("✅")
+                .accessibilityHidden(true)
                 .font(.app(size: compact ? 48 : 80))
                 .scaleEffect(appeared ? 1 : 0.3)
                 .animation(.spring(response: 0.5, dampingFraction: 0.6), value: appeared)
 
             VStack(spacing: 8) {
-                Text("\(collectedCount) of \(totalCount)")
-                    .font(.app(size: 32, weight: .bold))
-                Text("items collected")
-                    .font(.app(size: 18))
-                    .foregroundStyle(.secondary)
+                ShoppingSummaryCount(collectedCount: collectedCount, totalCount: totalCount)
                 if clearsCollected {
-                    Text("Finishing clears collected items from this list. The trip is saved in Archive.")
+                    Text("Finishing clears collected items from this list. This shop is saved in Archive.")
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -1026,9 +1056,9 @@ private struct ShoppingSummaryView: View {
             VStack(spacing: 12) {
                 if isGrocery {
                     Button(action: onScanReceipt) {
-                        Label("Scan Receipt", systemImage: "doc.text.viewfinder")
-                            .font(.app(size: 16, weight: .semibold))
-                            .foregroundStyle(accentColor)
+                        Label("Scan Receipt…", systemImage: "doc.text.viewfinder")
+                            .appFont(size: 16, weight: .semibold)
+                            .foregroundStyle(ink)
                             .padding(.horizontal, 32)
                             .padding(.vertical, 12)
                             .background(accentColor.opacity(0.12), in: Capsule())
@@ -1036,18 +1066,10 @@ private struct ShoppingSummaryView: View {
                     .buttonStyle(.plain)
                 }
 
-                Button(action: onDismiss) {
-                    Text("Finish")
-                        .font(.app(size: 17, weight: .semibold))
-                        .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
-                        .padding(.horizontal, 52)
-                        .padding(.vertical, 14)
-                        .background(accentColor, in: Capsule())
-                }
-                .buttonStyle(.plain)
+                ShoppingSummaryFinishButton(accentColor: accentColor, action: onDismiss)
 
                 Button("Keep Shopping", action: onKeepShopping)
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                     .foregroundStyle(.secondary)
                     .frame(minHeight: 44)
             }
@@ -1063,6 +1085,45 @@ private struct ShoppingSummaryView: View {
         .padding(.vertical, compact ? 12 : 0)
         .scaleEffect(appeared ? 1 : 0.88)
         .animation(.spring(response: 0.45, dampingFraction: 0.72), value: appeared)
+    }
+}
+
+// MARK: - Summary Parts (solo and combined alike)
+
+/// The summary's count: "3 of 4" over "items collected". Solo and combined shopping both say it this way.
+struct ShoppingSummaryCount: View {
+    let collectedCount: Int
+    let totalCount: Int
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("\(collectedCount) of \(totalCount)")
+                .appFont(size: 32, weight: .bold)
+            Text(totalCount == 1 ? "item collected" : "items collected")
+                .appFont(size: 18)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The summary's Finish: a capsule in the list's colour with its own ink. Solo and combined shopping alike.
+struct ShoppingSummaryFinishButton: View {
+    let accentColor: Color
+    let action: () -> Void
+
+    @Environment(\.self) private var environment
+
+    var body: some View {
+        Button(action: action) {
+            Text("Finish")
+                .appFont(size: 17, weight: .semibold)
+                // White or black, whichever reads on the list's colour (a light teal or yellow can't take white).
+                .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : accentColor.textOnFill(in: environment))
+                .padding(.horizontal, 52)
+                .padding(.vertical, 14)
+                .background(accentColor, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 

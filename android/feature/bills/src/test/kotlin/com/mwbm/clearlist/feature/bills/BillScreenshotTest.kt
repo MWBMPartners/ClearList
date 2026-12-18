@@ -102,11 +102,12 @@ private fun Claim(
             state,
             BillClaimActions(),
             BillRef(bill.id, null, false),
-            leading = {
+            leading = {},
+            leave = {},
+            done = {
                 com.mwbm.clearlist.core.designsystem.component
                     .SheetButton("Done", barButtonText(), onClick = close)
             },
-            leave = {},
         )
     }
 }
@@ -187,10 +188,10 @@ class BillScreenshotTest {
                     myUserId = null,
                 )
             BillSheet(onDismiss = {}) { close ->
-                BillsPage(state, "Bills", {
+                BillsPage(state, "Bills", {}, {}, {}, {}, {}, {}, done = {
                     com.mwbm.clearlist.core.designsystem.component
                         .SheetButton("Done", barButtonText(), onClick = close)
-                }, {}, {}, {}, {}, {})
+                })
             }
         }
 
@@ -208,10 +209,10 @@ class BillScreenshotTest {
                     loaded = true,
                 )
             BillSheet(onDismiss = {}) { close ->
-                BillsPage(state, "Bills", {
+                BillsPage(state, "Bills", {}, {}, {}, {}, {}, {}, done = {
                     com.mwbm.clearlist.core.designsystem.component
                         .SheetButton("Done", barButtonText(), onClick = close)
-                }, {}, {}, {}, {}, {})
+                })
             }
         }
 }

@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,11 +51,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,6 +75,8 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
@@ -209,6 +218,7 @@ internal fun ShoppingMode(
             ShoppingSummaryOverlay(
                 summary = summary,
                 accent = listAccent(content.list),
+                ink = ClearlistTheme.tokens.listColors(content.list.accentColorHex).ink,
                 onFinish = actions.finish,
                 onKeepShopping = actions.keepShopping,
                 onScanReceipt = actions.scanReceipt?.takeIf { summary.isGrocery },
@@ -256,6 +266,8 @@ private fun ShoppingModeScaffold(
     initialShowCollected: Boolean,
 ) {
     val accent = listAccent(content.list)
+    // The list's colour as text (`ListColors.ink`): the base shade of a light list colour is 2.4–4.4:1 on white.
+    val ink = ClearlistTheme.tokens.listColors(content.list.accentColorHex).ink
     val remembered = state.rememberedEmoji
     val row = { item: ListItem ->
         ShoppingRowModel(
@@ -289,7 +301,7 @@ private fun ShoppingModeScaffold(
         basket = content.basketTotal?.let { ShoppingBasket(it, content.budget, state.currencyCode) },
         headerAction =
             if (content.offersTellEveryone) {
-                { TellEveryone(state, accent, actions.tellEveryone) }
+                { TellEveryone(state, accent, ink, actions.tellEveryone) }
             } else {
                 null
             },
@@ -393,7 +405,7 @@ private fun Header(
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                stringResource(R.string.shopping_mode_count, checkedCount, totalCount),
+                pluralStringResource(R.plurals.shopping_mode_count, totalCount, checkedCount, totalCount),
                 style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Normal),
             )
             headerAction?.invoke()
@@ -401,12 +413,15 @@ private fun Header(
         val close = stringResource(R.string.shopping_mode_close)
         Box(
             Modifier
-                .size(44.dp)
-                .clickable(interactionSource = null, indication = ripple(bounded = false, radius = 22.dp), role = Role.Button) {
+                .size(MinTouch)
+                .clickable(interactionSource = null, indication = ripple(bounded = false, radius = 24.dp), role = Role.Button) {
                     onClose()
                 }.semantics { contentDescription = close },
             contentAlignment = Alignment.Center,
-        ) { Symbol("xmark.circle.fill", 30f, colors.textTertiary.copy(alpha = 0.5f)) }
+        ) {
+            // The only way out of the cover: a control's 3:1 at least (the tertiary grey at half strength was 1.7:1).
+            Symbol("xmark.circle.fill", 30f, colors.textSecondary)
+        }
     }
 }
 
@@ -415,12 +430,13 @@ private fun Header(
 private fun TellEveryone(
     state: ShoppingModeState,
     accent: Color,
+    ink: Color,
     onTap: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val isDone = state.toldEveryone || state.tellingEveryone
     val title = stringResource(if (state.toldEveryone) R.string.shopping_mode_everyone_knows else R.string.shopping_mode_tell_everyone)
-    val tint = if (isDone) colors.textSecondary else accent
+    val tint = if (isDone) colors.textSecondary else ink
     val text = appText(AppTextStyle.SUBHEADLINE, tint, FontWeight.SemiBold)
     Row(
         Modifier
@@ -450,7 +466,7 @@ private fun ProgressBar(
     val colors = ClearlistTheme.colors
     val progress by animateFloatAsState(fraction.toFloat(), ClearlistMotion.standard(), label = "shopping progress")
     val label = stringResource(R.string.shopping_mode_progress)
-    val value = stringResource(R.string.shopping_mode_progress_value, checkedCount, totalCount)
+    val value = pluralStringResource(R.plurals.shopping_mode_progress_value, totalCount, checkedCount, totalCount)
     Box(
         Modifier
             .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
@@ -589,8 +605,8 @@ private fun ShoppingRow(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // A collected name in UIKit's secondary label colour (SwiftUI `Color.secondary`, shopping-basket-*.png).
-            val name = appText(AppTextStyle.TITLE3, if (row.isChecked) secondaryLabel() else colors.text, FontWeight.Bold)
+            // A collected name in the style's secondary text (UIKit's secondary label was 3.4:1 on the canvas).
+            val name = appText(AppTextStyle.TITLE3, if (row.isChecked) colors.textSecondary else colors.text, FontWeight.Bold)
             BasicText(
                 row.name,
                 Modifier.alpha(fade),
@@ -599,12 +615,12 @@ private fun ShoppingRow(
                 overflow = TextOverflow.Ellipsis,
             )
             row.subtitle?.let {
-                // `.tertiary` in a full-screen cover is UIKit's tertiary label (the placeholder grey), not the style's.
+                // The style's secondary text: `.tertiary` in a full-screen cover is UIKit's tertiary label (1.7:1).
                 BasicText(
                     it,
                     Modifier.alpha(fade),
-                    style = appText(subtitleStyle, tokens.system.placeholder, FontWeight.Normal),
-                    maxLines = 1,
+                    style = appText(subtitleStyle, colors.textSecondary, FontWeight.Normal),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -619,10 +635,6 @@ private fun ShoppingRow(
         }
     }
 }
-
-/** UIKit's `secondaryLabel` (SwiftUI `Color.secondary`): #3C3C43 at 60%, or #EBEBF5 at 60% in dark mode. */
-@Composable
-internal fun secondaryLabel(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99EBEBF5) else Color(0x993C3C43)
 
 /** The 1 pt line under each row, 20 in from the leading edge. */
 @Composable
@@ -646,11 +658,14 @@ private fun CollectedToggle(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val text = appText(15f, colors.textSecondary, FontWeight.Medium)
+    val state = stringResource(if (showing) R.string.shopping_mode_expanded else R.string.shopping_mode_collapsed)
     Row(
         Modifier
             .fillMaxWidth()
             .background(colors.canvas)
             .clickable(role = Role.Button, onClick = onToggle)
+            // Whether the section is open, which iOS says as the value (FL2-S12).
+            .semantics { stateDescription = state }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -759,6 +774,8 @@ private fun BottomBar(
 internal fun ShoppingSummaryOverlay(
     summary: ShoppingSummary,
     accent: Color,
+    /** Text and icons on the list's wash (Scan Receipt's capsule): the list's `ink` (iOS `ink`). */
+    ink: Color,
     onFinish: () -> Unit,
     onKeepShopping: () -> Unit,
     onScanReceipt: (() -> Unit)?,
@@ -778,31 +795,39 @@ internal fun ShoppingSummaryOverlay(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.45f))
                 .clickable(interactionSource = null, indication = null, onClick = onKeepShopping)
-                .semantics {
-                    contentDescription = keepShopping
-                    role = Role.Button
-                },
+                // The real Keep Shopping is on the card: the dim isn't a second one for TalkBack (FL2-S1).
+                .clearAndSetSemantics {},
         )
+        // The summary opens by itself when the last item is collected: it is its own pane (TalkBack announces its title and
+        // reads it first), and its count is a live region (iOS `isModal` and `ScreenChanged`).
+        val collected = if (summary.totalCount == 1) R.string.shopping_summary_item_collected else R.string.shopping_summary_items_collected
+        val count = stringResource(R.string.shopping_summary_count, summary.collectedCount, summary.totalCount)
+        val summaryTitle = count + " " + stringResource(collected)
         Column(
             Modifier
                 .padding(horizontal = 32.dp)
                 .scale(cardScale)
-                .background(colors.surface, RoundedCornerShape(24.dp))
+                .semantics {
+                    isTraversalGroup = true
+                    paneTitle = summaryTitle
+                }.background(colors.surface, RoundedCornerShape(24.dp))
+                // At the largest text and font scale the card is taller than the screen: it scrolls (FL2-S3).
+                .verticalScroll(rememberScrollState())
                 .padding(40.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BasicText(stringResource(R.string.shopping_summary_emoji), Modifier.scale(emojiScale), style = appText(80f, colors.text))
+            BasicText(
+                stringResource(R.string.shopping_summary_emoji),
+                Modifier.scale(emojiScale).clearAndSetSemantics {},
+                style = appText(80f, colors.text),
+            )
             Column(
                 Modifier.alpha(countAlpha),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BasicText(
-                    stringResource(R.string.shopping_summary_count, summary.collectedCount, summary.totalCount),
-                    style = appText(32f, colors.text, FontWeight.Bold),
-                )
-                BasicText(stringResource(R.string.shopping_summary_items_collected), style = appText(18f, colors.textSecondary))
+                SummaryCount(summary.collectedCount, summary.totalCount)
                 if (summary.clearsCollected) {
                     BasicText(
                         stringResource(R.string.shopping_summary_clears),
@@ -828,26 +853,63 @@ internal fun ShoppingSummaryOverlay(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Symbol("doc.text.viewfinder", 16f, accent)
-                        BasicText(stringResource(R.string.shopping_summary_scan_receipt), style = appText(16f, accent, FontWeight.SemiBold))
+                        Symbol("doc.text.viewfinder", 16f, ink)
+                        BasicText(stringResource(R.string.shopping_summary_scan_receipt), style = appText(16f, ink, FontWeight.SemiBold))
                     }
                 }
-                BasicText(
-                    stringResource(R.string.shopping_summary_finish),
-                    Modifier
-                        .clip(StyleMetrics.Capsule)
-                        .background(accent)
-                        .clickable(role = Role.Button, onClick = onFinish)
-                        .padding(horizontal = 52.dp, vertical = 14.dp),
-                    style = appText(17f, if (tokens.style == ClearlistStyle.LEDGER) colors.onCta else Color.White, FontWeight.SemiBold),
-                )
+                SummaryFinishButton(accent, onFinish)
                 Box(
-                    Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onKeepShopping),
+                    Modifier.heightIn(min = MinTouch).clickable(role = Role.Button, onClick = onKeepShopping),
                     contentAlignment = Alignment.Center,
                 ) { BasicText(keepShopping, style = appText(15f, colors.textSecondary, FontWeight.Medium)) }
             }
         }
     }
+}
+
+/**
+ * The summary's count (iOS `ShoppingSummaryCount`): "3 of 4" over "items collected" ("item collected" for a total of
+ * one). Solo and combined shopping both say it this way.
+ */
+@Composable
+internal fun SummaryCount(
+    collectedCount: Int,
+    totalCount: Int,
+) {
+    val colors = ClearlistTheme.tokens.colors
+    Column(
+        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BasicText(
+            stringResource(R.string.shopping_summary_count, collectedCount, totalCount),
+            style = appText(32f, colors.text, FontWeight.Bold),
+        )
+        // iOS: `totalCount == 1 ? "item collected" : "items collected"`.
+        val collected = if (totalCount == 1) R.string.shopping_summary_item_collected else R.string.shopping_summary_items_collected
+        BasicText(stringResource(collected), style = appText(18f, colors.textSecondary))
+    }
+}
+
+/** The summary's Finish (iOS `ShoppingSummaryFinishButton`): a capsule in the list's colour with its own ink. */
+@Composable
+internal fun SummaryFinishButton(
+    accent: Color,
+    onFinish: () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val finishInk = if (tokens.style == ClearlistStyle.LEDGER) tokens.colors.onCta else Contrast.textOn(accent)
+    BasicText(
+        stringResource(R.string.shopping_summary_finish),
+        Modifier
+            .clip(StyleMetrics.Capsule)
+            .background(accent)
+            .clickable(role = Role.Button, onClick = onFinish)
+            .padding(horizontal = 52.dp, vertical = 14.dp),
+        // White or black, whichever reads on the list's colour: a light teal or yellow can't take white (FL2-S2).
+        style = appText(17f, finishInk, FontWeight.SemiBold),
+    )
 }
 
 /** iOS `.animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)`: the fade when a row is crossed out or restored. */

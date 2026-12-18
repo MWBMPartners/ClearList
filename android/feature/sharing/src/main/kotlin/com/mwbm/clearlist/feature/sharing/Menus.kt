@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -35,6 +36,8 @@ internal data class MenuEntry(
     val divided: Boolean = false,
     /** A tick at the leading edge (a picker's chosen option). */
     val checked: Boolean = false,
+    /** The test tag of the entry (the iOS accessibility identifier), when it has one. */
+    val tag: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -80,6 +83,7 @@ internal fun ContextMenu(
                     onDismiss()
                 },
                 trailingIcon = entry.symbol?.let { { Symbol(it, 17f, color) } },
+                modifier = if (entry.tag != null) Modifier.testTag(entry.tag) else Modifier,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
             )
         }

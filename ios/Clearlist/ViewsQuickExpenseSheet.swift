@@ -28,6 +28,11 @@ struct QuickExpenseSheet: View {
     @State private var errorMessage: String?
     @State private var saved = false
     @State private var loaded = false
+    /// F3 §8: a new expense starts in its name, and Return moves to the amount.
+    private enum Field: Hashable { case name, amount }
+    @FocusState private var focus: Field?
+    /// The fields the person has been in, so a fresh form isn't red.
+    @State private var visited: Set<Field> = []
 
     init(list: ClearList?, editing: BillRef? = nil, onDone: @escaping () -> Void) {
         self.list = list
@@ -60,7 +65,13 @@ struct QuickExpenseSheet: View {
         Form {
             Section {
                 TextField("What was it for?", text: $form.name)
+                    .focused($focus, equals: .name)
+                    .submitLabel(.next)
+                    .onSubmit { focus = .amount }
                     .accessibilityIdentifier("expense-name")
+                if problems.contains(.name) && visited.contains(.name) {
+                    FieldHint(text: ExpenseForm.nameHint, id: "expense-name-hint")
+                }
                 HStack {
                     Text("Amount")
                     Spacer(minLength: 8)
@@ -68,9 +79,13 @@ struct QuickExpenseSheet: View {
                         #if canImport(UIKit)
                         .keyboardType(.decimalPad)
                         #endif
+                        .focused($focus, equals: .amount)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Amount")
                         .accessibilityIdentifier("expense-amount")
+                }
+                if problems.contains(.amount) && (visited.contains(.amount) || !form.amountText.isEmpty) {
+                    FieldHint(text: ExpenseForm.amountHint(currency: form.currency), id: "expense-amount-hint")
                 }
                 NavigationLink {
                     CurrencyPickerView(selection: $form.currency)
@@ -94,7 +109,7 @@ struct QuickExpenseSheet: View {
             .styledRow()
             Section {
                 ForEach($form.people) { $person in personRow($person, amounts: amounts) }
-                Button { showAddGuest = true } label: { Label("Add Guest", systemImage: "person.badge.plus") }
+                Button { showAddGuest = true } label: { Label("Add Guest…", systemImage: "person.badge.plus") }
                     .accessibilityIdentifier("expense-add-guest")
                 Picker("Split", selection: $form.byShares) {
                     Text("Equally").tag(false)
@@ -128,6 +143,7 @@ struct QuickExpenseSheet: View {
             }
         }
         .onAppear(perform: loadIfNeeded)
+        .onChange(of: focus) { old, _ in if let old { visited.insert(old) } }
         .alert("Add Guest", isPresented: $showAddGuest) {
             TextField("Name", text: $guestName)
             Button("Add") {
@@ -183,6 +199,8 @@ struct QuickExpenseSheet: View {
     private func loadIfNeeded() {
         guard !loaded else { return }
         loaded = true
+        // Once, as the sheet first shows (not on coming back from the currency list); editing focuses nothing.
+        if editing == nil { focus = .name }
         // A new expense starts in the currency of the scope's newest bill.
         if editing == nil, let list, let newest = store.bills(listID: list.id).first?.currency { form.currency = newest }
         guard let editing, let bill = editing.store(in: modelContext).bill(id: editing.id) else { return }
@@ -209,7 +227,21 @@ struct QuickExpenseSheet: View {
             dismiss()
             onDone()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
+    }
+}
+
+/// A reason Save is off, under the field that needs changing: warning-coloured footnote text.
+struct FieldHint: View {
+    let text: String
+    let id: String
+
+    var body: some View {
+        Text(text)
+            .font(.app(.footnote))
+            .foregroundStyle(Color.warningText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier(id)
     }
 }

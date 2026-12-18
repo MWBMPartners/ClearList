@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
@@ -35,7 +35,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -53,13 +52,16 @@ import java.util.Locale
 /** The month's AI scans (iOS `receipt-scans`, inventory §6). */
 public const val RECEIPT_SCANS_TAG: String = "receipt-scans"
 
+/** Forget AI Scan Choice, for tests (new on Android and iOS; OWNER REVIEW). */
+public const val FORGET_AI_CHOICE_TAG: String = "forget-ai-choice"
+
 /** The personal key's field, for tests (iOS gives it no identifier). */
 internal const val ANTHROPIC_KEY_TAG: String = "anthropic-key"
 
 /**
  * Receipt AI: the account's AI scans this month, once the server has reported them (signed in only), then the
  * personal Anthropic key: its title with the green "Active" while receipts can be read with AI, the masked field with
- * its clear button, and Save Key ("Saved ✓" for two seconds after). The footer in Android's words.
+ * its clear button, and Save Key ("Saved" with a green tick for two seconds after). The footer in Android's words.
  */
 @Composable
 internal fun receiptAiSection(
@@ -74,15 +76,26 @@ internal fun receiptAiSection(
         listOfNotNull(
             rows.balance?.let { balance -> { position: RowPosition -> ScansRow(position, balance, locale) } },
             { position: RowPosition -> KeyRow(position, rows, active, actions) },
+            // OWNER REVIEW: withdraws "Continue" on the AI scan notice; shown only while that choice is remembered.
+            rows.aiChoiceRemembered.takeIf { it }?.let {
+                { position: RowPosition ->
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_forget_ai_choice),
+                        actions.forgetAiChoice,
+                        symbol = "sparkles",
+                        modifier = Modifier.testTag(FORGET_AI_CHOICE_TAG),
+                    )
+                }
+            },
         ),
-        headerSymbol = "doc.text.viewfinder",
         footer = stringResource(R.string.settings_receipt_ai_footer, ScanBalance.DEFAULT_PER_MONTH),
     )
 }
 
 /**
- * iOS `LabeledContent { Text(resets) } label: { Label("AI scans", systemImage: "sparkles"); Text(summary) }`: the
- * sparkles beside "AI scans" over "3 of 4 left this month", and "Resets 1 Nov" (the UTC date) at the trailing edge.
+ * iOS `LabeledContent { Text(resets) } label: { Label("AI Scans", systemImage: "sparkles"); Text(summary) }`: the
+ * sparkles beside "AI Scans" over "3 of 4 left this month", and "Resets 1 Nov" (the UTC date) at the trailing edge.
  */
 @Composable
 private fun ScansRow(
@@ -119,26 +132,34 @@ private fun KeyRow(
                 Symbol("sparkles", 14f, tokens.brand)
                 BasicText(title, Modifier.weight(1f), style = appText(15f, colors.text))
                 if (active) {
-                    BasicText(
-                        stringResource(R.string.settings_key_active),
-                        Modifier
-                            .background(tokens.system.green, StyleMetrics.Capsule)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = appText(12f, Color.White, FontWeight.SemiBold),
-                    )
+                    // A green tick beside the word (iOS): white on green didn't pass contrast.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Symbol("checkmark.circle.fill", 12f, tokens.system.green)
+                        BasicText(
+                            stringResource(R.string.settings_key_active),
+                            style = appText(12f, formSecondaryText(), FontWeight.SemiBold),
+                        )
+                    }
                 }
             }
             KeyField(rows, title, actions)
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.weight(1f))
                 val label = stringResource(if (rows.keySaved) R.string.settings_key_saved else R.string.settings_save_key)
-                val color = if (rows.keySaved) tokens.system.green else tokens.brand
-                BasicText(
-                    label,
+                val color = if (rows.keySaved) formSecondaryText() else tokens.brand
+                Row(
                     Modifier.clickable(enabled = rows.canSaveKey, role = Role.Button, onClick = actions.saveKey),
-                    // Off, it dims as iOS dims a disabled button (settings-2's "Save Key").
-                    style = appText(14f, if (rows.canSaveKey) color else color.copy(alpha = 0.5f), FontWeight.SemiBold),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    // Saved: a green tick beside the word, as iOS (green text didn't pass contrast).
+                    if (rows.keySaved) Symbol("checkmark.circle.fill", 14f, tokens.system.green)
+                    BasicText(
+                        label,
+                        // Off, it dims as iOS dims a disabled button (settings-2's "Save Key").
+                        style = appText(14f, if (rows.canSaveKey) color else color.copy(alpha = 0.5f), FontWeight.SemiBold),
+                    )
+                }
             }
         }
     }
@@ -193,6 +214,13 @@ private fun KeyField(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
+                // Done saves the key as Save Key does, never an empty field, and closes the keyboard (iOS's Return,
+                // ViewsSettingsView.swift:658-659).
+                keyboardActions =
+                    KeyboardActions(onDone = {
+                        if (rows.canSaveKey) actions.saveKey()
+                        defaultKeyboardAction(ImeAction.Done)
+                    }),
             )
         }
         if (rows.canClearKey) {

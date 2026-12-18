@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -35,6 +36,7 @@ import com.mwbm.clearlist.core.database.dao.ReceiptDao
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.OcrLine
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -99,6 +101,8 @@ class ReceiptReviewFlowTest {
             override fun photo(bitmap: Bitmap): ReceiptPhoto =
                 object : ReceiptPhoto {
                     override suspend fun uploadJpeg(): ByteArray? = null
+
+                    override suspend fun redactable(): RedactablePhoto? = null
 
                     override suspend fun recognisedLines(): List<OcrLine> =
                         listOf(OcrLine("TESCO", 1f), OcrLine("MILK 1.45", 0.98f), OcrLine("BREAD 1.40", 0.7f), OcrLine("TOTAL 2.85", 1f))
@@ -170,12 +174,13 @@ class ReceiptReviewFlowTest {
         inSheet("BREAD").assertExists()
         compose.onNode(hasScrollToNodeAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Store"))
         // The bread was read with low confidence.
-        inSheet("1 item needs review").assertExists()
+        inSheet("1 item to review").assertExists()
         compose.onNode(hasSetTextAction() and hasText("TESCO")).performTextReplacement("Tesco Extra")
         compose.waitForIdle()
         inSheet("Save Receipt").performClick()
         waitFor { !shows("Review Receipt") }
-        waitFor { shows("Tesco Extra") }
+        // The card is spoken as one line (FL2-S7): the store leads its content description.
+        waitFor { compose.onAllNodes(hasContentDescription("Tesco Extra", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
         val saved = runBlocking { receipts.newestReceipts(5) }.map { it.toDomain() }.single()
         assertEquals("Tesco Extra", saved.storeName)
@@ -203,7 +208,7 @@ class ReceiptReviewFlowTest {
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${party.id}"))) }
         waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Scan Receipt") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText("Scan Receipt…") and hasAnyAncestor(isPopup())).performClick()
         waitFor { shows("Add Receipt") }
         compose.onNodeWithText("Upload Screenshot or Photo").performClick()
         compose.waitForIdle()
@@ -214,9 +219,9 @@ class ReceiptReviewFlowTest {
         }
         waitFor { shows("Review Receipt") }
         inSheet("Save Receipt").performClick()
-        waitFor { shows("Check off grocery items?") }
-        compose.onNodeWithText("Found 1 matching items in Party.").assertExists()
-        compose.onNodeWithText("Check Off 1 Items").performClick()
+        waitFor { shows("Check Off Grocery Items?") }
+        compose.onNodeWithText("Found 1 matching item in Party.").assertExists()
+        compose.onNodeWithText("Check Off 1 Item").performClick()
         waitFor { !shows("Review Receipt") }
         waitFor { runBlocking { items.items("", party.id) }.single().isChecked }
         // The permanent list, which a scan with no list of its own checks off, keeps its bread.
@@ -240,9 +245,9 @@ class ReceiptReviewFlowTest {
         }
         scanFromReceipts()
         inSheet("Save Receipt").performClick()
-        waitFor { shows("Check off grocery items?") }
-        compose.onNodeWithText("Found 1 matching items in Weekly Shop.").assertExists()
-        compose.onNodeWithText("Check Off 1 Items").performClick()
+        waitFor { shows("Check Off Grocery Items?") }
+        compose.onNodeWithText("Found 1 matching item in Weekly Shop.").assertExists()
+        compose.onNodeWithText("Check Off 1 Item").performClick()
         waitFor { !shows("Review Receipt") }
         waitFor { runBlocking { items.items("", weekly.id) }.single { it.name == "Bread" }.isChecked }
         assertTrue(runBlocking { items.items("", weekly.id) }.single { it.name == "Eggs" }.let { !it.isChecked })

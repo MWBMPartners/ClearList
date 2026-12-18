@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -286,7 +287,7 @@ private fun PlaceRows(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = MinTouch)
                 .testTag(PlanTags.PLACE)
                 .clickable(enabled = !readOnly, onClickLabel = hint, role = Role.Button) { onFindPlace(place.name) }
                 .semantics { contentDescription = spoken },
@@ -305,7 +306,7 @@ private fun PlaceRows(
             BasicText(
                 stringResource(R.string.plan_remove_place),
                 Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = MinTouch)
                     .testTag(PlanTags.PLACE_REMOVE)
                     .clickable(role = Role.Button, onClick = actions.removePlace),
                 style = systemText(ClearlistTheme.tokens.system.red),
@@ -317,7 +318,7 @@ private fun PlaceRows(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = MinTouch)
                 .testTag(PlanTags.PLACE_SEARCH)
                 .clickable(enabled = !readOnly, role = Role.Button) { onFindPlace(query.orEmpty()) },
             horizontalArrangement = Arrangement.spacedBy(8.dp),

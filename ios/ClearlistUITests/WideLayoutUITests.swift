@@ -40,7 +40,7 @@ final class WideLayoutUITests: XCTestCase {
         XCTAssertTrue(waitUntil { row.isHittable }, "On its side, Lists shows beside the list")
         XCTAssertTrue(addItem.exists, "The list is still open")
         XCTAssertTrue(row.isSelected, "Its row is marked as the open list")
-        XCTAssertFalse(app.staticTexts["Choose a list"].exists)
+        XCTAssertFalse(app.staticTexts["Choose a List"].exists)
         capture("Pro Max landscape: Lists beside the open list", app: app)
 
         XCUIDevice.shared.orientation = .portrait
@@ -52,7 +52,7 @@ final class WideLayoutUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil { row.isHittable })
         XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(app.staticTexts["Choose a list"].waitForExistence(timeout: 5), "Back to Lists closed the list")
+        XCTAssertTrue(app.staticTexts["Choose a List"].waitForExistence(timeout: 5), "Back to Lists closed the list")
         XCTAssertFalse(row.isSelected)
     }
 
@@ -67,7 +67,7 @@ final class WideLayoutUITests: XCTestCase {
 
         let empty = app.otherElements["lists-empty-detail"]
         XCTAssertTrue(empty.waitForExistence(timeout: 5), "With no list open, the right side says where lists open")
-        XCTAssertTrue(app.staticTexts["Choose a list"].exists)
+        XCTAssertTrue(app.staticTexts["Choose a List"].exists)
         XCTAssertTrue(app.buttons["empty-detail-new-list"].isHittable)
         XCTAssertFalse(row.isSelected)
         capture("iPad: nothing open", app: app)

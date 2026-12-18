@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -111,6 +112,8 @@ class VoiceInputFlowTest {
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
         waitFor { runBlocking { lists.allLists() }.isNotEmpty() }
         val groceries = runBlocking { lists.allLists() }.single().toDomain()
+        // The tip shows from a list's first item on (an empty list's own message points at the add bar).
+        runBlocking { store.edit(groceries.key) { saveItem(ListItem(name = "Bread")) } }
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${groceries.id}"))) }
         waitFor { tagShows("add-item") }
         // The list's first opening counts towards the tip.

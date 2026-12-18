@@ -25,7 +25,7 @@
         the Schedule sheet's footers, ServicesListAlerts.swift and list-notify, ServicesLocationService.swift, the Live
         Activity).
     -->
-    <string name="channel_reminders_description">When a list resets on its schedule, and its completion reminder while items are still unticked.</string>
+    <string name="channel_reminders_description">When a list resets on its schedule, and its completion reminder while items are still to collect.</string>
     <string name="channel_due_items_description">When an item\'s due date comes: on your lists, and on shared lists the items given to you or to no one.</string>
     <string name="channel_shared_lists_description">When someone on a list you share gives you items, collects items, is at the shop or leaves notes.</string>
     <string name="channel_store_arrival_description">When you arrive at a store you saved, to start shopping for its list.</string>
@@ -33,6 +33,6 @@
     <string name="channel_event_countdown_description">A countdown on the lock screen in the last hour before a list\'s event.</string>
     <string name="channel_trip_now_next_description">Your trip\'s next plan and when to leave, while a trip is on.</string>
     <string name="channel_trip_leave_description">A reminder 10 minutes before you need to set off for your next plan.</string>
-    <!-- The event countdown notification (EventCountdownActivityWidget.swift:56). -->
+    <!-- The event countdown notification (EventCountdownActivityWidget.swift:72). -->
     <string name="event_countdown_title">Starts soon · %1$s</string>
 </resources>

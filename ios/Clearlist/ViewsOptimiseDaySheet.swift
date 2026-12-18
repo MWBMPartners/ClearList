@@ -52,8 +52,12 @@ struct OptimiseDaySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.accessibilityIdentifier("optimise-close")
+                // Cancel only while travel times load. After that the buttons below are the way out (Use This Order or Keep
+                // Current Order, or Done when the day is already quickest): Cancel would do the same as Keep or Done.
+                if run == nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("optimise-close")
+                    }
                 }
             }
         }

@@ -95,18 +95,27 @@ struct BookingBackend {
     var resolvePlace: @MainActor (String) async -> Place?
     /// A PDF's first page as a JPEG, nil when it can't be rendered.
     var firstPageJPEG: @MainActor (Data) async -> Data?
+    /// A PDF's text, page by page (at most `BookingPDF.maxPages` pages), read on the phone (DV-03). Empty when it has none.
+    var pdfPageTexts: @MainActor (Data) -> [String]
     var now: @MainActor () -> Date
+    /// Paints a photo over on the phone and hands the upload to the scan (GDPR sweep DV-02). Nil sends the photo as
+    /// it is: only for tests and the UI-test seed, whose parse is a fixture. The app's `live` always sets it.
+    var redactPhoto: (@MainActor (Data, @MainActor (RedactedUpload) async throws -> SupabaseBookingResponse) async throws -> SupabaseBookingResponse)?
 
     init(isSignedIn: @escaping @MainActor () -> Bool,
          parse: @escaping @MainActor ([String: Any]) async throws -> SupabaseBookingResponse,
          resolvePlace: @escaping @MainActor (String) async -> Place? = { _ in nil },
          firstPageJPEG: @escaping @MainActor (Data) async -> Data? = { _ in nil },
-         now: @escaping @MainActor () -> Date = { Date() }) {
+         pdfPageTexts: @escaping @MainActor (Data) -> [String] = { _ in [] },
+         now: @escaping @MainActor () -> Date = { Date() },
+         redactPhoto: (@MainActor (Data, @MainActor (RedactedUpload) async throws -> SupabaseBookingResponse) async throws -> SupabaseBookingResponse)? = nil) {
         self.isSignedIn = isSignedIn
         self.parse = parse
         self.resolvePlace = resolvePlace
         self.firstPageJPEG = firstPageJPEG
+        self.pdfPageTexts = pdfPageTexts
         self.now = now
+        self.redactPhoto = redactPhoto
     }
 }
 
@@ -123,7 +132,9 @@ extension BookingBackend {
                              record: { ScanAllowance.shared.record($0, lease: $1) },
                              refresh: { Task { await ScanAllowance.shared.refresh() } }),
             resolvePlace: { await PlanPlaceResolver.resolve($0, near: nil) },
-            firstPageJPEG: { data in await ReceiptPDF.firstPage(data: data)?.receiptUploadJPEG() })
+            firstPageJPEG: { data in await ReceiptPDF.firstPage(data: data)?.receiptUploadJPEG() },
+            pdfPageTexts: { BookingPDFText.pageTexts(of: $0, maxPages: BookingPDF.maxPages) },
+            redactPhoto: { jpeg, send in try await PhotoRedaction.scan(jpeg: jpeg, send: send) })
     }
 
     /// `live`'s parse step, with the manager and the allowance it reports to passed in (so a test can give both).
@@ -178,7 +189,7 @@ enum BookingImportService {
         var wasCut = false
         var firstPageOnly = false
         var scan: BookingScanSource
-        var pdfData: Data?
+        var photoJPEG: Data?
         switch source {
         case .text(let raw):
             let prepared = BookingInbox.prepare(raw)
@@ -186,17 +197,22 @@ enum BookingImportService {
             wasCut = prepared.wasCut
             scan = .text(prepared.text)
         case .image(let jpeg):
+            photoJPEG = jpeg
             scan = .imageBase64(jpeg.base64EncodedString())
         case .pdf(let data):
-            switch BookingPDF.inspect(data) {
-            case .unreadable:
-                return .failed(message: lockedPDFMessage, refunded: false)
-            case .sendWhole:
-                scan = .pdfBase64(data.base64EncodedString())
-                pdfData = data
-            case .firstPageOnly:
+            // DV-03: the PDF's bytes never leave the phone. Its text layer goes as booking text (the server placeholders
+            // it); a PDF with no usable text goes as a painted photo of page 1.
+            if BookingPDF.inspect(data) == .unreadable { return .failed(message: lockedPDFMessage, refunded: false) }
+            switch BookingPDFText.route(pageTexts: backend.pdfPageTexts(data)) {
+            case .text(let text):
+                let prepared = BookingInbox.prepare(text)
+                guard prepared.text.utf16.count >= 20 else { return .failed(message: tooShortMessage, refunded: false) }
+                wasCut = prepared.wasCut
+                scan = .text(prepared.text)
+            case .firstPagePhoto:
                 guard let jpeg = await backend.firstPageJPEG(data) else { return .failed(message: lockedPDFMessage, refunded: false) }
                 firstPageOnly = true
+                photoJPEG = jpeg
                 scan = .imageBase64(jpeg.base64EncodedString())
             }
         }
@@ -204,18 +220,17 @@ enum BookingImportService {
         func body(_ scan: BookingScanSource) -> [String: Any] {
             SupabaseManager.bookingScanBody(source: scan, today: today, locale: locale, trip: trip)
         }
-        do {
-            let response: SupabaseBookingResponse
-            do {
-                response = try await backend.parse(body(scan))
-            } catch SupabaseError.httpError(let status, let message) where status == 413 && message == pdfTooLongMessage && pdfData != nil {
-                // The server's token preflight refused the whole PDF (refunded): read page 1 instead.
-                guard let data = pdfData, let jpeg = await backend.firstPageJPEG(data) else {
-                    return .failed(message: message, refunded: true)
-                }
-                firstPageOnly = true
-                response = try await backend.parse(body(.imageBase64(jpeg.base64EncodedString())))
+        /// A photo goes painted, with its OCR text and the plan's digest; text and PDFs as before.
+        func send(_ scan: BookingScanSource, photo: Data?) async throws -> SupabaseBookingResponse {
+            guard let photo, let redact = backend.redactPhoto else { return try await backend.parse(body(scan)) }
+            return try await redact(photo) { upload in
+                let painted = BookingScanSource.imageBase64(upload.jpeg.base64EncodedString())
+                return try await backend.parse(SupabaseManager.bookingScanBody(source: painted, today: today, locale: locale,
+                                                                               trip: trip, redaction: upload))
             }
+        }
+        do {
+            let response = try await send(scan, photo: photoJPEG)
             guard let booking = response.booking else { return .failed(message: BookingImportError.unavailableMessage, refunded: false) }
             let entries = booking.entries.map(BookingSanitizer.entry).compactMap { $0.bounded() }
             guard !entries.isEmpty else { return .failed(message: noBookingMessage, refunded: false) }
@@ -234,6 +249,9 @@ enum BookingImportService {
             return .failed(message: limit.errorDescription ?? limit.message, refunded: false)
         case let error as BookingImportError:
             return .failed(message: error.errorDescription ?? BookingImportError.unavailableMessage, refunded: false)
+        case let failure as PhotoRedactionFailure:
+            // The photo stayed on the phone: no scan was reserved.
+            return .failed(message: failure.errorDescription ?? PhotoRedactionFailure.message, refunded: false)
         case SupabaseError.rateLimited(let message):
             return .failed(message: message, refunded: false)
         case SupabaseError.httpError(let status, let message):
@@ -282,9 +300,11 @@ enum BookingImportService {
 // MARK: - Text for the screens
 
 extension BookingText {
-    /// "Added 3 plans to Spring tour" / "Added 1 plan to Spring tour".
+    /// "Added 3 plans to Spring tour" / "Added 1 plan to Spring tour". Only the count is inflected: the trip's name
+    /// stays out of the Markdown, which would eat a name's `*`, `_` or `[…](…)`.
     static func addedMessage(count: Int, trip: String) -> String {
-        "Added \(count) \(count == 1 ? "plan" : "plans") to \(trip)"
+        let plans = String(AttributedString(localized: "^[\(count) plan](inflect: true)").characters)
+        return "Added \(plans) to \(trip)"
     }
 }
 
@@ -833,11 +853,14 @@ nonisolated enum BookingRowText {
     }
 
     /// What VoiceOver reads for the row: `label`, then the row's badges, which are only drawn (the row ignores its
-    /// children): ", already in the trip" and ", check the time: the time zone was guessed".
-    static func spokenLabel(_ draft: BookingDraft, targetLine: String, locale: Locale = .current) -> String {
+    /// children): ", already in the trip" and ", check the time: the time zone was guessed". F8 §2: ", near Cape Town:
+    /// check the stop" for a hotel near another stop than its dates (`BookingReview.nearStop`).
+    static func spokenLabel(_ draft: BookingDraft, targetLine: String, nearStop: String? = nil,
+                            locale: Locale = .current) -> String {
         var text = label(draft, targetLine: targetLine, locale: locale)
         if draft.flags.duplicate { text += ", already in the trip" }
         if draft.flags.zoneGuessed { text += ", check the time: the time zone was guessed" }
+        if let nearStop { text += ", near \(nearStop): check the stop" }
         return text
     }
 }

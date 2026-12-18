@@ -57,7 +57,7 @@ struct BasketTrackerView: View {
             CreateBasketSheet()
         }
         .confirmationDialog(
-            "Delete \"\(basketToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.name : nil } ?? "basket")\"?",
+            "Delete “\(basketToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.name : nil } ?? "basket")”?",
             isPresented: Binding(
                 get: { basketToDelete != nil },
                 set: { if !$0 { basketToDelete = nil } }
@@ -112,13 +112,13 @@ struct BasketTrackerView: View {
 
         return HStack(spacing: 14) {
             Text(basket.emoji)
-                .font(.app(size: 32))
+                .appFont(size: 32)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(basket.name)
-                    .font(.app(size: 16, weight: .semibold))
-                Text("\(basket.trackedItems.count) items")
-                    .font(.app(size: 13))
+                    .appFont(size: 16, weight: .semibold)
+                Text("^[\(basket.trackedItems.count) item](inflect: true)")
+                    .appFont(size: 13)
                     .foregroundStyle(.secondary)
             }
 
@@ -126,13 +126,13 @@ struct BasketTrackerView: View {
 
             if let cost = latestCost {
                 Text("\((cost).asCurrency)")
-                    .font(.app(size: 16, weight: .bold))
+                    .appFont(size: 16, weight: .bold)
                     .monospacedDigit()
                     .foregroundStyle(accentColor)
             }
 
             Image(systemName: "chevron.right")
-                .font(.app(size: 13, weight: .semibold))
+                .appFont(size: 13, weight: .semibold)
                 .foregroundStyle(.quaternary)
         }
         .padding(14)
@@ -142,25 +142,15 @@ struct BasketTrackerView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "basket.fill")
-                .font(.app(size: 48))
-                .foregroundStyle(accentColor.opacity(0.6))
-            Text("Track Basket Costs")
-                .font(.app(size: 20, weight: .bold))
-            Text("Create a basket of items you buy regularly\nand track how the total cost changes.")
-                .font(.app(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView {
+            Label("Track Basket Costs", systemImage: "basket.fill")
+        } description: {
+            Text("Create a basket of items you buy regularly and track how the total cost changes.")
+        } actions: {
             Button { showCreateSheet = true } label: {
-                Label("Create Basket", systemImage: "plus")
-                    .accentButton(color: accentColor)
+                Label("Create Basket…", systemImage: "plus")
             }
-            .buttonStyle(.tactile)
-            .padding(.horizontal, 48)
-            Spacer()
-            Spacer()
+            .buttonStyle(.borderedProminent)
         }
     }
 }
@@ -199,7 +189,7 @@ private struct CreateBasketSheet: View {
                     }
     
                     Section("Items (\(selectedItems.count))") {
-                        TextField("Search receipt items...", text: $searchText)
+                        TextField("Search receipt items", text: $searchText)
     
                         if !searchText.isEmpty {
                             let matches = searchReceiptItems(query: searchText)
@@ -228,12 +218,12 @@ private struct CreateBasketSheet: View {
                                     HStack(spacing: 4) {
                                         Text(item.emoji)
                                         Text(item.displayName.capitalized)
-                                            .font(.app(size: 14, weight: .medium))
+                                            .appFont(size: 14, weight: .medium)
                                         Button {
                                             withAnimation { selectedItems.removeAll { $0.id == item.id } }
                                         } label: {
                                             Image(systemName: "xmark.circle.fill")
-                                                .font(.app(size: 14))
+                                                .appFont(size: 14)
                                                 .foregroundStyle(.secondary)
                                                 .frame(width: 44, height: 44)
                                                 .contentShape(Rectangle())
@@ -258,8 +248,8 @@ private struct CreateBasketSheet: View {
                                 HStack {
                                     Image(systemName: "sparkles")
                                         .foregroundStyle(accentColor)
-                                    Text("Use \"Weekly Essentials\" template")
-                                        .font(.app(size: 15, weight: .medium))
+                                    Text("Use “Weekly Essentials” Template")
+                                        .appFont(size: 15, weight: .medium)
                                         .foregroundStyle(Color.primary)
                                 }
                             }
@@ -399,7 +389,7 @@ struct BasketDetailView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Basket Cost Over Time")
-                .font(.app(size: 17, weight: .bold))
+                .appFont(size: 17, weight: .bold)
 
             periodPicker
 
@@ -407,23 +397,30 @@ struct BasketDetailView: View {
                 // Percentage change
                 if let first = data.first, let last = data.last, first.cost > 0 {
                     let change = ((last.cost - first.cost) / first.cost) * 100
+                    // Capped as Analytics caps it, so a tiny first cost can't show "39900%".
+                    let changeText = abs(change) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(change)))%"
                     HStack(spacing: 8) {
                         Text("\((last.cost).asCurrency)")
-                            .font(.app(size: 28, weight: .bold))
+                            .appFont(size: 28, weight: .bold)
                             .monospacedDigit()
 
+                        // As Analytics' change: a rise in the warning colour, a fall with a green arrow.
                         HStack(spacing: 3) {
                             Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
-                            Text("\(String(format: "%.0f", abs(change)))%")
+                                .foregroundStyle(change >= 0 ? Color.warningText : Color.green)
+                            Text(changeText)
                         }
-                        .font(.app(size: 13, weight: .semibold))
-                        .foregroundStyle(change >= 0 ? .red : .green)
+                        .appFont(size: 13, weight: .semibold)
+                        .foregroundStyle(change >= 0 ? Color.warningText : Color.primary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(
-                            (change >= 0 ? Color.red : Color.green).opacity(0.12),
+                            (change >= 0 ? Color.orange : Color.green).opacity(0.12),
                             in: Capsule()
                         )
+                        // VoiceOver reads it as one phrase, the direction in words.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(change >= 0 ? "Up \(changeText)" : "Down \(changeText)")
                     }
                 }
 
@@ -469,7 +466,7 @@ struct BasketDetailView: View {
                 }
             } else {
                 Text("Need more receipts to show trend")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
                     .frame(height: 100)
                     .frame(maxWidth: .infinity)
@@ -492,26 +489,26 @@ struct BasketDetailView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Items")
-                .font(.app(size: 17, weight: .bold))
+                .appFont(size: 17, weight: .bold)
 
             ForEach(basket.trackedItems, id: \.persistentModelID) { item in
                 HStack(spacing: 10) {
                     Text(item.emoji)
-                        .font(.app(size: 24))
+                        .appFont(size: 24)
 
                     Text(item.displayName.capitalized)
-                        .font(.app(size: 15, weight: .medium))
+                        .appFont(size: 15, weight: .medium)
 
                     Spacer()
 
                     if let info = itemPrices[item.normalizedItemName] {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("\((info.price).asCurrency)")
-                                .font(.app(size: 15, weight: .semibold))
+                                .appFont(size: 15, weight: .semibold)
                                 .monospacedDigit()
                             if !info.store.isEmpty {
                                 Text(info.store)
-                                    .font(.app(size: 11))
+                                    .appFont(size: 11)
                                     .foregroundStyle(.tertiary)
                             }
                         }
@@ -540,33 +537,45 @@ struct BasketDetailView: View {
                biggest.change > 0 || best.change < 0 {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Highlights")
-                        .font(.app(size: 17, weight: .bold))
+                        .appFont(size: 17, weight: .bold)
 
                     if biggest.change > 0 {
+                        let changeText = biggest.change >= 1000 ? "999%+" : "\(String(format: "%.0f", biggest.change))%"
                         HStack(spacing: 8) {
                             Text("📈")
                             Text("Biggest increase:")
                                 .foregroundStyle(.secondary)
                             Text("\(biggest.emoji) \(biggest.name.capitalized)")
-                                .font(.app(size: 15, weight: .medium))
+                                .appFont(size: 15, weight: .medium)
                             Spacer()
-                            Text("+\(String(format: "%.0f", biggest.change))%")
-                                .font(.app(size: 14, weight: .semibold))
-                                .foregroundStyle(.red)
+                            HStack(spacing: 3) {
+                                Image(systemName: "arrow.up")
+                                Text(changeText)
+                            }
+                            .appFont(size: 14, weight: .semibold)
+                            .foregroundStyle(Color.warningText)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Up \(changeText)")
                         }
                     }
 
                     if best.change < 0 {
+                        let changeText = "\(String(format: "%.0f", abs(best.change)))%"
                         HStack(spacing: 8) {
                             Text("📉")
                             Text("Best saving:")
                                 .foregroundStyle(.secondary)
                             Text("\(best.emoji) \(best.name.capitalized)")
-                                .font(.app(size: 15, weight: .medium))
+                                .appFont(size: 15, weight: .medium)
                             Spacer()
-                            Text("\(String(format: "%.0f", best.change))%")
-                                .font(.app(size: 14, weight: .semibold))
-                                .foregroundStyle(.green)
+                            HStack(spacing: 3) {
+                                Image(systemName: "arrow.down")
+                                    .foregroundStyle(.green)
+                                Text(changeText)
+                            }
+                            .appFont(size: 14, weight: .semibold)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Down \(changeText)")
                         }
                     }
                 }

@@ -15,10 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.OptimiseEdits
 import com.mwbm.clearlist.core.data.OptimiseUndo
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelCache
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TravelMatrix
 import com.mwbm.clearlist.core.data.TravelQuota
+import com.mwbm.clearlist.core.data.TripAiAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.InPlacePrompts
@@ -27,18 +29,22 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.featureslogic.TripAiSnapshot
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.VoteTally
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.network.HttpResponse
+import com.mwbm.clearlist.core.network.TripAiState
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +64,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The seeded "Spring tour" (iOS `UITestTripSeed`) as the screens read it, at the time of iOS's captures: Thursday 12 November 2026,
@@ -212,7 +219,51 @@ internal class TripHarness(
     private val optimiseLoads: Boolean = false,
     /** The ideas board's votes the screens read (M9c); the actions below keep this account's vote in it as the store does. */
     initialVotes: TripVotes = TripVotes(),
+    /** AI suggestions (AI trips A2): the state the screens read (null: nothing shows). Decisions answer as the server does ([TripAiGallery.after]). */
+    initialAi: TripAiState? = null,
 ) {
+    var aiState by mutableStateOf(initialAi)
+    var aiBusy by mutableStateOf(false)
+
+    /** What the probe answered, and whether the person is signed in (the sparkle needs both; AI trips A3). */
+    var aiAvailable by mutableStateOf<Boolean?>(if (initialAi != null) true else null)
+    var aiSignedIn by mutableStateOf(true)
+
+    /** The Suggest Itinerary sheet's source: answers as the server does and mirrors what it holds onto [aiState]. */
+    val aiSource = FakeTripAi(initialAi).also { source -> source.mirror = { aiState = it } }
+
+    /** Whether the trip still has unsent plans (the sheet waits), and the members' names for another admin's run. */
+    var aiUnsent = false
+    val aiNames = mutableMapOf<UUID, String>()
+    var aiBegins = 0
+    var aiEnds = 0
+
+    /** Whether an accepted draft of a local trip becomes a plan, as [com.mwbm.clearlist.core.data.TripAiLocalApply] makes it (AI trips A4). */
+    var aiApplies = false
+
+    private fun applyAccepted(state: TripAiState) {
+        for (draft in state.suggestions) {
+            val id = draft.acceptedItemId ?: continue
+            if (draft.status != "accepted" || items.values.any { all -> all.any { it.id == id } }) continue
+            val here = items[draft.listId].orEmpty()
+            val plan =
+                ListItem(
+                    id = id,
+                    name = draft.name,
+                    sortOrder = (here.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+                    dayDate = draft.dayDate,
+                    startAt = draft.startAt,
+                    endAt = draft.endAt,
+                )
+            items = items + (draft.listId to here + plan)
+        }
+    }
+
+    /** The decisions the screens made, in order. */
+    val aiActions = mutableListOf<TripAiAction>()
+
+    /** A result for the next decisions instead of the server's (`checks_required`, a refusal): given the action, null to answer as the server does. */
+    var aiScript: (TripAiAction) -> TripAiResult? = { null }
     var votes by mutableStateOf(initialVotes)
     val votesShownFor = mutableListOf<UUID>()
     var lists by mutableStateOf(seeded.lists)
@@ -223,6 +274,19 @@ internal class TripHarness(
     var shiftLater by mutableStateOf(true)
     var readOnly by mutableStateOf(false)
     var alert by mutableStateOf<TripAlert?>(null)
+
+    /** Whether Find a Place is offered (the places client is configured); off unless a test turns it on. */
+    var canFindPlace by mutableStateOf(false)
+
+    /** Find a Place's canned search (iOS `UITestPlaceSeed`): the places whose names hold the query, and what it shows. */
+    var places: List<Place> = emptyList()
+    var placeSearch by mutableStateOf(PlaceSearch.State())
+
+    /** The point the last search looked near (F7 §3). */
+    var placeNear: com.mwbm.clearlist.core.featureslogic.TravelPoint? = null
+
+    /** F8 §3: the stop suggestions each added stay resolved, as its form carried them to be counted. */
+    val staySuggestions = mutableListOf<List<Pair<com.mwbm.clearlist.core.featureslogic.SuggestionTally.Kind, Boolean>>>()
 
     /** The phone's zone, as the screens read it (London unless a test moves the phone). */
     var deviceZone by mutableStateOf(TripGallery.LONDON)
@@ -256,10 +320,13 @@ internal class TripHarness(
                 travelRevision = travelRevision,
                 readOnly = readOnly,
                 votes = votes,
+                ai = TripAiUi(aiState, aiBusy, aiAvailable, aiSignedIn),
                 undo = undo,
                 optimise = optimise,
                 optimiseUndo = optimiseUndo,
                 alert = alert,
+                canFindPlace = canFindPlace,
+                placeSearch = placeSearch,
                 now = TripGallery.NOW,
                 deviceZone = deviceZone,
             )
@@ -283,12 +350,52 @@ internal class TripHarness(
                 calls += "move $item $day"
                 update(stop) { TripPlanEdits.move(it, item, day, zone(stop), shiftLater) }
             },
+            setTime = { stop, item, minute ->
+                calls += "time $item $minute"
+                update(stop) { TripPlanEdits.setTime(it, item, minute, zone(stop), shiftLater) }
+            },
+            planIdea = { stop, item, day, minute ->
+                calls += "plan idea $item $day $minute"
+                update(stop) { all ->
+                    val moved = TripPlanEdits.move(all, item, day, zone(stop), shiftLater)
+                    if (minute != null) TripPlanEdits.setTime(moved, item, minute, zone(stop), shiftLater) else moved
+                }
+            },
             drop = { stop, payloads, day ->
                 val here = items[stop].orEmpty().map { it.id }.toSet()
                 val ids = payloads.mapNotNull(com.mwbm.clearlist.core.featureslogic.PlanDrag::plan).filter { it in here }
                 ids.forEach { id -> update(stop) { TripPlanEdits.move(it, id, day, zone(stop), shiftLater) } }
                 ids.isNotEmpty()
             },
+            ai =
+                TripAiActions(
+                    begin = { aiBegins++ },
+                    end = { aiEnds++ },
+                    sheet =
+                        TripAiSheetPorts(
+                            source = aiSource,
+                            snapshot = { TripAiSnapshot.snapshot(root, lists, items) },
+                            hasUnsent = { aiUnsent },
+                            memberName = { aiNames[it] },
+                            // The server steps run to their end at once, as a view model's scope would: nothing here waits.
+                            launch = { block -> runBlocking { block() } },
+                            now = { TripAiGallery.SERVER_TIME },
+                            pollInterval = 1.seconds,
+                        ),
+                    perform = { action ->
+                        aiActions += action
+                        aiScript(action) ?: run {
+                            val held = aiState
+                            if (held == null) {
+                                TripAiResult.Skipped
+                            } else {
+                                aiState = TripAiGallery.after(held, action).first
+                                if (aiApplies && action is TripAiAction.Accept) applyAccepted(aiState!!)
+                                TripAiResult.Done
+                            }
+                        }
+                    },
+                ),
             votesShown = { votesShownFor += it },
             setVote = { stop, item, voted ->
                 calls += "vote $item $voted"
@@ -372,6 +479,36 @@ internal class TripHarness(
                 if (shrunk != null) {
                     items = items + (nodeId to shrunk.items)
                     undo = shrunk.undo
+                }
+            },
+            placeQuery = { query, near ->
+                placeNear = near
+                val found = places.filter { query.isNotBlank() && it.name.contains(query.trim(), ignoreCase = true) }
+                val suggestions = found.mapIndexed { index, place -> PlaceSearch.Suggestion(index, place.name, place.address.orEmpty()) }
+                placeSearch = PlaceSearch.State(query, suggestions)
+            },
+            resolvePlace = { suggestion -> places.firstOrNull { it.name == suggestion.title } },
+            addStay = { stop, form ->
+                calls += "addStay ${form.name} ${form.firstDay} ${form.lastDay}"
+                staySuggestions.add(form.suggestions)
+                val first = form.firstDay
+                val last = form.lastDay
+                if (first != null && last != null) {
+                    val drafts = TripStay.drafts(form.name, form.place, first, last, zone(stop), stop.toString())
+                    update(stop) { existing ->
+                        existing +
+                            drafts.mapIndexed { index, draft ->
+                                ListItem(
+                                    name = draft.name,
+                                    emoji = "",
+                                    sortOrder = existing.size + index,
+                                    dayDate = draft.dayDate,
+                                    startAt = draft.start?.let(Instant::ofEpochSecond),
+                                    place = draft.place,
+                                    createdAt = TripGallery.NOW,
+                                )
+                            }
+                    }
                 }
             },
             undoShrink = {

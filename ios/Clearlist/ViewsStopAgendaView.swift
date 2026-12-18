@@ -7,6 +7,12 @@
 //  header per day). Plans drag onto a day header, a day chip, the Ideas chip or the Ideas header to move there (every
 //  drag has the menu equivalents on the card), and the add bar adds to what the selection shows.
 //
+//  The agenda is a plain `VStack`, not a `LazyVStack`: a lazy stack guesses the height of the rows it hasn't built, and
+//  with AI suggestion cards (several times a plan's height, and changing height as they're decided) its placement never
+//  settled, so All could hang at 100% CPU (docs/IOS_RECOMMENDED_CHANGES.md 1.47). A stop's agenda is short enough to
+//  lay out whole; the sticky headers are drawn with `AgendaSection`, which moves them where they're drawn, never in
+//  layout, so scrolling lays nothing out.
+//
 
 import SwiftData
 import SwiftUI
@@ -45,20 +51,56 @@ enum TripAddPlan {
     }
 }
 
-/// The add bar's field in the lists' style, for plans.
+/// The add bar's field in the lists' style, for plans. While it has focus and adds to a day, the ideas that match its
+/// text sit right above it, one tap from that day (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §3).
 struct PlanAddBar<Trailing: View>: View {
     @Binding var text: String
     let placeholder: String
     let identifier: String
     let accentHex: String
-    let onSubmit: () -> Void
+    /// The ideas to offer (already picked by `IdeaSuggestions`); none, or no `ideaDay`, shows no row.
+    var ideas: [ListItem] = []
+    /// The day a tapped idea goes to: the bar's day. Nil when the bar adds to Ideas.
+    var ideaDay: String? = nil
+    var onPickIdea: (ListItem) -> Void = { _ in }
+    /// Set to true to give the field the keyboard (F2 §1.2: a trip just made in New List).
+    var focusRequest = false
+    /// Return: true when a plan was added. The field then keeps the keyboard for the next plan (F5 §4,
+    /// docs/plans/designs/F5-trip-setup.md, as the list's add bar does); Return on an empty bar still closes it.
+    let onSubmit: () -> Bool
     @ViewBuilder var trailing: Trailing
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var showsIdeas: Bool { focused && ideaDay != nil && !ideas.isEmpty }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if showsIdeas, let day = ideaDay {
+                IdeaSuggestionRow(ideas: ideas, day: day, accentHex: accentHex) { idea in
+                    #if canImport(UIKit)
+                    HapticFeedback.notification(.success)
+                    #endif
+                    onPickIdea(idea)
+                }
+                .transition(.opacity)
+            }
+            field
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: showsIdeas)
+        .task(id: focusRequest) {
+            guard focusRequest else { return }
+            // After the push settles: focus asked for during a navigation transition is dropped.
+            // A cancelled wait (the screen left, or the request ended) focuses nothing.
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            focused = true
+        }
+    }
+
+    private var field: some View {
         let theme = Theme.current
         let shape = RoundedRectangle(cornerRadius: theme.style == .compact ? 12 : 100, style: .continuous)
-        HStack(spacing: 6) {
+        return HStack(spacing: 6) {
             Image(systemName: "plus")
                 .appFont(size: 17, weight: .semibold)
                 .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listBaseColor(accentHex))
@@ -68,7 +110,7 @@ struct PlanAddBar<Trailing: View>: View {
                 .appFont(size: theme.style == .compact ? 15 : 16)
                 .focused($focused)
                 .submitLabel(.done)
-                .onSubmit(onSubmit)
+                .onSubmit { if onSubmit() { focused = true } }
                 .accessibilityIdentifier(identifier)
             trailing
         }
@@ -88,6 +130,50 @@ struct PlanAddBar<Trailing: View>: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(theme.canvas)
+    }
+}
+
+/// Up to three ideas above a day's add bar (F2 §3.2), and under an empty day (F4 §3): `lightbulb` and the name; a tap
+/// plans the idea on `day`.
+struct IdeaSuggestionRow: View {
+    let ideas: [ListItem]
+    let day: String
+    let accentHex: String
+    /// The row's identifier, and its chips' before their idea's lowercase uuid: an empty day's are its own (F4 §3).
+    var identifier = "idea-suggestions"
+    var chipPrefix = "idea-suggestion-"
+    let onPick: (ListItem) -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(ideas, id: \.id) { idea in
+                    Button { onPick(idea) } label: {
+                        Label {
+                            Text(idea.name).lineLimit(2)
+                        } icon: {
+                            Image(systemName: "lightbulb").foregroundStyle(theme.listBaseColor(accentHex))
+                        }
+                        .appFont(size: 15, weight: .medium)
+                        .foregroundStyle(theme.text)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: 240)
+                        .background(Capsule().fill(theme.field))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(TripText.planIdeaOn(name: idea.name, day: day))
+                    .accessibilityIdentifier("\(chipPrefix)\(idea.id.uuidString.lowercased())")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.top, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -153,6 +239,8 @@ struct StopAgendaView: View {
     @State private var openDay: DayRoute?
     @State private var dropTarget: String?
     @State private var tapGate = RowTapGate()
+    /// F2 §1.2: a trip just made in New List gives its add bar the keyboard, once.
+    @State private var focusAddBar = false
 
     private var today: String { TripTime.localDate(Date(), zone: zone) }
     /// The selection on screen: the stored one, reconciled with the days that exist (nil when there are none).
@@ -191,11 +279,25 @@ struct StopAgendaView: View {
                     .accessibilityIdentifier("stop-agenda")
             }
         }
-        .onAppear { if selection == nil { selection = current } }
+        .onAppear {
+            if selection == nil { selection = current }
+            if TripStart.takeFresh(node.id) { focusAddBar = true }
+        }
+        // Once: the bar's focus task runs again each time this screen reappears (Back from a day), so the request ends
+        // when the screen first goes.
+        .onDisappear { focusAddBar = false }
+        .tripAIVisible(trip: node.treeRootID)
         .onChange(of: days) { _, _ in selection = current }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if access.showsAddBar {
                 StopAgendaAddBar(scroll: scroll, selection: current, days: days, text: $text, accentHex: node.accentColorHex,
+                                 ideas: TripPlanEdits.ideas(of: node, days: days,
+                                                            tallies: showsVotes ? votes.tallies(listID: node.id) : nil),
+                                 focusRequest: focusAddBar,
+                                 onPickIdea: { idea, day, minute in
+                                     ops.planIdea(idea, on: day, minute: minute)
+                                     text = ""
+                                 },
                                  onSubmit: submit)
             }
         }
@@ -225,19 +327,24 @@ struct StopAgendaView: View {
         let ideas = TripPlanEdits.ideas(of: node, days: days, tallies: showsVotes ? votes.tallies(listID: node.id) : nil)
         let byVotes = StopAgendaVotes.byVotes(showsVotes, ideas: ideas, node: node, votes: votes)
         let view = current
+        let allDays = days
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8, pinnedViews: [.sectionHeaders]) {
-                if days.isEmpty { noDatesCard }
-                if isEmptyTrip { emptyCard }
+            // Laid out whole, never lazily (1.47): see the file's header.
+            VStack(alignment: .leading, spacing: 8) {
+                // One card, and only for someone who can add the dates: an empty trip's card already offers them.
+                if access.canShape {
+                    if isEmptyTrip { emptyCard } else if days.isEmpty { noDatesCard }
+                }
                 if view == nil || view == .ideas || view == .all {
-                    Section {
+                    AgendaSection(name: "ideas") {
+                        ideasHeader(count: ideas.count, byVotes: byVotes)
+                    } content: {
                         ideasBody(ideas, showsVotes: showsVotes)
-                    } header: {
-                        ideasHeader(count: ideas.count, byVotes: byVotes).id("ideas")
                     }
+                    .id("ideas")
                 }
                 if case .day(let day) = view {
-                    daySection(day, weather: weather, tracksTop: false)
+                    daySection(day, weather: weather, tracksTop: false, ideas: access.canEdit ? ideas : [])
                     attribution(weather)
                 } else if view == .all {
                     ForEach(days, id: \.self) { daySection($0, weather: weather, tracksTop: $0 == days.first) }
@@ -245,6 +352,7 @@ struct StopAgendaView: View {
                 }
                 Color.clear.frame(height: 8)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .scrollTargetLayout()
             .animation(reduceMotion ? nil : .snappy, value: ideas.map(\.id))
         }
@@ -253,43 +361,46 @@ struct StopAgendaView: View {
         .coordinateSpace(name: "agenda")
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
             guard view == .all else { return }
-            let visibleDays = ids.compactMap { $0.hasPrefix("day-") ? String($0.dropFirst(4)) : nil }.sorted()
+            // A day's section answers to "day-<day>" (or its place in the days, "<day>").
+            let visibleDays = ids.compactMap { id in
+                id.hasPrefix("day-") ? String(id.dropFirst(4)) : (allDays.contains(id) ? id : nil)
+            }.sorted()
             if let first = visibleDays.first, scroll.dayInView != first { scroll.dayInView = first }
         }
         .scrollIndicators(.hidden)
     }
 
     @ViewBuilder private func ideasBody(_ ideas: [ListItem], showsVotes: Bool) -> some View {
-        if ideas.isEmpty {
+        // A tip about dragging, so only for someone who can drag.
+        if ideas.isEmpty, access.allowsDrag {
             Text("Ideas without a day go here. Drag one onto a day to plan it.")
                 .font(.app(.footnote))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
         }
         ForEach(ideas, id: \.id) { card($0, idea: true, showsVotes: showsVotes) }
+        // AI suggestions with no time (or a day this stop no longer has), under their own label (AI trips I2).
+        let suggestions = TripAIPlacement.ideaDrafts(TripAIScreen.drafts(trip: node.treeRootID, stop: node.id), days: days)
+        if !suggestions.isEmpty {
+            TripAIIdeasHeader()
+            ForEach(suggestions) { aiRow($0) }
+        }
+    }
+
+    private var treeRoot: ClearList { TripTree.root(of: node, in: lists) ?? node }
+
+    private func aiRow(_ draft: TripAISuggestion) -> some View {
+        TripAIDraftRow(draft: draft, root: treeRoot, lists: lists, zone: zone, accent: accent)
     }
 
     /// One day's header, plans and travel gaps; in All the first day's header also tells when the Ideas leave the top.
-    private func daySection(_ day: String, weather: StopWeather, tracksTop: Bool) -> some View {
+    /// Today starts with Now and next (F4 §1); an empty day offers up to three of `ideas`, one tap each (F4 §3). The
+    /// section carries the day's scroll id (`day-<day>`), so All knows which day is under the header.
+    private func daySection(_ day: String, weather: StopWeather, tracksTop: Bool, ideas: [ListItem] = []) -> some View {
         let plans = TripPlanEdits.plans(of: node, on: day)
-        return Section {
-            if plans.isEmpty {
-                Text("Nothing planned")
-                    .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-                    .accessibilityIdentifier("day-empty-\(day)")
-            }
-            let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
-            let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
-            ForEach(plans, id: \.id) { plan in
-                card(plan, idea: false)
-                // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
-                if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
-                    TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit)
-                }
-            }
-        } header: {
+        let offered = plans.isEmpty
+            ? IdeaSuggestions.pick(query: "", ideas: ideas, name: { $0.name }, crossedOut: { $0.isCrossedOut }) : []
+        return AgendaSection(name: "day-\(day)") {
             let header = DayHeader(number: TripTime.dayNumber(day, in: tripDays) ?? 1, day: day, weather: weather.byDay[day],
                                    canDrop: access.allowsDrag,
                                    onOpen: { openDay = DayRoute(stop: node.id, day: day) }, onDrop: drop)
@@ -298,11 +409,56 @@ struct StopAgendaView: View {
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { below in
                         if scroll.firstHeaderBelowTop != below { scroll.firstHeaderBelowTop = below }
                     }
-                    .id("day-\(day)")
             } else {
-                header.id("day-\(day)")
+                header
+            }
+        } content: {
+            // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row.
+            if day == today && plans.contains(where: { $0.startAt != nil && !$0.isCrossedOut }) {
+                NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
+                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
+                    .padding(.horizontal, 16)
+            }
+            let suggestions = TripAIScreen.drafts(trip: node.treeRootID, stop: node.id)
+            if plans.isEmpty && !suggestions.contains(where: { $0.dayDate == day && $0.startAt != nil }) {
+                Text("Nothing planned")
+                    .font(.app(.subheadline))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("day-empty-\(day)")
+            }
+            if suggestions.contains(where: { $0.dayDate == day && $0.startAt != nil }) {
+                TripAIDayActions(root: treeRoot, lists: lists, stop: node.id, day: day, accent: accent)
+            }
+            if !offered.isEmpty {
+                IdeaSuggestionRow(ideas: offered, day: day, accentHex: node.accentColorHex, identifier: "day-ideas-\(day)",
+                                  chipPrefix: "day-idea-\(day)-") { idea in
+                    #if canImport(UIKit)
+                    HapticFeedback.notification(.success)
+                    #endif
+                    ops.planIdea(idea, on: day, minute: nil)
+                }
+            }
+            let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
+            let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+            let rows = TripAIPlacement.rows(plans: plans.map(TripPlanEdits.timedPlan), drafts: suggestions, day: day)
+            ForEach(rows) { row in
+                switch row {
+                case .draft(let draft):
+                    aiRow(draft)
+                case .plan(let id):
+                    if let plan = byID[id] {
+                        card(plan, idea: false)
+                        // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
+                        if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
+                            TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit,
+                                          asksOnlyOnScreen: true)
+                        }
+                    }
+                }
             }
         }
+        .id("day-\(day)")
     }
 
     @ViewBuilder private func attribution(_ weather: StopWeather) -> some View {
@@ -311,7 +467,7 @@ struct StopAgendaView: View {
             if let updated = weather.updated {
                 Text(verbatim: WeatherText.updated(updated, now: Date(), deviceZone: deviceZone))
                     .appFont(size: 13)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.current.textTertiary)
                     .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("weather-updated")
@@ -367,11 +523,9 @@ struct StopAgendaView: View {
         HStack {
             Text("Add dates to plan by day").font(.app(.subheadline))
             Spacer()
-            if access.canShape {
-                Button("Add Dates") { actions.editStop(node) }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("stop-add-dates")
-            }
+            Button("Add Dates") { actions.editStop(node) }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("stop-add-dates")
         }
         .padding(12)
         .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -384,15 +538,13 @@ struct StopAgendaView: View {
             Text("Add the trip's place and dates, then plan by day or add stops.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
-            if access.canShape {
-                HStack {
-                    Button("Add Dates and Place") { actions.editStop(node) }
-                        .accessibilityIdentifier("trip-add-details")
-                    Button("Add Stop") { actions.addStop(node) }
-                        .accessibilityIdentifier("trip-add-stop")
-                }
-                .buttonStyle(.bordered)
+            HStack {
+                Button("Add Dates and Place") { actions.editStop(node) }
+                    .accessibilityIdentifier("trip-add-details")
+                Button("Add Stop") { actions.addStop(node) }
+                    .accessibilityIdentifier("trip-add-stop")
             }
+            .buttonStyle(.bordered)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -411,10 +563,14 @@ struct StopAgendaView: View {
         if reduceMotion { selection = new } else { withAnimation(.easeInOut(duration: 0.15)) { selection = new } }
     }
 
-    private func submit() {
+    private func submit() -> Bool {
         let target = TripAddBar.targetDay(selection: current, days: days, dayInView: scroll.dayInView,
                                           ideasAtTop: scroll.firstHeaderBelowTop)
-        if TripAddPlan.submit(text, day: target, stop: node, days: days, zone: zone, context: modelContext) { text = "" }
+        guard TripAddPlan.submit(text, day: target, stop: node, days: days, zone: zone, context: modelContext) else {
+            return false
+        }
+        text = ""
+        return true
     }
 
     private func drop(_ payloads: [String], toDay day: String?) -> Bool {
@@ -432,27 +588,78 @@ struct StopAgendaView: View {
 }
 
 /// Where All is scrolled to: the first day in view, and whether the Ideas are still at the top (until the first day's header
-/// sticks). The agenda writes it as it scrolls and only the add bar reads it, so scrolling never rebuilds the agenda itself:
-/// a rebuild there could feed back into the scroll and never settle (docs/IOS_RECOMMENDED_CHANGES.md 1.45).
+/// reaches the top). The agenda writes it as it scrolls and only the add bar reads it, so scrolling never rebuilds the
+/// agenda itself: a rebuild there could feed back into the scroll and never settle (docs/IOS_RECOMMENDED_CHANGES.md 1.45).
 @MainActor @Observable
 final class AgendaScrollState {
     var dayInView: String?
     var firstHeaderBelowTop = true
 }
 
-/// The add bar under a stop's agenda. Its placeholder follows `scroll`, so only this view redraws while All scrolls.
+/// The add bar under a stop's agenda. Its placeholder (and the day its idea suggestions go to) follows `scroll`, so only
+/// this view redraws while All scrolls.
 private struct StopAgendaAddBar: View {
     let scroll: AgendaScrollState
     let selection: StopAgendaSelection?
     let days: [String]
     @Binding var text: String
     let accentHex: String
-    let onSubmit: () -> Void
+    /// The stop's ideas in the screen's order (votes first where votes show).
+    let ideas: [ListItem]
+    let focusRequest: Bool
+    /// An idea suggestion tapped: the idea, the bar's day, and the time typed in the bar, if any (F2 §3.3).
+    let onPickIdea: (ListItem, String, Int?) -> Void
+    let onSubmit: () -> Bool
 
     var body: some View {
+        let target = TripAddBar.targetDay(selection: selection, days: days, dayInView: scroll.dayInView,
+                                          ideasAtTop: scroll.firstHeaderBelowTop)
+        let typed = IdeaSuggestions.typed(text)
+        let shown = target == nil ? [] : IdeaSuggestions.pick(query: typed.query, ideas: ideas, name: { $0.name },
+                                                              crossedOut: { $0.isCrossedOut })
         PlanAddBar(text: $text, placeholder: TripAddBar.placeholder(selection: selection, days: days, dayInView: scroll.dayInView,
                                                                      ideasAtTop: scroll.firstHeaderBelowTop),
-                   identifier: "add-plan", accentHex: accentHex, onSubmit: onSubmit) { EmptyView() }
+                   identifier: "add-plan", accentHex: accentHex, ideas: shown, ideaDay: target,
+                   onPickIdea: { idea in if let target { onPickIdea(idea, target, typed.startMinute) } },
+                   focusRequest: focusRequest, onSubmit: onSubmit) { EmptyView() }
+    }
+}
+
+// MARK: - Sections
+
+/// A section of the agenda: its header, then its rows. While the section scrolls under the top of the agenda its header
+/// stays there, and the next section's header pushes it off, as a lazy stack's pinned header does. The header is moved
+/// where it's drawn (`visualEffect`), from the scroll view's and the section's bounds, so scrolling never lays the agenda
+/// out again and nothing is written while it scrolls (1.47; the add bar's scroll state is 1.45's).
+struct AgendaSection<Header: View, Content: View>: View {
+    /// The section's coordinate space, unique on the screen ("ideas", "day-<day>").
+    let name: String
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let name = name
+        VStack(alignment: .leading, spacing: 8) {
+            header
+                .visualEffect { effect, proxy in
+                    effect.offset(y: AgendaPin.offset(header: proxy.size.height, visible: proxy.bounds(of: .scrollView),
+                                                      section: proxy.bounds(of: .named(name))))
+                }
+                // Over the rows that scroll under it.
+                .zIndex(1)
+            content
+        }
+        .coordinateSpace(.named(name))
+    }
+}
+
+/// How far a section's header moves down from its place to stay at the top of the visible area (`AgendaSection`).
+nonisolated enum AgendaPin {
+    /// `visible` and `section` are in the header's own coordinates (its top at 0): down by as much as the visible area's
+    /// top is below the header's place, never above that place, and never past the section's end.
+    static func offset(header height: CGFloat, visible: CGRect?, section: CGRect?) -> CGFloat {
+        guard let visible, let section else { return 0 }
+        return max(0, min(visible.minY, section.maxY - height))
     }
 }
 
@@ -540,11 +747,14 @@ struct StripChip: View {
     @ScaledMetric(relativeTo: .body) private var symbolSize: CGFloat = 16
 
     var body: some View {
-        let accent = Theme.current.accent
+        // Selected: the style's filled accent with its own ink (white on Tint's or Ledger's light dark-mode accent was
+        // 1.1–1.2:1).
+        let theme = Theme.current
+        let accent = theme.accent
         VStack(spacing: 2) {
             Text(caption)
                 .font(.app(size: captionSize, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                .foregroundStyle(isSelected ? theme.onAccentFill : theme.textSecondary)
             Group {
                 switch big {
                 case .text(let text): Text(text).monospacedDigit()
@@ -552,11 +762,11 @@ struct StripChip: View {
                 }
             }
             .font(.app(size: bigSize, weight: .semibold))
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .foregroundStyle(isSelected ? theme.onAccentFill : Color.primary)
             if let symbol {
                 Image(systemName: symbol)
                     .font(.app(size: symbolSize))
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                    .foregroundStyle(isSelected ? theme.onAccentFill : theme.textSecondary)
             } else {
                 Color.clear.frame(width: 1, height: symbolSize)
             }
@@ -565,7 +775,7 @@ struct StripChip: View {
         .padding(.vertical, 6)
         .frame(minWidth: 44, minHeight: 44)
         .frame(maxHeight: .infinity)
-        .background(isSelected ? accent : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
+        .background(isSelected ? theme.accentFill : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .fixedSize(horizontal: true, vertical: false)
         .contentShape(Rectangle())
@@ -597,15 +807,16 @@ struct DayChip: View {
     @ScaledMetric(relativeTo: .body) private var symbolSize: CGFloat = 16
 
     var body: some View {
-        let accent = Theme.current.accent
+        let theme = Theme.current
+        let accent = theme.accent
         VStack(spacing: 2) {
             Text(TripText.weekday(day))
                 .font(.app(size: weekdaySize, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                .foregroundStyle(isSelected ? theme.onAccentFill : theme.textSecondary)
             Text(TripText.dayOfMonth(day))
                 .font(.app(size: numberSize, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? theme.onAccentFill : Color.primary)
             if let symbol {
                 Image(systemName: symbol)
                     .weatherGlyph()
@@ -618,7 +829,7 @@ struct DayChip: View {
         .padding(.vertical, 6)
         .frame(minWidth: 44, minHeight: 44)
         .frame(maxHeight: .infinity)
-        .background(isSelected ? accent : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
+        .background(isSelected ? theme.accentFill : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .fixedSize(horizontal: true, vertical: false)
         .contentShape(Rectangle())

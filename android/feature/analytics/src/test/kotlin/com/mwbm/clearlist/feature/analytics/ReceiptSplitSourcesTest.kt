@@ -22,12 +22,14 @@ class ReceiptSplitSourcesTest {
 
     @Test
     fun `the words are iOS's`() {
-        assertTrue(detail.contains("Label(\"Split This Receipt\", systemImage: \"person.2\")"))
-        assertEquals("Split This Receipt", strings["receipt_detail_split"])
+        assertTrue(detail.contains("Label(\"Split This Receipt…\", systemImage: \"person.2\")"))
+        assertEquals("Split This Receipt…", strings["receipt_detail_split"])
         assertTrue(sheet.contains(".navigationTitle(\"Split With\")"))
         assertEquals("Split With", strings["receipt_split_with"])
-        assertTrue(sheet.contains(".alert(\"This receipt is already split.\""))
-        assertEquals("This receipt is already split.", strings["receipt_already_split"])
+        assertTrue(sheet.contains(".alert(\"Receipt Already Split\""))
+        assertEquals("Receipt Already Split", strings["receipt_already_split"])
+        assertTrue(sheet.contains("Text(\"This receipt has a split on this list. Open it to see who had what.\")"))
+        assertEquals("This receipt has a split on this list. Open it to see who had what.", strings["receipt_already_split_message"])
         assertTrue(sheet.contains("Button(\"Open Split\", action: openSplit)"))
         assertEquals("Open Split", strings["receipt_open_split"])
         assertTrue(sheet.contains("Button(\"OK\", role: .cancel, action: declined)"))
@@ -46,7 +48,7 @@ class ReceiptSplitSourcesTest {
 
     @Test
     fun `the button sits between Buy Again and Delete, where a list can take the split`() {
-        val actions = detail.substringAfter("Label(\"Buy Again\"")
+        val actions = detail.substringAfter("Label(\"Buy Again…\"")
         assertTrue(actions.indexOf("if !splitLists.isEmpty {") in 0 until actions.indexOf("Button(role: .destructive)"))
         // (The iOS review passes the store explicitly, `bills: .shared`, instead of a nonisolated default argument.)
         val eligible = Regex("""splitLists = GrocerySplitFlow\.eligibleLists\(storedLists, receipt: splitReceipt(, bills: \.shared)?\)""")
@@ -70,7 +72,7 @@ class ReceiptSplitSourcesTest {
         val start = detail.substringAfter("private func startSplit()").substringBefore("private func openExistingSplit")
         assertTrue(start.contains("if lists.count == 1") && start.contains("showSplitWith = true"))
         assertTrue(start.contains("await SharedBills.shared.refresh(listIDs: [list.id])"))
-        // None does nothing, an offer opens the sheet at once (no "Split this shop?"), an existing split says so.
+        // None does nothing, an offer opens the sheet at once (no "Split This Shop?"), an existing split says so.
         assertTrue(
             start.indexOf("case .none:") < start.indexOf("case .offer:") &&
                 start.indexOf("case .offer:") < start.indexOf("case .alreadySplit"),

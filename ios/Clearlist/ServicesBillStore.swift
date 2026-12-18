@@ -467,8 +467,17 @@ final class LocalBillStore: BillStore {
     /// line claimants ("You" and guests) are pre-filled all the same.
     @discardableResult
     func create(draft: BillDraft, listID: UUID?, people: [BillPerson], payer: BillPerson?, mode: BillMode) throws -> BillSnapshot {
+        let record = try insertBill(draft: draft, listID: listID, people: people, payer: payer, mode: mode, billID: UUID(), meID: UUID())
+        try save()
+        return record.snapshot()
+    }
+
+    /// `create` without the save, under the ids it is given: for a caller that saves the bill with its own records in
+    /// one write (the Smart Inbox's draft split, whose ids the server allocated). `meID` is "You"'s place.
+    func insertBill(draft: BillDraft, listID: UUID?, people: [BillPerson], payer: BillPerson?, mode: BillMode,
+                    billID: UUID, meID: UUID) throws -> Bill {
         let draft = draft.bounded()
-        var bill = BillSnapshot(id: UUID())
+        var bill = BillSnapshot(id: billID)
         bill.listID = listID
         bill.source = draft.source
         bill.mode = mode
@@ -487,7 +496,7 @@ final class LocalBillStore: BillStore {
         }
         var ids: [BillPerson: UUID] = [:]
         // "You" first and exactly once; then each guest once by name, as typed.
-        let me = BillSnapshot.Participant(id: UUID(), kind: .me, name: nil, position: 0)
+        let me = BillSnapshot.Participant(id: meID, kind: .me, name: nil, position: 0)
         bill.participants = [me]
         ids[.me] = me.id
         for person in people {
@@ -516,8 +525,7 @@ final class LocalBillStore: BillStore {
         record.createdAt = bill.createdAt ?? now()
         context.insert(record)
         record.apply(bill, in: context, now: now())
-        try save()
-        return record.snapshot()
+        return record
     }
 
     func setClaim(parts: Int64, line: UUID, participant: UUID, bill: UUID) throws {
@@ -770,6 +778,13 @@ final class LocalBillStore: BillStore {
     /// One write of the whole bill, closed: nobody picks, nothing announces. "You" is on every personal bill.
     @discardableResult
     func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot {
+        let record = try insertExpense(expense, listID: listID)
+        try save()
+        return record.snapshot()
+    }
+
+    /// `createExpense` without the save: for a caller that saves the bill with its own records in one write.
+    func insertExpense(_ expense: QuickExpense, listID: UUID?) throws -> Bill {
         // Under the id the sheet previewed it with, unless a bill has it (then its pennies may differ by one).
         let id = expense.billID.flatMap { self.bill(id: $0) == nil ? $0 : nil } ?? UUID()
         var base = BillSnapshot(id: id)
@@ -786,8 +801,7 @@ final class LocalBillStore: BillStore {
         record.createdAt = bill.createdAt ?? now()
         context.insert(record)
         record.apply(bill, in: context, now: now())
-        try save()
-        return record.snapshot()
+        return record
     }
 
     func updateExpense(_ expense: QuickExpense, bill id: UUID) throws {

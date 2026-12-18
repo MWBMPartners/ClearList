@@ -1,8 +1,14 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyFlag
+import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
+import com.mwbm.clearlist.core.data.inbox.InboxListChoices
+import com.mwbm.clearlist.core.data.inbox.InboxRetrySchedule
+import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.TemperatureUnit
@@ -36,12 +42,17 @@ class IosSettingsSourcesTest {
         mapOf(
             // SharedListSyncEngine queues and journals, one DataStore file per account (SYNC_SPEC §2.1).
             "clearlist.coopQueue." to "SharedListSyncEngine queues (DataStorePreferenceStore.SCOPED_PREFIXES)",
+            // ServicesAIScanNotice.swift (DEV-01): the accounts past the one-time AI notice; Android keeps them in SharedPrefsAiScanNoticeStore.
+            "clearlist.aiScanNotice." to "SharedPrefsAiScanNoticeStore (per account)",
             // SharedPullCursor, and DisplayNamePrompt's per-user flag.
             DisplayNamePrompt.key("u").removeSuffix("u.displayNamePrompted") to "SharedPullCursor, DisplayNamePrompt",
             PersonalBackup.ledgerKey("scope").removeSuffix("scope.fingerprints") to "PersonalBackup ledger",
             ListAlerts.PENDING_KEY to "ListAlerts",
             ListAlerts.TOKEN_KEY to "ListAlerts",
+            ListAlerts.ROTATE_KEY to "ListAlerts, a new token starts a new end-to-end push key",
             PendingItemDelete.KEY to "PendingItemDelete",
+            // The list the person picked for a `list.add_items` action (A-05).
+            InboxListChoices.KEY to "InboxListChoices",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
@@ -50,6 +61,13 @@ class IosSettingsSourcesTest {
             // ServicesNowNext.swift (M9a T2b): Android's NowNextNotices keeps the same two ledgers in prefs, with the same keys and JSON.
             NowNextNotices.SCHEDULED_KEY to "NowNextNotices scheduled ledger (iOS leaveScheduled)",
             NowNextNotices.FIRED_KEY to "NowNextNotices fired ledger (iOS leaveFired)",
+            // ServicesInboxUploader.swift (A-01): the Smart Inbox's device id, the keys flagged for re-registration, each item's retry
+            // time and the smart-filing switch. Android keeps the first three in the sync preferences under the same keys
+            // (InboxDeviceId, InboxCaptureKeyFlag, InboxRetrySchedule) and the switch as an internal AppSetting (InboxSmartFiling).
+            InboxDeviceId.KEY to "InboxDeviceId, this device's Smart Inbox id (sync-state preferences)",
+            InboxCaptureKeyFlag.KEY to "InboxCaptureKeyFlag, accounts whose capture key must be registered again",
+            InboxRetrySchedule.KEY to "InboxRetrySchedule, when each waiting item may be sent again",
+            InboxSmartFiling.KEY to "InboxSmartFiling, an AppSetting outside AppSetting.ALL until the Smart Inbox settings (A-04)",
             // Notification request identifiers, not stored values.
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
@@ -57,11 +75,24 @@ class IosSettingsSourcesTest {
             // ServicesWeatherService.swift:467-469: until when the weather function said it can't answer (a 503's
             // retryAfter). Device state, not a setting: never backed up, not cleared on sign-out (M4 design §5).
             WeatherStore.GATE_KEY to "WeatherStore gate (ServiceGate, sync-state preferences)",
+            // UtilitiesSuggestionTally.swift (F8 §3): this device's suggestion counts, under the same key on Android (an internal
+            // setting outside AppSetting.ALL, read and written only through SuggestionTallyStore).
+            SuggestionTally.KEY to "SuggestionTallyStore, this device's suggestion counts",
+            // ServicesTripAILocalApply.swift (AI trips I1): the applied ledger `clearlist.trip-ai.<account>.<trip>.applied`; the scan reads
+            // the prefix up to its hyphen. Android keeps it under the same key (TripAiLedger, sync-state preferences).
+            TripAiLedger.PREFIX.trimEnd('.').substringBefore('-') to "TripAiLedger, applied AI plans per account and trip",
         )
 
     /** iOS keys with no Android counterpart, and why. */
     private val iosOnly: Map<String, String> =
         mapOf(
+            // ServicesInboxNotify.swift:119-120: the tap handoff through UserDefaults; Android routes the push's extras to the shell (A-05).
+            "clearlist.openInbox" to "inbox push tap handoff (ShellViewModel request)",
+            "clearlist.openInboxImportID" to "inbox push tap handoff (ShellViewModel request)",
+            // ServicesListAlerts.swift:135-137 (P1-L7, S2-22): the APNs token a forced sign-out left with the old account, kept to
+            // be re-keyed. Android's FCM token is re-registered by the push service on every sign-in, so it keeps no such note.
+            "clearlist.listAlerts.tokenLeftBehind" to "APNs token left behind by a forced sign-out",
+            "clearlist.listAlerts.unregisteredToken" to "APNs token an unregister already removed (so the sign-out does not mark it again)",
             // ServicesAccountLifecycle.swift:76-121: moving data from before account scopes, which Android never had.
             "clearlist.accountOwnershipMigrationComplete" to "pre-scope migration",
             "clearlist.legacyPersonalBackupOwner" to "pre-scope migration",
@@ -88,6 +119,8 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:23 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
+            // ServicesTripSeed.swift:206 (AI trips I2): a seeded trip whose stops hold AI suggestions, for XCUITest; Android seeds the state in-process.
+            "clearlist.uiTestSeedTripAI" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
             // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
             // launch flag to port. (The weather seed's "stale" value and the travel seed's "none"/"stale" values are in the same flags.)
@@ -104,6 +137,10 @@ class IosSettingsSourcesTest {
             // check UI tests. Android's tests stub `LinkPreviews`' fetch in-process (LinkPreviewsTest, the item-detail tests), so
             // there is no launch flag to port.
             "clearlist.uiTestLinkPriceReplies" to "iOS UI-test launch flag",
+            // ViewsTripDayView.swift:465-472 (F4 §1): the now-and-next card's clock pinned to a minute of today for the iOS UI
+            // tests (ItineraryFirstUITests). Android's tests set the clock in-process (ItineraryFirstScreenTest, NowNextScreenTest),
+            // so there is no launch flag to port.
+            "clearlist.uiTestNowNextClock" to "iOS UI-test launch flag",
             // ServicesTripTreeSync.swift:376 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
             // TripTreeSync.readoptedId hashes too.
             "clearlist.readopt." to "the seed of re-adopted ids, not a key",
@@ -135,6 +172,22 @@ class IosSettingsSourcesTest {
             // ViewsDayMapSheet.swift (M9a T3): swaps MapKit for a plain surface; Android's tests provide RouteSchematic through
             // LocalDayMapRenderer instead, so no launch flag.
             "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
+            // ViewsStopDetailsSheet.swift (F8 §4): widens the stop confirmation's Undo window; Android's test drives the clock.
+            "clearlist.uiTestUndoWindow" to "iOS UI-test launch flag",
+            // Smart Inbox (docs/universal-inbox; ServicesInboxOutbox, ServicesInboxApplier, ViewsInboxSettingsSection): the answers to a
+            // trip question and the unsent acknowledgements are the iOS applier's; Android's decide them with the applier (A-03).
+            "clearlist.inbox.pendingAcks." to "Smart Inbox applier, not on Android yet (A-03)",
+            "clearlist.inbox.tripChoices" to "Smart Inbox applier, not on Android yet (A-03)",
+            "clearlist.inbox.appliedLedger." to "Smart Inbox applier, not on Android yet (A-03)",
+            "clearlist.inbox.reconcileReports." to "Smart Inbox reconciliation, not on Android yet (A-05)",
+            // AppIntentsSaveToClearListIntent.swift (S2-06): the Save to ClearList intent's capture and its "open Settings" request,
+            // both read from the App Group when the app opens. Android's shortcuts run in-process (PLAN §2.3); its port decides them (A-05).
+            "clearlist.inbox.captureRequest" to "Save to ClearList intent, not on Android yet (A-05)",
+            "clearlist.openSettingsRequest" to "Save to ClearList intent, not on Android yet (A-05)",
+            // ServicesInboxUploader.swift: a notification name; Android reports a rejected key through InboxUploader's onKeyRejected hook
+            // (and the flag that survives a restart), not a broadcast.
+            "clearlist.inboxCaptureKeyRejected" to "notification name",
+            "clearlist.uiTestSeedInbox" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",
@@ -178,8 +231,9 @@ class IosSettingsSourcesTest {
             declarations.map { it.second }.toSet() -
                 AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
         // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
-        // ViewsListDetailView.swift:178, `clearlist.openBillID`).
-        assertEquals(24, declared.size, declarations.joinToString { it.first })
+        // ViewsListDetailView.swift:178, `clearlist.openBillID`); 25 with the Settings request the Save to ClearList intent makes
+        // (ViewsHomeView.swift:161, `clearlist.openSettingsRequest`, iOS only above).
+        assertEquals(25, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
             if (key in iosOnly) continue

@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.data.GrocerySplitRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
+import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -103,7 +104,7 @@ internal fun GrocerySplitContent(
                         close()
                     }, bold = true)
                 },
-            ) {}
+            ) { PromptMessage(stringResource(R.string.bill_split_already_message)) }
         }
     }
 }
@@ -143,7 +144,8 @@ private fun ColumnScope.GrocerySplitClaim(
     val viewModel = hiltViewModel<BillClaimViewModel, BillClaimViewModel.Factory>(owner, key = "bill-claim") { it.create(ref) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { viewModel.actions() }
-    BillClaimPage(state, actions, ref, leading = {
+    // Done top right (iOS's `.confirmationAction`, ViewsGrocerySplitSheet.swift:273).
+    BillClaimPage(state, actions, ref, leading = {}, leave = close, done = {
         SheetButton(stringResource(R.string.bill_done), barButtonText(semibold = true), Modifier.testTag(BillTags.DONE), onClick = close)
-    }, close)
+    })
 }

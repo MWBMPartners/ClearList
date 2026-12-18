@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The Smart Inbox's review sheet (ViewsInboxSheet.swift, ViewsInboxRow.swift). What the sheet says about a row (statuses, notes,
+        destinations, fields) is InboxSheetModel's, as UtilitiesInboxSheetModel.swift's. InboxSourcesTest pins every string here to the
+        Swift it comes from.
+    -->
+    <!-- ViewsInboxSheet.swift:63 -->
+    <string name="inbox_title">Inbox</string>
+    <!-- ViewsInboxSheet.swift:72 -->
+    <string name="inbox_done">Done</string>
+    <!-- ViewsInboxSheet.swift:162 -->
+    <string name="inbox_empty_title">Nothing to Review</string>
+    <!-- ViewsInboxSheet.swift:163 -->
+    <string name="inbox_empty_detail">Things you send to ClearList show up here while they\'re filed.</string>
+    <!-- ViewsInboxSheet.swift:92 -->
+    <string name="inbox_refresh_error">ClearList couldn\'t refresh your inbox. Pull down to try again.</string>
+    <!-- ViewsInboxSheet.swift:110 -->
+    <string name="inbox_questions_footer">ClearList wasn\'t sure where these go. Nothing is filed until you answer.</string>
+    <!-- ViewsInboxRow.swift:108 -->
+    <string name="inbox_view_original">View Original</string>
+    <!-- ViewsInboxRow.swift:174 -->
+    <string name="inbox_adding">Adding…</string>
+    <!-- ViewsInboxRow.swift:241 -->
+    <string name="inbox_confirm">Confirm</string>
+    <!-- ViewsInboxRow.swift:246 -->
+    <string name="inbox_edit">Edit…</string>
+    <!-- ViewsInboxRow.swift:250 -->
+    <string name="inbox_dismiss">Dismiss</string>
+    <!-- ViewsInboxRow.swift:226 -->
+    <string name="inbox_save_confirm">Save and Confirm</string>
+    <!-- ViewsInboxRow.swift:229 -->
+    <string name="inbox_cancel">Cancel</string>
+    <!-- ViewsInboxRow.swift:274 -->
+    <string name="inbox_new_trip">Make a New Trip</string>
+    <!-- ViewsInboxRow.swift:27 -->
+    <string name="inbox_open">Open</string>
+    <!-- ViewsInboxRow.swift:28 -->
+    <string name="inbox_open_receipt">Open Receipt</string>
+    <!-- ViewsInboxRow.swift:308 -->
+    <string name="inbox_undo">Undo</string>
+    <!-- ViewsInboxRow.swift:403, :466 -->
+    <string name="inbox_rules_always">Always Do This</string>
+    <string name="inbox_rules_saved_announce">Rule saved</string>
+    <!-- ViewsInboxRow.swift:330 -->
+    <string name="inbox_announce_dismissed">Dismissed</string>
+    <!-- ViewsInboxRow.swift:330 -->
+    <string name="inbox_announce_confirmed">Confirmed</string>
+    <!-- ViewsInboxRow.swift:335 -->
+    <string name="inbox_announce_answered">Answered</string>
+    <!-- ViewsInboxRow.swift:343 -->
+    <string name="inbox_announce_corrected">Corrected and confirmed</string>
+    <!-- ViewsInboxRow.swift:354 -->
+    <string name="inbox_announce_undone">Undone</string>
+    <!-- ViewsInboxRow.swift:385 -->
+    <string name="inbox_original_unsupported">ClearList can\'t show this original here.</string>
+    <!-- ViewsInboxRow.swift:387 -->
+    <string name="inbox_original_failed">ClearList couldn\'t open the original. It may have been removed.</string>
+    <!-- ViewsInboxRow.swift:347 -->
+    <string name="inbox_save_failed">That can\'t be saved. Check the details.</string>
+    <!-- Android only: the original's viewer (iOS shows Quick Look, which has its own words). -->
+    <string name="inbox_original_close">Close</string>
+    <string name="inbox_original_page">Page %1$d</string>
+</resources>

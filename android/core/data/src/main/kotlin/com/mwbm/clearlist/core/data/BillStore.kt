@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
@@ -29,7 +30,8 @@ import java.util.UUID
  */
 public sealed class BillStoreError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     /** The bill is closed: reopen it first. */
     public class Closed : BillStoreError("This bill is closed.")
 
@@ -284,6 +286,18 @@ public interface PersonalBillStore : BillStore {
 
     /** How many personal bills there are, again after each change: a count, without reading every bill's rows. */
     public fun observeBillCount(): Flow<Int>
+
+    /**
+     * Saves [draft] as a private open bill under the ids it is given, with only "You" on it (paid by You, [mode]), and returns it:
+     * for a caller whose ids were allocated elsewhere (the Smart Inbox's draft split, whose bill id the server chose; iOS
+     * `LocalBillStore.insertBill`). [meId] is "You"'s place.
+     */
+    public suspend fun createUnder(
+        draft: BillDraft,
+        billId: UUID,
+        meId: UUID,
+        mode: BillMode,
+    ): BillSnapshot
 
     /**
      * Every personal payment, whatever its list, newest first, now and again after every change to them, whichever screen or

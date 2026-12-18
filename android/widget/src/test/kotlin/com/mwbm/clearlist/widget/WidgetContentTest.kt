@@ -63,7 +63,7 @@ class WidgetContentTest {
             setAppWidgetSize(small)
             provideComposable { WidgetBody(data(groceries), null, now) }
             onNode(hasText("2")).assertExists()
-            onNode(hasText("/ 8")).assertExists()
+            onNode(hasText("of 8")).assertExists()
             onNode(hasText("🛒")).assertExists()
             onNode(hasText("Groceries")).assertExists()
             onNode(hasTestTag(WIDGET_TAG)).assertHasStartActivityClickAction(open(groceries.id))
@@ -131,7 +131,7 @@ class WidgetContentTest {
             setContext(context)
             setAppWidgetSize(large)
             provideComposable { WidgetBody(data(groceries), null, now) }
-            onNode(hasText("2 / 8")).assertExists()
+            onNode(hasText("2 of 8")).assertExists()
             listOf("Milk", "Broccoli", "Cheddar", "Orange Juice", "Pasta", "Tomatoes").forEach { onNode(hasText(it)).assertExists() }
             onNode(hasTestTag(rowTag("1"))).assertHasRunCallbackClickAction<ToggleItemAction>(
                 actionParametersOf(
@@ -210,6 +210,31 @@ class WidgetContentTest {
             setContext(context)
             setAppWidgetSize(medium)
             provideComposable { WidgetBody(WidgetData.EMPTY, null, now) }
-            onNode(hasText("Open Clearlist\nto sync lists")).assertExists()
+            onNode(hasText("Open ClearList to sync lists")).assertExists()
         }
+
+    private fun spoken(
+        budget: Double? = null,
+        spend: Double? = null,
+        checked: Int = 3,
+        total: Int = 8,
+    ) = context.spokenSummary(
+        groceries.copy(
+            name = "Groceries",
+            budget = budget,
+            estimatedSpend = spend,
+            items = (0 until total).map { WidgetItemSnapshot("$it", "Item $it", "🥛", 1.0, "", it < checked) },
+        ),
+    )
+
+    @Test
+    fun `a list reads as one sentence`() {
+        assertEquals("Groceries, 3 of 8 collected", spoken())
+    }
+
+    @Test
+    fun `a budget reads as percent used`() {
+        assertEquals("Groceries, 45 percent of budget used", spoken(budget = 200.0, spend = 90.0))
+        assertEquals("Groceries, 150 percent of budget used", spoken(budget = 100.0, spend = 150.0))
+    }
 }

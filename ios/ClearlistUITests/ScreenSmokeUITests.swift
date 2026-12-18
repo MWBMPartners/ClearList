@@ -87,16 +87,15 @@ final class ScreenSmokeUITests: XCTestCase {
         let app = launch()
         openSettingsRow("Store Locations", in: app)
         XCTAssertTrue(app.navigationBars["Store Locations"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["No saved stores"].waitForExistence(timeout: 5), "No stores are saved yet")
+        XCTAssertTrue(app.staticTexts["No Saved Stores"].waitForExistence(timeout: 5), "No stores are saved yet")
         // Not asking for access: the Enable Location button would raise the system prompt.
         XCTAssertTrue(app.buttons["Enable Location"].exists || app.buttons["Turn On Arrival Alerts"].exists
                       || app.staticTexts["Arrival Alerts Off"].exists || app.staticTexts["Location Access Required"].exists
-                      || app.staticTexts["No saved stores"].exists)
+                      || app.staticTexts["No Saved Stores"].exists)
 
-        let add = app.navigationBars["Store Locations"].buttons.firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
-        let plus = app.navigationBars["Store Locations"].buttons.matching(NSPredicate(format: "label != %@", "Settings")).firstMatch
-        (plus.exists ? plus : add).tap()
+        let plus = barButton("Add Store", in: "Store Locations", app)
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "The bar has a plus that adds a store")
+        plus.tap()
         // Either the add alert (access not refused) or the "Location Unavailable" explanation (refused).
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5), "The plus answers with an alert")
@@ -116,22 +115,22 @@ final class ScreenSmokeUITests: XCTestCase {
     @MainActor
     func testExportSheetOffersThreeCSVsAndCloses() {
         let app = launch(seedReceipts: true)
-        openSettingsRow("Export Spending (CSV)", in: app)
-        let bar = app.navigationBars["Export Data"]
+        openSettingsRow("Export Spending", in: app)
+        let bar = app.navigationBars["Export Spending"]
         XCTAssertTrue(bar.waitForExistence(timeout: 10), "The Export sheet opens")
         XCTAssertTrue(app.staticTexts["Date Range"].exists)
         for title in ["All Receipts", "Monthly Summary", "Item Prices"] {
             XCTAssertTrue(app.buttons.containing(.staticText, identifier: title).firstMatch.exists, title)
         }
-        // Close dismisses it.
-        app.navigationBars["Export Data"].buttons["Close"].tap()
-        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Close dismisses the sheet")
+        // Done dismisses it.
+        barButton("Done", in: "Export Spending", app).tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Done dismisses the sheet")
 
         // A card prepares the file and hands it to the share sheet.
-        openSettingsRow("Export Spending (CSV)", in: app)
+        openSettingsRow("Export Spending", in: app)
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
         app.buttons.containing(.staticText, identifier: "Monthly Summary").firstMatch.tap()
-        XCTAssertFalse(app.alerts["Export Failed"].exists)
+        XCTAssertFalse(app.alerts["Couldn't Export Spending"].exists)
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 15) || app.buttons["Copy"].waitForExistence(timeout: 5),
                       "The share sheet opens with the file")
@@ -252,6 +251,16 @@ final class ScreenSmokeUITests: XCTestCase {
     }
 
     /// Opens Settings, then the row whose label starts with `title`, brought on screen with held drags.
+    /// A navigation bar's button by label. On the closed iPhone Duo the system stands a bar's buttons in a column down the
+    /// side of the display, outside the bar, so when the bar has no such button the topmost one on screen is taken (a sheet's
+    /// buttons are the last built).
+    @MainActor
+    private func barButton(_ label: String, in bar: String, _ app: XCUIApplication) -> XCUIElement {
+        let inBar = app.navigationBars[bar].buttons[label]
+        if inBar.waitForExistence(timeout: 5) { return inBar }
+        return app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.last ?? inBar
+    }
+
     @MainActor
     private func openSettingsRow(_ title: String, in app: XCUIApplication) {
         let settings = app.buttons["Settings"]

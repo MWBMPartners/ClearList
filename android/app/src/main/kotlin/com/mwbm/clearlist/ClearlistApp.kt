@@ -2,6 +2,10 @@ package com.mwbm.clearlist
 
 import android.app.Application
 import android.content.res.Configuration
+import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
@@ -9,13 +13,23 @@ import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
+import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
+import com.mwbm.clearlist.core.platform.InboxUploadRuntime
 import com.mwbm.clearlist.di.ApplicationScope
+import com.mwbm.clearlist.feature.inbox.InboxOriginals
+import com.mwbm.clearlist.feature.settings.removeStaleInboxExports
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import com.mwbm.clearlist.widget.WidgetUpdates
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -42,6 +56,16 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var widgetLists: WidgetLists
 
+    // Built when the first upload runs, not at launch.
+    @Inject lateinit var inboxUploader: Lazy<InboxUploader>
+
+    @Inject lateinit var inboxAccounts: InboxAccountLifecycle
+
+    // Built when first used: the foreground poll and an upload's end read the state, and apply what is approved.
+    @Inject lateinit var inboxStore: Lazy<InboxStore>
+
+    @Inject lateinit var inboxOriginals: Lazy<InboxOriginals>
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -51,6 +75,26 @@ class ClearlistApp : Application() {
         // Dates, numbers and money in English with the person's region, as on iOS (M14b): the JVM modules format with
         // the default locale, which Android sets from the device's.
         AppLocales.setDefault(this)
+        // An error shown as a plain sentence leaves its class name in the log, never its text, which can hold a host or a person's words
+        // (iOS `ErrorText`, Logger category "Errors"; GDPR sweep DEV-09). `ErrorText` passes only the class, in every build.
+        ErrorText.log = { Log.w("ClearlistErrors", it) }
+        // The Smart Inbox's background upload (WorkManager makes its worker by class name) finds the uploader here.
+        InboxUploadRuntime.install { inboxUploader.get() }
+        InboxUploadRuntime.onDrained { inboxStore.get().afterUpload() }
+        // Signed in: this device's capture key is registered (and again after a 401); an account that leaves takes its outbox and key.
+        inboxAccounts.follow()
+        // A Smart Inbox export left in the cache when the app was closed with the share sheet open (it holds the person's data).
+        scope.launch(Dispatchers.IO) {
+            removeStaleInboxExports(this@ClearlistApp)
+            // P1-L4: a previewed original a closed app left in the cache.
+            inboxOriginals.get().removeAll()
+            // S2-22: at launch no capture is running, so every copy the in-app capture left (a crash, a kill) goes, and nothing else.
+            InboxCaptureTemp.sweep(cacheDir)
+        }
+        // The app in front reads the inbox's state (iOS ContentView, scenePhase .active): register a key, send the outbox, poll.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) scope.launch { inboxStore.get().foreground() } },
+        )
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
         // The kinds of notification, each with its own switch in Android's settings.

@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -105,7 +106,7 @@ internal fun AssignButton(
     Box {
         Box(
             Modifier
-                .size(width = 34.dp, height = 44.dp)
+                .size(MinTouch)
                 .testTag("assign-${item.name}")
                 .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClickLabel = hint) {
                     open = true
@@ -229,8 +230,10 @@ private fun FilterChip(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val accent = listAccent(content.list)
-    val foreground = if (selected) tokens.onListColor else colors.text
-    val detailColor = if (selected) tokens.onListColor.copy(alpha = 0.85f) else colors.textSecondary
+    // White or black on the list's colour, whichever reads (`ListColors.onBase`).
+    val onAccent = tokens.listColors(content.list.accentColorHex).onBase
+    val foreground = if (selected) onAccent else colors.text
+    val detailColor = if (selected) onAccent.copy(alpha = 0.85f) else colors.textSecondary
     val (label, detail) =
         when (chip) {
             is PeopleFilterChip.Everyone -> stringResource(R.string.filter_everyone) to "${chip.open}"
@@ -247,24 +250,32 @@ private fun FilterChip(
     val spokenLabel = if (leader != null) stringResource(R.string.filter_chip_leader, leader.person.displayName) else label
     val spokenDetail = if (chores != null) stringResource(R.string.filter_chip_stars, detail.removePrefix("⭐️")) else detail
     val spoken = stringResource(R.string.filter_chip_label, spokenLabel, spokenDetail)
-    Row(
+    // The capsule is drawn 36 tall, inside a 48 dp target (FL2-L10).
+    Box(
         Modifier
-            .heightIn(min = 36.dp)
-            .background(if (selected) accent else colors.field, CircleShape)
-            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .heightIn(min = MinTouch)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 this.selected = selected
-            }.padding(start = 8.dp, end = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        when (chip) {
-            is PeopleFilterChip.Everyone -> Symbol("person.3.fill", 17f, foreground)
-            is PeopleFilterChip.UpForGrabs -> Symbol("hand.raised", 17f, foreground)
-            is PeopleFilterChip.Person -> PersonAvatar(chip.person, 20.dp)
+        Row(
+            Modifier
+                .heightIn(min = 36.dp)
+                .background(if (selected) accent else colors.field, CircleShape)
+                .padding(start = 8.dp, end = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (chip) {
+                is PeopleFilterChip.Everyone -> Symbol("person.3.fill", 17f, foreground)
+                is PeopleFilterChip.UpForGrabs -> Symbol("hand.raised", 17f, foreground)
+                is PeopleFilterChip.Person -> PersonAvatar(chip.person, 20.dp)
+            }
+            BasicText(label, style = appText(14f, foreground, FontWeight.SemiBold), maxLines = 1)
+            BasicText(detail, style = appText(12f, detailColor, FontWeight.Medium), maxLines = 1)
         }
-        BasicText(label, style = appText(14f, foreground, FontWeight.SemiBold), maxLines = 1)
-        BasicText(detail, style = appText(12f, detailColor, FontWeight.Medium), maxLines = 1)
     }
 }

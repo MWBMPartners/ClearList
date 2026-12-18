@@ -31,7 +31,7 @@ struct SwipeableShoppingRow<Content: View>: View {
         .clipped()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isChecked ? .isSelected : [])
-        .accessibilityAction(named: isChecked ? "Mark Not Collected" : "Collect") {
+        .accessibilityAction(named: isChecked ? "Uncollect" : "Collect") {
             guard isEnabled else { return }
             onSwipeConfirm()
         }
@@ -75,33 +75,35 @@ struct SwipeableShoppingRow<Content: View>: View {
         if !isChecked && dragOffset > 0 {
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.app(size: 28, weight: .bold))
+                    .appFont(size: 28, weight: .bold)
                     .foregroundStyle(.white)
                 if dragOffset >= checkThreshold {
-                    Text("Done")
-                        .font(.app(size: 17, weight: .bold))
+                    Text("Collect")
+                        .appFont(size: 17, weight: .bold)
                         .foregroundStyle(.white)
                 }
                 Spacer()
             }
             .padding(.leading, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.green)
+            // A deeper green than the system's, so the white label reads (4.4:1, large bold text; 2.2:1 before).
+            .background(Color(hex: "#248A3D"))
         } else if isChecked && dragOffset < 0 {
             HStack(spacing: 12) {
                 Spacer()
                 if dragOffset <= uncheckThreshold {
-                    Text("Undo")
-                        .font(.app(size: 17, weight: .bold))
+                    Text("Uncollect")
+                        .appFont(size: 17, weight: .bold)
                         .foregroundStyle(.white)
                 }
                 Image(systemName: "arrow.uturn.backward.circle.fill")
-                    .font(.app(size: 28, weight: .bold))
+                    .appFont(size: 28, weight: .bold)
                     .foregroundStyle(.white)
             }
             .padding(.trailing, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.orange)
+            // A deeper orange than the system's, so the white label reads (5.1:1; 2.2:1 before).
+            .background(Color(hex: "#B35300"))
         } else {
             Color.clear
         }

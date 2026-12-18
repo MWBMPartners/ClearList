@@ -97,7 +97,7 @@ class WatchMessagesTest {
         assertEquals(accepted, WatchMessage.decode(WatchMessage.encode(accepted)))
         val rejected = WatchMessage.Receipt(false, operation, "bob", WatchInboxError.ACCOUNT_CHANGED.message)
         assertEquals(
-            """{"type":"queueRejected","message":"Your Clearlist account changed. Reopen this action and try again.",""" +
+            """{"type":"queueRejected","message":"Your ClearList account changed. Reopen this action and try again.",""" +
                 """"operationID":"0A1B2C3D-0000-4000-8000-0000000000AA","accountScope":"bob"}""",
             text(rejected),
         )

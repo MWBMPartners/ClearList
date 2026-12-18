@@ -83,12 +83,11 @@ struct BookingImportView: View {
         }
         .alert("Couldn't Read the Booking", isPresented: .init(
             get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
-            Button("Try Again") { model.failure = nil }
             Button("OK", role: .cancel) { model.failure = nil }
         } message: {
             Text(verbatim: errorMessage)
         }
-        .confirmationDialog("Discard the shared booking?", isPresented: $model.showDiscardDialog, titleVisibility: .visible) {
+        .confirmationDialog("Discard the Shared Booking?", isPresented: $model.showDiscardDialog, titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
                 model.discardShared()
                 finish()
@@ -134,6 +133,8 @@ struct BookingImportView: View {
         }
         let thumb = image.preparingThumbnail(of: CGSize(width: 96, height: 96))?.jpegData(compressionQuality: 0.7)
         model.setPhoto(jpeg, thumbnail: thumb)
+        // A picked photo or scan is read at once, as Scan Receipt reads its photo (it does nothing signed out).
+        model.startReading(lists: lists)
     }
 
     private func usePDF(at url: URL) {
@@ -145,6 +146,8 @@ struct BookingImportView: View {
             return
         }
         model.setPDF(data, name: url.lastPathComponent)
+        // Read at once too, unless the PDF is locked (or signed out): then Read Booking stays.
+        model.startReading(lists: lists)
     }
 
     // MARK: Phase 1
@@ -169,7 +172,7 @@ struct BookingImportView: View {
                 if let file = model.file {
                     if file.locked {
                         Text("This PDF is locked or damaged, so it can't be read.")
-                            .font(.app(.footnote)).foregroundStyle(.red)
+                            .font(.app(.footnote)).foregroundStyle(Color.warningText)
                             .accessibilityIdentifier("booking-pdf-locked")
                     } else if file.firstPageOnly {
                         note("This PDF is long, so only its first page will be read.", id: "booking-pdf-first-page")
@@ -185,7 +188,7 @@ struct BookingImportView: View {
                             .accessibilityIdentifier("booking-allowance")
                     }
                 } else {
-                    Text("Sign in to import bookings. Reading one uses one of your free AI scans.")
+                    Text("Sign in to import bookings.")
                         .font(.app(.footnote)).foregroundStyle(.secondary)
                         .accessibilityIdentifier("booking-signed-out")
                 }
@@ -306,16 +309,11 @@ struct BookingAddedToast: View {
     let onDone: () -> Void
 
     var body: some View {
-        Text(verbatim: message)
-            .appFont(size: 14)
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        // The app's one toast (`ToastBar`, house style 12), read as one element: the message.
+        ToastBar(message: message, systemImage: "checkmark.circle.fill")
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("booking-added")
+            .onAppear { AccessibilityNotification.Announcement(message).post() }
             .task {
                 try? await Task.sleep(for: .seconds(5))
                 onDone()

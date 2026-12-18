@@ -115,7 +115,8 @@ class ShareOutScreenTest {
         compose.onNodeWithContentDescription("More options").performClick()
 
         menuEntry("Share Out Items…").assertIsEnabled()
-        menuEntry("Clear Who's Getting What").assertIsDisplayed()
+        // Clear is with the clears, last and on its own.
+        menuEntry("Clear Who's Getting What").performScrollTo().assertIsDisplayed()
         val titles =
             compose
                 .onAllNodes(
@@ -124,7 +125,7 @@ class ShareOutScreenTest {
                 ).fetchSemanticsNodes()
                 .map { it.config[SemanticsProperties.Text].single().text }
         assertEquals(listOf("Share Out Items…", "Take Turns", "Clear Who's Getting What"), titles)
-        menuEntry("Take Turns").performClick()
+        menuEntry("Take Turns").performScrollTo().performClick()
         assertEquals(listOf("take turns"), calls)
     }
 
@@ -182,6 +183,10 @@ class ShareOutScreenTest {
         for (person in listOf("You", "Sam", "Jo")) card(person).assert(selected).assert(role(Role.Button))
         button("Add Someone").assertIsDisplayed()
         compose.onNodeWithText("How?").assertIsDisplayed()
+        // FL2-L13: the section titles are headings, so TalkBack can jump between them.
+        for (title in listOf("Who's helping?", "How?")) {
+            compose.onNodeWithText(title).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        }
         // A general list's whole groups are categories; the segments read as tabs.
         compose.onNode(hasText("By Category") and hasClickAction()).assert(selected).assert(role(Role.Tab))
         compose.onNode(hasText("Evenly") and hasClickAction()).assert(notSelected)
@@ -190,7 +195,7 @@ class ShareOutScreenTest {
         keep.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On)).assert(role(Role.Switch))
         compose.onNodeWithText("2 items are already someone's").assertIsDisplayed()
         compose.onNodeWithText("Preview").performScrollTo().assertIsDisplayed()
-        assertEquals(2, compose.onAllNodesWithText("+0 (has 1)").fetchSemanticsNodes().size)
+        assertEquals(2, compose.onAllNodesWithText("0 new items, 1 kept").fetchSemanticsNodes().size)
         compose.onNodeWithText("1 item").performScrollTo().assertIsDisplayed()
 
         button("Share Out 1 Item").assertIsEnabled().performClick()
@@ -254,7 +259,7 @@ class ShareOutScreenTest {
 
         button("Add Someone").performClick()
         compose.onNode(hasText("Add Someone") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        compose.onNodeWithText("For someone without Clearlist, like a child. Everyone on the list sees the name.").assertIsDisplayed()
+        compose.onNodeWithText("For someone without ClearList, like a child. Everyone on the list sees the name.").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and !hasTestTag("add-item")).performTextInput("Lily")
         compose.onNode(hasText("Add") and hasAnyAncestor(isDialog())).performClick()
 

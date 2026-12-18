@@ -108,9 +108,7 @@ final class NotificationService {
         // reminder, armed fresh each time, names the exact remaining count.
         content.body = list.isRecurring
             ? "Check you have everything on your list."
-            : (remaining == 1
-                ? "1 item still unticked — check you have everything."
-                : "\(remaining) items still unticked — check you have everything.")
+            : "\(String(AttributedString(localized: "^[\(remaining) item](inflect: true)").characters)) still to collect. Check you have everything."
         content.sound = .default
         content.userInfo = ["listID": list.id.uuidString]
 

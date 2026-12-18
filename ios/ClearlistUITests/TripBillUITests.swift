@@ -22,11 +22,13 @@ final class TripBillUITests: XCTestCase {
         let trip = unique("UI Trip")
         createTrip(trip, in: app)
         element(app, "trip-add-stop").tap()
+        // F2 §4.2: Add Stop opens on Find a Place; Back leaves the form to fill by hand.
+        app.leavePlaceSearch()
         let name = app.textFields["stop-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(stop)
-        app.buttons["stop-save"].tap()
+        app.tapStopSave()
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", stop)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10), "The stop appears on the trip's timeline")
 

@@ -56,14 +56,14 @@ public data class ListDetailContent(
     val showsEventCard: Boolean get() = list.eventDate != null || !list.eventPlace.isNullOrEmpty()
 
     /**
-     * More ▸ "Add Event Details" (or "Event Details" once [hasEventDetails]): on any list but a template that this user
+     * More ▸ "Add Event Details…" (or "Event Details…" once [hasEventDetails]): on any list but a template that this user
      * can change (ViewsListDetailView.swift:1246-1257). A view-only copy's card still opens the sheet, to reply.
      */
     val offersEventDetails: Boolean get() = !isReadOnly && !list.isTemplate
 
     /**
-     * More ▸ "Schedule & Reminders" (or "Schedule & Reminders ✓" once [hasSchedule]): on any list but a template that
-     * this user can change, in the event's section (ViewsListDetailView.swift:1005-1012).
+     * More ▸ "Schedule & Reminders…" (with "On" under it once [hasSchedule]): on any list but a template that this user
+     * can change, in the event's section (ViewsListDetailView.swift:1005-1012).
      */
     val offersSchedule: Boolean get() = !isReadOnly && !list.isTemplate
 
@@ -122,11 +122,11 @@ public data class ListDetailContent(
     /** More ▸ "Reorder Items": by hand only while sorted by category, and only for someone who can edit. */
     val offersReorder: Boolean get() = sortOrder == ItemSortOrder.CATEGORY && !isReadOnly
 
-    /** More ▸ "Set Budget" / "Edit Budget", and tapping the budget banner. */
+    /** More ▸ "Set Budget…" / "Edit Budget…", and tapping the budget banner. */
     val offersBudget: Boolean get() = !isReadOnly
 
     /**
-     * More ▸ "Scan Receipt": on a grocery list this user can change (ViewsListDetailView.swift:1199-1211), whose items the
+     * More ▸ "Scan Receipt…": on a grocery list this user can change (ViewsListDetailView.swift:1199-1211), whose items the
      * receipt then checks off (iOS `ReceiptScannerView(targetList:)`, :544-546). A grocery template offers it too, as
      * iOS checks only the list's type there.
      */

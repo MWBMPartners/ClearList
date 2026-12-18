@@ -93,10 +93,25 @@ nonisolated enum TripText {
     }
 
     /// "12 plans", "1 plan", "No plans yet".
-    static func planCount(_ n: Int) -> String { n == 0 ? "No plans yet" : n == 1 ? "1 plan" : "\(n) plans" }
+    static func planCount(_ n: Int) -> String {
+        n == 0 ? "No plans yet" : String(AttributedString(localized: "^[\(n) plan](inflect: true)").characters)
+    }
 
     /// "2 stops", "1 stop".
-    static func stopCount(_ n: Int) -> String { n == 1 ? "1 stop" : "\(n) stops" }
+    static func stopCount(_ n: Int) -> String { String(AttributedString(localized: "^[\(n) stop](inflect: true)").characters) }
+
+    /// "4 days", "1 day": the range calendar's count (F2 §4.3).
+    static func dayCount(_ n: Int) -> String { String(AttributedString(localized: "^[\(n) day](inflect: true)").characters) }
+
+    /// "June 2026": the range calendar's month (F2 §4.3).
+    static func monthTitle(year: Int, month: Int, locale: Locale = .current) -> String {
+        format(TripTime.dayString(year, month, 1), locale: locale) { $0.month(.wide).year() }
+    }
+
+    /// "Plan Colosseum on Tue 16 Jun": an idea suggestion chip's label (F2 §3.2).
+    static func planIdeaOn(name: String, day: String, locale: Locale = .current) -> String {
+        "Plan \(name) on \(headerDate(day, locale: locale))"
+    }
 
     /// "Day 2 · Sun 2 Jun".
     static func dayTitle(number: Int, day: String, locale: Locale = .current) -> String {
@@ -246,6 +261,13 @@ nonisolated enum TripNowNext {
     static func nextLine(_ plan: TimedPlan, zone: TimeZone, locale: Locale = .current) -> String? {
         guard let start = plan.start else { return nil }
         return "Next · \(plan.name) · \(TripText.time(start, zone: zone, locale: locale))"
+    }
+
+    /// The day's map pin (`DayMap.pins`) of the "Next" plan, for the card's Directions (F4 §2); nil when nothing is next or
+    /// it has no place. Ids are compared without case: a `TimedPlan`'s is `uuidString`, a pin's lowercase.
+    static func directions(_ result: Result, pins: [DayMapPin]) -> DayMapPin? {
+        guard let next = result.next?.id.lowercased() else { return nil }
+        return pins.first { $0.id.lowercased() == next }
     }
 }
 

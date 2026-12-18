@@ -155,12 +155,12 @@ class ShoppingNotificationFlowTest {
         return groceries.id
     }
 
+    /** The only grocery list: Start Shopping opens shopping mode at once, with no sheet (F3 §2). */
     private fun startShopping() {
         waitFor { shows("Start Shopping") }
         compose.onNode(hasText("Start Shopping") and hasClickAction()).performClick()
-        waitFor { compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("start-shopping-solo").performClick()
         waitFor { shoppingShows() }
+        assertTrue(compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isEmpty())
     }
 
     @Test

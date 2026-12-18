@@ -46,7 +46,7 @@ public object AnalyticsText {
     }
 
     /**
-     * Shopping Frequency's "· Every Nd" (:1474-1476): the average gap in whole days, cut toward zero as Swift's
+     * Shopping Frequency's "· Every N days" (:1464-1466): the average gap in whole days, cut toward zero as Swift's
      * `Int(days)` does, only when it's finite and between 0 and 100 years.
      */
     public fun everyDays(days: Double?): Int? = days?.takeIf { it.isFinite() && it > 0 && it < 36_500 }?.toInt()

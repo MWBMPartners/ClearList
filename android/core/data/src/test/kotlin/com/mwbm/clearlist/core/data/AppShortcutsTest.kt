@@ -83,7 +83,7 @@ class AppShortcutsTest {
         runTest {
             ai.set(AiSettings.MASTER, true)
             runner.run(DeepLink.Shortcut("ReadGroceryList", emptyMap()))
-            assertEquals(ShortcutReply("Read Grocery List", "You have 1 items: Milk."), runner.reply.value)
+            assertEquals(ShortcutReply("Read Grocery List", "You have 1 item: Milk."), runner.reply.value)
             runner.replyShown()
             assertNull(runner.reply.value)
         }
@@ -104,14 +104,14 @@ class AppShortcutsTest {
         runTest {
             runner.run(DeepLink.Shortcut("GrocerySpending", emptyMap()))
             assertEquals(
-                ShortcutReply("Grocery Spending", "AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation."),
+                ShortcutReply("Grocery Spending", "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."),
                 runner.reply.value,
             )
             ai.set(AiSettings.MASTER, true)
             ai.set(AppSetting.AI_ADDING_ITEMS, false)
             runner.run(DeepLink.Shortcut("AddToGroceryList", mapOf("itemNames" to "milk")))
             assertEquals(
-                ShortcutReply("Add to Grocery List", "Adding items is turned off. Enable it in Clearlist Settings → AI & Automation."),
+                ShortcutReply("Add to Grocery List", "Adding items is turned off. Enable it in ClearList Settings → AI & Automation."),
                 runner.reply.value,
             )
             // An intent's own refusal too.
@@ -157,14 +157,14 @@ class AppShortcutsTest {
             val seen = mutableListOf<Map<AppIntent, String?>>()
             backgroundScope.launch { AppShortcuts.refusals(ai).toList(seen) }
             runCurrent()
-            val off = "AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation."
+            val off = "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."
             assertEquals(AppShortcuts.DYNAMIC.associateWith { off }, seen.last())
             ai.set(AiSettings.MASTER, true)
             runCurrent()
             assertEquals(AppShortcuts.DYNAMIC.associateWith { null }, seen.last())
             ai.set(AppSetting.AI_READING_LISTS, false)
             runCurrent()
-            val reading = "Reading lists is turned off. Enable it in Clearlist Settings → AI & Automation."
+            val reading = "Reading lists is turned off. Enable it in ClearList Settings → AI & Automation."
             assertEquals(
                 mapOf(AppIntent.READ_GROCERY_LIST to reading, AppIntent.GROCERY_COUNT to reading, AppIntent.GROCERY_SPENDING to null),
                 seen.last(),

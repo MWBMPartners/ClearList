@@ -1,14 +1,18 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.OcrLine
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
+import com.mwbm.clearlist.core.featureslogic.PhotoRedactionRefused
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ClaudeReceiptError
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.InMemoryAnthropicKeyStore
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.OkHttpTransport
+import com.mwbm.clearlist.core.network.RedactPlan
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanLimitError
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -25,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -63,6 +68,14 @@ class ReceiptScanningTest {
     private val keys = InMemoryAnthropicKeyStore()
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3)
     private val base64 = Base64.getEncoder().encodeToString(jpeg)
+
+    /** What painting the photo gives (never the unpainted bytes): the upload the Edge Function, and a personal-key fallback, get. */
+    private val painted = jpeg + byteArrayOf(9, 9)
+    private val paintedBase64 = Base64.getEncoder().encodeToString(painted)
+    private val digest = "0758d3e6bad84d88a95f4c36403d7d44"
+    private val planned = mutableListOf<List<String>>()
+    private var planOutcome: () -> RedactPlan = { RedactPlan(1, emptyList(), digest) }
+    private val photoLines = listOf("TESCO EXTRA", "MILK 1.65", "TOTAL 1.65")
 
     /** The replies each path gives, in turn, and every request that arrived. */
     private val edgeReplies = LinkedBlockingQueue<MockResponse>()
@@ -110,10 +123,14 @@ class ReceiptScanningTest {
         service =
             ClaudeReceiptService(
                 auth,
-                { rpc.parseReceipt(it) },
+                { image, redaction -> rpc.parseReceipt(image, redaction = redaction) },
                 keys,
                 AnthropicReceiptClient(OkHttpTransport(), server.url("/v1/messages").toString()),
                 allowance,
+                PhotoRedaction {
+                    planned += it
+                    planOutcome()
+                },
                 clock = { now },
                 zone = { london },
             )
@@ -149,11 +166,33 @@ class ReceiptScanningTest {
          "items":[{"name":"Sainsbury's Chicken Breast","normalizedName":"chicken breast","quantity":1,"unitPrice":4.5,"totalPrice":4.5,"confidence":0.95}]}
         ```"""
 
-    private suspend fun parse() =
-        service.parse {
-            encodes++
-            jpeg
+    /** A photo: [raw] as it is (a personal key signed out), [painted] once a plan is applied; none when [raw] is null. */
+    private fun photo(
+        raw: ByteArray? = jpeg,
+        withText: Boolean = true,
+    ): ReceiptPhoto =
+        object : ReceiptPhoto {
+            override suspend fun uploadJpeg(): ByteArray? {
+                encodes++
+                return raw
+            }
+
+            override suspend fun redactable(): RedactablePhoto? =
+                raw?.takeIf { withText }?.let {
+                    object : RedactablePhoto {
+                        override val lines: List<String> = photoLines
+
+                        override suspend fun paint(plan: RedactPlan): ByteArray? {
+                            encodes++
+                            return painted
+                        }
+                    }
+                }
+
+            override suspend fun recognisedLines(): List<OcrLine> = emptyList()
         }
+
+    private suspend fun parse() = service.parse(photo())
 
     private fun paths() = requests.map { it.target }
 
@@ -169,8 +208,14 @@ class ReceiptScanningTest {
             assertEquals(listOf("/functions/v1/parse-receipt"), paths())
             val request = requests.single()
             assertEquals("Bearer access-1", request.headers["Authorization"])
-            assertEquals(base64, edgeBody(request)["imageBase64"]!!.jsonPrimitive.content)
+            // The painted photo, with the OCR text it was planned from and the plan's digest (GDPR sweep DV-02).
+            assertEquals(paintedBase64, edgeBody(request)["imageBase64"]!!.jsonPrimitive.content)
             assertEquals("image/jpeg", edgeBody(request)["mimeType"]!!.jsonPrimitive.content)
+            assertEquals(photoLines.joinToString("\n"), edgeBody(request)["ocrText"]!!.jsonPrimitive.content)
+            val redaction = edgeBody(request)["redaction"]!!.jsonObject
+            assertEquals(1, redaction["version"]!!.jsonPrimitive.int)
+            assertEquals(digest, redaction["digest"]!!.jsonPrimitive.content)
+            assertEquals(listOf(photoLines), planned)
             assertEquals("Tesco", receipt.storeName)
             assertEquals(LocalDate.parse("2026-10-14").atStartOfDay(london).toInstant(), receipt.receiptDate)
             // iOS keeps the Edge Function's missing payment method as "unknown".
@@ -224,7 +269,8 @@ class ReceiptScanningTest {
                     .jsonObject["source"]!!
                     .jsonObject["data"]!!
                     .jsonPrimitive.content
-            assertEquals(base64, image)
+            // The same painted upload, never the photo as it was.
+            assertEquals(paintedBase64, image)
             assertEquals(1, encodes)
             assertEquals("Sainsbury's", receipt.storeName)
             assertEquals("Debit Card", receipt.paymentMethod)
@@ -288,12 +334,72 @@ class ReceiptScanningTest {
             assertNull(allowance.current)
         }
 
+    // Redaction (GDPR sweep DV-02): nothing unpainted is sent
+
+    private val stale = """{"error":"The photo's redaction is out of date. Please try again.","code":"REDACTION_STALE"}"""
+
+    @Test
+    fun `a plan that fails sends no photo, to the server or to a personal key`() =
+        runBlocking<Unit> {
+            keys.save("sk-ant-personal")
+            planOutcome = { throw IOException("offline") }
+            val refused = assertFailsWith<PhotoRedactionRefused> { parse() }
+            assertEquals(PhotoRedactionRefused.Reason.PLAN_FAILED, refused.reason)
+            assertEquals(PhotoRedactionRefused.MESSAGE, refused.message)
+            assertTrue(requests.isEmpty())
+            assertEquals(0, encodes)
+        }
+
+    @Test
+    fun `a photo with no text is not sent`() =
+        runBlocking<Unit> {
+            val refused = assertFailsWith<PhotoRedactionRefused> { service.parse(photo(withText = false)) }
+            assertEquals(PhotoRedactionRefused.Reason.NO_TEXT, refused.reason)
+            assertTrue(planned.isEmpty())
+            assertTrue(requests.isEmpty())
+        }
+
+    @Test
+    fun `a stale redaction plans again once and repaints, and a second one is a plan failure`() =
+        runBlocking<Unit> {
+            edgeReplies += response(stale, 409)
+            edgeReplies += response(edgeReceipt)
+            assertEquals("Tesco", parse().storeName)
+            assertEquals(2, planned.size)
+            assertEquals(2, requests.size)
+            assertEquals(2, encodes)
+
+            requests.clear()
+            edgeReplies += response(stale, 409)
+            edgeReplies += response(stale, 409)
+            assertEquals(PhotoRedactionRefused.Reason.PLAN_FAILED, assertFailsWith<PhotoRedactionRefused> { parse() }.reason)
+            assertEquals(2, requests.size)
+        }
+
+    @Test
+    fun `a refused redaction is the scanner's reason to read on the device`() =
+        runBlocking<Unit> {
+            planOutcome = { throw IOException("offline") }
+            val photo = Photo(tillLines, jpeg)
+            val failures = mutableListOf<String>()
+            val receipt = ReceiptScanner(service, { now }, { london }).read(photo) { failures += it }
+            assertEquals(listOf(PhotoRedactionRefused.MESSAGE), failures)
+            assertEquals(1, photo.recognised)
+            assertEquals(listOf("MILK"), receipt.items.map { it.name })
+            assertTrue(requests.isEmpty())
+        }
+
     @Test
     fun `a photo that can't be encoded is refused before anything is sent`() =
         runBlocking<Unit> {
+            // Signed in it has no text to plan from, so the photo stays on the phone.
+            assertEquals(PhotoRedactionRefused.Reason.NO_TEXT, assertFailsWith<PhotoRedactionRefused> { service.parse(photo(null)) }.reason)
+            // With only a personal key there is no plan, and the encoder's own words say it.
+            signIn(null)
+            keys.save("sk-ant-personal")
             assertEquals(
                 "Could not compress the receipt image for upload.",
-                assertFailsWith<ClaudeReceiptError.ImageEncodingFailed> { service.parse { null } }.message,
+                assertFailsWith<ClaudeReceiptError.ImageEncodingFailed> { service.parse(photo(null)) }.message,
             )
             assertTrue(requests.isEmpty())
         }
@@ -387,6 +493,15 @@ class ReceiptScanningTest {
 
         override suspend fun uploadJpeg(): ByteArray? = jpeg
 
+        override suspend fun redactable(): RedactablePhoto? =
+            jpeg?.let {
+                object : RedactablePhoto {
+                    override val lines: List<String> = listOf("TESCO")
+
+                    override suspend fun paint(plan: RedactPlan): ByteArray = it
+                }
+            }
+
         override suspend fun recognisedLines(): List<OcrLine> {
             recognised++
             return lines
@@ -435,9 +550,9 @@ class ReceiptScanningTest {
         }
 
     @Test
-    fun `no reply reads as iOS's network wording`() {
-        assertEquals(NetworkErrorText.OFFLINE, ReceiptScanErrorText.of(UnknownHostException("api.anthropic.com")))
-        assertEquals(NetworkErrorText.CONNECTION_LOST, ReceiptScanErrorText.of(IOException("reset")))
+    fun `no reply reads as one plain sentence, never the system's text`() {
+        assertEquals(ErrorText.CONNECTION, ReceiptScanErrorText.of(UnknownHostException("api.anthropic.com")))
+        assertEquals(ErrorText.CONNECTION, ReceiptScanErrorText.of(IOException("reset")))
         assertEquals("Could not read the API response structure.", ReceiptScanErrorText.of(ClaudeReceiptError.ResponseParsingFailed()))
         assertEquals(
             "Too many scan attempts. Try again later.",

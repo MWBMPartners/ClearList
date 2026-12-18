@@ -1,10 +1,12 @@
 import { error, json, postHandler } from "../_shared/http.ts";
+import { logCode } from "../_shared/log.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device, type PushResult } from "./apns.ts";
 import { cleanText, graphemes } from "../_shared/notice-text.ts";
 import { moneyText } from "../_shared/money.ts";
-import { fcmAccessToken, isDeadFcmToken, sendFcm, type FcmConfig } from "./fcm.ts";
+import { fcmAccessToken, isDeadFcmToken, sendFcmMessage, type FcmConfig } from "./fcm.ts";
 import { isObject } from "../_shared/json.ts";
+import { type AlertContent, apnsPayloadFor, deliveryFor, fcmMessageFor, lookupKeys, parseKeys, type PushPolicy } from "../_shared/push-e2e.ts";
 
 export type Kind = "collected" | "given" | "shopping" | "noted" | "bill" | "settlement";
 const KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "bill", "settlement"];
@@ -34,6 +36,9 @@ export interface PushDevice extends Device {
 export interface PushConfig {
   apns: ApnsConfig | null;
   fcm: FcmConfig | null;
+  /** `PUSH_LEGACY_PLAINTEXT` (`_shared/push-e2e.ts`): whether a device without a key still gets today's plaintext
+   *  alert. Left out: it does (the transition). */
+  policy?: PushPolicy;
 }
 
 export interface Batch {
@@ -67,6 +72,9 @@ export interface NotifyStore {
   /** Kind "settlement": once per step of a payment, from its recorder or the one who answers it, to the other side. */
   prepareSettlement(listID: string, settlementID: string, actorID: string): Promise<Prepared>;
   forget(tokens: string[]): Promise<void>;
+  /** The devices' end-to-end keys (`clearlist_push_keys_for`): token to base64 key, for the tokens that have one. A store
+   *  without it has no keys, so every device gets today's alert (or the generic text once plaintext is off). */
+  keys?(tokens: string[]): Promise<Map<string, string>>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -146,6 +154,11 @@ export function supabaseNotifyStore(client: ServiceClient): NotifyStore {
     async forget(tokens) {
       const { error } = await client.rpc("clearlist_forget_push_devices", { p_tokens: tokens });
       if (error) throw new Error("Could not forget push devices");
+    },
+    async keys(tokens) {
+      const { data, error } = await client.rpc("clearlist_push_keys_for", { p_tokens: tokens });
+      if (error) throw new Error("Push keys lookup failed");
+      return parseKeys(data);
     },
   };
 }
@@ -261,10 +274,14 @@ export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetc
     if (batch.status === "wait") return json({ error: "Too soon", retryAfter: batch.retry_after }, 429);
     if (batch.status === "nothing") return json({ sent: 0 });
 
-    // One alert per batch, sent to each of its devices.
+    // A bill's or a payment's id rides along, so a tap opens it.
+    const opens: Record<string, string> | null = body.billID ? { billID: body.billID }
+      : body.settlementID ? { settlementID: body.settlementID } : null;
+    // One alert per batch, sent to each of its devices: sealed for a device with a key (docs/gdpr/PUSH_E2E.md).
     const sends = batch.batches.flatMap(b => {
       const alert = message(body.kind, batch, b);
-      return b.devices.map(device => ({ device, alert }));
+      const content: AlertContent = { category: "list", ...alert, thread: body.listID, data: { listID: body.listID, ...(opens ?? {}) } };
+      return b.devices.map(device => ({ device, content }));
     });
     const apnsConfig = config.apns, fcmConfig = config.fcm;
     const apns = apnsConfig && sends.some(s => s.device.platform === "apns")
@@ -274,23 +291,23 @@ export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetc
       ? await fcmAccessToken(fcmConfig, fetcher).then(token => ({ config: fcmConfig, token }),
           () => { console.error("FCM access token failed"); return null; })
       : null;
-    // A bill's or a payment's id rides along, so a tap opens it.
-    const opens: Record<string, string> | null = body.billID ? { billID: body.billID }
-      : body.settlementID ? { settlementID: body.settlementID } : null;
-    const results = await Promise.all(sends.flatMap(({ device, alert }): Promise<[Platform, PushResult]>[] => {
-      if (device.platform === "apns") {
-        const payload = { aps: { alert, sound: "default", "thread-id": body.listID }, listID: body.listID, ...(opens ?? {}) };
-        return apns ? [sendPush(fetcher, apns.config, apns.jwt, device, payload).then(r => ["apns", r])] : [];
+    // The keys of the devices a configured service reaches. A failed lookup sends everyone the generic text, never plaintext.
+    const reachable = sends.filter(s => s.device.platform === "apns" ? apns : fcm);
+    const keys = await lookupKeys(store.keys?.bind(store), reachable.map(s => s.device.token),
+      () => console.error("Push keys lookup failed"));
+    const results = await Promise.all(reachable.map(async ({ device, content }): Promise<[Platform, PushResult]> => {
+      const delivery = deliveryFor(device.token, keys, config.policy);
+      if (device.platform === "apns" && apns) {
+        return ["apns", await sendPush(fetcher, apns.config, apns.jwt, device, await apnsPayloadFor(content, delivery))];
       }
-      return fcm ? [sendFcm(fetcher, fcm.config, fcm.token, device.token, alert, body.listID,
-        opens ? { listID: body.listID, ...opens } : undefined).then(r => ["fcm", r])] : [];
+      return ["fcm", await sendFcmMessage(fetcher, fcm!.config, fcm!.token, device.token, await fcmMessageFor(content, delivery))];
     }));
     const dead = ([platform, r]: [Platform, PushResult]) => platform === "apns" ? isDeadToken(r) : isDeadFcmToken(r);
     const forgotten = results.filter(dead).map(([, r]) => r.token);
     if (forgotten.length) await store.forget(forgotten).catch(() => console.error("Could not forget push devices"));
     for (const result of results) {
       const [platform, r] = result;
-      if (r.status !== 200 && !dead(result)) console.error(`${platform === "apns" ? "APNs" : "FCM"} ${r.status} ${r.reason ?? ""}`);
+      if (r.status !== 200 && !dead(result)) console.error(`${platform === "apns" ? "APNs" : "FCM"} ${r.status} ${logCode(r.reason)}`);
     }
     return json({ sent: results.filter(([, r]) => r.status === 200).length });
   });

@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.StoreArrivalNotification
 import com.mwbm.clearlist.core.featureslogic.TripDayLink
@@ -55,11 +56,15 @@ public object ClearlistNotifications {
     /** "You're at {store}" on entering a saved store's geofence (iOS `LocationService`, M12i). */
     public const val STORE_ARRIVAL: String = "store_arrival"
 
+    /** The Smart Inbox's digest and urgent alerts: a count only (CONTRACT 16.6). */
+    public const val SMART_INBOX: String = "smart_inbox"
+
     /** One notification id per kind; each notice's own id is its tag (the shopping notices have none). */
     private const val DUE_NOTIFICATION: Int = 1
     private const val SHARED_LIST_NOTIFICATION: Int = 2
     private const val LIST_REMINDER_NOTIFICATION: Int = 3
     private const val STORE_ARRIVAL_NOTIFICATION: Int = 4
+    private const val SMART_INBOX_NOTIFICATION: Int = 8
 
     /** The ongoing Now and next notification is id 6 (M3's event countdown is 5), tag "now-next"; a leave reminder is 7, tag its plan's id. */
     internal const val TRIP_NOW_NEXT_NOTIFICATION: Int = 6
@@ -76,6 +81,7 @@ public object ClearlistNotifications {
             EVENT_COUNTDOWN to R.string.channel_event_countdown_description,
             TRIP_NOW_NEXT to R.string.channel_trip_now_next_description,
             TRIP_LEAVE to R.string.channel_trip_leave_description,
+            SMART_INBOX to R.string.channel_smart_inbox_description,
         )
 
     /**
@@ -118,6 +124,7 @@ public object ClearlistNotifications {
                     setShowBadge(false)
                 },
                 NotificationChannel(TRIP_LEAVE, context.getString(R.string.channel_trip_leave), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(SMART_INBOX, context.getString(R.string.channel_smart_inbox), NotificationManager.IMPORTANCE_HIGH),
             ).onEach { channel -> channel.description = context.getString(DESCRIPTIONS.getValue(channel.id)) },
         )
     }
@@ -285,6 +292,61 @@ public object ClearlistNotifications {
         } catch (_: SecurityException) {
             // The permission went between the check and the post.
         }
+    }
+
+    /**
+     * A Smart Inbox digest or urgent alert that arrived while the app was open (iOS presents it as a banner too): "Smart Inbox" and
+     * "N items need a look", words of this app's own from the push's count, and nothing else the message carries. Its tap opens the
+     * inbox sheet ([InboxNotifyRoute]).
+     */
+    public fun postSmartInbox(
+        context: Context,
+        route: InboxNotifyRoute,
+        count: Int?,
+        tag: String,
+        /** A sealed alert that wouldn't open: the generic "ClearList" / "New activity", whose tap still opens the inbox. */
+        generic: Boolean = false,
+    ) {
+        createChannels(context)
+        if (!canPost(context)) return
+        val title = context.getString(if (generic) R.string.push_generic_title else R.string.inbox_notify_title)
+        val body =
+            if (generic) {
+                context.getString(R.string.push_generic_body)
+            } else if (count != null) {
+                context.resources.getQuantityString(R.plurals.inbox_notify_body, count, count)
+            } else {
+                context.getString(R.string.inbox_notify_body_generic)
+            }
+        val notification =
+            NotificationCompat
+                .Builder(context, SMART_INBOX)
+                .setSmallIcon(R.drawable.ic_stat_clearlist)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .setContentIntent(inboxTap(context, route))
+                .build()
+        try {
+            NotificationManagerCompat.from(context).notify(tag, SMART_INBOX_NOTIFICATION, notification)
+        } catch (_: SecurityException) {
+            // The permission went between the check and the post.
+        }
+    }
+
+    /** The launcher intent with the push's own data, as FCM's background tap carries it: the activity reads [InboxNotifyRoute.of]. */
+    internal fun inboxTap(
+        context: Context,
+        route: InboxNotifyRoute,
+    ): PendingIntent {
+        val launch =
+            AppEntry.launchIntent(context)
+                ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
+        launch.putExtra(InboxNotifyRoute.KIND_KEY, route.kind)
+        route.importId?.let { launch.putExtra(InboxNotifyRoute.IMPORT_ID_KEY, it) }
+        return PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     /**

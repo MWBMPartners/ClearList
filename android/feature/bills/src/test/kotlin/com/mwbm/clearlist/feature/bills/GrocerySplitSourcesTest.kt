@@ -97,8 +97,14 @@ class GrocerySplitSourcesTest {
             listOf(
                 "bill_split_already",
                 "ViewsGrocerySplitSheet.swift",
-                ".alert(\"This receipt is already split.\", isPresented: \$showAlreadySplit)",
-                "This receipt is already split.",
+                ".alert(\"Receipt Already Split\", isPresented: \$showAlreadySplit)",
+                "Receipt Already Split",
+            ),
+            listOf(
+                "bill_split_already_message",
+                "ViewsGrocerySplitSheet.swift",
+                "Text(\"This receipt has a split on this list. Open it to see who had what.\")",
+                "This receipt has a split on this list. Open it to see who had what.",
             ),
             listOf("bill_split_already_ok", "ViewsGrocerySplitSheet.swift", "Button(\"OK\", role: .cancel) { dismiss() }", "OK"),
         )

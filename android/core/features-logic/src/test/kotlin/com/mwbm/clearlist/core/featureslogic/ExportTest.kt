@@ -213,7 +213,7 @@ class ExportTest {
             )
         val text = ListsTextExport.text(listOf(older to items, newer to emptyList()), Locale.UK)
         val lines = text.lines()
-        assertEquals(listOf("Clearlist Export", "", "🎉 Party", "─────────", ""), lines.take(5))
+        assertEquals(listOf("ClearList Export", "", "🎉 Party", "─────────", ""), lines.take(5))
         assertEquals("🛒 Weekly Shop", lines[5])
         assertEquals("─".repeat(15), lines[6])
         assertEquals("☐ 🍞 Bread", lines[8])

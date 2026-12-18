@@ -113,6 +113,14 @@ struct BillEditorForm: Equatable {
     var mode = BillMode.onePaid
     var payer: Person.Key = .me
     var people: [Person] = []
+    /// Whether a new bill holds anything its user would lose by closing the editor: a scan (it cost one of the month's
+    /// reads), a line with a name or an amount, a merchant, or a guest they added.
+    var hasEntries: Bool {
+        func typed(_ text: String) -> Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return source == .scan || typed(merchant) || people.contains(where: \.isGuest)
+            || lines.contains { typed($0.name) || typed($0.totalText) }
+    }
+
     /// A saved bill as this form was loaded from it: what "the user's own changes" are measured against.
     var baseline: Baseline?
 

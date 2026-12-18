@@ -34,6 +34,8 @@ struct BalanceContext {
     var rows: [BalanceRow]
     var home: String
     var table: FxTable?
+    /// The footer's caution, by what the scope's bills are (receipts, or only expenses).
+    var compliance = BalanceText.compliance
 
     var myKey: String { names.myKey }
     /// The recorder's key for a plan's status (nil on a personal scope, where everything counts at once).
@@ -135,7 +137,7 @@ struct BalancesView: View {
         }
         return BalanceContext(recordListID: recordListID, listIDs: listIDs, isShared: isShared, me: me, names: names,
                               settlements: settlements, ledger: ledger, rows: ledger.rows(myKey: myKey), home: CurrencyFormat.currencyCode,
-                              table: FxRates.shared.table)
+                              table: FxRates.shared.table, compliance: BalanceText.complianceText(sources: bills.map(\.source)))
     }
 
     private var billsScope: BillsListView.Scope {
@@ -164,10 +166,6 @@ struct BalancesView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        BarButton("Done", systemImage: "checkmark") { dismiss() }
-                            .accessibilityIdentifier("balances-done")
-                    }
                     if canAddExpense {
                         #if canImport(UIKit)
                         ToolbarItem(placement: .topBarTrailing) {
@@ -180,6 +178,11 @@ struct BalancesView: View {
                                 .accessibilityIdentifier("balances-add-expense")
                         }
                         #endif
+                    }
+                    // Done top right, as on every other sheet.
+                    ToolbarItem(placement: .confirmationAction) {
+                        BarButton("Done", systemImage: "checkmark") { dismiss() }
+                            .accessibilityIdentifier("balances-done")
                     }
                 }
         }
@@ -254,14 +257,14 @@ struct BalancesView: View {
         } message: { _ in
             Text("It won't count, and they can send it again.")
         }
-        .alert("Cancel this payment?", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
+        .alert("Cancel This Payment?", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
                presenting: cancelling) { row in
             Button("Cancel Payment", role: .destructive) { run { toast(try actions.cancel(row)) } }
             Button("Keep", role: .cancel) {}
         } message: { row in
             Text("\(row.confirmerName) won't be asked to confirm it.")
         }
-        .alert((removing?.count ?? 0) > 1 ? "Remove these payments?" : "Remove this payment?",
+        .alert((removing?.count ?? 0) > 1 ? "Remove These Payments?" : "Remove This Payment?",
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { payment in
             Button("Remove", role: .destructive) { run { toast(try actions.remove(payment)) } }
             Button("Cancel", role: .cancel) {}
@@ -277,7 +280,7 @@ struct BalancesView: View {
             Text("Add a bill or an expense to see who owes whom.")
         } actions: {
             if canAddExpense {
-                Button("Add Expense") { showExpense = true }
+                Button("Add Expense…") { showExpense = true }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("balances-empty-add")
             }
@@ -290,7 +293,8 @@ struct BalancesView: View {
         let theme = Theme.current
         return ScrollViewReader { proxy in
             List {
-                summarySection(context)
+                // Once nobody owes anybody, Settle Up's "Everyone's settled up." says it: the summary would repeat it.
+                if !isAllSettled(context) { summarySection(context) }
                 settleSection(context)
                 if !pending.isEmpty { pendingSection(pending, context: context) }
                 formerSection(context)
@@ -314,6 +318,11 @@ struct BalancesView: View {
     }
 
     // MARK: Sections
+
+    /// Nobody owes anybody and my position is 0 (the total is nil then too).
+    private func isAllSettled(_ context: BalanceContext) -> Bool {
+        context.rows.isEmpty && BalanceText.summary(context.ledger, names: context.names) == [BalanceText.allSettled]
+    }
 
     private func summarySection(_ context: BalanceContext) -> some View {
         let lines = BalanceText.summary(context.ledger, names: context.names)
@@ -397,17 +406,14 @@ struct BalancesView: View {
             .contentShape(Rectangle())
             .onTapGesture { if canSettle { settle = SettleRequest(row: row) } }
             .accessibilityElement(children: .ignore)
+            // Plain text for VoiceOver: the bordered button beside it is the one control for settling, so one debt
+            // is one focus stop plus one button, and Voice Control hears each button by its debt.
             .accessibilityLabel(label)
-            .accessibilityHint(canSettle ? "Double-tap to settle up." : "")
-            .accessibilityAddTraits(canSettle ? .isButton : [])
-            // A row I can't record has no action at all (an empty-named one would still be offered, §9.9).
-            .accessibilityActions {
-                if canSettle { Button("Settle Up") { settle = SettleRequest(row: row) } }
-            }
             .accessibilityIdentifier(BalanceText.identifier("balances-transfer", row, names: names, ledger: ledger))
             if canSettle {
-                Button("Settle Up") { settle = SettleRequest(row: row) }
+                Button("Settle Up…") { settle = SettleRequest(row: row) }
                     .buttonStyle(.bordered)
+                    .accessibilityLabel("Settle Up, \(text)")
                     .accessibilityIdentifier(BalanceText.identifier("balances-settle", row, names: names, ledger: ledger))
             }
         }
@@ -458,6 +464,8 @@ struct BalancesView: View {
                         }
                     }
                     .buttonStyle(.borderless)
+                    // Large capsules, so each button is at least 44 pt tall (§13).
+                    .controlSize(.large)
                     .font(.app(.subheadline, weight: .semibold))
                 }
                 .id(row.id)
@@ -573,7 +581,7 @@ struct BalancesView: View {
         let offline = context.isShared && context.listIDs.contains { !sharedStore.hasPulled(listID: $0) }
         return Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label(BalanceText.compliance, systemImage: "info.circle")
+                Label(context.compliance, systemImage: "info.circle")
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("balances-compliance")
                 if converted, let table = context.table {
@@ -623,6 +631,7 @@ struct BalancesView: View {
     private func toast(_ value: PaymentToast) {
         toastTask?.cancel()
         toast = value
+        AccessibilityNotification.Announcement(value.undo == nil ? value.message : "\(value.message). Undo available.").post()
         toastTask = Task {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -632,32 +641,24 @@ struct BalancesView: View {
 
     private func run(_ work: () throws -> Void) {
         do { try work() } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 
+    /// The app's one toast (§12): a tick, the message and, while the payment can be undone, Undo.
     private func toastView(_ value: PaymentToast, actions: BalanceActions) -> some View {
-        HStack {
-            Text(value.message)
-                .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("balances-toast")
-            Spacer()
-            if let undo = value.undo {
-                Button("Undo") {
-                    run { try actions.restore(undo) }
-                    toastTask?.cancel()
-                    toast = nil
-                }
-                .font(.app(.subheadline, weight: .semibold))
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("balances-undo")
+        var undo: (() -> Void)?
+        if let restore = value.undo {
+            undo = {
+                run { try actions.restore(restore) }
+                toastTask?.cancel()
+                toast = nil
             }
         }
-        .padding(.horizontal, 14)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        return ToastBar(message: value.message, systemImage: "checkmark.circle.fill", actionTitle: "Undo",
+                        messageIdentifier: "balances-toast", actionIdentifier: "balances-undo", action: undo)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
     }
 }
 

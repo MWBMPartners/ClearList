@@ -89,9 +89,12 @@ struct ShareOutSheet: View {
                     onShareOut(plan)
                     dismiss()
                 } label: {
-                    Label(plan.isEmpty ? "Share Out" : "Share Out \(plan.count) Item\(plan.count == 1 ? "" : "s")",
-                          systemImage: "person.2.fill")
-                        .accentButton(color: plan.isEmpty ? Color.systemGray4 : AppTheme.brand)
+                    Label {
+                        plan.isEmpty ? Text("Share Out") : Text("Share Out ^[\(plan.count) Item](inflect: true)")
+                    } icon: {
+                        Image(systemName: "person.2.fill")
+                    }
+                    .accentButton(color: AppTheme.brand)
                 }
                 .buttonStyle(.plain)
                 .disabled(plan.isEmpty)
@@ -118,7 +121,8 @@ struct ShareOutSheet: View {
     private var peopleSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Who's helping?")
-                .font(.app(size: 17, weight: .semibold))
+                .appFont(size: 17, weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
                 ForEach(people) { person in
                     personCard(person)
@@ -129,7 +133,7 @@ struct ShareOutSheet: View {
                             .font(.app(size: 22))
                             .frame(width: 40, height: 40)
                         Text("Add Someone")
-                            .font(.app(size: 13, weight: .medium))
+                            .appFont(size: 13, weight: .medium)
                     }
                     .foregroundStyle(AppTheme.brand)
                     .frame(maxWidth: .infinity)
@@ -141,7 +145,7 @@ struct ShareOutSheet: View {
             if helpers.count < 2 {
                 Text("Choose at least two people.")
                     .font(.app(.caption))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.warningText)
             }
         }
     }
@@ -155,8 +159,9 @@ struct ShareOutSheet: View {
             VStack(spacing: 6) {
                 PersonAvatar(person: person, size: 40)
                 Text(person.displayName)
-                    .font(.app(size: 13, weight: .medium))
-                    .lineLimit(1)
+                    .appFont(size: 13, weight: .medium)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
@@ -176,7 +181,8 @@ struct ShareOutSheet: View {
     private var strategySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("How?")
-                .font(.app(size: 17, weight: .semibold))
+                .appFont(size: 17, weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
             Picker("How", selection: $strategy) {
                 ForEach(ShareOutStrategy.allCases) { option in
                     Text(option.displayName(for: list.listType)).tag(option)
@@ -193,8 +199,8 @@ struct ShareOutSheet: View {
         Toggle(isOn: $keepsClaims) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Keep what people already have")
-                    .font(.app(size: 15, weight: .medium))
-                Text("\(claimedItems.count) item\(claimedItems.count == 1 ? " is" : "s are") already someone's")
+                    .appFont(size: 15, weight: .medium)
+                Text(claimedItems.count == 1 ? "1 item is already someone's" : "\(claimedItems.count) items are already someone's")
                     .font(.app(.caption))
                     .foregroundStyle(.secondary)
             }
@@ -209,7 +215,8 @@ struct ShareOutSheet: View {
     private func previewSection(_ plan: [UUID: AssignablePerson]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Preview")
-                .font(.app(size: 17, weight: .semibold))
+                .appFont(size: 17, weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
             if plan.isEmpty {
                 Text("Nothing left to share out: every open item is already someone's.")
                     .font(.app(.subheadline))
@@ -222,16 +229,16 @@ struct ShareOutSheet: View {
                     PersonAvatar(person: person, size: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(person.displayName)
-                            .font(.app(size: 15, weight: .medium))
+                            .appFont(size: 15, weight: .medium)
                         if !items.isEmpty {
                             Text(items.prefix(8).map(\.emoji).joined(separator: " "))
-                                .font(.app(size: 13))
+                                .appFont(size: 13)
                                 .lineLimit(1)
                         }
                     }
                     Spacer()
-                    Text(kept > 0 ? "+\(items.count) (has \(kept))" : "\(items.count) item\(items.count == 1 ? "" : "s")")
-                        .font(.app(size: 13, weight: .medium))
+                    (kept > 0 ? Text("^[\(items.count) new item](inflect: true), \(kept) kept") : Text("^[\(items.count) item](inflect: true)"))
+                        .appFont(size: 13, weight: .medium)
                         .foregroundStyle(.secondary)
                 }
                 .padding(12)

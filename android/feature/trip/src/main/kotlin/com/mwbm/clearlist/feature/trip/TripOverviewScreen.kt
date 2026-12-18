@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LiveFlipClock
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
@@ -50,6 +51,7 @@ import com.mwbm.clearlist.core.featureslogic.TripCountdown
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripToday
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherConditions
 import com.mwbm.clearlist.core.model.ClearList
@@ -88,7 +90,7 @@ internal fun TripOverview(
             androidx.compose.foundation.layout
                 .PaddingValues(horizontal = 16.dp, vertical = 0.dp),
     ) {
-        item(key = "header") { TripHeader(node, state, actions, accent) }
+        item(key = "header") { TripHeader(node, state, actions, accent, onOpenStop) }
         stops.forEach { stop ->
             item(key = "stop-${stop.id}") {
                 TimelineRow(
@@ -137,7 +139,11 @@ internal fun TripOverview(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Symbol("plus.circle.fill", 20f, accent)
-                    BasicText(stringResource(R.string.trip_add_stop), style = appText(17f, accent, FontWeight.SemiBold))
+                    // On a stop's own overview these are its sub-stops, as its card's menu calls them.
+                    BasicText(
+                        stringResource(if (node.isStop) R.string.trip_add_substop else R.string.trip_add_stop),
+                        style = appText(17f, accent, FontWeight.SemiBold),
+                    )
                 }
             } else if (access.showsOwnerOnlyNote) {
                 BasicText(
@@ -184,6 +190,7 @@ private val SUB_STOP_INDENT = 24.dp
 /**
  * The header (iOS `TripHeader`, :112-172; `trip-header`): the node's name, its span, the flip-clock countdown before departure
  * ("until the trip", `trip-countdown`) or "Day n of total" during it (`trip-progress`), and the weather summary (`trip-weather`).
+ * During the trip, when a stop is on today, "Day n of total" leads to it: "Today in Rome" under it, one tap (`trip-today`, F2 §2.3).
  */
 @Composable
 private fun TripHeader(
@@ -191,6 +198,7 @@ private fun TripHeader(
     state: TripState,
     actions: TripActions,
     accent: Color,
+    onOpenStop: (UUID) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val zone = state.zone(node)
@@ -217,12 +225,15 @@ private fun TripHeader(
                     LiveFlipClock(phase.target, accent, clock = LocalTripNow.current)
                     BasicText(stringResource(R.string.trip_countdown_label), style = appText(13f, colors.textSecondary))
                 }
-            is TripCountdown.Phase.During ->
-                BasicText(
-                    stringResource(R.string.trip_progress, phase.day, phase.total),
-                    Modifier.testTag("trip-progress"),
-                    style = appText(17f, colors.text, FontWeight.SemiBold),
-                )
+            is TripCountdown.Phase.During -> {
+                val progress = stringResource(R.string.trip_progress, phase.day, phase.total)
+                val today = TripToday.stop(node.id, state.lists, now, state.deviceZone)
+                if (today != null) {
+                    TodayRow(progress, today) { onOpenStop(today.id) }
+                } else {
+                    BasicText(progress, Modifier.testTag("trip-progress"), style = appText(17f, colors.text, FontWeight.SemiBold))
+                }
+            }
             TripCountdown.Phase.After -> Unit
         }
         if (ui != null) {
@@ -250,6 +261,45 @@ private fun TripHeader(
             openLink = { context.openLink(it) },
             onDismiss = { weatherDay = null },
         )
+    }
+}
+
+/**
+ * "Day 3 of 7" over "Today in Rome", with a chevron: one tap from the overview to today's stop (F2 §2.3; iOS `TripHeader`'s
+ * `trip-today` link). Read as one button, "Day 3 of 7, Today in Rome", TalkBack offering "open today's stop" (iOS's hint
+ * "Opens today's stop").
+ */
+@Composable
+private fun TodayRow(
+    progress: String,
+    stop: ClearList,
+    onOpen: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val todayIn = stringResource(R.string.trip_today_in, stop.name)
+    val hint = stringResource(R.string.trip_today_hint)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouch)
+            .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
+            .clearAndSetSemantics {
+                testTag = "trip-today"
+                contentDescription = "$progress, $todayIn"
+                role = Role.Button
+                onClick(hint) {
+                    onOpen()
+                    true
+                }
+            },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(progress, style = appText(17f, colors.text, FontWeight.SemiBold))
+            BasicText(todayIn, style = appText(15f, colors.textSecondary))
+        }
+        Symbol("chevron.right", 13f, colors.textTertiary)
     }
 }
 
@@ -412,7 +462,7 @@ private fun WeatherRow(
     }
 }
 
-/** The stop card's menu (iOS `StopCard.menu`, :312-330). */
+/** The stop card's menu (iOS `StopCard.menu`), named as the stop's own More menu names the same actions; Delete last and alone. */
 @Composable
 private fun stopMenu(
     stop: ClearList,
@@ -422,19 +472,24 @@ private fun stopMenu(
     actions: TripActions,
     nodeActions: TripNodeActions,
 ): List<MenuEntry> {
-    val edit = stringResource(R.string.trip_edit_stop)
-    val addSub = stringResource(R.string.trip_add_substop)
+    val details = stringResource(R.string.stop_details_menu)
+    val addSub = stringResource(R.string.trip_add_substop_menu)
+    val addStay = stringResource(R.string.trip_add_stay)
     val up = stringResource(R.string.trip_move_up)
     val down = stringResource(R.string.trip_move_down)
     val out = stringResource(R.string.trip_move_out)
     val delete = stringResource(R.string.trip_delete_stop)
     val subStops = state.children(stop.id).size
     return buildList {
-        add(MenuEntry(edit, "pencil") { nodeActions.editStop(stop) })
+        add(MenuEntry(details, "info.circle") { nodeActions.editStop(stop) })
+        if (state.offersStay(stop)) add(MenuEntry(addStay, "bed.double") { nodeActions.addStay(stop) })
         if (TripTree.canAddChild(stop, state.lists)) add(MenuEntry(addSub, "plus") { nodeActions.addStop(stop) })
-        if (!isFirst) add(MenuEntry(up, "arrow.up") { actions.move(stop.id, true) })
-        if (!isLast) add(MenuEntry(down, "arrow.down") { actions.move(stop.id, false) })
-        if (subStops == 0) add(MenuEntry(out, "rectangle.portrait.and.arrow.right") { nodeActions.moveOut(stop) })
-        add(MenuEntry(delete, "trash", destructive = true) { nodeActions.deleteStop(stop) })
+        // Moving, a section of its own (iOS `Section`).
+        if (!isFirst) add(MenuEntry(up, "arrow.up", divided = true) { actions.move(stop.id, true) })
+        if (!isLast) add(MenuEntry(down, "arrow.down", divided = isFirst) { actions.move(stop.id, false) })
+        if (subStops == 0) {
+            add(MenuEntry(out, "rectangle.portrait.and.arrow.right", divided = isFirst && isLast) { nodeActions.moveOut(stop) })
+        }
+        add(MenuEntry(delete, "trash", destructive = true, divided = true) { nodeActions.deleteStop(stop) })
     }
 }

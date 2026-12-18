@@ -60,15 +60,15 @@ struct ImageSourcePicker: View {
             Spacer()
 
             Image(systemName: "doc.text.viewfinder")
-                .font(.app(size: 64))
+                .appFont(size: 64)
                 .foregroundStyle(accentColor)
 
             VStack(spacing: 8) {
                 Text(title)
-                    .font(.app(size: 24, weight: .bold))
+                    .appFont(size: 24, weight: .bold)
                 Text(message)
-                    .font(.app(size: 16))
-                    .foregroundStyle(.secondary)
+                    .appFont(size: 16)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .multilineTextAlignment(.center)
             }
 
@@ -96,13 +96,16 @@ struct ImageSourcePicker: View {
 }
 
 /// One way to get the photo, full width: the primary one (the camera) filled in
-/// `accentColor`, the rest on the field colour. Shared with `ScannerCaptureControls`.
+/// `accentColor` with white or black text, whichever reads; the rest on the field colour. Shared with
+/// `ScannerCaptureControls`.
 struct ImageSourceButton: View {
     let title: String
     let systemImage: String
     let accentColor: Color
     let isPrimary: Bool
     let action: () -> Void
+
+    @Environment(\.self) private var environment
 
     init(_ title: String, systemImage: String, accentColor: Color, isPrimary: Bool = false,
          action: @escaping () -> Void) {
@@ -116,8 +119,8 @@ struct ImageSourceButton: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.app(size: 16, weight: .semibold))
-                .foregroundStyle(isPrimary ? Theme.current.onListColor : Color.primary)
+                .appFont(size: 16, weight: .semibold)
+                .foregroundStyle(isPrimary ? accentColor.textOnFill(in: environment) : Color.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .background(isPrimary ? accentColor : Theme.current.field,

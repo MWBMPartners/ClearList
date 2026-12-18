@@ -31,16 +31,19 @@ final class NowNextUITests: XCTestCase {
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
+    /// Opens London's `day`. During the trip the trip opens on today's stop, London, by itself (F2 §2.2); before it,
+    /// the overview's London card is tapped.
     @MainActor
-    private func openLondonDay(_ day: String, in app: XCUIApplication) {
-        let row = app.buttons["list-Spring tour"]
-        XCTAssertTrue(row.waitForExistence(timeout: 15))
-        app.revealOnLists(row)
-        row.tap()
-        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
-        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
-        card.tap()
+    private func openLondonDay(_ day: String, in app: XCUIApplication, duringTrip: Bool) {
+        app.listRow("Spring tour").tap()
+        if duringTrip {
+            XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10), "A trip under way opens on today's stop")
+        } else {
+            XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
+            let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            card.tap()
+        }
         app.showStopDay("\(day)")
         let open = app.buttons["day-open-\(day)"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
@@ -60,7 +63,7 @@ final class NowNextUITests: XCTestCase {
     @MainActor
     func testTodaysDayAsksToKnowWhenToLeaveAndNotNowPutsItAway() {
         let app = launch(["-clearlist.uiTestSeedTripToday", "YES", "-clearlist.uiTestLeavePrompt", "show"])
-        openLondonDay(day(0, firstOffset: 0), in: app)
+        openLondonDay(day(0, firstOffset: 0), in: app, duringTrip: true)
         XCTAssertTrue(element(app, "leave-prompt").waitForExistence(timeout: 10), "Today's page asks")
         XCTAssertTrue(app.staticTexts["Know when to leave"].exists)
         XCTAssertTrue(app.staticTexts["Get a reminder 10 minutes before you need to set off for your next plan."].exists)
@@ -81,7 +84,7 @@ final class NowNextUITests: XCTestCase {
     @MainActor
     func testAnotherDayDoesNotAsk() {
         let app = launch(["-clearlist.uiTestSeedTripToday", "YES", "-clearlist.uiTestLeavePrompt", "show"])
-        openLondonDay(day(1, firstOffset: 0), in: app)
+        openLondonDay(day(1, firstOffset: 0), in: app, duringTrip: true)
         XCTAssertTrue(app.staticTexts["West End show"].waitForExistence(timeout: 10) || element(app, "day-page-\(day(1, firstOffset: 0))").exists)
         XCTAssertFalse(element(app, "leave-prompt").exists, "Tomorrow's page doesn't ask")
     }
@@ -90,7 +93,7 @@ final class NowNextUITests: XCTestCase {
     @MainActor
     func testATripThatHasNotStartedDoesNotAsk() {
         let app = launch(["-clearlist.uiTestLeavePrompt", "show"])
-        openLondonDay(day(0, firstOffset: 3), in: app)
+        openLondonDay(day(0, firstOffset: 3), in: app, duringTrip: false)
         XCTAssertTrue(element(app, "day-page-\(day(0, firstOffset: 3))").waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "leave-prompt").exists)
     }

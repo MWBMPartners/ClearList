@@ -36,7 +36,7 @@ public data class DayMapPin(
     val modeIn: TravelMode,
 )
 
-/** What the selected stop's card says first: "Next stop" or "Stop n of total" (resolved to words in the screen). */
+/** What the selected pin's card says first: "Next plan" or "Plan n of total" (resolved to words in the screen). */
 public sealed interface DayMapCaption {
     public data object NextStop : DayMapCaption
 
@@ -91,7 +91,7 @@ public object DayMap {
         return found?.id
     }
 
-    /** "Next stop" (today and this is the next stop) or "Stop n of total". */
+    /** "Next plan" (today and this is the next stop) or "Plan n of total": the pins are the day's plans, not the trip's stops. */
     public fun caption(
         pin: DayMapPin,
         pins: List<DayMapPin>,

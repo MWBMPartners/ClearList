@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -58,11 +59,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -80,10 +83,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -192,7 +198,7 @@ internal class ReceiptReviewActions(
 /**
  * "Review Receipt" (iOS `ReceiptReviewView.body`, :79-123) for [state]: Cancel (off while saving) over the AI
  * fallback banner, Store Details, the items and the totals, which scroll; the bar at the foot with the lines left to
- * review, Mark All Verified and Save Receipt; and, after saving, "Check off grocery items?". The scanner's sheet can't
+ * review, Mark All Verified and Save Receipt; and, after saving, "Check Off Grocery Items?". The scanner's sheet can't
  * be swiped away meanwhile (iOS `interactiveDismissDisabled`). [listState] scrolls the content (screenshots of the foot).
  */
 @Composable
@@ -233,6 +239,19 @@ internal fun ReceiptReviewScreen(
             state.aiFallbackMessage?.let { message ->
                 item(key = "fallback") {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) { AiFallbackBanner(message) }
+                }
+            }
+            if (state.usedPersonalKey) {
+                item(key = "personal-key") {
+                    BasicText(
+                        stringResource(R.string.review_personal_key),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 6.dp)
+                            .testTag("receipt-personal-key-note"),
+                        style = appText(12f, ClearlistTheme.colors.textSecondary),
+                    )
                 }
             }
             item(key = "store") { StoreDetails(state, actions, locale) }
@@ -331,14 +350,14 @@ private fun StoreDetails(
     }
 }
 
-/** A store-details row: its label 70 wide (15, secondary), then the control. */
+/** A store-details row: its label at least 70 wide (15, secondary), then the control. */
 @Composable
 private fun DetailRow(
     label: String,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(label, Modifier.width(70.dp), style = appText(15f, SystemLabel.secondary()), maxLines = 1)
+        BasicText(label, Modifier.widthIn(min = 70.dp), style = appText(15f, ClearlistTheme.colors.textSecondary), maxLines = 1)
         content()
     }
 }
@@ -460,7 +479,7 @@ private fun MenuPicker(
 // Items (iOS `itemsSection`, :217-460)
 
 /**
- * A line (iOS `receiptItemRow`): its emoji, its name ("New Item" while it has none) and "2x @ £1.85" for more than one,
+ * A line (iOS `receiptItemRow`): its emoji, its name ("New Item" while it has none) and "2 × £1.85" for more than one,
  * the line's total with the price alert under it, and verified (green tick) or to check (orange triangle, the row
  * washed orange). A tap opens or closes its editor.
  */
@@ -497,7 +516,7 @@ private fun ItemRow(
             BasicText(
                 item.name.ifEmpty { stringResource(R.string.review_new_item) },
                 style = appText(16f, SystemLabel.primary(), FontWeight.Medium),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (item.quantity > 1) {
@@ -507,7 +526,7 @@ private fun ItemRow(
                         item.quantity,
                         CurrencyFormat.asCurrency(item.unitPrice, currencyCode, locale),
                     ),
-                    style = appText(13f, SystemLabel.tertiary()),
+                    style = appText(13f, ClearlistTheme.colors.textSecondary),
                     maxLines = 1,
                 )
             }
@@ -537,7 +556,11 @@ private fun StatusIcon(
     Symbol(symbol, 18f, tint)
 }
 
-/** The price alert (≥ 5% against the six-month median): ↑ in red for dearer, ↓ in green for cheaper, on a capsule. */
+/**
+ * The price alert (≥ 5% against the six-month median) on a capsule, as Analytics' change: dearer ↑ in the warning colour,
+ * cheaper with a green ↓ (red and green text don't pass contrast). Its line reads it in words, "Up 21%", in place of
+ * its number (iOS's accessibilityLabel).
+ */
 @Composable
 private fun PriceAlert(
     delta: Double,
@@ -545,25 +568,30 @@ private fun PriceAlert(
 ) {
     val system = ClearlistTheme.tokens.system
     val up = delta > 0
-    val tint = if (up) system.red else system.green
+    val tint = if (up) WarningText.color() else system.green
+    val fill = if (up) system.orange else system.green
     val percent = ReceiptReviewText.pricePercent(delta, locale)
     val label = stringResource(if (up) R.string.review_price_up else R.string.review_price_down, percent)
     Row(
         Modifier
-            .background(tint.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .background(fill.copy(alpha = 0.12f), RoundedCornerShape(50))
             .padding(horizontal = 5.dp, vertical = 2.dp)
-            .semantics(mergeDescendants = true) { contentDescription = label },
+            .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol(if (up) "arrow.up" else "arrow.down", 9f, tint)
-        BasicText(percent, style = appText(10f, tint, FontWeight.SemiBold))
+        Symbol(if (up) "arrow.up" else "arrow.down", 11f, tint)
+        BasicText(
+            percent,
+            Modifier.semantics { hideFromAccessibility() },
+            style = appText(12f, if (up) tint else ClearlistTheme.colors.text, FontWeight.SemiBold),
+        )
     }
 }
 
 /**
  * A line's editor (iOS `itemEditView`, :346-460), on the canvas under its row: Name (its emoji and aisle follow it),
- * Qty from 1 to 999 with the Unit Price, Category, "Verified", and "Remove Item".
+ * Quantity from 1 to 999 with the Unit Price, Category, "Verified", and "Remove Item".
  */
 @Composable
 private fun ItemEditor(
@@ -573,7 +601,7 @@ private fun ItemEditor(
 ) {
     val colors = ClearlistTheme.colors
     val system = ClearlistTheme.tokens.system
-    val secondary = SystemLabel.secondary()
+    val secondary = ClearlistTheme.colors.textSecondary
     Column(
         Modifier.fillMaxWidth().background(colors.canvas).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -616,9 +644,10 @@ private fun ItemEditor(
                 { actions.unitPrice(item.id, it) },
                 stringResource(R.string.review_price_placeholder),
                 appText(15f, SystemLabel.primary()),
-                Modifier.width(80.dp).roundedBorder(),
+                Modifier.widthIn(min = 80.dp).roundedBorder(),
                 key = item.id,
                 keyboardType = KeyboardType.Decimal,
+                label = stringResource(R.string.review_unit_price),
             )
         }
         EditorRow {
@@ -634,18 +663,25 @@ private fun ItemEditor(
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(system.green, RoundedCornerShape(50))
+                    // A green tick beside the word on a green tint: white on green is too faint to read.
+                    .background(system.green.copy(alpha = 0.15f), RoundedCornerShape(50))
                     .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onVerify)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Symbol("checkmark.circle.fill", 14f, Color.White)
-                BasicText(stringResource(R.string.review_verified), style = appText(14f, Color.White, FontWeight.SemiBold), maxLines = 1)
+                Symbol("checkmark.circle.fill", 14f, system.green)
+                BasicText(
+                    stringResource(R.string.review_verified),
+                    style = appText(14f, SystemLabel.primary(), FontWeight.SemiBold),
+                    maxLines = 1,
+                )
             }
         }
         Row(
             Modifier
+                // 48 dp to hit: a miss beside Verified deleted a line (FL2-S9).
+                .heightIn(min = MinTouch)
                 .clickable(interactionSource = null, indication = ripple(), role = Role.Button) { actions.remove(item.id) }
                 .semantics(mergeDescendants = true) {},
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -667,10 +703,10 @@ private fun EditorRow(content: @Composable RowScope.() -> Unit) {
     )
 }
 
-/** An editor row's label: 14, secondary, 60 wide. */
+/** An editor row's label: 14, secondary, at least 60 wide. */
 @Composable
 private fun EditorLabel(text: String) {
-    BasicText(text, Modifier.width(60.dp), style = appText(14f, SystemLabel.secondary()), maxLines = 1)
+    BasicText(text, Modifier.widthIn(min = 60.dp), style = appText(14f, ClearlistTheme.colors.textSecondary), maxLines = 1)
 }
 
 @Composable
@@ -680,9 +716,10 @@ private fun StepperButton(
     tint: Color,
     onClick: () -> Unit,
 ) {
+    // 48 to tap (iOS's 44 pt frame); the glyph stays 24.
     Box(
         Modifier
-            .size(32.dp)
+            .size(48.dp)
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -755,12 +792,12 @@ private fun TotalRow(
             style =
                 appText(
                     15f,
-                    if (bold) SystemLabel.primary() else SystemLabel.secondary(),
+                    if (bold) SystemLabel.primary() else ClearlistTheme.colors.textSecondary,
                     if (bold) FontWeight.Bold else FontWeight.Normal,
                 ),
             maxLines = 1,
         )
-        BasicText(symbol, style = appText(15f, SystemLabel.secondary()), maxLines = 1)
+        BasicText(symbol, style = appText(15f, ClearlistTheme.colors.textSecondary), maxLines = 1)
         TextInput(
             text,
             onChange,
@@ -769,6 +806,7 @@ private fun TotalRow(
                 .copy(fontFeatureSettings = AppFont.TABULAR_DIGITS),
             Modifier.weight(1f),
             keyboardType = KeyboardType.Decimal,
+            label = label,
         )
     }
 }
@@ -789,14 +827,15 @@ private fun MismatchWarning(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol("exclamationmark.triangle.fill", 17f, yellow)
-        BasicText(message, Modifier.weight(1f), style = appText(13f, SystemLabel.secondary()))
+        BasicText(message, Modifier.weight(1f), style = appText(13f, ClearlistTheme.colors.textSecondary))
         BasicText(
             stringResource(R.string.review_add_difference),
             Modifier
+                .heightIn(min = MinTouch)
                 .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onAddDifference)
-                .padding(vertical = 4.dp),
-            style = appText(13f, ScannerAccent, FontWeight.Medium),
-            maxLines = 1,
+                .wrapContentHeight(),
+            style = appText(13f, ScannerAccent, FontWeight.Medium).copy(textAlign = TextAlign.End),
+            maxLines = 2,
         )
     }
 }
@@ -827,18 +866,21 @@ private fun BottomBar(
                     Symbol("exclamationmark.triangle.fill", 17f, ClearlistTheme.tokens.system.orange)
                     BasicText(
                         pluralStringResource(R.plurals.review_need_review, reviewCount, reviewCount),
-                        style = appText(14f, SystemLabel.secondary()),
+                        style = appText(14f, ClearlistTheme.colors.textSecondary),
                     )
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BarButton(
-                    stringResource(R.string.review_mark_all_verified),
-                    appText(15f, ScannerAccent, FontWeight.Medium),
-                    ScannerAccent.copy(alpha = 0.12f),
-                    enabled = true,
-                    onClick = markAllVerified,
-                )
+                // Every line already verified: no button that does nothing, and Save takes the width (FL2-S10).
+                if (!state.form.isFullyVerified) {
+                    BarButton(
+                        stringResource(R.string.review_mark_all_verified),
+                        appText(15f, ScannerAccent, FontWeight.Medium),
+                        ScannerAccent.copy(alpha = 0.12f),
+                        enabled = true,
+                        onClick = markAllVerified,
+                    )
+                }
                 BarButton(
                     stringResource(R.string.review_save),
                     appText(15f, colors.onAccentFill, FontWeight.SemiBold),
@@ -871,7 +913,7 @@ private fun RowScope.BarButton(
     ) { BasicText(title, style = style, maxLines = 1) }
 }
 
-/** "Check off grocery items?" (iOS's alert after saving): Check Off N Items, or Skip. Back skips. */
+/** "Check Off Grocery Items?" (iOS's alert after saving): Check Off N Item(s), or Skip. Back skips. */
 @Composable
 private fun CheckOffAlert(
     prompt: CheckOffPrompt,
@@ -881,21 +923,23 @@ private fun CheckOffAlert(
         onDismissRequest = actions.skipCheckOff,
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.review_check_off_title)) },
-        text = { Text(stringResource(R.string.review_check_off_message, prompt.count, prompt.listName)) },
-        confirmButton = { TextButton(onClick = actions.checkOff) { Text(stringResource(R.string.review_check_off, prompt.count)) } },
+        text = { Text(pluralStringResource(R.plurals.review_check_off_message, prompt.count, prompt.count, prompt.listName)) },
+        confirmButton = {
+            TextButton(onClick = actions.checkOff) { Text(pluralStringResource(R.plurals.review_check_off, prompt.count, prompt.count)) }
+        },
         dismissButton = { TextButton(onClick = actions.skipCheckOff) { Text(stringResource(R.string.review_skip)) } },
     )
 }
 
 // Shared parts
 
-/** A section's capitals title (iOS `sectionLabel`): 13 semibold, secondary, 20 in, 20 above and 8 below. */
+/** A section's title in capitals (iOS `sectionLabel`, `.textCase(.uppercase)`): 13 semibold, secondary, 20 in, 20 above and 8 below. */
 @Composable
 private fun SectionLabel(title: String) {
     BasicText(
-        title,
+        title.uppercase(currentLocale()),
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
-        style = appText(13f, SystemLabel.secondary(), FontWeight.SemiBold),
+        style = appText(13f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold),
         maxLines = 1,
     )
 }
@@ -928,6 +972,8 @@ private fun TextInput(
     modifier: Modifier = Modifier,
     key: Any? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
+    /** The field's name for TalkBack, where a sibling text names it and the field is only "0.00" (iOS `accessibilityLabel`). */
+    label: String? = null,
 ) {
     var value by rememberSaveable(key) { mutableStateOf(text) }
     BasicTextField(
@@ -938,7 +984,7 @@ private fun TextInput(
                 onChange(new)
             }
         },
-        modifier,
+        if (label != null) modifier.semantics { contentDescription = label } else modifier,
         textStyle = style,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),

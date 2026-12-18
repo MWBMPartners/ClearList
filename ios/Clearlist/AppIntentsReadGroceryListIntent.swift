@@ -29,6 +29,6 @@ struct ReadGroceryListIntent: AppIntent {
             return .result(dialog: "Your grocery list is empty. Nothing left to get!")
         }
 
-        return .result(dialog: "You have \(unchecked.count) items: \(spokenList(unchecked.map(\.name))).")
+        return .result(dialog: "You have \(spokenItems(unchecked.count)): \(spokenList(unchecked.map(\.name))).")
     }
 }

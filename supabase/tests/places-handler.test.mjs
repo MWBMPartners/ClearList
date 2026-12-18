@@ -330,8 +330,8 @@ test("eta keeps the order of the destinations", async () => {
   const res = await h.send(body);
   assert.equal(res.status, 200);
   const url = h.api()[0].url;
-  assert.equal(url.searchParams.get("origin"), "51.519413,-0.126957");
-  assert.equal(url.searchParams.get("destinations"), "51.508112,-0.075949|51.501364,-0.14189|51.4,-0.2");
+  assert.equal(url.searchParams.get("origin"), "51.5194,-0.127");
+  assert.equal(url.searchParams.get("destinations"), "51.5081,-0.0759|51.5014,-0.1419|51.4,-0.2");
   assert.equal(url.searchParams.get("transportType"), "Walking");
   assert.equal(url.searchParams.get("departureDate"), "2026-11-21T09:30:00Z");
   assert.deepEqual(await res.json(), { etas: [{ seconds: 840, meters: 1100 }, { seconds: 700, meters: 900 }, null] });

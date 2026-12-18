@@ -1,0 +1,239 @@
+package com.mwbm.clearlist.feature.inbox
+
+import android.text.format.DateUtils
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
+import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxCheckInputBuilder
+import com.mwbm.clearlist.core.data.inbox.InboxChecks
+import com.mwbm.clearlist.core.data.inbox.InboxDecision
+import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
+import com.mwbm.clearlist.core.data.inbox.InboxFinding
+import com.mwbm.clearlist.core.data.inbox.InboxHeadsUpDismissals
+import com.mwbm.clearlist.core.data.inbox.InboxListChoices
+import com.mwbm.clearlist.core.data.inbox.InboxListMatcher
+import com.mwbm.clearlist.core.data.inbox.InboxOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReports
+import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
+import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
+import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.InboxStoreState
+import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
+import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
+import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
+import com.mwbm.clearlist.core.data.inbox.RecipeStore
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.network.inbox.InboxApiError
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalFetcher
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalLinks
+import com.mwbm.clearlist.core.network.inbox.InboxRulesApi
+import com.mwbm.clearlist.core.network.inbox.InboxRulesText
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.io.File
+import java.time.Instant
+import java.util.UUID
+import javax.inject.Inject
+
+/** The Smart Inbox's retained originals: a signed link, fetched into a private file (iOS `InboxOriginalFetcher.live`). */
+public class InboxOriginals(
+    private val links: InboxOriginalLinks,
+    private val fetcher: InboxOriginalFetcher,
+) {
+    public suspend fun open(importId: UUID): File = fetcher.fetch(links.originalLink(importId))
+
+    /** Removes what a preview left. */
+    public fun release(file: File) {
+        file.delete()
+    }
+
+    /** Launch: nothing a closed preview left stays. */
+    public fun removeAll(): Unit = fetcher.removeAll()
+}
+
+/** What Home's toolbar shows of the inbox (iOS `inboxShown`, `InboxBadge`): nothing for someone who never turned it on and has nothing in it. */
+public data class InboxChrome(
+    val shown: Boolean = false,
+    val badge: String? = null,
+    /** TalkBack's value after the icon's name ("3 need you"). */
+    val value: String? = null,
+)
+
+/** The toolbar icon's state, from the smart filing switch and the store's rows. */
+@HiltViewModel
+public class InboxChromeViewModel
+    @Inject
+    constructor(
+        store: InboxStore,
+        settings: AppSettings,
+    ) : ViewModel() {
+        public val chrome: StateFlow<InboxChrome> =
+            combine(InboxSmartFiling.flow(settings), store.state) { on, state ->
+                InboxChrome(
+                    shown = InboxSheetModel.showsToolbarButton(on, state.rows.size),
+                    badge = InboxSheetModel.badge(state.unresolvedCount),
+                    value = InboxSheetModel.buttonValue(state.unresolvedCount),
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxChrome())
+    }
+
+/** The sheet's view model: the store's state, and what a row asks of it. */
+@HiltViewModel
+public class InboxViewModel
+    @Inject
+    constructor(
+        private val store: InboxStore,
+        private val applier: InboxApplier,
+        private val prefs: PreferenceStore,
+        private val originals: InboxOriginals,
+        private val auth: AuthClient,
+        private val lists: ListStore,
+        private val receipts: ReceiptStore,
+        private val recipes: RecipeStore,
+        private val rules: InboxRulesApi,
+        private val outbox: InboxOutbox,
+        private val settings: AppSettings,
+        private val sidecars: InboxSidecarReader,
+        private val upload: InboxUploadTrigger,
+    ) : ViewModel() {
+        // The in-app capture (iOS `InboxCaptureModel`): Files, Photos and the camera, saved to the outbox as `android_app`.
+        private val captureModel =
+            InboxCaptureModel(
+                viewModelScope,
+                capture = {
+                    InboxAppCapture(
+                        outbox,
+                        scope = { auth.accountScope.takeIf { auth.isAuthenticated } ?: InboxAppCapture.GUEST_SCOPE },
+                        smartFilingEnabled = { InboxSmartFiling.isEnabled(settings) },
+                        sidecars = sidecars,
+                    )
+                },
+                afterSave = { runCatching { upload.kick() } },
+            )
+
+        public val state: StateFlow<InboxStoreState> = store.state
+
+        public val host: InboxHost =
+            object : InboxHost {
+                override val capture: InboxCaptureModel = captureModel
+
+                override suspend fun refresh() = store.refresh()
+
+                override suspend fun decide(
+                    action: InboxActionRow,
+                    decision: InboxDecision,
+                ): InboxDecisionOutcome = store.decide(action, decision)
+
+                override suspend fun answer(
+                    action: InboxActionRow,
+                    choice: InboxTripChoice,
+                ): InboxDecisionOutcome {
+                    // Kept against the action, then confirmed: the applier reads it when the trips alone can't decide.
+                    Ids.parse(action.id)?.let { InboxTripChoices(prefs).set(choice, it) }
+                    return store.decide(action, InboxDecision.Confirm)
+                }
+
+                override suspend fun undo(action: InboxActionRow): InboxDecisionOutcome = store.undo(action)
+
+                override suspend fun tripCandidates(action: InboxActionRow) = applier.tripCandidates(action)
+
+                override suspend fun destination(action: InboxActionRow) = applier.destination(action)
+
+                override suspend fun original(importId: String): File =
+                    originals.open(Ids.parse(importId) ?: throw InboxOriginalException(InboxOriginalError.FAILED))
+
+                override fun release(file: File) = originals.release(file)
+
+                override suspend fun planNames(action: InboxActionRow): Map<String, String> {
+                    val ids =
+                        ((action.payload as? JsonObject)?.get("plans") as? JsonArray)
+                            .orEmpty()
+                            .mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull?.lowercase() }
+                            .toSet()
+                    if (ids.isEmpty()) return emptyMap()
+                    val items =
+                        lists
+                            .visibleItems(action.accountScope)
+                            .first()
+                            .values
+                            .flatten()
+                    return items.filter { it.id.toString().lowercase() in ids }.associate { it.id.toString().lowercase() to it.name }
+                }
+
+                override suspend fun reconcileReport(action: InboxActionRow): InboxReconcileReport? {
+                    if (InboxActionKind.fromRaw(action.kind)?.isReconciling != true) return null
+                    return Ids.parse(action.id)?.let { InboxReconcileReports(prefs, action.accountScope).report(it) }
+                }
+
+                override suspend fun listOptions(action: InboxActionRow): List<InboxListOption>? {
+                    if (action.kind != "list.add_items") return null
+                    val payload = runCatching { InboxPayloads.items(action.payload) }.getOrNull() ?: return null
+                    val scope = action.accountScope
+                    val all = lists.activeLists(scope).first() + lists.templates(scope).first() + lists.archivedLists(scope).first()
+                    val choice = Ids.parse(action.id)?.let { InboxListChoices(prefs).choice(it) }
+                    if (InboxListMatcher.resolve(payload, all, scope, choice) !is InboxListMatcher.Resolution.NeedsAnswer) return null
+                    return InboxListMatcher.options(payload, all, scope).map { InboxListOption(it.id, it.name) }
+                }
+
+                override suspend fun chooseList(
+                    action: InboxActionRow,
+                    list: UUID,
+                ): InboxDecisionOutcome {
+                    Ids.parse(action.id)?.let { InboxListChoices(prefs).set(list, it) }
+                    return store.decide(action, InboxDecision.Confirm)
+                }
+
+                override suspend fun headsUp(): List<InboxFinding> {
+                    val scope = auth.accountScope
+                    val all = lists.activeLists(scope).first()
+                    val items = lists.visibleItems(scope).first()
+                    val input = InboxCheckInputBuilder.input(all, { items[it].orEmpty() }, receipts.all(), recipes.all())
+                    return InboxHeadsUpDismissals(prefs).visible(InboxChecks.run(input))
+                }
+
+                override fun dismissHeadsUp(finding: InboxFinding) = InboxHeadsUpDismissals(prefs).dismiss(finding.id)
+
+                // A recipe the inbox makes belongs to no list on this device, so there is nowhere to open.
+                override fun canOpenHeadsUp(finding: InboxFinding): Boolean = finding.link.kind != "recipe"
+
+                override val supportsRules: Boolean = true
+
+                override suspend fun alwaysDo(action: InboxActionRow): InboxAlwaysOutcome =
+                    try {
+                        val id = Ids.parse(action.id) ?: return InboxAlwaysOutcome.Failed(InboxRulesText.SAVE_FAILED)
+                        val rule = rules.fromAction(id, fields = InboxRulesText.fieldsFor(action))
+                        InboxAlwaysOutcome.Saved(rule.explanation.ifEmpty { InboxRulesText.SAVED_DEFAULT })
+                    } catch (error: InboxApiError) {
+                        InboxAlwaysOutcome.Failed(InboxRulesText.message(error))
+                    }
+
+                override fun relative(time: Instant): String =
+                    DateUtils
+                        .getRelativeTimeSpanString(
+                            time.toEpochMilli(),
+                            System.currentTimeMillis(),
+                            DateUtils.MINUTE_IN_MILLIS,
+                            0,
+                        ).toString()
+            }
+    }

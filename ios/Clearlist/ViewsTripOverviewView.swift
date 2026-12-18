@@ -3,7 +3,8 @@
 //  Clearlist
 //
 //  The trip overview (holiday plan M5, docs/plans/designs/M5-trips.md §6.3): the header with the flip-clock countdown
-//  and the weather, then a vertical timeline of stop cards, "Add Stop", and the plans that sit in no stop.
+//  and the weather, then a vertical timeline of stop cards, "Add Stop", and the plans that sit in no stop. During the
+//  trip the header's "Day 3 of 7" leads to today's stop (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §2.3).
 //
 
 import SwiftData
@@ -36,7 +37,8 @@ struct TripOverviewView: View {
                 }
                 if access.showsAddStop, !reordering, TripTree.canAddChild(to: node, in: lists) {
                     Button { actions.addStop(node) } label: {
-                        Label("Add Stop", systemImage: "plus.circle.fill")
+                        // On a stop's own overview these are its sub-stops, as its card's menu calls them.
+                        Label(node.isStop ? "Add Sub-stop" : "Add Stop", systemImage: "plus.circle.fill")
                             .appFont(size: 17, weight: .semibold)
                             .frame(minHeight: 44)
                     }
@@ -149,9 +151,38 @@ struct TripHeader: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trip-countdown")
             case .during(let day, let total):
-                Text("Day \(day) of \(total)")
-                    .appFont(size: 17, weight: .semibold)
-                    .accessibilityIdentifier("trip-progress")
+                if let today = TripToday.stop(rootID: node.id, lists: lists) {
+                    // F2 §2.3: one tap from the overview to today's stop.
+                    NavigationLink(value: TripRoute.node(today.id)) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Day \(day) of \(total)")
+                                    .appFont(size: 17, weight: .semibold)
+                                    .foregroundStyle(.primary)
+                                Text("Today in \(today.name)")
+                                    .appFont(size: 15)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .appFont(size: 13, weight: .semibold)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Day \(day) of \(total), Today in \(today.name)")
+                    .accessibilityHint("Opens today's stop")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("trip-today")
+                } else {
+                    Text("Day \(day) of \(total)")
+                        .appFont(size: 17, weight: .semibold)
+                        .accessibilityIdentifier("trip-progress")
+                }
             case .after:
                 EmptyView()
             }
@@ -305,17 +336,27 @@ struct StopCard: View {
         return parts.joined(separator: ", ")
     }
 
+    /// The stop's menu, named as the stop's own More menu names the same actions; Delete last and alone.
     @ViewBuilder
     private var menu: some View {
-        Button { actions.editStop(stop) } label: { Label("Edit Stop", systemImage: "pencil") }
-        if TripTree.canAddChild(to: stop, in: lists) {
-            Button { actions.addStop(stop) } label: { Label("Add Sub-stop", systemImage: "plus") }
+        Section {
+            Button { actions.editStop(stop) } label: { Label("Stop Details…", systemImage: "info.circle") }
+            if TripSheet.offersStay(stop, in: lists) {
+                Button { actions.addStay(stop) } label: { Label("Add Stay…", systemImage: "bed.double") }
+            }
+            if TripTree.canAddChild(to: stop, in: lists) {
+                Button { actions.addStop(stop) } label: { Label("Add Sub-stop…", systemImage: "plus") }
+            }
         }
-        if !isFirst { Button { move(true) } label: { Label("Move Up", systemImage: "arrow.up") } }
-        if !isLast { Button { move(false) } label: { Label("Move Down", systemImage: "arrow.down") } }
-        if subStops == 0 {
-            Button { actions.moveOut(stop) } label: { Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right") }
+        Section {
+            if !isFirst { Button { move(true) } label: { Label("Move Up", systemImage: "arrow.up") } }
+            if !isLast { Button { move(false) } label: { Label("Move Down", systemImage: "arrow.down") } }
+            if subStops == 0 {
+                Button { actions.moveOut(stop) } label: { Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right") }
+            }
         }
-        Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop", systemImage: "trash") }
+        Section {
+            Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop", systemImage: "trash") }
+        }
     }
 }

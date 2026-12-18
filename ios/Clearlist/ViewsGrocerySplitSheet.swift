@@ -45,9 +45,9 @@ enum GrocerySplitFlow {
     enum Offer {
         /// No offer: not a shared list you can bill, no extras server, or nothing to owe.
         case none
-        /// "Split this shop?".
+        /// "Split This Shop?".
         case offer
-        /// "This receipt is already split."
+        /// "Receipt Already Split".
         case alreadySplit(BillSnapshot)
     }
 
@@ -145,7 +145,7 @@ enum GrocerySplitFlow {
 
     // MARK: Routing
 
-    /// The offer for `receipt` on `target`: none, "Split this shop?", or "already split" with the bill there.
+    /// The offer for `receipt` on `target`: none, "Split This Shop?", or "Receipt Already Split" with the bill there.
     @MainActor static func offer(receipt: GrocerySplit.Receipt, target: ClearList?, bills: SharedBills) -> Offer {
         guard GrocerySplit.canOffer(target: target, draft: draft(of: receipt), bills: bills) else { return .none }
         if let existing = GrocerySplit.existingSplit(receiptID: receipt.id, in: target, bills: bills) { return .alreadySplit(existing) }
@@ -201,14 +201,14 @@ private struct GrocerySplitPresentation: ViewModifier {
     let split: () -> Void
     /// Open Split.
     let openSplit: () -> Void
-    /// Not Now, or OK on "already split".
+    /// Not Now, or OK on "Receipt Already Split".
     let declined: () -> Void
     /// The split sheet closed.
     let sheetClosed: () -> Void
 
     func body(content: Content) -> some View {
         content
-            .alert("Split this shop?", isPresented: Binding(get: { stage == .offer }, set: { if !$0 && stage == .offer { stage = nil } })) {
+            .alert("Split This Shop?", isPresented: Binding(get: { stage == .offer }, set: { if !$0 && stage == .offer { stage = nil } })) {
                 Button("Split Receipt", action: split)
                     .accessibilityIdentifier("receipt-split")
                 Button("Not Now", role: .cancel, action: declined)
@@ -216,11 +216,13 @@ private struct GrocerySplitPresentation: ViewModifier {
             } message: {
                 Text("Items go to whoever they're assigned to, or whoever added them. You can check before saving.")
             }
-            .alert("This receipt is already split.",
+            .alert("Receipt Already Split",
                    isPresented: Binding(get: { stage == .alreadySplit }, set: { if !$0 && stage == .alreadySplit { stage = nil } })) {
                 Button("Open Split", action: openSplit)
                     .accessibilityIdentifier("receipt-open-split")
                 Button("OK", role: .cancel, action: declined)
+            } message: {
+                Text("This receipt has a split on this list. Open it to see who had what.")
             }
             .sheet(item: $request, onDismiss: sheetClosed) { request in
                 GrocerySplitSheet(request: request)
@@ -229,7 +231,7 @@ private struct GrocerySplitPresentation: ViewModifier {
 }
 
 extension View {
-    /// The offer's alerts ("Split this shop?", "This receipt is already split.") and the split sheet.
+    /// The offer's alerts ("Split This Shop?", "Receipt Already Split") and the split sheet.
     func grocerySplitPresentation(stage: Binding<GrocerySplitStage?>, request: Binding<GrocerySplitRequest?>,
                                   split: @escaping () -> Void, openSplit: @escaping () -> Void,
                                   declined: @escaping () -> Void, sheetClosed: @escaping () -> Void) -> some View {
@@ -269,6 +271,7 @@ struct GrocerySplitSheet: View {
                 .navigationDestination(item: $saved) { ref in
                     BillClaimView(ref: ref, embedded: true)
                         .navigationBarBackButtonHiddenIfAvailable()
+                        .barsStayPut()
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Done") { dismiss() }
@@ -287,10 +290,12 @@ struct GrocerySplitSheet: View {
                 existing = BillRef(id: kept, listID: request.target.id, isShared: true)
                 showAlreadySplit = true
             }
-            .alert("This receipt is already split.", isPresented: $showAlreadySplit) {
+            .alert("Receipt Already Split", isPresented: $showAlreadySplit) {
                 Button("Open Split") { saved = existing }
                     .accessibilityIdentifier("receipt-open-split")
                 Button("OK", role: .cancel) { dismiss() }
+            } message: {
+                Text("This receipt has a split on this list. Open it to see who had what.")
             }
         }
     }

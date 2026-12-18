@@ -192,7 +192,6 @@ internal fun paymentLinksSection(
     return FormSection(
         stringResource(R.string.settings_payments),
         rows,
-        headerSymbol = "creditcard",
         footer = stringResource(R.string.settings_payments_footer),
     )
 }

@@ -22,6 +22,8 @@ struct ArchivedListsView: View {
     let archived: [ClearList]
     /// Home's, so a list deleted here stays hidden there during its Undo window.
     let deleter: ListDeleter
+    /// Opens a list on Home: Restore in the read-only view brings the list back and opens it (F3 §17).
+    let onOpen: (ClearList) -> Void
 
     /// The list shown read-only.
     @State private var openedList: ClearList?
@@ -42,14 +44,20 @@ struct ArchivedListsView: View {
             .navigationBarTitleDisplayMode(.large)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
             .navigationDestination(item: $openedList) { list in
                 ArchivedListDetailView(
                     list: list,
-                    onRestore: { withAnimation { restore(list) } },
+                    // F3 §17: restored from the view of it, the list opens (Archive closes); the row's Restore stays here.
+                    onRestore: {
+                        let restored = withAnimation { restore(list) }
+                        guard restored else { return }
+                        dismiss()
+                        onOpen(list)
+                    },
                     onDelete: { withAnimation { deleter.delete(list, in: modelContext) } }
                 )
             }
@@ -73,8 +81,8 @@ struct ArchivedListsView: View {
                     archivedRow(for: list)
                 }
             } header: {
-                Text("\(archived.count) archived \(archived.count == 1 ? "list" : "lists")")
-                    .font(.app(size: 12, weight: .semibold))
+                Text("^[\(archived.count) archived list](inflect: true)")
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.5)
@@ -91,6 +99,7 @@ struct ArchivedListsView: View {
     @ViewBuilder
     private func archivedRow(for list: ClearList) -> some View {
         let accentColor = Theme.current.listBaseColor(list.accentColorHex)
+        let ink = Theme.current.listColors(list.accentColorHex).ink
 
         HStack(spacing: 12) {
             Button {
@@ -109,27 +118,27 @@ struct ArchivedListsView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(list.name)
-                            .font(.app(size: 15, weight: .semibold))
+                            .appFont(size: 15, weight: .semibold)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(2)
 
                         HStack(spacing: 6) {
                             let total = list.countedCount
-                            Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
-                                .font(.app(size: 13))
+                            (total == 0 ? Text("No items") : Text("^[\(total) item](inflect: true)"))
+                                .appFont(size: 13)
                                 .foregroundStyle(.secondary)
 
                             if let reason = list.archiveReason {
                                 Text("·")
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
-                                ArchiveReasonBadge(reason: reason, color: accentColor)
+                                ArchiveReasonBadge(reason: reason, color: accentColor, ink: ink)
                             }
                         }
 
                         Text("Archived \(list.updatedAt.relativeFormatted)")
-                            .font(.app(size: 11))
-                            .foregroundStyle(.tertiary)
+                            .appFont(size: 11)
+                            .foregroundStyle(.secondary)
                     }
 
                     Spacer()
@@ -143,18 +152,22 @@ struct ArchivedListsView: View {
             // Restore button — inline, clearly labelled
             Button {
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
-                    restore(list)
+                    _ = restore(list)
                 }
             } label: {
                 Text("Restore")
-                    .font(.app(size: 13, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .appFont(size: 13, weight: .semibold)
+                    .foregroundStyle(ink)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(accentColor.opacity(0.1),
                                 in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Each row's button says whose it is, so a swipe through the Archive isn't "Restore" 12 times.
+            .accessibilityLabel("Restore \(list.name)")
         }
         .padding(.vertical, 6)
         .listRowBackground(Color.clear)
@@ -173,7 +186,7 @@ struct ArchivedListsView: View {
         // Swipe to restore
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button {
-                withAnimation { restore(list) }
+                withAnimation { _ = restore(list) }
             } label: {
                 Label("Restore", systemImage: "arrow.uturn.left")
             }
@@ -184,52 +197,42 @@ struct ArchivedListsView: View {
     // MARK: Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "archivebox")
-                .font(.app(size: 52, weight: .thin))
-                .foregroundStyle(.secondary)
-            Text("Nothing archived")
-                .font(.app(size: 20, weight: .semibold))
-            Text("Swipe left on a list and tap Archive to store it here.")
-                .font(.app(size: 14))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-            Spacer()
-            Spacer()
-        }
+        ContentUnavailableView("Nothing Archived", systemImage: "archivebox",
+                               description: Text("Swipe left on a list and tap Archive to store it here."))
     }
 
     // MARK: Actions
 
-    /// The one restore action: the row's button and swipe, and the read-only view.
-    private func restore(_ list: ClearList) {
-        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+    /// The one restore action: the row's button and swipe, and the read-only view. False when it stays archived.
+    private func restore(_ list: ClearList) -> Bool {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return false }
         // An orphaned stop (its trip isn't on this device) is restored as a list of its own (M5 design 3.3).
         if list.parentListID != nil {
             let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
             // Refused (it has sub-stops, or isn't the owner's to reshape): leave it archived rather than strip it.
-            guard TripTreeEdits.moveOutOfTrip(list, lists: all) else { return }
+            guard TripTreeEdits.moveOutOfTrip(list, lists: all) else { return false }
         }
         list.restoreFromArchive()
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)
         #endif
+        return true
     }
 }
 
 // MARK: - Archive Reason Badge
 
-/// An archived list's reason ("Seasonal"), tinted with the list's colour.
+/// An archived list's reason ("Seasonal"), tinted with the list's colour; the words in its ink
+/// (`ListColors.ink`), as the base shade at 80% was under 3:1 for light colours.
 struct ArchiveReasonBadge: View {
     let reason: String
     let color: Color
+    let ink: Color
 
     var body: some View {
         Text(reason)
-            .font(.app(size: 12, weight: .medium))
-            .foregroundStyle(color.opacity(0.8))
+            .appFont(size: 12, weight: .medium)
+            .foregroundStyle(ink)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(color.opacity(0.08), in: Capsule())
@@ -242,6 +245,6 @@ struct ArchiveReasonBadge: View {
     ArchivedListsView(archived: [
         ClearList(name: "Christmas Shopping", emoji: "🎄", listType: .gift, accentColorHex: "#FF2D55"),
         ClearList(name: "Camping Trip", emoji: "🏕️", listType: .packing, accentColorHex: "#5856D6"),
-    ], deleter: ListDeleter())
+    ], deleter: ListDeleter(), onOpen: { _ in })
     .modelContainer(.preview)
 }

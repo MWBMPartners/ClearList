@@ -12,7 +12,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ActivityScenario
@@ -111,11 +110,11 @@ class ExportFlowTest {
     private fun tab(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 
     @Test
-    fun `Export Spending opens Export Data, and All Receipts shares the CSV through the share sheet`() {
+    fun `Export Spending opens its sheet, and All Receipts shares the CSV through the share sheet`() {
         tab("Analytics").performClick()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Export Spending").performClick()
-        waitFor { shows("Export Data") }
+        waitFor { compose.onAllNodes(hasText("Export Spending") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText("All Receipts") and hasAnyAncestor(isDialog())).performClick()
 
         var chooser: Intent? = null
@@ -136,6 +135,6 @@ class ExportFlowTest {
         assertTrue(written.startsWith("\uFEFFReceipt Date,Store,Payment Method,Shopped By,Item Name,"))
         assertTrue(written.contains(",Tesco,Contactless,,Semi Skimmed Milk,Dairy & Eggs,1,1.45,1.45,1.45,,0\n"))
         // The sheet stays, as iOS's does under its share sheet.
-        compose.onNodeWithText("Export Data").assertExists()
+        compose.onNode(hasText("Export Spending") and hasAnyAncestor(isDialog())).assertExists()
     }
 }

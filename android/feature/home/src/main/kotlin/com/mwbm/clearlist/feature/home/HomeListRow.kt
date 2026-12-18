@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -87,7 +86,9 @@ private fun Name(
     list.name,
     modifier,
     style = appText(size, ClearlistTheme.colors.text, weight),
-    maxLines = 1,
+    // Two lines for a name of several words; a single word can't wrap between words, so it ends in "…" rather than
+    // splitting ("Grocerie / s") at the largest text sizes.
+    maxLines = if (list.name.trim().any { it.isWhitespace() }) 2 else 1,
     overflow = TextOverflow.Ellipsis,
 )
 
@@ -241,7 +242,7 @@ private fun CompactRow(
     Row(
         modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .background(if (isHighlighted) colors.field else Color.Transparent, RoundedCornerShape(tokens.metrics.cardRadius))
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

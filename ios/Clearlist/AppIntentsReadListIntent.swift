@@ -30,9 +30,9 @@ struct ReadListIntent: AppIntent {
 
         let unchecked = list.items.filter { !$0.isChecked }
         if unchecked.isEmpty {
-            return .result(dialog: "\(list.emoji) \(list.name) is all done! \(list.checkedCount) items checked off.")
+            return .result(dialog: "\(list.emoji) \(list.name) is all done! \(spokenItems(list.checkedCount)) checked off.")
         }
 
-        return .result(dialog: "\(list.emoji) \(list.name) — \(unchecked.count) items remaining: \(spokenList(unchecked.map(\.name))).")
+        return .result(dialog: "\(list.emoji) \(list.name) — \(spokenItems(unchecked.count)) remaining: \(spokenList(unchecked.map(\.name))).")
     }
 }

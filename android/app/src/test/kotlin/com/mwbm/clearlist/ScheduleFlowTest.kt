@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -162,13 +163,14 @@ class ScheduleFlowTest {
         // A thing to tick, so the reminder has something left.
         runBlocking { repository.get().addItem(groceries(), ListItem(name = "Tea")) }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Schedule & Reminders").performClick()
-        waitFor { shows("Recurring reset") }
+        // Rename (F3) made the menu taller than this small screen: the entry is scrolled to before it is tapped.
+        compose.onNodeWithText("Schedule & Reminders…").performScrollTo().performClick()
+        waitFor { shows("Recurring Reset") }
         pick("Repeat", "Daily")
-        compose.onNodeWithText("Remind me to finish").performClick()
+        compose.onNodeWithText("Remind Me to Finish").performClick()
         waitFor { groceries().let { it.recurrence == RecurrenceFrequency.DAILY && it.reminderEnabled } }
         compose.onNodeWithText("Done").performClick()
-        waitFor { !shows("Recurring reset") }
+        waitFor { !shows("Recurring Reset") }
 
         settled()
         waitFor { alarms().size == 2 }

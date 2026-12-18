@@ -67,7 +67,7 @@ struct WeatherStrip: View {
                     if let updated {
                         Text(verbatim: WeatherText.updated(updated, now: Date(), deviceZone: deviceZone))
                             .font(.app(size: updatedFont))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Theme.current.textTertiary)
                             .padding(.horizontal, 16)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("weather-updated")
@@ -98,7 +98,7 @@ struct WeatherChip: View {
     @ScaledMetric(relativeTo: .footnote) private var tempFont: CGFloat = 13
     @ScaledMetric(relativeTo: .caption2) private var rainFont: CGFloat = 11
     @ScaledMetric(relativeTo: .caption2) private var dropFont: CGFloat = 9
-    @ScaledMetric(relativeTo: .caption2) private var badgeFont: CGFloat = 10
+    @ScaledMetric(relativeTo: .caption) private var badgeFont: CGFloat = 12
     @ScaledMetric(relativeTo: .body) private var minWidth: CGFloat = 64
 
     var body: some View {
@@ -269,10 +269,10 @@ struct WeatherDaySheet: View {
                     .monospacedDigit()
                 if WeatherText.showsRain(day.precipChance) {
                     Text("\(day.precipChance)% chance of rain")
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(RainInk.color)
                 }
                 if day.isTypical {
-                    Text("Typical for this time of year, from the same dates in the last \(day.samples ?? 3) years.")
+                    Text(WeatherSheetText.typicalDetail(samples: day.samples ?? 3))
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -319,6 +319,13 @@ struct WeatherDaySheet: View {
 
 /// The day sheet's sentences, pure so tests pin them.
 enum WeatherSheetText {
+    /// "Typical for this time of year, from the same dates in the last 3 years." (one sample: "...last year.")
+    static func typicalDetail(samples: Int) -> String {
+        if samples == 1 { return "Typical for this time of year, from the same dates last year." }
+        return String(AttributedString(
+            localized: "Typical for this time of year, from the same dates in the last ^[\(samples) year](inflect: true).").characters)
+    }
+
     /// "High 18° · Low 11°".
     static func highLow(_ day: WeatherDay, fahrenheit: Bool, locale: Locale = .current) -> String {
         "High \(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit, locale: locale)) · Low \(TemperatureText.degrees(day.lowC, fahrenheit: fahrenheit, locale: locale))"

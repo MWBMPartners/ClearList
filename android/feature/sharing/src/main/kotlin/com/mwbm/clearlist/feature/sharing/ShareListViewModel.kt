@@ -9,15 +9,24 @@ import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TripAiAction
+import com.mwbm.clearlist.core.data.TripAiStore
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
+import com.mwbm.clearlist.core.featureslogic.MembershipRules
+import com.mwbm.clearlist.core.featureslogic.TripAiAdminRules
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersState
+import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.ShareInviteList
+import com.mwbm.clearlist.core.network.TripAiState
+import com.mwbm.clearlist.core.network.TripAiText
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -27,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -55,21 +65,55 @@ public data class InviteRow(
     val isViewOnly: Boolean get() = invite.role == InviteRole.VIEWER.raw
 }
 
-/** Why the "Sharing Error" alert shows: a step's own wording, or a revoke that failed (worded around it). */
+/** What didn't happen, which titles the failure alert (iOS `fail`, ViewsShareListSheet.swift:229-237). */
+public enum class SharingStep {
+    SHARE,
+    CREATE_LINK,
+    REVOKE_LINK,
+    CHANGE_ROLE,
+    REMOVE_MEMBER,
+    STOP_SHARING,
+    LEAVE,
+    CHANGE_ADMIN,
+    REVOKE_AI,
+    TRANSFER,
+    DELETE,
+}
+
+/**
+ * Why the failure alert shows: the [step] that failed, titling it ("Couldn't Share List", …), and its own wording, or a
+ * revoke that failed (worded around it).
+ */
 public data class SharingAlert(
     val message: String,
     val revokeFailed: Boolean = false,
+    val step: SharingStep = if (revokeFailed) SharingStep.REVOKE_LINK else SharingStep.SHARE,
 )
 
 /** The sheet closes: after Stop Sharing (the list stays open), or after leaving (the list's screen goes too). */
 public enum class ShareListClose { DONE, LEFT }
+
+/**
+ * What the sheet knows of the trip's AI planning (AI trips A3): whether the server has the feature and the trip's held state, from which
+ * the admin badges and actions and the privacy row come (`TripAiAdminRules`). Nothing for a list that isn't a shared trip.
+ */
+public data class TripAiShareUi(
+    val isAvailable: Boolean? = null,
+    val state: TripAiState? = null,
+) {
+    /** The badges, the admin actions and the privacy row show. */
+    val showsAdmins: Boolean get() = TripAiAdminRules.shows(isAvailable, state)
+
+    /** The "AI Planning Privacy" row, with Revoke, shows. */
+    val showsPrivacy: Boolean get() = showsAdmins && TripAiAdminRules.showsPrivacyRow(isAvailable, state)
+}
 
 /** What the Share List sheet draws (iOS `ShareListSheet`'s list, engine state and `@State`). */
 public data class ShareListState(
     /** False until the list has been read once. */
     val loaded: Boolean,
     val list: ClearList?,
-    /** Every item on the list (the first share's footer counts them). */
+    /** Every item on the list, or a trip's plans in all its stops (the first share's footer counts them). */
     val itemCount: Int,
     /** The list has gone from this account (deleted, left, revoked away): the sheet closes, and the list's screen. */
     val isGone: Boolean,
@@ -87,8 +131,44 @@ public data class ShareListState(
     val recentActivity: List<ActivityEntry>,
     val alert: SharingAlert?,
     val close: ShareListClose?,
+    /** A link just made (Share This List, New Invite Link): the sheet opens the share sheet with it at once (F3 §5). */
+    val toSend: InviteRow? = null,
+    val ai: TripAiShareUi = TripAiShareUi(),
+    /** Whether the server has the membership RPCs (null until asked): without them only the owner has member controls, as before. */
+    val membershipPresent: Boolean? = null,
+    /** The list's members state as the server last said it: what this person may do, and who would take over if the owner left. */
+    val membership: MembersState? = null,
+    /** The server answered a leave with `sole_member` (the backstop of [leave]'s `DeletesList`): the sheet asks to delete instead. */
+    val soleMemberRefused: Boolean = false,
 ) {
+    /** What the member rows and the danger section decide from (`MembershipRules`). */
+    val viewer: MembershipRules.Viewer
+        get() {
+            val canMakeAdmins = ai.isAvailable == true && ai.state?.available == true
+            val state = membership
+            return if (membershipPresent == true && state != null) {
+                MembershipRules.Viewer.from(state, myUserId, canMakeAdmins)
+            } else {
+                MembershipRules.Viewer.legacy(myUserId, isOwner, isTrip, canMakeAdmins)
+            }
+        }
+
+    /** Who would take over if the owner left now; null when nobody could (or nothing is known). */
+    val successor: ListShareMember? get() =
+        membership?.successorId?.let { id ->
+            members.firstOrNull {
+                it.userId.lowercase() ==
+                    id.toString()
+            }
+        }
+
+    /** The owner's Leave: hidden without the RPCs, disabled without a successor. */
+    val leave: MembershipRules.Leave get() = MembershipRules.leave(viewer, membership?.successorId?.toString())
+
     val isShared: Boolean get() = list?.isSharedRemotely == true
+
+    /** A trip's root, which shares as a whole: the sheet calls it a trip and counts its plans (iOS `isTrip`). */
+    val isTrip: Boolean get() = list?.isItinerary == true
 
     /** Owns the list, or it isn't shared yet (iOS `isOwner`). */
     val isOwner: Boolean get() = list?.isOwnedHere == true
@@ -131,6 +211,19 @@ private data class Local(
     val invites: List<ShareInvite> = emptyList(),
     val alert: SharingAlert? = null,
     val close: ShareListClose? = null,
+    /** The id of the invite to send at once, until the sheet takes it ([ShareListViewModel.sendTaken]). */
+    val toSend: String? = null,
+    /** The server refused a leave with `sole_member`: this person is the last one, and leaving means deleting. */
+    val soleMember: Boolean = false,
+)
+
+/** The first four of what the state is made of (a `combine` takes five). */
+private data class Head(
+    val stored: Read?,
+    val count: Int,
+    val account: AccountState,
+    val ai: TripAiShareUi,
+    val membership: Pair<Boolean?, MembersState?>,
 )
 
 /** The list as last read: null until read. */
@@ -161,6 +254,7 @@ public class ShareListViewModel
         private val auth: AuthClient,
         prefs: PreferenceStore,
         private val inviteSharing: InviteSharing,
+        private val ai: TripAiStore,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -179,6 +273,13 @@ public class ShareListViewModel
         private var subscribedListId: UUID? = null
 
         init {
+            // Ownership moved on (a transfer here or on another device, a succession): the links made as owner are revoked.
+            viewModelScope.launch {
+                read
+                    .map { it?.list?.shareRole }
+                    .distinctUntilChanged()
+                    .collect { role -> if (role != null && role != ShareRole.OWNER && local.value.invites.isNotEmpty()) forgetInvites() }
+            }
             viewModelScope.launch {
                 store.observeListFollowingRekeys(listId, scope, engine::rekeyedId).collect { read.value = Read(it) }
             }
@@ -187,25 +288,59 @@ public class ShareListViewModel
                 val first = read.filterNotNull().first().list ?: return@launch
                 if (!first.isSharedRemotely || !auth.isAuthenticated) return@launch
                 subscribedListId = first.id
+                // A trip's AI planning (who is an admin, the permission this person gave) is read with its members (iOS `ai.open`).
+                if (first.isItinerary) launch { ai.open(first.id) }
                 engine.subscribe(first)
                 loadSharedState()
             }
         }
 
+        /** The list's items, or a trip's plans in every stop (iOS: the trip's screen counts them for the sheet). */
         private val itemCount =
             read
-                .map { it?.list?.key }
+                .map { stored -> stored?.list?.let { it.key to it.isItinerary } }
                 .distinctUntilChanged()
-                .flatMapLatest { key -> key?.let { store.observeItems(it).map { items -> items.size } } ?: flowOf(0) }
+                .flatMapLatest { target ->
+                    when {
+                        target == null -> flowOf(0)
+                        target.second -> store.observeTreeItems(target.first.id, scope).map { plans -> plans.values.sumOf { it.size } }
+                        else -> store.observeItems(target.first).map { items -> items.size }
+                    }
+                }
+
+        /** A shared trip's AI planning state: the probe's answer and the held state; nothing for any other list. */
+        private val aiUi: Flow<TripAiShareUi> =
+            read
+                .map { stored -> stored?.list?.takeIf { it.isItinerary && it.isSharedRemotely }?.id }
+                .distinctUntilChanged()
+                .flatMapLatest { trip ->
+                    if (trip == null) {
+                        flowOf(TripAiShareUi())
+                    } else {
+                        combine(ai.isAvailable, ai.observeState(trip), ::TripAiShareUi)
+                    }
+                }
+
+        /** Whether the server has the membership RPCs, and the members state of the list's root. */
+        private val membershipUi: Flow<Pair<Boolean?, MembersState?>> =
+            read
+                .map { stored -> stored?.list?.id }
+                .distinctUntilChanged()
+                .flatMapLatest { id ->
+                    combine(engine.membershipAvailable, engine.membersState) { present, states ->
+                        present to
+                            id?.let { states[it] }
+                    }
+                }
 
         public val state: StateFlow<ShareListState> =
             combine(
-                combine(read, itemCount, auth.account, ::Triple),
+                combine(read, itemCount, auth.account, aiUi, membershipUi, ::Head),
                 local,
                 engine.members,
                 engine.onlineUserIds,
                 engine.activity,
-            ) { (stored, count, account), chosen, members, online, activity ->
+            ) { (stored, count, account, aiShare, membership), chosen, members, online, activity ->
                 val list = stored?.list
                 val id = list?.id
                 ShareListState(
@@ -224,6 +359,11 @@ public class ShareListViewModel
                     recentActivity = id?.let { activity[it] }.orEmpty().take(ShareListState.RECENT_ACTIVITY),
                     alert = chosen.alert,
                     close = chosen.close,
+                    toSend = chosen.toSend?.let { sent -> chosen.invites.firstOrNull { it.id == sent } }?.let(::row),
+                    ai = aiShare,
+                    membershipPresent = membership.first,
+                    membership = membership.second,
+                    soleMemberRefused = chosen.soleMember,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ShareListState.LOADING)
 
@@ -283,7 +423,7 @@ public class ShareListViewModel
                 try {
                     val invite = engine.shareList(list.id, role)
                     if (current == null) return@launch
-                    update { it.copy(invites = listOf(invite)) }
+                    update { it.copy(invites = listOf(invite), toSend = invite.id) }
                     try {
                         engine.refreshMembers(list.id)
                     } catch (e: CancellationException) {
@@ -294,7 +434,7 @@ public class ShareListViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    fail(e)
+                    fail(SharingStep.SHARE, e)
                 } finally {
                     update { it.copy(isWorking = false) }
                 }
@@ -312,11 +452,11 @@ public class ShareListViewModel
                     val invite = engine.createInvite(list.id, role)
                     if (current == null) return@launch
                     // A load or Try Again running meanwhile may already have fetched it.
-                    update { it.copy(invites = ShareInviteList.inserting(invite, it.invites)) }
+                    update { it.copy(invites = ShareInviteList.inserting(invite, it.invites), toSend = invite.id) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    fail(e)
+                    fail(SharingStep.CREATE_LINK, e)
                 } finally {
                     update { it.copy(isWorking = false) }
                 }
@@ -356,6 +496,11 @@ public class ShareListViewModel
             inviteSharing.finished(prepared)
         }
 
+        /** The sheet took [ShareListState.toSend] to the share sheet (or found nothing to send): it isn't offered again. */
+        public fun sendTaken() {
+            update { it.copy(toSend = null) }
+        }
+
         // Members
 
         /** A member's menu ▸ "Can add & check items" or "View only". */
@@ -364,13 +509,93 @@ public class ShareListViewModel
             role: InviteRole,
         ) {
             val list = current ?: return
-            work.launch { attempt { engine.updateRole(member, role, list.id) } }
+            work.launch { attempt(SharingStep.CHANGE_ROLE, member) { engine.updateRole(member, role, list.id) } }
         }
 
         /** "Remove from List", once confirmed. */
         public fun remove(member: ListShareMember) {
             val list = current ?: return
-            work.launch { attempt { engine.removeMember(member, list.id) } }
+            work.launch { attempt(SharingStep.REMOVE_MEMBER, member) { engine.removeMember(member, list.id) } }
+        }
+
+        /**
+         * "Transfer Ownership", once confirmed (owner only): [member] owns the list, this person stays an editor (a trip's delegated
+         * admin). The trip's AI state is read again, and the invite links made here are forgotten: the server revoked them.
+         */
+        public fun transfer(member: ListShareMember) {
+            val list = current ?: return
+            work.launch {
+                attempt(SharingStep.TRANSFER, member) {
+                    engine.transferOwnership(member.userId, list.id)
+                    forgetInvites()
+                    if (list.isItinerary) ai.refresh(list.id)
+                }
+            }
+        }
+
+        /**
+         * Leave's first step: the members are read again, so the confirmation names the successor as the server has it now, then
+         * [show] runs (the sheet opens its dialog). A read that fails shows what's held.
+         */
+        public fun prepareLeave(show: () -> Unit) {
+            val list = current ?: return
+            viewModelScope.launch {
+                try {
+                    engine.refreshMembers(list.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // What is held is shown.
+                }
+                show()
+            }
+        }
+
+        /** Every invite link this sheet holds stops working (the owner changed): their tokens are dropped. */
+        private fun forgetInvites() {
+            local.value.invites.forEach(inviteSharing::forget)
+            update { it.copy(invites = emptyList(), toSend = null) }
+        }
+
+        // Trip admins and AI planning privacy (AI trips A3)
+
+        /** Make Trip Admin, Remove Admin or Step Down as Admin, once confirmed; the members are read again, as a viewer made an admin also edits. */
+        public fun setAdmin(
+            member: ListShareMember,
+            enabled: Boolean,
+        ) {
+            val list = current ?: return
+            val id = runCatching { UUID.fromString(member.userId) }.getOrNull() ?: return
+            work.launch {
+                if (ai.perform(TripAiAction.SetAdmin(id, enabled), list.id) == null) {
+                    update {
+                        it.copy(
+                            alert = SharingAlert(ai.error(list.id)?.message ?: TripAiText.TRY_AGAIN, step = SharingStep.CHANGE_ADMIN),
+                        )
+                    }
+                }
+                try {
+                    engine.refreshMembers(list.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The members are read again with the next visit; the change itself was told.
+                }
+            }
+        }
+
+        /** "Revoke" on the AI Planning Privacy row, once confirmed. */
+        public fun revokeAiPlanning() {
+            val list = current ?: return
+            work.launch {
+                if (ai.perform(TripAiAction.RevokeConsent, list.id) == null) {
+                    update {
+                        it.copy(
+                            alert = SharingAlert(ai.error(list.id)?.message ?: TripAiText.TRY_AGAIN, step = SharingStep.REVOKE_AI),
+                        )
+                    }
+                }
+            }
         }
 
         // Stop Sharing / Leave
@@ -379,7 +604,7 @@ public class ShareListViewModel
         public fun stopSharing() {
             val list = current ?: return
             work.launch {
-                attempt {
+                attempt(SharingStep.STOP_SHARING) {
                     engine.stopSharing(list.id)
                     update { it.copy(close = ShareListClose.DONE) }
                 }
@@ -390,11 +615,31 @@ public class ShareListViewModel
         public fun leave() {
             val list = current ?: return
             work.launch {
-                attempt {
+                attempt(SharingStep.LEAVE) {
                     engine.leaveList(list.id)
                     update { it.copy(close = ShareListClose.LEFT) }
                 }
             }
+        }
+
+        /**
+         * "Delete Trip" / "Delete List" from the last person's Leave, once confirmed: the existing delete path (the owner's share is
+         * torn down, the server row goes), then the sheet and its screen close.
+         */
+        public fun deleteList() {
+            val list = current ?: return
+            update { it.copy(soleMember = false) }
+            work.launch {
+                attempt(SharingStep.DELETE) {
+                    engine.deleteList(list.id)
+                    update { it.copy(close = ShareListClose.LEFT) }
+                }
+            }
+        }
+
+        /** The delete confirmation was cancelled. */
+        public fun dismissDeletePrompt() {
+            update { it.copy(soleMember = false) }
         }
 
         /** The alert's OK. */
@@ -402,18 +647,39 @@ public class ShareListViewModel
             update { it.copy(alert = null) }
         }
 
-        private suspend fun attempt(step: suspend () -> Unit) {
+        private suspend fun attempt(
+            step: SharingStep,
+            member: ListShareMember? = null,
+            run: suspend () -> Unit,
+        ) {
             try {
-                step()
+                run()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fail(e)
+                fail(step, e, member)
+                // A refusal means the screen was behind: the trip's AI state is read again too, never the call retried.
+                if (e is MembershipError) current?.takeIf { it.isItinerary }?.let { ai.refresh(it.id) }
             }
         }
 
-        private fun fail(error: Exception) {
-            update { it.copy(alert = SharingAlert(SharedListError.describe(error))) }
+        private fun fail(
+            step: SharingStep,
+            error: Exception,
+            member: ListShareMember? = null,
+        ) {
+            if (error is MembershipError && error.reason == MembershipError.Reason.SOLE_MEMBER && step == SharingStep.LEAVE) {
+                // The last person: leaving means deleting (the owner's rule), so the same confirmation as the sheet's own is asked.
+                update { it.copy(soleMember = true) }
+                return
+            }
+            if (error is MembershipError) {
+                // Some refusals say nothing (the list is gone from this account: the members read again revoke the copy).
+                val text = error.text(member?.displayName, current?.isItinerary == true) ?: return
+                update { it.copy(alert = SharingAlert(text, step = step)) }
+                return
+            }
+            update { it.copy(alert = SharingAlert(SharedListError.describe(error), step = step)) }
         }
 
         override fun onCleared() {

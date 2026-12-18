@@ -1,0 +1,575 @@
+// The Smart Inbox extraction router (docs/universal-inbox/PLAN.md §1 worker stages, §5 cost levers, §7, §8). For one
+// import item it runs, in order, and stops at the first that settles it:
+//   1. deterministic parsing by the domain adapters (no model, no charge);
+//   2. the sensitive scan (a sensitive item goes to review: no model reads it);
+//   3. classification, by rules, then by the model only when the rules can't decide;
+//   4. extraction by the `extract` model, under the cost ceiling (count first; trim text to fit; refuse what can't).
+//      A file with no text (an image, a PDF without a sidecar) is classified and extracted in one call, so it is
+//      read, and paid for, once. So is a text the rules saw domain words in but couldn't settle (S2-09), when the whole
+//      text fits the ceiling in that one call; otherwise, and for a text with no domain word at all, the model first
+//      classifies a minimal excerpt, then the domain's own prompt extracts it (trimmed to fit);
+//   5. on a validation failure only, one escalation to the `escalate` model, if one is configured and it still fits.
+// Everything the model returns is validated (schemas.ts) and stays a draft: the router calls no tool, writes nothing
+// and logs nothing. S1-08 calls `routeImport` on the instant lane, and `routeOvernight` then `resumeOvernight` around
+// a Message Batches round trip on the overnight lane.
+
+import {
+  type AdapterRegistry, type BookingKind, type DomainDraft, type EvidenceMap, type ExtractDomain, type ExtractionInput, type Flag,
+  type InboxDomain, type SensitiveClass, SLICE_DOMAINS, type Validated, type Validation,
+} from "./adapter.ts";
+import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive, sensitiveGate } from "./classify.ts";
+import {
+  type CallMode, callCostMicroUsd, type CostPolicy, estimateInputTokens, guardCall, type InboxModelConfig, type Lane,
+  maxInputTokens, modelConfigFrom, type ModelRole,
+} from "./cost.ts";
+import { messagesBody, type MessagesBody, type ModelClient, type ModelFailure, type ModelResult } from "./model.ts";
+import {
+  buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, placeholdered, type PreparedSource, prepareSource,
+  PROMPT_VERSION, type PromptContent, type PromptTask,
+} from "./prompts.ts";
+import { restore, restoreJson, type Tokenised } from "../pii/tokenise.ts";
+import {
+  type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
+} from "./schemas.ts";
+
+export type CallRecord = {
+  role: ModelRole; task: PromptTask; model: string; mode: CallMode;
+  inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number;
+  costMicroUsd: number;
+  outcome: "ok" | "invalid" | "refused" | "truncated" | "failed";
+};
+
+/** One extraction, as `inbox_extractions` stores it (kind det|model, model, prompt and schema versions, draft,
+ *  evidence, validation). `draft` is null when everything was dropped: the row still records why. */
+export type Extraction = {
+  kind: "det" | "model"; model: string | null; promptVersion: string | null; schemaVersion: string;
+  /** "unknown" only for a one-pass reply rejected before it named a domain. */
+  domain: InboxDomain; draft: DomainDraft | null; evidence: EvidenceMap; validation: Validation;
+};
+
+export type RouteReason =
+  | "deterministic" | "extracted" | "sensitive" | "unknown_domain" | "no_extractor" | "unreadable" | "low_evidence"
+  | "validation_failed" | "over_ceiling" | "model_refused" | "model_error" | "invalid_config";
+
+export type RouteResult = {
+  /** extracted: a draft to propose; review: nothing to propose, a person decides; failed: try again later (retryable)
+   *  or give up. */
+  status: "extracted" | "review" | "failed";
+  reason: RouteReason;
+  domain: InboxDomain;
+  bookingKind: BookingKind | null;
+  sensitive: SensitiveClass | null;
+  extraction: Extraction | null;
+  /** True unless the draft is fully evidenced with no flag: the policy (S1-09) may auto-file only when this is false. */
+  mustReview: boolean;
+  flags: Flag[];
+  /** Every model call this invocation made, for `clearlist_ai_spend` (earlier invocations reported their own). */
+  calls: CallRecord[];
+  /** This invocation's spend; add it to the task's earlier spend. */
+  costMicroUsd: number;
+  /** Whether this counts as a task (D2): only a model extraction that produced a draft. */
+  charge: boolean;
+  retryable: boolean;
+  retryAfterS: number | null;
+};
+
+export type RouterDeps = {
+  adapters: AdapterRegistry;
+  client: ModelClient;
+  /** Model per role, from the ops row (cost.ts `modelConfigFrom`). */
+  models: InboxModelConfig;
+  /** The tier's task ceiling and the operator's rate (D4). */
+  policy: CostPolicy;
+  /** What this task has already spent (earlier attempts), from the ledger. */
+  spentMicroUsd?: number;
+  /** S2-09: read a text the rules couldn't settle (but saw domain words in) in one call, classifying and extracting
+   *  together, when it fits the ceiling. On unless false. */
+  onePass?: boolean;
+};
+
+// ---------------------------------------------------------------- the run
+
+type Run = {
+  input: ExtractionInput; deps: RouterDeps; models: InboxModelConfig; lane: Lane; source: PreparedSource; flags: Set<Flag>;
+  /** The source as the model reads it: personal values as placeholders, and the map that restores them. In memory for
+   *  this invocation only: never logged, stored or sent (G-D1). */
+  pii: Tokenised;
+  /** The task's spend so far, earlier invocations included; `calls` are this invocation's only. */
+  spent: number; calls: CallRecord[];
+  domain: InboxDomain; bookingKind: BookingKind | null; sensitive: SensitiveClass | null;
+};
+
+/** A short digest of [text] (two FNV-1a 32-bit hashes): enough to tell that a rebuilt request differs. */
+function digest(text: string): string {
+  let a = 0x811c9dc5, b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    a = Math.imul(a ^ ch, 0x01000193) >>> 0;
+    b = Math.imul(b ^ ch, 0x5bd1e995) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+}
+
+function open(input: ExtractionInput, deps: RouterDeps, lane: Lane, carried?: { spent: number; flags: Flag[] }): Run | RouteResult {
+  const source = prepareSource(input);
+  const spent = carried?.spent ?? Math.max(0, deps.spentMicroUsd ?? 0);
+  const run: Run = {
+    input, deps, models: deps.models, lane, source, pii: placeholdered(source, input.knownNames), flags: new Set(carried?.flags ?? []), spent, calls: [],
+    domain: "unknown", bookingKind: null, sensitive: null,
+  };
+  const models = modelConfigFrom(deps.models);
+  if (!models.ok) return done(run, "failed", "invalid_config");
+  run.models = models.value;
+  if (source.suspectLines > 0) run.flags.add("injection_suspected");
+  if (source.truncated) run.flags.add("truncated");
+  return run;
+}
+
+function done(run: Run, status: RouteResult["status"], reason: RouteReason, extra: { extraction?: Extraction | null; failure?: ModelFailure } = {}): RouteResult {
+  const extraction = extra.extraction ?? null;
+  const flags = [...new Set([...run.flags, ...(extraction?.validation.flags ?? []), ...(run.sensitive ? ["sensitive" as Flag] : [])])];
+  const verified = extraction?.draft != null && extraction.validation.level === "verified";
+  return {
+    status, reason, domain: run.domain, bookingKind: run.bookingKind, sensitive: run.sensitive, extraction,
+    mustReview: !(status === "extracted" && verified && flags.length === 0),
+    flags, calls: run.calls, costMicroUsd: run.calls.reduce((s, c) => s + c.costMicroUsd, 0),
+    charge: status === "extracted" && extraction?.kind === "model",
+    retryable: extra.failure?.retryable ?? false, retryAfterS: extra.failure?.retryAfterS ?? null,
+  };
+}
+
+function validationContext(run: Run, haystack: string | null, flags: Iterable<Flag> = run.flags): ValidationContext {
+  return { haystack, locale: run.input.locale, capturedDay: localDay(run.input.capturedAt, run.input.timeZone), url: run.input.url, flags: [...flags] };
+}
+
+// ---------------------------------------------------------------- deterministic first
+
+function deterministic(run: Run): RouteResult | null {
+  const adapters = Object.values(run.deps.adapters ?? {}).filter((a) => a !== undefined);
+  for (const adapter of adapters) {
+    let found;
+    try { found = adapter.deterministic(run.input); } catch { found = null; }
+    if (!found || typeof found.evidence !== "string") continue;
+    const evidence = prepareSource({ ...run.input, kind: "text", text: found.evidence, title: null, url: null, file: null });
+    const flags = new Set(run.flags);
+    if (evidence.suspectLines > 0) flags.add("injection_suspected");
+    for (const f of found.flags ?? []) flags.add(f);
+    const v = validateDraft(adapter.domain, found.raw, validationContext(run, evidence.hasText ? evidence.evidence : "", flags));
+    if (v.draft === null) continue;
+    run.domain = adapter.domain;
+    run.sensitive = scanSensitive(run.source.text);
+    for (const f of flags) run.flags.add(f);
+    return done(run, "extracted", "deterministic", {
+      extraction: { kind: "det", model: null, promptVersion: null, schemaVersion: SCHEMA_VERSION, domain: adapter.domain, ...v },
+    });
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- planning and making a call
+
+/** What an extraction call asks for: one domain, or the domain and its draft together (`combined` for a file with no
+ *  text; `combined_<domain>` for a text whose domain the rules guessed, S2-09). */
+export type ExtractTask = ExtractDomain | "combined" | GuidedTask;
+const onePassTask = (task: PromptTask): task is "combined" | GuidedTask => task.startsWith("combined");
+type Planned = { body: MessagesBody; task: PromptTask; role: ModelRole; mode: CallMode; worst: number; trimmed: boolean };
+
+/** What the model reads for an extraction: the cleaned text when there is any, else the file when the API reads its
+ *  type, else nothing (the item can't be read without a model it can't have). */
+function extractionContent(run: Run): PromptContent | null {
+  if (run.source.hasText) return { kind: "text", text: run.pii.text };
+  const file = run.input.file;
+  if (!file?.base64) return null;
+  if (file.mime === "application/pdf") return { kind: "pdf", base64: file.base64 };
+  if (file.mime === "image/jpeg" || file.mime === "image/png") return { kind: "image", mime: file.mime, base64: file.base64 };
+  return null;
+}
+
+/** Cut at a line boundary to at most `chars` characters. */
+const cutText = (text: string, chars: number) => { const cut = text.slice(0, Math.max(0, chars)); const nl = cut.lastIndexOf("\n"); return nl > 0 && cut.length < text.length ? cut.slice(0, nl) : cut; };
+
+/**
+ * Plans one call under the lane's ceiling, or returns null when it can't fit. The local lower bound of what can't be
+ * cut (a file, or the prompt around a text) refuses an oversize task before any call, even the free count; then the
+ * count decides. Text that doesn't fit is cut at a line boundary (PLAN §5: fewer pages). A server-side fallback is
+ * added only when its second attempt fits too.
+ */
+async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, mode: CallMode, content: PromptContent): Promise<Planned | null> {
+  const { policy, client } = run.deps;
+  const maxTokens = MAX_OUTPUT_TOKENS[task];
+  const hint = { pdfPages: run.input.file?.pages ?? null };
+  const ctx = { capturedAt: run.input.capturedAt, timeZone: run.input.timeZone, locale: run.input.locale };
+  const build = (c: PromptContent, fallback: boolean) => messagesBody(buildPrompt(task, c, ctx), SCHEMAS[task], model, maxTokens, fallback);
+  const fits = (inputTokens: number, fallback = false) => guardCall(policy, run.lane, run.spent, { model, mode, inputTokens, maxTokens, fallback });
+
+  // A one-pass read is never cut: what doesn't fit whole is classified first, then read by the domain's smaller prompt.
+  const cuttable = content.kind === "text" && task !== "classify" && !onePassTask(task);
+  let body = build(content, false);
+  if (!fits(estimateInputTokens(cuttable ? build({ kind: "text", text: "" }, false) : body, "lower", hint)).ok) return null;
+  let count = await client.countTokens(body, hint);
+  let trimmed = false;
+  if (!fits(count).ok) {
+    if (!cuttable || content.kind !== "text") return null;
+    const budget = maxInputTokens(policy, run.lane, run.spent, { model, mode, maxTokens, fallback: false });
+    let text = content.text;
+    for (let i = 0; i < 3 && !fits(count).ok; i++) {
+      text = cutText(text, Math.floor(text.length * Math.min(1, budget / Math.max(1, count)) * 0.95));
+      if (!text.trim()) return null;
+      body = build({ kind: "text", text }, false);
+      count = await client.countTokens(body, hint);
+    }
+    if (!fits(count).ok) return null;
+    content = { kind: "text", text };
+    trimmed = true;
+  }
+  const withFallback = mode === "standard" && fits(count, true).ok;
+  if (withFallback) body = build(content, true);
+  const guard = fits(count, withFallback);
+  return guard.ok ? { body, task, role, mode, worst: guard.worstCaseMicroUsd, trimmed } : null;
+}
+
+/** Records a finished call's spend: the reply's billed attempts, or the reserved worst case when a timeout may have
+ *  billed or a model isn't priced, so the ceiling holds across retries. */
+function record(run: Run, p: Planned, r: ModelResult, outcome: CallRecord["outcome"]): void {
+  let cost = 0, usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  if (r.ok) {
+    const costs = r.reply.attempts.map((a) => callCostMicroUsd(a.model, p.mode, a.usage));
+    cost = costs.some((c) => c === null) ? p.worst : costs.reduce<number>((s, c) => s + (c ?? 0), 0);
+    usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    for (const a of r.reply.attempts) {
+      usage.inputTokens += a.usage.inputTokens; usage.outputTokens += a.usage.outputTokens;
+      usage.cacheReadTokens += a.usage.cacheReadTokens ?? 0; usage.cacheWriteTokens += a.usage.cacheWriteTokens ?? 0;
+    }
+  } else if (r.error === "timeout") cost = p.worst;
+  run.spent += cost;
+  run.calls.push({ role: p.role, task: p.task, model: p.body.model, mode: p.mode, ...usage, costMicroUsd: cost, outcome });
+}
+
+type Attempt =
+  | { kind: "reply"; model: string; domain: InboxDomain; validated: Validated<DomainDraft> }
+  | { kind: "classified"; reason: "sensitive" | "unknown_domain" }
+  /** S2-09: a one-pass read named a remaining domain (a shopping list, an invoice): its own prompt reads it next. */
+  | { kind: "routed"; domain: ExtractDomain }
+  | { kind: "refused" }
+  | { kind: "failed"; failure: ModelFailure };
+
+/** Reads an extraction reply as untrusted data: a tool call, a cut-off or a refused reply is never read as a draft.
+ *  A one-pass reply is read for its classification first: sensitive or unknown content keeps nothing. The reply's
+ *  placeholders are restored first (G-D1), so every value and quote is checked against the original text. */
+function interpret(run: Run, task: ExtractTask, p: Planned, r: ModelResult): Attempt {
+  if (!r.ok) { record(run, p, r, "failed"); return { kind: "failed", failure: r }; }
+  const reply = r.reply;
+  const haystack = p.body.messages[0].content.some((b) => (b as { source?: { type?: string } }).source?.type === "text") ? run.source.evidence : null;
+  const ctx = validationContext(run, haystack);
+  if (p.trimmed) ctx.flags.push("truncated");
+  if (reply.stopReason === "refusal") { record(run, p, r, "refused"); return { kind: "refused" }; }
+  let domain: InboxDomain = onePassTask(task) ? "unknown" : task;
+  let validated: Validated<DomainDraft>;
+  if (reply.toolUse) validated = rejected(ctx, { code: "unexpected_field", path: "tool_use" });
+  else if (reply.stopReason !== "end_turn") validated = rejected(ctx, { code: "shape", path: "stop_reason" });
+  else {
+    const parsed = parseReply(task, reply.text);
+    if (!parsed.ok) validated = rejected(ctx, parsed.issue);
+    else if (!onePassTask(task)) validated = validateDraft(task, restore(parsed.raw, run.pii.map), ctx);
+    else {
+      const raw = restore(parsed.raw, run.pii.map) as Record<string, unknown> & { domain: ExtractDomain | "unknown"; booking_kind: string; sensitive: string };
+      record(run, p, r, "ok");
+      if (raw.sensitive !== "none") { run.sensitive = raw.sensitive as SensitiveClass; return { kind: "classified", reason: "sensitive" }; }
+      if (raw.domain === "unknown") return { kind: "classified", reason: "unknown_domain" };
+      domain = run.domain = raw.domain;
+      run.bookingKind = raw.domain === "booking" && raw.booking_kind !== "none" ? raw.booking_kind as BookingKind : null;
+      // A domain this reply has no object for (S2-09: a shopping list or an invoice in a file's one pass; any domain but the
+      // guessed one in a guided pass) is read by a second call with its own prompt.
+      if (!Object.hasOwn((SCHEMAS[task] as { properties: Record<string, unknown> }).properties, raw.domain)) return { kind: "routed", domain: raw.domain };
+      validated = validateDraft(raw.domain, raw[raw.domain], ctx);
+      if (validated.validation.issues.length) run.calls[run.calls.length - 1].outcome = "invalid";
+      return { kind: "reply", model: reply.model, domain, validated };
+    }
+  }
+  record(run, p, r, validated.validation.issues.length ? (reply.stopReason === "max_tokens" ? "truncated" : "invalid") : "ok");
+  return { kind: "reply", model: reply.model, domain, validated };
+}
+
+/** A validation failure: the reply was rejected whole or a hard check failed. Abstaining is not a failure. */
+const failedValidation = (a: Attempt) => a.kind === "reply" && a.validated.validation.issues.length > 0;
+
+/** The better of two replies: fewer issues, then the stronger model's. */
+function better(first: Attempt, second: Attempt): Attempt {
+  for (const a of [first, second]) if (a.kind === "classified" && a.reason === "sensitive") return a;
+  if (second.kind !== "reply") return first.kind === "reply" ? first : second;
+  if (first.kind !== "reply") return second;
+  return second.validated.validation.issues.length <= first.validated.validation.issues.length ? second : first;
+}
+
+function settle(run: Run, a: Attempt): RouteResult {
+  if (a.kind === "failed") return done(run, "failed", "model_error", { failure: a.failure });
+  if (a.kind === "refused") return done(run, "review", "model_refused");
+  if (a.kind === "classified") return done(run, "review", a.reason);
+  if (a.kind === "routed") return done(run, "review", "no_extractor");
+  if (a.domain !== "unknown") run.domain = a.domain;
+  const extraction: Extraction = { kind: "model", model: a.model, promptVersion: PROMPT_VERSION, schemaVersion: SCHEMA_VERSION, domain: a.domain, ...a.validated };
+  if (a.validated.draft === null) return done(run, "review", a.validated.validation.issues.length ? "validation_failed" : "low_evidence", { extraction });
+  // A remaining domain with no adapter yet (S2-10 registers them): the draft is kept for the record, nothing is proposed
+  // and nothing is charged.
+  if (a.domain !== "unknown" && !hasExtractor(run, a.domain)) return done(run, "review", "no_extractor", { extraction });
+  return done(run, "extracted", "extracted", { extraction });
+}
+
+/** Whether `domain` is read at all: a slice domain always; a remaining domain (S2-09) once its adapter is registered. */
+const hasExtractor = (run: Run, domain: ExtractDomain) => (SLICE_DOMAINS as readonly string[]).includes(domain) || !!run.deps.adapters?.[domain];
+
+// ---------------------------------------------------------------- classification
+
+/** `onePass`: a text read and classified in one call (S2-09); if that call doesn't fit the ceiling, the router falls back
+ *  to `classifyByModel` and the domain's own prompt. */
+type Classified = { ok: true; task: ExtractTask; content: PromptContent; onePass: boolean } | { ok: false; result: RouteResult };
+
+async function classify(run: Run): Promise<Classified> {
+  // The gate reads the placeholdered text for bank and health (AI-07): an invoice's payee details or a shopping list's
+  // medication, once placeholders, no longer stop it; a statement or a prescription record still does.
+  run.sensitive = sensitiveGate(run.source.text, run.pii.text);
+  if (run.sensitive) return { ok: false, result: done(run, "review", "sensitive") };
+
+  const content = extractionContent(run);
+  const cls: Classification | null = classifyByRules(run.input, run.source, run.sensitive);
+  if (!cls && !run.source.hasText) {
+    // A file with no text is read once: classified and extracted in the same call.
+    return content ? { ok: true, task: "combined", content, onePass: false } : { ok: false, result: done(run, "review", "unreadable") };
+  }
+  if (!cls) {
+    // S2-09: the rules couldn't settle it but guessed a domain: one call classifies it and, if the guess is right, extracts it.
+    const guess = run.deps.onePass !== false ? ruleGuess(run.source) : null;
+    if (guess && content?.kind === "text" && hasExtractor(run, guess)) return { ok: true, task: guidedTask(guess), content, onePass: true };
+    return classifyByModel(run, content);
+  }
+  return classified(run, cls, content);
+}
+
+/** The model classifies a minimal excerpt (contact details, links and ids blanked out), then the domain's prompt reads it. */
+async function classifyByModel(run: Run, content: PromptContent | null): Promise<Classified> {
+  const excerpt = minimalText(run.source, run.pii);
+  if (!excerpt) return { ok: false, result: done(run, "review", "unknown_domain") };
+  const p = await plan(run, "classify", "classify", run.models.classify, "standard", { kind: "text", text: excerpt });
+  if (!p) return { ok: false, result: done(run, "review", "over_ceiling") };
+  const r = await run.deps.client.send(p.body);
+  if (!r.ok) { record(run, p, r, "failed"); return { ok: false, result: done(run, "failed", "model_error", { failure: r }) }; }
+  const usable = !r.reply.toolUse && r.reply.stopReason === "end_turn";
+  // The quote is checked against the excerpt with its placeholders restored, as a draft's quotes are (G-D1).
+  const cls: Classification = usable
+    ? readClassification(restoreJson(r.reply.text, run.pii.map), restore(excerpt, run.pii.map))
+    : { domain: "unknown", bookingKind: null, sensitive: null, by: "model", evidence: [] };
+  record(run, p, r, r.reply.stopReason === "refusal" ? "refused" : usable && parseReply("classify", r.reply.text).ok ? "ok" : "invalid");
+  return classified(run, cls, content);
+}
+
+function classified(run: Run, cls: Classification, content: PromptContent | null): Classified {
+  run.domain = cls.domain;
+  run.bookingKind = cls.bookingKind;
+  run.sensitive = cls.sensitive;
+  if (cls.sensitive) return { ok: false, result: done(run, "review", "sensitive") };
+  if (cls.domain === "unknown") return { ok: false, result: done(run, "review", "unknown_domain") };
+  // A remaining domain with no adapter yet is not read (S2-09): nothing could be proposed from it.
+  if (!hasExtractor(run, cls.domain)) return { ok: false, result: done(run, "review", "no_extractor") };
+  // A link with nothing to read is the link adapter's job (PLAN §7: no model for a bare link).
+  if (!content) return { ok: false, result: done(run, "review", cls.domain === "link" ? "no_extractor" : "unreadable") };
+  return { ok: true, task: cls.domain, content, onePass: false };
+}
+
+// ---------------------------------------------------------------- entry points
+
+/**
+ * The instant lane: deterministic parse, sensitive scan, classification and extraction with standard calls, then one
+ * escalation on a validation failure when it fits. The worker (S1-08) stores `extraction`, records `calls`, settles
+ * or releases the task by `charge`, and backs off on a retryable failure.
+ */
+export async function routeImport(input: ExtractionInput, deps: RouterDeps): Promise<RouteResult> {
+  const run = open(input, deps, "instant");
+  if (!("source" in run)) return run;
+  const det = deterministic(run);
+  if (det) return det;
+  let c = await classify(run);
+  if (!c.ok) return c.result;
+
+  let first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
+  if (first === null && c.onePass) {
+    // It doesn't fit whole in one pass: classify the excerpt, then read it with the domain's prompt, trimmed to fit.
+    c = await classifyByModel(run, c.content);
+    if (!c.ok) return c.result;
+    first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
+  }
+  if (first === null) return done(run, "review", "over_ceiling");
+  if (first.kind === "routed") {
+    // A shopping list or an invoice, named in one pass: read it with its own prompt (trimmed to fit), if it has an adapter.
+    if (!hasExtractor(run, first.domain)) return done(run, "review", "no_extractor");
+    c = { ok: true, task: first.domain, content: c.content, onePass: false };
+    first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
+    if (first === null) return done(run, "review", "over_ceiling");
+  }
+  let best = first;
+  if (failedValidation(first) && run.models.escalate) {
+    const second = await attemptExtraction(run, c.task, c.content, "escalate", run.models.escalate);
+    if (second) best = better(first, second);
+  }
+  return settle(run, best);
+}
+
+async function attemptExtraction(run: Run, task: ExtractTask, content: PromptContent, role: ModelRole, model: string): Promise<Attempt | null> {
+  const p = await plan(run, task, role, model, "standard", content);
+  if (!p) return null;
+  return interpret(run, task, p, await run.deps.client.send(p.body));
+}
+
+/** What the worker keeps between submitting an overnight batch request and reading its result. JSON-serialisable. */
+export type OvernightState = {
+  v: 1;
+  task: ExtractTask;
+  domain: InboxDomain;
+  bookingKind: BookingKind | null;
+  role: "extract" | "escalate";
+  /** The task's spend so far, earlier attempts included; this request's cost is added when its result is read. */
+  spentMicroUsd: number;
+  flags: Flag[];
+  /** The planned request's worst case, recorded as spent if its result can't be priced. */
+  worstMicroUsd: number;
+  trimmed: boolean;
+  /** The first reply, kept to compare with an escalation's. */
+  previous: { model: string; domain: InboxDomain; validated: Validated<DomainDraft> } | null;
+  /** A digest of the placeholdered text the request carried (G-D1). The map itself is never kept: the resume rebuilds
+   *  it from the stored item, and this check refuses to restore with a map that would differ (a detector changed by a
+   *  deploy in between). Absent on states written before G-D1. */
+  pii?: string;
+};
+
+/** `calls` on a batch step are the calls this invocation made before it (a model classification), for the ledger. */
+export type OvernightStep =
+  | { kind: "done"; result: RouteResult }
+  | { kind: "batch"; state: OvernightState; body: MessagesBody; calls: CallRecord[] };
+
+/**
+ * The overnight lane, first half: everything up to the extraction call, which comes back as a Message Batches request
+ * (`body`, submitted under the job's id as `custom_id`) priced at batch rates under the overnight ceiling. A model
+ * classification, when the rules can't decide, is a small standard call made now.
+ */
+export async function routeOvernight(input: ExtractionInput, deps: RouterDeps): Promise<OvernightStep> {
+  const run = open(input, deps, "overnight");
+  if (!("source" in run)) return { kind: "done", result: run };
+  const det = deterministic(run);
+  if (det) return { kind: "done", result: det };
+  let c = await classify(run);
+  if (!c.ok) return { kind: "done", result: c.result };
+  if (c.onePass) {
+    const p = await plan(run, c.task, "extract", run.models.extract, "batch", c.content);
+    if (p) return batchOf(run, p, c.task, "extract", null);
+    // It doesn't fit whole in one pass: classify the excerpt now, then batch the domain's prompt, trimmed to fit.
+    c = await classifyByModel(run, c.content);
+    if (!c.ok) return { kind: "done", result: c.result };
+  }
+  return batchStep(run, c.task, c.content, "extract", run.models.extract, null);
+}
+
+async function batchStep(run: Run, task: ExtractTask, content: PromptContent, role: "extract" | "escalate", model: string, previous: OvernightState["previous"]): Promise<OvernightStep> {
+  const p = await plan(run, task, role, model, "batch", content);
+  if (!p) return { kind: "done", result: previous ? settle(run, { kind: "reply", ...previous }) : done(run, "review", "over_ceiling") };
+  return batchOf(run, p, task, role, previous);
+}
+
+function batchOf(run: Run, p: Planned, task: ExtractTask, role: "extract" | "escalate", previous: OvernightState["previous"]): OvernightStep {
+  return {
+    kind: "batch", body: p.body, calls: run.calls,
+    state: { v: 1, task, domain: run.domain, bookingKind: run.bookingKind, role, spentMicroUsd: run.spent, flags: [...run.flags], worstMicroUsd: p.worst, trimmed: p.trimmed, previous, pii: digest(run.pii.text) },
+  };
+}
+
+/**
+ * The overnight lane, second half: the batch result for the request `routeOvernight` (or an earlier resume) returned.
+ * On a validation failure with an `escalate` model that still fits, the escalation comes back as the next batch
+ * request; otherwise the result is final.
+ */
+export async function resumeOvernight(input: ExtractionInput, state: OvernightState, result: ModelResult, deps: RouterDeps): Promise<OvernightStep> {
+  const opened = open(input, deps, "overnight", { spent: state.spentMicroUsd, flags: state.flags });
+  if (!("source" in opened)) return { kind: "done", result: opened };
+  const run = opened;
+  run.domain = state.domain;
+  run.bookingKind = state.bookingKind;
+  // The map is rebuilt from the same stored text; if the placeholders could differ from those sent, nothing is restored
+  // with it: the item goes to a person, uncharged.
+  if (typeof state.pii === "string" && state.pii !== digest(run.pii.text)) return { kind: "done", result: done(run, "review", "validation_failed") };
+  const model = state.role === "extract" ? run.models.extract : run.models.escalate ?? run.models.extract;
+  const content = extractionContent(run);
+  if (!content) return { kind: "done", result: done(run, "review", "unreadable") };
+  // The request's model and content type, rebuilt from the same input: the reply is read against the same evidence.
+  const ctx = { capturedAt: input.capturedAt, timeZone: input.timeZone, locale: input.locale };
+  const body = messagesBody(buildPrompt(state.task, content, ctx), SCHEMAS[state.task], model, MAX_OUTPUT_TOKENS[state.task], false);
+  const p: Planned = { body, task: state.task, role: state.role, mode: "batch", worst: state.worstMicroUsd, trimmed: state.trimmed };
+  const attempt = interpret(run, state.task, p, result);
+  if (attempt.kind === "routed") {
+    // A shopping list or an invoice, named in one pass: the next batch request reads it with its own prompt.
+    if (!hasExtractor(run, attempt.domain)) return { kind: "done", result: done(run, "review", "no_extractor") };
+    return batchStep(run, attempt.domain, content, "extract", run.models.extract, null);
+  }
+  const best = state.previous ? better({ kind: "reply", ...state.previous }, attempt) : attempt;
+  if (state.role === "extract" && failedValidation(attempt) && run.models.escalate && attempt.kind === "reply") {
+    return batchStep(run, state.task, content, "escalate", run.models.escalate, { model: attempt.model, domain: attempt.domain, validated: attempt.validated });
+  }
+  return { kind: "done", result: settle(run, best) };
+}
+
+// ---------------------------------------------------------------- change notices (S2-03)
+
+export type ChangeRouteReason =
+  | "extracted" | "no_change" | "sensitive" | "unreadable" | "over_ceiling" | "model_refused" | "model_error" | "invalid_config"
+  | "validation_failed";
+
+/** What `routeChange` read. `change` holds the validated notice (draft null: no notice the evidence supports). */
+export type ChangeRoute = {
+  /** read: a validated notice to reconcile; review: nothing to act on, a person decides; failed: try again later. */
+  status: "read" | "review" | "failed";
+  reason: ChangeRouteReason;
+  change: Validated<ChangeDraft> | null;
+  model: string | null;
+  flags: Flag[];
+  calls: CallRecord[];
+  costMicroUsd: number;
+  /** A model reading that produced a notice is a task (D2), like an extraction. */
+  charge: boolean;
+  retryable: boolean;
+  retryAfterS: number | null;
+};
+
+/**
+ * Reads a change notice (an amendment, a cancellation or a refund) with the typed `change` schema, for reconcile.ts:
+ * the worker calls it only when `reconcile` answers `next: "read_change"` (a cue and a matching reference were found,
+ * but the rules couldn't read the notice). Text only, one standard call under the lane's ceiling, no escalation; the
+ * reply is validated against the source like any draft (schemas.ts `validateChange`). A sensitive item is never sent.
+ */
+export async function routeChange(input: ExtractionInput, deps: RouterDeps, lane: Lane = "instant"): Promise<ChangeRoute> {
+  const opened = open(input, deps, lane);
+  const result = (run: Run | null, status: ChangeRoute["status"], reason: ChangeRouteReason, change: Validated<ChangeDraft> | null = null,
+    model: string | null = null, failure?: ModelFailure): ChangeRoute => ({
+    status, reason, change, model,
+    flags: [...new Set([...(run?.flags ?? []), ...(change?.validation.flags ?? [])])],
+    calls: run?.calls ?? [], costMicroUsd: (run?.calls ?? []).reduce((s, c) => s + c.costMicroUsd, 0),
+    charge: status === "read", retryable: failure?.retryable ?? false, retryAfterS: failure?.retryAfterS ?? null,
+  });
+  if (!("source" in opened)) return result(null, "failed", "invalid_config");
+  const run = opened;
+  if (sensitiveGate(run.source.text, run.pii.text)) return result(run, "review", "sensitive");
+  if (!run.source.hasText) return result(run, "review", "unreadable");
+  const p = await plan(run, "change", "extract", run.models.extract, "standard", { kind: "text", text: run.pii.text });
+  if (!p) return result(run, "review", "over_ceiling");
+  const r = await run.deps.client.send(p.body);
+  if (!r.ok) { record(run, p, r, "failed"); return result(run, "failed", "model_error", null, null, r); }
+  if (r.reply.stopReason === "refusal") { record(run, p, r, "refused"); return result(run, "review", "model_refused"); }
+  const ctx = validationContext(run, run.source.evidence);
+  if (p.trimmed) ctx.flags.push("truncated");
+  let v: Validated<ChangeDraft>;
+  if (r.reply.toolUse) v = rejected(ctx, { code: "unexpected_field", path: "tool_use" });
+  else if (r.reply.stopReason !== "end_turn") v = rejected(ctx, { code: "shape", path: "stop_reason" });
+  else {
+    const parsed = parseReply("change", r.reply.text);
+    v = parsed.ok ? validateChange(restore(parsed.raw, run.pii.map), ctx) : rejected(ctx, parsed.issue);
+  }
+  record(run, p, r, v.validation.issues.length ? (r.reply.stopReason === "max_tokens" ? "truncated" : "invalid") : "ok");
+  if (v.draft === null) return result(run, "review", v.validation.issues.length ? "validation_failed" : "no_change", v, r.reply.model);
+  return result(run, "read", "extracted", v, r.reply.model);
+}

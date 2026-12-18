@@ -200,7 +200,7 @@ class DeleteWithUndoTest {
             deleter.commit()
             runCurrent()
             assertFalse(deleter.isHidden(shared))
-            assertEquals("\u201CFlat\u201D is still on this device. You're offline.", deleter.state.value.errorMessage)
+            assertEquals("\u201CFlat\u201D is still on this device. Check your connection and try again.", deleter.state.value.errorMessage)
             deleter.dismissError()
             assertNull(deleter.state.value.errorMessage)
         }
@@ -296,7 +296,7 @@ class DeleteWithUndoTest {
 
             assertTrue(undo.delete(milk, listIsReadOnly = false))
             assertEquals(milk, undo.pending.value)
-            assertEquals("Milk deleted", ItemDeleteUndo.message(milk))
+            assertEquals("Deleted \u201CMilk\u201D", ItemDeleteUndo.message(milk))
             assertEquals(milk.id, PendingItemDelete(store).recordedId)
             wait(ItemDeleteUndo.UNDO_WINDOW - kotlin.time.Duration.parse("1ms"))
             assertTrue(milk.id in items.stored)

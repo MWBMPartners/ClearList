@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -34,6 +36,7 @@ import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -52,14 +55,15 @@ import com.mwbm.clearlist.core.platform.NotificationAccess
 /** Account ▸ Delete Account (iOS `delete-account`, inventory §6). */
 public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 
-/** About ▸ Privacy Policy (Android only: iOS has no such row, so no identifier to copy). */
+/** About ▸ Privacy Policy (iOS `privacy-policy`, ViewsSettingsView.swift:971-975). */
 public const val PRIVACY_POLICY_TAG: String = "privacy-policy"
 
 /**
- * The form, in iOS's order (ViewsSettingsView.swift:120-136), Shared List Alerts only while signed in. Account's
- * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now is on only with Calendar
- * Scanning on and the calendar readable ([calendarAccess]). [onResetRoute], [onClearHistory], [onDeleteAccount] and
- * [onBackUpUnassigned] ask before they act; [onResumeDeletion] opens Delete Account.
+ * The form, in iOS's order (ViewsSettingsView.swift:120-136), Shared List Alerts only while signed in, and Sign Out and
+ * Delete Account last in a section of their own. Account's recovery rows have nothing to recover on Android (PLAN §6.3).
+ * Travel ▸ Scan Calendar Now is on only with Calendar Scanning on and the calendar readable ([calendarAccess]).
+ * [onResetRoute], [onClearHistory], [onDeleteAccount] and [onBackUpUnassigned] ask before they act; [onResumeDeletion]
+ * opens Delete Account.
  */
 @Composable
 internal fun settingsSections(
@@ -83,21 +87,25 @@ internal fun settingsSections(
     leaveRemindersRefused: Boolean = false,
     /** Settings ▸ Payments (signed in only), right after Shared List Alerts (iOS `PaymentLinksSection`, ViewsSettingsView.swift:122). */
     payments: FormSection? = null,
+    /** Settings ▸ Smart Inbox (signed in only), right after Payments (iOS `InboxSettingsSection`, ViewsSettingsView.swift:129). */
+    inbox: FormSection? = null,
 ): List<FormSection> =
     listOfNotNull(
-        accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
+        accountSection(state.account, onBackUpUnassigned, actions),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         payments,
+        inbox,
         appearanceSection(state, actions, onCurrency),
+        listsSection(state, actions),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
+        travelSection(state, actions, calendarAccess, leaveRemindersRefused),
         featuresSection(onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
-        travelSection(state, actions, calendarAccess),
-        listsSection(state, actions, leaveRemindersRefused),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
+        accountActionsSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion),
     )
 
 /** A switch row bound to [setting]. */
@@ -112,20 +120,16 @@ private fun switchRow(
         FormToggleRow(position, title(), state.isOn(setting), { actions.setSwitch(setting, it) }, symbol = symbol)
     }
 
-// Account (:262-347)
+// Account (ViewsSettingsView.swift:273-348)
 
 /**
- * Signed in (:264-328): the account, its display name and any error, Back Up Unassigned Personal Lists (always: it
- * adopts whatever no account backs up), Sign Out (off while a deletion is pending, :321), Resume Account Deletion and
- * its note while one is, and Delete Account. iOS's three recovery rows (:304-318) read data Android never has. iOS's `styledRow` draws every button in the
- * style's text colour, Sign Out and Delete Account too (settings-account-*).
+ * Signed in (:275-321): the account, its display name and any error (in the warning colour), and Back Up Unassigned
+ * Personal Lists (always: it adopts whatever no account backs up). Sign Out and Delete Account are last in Settings
+ * ([accountActionsSection]). iOS's three recovery rows (:304-318) read data Android never has.
  */
 @Composable
 private fun accountSection(
     rows: AccountRows,
-    onSignOut: () -> Unit,
-    onDeleteAccount: () -> Unit,
-    onResumeDeletion: () -> Unit,
     onBackUpUnassigned: () -> Unit,
     actions: SettingsActions,
 ): FormSection {
@@ -170,13 +174,33 @@ private fun accountSection(
         rows.error?.let { message ->
             { position ->
                 FormRow(position, vertical = 12.dp) {
-                    BasicText(message, style = appText(13f, ClearlistTheme.tokens.system.red))
+                    BasicText(message, style = appText(13f, WarningText.color()))
                 }
             }
         }
     val backUp: @Composable (RowPosition) -> Unit = { position ->
         ActionRow(position, stringResource(R.string.settings_backup), onBackUpUnassigned)
     }
+    return FormSection(
+        header,
+        listOfNotNull(signedIn, name, error, backUp),
+        footer = stringResource(R.string.settings_account_footer),
+    )
+}
+
+/**
+ * Signed in, last in Settings with no header (ViewsSettingsView.swift:350-366): Sign Out (off while a deletion is pending),
+ * Resume Account Deletion and its note while one is, and Delete Account. iOS's `styledRow` draws every button in the
+ * style's text colour, Sign Out and Delete Account too (settings-account-*). Signed out, none.
+ */
+@Composable
+private fun accountActionsSection(
+    rows: AccountRows,
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    onResumeDeletion: () -> Unit,
+): FormSection? {
+    if (!rows.isSignedIn) return null
     val signOut: @Composable (RowPosition) -> Unit = { position ->
         ActionRow(position, stringResource(R.string.settings_sign_out), onSignOut, enabled = !rows.signOutBlocked)
     }
@@ -200,13 +224,9 @@ private fun accountSection(
             null
         }
     val delete: @Composable (RowPosition) -> Unit = { position ->
-        ActionRow(position, stringResource(R.string.settings_delete_account), onDeleteAccount, Modifier.tagged(DELETE_ACCOUNT_TAG))
+        ActionRow(position, stringResource(R.string.settings_delete_account_action), onDeleteAccount, Modifier.tagged(DELETE_ACCOUNT_TAG))
     }
-    return FormSection(
-        header,
-        listOfNotNull(signedIn, name, error, backUp, signOut, resume, resumeNote, delete),
-        footer = stringResource(R.string.settings_account_footer),
-    )
+    return FormSection(null, listOfNotNull(signOut, resume, resumeNote, delete))
 }
 
 /**
@@ -233,7 +253,12 @@ private fun DisplayNameRow(
                 singleLine = true,
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { actions.saveName() }),
+                // Done saves the name and closes the keyboard, as iOS's Return does.
+                keyboardActions =
+                    KeyboardActions(onDone = {
+                        actions.saveName()
+                        defaultKeyboardAction(ImeAction.Done)
+                    }),
             )
         }
         Spacer(Modifier.width(10.dp))
@@ -257,7 +282,7 @@ private fun DisplayNameRow(
 /**
  * Which batched alerts this account gets (iOS `ListAlertsSection`): "Turn On Notifications" while Android hasn't asked
  * yet, or "Turn On Notifications in Settings" once they're refused or off; the two switches, off until the account's
- * choices are read; and in red why they couldn't be read or saved. The header is iOS's `Label` with `bell.badge`.
+ * choices are read; and in the warning colour why they couldn't be read or saved.
  */
 @Composable
 private fun alertsSection(
@@ -294,12 +319,11 @@ private fun alertsSection(
             failure?.let { message ->
                 { position: RowPosition ->
                     FormRow(position, vertical = 12.dp) {
-                        BasicText(message, style = textStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.red))
+                        BasicText(message, style = textStyle(AppTextStyle.CAPTION, WarningText.color()))
                     }
                 }
             },
         ),
-        headerSymbol = "bell.badge",
         footer = stringResource(R.string.settings_alerts_footer),
     )
 }
@@ -417,18 +441,23 @@ private fun aiSection(
     return FormSection(
         stringResource(R.string.settings_ai),
         listOf(master) + permissions,
-        headerSymbol = "cpu",
         footer = stringResource(if (state.showsAiPermissions) R.string.settings_ai_footer_on else R.string.settings_ai_footer_off),
     )
 }
 
-// Travel (:697-742)
+// Travel (ViewsSettingsView.swift:722-772)
 
+/**
+ * Calendar Scanning, Scan Calendar Now and Temperature, then the trip settings iOS keeps here too: Shift Later Plans,
+ * Default Travel Mode and Leave Reminders, with its footnote while it is on and notifications are refused. The footer is
+ * iOS's two: what Calendar Scanning does, then the trip settings'.
+ */
 @Composable
 private fun travelSection(
     state: SettingsState,
     actions: SettingsActions,
     calendarAccess: Boolean,
+    leaveRemindersRefused: Boolean,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_travel),
@@ -440,60 +469,51 @@ private fun travelSection(
                 { stringResource(R.string.settings_calendar_scanning) },
                 symbol = "calendar.badge.clock",
             ),
-            { position ->
-                // iOS `.disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())`.
-                ActionRow(
-                    position,
-                    stringResource(R.string.settings_scan_calendar_now),
-                    actions.scanCalendar,
-                    symbol = "magnifyingglass",
-                    enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
-                )
-            },
-            { position -> TemperatureUnitPicker(position, state.temperatureUnit, actions.setTemperatureUnit) },
-        ),
-        headerSymbol = "airplane",
-        footer = stringResource(R.string.settings_travel_footer),
-    )
-
-// Lists (:743-763)
-
-@Composable
-private fun listsSection(
-    state: SettingsState,
-    actions: SettingsActions,
-    leaveRemindersRefused: Boolean,
-): FormSection =
-    FormSection(
-        stringResource(R.string.settings_lists),
-        listOf(
-            { position -> ListTypePicker(position, state.defaultListType, actions.setDefaultListType) },
-            switchRow(state, actions, AppSetting.SMART_SUGGESTIONS, { stringResource(R.string.settings_smart_suggestions) }),
-            { position -> CrossOutGesturePicker(position, state.crossOutGesture, actions.setCrossOutGesture) },
-            // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later" (ViewsSettingsView.swift:774-775).
-            { position ->
-                FormToggleRow(
-                    position,
-                    stringResource(R.string.settings_shift_later),
-                    state.isOn(AppSetting.SHIFT_LATER_PLANS),
-                    { actions.setSwitch(AppSetting.SHIFT_LATER_PLANS, it) },
-                    modifier = Modifier.testTag("settings-shift-later"),
-                )
-            },
-            // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode" (ViewsSettingsView.swift:776-780).
-            { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
-            // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders" (ViewsSettingsView.swift:782-783).
-            { position ->
-                FormToggleRow(
-                    position,
-                    stringResource(R.string.settings_leave_reminders),
-                    state.isOn(AppSetting.LEAVE_REMINDERS),
-                    { actions.setSwitch(AppSetting.LEAVE_REMINDERS, it) },
-                    modifier = Modifier.testTag("settings-leave-reminders"),
-                )
-            },
         ) +
-            // iOS shows the footnote under the toggle only while it is on and notifications are refused (:783-788).
+            // iOS shows the footnote and its Open Settings under the toggle while scanning is on but the calendar is refused.
+            (
+                if (state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && !calendarAccess) {
+                    listOf<@Composable (RowPosition) -> Unit>({ position -> CalendarRefusedRow(position, actions.openAppSettings) })
+                } else {
+                    emptyList()
+                }
+            ) +
+            listOf<@Composable (RowPosition) -> Unit>(
+                { position ->
+                    // iOS `.disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())`.
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_scan_calendar_now),
+                        actions.scanCalendar,
+                        symbol = "magnifyingglass",
+                        enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
+                    )
+                },
+                { position -> TemperatureUnitPicker(position, state.temperatureUnit, actions.setTemperatureUnit) },
+                // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later".
+                { position ->
+                    FormToggleRow(
+                        position,
+                        stringResource(R.string.settings_shift_later),
+                        state.isOn(AppSetting.SHIFT_LATER_PLANS),
+                        { actions.setSwitch(AppSetting.SHIFT_LATER_PLANS, it) },
+                        modifier = Modifier.testTag("settings-shift-later"),
+                    )
+                },
+                // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode".
+                { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
+                // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders".
+                { position ->
+                    FormToggleRow(
+                        position,
+                        stringResource(R.string.settings_leave_reminders),
+                        state.isOn(AppSetting.LEAVE_REMINDERS),
+                        { actions.setSwitch(AppSetting.LEAVE_REMINDERS, it) },
+                        modifier = Modifier.testTag("settings-leave-reminders"),
+                    )
+                },
+            ) +
+            // iOS shows the footnote under the toggle only while it is on and notifications are refused.
             if (state.isOn(AppSetting.LEAVE_REMINDERS) && leaveRemindersRefused) {
                 listOf<@Composable (RowPosition) -> Unit>(
                     { position ->
@@ -509,14 +529,61 @@ private fun listsSection(
             } else {
                 emptyList()
             },
+        footer = stringResource(R.string.settings_travel_footer) + "\n\n" + stringResource(R.string.settings_trip_footer),
+    )
+
+/**
+ * "Turn on Calendars for ClearList in Settings to scan." in the warning colour, with "Open Settings" under it
+ * (iOS `settings-calendar-off` and `settings-calendar-open-settings`, ViewsSettingsView.swift:788-799).
+ */
+@Composable
+private fun CalendarRefusedRow(
+    position: RowPosition,
+    openSettings: () -> Unit,
+) {
+    FormRow(position) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(
+                stringResource(R.string.settings_calendar_off),
+                Modifier.testTag("settings-calendar-off"),
+                style = footnote(WarningText.color()),
+            )
+            BasicText(
+                stringResource(R.string.settings_calendar_open_settings),
+                Modifier
+                    .testTag("settings-calendar-open-settings")
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = openSettings)
+                    .wrapContentHeight(Alignment.CenterVertically),
+                style = footnote(ClearlistTheme.colors.accent).copy(fontWeight = FontWeight.SemiBold),
+            )
+        }
+    }
+}
+
+// Lists (ViewsSettingsView.swift:776-793)
+
+@Composable
+private fun listsSection(
+    state: SettingsState,
+    actions: SettingsActions,
+): FormSection =
+    FormSection(
+        stringResource(R.string.settings_lists),
+        listOf(
+            { position -> ListTypePicker(position, state.defaultListType, actions.setDefaultListType) },
+            switchRow(state, actions, AppSetting.SMART_SUGGESTIONS, { stringResource(R.string.settings_smart_suggestions) }),
+            { position -> CrossOutGesturePicker(position, state.crossOutGesture, actions.setCrossOutGesture) },
+        ),
         footer = stringResource(R.string.settings_lists_footer),
     )
 
-// About (:828-861), with Android's Privacy Policy before Credits.
+// About (:935-973), Privacy Policy before Credits.
 
 /**
- * iOS's rows, then Privacy Policy (Android only, M14d): Play's User Data policy wants a link to the privacy policy
- * inside the app, so the website's /privacy opens in the browser, with Apple's privacy glyph (`hand.raised`).
+ * iOS's rows, Privacy Policy among them (M14d, ViewsSettingsView.swift:971-975): Play's User Data policy and App
+ * Review want a link to the privacy policy inside the app, so the website's /privacy opens in the browser, with
+ * Apple's privacy glyph (`hand.raised`).
  */
 @Composable
 private fun aboutSection(
@@ -531,7 +598,6 @@ private fun aboutSection(
             { position ->
                 ActionRow(position, stringResource(R.string.settings_share_app), actions.shareApp, symbol = "square.and.arrow.up")
             },
-            { position -> ActionRow(position, stringResource(R.string.settings_get_app), actions.getApp, symbol = "arrow.down.app") },
             { position -> ActionRow(position, stringResource(R.string.settings_send_feedback), actions.sendFeedback, symbol = "envelope") },
             { position ->
                 ActionRow(

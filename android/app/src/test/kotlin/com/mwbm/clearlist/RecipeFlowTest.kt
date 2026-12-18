@@ -182,16 +182,16 @@ class RecipeFlowTest {
         open("clearlist://list?id=${groceries().id}")
         waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNode(hasText("Import Recipe") and hasAnyAncestor(isPopup())).performClick()
-        waitFor { shows("Paste a recipe URL to import ingredients") }
+        compose.onNode(hasText("Import Recipe…") and hasAnyAncestor(isPopup())).performClick()
+        waitFor { shows("Paste a link to a recipe to import its ingredients") }
 
         compose.onNodeWithTag("recipe-url").performTextInput("http://example.com/pesto")
         compose.onNode(hasText("Import Recipe") and hasClickAction()).performClick()
-        waitFor { shows("The URL is not valid.") }
+        waitFor { shows("That link isn't valid.") }
         assertTrue(asked.isEmpty())
         assertTrue(testServer.refused.isEmpty())
 
         compose.onNodeWithText("Cancel").performClick()
-        waitFor { !shows("Paste a recipe URL to import ingredients") }
+        waitFor { !shows("Paste a link to a recipe to import its ingredients") }
     }
 }

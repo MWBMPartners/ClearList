@@ -61,12 +61,14 @@ class ListDetailScreenshotTest(
     fun list() = capture("list", Gallery.state(Gallery.loml, Gallery.lomlItems))
 
     /**
-     * iOS `hint-list-<style>-<mode>.png` (tools/ios_gallery_ai.patch, beside docs/ios-reference/components): the LOML list
-     * with AI & Automation on, its AI hint under the header (Android's words name Google Assistant).
+     * iOS `hint-list-<style>-<mode>.png` (tools/ios_gallery_ai.patch, beside docs/ios-reference/components): a grocery
+     * list with AI & Automation on, its AI hint under the header (Android's words name Google Assistant). The hint shows
+     * only on a grocery list the user can add to (its phrase adds to the grocery list), so not on the LOML list iOS's
+     * reference was taken on before.
      */
     @Test
     fun aiHint() {
-        val state = Gallery.state(Gallery.loml, Gallery.lomlItems)
+        val state = Gallery.state(Gallery.groceries, Gallery.groceryItems)
         val list = checkNotNull(state.content)
         compose.captureListScreen("hint-list", style, dark, state, panel = Gallery.panel(list.list, list.items), aiHint = true)
     }
@@ -403,7 +405,7 @@ class ListDetailStatesScreenshotTest(
     fun boughtTogether() =
         capture("bought-together", Gallery.state(Gallery.groceries, Gallery.groceryItems), panel = Gallery.boughtTogetherPanel())
 
-    /** Milk swiped away: gone from the list, with "Milk deleted · Undo" above the add bar. */
+    /** Milk swiped away: gone from the list, with "Deleted “Milk” · Undo" above the add bar. */
     @Test
     fun undo() =
         capture(
@@ -556,7 +558,7 @@ class ListDetailShakeScreenshotTest(
  * Schedule & Reminders on the LOML list (tools/ios_gallery_schedule.patch), in each style, light and dark, in British
  * English as the iOS captures are, beside iOS's `schedule-…` (nothing set), `schedule-weekly-…` (Mondays at 08:00,
  * reminding at 07:30), `schedule-once-…` (a one-time reminder on 2 Nov 2026 at 18:00) and `schedule-shared-…` (a
- * member of a shared list: no Recurring reset).
+ * member of a shared list: no Recurring Reset).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -574,7 +576,7 @@ class ListDetailScheduleScreenshotTest(
         items: List<ListItem> = Gallery.lomlItems,
     ) = compose.captureListScreen(screen, style, dark, Gallery.state(list, items), panel = Gallery.panel(list, items), schedule = true)
 
-    /** iOS `schedule-<style>-<mode>.png`: nothing set, Repeat Off, Remind me to finish off. */
+    /** iOS `schedule-<style>-<mode>.png`: nothing set, Repeat Off, Remind Me to Finish off. */
     @Test
     fun schedule() = capture("schedule", Gallery.loml)
 

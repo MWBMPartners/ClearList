@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.LinkUrl
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.AisleCategory
 import kotlinx.serialization.json.Json
@@ -27,7 +28,7 @@ public data class BarcodeProduct(
 public enum class BarcodeScanError(
     public val message: String,
 ) {
-    PRODUCT_NOT_FOUND("Product not found. Try searching by name instead."),
+    PRODUCT_NOT_FOUND("Product not found. Try adding it by name instead."),
     NETWORK_ERROR("Network error. Check your connection and try again."),
 }
 
@@ -93,7 +94,8 @@ public object BarcodeProducts {
 /** A failed barcode lookup. */
 public class BarcodeLookupException(
     public val reason: BarcodeScanError,
-) : Exception(reason.message)
+) : Exception(reason.message),
+    LocalizedError
 
 /** Splitting spoken or shared text into item names (iOS `ItemNameSplitting`, used by voice input and shares). */
 public object ItemNameSplitting {

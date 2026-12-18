@@ -193,10 +193,10 @@ struct SettleUpSheet: View {
                 }
                 if !amountInRange {
                     Text(BalanceText.amountLimit(remaining, currency: row.currency))
-                        .font(.app(.footnote)).foregroundStyle(Color.red)
+                        .font(.app(.footnote)).foregroundStyle(Color.warningText)
                 }
                 if tooLarge {
-                    Text(BillStoreError.paymentTooLarge.errorDescription ?? "").font(.app(.footnote)).foregroundStyle(Color.red)
+                    Text(BillStoreError.paymentTooLarge.errorDescription ?? "").font(.app(.footnote)).foregroundStyle(Color.warningText)
                 }
             }
             if convertedPlan != nil {
@@ -294,7 +294,7 @@ struct SettleUpSheet: View {
     private var footerSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label(BalanceText.compliance, systemImage: "info.circle")
+                Label(context.compliance, systemImage: "info.circle")
                 Text("ClearList doesn't handle payments. Links open the provider's own app or website.")
                     .accessibilityIdentifier("settle-disclaimer")
             }
@@ -310,7 +310,7 @@ struct SettleUpSheet: View {
             try store.record(plan, listID: context.recordListID)
             dismiss()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 }

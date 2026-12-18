@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -9,7 +10,8 @@ import kotlinx.serialization.json.contentOrNull
 /** Errors from the backend, worded as iOS words them (`SupabaseError`, `ServicesSupabaseManager.swift:458-489`). */
 public sealed class SupabaseError(
     message: String,
-) : Exception(message) {
+) : Exception(message),
+    LocalizedError {
     public class NotAuthenticated : SupabaseError("Not signed in to Supabase.")
 
     public class EncodingFailed : SupabaseError("Failed to encode the request.")
@@ -26,6 +28,8 @@ public sealed class SupabaseError(
     public open class Http(
         public val status: Int,
         public val serverMessage: String,
+        /** PostgREST's `code` (`PGRST202`, a SQLSTATE), when the body has one as text. */
+        public val code: String? = null,
     ) : SupabaseError(
             if (status == 403 &&
                 serverMessage == ACCOUNT_UNAVAILABLE
@@ -88,8 +92,9 @@ public sealed class SupabaseError(
         ): Http {
             val message = messageIn(body) ?: "HTTP $status"
             treeRefusalHint(status, body)?.let { return TreeRefused(message, it) }
-            if (message.startsWith(TREE_REFUSAL_PREFIX)) return Http(status, "HTTP $status: $message")
-            return Http(status, message)
+            val code = codeIn(body)
+            if (message.startsWith(TREE_REFUSAL_PREFIX)) return Http(status, "HTTP $status: $message", code)
+            return Http(status, message, code)
         }
 
         /**
@@ -112,6 +117,14 @@ public sealed class SupabaseError(
             if (code != "23514" || parsed.message?.startsWith(TREE_REFUSAL_PREFIX) != true) return null
             return (parsed.hint as? JsonPrimitive)?.contentOrNull ?: ""
         }
+
+        /** The body's `code` when it is text, else null. */
+        private fun codeIn(body: String): String? =
+            try {
+                (ErrorJson.decodeFromString<ErrorBody>(body).code as? JsonPrimitive)?.takeIf { it.isString }?.content
+            } catch (_: IllegalArgumentException) {
+                null
+            }
 
         /** The body's `message` ?? `error` ?? `msg` ?? "Unknown Supabase error"; null when the body isn't a JSON object. */
         public fun messageIn(body: String): String? =

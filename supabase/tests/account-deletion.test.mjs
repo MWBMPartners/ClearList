@@ -308,7 +308,10 @@ test("delete-account store: storage goes in batches per bucket, any failure thro
 
 // Trips (20261107150000): what delete-account's SQL steps do to a shared tree,
 // in the handler's order (handover, then the Auth delete and its cascades).
-test("an owner's deletion removes their trips and a member's plans in stops go to the owner", async () => {
+// Since 20261217120000 the handover first gives an owner's shared trip to its
+// successor (members-succession.test.mjs has the rest); only a trip nobody
+// else can take over goes with the account, as before.
+test("an owner's deletion hands their trip on, or removes it when nobody is left; a member's plans in stops go to the owner", async () => {
   const f = await tripFixture();
   try {
     const eddiesPlans = [id(40), id(41)];
@@ -322,13 +325,20 @@ test("an owner's deletion removes their trips and a member's plans in stops go t
     await f.db.query("DELETE FROM auth.users WHERE id=$1", [editor]);
     assert.deepEqual(await f.visible(viewer, "list_items", "id = ANY($1)", [eddiesPlans]), [...eddiesPlans].sort());
     assert.deepEqual(await f.row("list_items", pT, "assignee_id, assignee_name"), { assignee_id: null, assignee_name: null });
-    // The owner: the whole tree goes with her account, by user_id and the tree's foreign keys, members' plans included.
-    assert.deepEqual(await f.service("SELECT clearlist_handover_shared_items($1) AS n", [owner]), [{ n: 0 }]);
+    // The owner: Vera is still on the trip (Pat's account is being deleted too), so the whole tree is hers, with
+    // the plans Olive had, Eddie's included.
+    assert.deepEqual(await f.service("SELECT clearlist_handover_shared_items($1) AS n", [owner]), [{ n: 6 }]);
     await f.db.query("DELETE FROM auth.users WHERE id=$1", [owner]);
+    assert.deepEqual((await f.db.query("SELECT DISTINCT user_id FROM grocery_lists WHERE id = ANY($1) OR root_list_id = $2", [TREE, R])).rows, [{ user_id: viewer }]);
+    assert.deepEqual((await f.db.query("SELECT DISTINCT user_id FROM list_items WHERE id = ANY($1)", [[pR, p1, pT, ...eddiesPlans]])).rows, [{ user_id: viewer }]);
+    // Then Vera's: nobody with an active account is left to take over, so the whole tree goes with her account, by
+    // user_id and the tree's foreign keys, members' plans included (Pat's membership with it).
+    await f.db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES($1,$2,'apple_revoked')", ["a".repeat(64), viewer]);
+    assert.deepEqual(await f.service("SELECT clearlist_handover_shared_items($1) AS n", [viewer]), [{ n: 0 }]);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [viewer]);
     assert.deepEqual((await f.db.query("SELECT id FROM grocery_lists WHERE id = ANY($1) OR root_list_id = $2", [TREE, R])).rows, []);
     assert.deepEqual((await f.db.query("SELECT id FROM list_items WHERE id = ANY($1)", [[pR, p1, pT, ...eddiesPlans]])).rows, []);
     assert.deepEqual((await f.db.query("SELECT id FROM list_shares WHERE list_id=$1", [R])).rows, []);
-    assert.deepEqual(await f.visible(viewer, "grocery_lists"), []);
     // Another owner's trip is untouched.
     assert.deepEqual(await f.visible(other, "grocery_lists"), [XR, XS].sort());
   } finally { await f.db.close(); }

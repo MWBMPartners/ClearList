@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -13,6 +14,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import kotlin.test.Test
@@ -37,8 +40,9 @@ class PlaceSearchTest {
         var geocode: Pair<Int, String> = 200 to """{"results":[]}"""
         var delay = kotlin.time.Duration.ZERO
 
-        /** The `q` of each autocomplete sent, and each geocode's completion. */
+        /** The `q` of each autocomplete sent (and its whole body), and each geocode's completion. */
         val queries = mutableListOf<String>()
+        val bodies = mutableListOf<JsonObject>()
         val completions = mutableListOf<String>()
         var cancelled = 0
 
@@ -66,6 +70,7 @@ class PlaceSearchTest {
             return if (op == "autocomplete") {
                 val q = body["q"]!!.jsonPrimitive.content
                 queries += q
+                bodies += body
                 autocomplete(q).let { HttpResponse(it.first, it.second) }
             } else {
                 completions += body["completion"]!!.jsonPrimitive.content
@@ -223,6 +228,36 @@ class PlaceSearchTest {
             search.setQuery("sa")
             pause()
             assertEquals(listOf("sag", "sa", "sa"), stub.queries)
+        }
+
+    /**
+     * Port of iOS `PlaceTests.placeSearchLooksNearTheStaysStop` (F7 §3, docs/plans/designs/F7-suggest-dont-decide.md): a
+     * search centred on a point sends it as `near`. Android also remembers answers: the same words with no point, or near
+     * another town, are another question; a point in the same tenth of a degree (the server's rounding) is the same one.
+     */
+    @Test
+    fun `place search looks near the stay's stop`() =
+        runTest {
+            val stub = Stub()
+            val search = stub.search(this)
+            search.setQuery("table bay", TravelPoint(-33.9249, 18.4241))
+            pause()
+            val near = stub.bodies.single()["near"]!!.jsonObject
+            assertEquals(-33.9249, near["lat"]!!.jsonPrimitive.double)
+            assertEquals(18.4241, near["lng"]!!.jsonPrimitive.double)
+            assertEquals(3, search.state.value.suggestions.size)
+
+            search.setQuery("table bay")
+            pause()
+            assertNull(stub.bodies[1]["near"], "No point, no hint")
+            search.setQuery("table bay", TravelPoint(-26.2041, 28.0473))
+            pause()
+            assertEquals(3, stub.bodies.size, "Near another town is asked again")
+            search.setQuery("table bay", TravelPoint(-33.93, 18.42))
+            pause()
+            assertEquals(3, stub.bodies.size, "The same tenth of a degree is answered from memory")
+            assertEquals(3, search.state.value.suggestions.size)
+            assertFalse(search.state.value.isSearching)
         }
 
     @Test

@@ -14,8 +14,17 @@ struct PlaceSearchView: View {
     let initialQuery: String
     let onPick: (Place) -> Void
 
-    @State private var search = PlaceSearch.standard()
+    @State private var search: PlaceSearch
     @State private var started = false
+    /// F2 §4.2: an empty search opens with the keyboard up; one with a query shows its results with the keyboard down.
+    @FocusState private var searchFocused: Bool
+
+    /// `near` (F7 §3, docs/plans/designs/F7-suggest-dont-decide.md) looks for results around a point first: Add Stay's leg.
+    init(initialQuery: String, near: TravelPoint? = nil, onPick: @escaping (Place) -> Void) {
+        self.initialQuery = initialQuery
+        self.onPick = onPick
+        _search = State(initialValue: PlaceSearch.standard(near: near))
+    }
 
     var body: some View {
         List {
@@ -57,7 +66,7 @@ struct PlaceSearchView: View {
                     } footer: {
                         if search.resolveFailed {
                             Text("Couldn't find that place. Try another.")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.warningText)
                                 .accessibilityIdentifier("place-search-error")
                         }
                     }
@@ -65,7 +74,7 @@ struct PlaceSearchView: View {
                 } else if search.resolveFailed {
                     Section {
                         Text("Couldn't find that place. Try another.")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.warningText)
                             .accessibilityIdentifier("place-search-error")
                     }
                 }
@@ -80,7 +89,14 @@ struct PlaceSearchView: View {
         #else
         .searchable(text: $search.query, placement: .automatic, prompt: "Search for a place")
         #endif
+        .searchFocused($searchFocused)
         .accessibilityIdentifier("place-search-field")
+        .task {
+            // After the push settles: focus asked for during a navigation transition is dropped.
+            guard initialQuery.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            searchFocused = true
+        }
         .toolbar {
             if search.isResolving {
                 ToolbarItem(placement: .confirmationAction) {

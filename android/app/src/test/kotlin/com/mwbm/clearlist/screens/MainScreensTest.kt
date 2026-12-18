@@ -175,9 +175,8 @@ abstract class MainScreensTest {
             }
             Screen.SHOPPING -> {
                 openList(groceries)
+                // The only grocery list: shopping mode opens at once, with no Start Shopping sheet (F3 §2).
                 compose.onNode(hasText(word(ListR.string.start_shopping)) and hasClickAction()).tap()
-                waitFor { compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("start-shopping-solo").tap()
                 waitFor { shows(hasContentDescription(word(ShoppingR.string.shopping_mode_close))) }
             }
             Screen.SCAN_TEXT, Screen.SCAN_TEXT_PREVIEW -> {

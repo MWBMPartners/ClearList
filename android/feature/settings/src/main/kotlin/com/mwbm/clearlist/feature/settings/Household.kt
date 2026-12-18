@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -245,24 +247,31 @@ private fun memberSince(
         .withZone(ZoneId.systemDefault())
         .format(at)
 
-/** "Household Members" (:141-156): three people (48) in the accent at 60%, the title and the hint, a third of the way down. */
+/**
+ * "No Household Members" (iOS's `ContentUnavailableView`, ViewsHouseholdView.swift:140-141): three people, the title and the
+ * hint, centred as the app's other empty states draw it.
+ */
 @Composable
 private fun HouseholdEmpty(modifier: Modifier = Modifier) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
+    val colors = ClearlistTheme.colors
     Column(
-        modifier.fillMaxWidth().padding(start = 16.dp, top = PLAIN_VIEW_TOP, end = 16.dp, bottom = footInset()),
+        modifier.fillMaxWidth().padding(start = 32.dp, top = PLAIN_VIEW_TOP, end = 32.dp, bottom = footInset()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
         Spacer(Modifier.weight(1f))
-        Symbol("person.3.fill", 48f, tokens.brand.copy(alpha = 0.6f))
-        BasicText(stringResource(R.string.household_empty_title), style = appText(20f, colors.text, FontWeight.Bold))
+        Symbol("person.3.fill", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.household_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.household_empty_message),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
-        Spacer(Modifier.weight(1f))
         Spacer(Modifier.weight(1f))
     }
 }
@@ -390,16 +399,17 @@ private fun ColorGrid(
     val colors = ClearlistTheme.colors
     Grid(position, HouseholdMember.memberColors) { item ->
         val chosen = item.hex == form.colorHex
+        val fill = Rgb.fromHex(item.hex).toColor()
         Box(
             Modifier
                 .size(COLOR_CHOICE_SIZE)
-                .background(Rgb.fromHex(item.hex).toColor(), CircleShape)
+                .background(fill, CircleShape)
                 .border(2.5.dp, if (chosen) colors.text.copy(alpha = 0.5f) else Color.Transparent, CircleShape)
                 .clip(CircleShape)
                 .selectable(selected = chosen, role = Role.RadioButton) { onPick(item.hex) }
                 .semantics { contentDescription = item.label },
             contentAlignment = Alignment.Center,
-        ) { if (chosen) Symbol("checkmark", 14f, Color.White) }
+        ) { if (chosen) Symbol("checkmark", 14f, Contrast.textOn(fill)) }
     }
 }
 

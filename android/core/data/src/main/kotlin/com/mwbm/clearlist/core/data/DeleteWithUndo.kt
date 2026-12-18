@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -113,7 +114,8 @@ public class ListDeleter(
             } catch (e: Exception) {
                 mutableState.update {
                     it.copy(
-                        errorMessage = "\u201C${list.name}\u201D is still on this device. ${e.message.orEmpty()}".trimEnd(),
+                        // iOS `ErrorText.message(for:)` (ViewsHomeView.swift `delete(_:in:)`): never the system's text.
+                        errorMessage = "\u201C${list.name}\u201D is still on this device. ${ErrorText.message(e)}",
                     )
                 }
             } finally {
@@ -174,7 +176,7 @@ public interface ItemDeletionPort {
 
 /**
  * Deleting an item with Undo (iOS `ListDetailView.deleteWithUndo`): the row
- * goes at once and "<name> deleted · Undo" shows; the item is deleted when the
+ * goes at once and "Deleted “<name>” · Undo" shows; the item is deleted when the
  * window ends or another item is deleted. Use from the main thread.
  */
 public class ItemDeleteUndo(
@@ -185,7 +187,8 @@ public class ItemDeleteUndo(
     public companion object {
         public val UNDO_WINDOW: Duration = 4.seconds
 
-        public fun message(item: ListItem): String = "${item.name} deleted"
+        /** The toast's text, worded as a deleted list's (iOS `ListDetailView.deletedMessage`): "Deleted “Milk”". */
+        public fun message(item: ListItem): String = "Deleted \u201C${item.name}\u201D"
     }
 
     private val mutablePending = MutableStateFlow<ListItem?>(null)

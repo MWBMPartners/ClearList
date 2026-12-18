@@ -81,11 +81,46 @@ public data class OcrQuad(
     internal val angle: Double get() = atan2(topRightY - topLeftY, topRightX - topLeftX)
 }
 
-/** One run of text a recogniser found, with its confidence (0–1) and, when known, where it is. */
+/** One character a recogniser found, with its box (ML Kit's symbol). */
+public data class OcrSymbol(
+    val text: String,
+    val quad: OcrQuad?,
+)
+
+/** One word a recogniser found inside a fragment (ML Kit's element), with its box and, when the recogniser gives them, its characters. */
+public data class OcrWord(
+    val text: String,
+    val quad: OcrQuad?,
+    val symbols: List<OcrSymbol> = emptyList(),
+)
+
+/**
+ * One run of text a recogniser found, with its confidence (0–1) and, when known, where it is. [words] are its words in
+ * reading order, for painting over part of it (photo redaction, IMAGE_REDACTION §4.3); a recogniser without them gives none.
+ */
 public data class OcrFragment(
     val text: String,
     val confidence: Float,
     val quad: OcrQuad?,
+    val words: List<OcrWord> = emptyList(),
+)
+
+/**
+ * Where one fragment sits in a laid-out line: its first character at UTF-16 unit [offset] of the line, [length] units
+ * long, after [trimmed] units of white space were cut from the start of the fragment's own text (IMAGE_REDACTION §4.1).
+ */
+public data class LinePart(
+    val fragment: Int,
+    val offset: Int,
+    val length: Int,
+    val trimmed: Int,
+)
+
+/** A printed line as [OcrLayout] puts it together, and the fragments it was made of. */
+public data class LaidLine(
+    val text: String,
+    val confidence: Float,
+    val parts: List<LinePart>,
 )
 
 /**
@@ -103,21 +138,25 @@ public object OcrLayout {
     private const val SAME_LINE = 0.5
 
     private class Run(
-        val fragment: OcrFragment,
+        val index: Int,
         val x: Double,
         val y: Double,
         val height: Double,
     )
 
-    public fun lines(fragments: List<OcrFragment>): List<OcrLine> {
-        val placed = fragments.filter { it.text.isNotBlank() }.mapNotNull { fragment -> fragment.quad?.let { fragment to it } }
+    public fun lines(fragments: List<OcrFragment>): List<OcrLine> = layout(fragments).map { OcrLine(it.text, it.confidence) }
+
+    /** [lines] with where each fragment sits in its line, which photo redaction needs to find a run's boxes. */
+    public fun layout(fragments: List<OcrFragment>): List<LaidLine> {
+        val placed =
+            fragments.indices.filter { fragments[it].text.isNotBlank() }.mapNotNull { index -> fragments[index].quad?.let { index to it } }
         val skew = skew(placed.map { it.second })
         val cos = cos(-skew)
         val sin = sin(-skew)
         val runs =
             placed
-                .map { (fragment, quad) ->
-                    Run(fragment, quad.centreX * cos - quad.centreY * sin, quad.centreX * sin + quad.centreY * cos, quad.height)
+                .map { (index, quad) ->
+                    Run(index, quad.centreX * cos - quad.centreY * sin, quad.centreX * sin + quad.centreY * cos, quad.height)
                 }.sortedBy { it.y }
         val rows = mutableListOf<MutableList<Run>>()
         for (run in runs) {
@@ -129,14 +168,30 @@ public object OcrLayout {
                 rows.add(mutableListOf(run))
             }
         }
-        val joined =
-            rows.map { row ->
-                val ordered = row.sortedBy { it.x }
-                OcrLine(ordered.joinToString(" ") { it.fragment.text.trim() }, ordered.minOf { it.fragment.confidence })
-            }
-        val unplaced = fragments.filter { it.quad == null && it.text.isNotBlank() }.map { OcrLine(it.text.trim(), it.confidence) }
+        val joined = rows.map { row -> line(row.sortedBy { it.x }.map { it.index }, fragments) }
+        val unplaced =
+            fragments.indices.filter { fragments[it].quad == null && fragments[it].text.isNotBlank() }.map { line(listOf(it), fragments) }
         return joined + unplaced
     }
+
+    private fun line(
+        indices: List<Int>,
+        fragments: List<OcrFragment>,
+    ): LaidLine {
+        val text = StringBuilder()
+        val parts = mutableListOf<LinePart>()
+        for ((position, index) in indices.withIndex()) {
+            if (position > 0) text.append(' ')
+            val whole = noBreaks(fragments[index].text)
+            val kept = whole.trim()
+            parts += LinePart(index, text.length, kept.length, whole.length - whole.trimStart().length)
+            text.append(kept)
+        }
+        return LaidLine(text.toString(), indices.minOf { fragments[it].confidence }, parts)
+    }
+
+    /** CR and LF as spaces, unit for unit, so a line holds no break and every offset stays exact (IMAGE_REDACTION §4.1 step 3). */
+    internal fun noBreaks(text: String): String = if ('\n' in text || '\r' in text) text.replace('\n', ' ').replace('\r', ' ') else text
 
     /** The photo's tilt: the median slope of the long runs, or none when there are none. */
     private fun skew(quads: List<OcrQuad>): Double {

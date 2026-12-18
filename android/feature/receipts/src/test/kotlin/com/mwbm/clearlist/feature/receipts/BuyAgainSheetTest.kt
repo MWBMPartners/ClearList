@@ -96,10 +96,10 @@ class BuyAgainSheetTest {
         val eggs = compose.onNodeWithTag(BuyAgainTags.item("Free Range Eggs"))
         eggs.assert(hasRole(Role.Checkbox)).assertIsOn()
         eggs.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
-        eggs.assert(hasText("Free Range Eggs")).assert(hasText("Qty: 2"))
+        eggs.assert(hasText("Free Range Eggs")).assert(hasText("Quantity: 2"))
         // One of each says no amount.
         compose.onNodeWithTag(BuyAgainTags.item("Semi Skimmed Milk")).assert(hasText("Semi Skimmed Milk"))
-        compose.onNodeWithText("Qty: 1").assertDoesNotExist()
+        compose.onNodeWithText("Quantity: 1").assertDoesNotExist()
         eggs.performClick()
         eggs.assertIsOff()
         compose.onNodeWithText("Add 4 Items to List").assertIsDisplayed()
@@ -148,7 +148,7 @@ class BuyAgainSheetTest {
         state = state.copy(form = BuyAgainForm.of(emptyList(), null, names).appeared())
         show()
         compose.onNode(hasText("No Receipts Yet") and isHeading()).assertIsDisplayed()
-        compose.onNodeWithText("Scan a receipt to start building\nyour Buy Again suggestions.").assertIsDisplayed()
+        compose.onNodeWithText("Scan a receipt to start building your Buy Again suggestions.").assertIsDisplayed()
         compose.onNodeWithTag(BuyAgainTags.ADD).assertDoesNotExist()
         compose.onNodeWithTag(BuyAgainTags.PICKER).assertDoesNotExist()
     }
@@ -157,7 +157,8 @@ class BuyAgainSheetTest {
     fun `with every line on the list it says so, with no Add`() {
         state = state.copy(form = BuyAgainForm.of(listOf(BuyAgainSamples.coop), null, names).appeared())
         show()
-        compose.onNodeWithText("All items already on list").assertIsDisplayed()
+        compose.onNode(hasText("Nothing New to Add") and isHeading()).assertIsDisplayed()
+        compose.onNodeWithText("Everything on this receipt is already on the list.").assertIsDisplayed()
         compose.onNodeWithTag(BuyAgainTags.ADD).assertDoesNotExist()
         compose.onNodeWithTag(BuyAgainTags.ITEMS).assertDoesNotExist()
     }

@@ -10,6 +10,175 @@
 > and confirming the first real push (`APNs 200` in the function logs) and the
 > first Sign in with Apple deletion from a TestFlight build.
 >
+> **17 December 2026: everything except step B is live, and the Edge functions are current.**
+> `20261216150000_trip_ai` was pushed (the dry run listed only it). On the owner's request, its switch was set to `on` at
+> 11:30 UTC (`clearlist_trip_ai_settings.generation`, through PostgREST with the service role). These were deployed from
+> `claude/gallant-faraday-dqickt` with `--use-api`: parse-receipt v12, list-notify v10, delete-account v9, join v12,
+> link-preview v1, fx v1, places v1, weather v1, trip-ai v1, parse-natural-language v10 and collab-notify v9. Each
+> answers 401 without a session (join redirects; delete-account asks to sign in). The Apple Maps and WeatherKit
+> secrets (`MAPS_KEY_ID`, `MAPS_PRIVATE_KEY`, `WEATHERKIT_*`) aren't set yet, so places, weather and trip-ai's
+> generation answer 503 "unconfigured" until the owner adds them. `ANTHROPIC_API_KEY` is set.
+>
+> **`20261217120000_membership_succession` was applied to production on 17 December 2026 at 15:19 UTC.**
+> - The owner asked once the app builds with the new wording had been released.
+> - It was pushed from a staged copy without the drop file; the dry run listed only it, and the history records it under its own version.
+> - The day's backup (03:22 UTC) had completed first.
+> - Afterwards, all five new RPCs (`clearlist_list_members`, `_set_member_role`, `_remove_member`, `_leave_list`, `_transfer_ownership`) answer 401 `42501` without a session, while an unknown name answers 404 `PGRST202`.
+> - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
+> - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
+>
+> **The changed Edge functions were deployed on 18 December 2026 at 18:48 UTC** (owner: "finish everything you can without me", after "deploy those functions next?").
+> - Deployed with `--use-api` from `claude/gdpr-sweep` at `387f00df`, which is `main` merged in, with PRs #24 and #27.
+> - Versions:
+>   - parse-receipt v14, list-notify v12, link-preview v3, places v3, trip-ai v4;
+>   - fx v3 and weather v3 (they import the changed `_shared/auth.ts` and `json.ts`);
+>   - inbox-api, inbox-ingest and inbox-worker v1.
+> - Unchanged and not redeployed: delete-account, join, parse-natural-language, collab-notify.
+> - Before the deploy:
+>   - BE passed 1860/1862 (the 2 were one flaky egress assertion, fixed test-only in `387f00df`; that file then passed 3 runs);
+>   - deno passed 14/14, and web 62 tests plus the build;
+>   - every changed handler still accepts today's app requests unchanged (no `redaction`, no push key).
+> - Afterwards:
+>   - each function answers 401 without a session, except join (302) and inbox-worker, which answers 503 because `INBOX_WORKER_SECRET` isn't set;
+>   - every inbox flag is off;
+>   - keyed push devices get sealed alerts; every device today has no key, so all alerts stay as they were until the new app builds ship.
+>
+> **The Smart Inbox and GDPR migrations were applied to production on 18 December 2026 at 16:14 UTC** (the owner's go-ahead: "deploy the database migrations as long as you've verified they are good and won't break anything").
+> - The push covered twenty files: the fourteen inbox files `20261218100000` to `20261218130100`, then `20261218140000_push_e2e_keys`, `20261218150000` to `20261218150300` (GDPR erasure, inbox minimisation, account export, backup prune) and `20261218160000_inbox_known_names`.
+> - It was pushed from a staged copy without the drop file, from `claude/gdpr-sweep` at `19992244`. The dry run listed exactly these twenty, and the history now matches the repository on all 73 versions.
+> - The day's backup (03:22 UTC) had completed first.
+> - Verification before the push:
+>   - the full suite on the branch passed (1862 of 1862);
+>   - the live code's suite (`claude/gallant-faraday-dqickt`, what the deployed functions and released apps run) passed on the migrated schema, 782 of 785;
+>   - the three failures are bookkeeping the branch updates: the bootstrap's pending list, this file's pending list, and a privilege check that names the old three-argument register signature;
+>   - no trigger lands on an existing table, and the replaced deletion helpers keep their signatures.
+> - Afterwards:
+>   - `clearlist_register_push_device` answers 401 `42501` without a session for today's two- and three-argument calls, so released apps resolve to the new defaulted signature;
+>   - `clearlist_unregister_push_device`, `clearlist_account_export`, `clearlist_backup_prune`, `inbox_export`, `inbox_delete_my_data` and `clearlist_push_keys_for` answer 401 `42501`;
+>   - an unknown name answers 404 `PGRST202`.
+> - Every inbox flag is off (stage 0). `clearlist_inbox_schedule()` ran at apply: pg_cron exists, so `inbox-sweep` is scheduled; pg_net is not enabled, so no worker kick is.
+> - NOT deployed: the Edge functions that use these (`parse-receipt`, `list-notify`, `inbox-*`, `trip-ai`, `link-preview`, `places`). The deployed versions keep working on the new schema. Sealed push, photo redaction plans and the inbox need their functions deployed first, then the apps (`docs/gdpr/OWNER_CHECKLIST.md`). Only step B is still pending.
+>
+> **trip-ai v2 was deployed on 17 December 2026 at 15:42 UTC** (commit `13b96e6b`, owner's go-ahead). Text sent to the model now has every id blanked whole. In v1, about 9% of random ids went out mostly intact, because the digit rule cut them first. It answers 401 without a session.
+>
+> **`20261218100000_inbox_core` is NOT applied to any database.** Smart Inbox batch S1-01 (branch `claude/smart-inbox`,
+> 18 December 2026): the inbox tables, capture keys, settings and consent, flags, and the private bucket
+> `inbox-private`. Push it only with the owner's approval of the inbox migrations and the bucket
+> (`docs/universal-inbox/BLOCKERS.md` B6, items 1 and 2); see "Smart Inbox core" below.
+>
+> **`20261218100100_inbox_queue_ledger` is NOT applied to any database.** Smart Inbox batch S1-02 (branch
+> `claude/smart-inbox`, 18 December 2026): the job queue, the AI task ledger, plan tiers and tester grants, the money
+> caps, the submit core and the `inbox-sweep` cron job. Push it only after `20261218100000_inbox_core` and with the
+> owner's approval of the inbox migrations (B6 item 1); see "Smart Inbox queue and ledger" below.
+>
+> **`20261218100200_inbox_device_rpcs` is NOT applied to any database.** Smart Inbox batch S1-06 (branch
+> `claude/smart-inbox`, 18 December 2026): the device RPCs (state poll, decisions, the apply lease, acknowledgement and
+> undo) and the SQL check of action payloads. It needs `20261218100000_inbox_core` first; push it with the other
+> inbox migrations, only with the owner's approval (B6 item 1); see "Smart Inbox device RPCs" below.
+>
+> **`20261218100300_inbox_worker` is NOT applied to any database.** Smart Inbox batch S1-08 (branch `local/inbox-worker`,
+> 18 December 2026): the `inbox-worker` function's database calls (load, write, the overnight lane's bookkeeping) and one
+> nullable column on `inbox_jobs`. It needs `20261218100000`, `20261218100100` and `20261218100200`; push it with them,
+> only with the owner's approval (B6 item 1); see "Smart Inbox worker" below.
+>
+> **`20261218110000_inbox_rules` is NOT applied to any database.** Smart Inbox batch S2-01 (branch
+> `claude/smart-inbox`, 18 December 2026): learned rules (evidence from the owner's own decisions, explicit and
+> learned rules, the Learned Rules RPCs and a daily retention sweep). It needs `20261218100000_inbox_core`; push it
+> with the other inbox migrations, only with the owner's approval (B6 item 1); see "Smart Inbox learned rules" below.
+>
+> **`20261218110100_inbox_reconcile` is NOT applied to any database.** Smart Inbox batch S2-03 (branch
+> `claude/smart-inbox`, 18 December 2026): reconciliation of amendments, cancellations and refunds (entities, their
+> version history and keyed-hash references, the lookup and record RPCs, the owner's history RPC) and the action kinds
+> `trip.update_plans`, `trip.cancel_plans` and `receipt.refund`. It needs `20261218100000_inbox_core` and
+> `20261218100200_inbox_device_rpcs` first; push it with the other inbox migrations, only with the owner's approval
+> (B6 item 1); see "Smart Inbox reconciliation" below.
+>
+> **`20261218110200_inbox_ops` is NOT applied to any database.** Smart Inbox batch S2-12 (branch `local/inbox-ops`,
+> 18 December 2026): kill switches and the auto-filing backstop, the internal dashboard and alerts (service role only),
+> the dead-letter requeue, the hourly retention pass (`clearlist-inbox-retention`) with its storage purge queue, the
+> UK GDPR export, and notification preferences with the candidates S2-13 sends. It needs every earlier inbox file; push
+> it with them, only with the owner's approval (B6 item 1); see "Smart Inbox operations and retention" below.
+>
+> **`20261218110300_inbox_domains` is NOT applied to any database.** Smart Inbox batch S2-09 (branch
+> `claude/smart-inbox`, 18 December 2026): the action kinds `expense.create`, `bill.draft_split` and `list.add_items` in
+> the SQL payload check, a wider review-only CHECK, and `inbox_typed_drafts` (typed drafts held behind a domain flag,
+> never applied) with its check and the worker's writer. It needs `20261218100000` to `20261218100300` and
+> `20261218110100_inbox_reconcile` first; push it with the other inbox migrations, only with the owner's approval (B6
+> item 1); see "Smart Inbox remaining domains" below.
+>
+> **`20261218110400_inbox_domains_more` is NOT applied to any database.** Smart Inbox batch S2-10 (branch
+> `local/inbox-adapters-more`, 18 December 2026): the receipt line `quantity` bound (a whole number from 1 to 999) in the
+> SQL payload check, and each import's typed drafts in the UK GDPR export. It replaces two earlier functions in place. It
+> needs `20261218110200_inbox_ops` and `20261218110300_inbox_domains` first; push it with the other inbox migrations,
+> only with the owner's approval (B6 item 1); see "Smart Inbox remaining domains" below.
+>
+> **`20261218120000_inbox_s1_fixes` is NOT applied to any database.** Smart Inbox batch S1-15 (branch
+> `local/inbox-fix-be`, 18 December 2026): the slice security review's follow-ups. Lazy AI task reservation (a capture
+> reserves nothing; the worker reserves just before its first model request), the consent resume, dismissing an import
+> that ended without an action, bounded worker passes and a single-flight sweep, the API kick throttle in the database,
+> idle and per-day limits on capture keys, and text retention plus the purge wake-up on top of `20261218110200`. It needs
+> every earlier inbox file; push it with them, only with the owner's approval (B6 item 1), and deploy `inbox-worker`,
+> `inbox-ingest` and `inbox-api` from the same commit; see "Smart Inbox review follow-ups" below.
+>
+> **`20261218120100_inbox_notify` is NOT applied to any database.** Smart Inbox batch S2-13 (branch `local/inbox-notify`,
+> 18 December 2026): two service-role reads for the notifier, `inbox_notify_context` and `inbox_notify_owners`. It needs
+> `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`; push it with the other inbox migrations, only with the
+> owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see "Smart Inbox digest and urgent alerts"
+> below.
+>
+> **`20261218120200_inbox_loose_ends` is NOT applied to any database.** Smart Inbox batch S2-20 (branch
+> `local/inbox-loose-ends`, 18 December 2026): learned rules read the page a capture was shared from
+> (`source_url`), and an operator's requeue of a dead job reserves no task. It replaces three earlier functions in
+> place and needs `20261218110000_inbox_rules`, `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`; push it
+> with the other inbox migrations, only with the owner's approval (B6 item 1); see "Smart Inbox loose ends" below.
+>
+> **`20261218120300_inbox_delete_my_data` is NOT applied to any database.** Smart Inbox batch S2-14 (branch
+> `local/inbox-settings`, 18 December 2026): one owner-only RPC, `inbox_delete_my_data()`, behind Settings > Smart Inbox >
+> Delete Smart Inbox Data. It needs `20261218110200_inbox_ops`; push it with the other inbox migrations, only with the
+> owner's approval (B6 item 1); see "Smart Inbox delete my data" below.
+>
+> **`20261218130100_inbox_p1_lows` is NOT applied to any database.** Smart Inbox batch S2-22 (branch `local/inbox-p1-lows`,
+> 18 December 2026): the final security review's SQL lows (P1-L1 server half, P1-L13, P1-L15). It replaces four earlier
+> functions in place, adds one helper and one single-row table, and needs `20261218100200_inbox_device_rpcs`,
+> `20261218100300_inbox_worker`, `20261218110100_inbox_reconcile` and `20261218120100_inbox_notify`; push it with the other
+> inbox migrations, only with the owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see "Smart
+> Inbox final review lows" below.
+>
+> **`20261218140000_push_e2e_keys` is NOT applied to any database.** GDPR sweep P-01 (branch `local/gdpr-push`,
+> 18 December 2026): end-to-end encrypted push alert text. One service-only key table, a fourth argument (`p_key`,
+> defaulted) on `clearlist_register_push_device` and the notifiers' service-role lookup `clearlist_push_keys_for`. It
+> needs `20261027120000_android_push_devices` only. Push it, then deploy `list-notify` and `inbox-worker` from the same
+> commit, before app builds that send a key ship (such a build falls back to a keyless registration on `PGRST202`);
+> see "End-to-end push alerts" below.
+>
+> **`20261218150000_gdpr_account_erasure`, `20261218150100_gdpr_inbox_minimise`, `20261218150200_gdpr_account_export` and
+> `20261218150300_gdpr_personal_backup_prune` are NOT applied to any database.** GDPR sweep S-01 (branch `local/gdpr-sql`,
+> 18 December 2026): account deletion takes the leaver's name and id off what the others keep and finds every object under
+> the leaver's prefix (DB-01, DB-03, DB-04); an ended import's derived data keeps only what a feature still reads once its
+> body is purged, and inbox events hold no content (DB-05, DB-06); an account-wide export RPC (DB-07); and a prune RPC that
+> lets a deleted personal list or item reach the server's backup copy (DEV-05). No Edge function changes. The first needs
+> nothing new; the second needs every inbox file (it is a no-op guard without them); the last two need nothing new. See
+> "GDPR erasure, minimisation and export" below.
+>
+> **`20261218160000_inbox_known_names` is NOT applied to any database.** GDPR sweep G-D1 (branch
+> `local/gdpr-tokenise-2`, 18 December 2026): `inbox_worker_load` also answers `known_names` (the owner's display name
+> and e-mail, and the display names of the people who share a list or trip with them), which `inbox-worker` hands only to
+> the placeholder detector. It replaces one function in place and needs `20261218120000_inbox_s1_fixes`; push it with the
+> other inbox migrations, only with the owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see
+> "Smart Inbox known names" below.
+>
+> **The rest of step A, up to `20261128180000`, is live too.** The twelve files
+> `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
+> staged copy without the drop file. `20261128180000` is in the migration
+> history as well. Confirm with `supabase migration list --linked`, read-only,
+> on 16 December 2026. **The only pending step A file is
+> `20261216150000_trip_ai`.** Push it only when the owner decides to start the
+> AI trips beta ("AI trip planning" below); its switch starts off. **The Edge
+> functions are behind the schema.** `link-preview`, `fx`, `places`, `weather`
+> and `trip-ai` are not deployed. The live `parse-receipt` dates from 18 October
+> and `list-notify` / `delete-account` from 6 November, so they predate bills.
+> Deploying any of them waits for the owner.
+>
 > Before step A the live database had these exposures:
 >
 > - any signed-in user (anyone with Sign in with Apple) can read every
@@ -62,14 +231,41 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-eight files, no table drops)
-closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Nineteen step A files sort after the drop
+Pending migrations go out in two pushes. Step A has fifty-one files and no table
+drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
+twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
+`20261217120000_membership_succession` (17 December).
+The thirty-first, `20261217120000_membership_succession`, was applied on 17 December 2026 (see
+"Membership authority, leaving and succession"). The Smart Inbox files are not applied yet: the thirty-second,
+`20261218100000_inbox_core` (see "Smart Inbox core"), the thirty-third,
+`20261218100100_inbox_queue_ledger` (see "Smart Inbox queue and ledger"), the thirty-fourth,
+`20261218100200_inbox_device_rpcs` (see "Smart Inbox device RPCs"), the thirty-fifth,
+`20261218100300_inbox_worker` (see "Smart Inbox worker"), the thirty-sixth,
+`20261218110000_inbox_rules` (see "Smart Inbox learned rules"), the thirty-seventh,
+`20261218110100_inbox_reconcile` (see "Smart Inbox reconciliation") and the thirty-eighth,
+`20261218110200_inbox_ops` (see "Smart Inbox operations and retention"), the thirty-ninth,
+`20261218110300_inbox_domains` (see "Smart Inbox remaining domains"), the fortieth,
+`20261218110400_inbox_domains_more` (the same section), the forty-first,
+`20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups"), the forty-second,
+`20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts"), the forty-third,
+`20261218120200_inbox_loose_ends` (see "Smart Inbox loose ends"), the forty-fourth,
+`20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data"), the forty-fifth,
+`20261218130100_inbox_p1_lows` (see "Smart Inbox final review lows"), the forty-sixth,
+`20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"), the forty-seventh to fiftieth,
+`20261218150000_gdpr_account_erasure`, `20261218150100_gdpr_inbox_minimise`, `20261218150200_gdpr_account_export` and
+`20261218150300_gdpr_personal_backup_prune` (GDPR sweep; see "GDPR erasure, minimisation and export"), and the fifty-first,
+`20261218160000_inbox_known_names` (GDPR sweep; see "Smart Inbox known names"). Step B, the one destructive
+file, waits for the legacy-table export. Forty-two step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
-`20261107190000`, `20261107200000`, `20261107200100`), so production applies
+`20261107190000`, `20261107200000`, `20261107200100`, `20261128180000`,
+`20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
+`20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
+`20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
+`20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
+`20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -98,9 +294,18 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. The first fifteen (through
-# 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last fourteen (20261027120000 onwards):
+# Expected: these files in this order. All but the last twenty are live (membership_succession
+# since 17 December 2026), so the dry run now lists only the Smart Inbox files
+# 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
+# 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
+# 20261218110000_inbox_rules, 20261218110100_inbox_reconcile,
+# 20261218110200_inbox_ops, 20261218110300_inbox_domains,
+# 20261218110400_inbox_domains_more, 20261218120000_inbox_s1_fixes,
+# 20261218120100_inbox_notify, 20261218120200_inbox_loose_ends,
+# 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows, and the
+# GDPR sweep's 20261218140000_push_e2e_keys, 20261218150000_gdpr_account_erasure,
+# 20261218150100_gdpr_inbox_minimise, 20261218150200_gdpr_account_export,
+# 20261218150300_gdpr_personal_backup_prune and 20261218160000_inbox_known_names:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -130,6 +335,28 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107200000_bill_extras
 #   20261107200100_item_link_price
 #   20261128180000_clearlist_api_usage_retention
+#   20261216150000_trip_ai
+#   20261217120000_membership_succession
+#   20261218100000_inbox_core
+#   20261218100100_inbox_queue_ledger
+#   20261218100200_inbox_device_rpcs
+#   20261218100300_inbox_worker
+#   20261218110000_inbox_rules
+#   20261218110100_inbox_reconcile
+#   20261218110200_inbox_ops
+#   20261218110300_inbox_domains
+#   20261218110400_inbox_domains_more
+#   20261218120000_inbox_s1_fixes
+#   20261218120100_inbox_notify
+#   20261218120200_inbox_loose_ends
+#   20261218120300_inbox_delete_my_data
+#   20261218130100_inbox_p1_lows
+#   20261218140000_push_e2e_keys
+#   20261218150000_gdpr_account_erasure
+#   20261218150100_gdpr_inbox_minimise
+#   20261218150200_gdpr_account_export
+#   20261218150300_gdpr_personal_backup_prune
+#   20261218160000_inbox_known_names
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -520,6 +747,219 @@ send the columns, and their full rows (merge-duplicates updates only the
 columns sent) and PATCHes keep a baseline. No Edge function changes: Check
 Price Now is one ordinary `link-preview` request inside its existing limit
 (60 an hour, 300 a day per account).
+`20261216150000_trip_ai` (AI trip itineraries, design
+`docs/plans/designs/2026-12-16-ai-trip-itineraries.md`) is **NOT applied to
+production** and has never been applied to any database. It is in the step A
+list only because it is a pending file. It is rewritten in place until the
+feature ships, and this paragraph follows it. Its four parts: trip admins and
+the AI planning switch; drafts, polls, consents and runs with the member RPCs;
+the planning snapshot, consent sessions, quotas, the run lifecycle (including
+the `too_many` run error code), the Apple `trip-ai` service and retention;
+accepting and editing drafts under the trip lock, and the read the Edge function
+uses before a decision's travel checks (all described below). `trip_admins` (one row per
+delegated admin of a trip root, with `granted_by` and `granted_at`),
+`clearlist_trip_ai_settings` (one row: `generation` `off` | `beta` | `on`,
+**inserted as `off`**, and `policy_version` 1) and `clearlist_trip_ai_beta_users`
+(the accounts allowed while it is `beta`) have RLS on, only the restrictive
+active-account policy and no anon or authenticated privilege. Two service-only
+helpers, `clearlist_trip_ai_generation_allowed` and `clearlist_trip_ai_manager`
+(owner, or a granted member whose role is editor; active account; live trip
+root). One RPC, `clearlist_set_trip_admin(p_trip, p_member, p_enabled)`
+(authenticated only, not anon or the service role): owners and admins appoint
+and remove delegated admins, never the owner; making a viewer an admin makes
+them an editor in the same transaction; it writes one `admin_added` /
+`admin_removed` feed row when something changed. Three SECURITY DEFINER
+clean-ups delete grants so no stale authority survives:
+`list_shares_release_trip_admin` (AFTER DELETE: leave, removal, Stop Sharing,
+account deletion's cascade), `list_shares_demote_trip_admin` (AFTER UPDATE OF
+`role`, `user_id`, `list_id`, when the role is no longer editor or the
+membership row moves to another person or list) and
+`grocery_lists_release_trip_admins` (AFTER UPDATE OF `parent_list_id`,
+`user_id`, `layout`, with a `WHEN` on the stored rows, so it runs only when a
+trip root stops being one or changes owner, never on ordinary list or plan
+writes). `list_activity_action_check` is dropped and re-added by name with
+`admin_added` and `admin_removed` appended (it re-checks `list_activity` under
+its lock, as `20261017120000` did), and `list_activity_admin_actions` (BEFORE
+INSERT, only for those two actions) refuses them from client roles. It changes
+no existing rows, policies or grants and no `grocery_lists`, `list_items` or
+`list_shares` column. Older apps see an admin as an editor (a promoted viewer
+shows as an editor), drop the two feed actions they don't know (iOS
+`ServicesSharedListSyncEngine.swift:2171`, Android `Collaboration.kt:93`), and
+their leave, removal, Stop Sharing and role changes clean grants up through the
+triggers. No Edge function or app depends on it yet. The switch stays `off`
+until the owner decides to start the beta; then, in the SQL editor:
+`UPDATE public.clearlist_trip_ai_settings SET generation = 'beta', updated_at = now();`
+and `INSERT INTO public.clearlist_trip_ai_beta_users (user_id) VALUES ('<account uuid>');`
+Setting `generation` back to `'off'` stops new generations at once.
+B1b adds four service-only tables (`trip_ai_suggestions`, `trip_ai_votes`,
+`trip_ai_consents`, `trip_ai_runs`; RLS on, only the restrictive active-account
+policy, no anon or authenticated privilege, nothing published for realtime) and
+six RPCs for signed-in users only: `clearlist_trip_ai_state` (the state object
+every AI trip reply uses; any member, viewers included; the apps' availability
+probe sends the zero uuid), `clearlist_trip_ai_vote`, `clearlist_trip_ai_poll`,
+`clearlist_trip_ai_discard`, `clearlist_trip_ai_restore` and
+`clearlist_trip_ai_revoke_consent` (API_CONTRACT §3.22–§3.27), plus
+service-only helpers (`clearlist_trip_ai_mode`, `…_access`, `…_state_for` and
+the JSON builders) and `clearlist_utc_z`. One more SECURITY DEFINER trigger,
+`list_shares_release_trip_ai` (AFTER DELETE on `list_shares`), deletes a leaving
+or removed member's draft votes and consent on that trip. Drafts never touch
+`list_items`, `grocery_lists` or anything an older app reads, so older apps see
+nothing until an admin accepts a draft (a later batch). A trip with no
+memberships, or an id the server doesn't hold as a list, is "local": its
+drafts are private to the account that asked, keyed by account and trip id.
+So is any id the account isn't on (F1 review L1): another account's trip,
+shared or not, answers exactly as an id that doesn't exist, so ids can't be
+probed, and consent is kept per account, trip and mode, so nothing given for a
+local trip counts once that id is a shared trip the account joins.
+None of this needs the switch: with it `off`, nothing creates drafts yet.
+B2a adds only functions (all service-only: the `trip-ai` Edge function, a
+later batch, calls them) and one cron job. `clearlist_trip_ai_snapshot` and
+`clearlist_trip_ai_hash` build and fingerprint what a generation may know about
+a shared trip (no notes, costs, links, assignees, members or other trips; the
+canonical vectors are `ios/ClearlistTests/TripAISnapshotVectors.json`);
+`clearlist_trip_ai_prepare`, `…_open_run`, `…_set_scope`, `…_begin`,
+`…_checkpoint`, `…_publish`, `…_fail` and `…_cancel` run a session from
+consent to published drafts (API_CONTRACT §2.16). Generation quotas are counted
+in `clearlist_api_usage` under the new endpoint `trip-ai-generation` (one row
+per attempt, no content; refunded to its account when it fails): 5 per account
+a rolling day, 20 a UTC month, 10 failed (refunded or dead) attempts a day, 8
+per trip a day, and a spend cap of 200 attempts for everyone per UTC day that
+counts every attempt, refunded ones included (an attempt cancelled or failed
+after its model call was still paid for; F1 review M1), all flagged for the
+owner; the receipt allowance,
+the link-preview limit and the Apple limits count only their own endpoints.
+`clearlist_reserve_apple_call` is replaced in place (same signature, security,
+grants and replies) with one more service, `trip-ai`: 60 calls a minute, 120 an
+hour and 240 a day per account, spending the shared Maps budget, so a
+generation never uses up the account's own `places` and `eta` limits; the other
+services are unchanged and the deployed `places`/`weather` functions need no
+redeploy. The file repeats `create extension if not exists pg_cron` (a no-op
+where `20261128180000` installed it) and schedules `cleanup-trip-ai` daily at
+03:45 UTC (`SELECT public.clearlist_trip_ai_cleanup()`; idempotent: an existing
+job of that name is unscheduled first): runs 30 days after they end, discarded
+and superseded drafts after 30 days, local drafts after 30 days, accepted
+drafts after 90, a deleted trip's drafts and runs, the drafts of a trip that
+isn't shared any more 30 days after their last change, revoked consents after
+30 days and any "Always allow" 12 months after it was given (it lapses then
+unless given again; F1 review L5). An admin's "Always allow" also goes when
+they are downgraded or lose admin rights. Check it after the push with
+`SELECT jobname, schedule FROM cron.job WHERE jobname = 'cleanup-trip-ai';`. The
+Edge function's model will be `claude-sonnet-5-5` (decided 16 December 2026,
+about half the cost of Opus; flagged for the owner), recorded per attempt in
+the usage row.
+B2b adds service-only functions for the Edge function's `accept` and `edit`
+(API_CONTRACT §2.16): `clearlist_trip_ai_accept`, `clearlist_trip_ai_edit`, the
+trip lock `clearlist_trip_ai_lock_trip` and three internal helpers. They take
+no lock on any ordinary write path and add no trigger: only an accept or a
+material edit locks one trip's lists and plans, deleted ones too (`FOR UPDATE`,
+in id order), for the length of its own transaction, so a plan edit, insert or
+restore on that trip waits a moment behind it; before that it locks the
+deciding admin's membership and grant `FOR SHARE`, so a downgrade or removal
+of that admin waits too, and then reads their rights again (F1 review L6). Accepting a draft on a shared trip is **the
+only write the AI functions make to `list_items`**: one new ordinary row per
+draft (no column, policy or trigger change), written as
+the admin who accepted it (`user_id`, `last_modified_by`, `added_by` from
+their profile) with `quantity` 1, `unit` `each`, `category` `other`, `source`
+`manual`, the draft's name, day, times, place and travel mode. Older apps sync
+it as any plan, through realtime and delta pulls, and can edit or delete it;
+no existing plan is moved or changed. A local trip's accept writes no plan:
+the app inserts the returned ids itself. Nothing calls these until the
+`trip-ai` Edge function is deployed.
+B3 (the `trip-ai` Edge function, "AI trip planning (`trip-ai`)" below) adds
+one run error code, `too_many`, to `clearlist_trip_ai_fail`'s list (a
+generation whose drafts would take the trip past 120 suggested drafts ends
+with it). B5b adds one more service-only read, `clearlist_trip_ai_drafts`
+(the drafts an accept or edit names, for the Edge function's travel checks;
+the caller's rights and ownership of every draft checked as accept checks
+them); it locks and writes nothing.
+
+#### Membership authority, leaving and succession (`20261217120000`)
+
+`20261217120000_membership_succession` (the owner's rules of 17 December 2026;
+API_CONTRACT §2.3, §3.28, §3.31–§3.35; tests `members-authority.test.mjs`,
+`members-succession.test.mjs`) was **applied to production on 17 December 2026
+at 15:19 UTC**, after the app release carrying its wording. This file only adds and
+replaces by name, and can be re-run.
+
+What it does:
+- **Authority.** The owner (the trip's or list's "senior admin") and, on a trip,
+  its delegated admins change a member's role between editor and viewer and
+  remove members, through `clearlist_set_member_role` and
+  `clearlist_remove_member`. Only the owner changes or removes an admin, appoints
+  or removes admins (`clearlist_set_trip_admin` now answers `42501 owner_only`
+  to an admin acting on anyone but themselves; stepping down still works) and
+  transfers ownership (`clearlist_transfer_ownership`; the previous owner stays,
+  as an editor and, on a trip, a delegated admin). RLS is unchanged: older owner
+  apps keep their direct PATCH and DELETE (§5.12).
+- **Leaving.** Anyone leaves through `clearlist_leave_list`, the owner too while
+  someone else with an active account is on the list: the delegated admin with
+  the earliest grant takes over, else the member who joined first (ties: the
+  lower user id). `clearlist_list_members` returns the members and who would
+  take over, for the confirmation.
+- **One handover** (`clearlist_hand_over`, internal) for a transfer, an owner's
+  leave and an owner's account deletion: in one transaction, under the list's
+  advisory lock and then its invites, memberships, admin grants and lists (`FOR
+  UPDATE`, in that order, the order every other path that takes more than one of
+  them uses), `grocery_lists.user_id` of the root, its stops and sub-stops
+  (deleted ones too) becomes the new owner's, their membership becomes `owner`,
+  the previous owner's `editor` (or goes, when they left), their own grant goes,
+  every usable invite is revoked, and one feed row says so (`owner_changed` for
+  a transfer, `became_owner` for a succession). Bills, settlements, recurring
+  bills, tree shaping, RSVPs, push audiences and the AI trip state follow the
+  stored owner by themselves; items keep their author; the leaver's consent,
+  votes, assignments and RSVP go as any leaver's.
+- **Account deletion.** `clearlist_handover_shared_items` (called by the
+  deployed delete-account v9 before the Auth delete) now first hands every live
+  shared list or trip the account owns to its successor, then hands the
+  account's items to the lists' owners as before. Only a list with nobody else
+  active on it still goes with the account. Before this file an owner's deletion
+  deleted every list they shared, for everyone.
+- **Two guards on clients' own writes of `list_shares`**, for what no app sends:
+  a PATCH that makes or unmakes an `owner` row or moves a membership to another
+  person or list (`42501`, hints `owner_role`, `membership_fixed`), and a DELETE
+  of the owner's own row while others remain on the list (`42501` at commit,
+  hint `owner_leave`). Stop Sharing (one DELETE of every row) passes. The service
+  role, definer code and the cascades of a deletion are not checked.
+- Five bodies replaced in place, same signatures, security and grants:
+  `clearlist_stamp_modified` (lets only the handover write `user_id`),
+  `grocery_lists_release_trip_admins` and `list_shares_demote_trip_admin` (keep
+  the other admins and the new owner's "Always allow" through a handover),
+  `clearlist_set_trip_admin` and `clearlist_handover_shared_items`.
+  `list_activity_action_check` is dropped and re-added by name with
+  `owner_changed` and `became_owner` (it re-checks `list_activity` under its
+  lock, as `20261216150000` did) and `list_activity_admin_actions` refuses them
+  from client roles. No table, column, policy, grant or publication changes, and
+  no existing row is written.
+
+Compatibility. Older apps keep working: an owner app's role PATCHes, removals,
+invites and Stop Sharing are unchanged; older apps read their role from
+`list_shares` when they refresh members or come to the foreground (iOS
+`refreshMembers`, `importRemoteSharedLists`; Android the same), so a new owner's
+older app becomes the owner's and a previous owner's an editor's. A previous
+owner's older app that still thinks it owns the list is held to an editor's
+rights (pin, archive, delete and the tree shape are kept as the owner left them;
+`user_id` stays the new owner's), and its Stop Sharing takes only its own
+membership off (it leaves). An owner who left can't write anything back: items,
+list rows, stops, the personal backup's sole-writer upserts of that list, the
+owner bootstrap, invites and the feed are refused (`42501`, or `23514
+other_owner` for a stop) or reach no row; their own old link answers "This
+invite has been revoked". Older apps drop the two new feed actions. An older
+app with an owner whose role has changed keeps its cached "owner" until its next
+members refresh; nothing it sends in between is accepted beyond its new role.
+
+Deploy order. Push the file before (or with) the first app build that calls
+the new RPCs; such a build must probe for them (`404 PGRST202` means hide Leave
+for owners, Transfer Ownership and the admin-only member controls, API_CONTRACT
+§3.31). No Edge function needs redeploying: `delete-account` already calls
+`clearlist_handover_shared_items`, and from the push its owner deletions hand
+lists on. Before the push, in staging (two sessions, the race PGlite can't
+stage): an owner leaving while a member leaves; two transfers at once; a
+transfer racing an accept of an AI draft; an owner's account deletion while a
+member removes someone; each must end with exactly one owner row per shared list,
+that owner equal to `grocery_lists.user_id` on every list of the tree, and no
+deadlock left unresolved (`SELECT l.id FROM grocery_lists l JOIN list_shares s
+ON s.list_id = l.id AND s.role = 'owner' WHERE l.parent_list_id IS NULL GROUP BY
+l.id HAVING count(*) > 1 OR bool_and(s.user_id <> l.user_id);` returns nothing).
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -982,6 +1422,18 @@ covers nothing else. When the limit is hit every AI scan fails (given back) and
 the app falls back to on-device OCR. Recheck the model's own rate-limit tier
 before a launch spike.
 
+AI trip generations (`trip-ai`, below) bill the same key: one Messages call
+per generation attempt (`claude-sonnet-5-5` at medium effort, at most 16 000
+output tokens, server-side fallback), plus one retry after a 429, 529 or 5xx,
+so at most two calls an attempt and 200 attempts a day for everyone
+(`clearlist_trip_ai_begin`'s cap, which counts refunded attempts too: at most
+400 model calls a day); size the limit for both. The cap is global, so many
+accounts together can use up the day's 200 and leave everyone else
+`budget_exhausted` until midnight UTC: that is its purpose, but confirm with the
+owner that the live project's sign-up settings (anonymous sign-ins, e-mail
+sign-up) make accounts costly enough, since the per-account limits are only as
+strong as account creation is expensive.
+
 ## Booking import (`parse-receipt` mode `booking`, M9b)
 
 No migration. Booking uses the existing scan allowance and usage rows, and
@@ -1026,6 +1478,600 @@ function's logs for the status and error code only, never for content:
 Owner steps that aren't server checks: Anthropic's retention for booking inputs
 is the same open question as for receipts (design §8). The Play and privacy
 drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
+
+## AI trip planning (`trip-ai`)
+
+**Status: applied and deployed on 17 December 2026, and switched `on` the same day on the owner's request.** Generation still answers `503 generation_unavailable` until the Maps secrets are set. The
+switch `clearlist_trip_ai_settings.generation` is created `off` by
+`20261216150000_trip_ai` and stays `off` until the owner starts the beta (plan
+§8 O7). The function needs these secrets before it works: `ANTHROPIC_API_KEY`,
+and the Apple Maps secrets it shares with `places`: `APPLE_TEAM_ID`,
+`MAPS_KEY_ID` and `MAPS_PRIVATE_KEY`.
+
+The `trip-ai` Edge function (API_CONTRACT §3.30) runs the AI trip planning
+sessions on top of `20261216150000_trip_ai` (step A): consent, the
+questionnaire, generation in the background, cancel, and accepting and
+editing drafts. It needs that file: without it every op fails closed with
+500 before any provider call. Its secrets, in a protected local environment
+file outside the checkout: `ANTHROPIC_API_KEY` (the same key as
+`parse-receipt`), `APPLE_TEAM_ID`, `MAPS_KEY_ID`, `MAPS_PRIVATE_KEY` (the Maps
+`.p8` key `places` uses), and optionally `CACHE_KEY_SECRET` (otherwise derived
+from `SUPABASE_SERVICE_ROLE_KEY`, as `places`). Until the four are set,
+`consent`, `questions` and `generate` answer `503 generation_unavailable` after
+authentication, with nothing read; `cancel`, `accept` and `edit` still work
+(without the Maps secrets every accepted or edited draft's travel is
+unverified, so the apps ask the admin to confirm). B5b needs no new secret.
+
+```sh
+# Not before the owner starts the beta (a deployed generate calls Anthropic
+# and Apple; accept and edit call Apple).
+# The Apple and Anthropic secrets are usually set already for places and
+# parse-receipt.
+supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_TRIP_AI_ENV_FILE"
+supabase functions deploy trip-ai --project-ref awflqeelefizohkgcopn
+```
+
+`supabase/config.toml` has `[functions.trip-ai]` with `verify_jwt = true`. The
+server switch decides who may start a session or a generation (reading drafts,
+voting, decisions and cancel keep working while it is off): start the beta with
+`UPDATE public.clearlist_trip_ai_settings SET generation = 'beta', updated_at = now();`
+and `INSERT INTO public.clearlist_trip_ai_beta_users (user_id) VALUES ('<account uuid>');`,
+open it with `generation = 'on'`, and stop new sessions and generations at once
+with `generation = 'off'` (a generation already running isn't stopped: it
+publishes, or ends at a checkpoint if its consent or the requester's rights are
+gone). A generation runs after the 202 through `EdgeRuntime.waitUntil` with a
+140-second deadline; the project's background wall-clock limit must allow it
+(measure it on staging before the beta). Also on staging, with two connections
+(PGlite has one, so these are reasoned and staged in tests, not raced): an
+accept or material edit racing (a) the owner downgrading or removing the
+deciding admin, which must wait for the decision or refuse it, and (b) an app
+restoring a deleted plan of the trip (`deleted_at` back to null), which must
+wait for the decision (F1 review L6); and a material edit racing another
+admin's name-only edit, which must keep the new name (L7). The model stage (B4,
+`trip-ai/anthropic.ts`) makes one Anthropic Messages call with a 90-second
+deadline of its own (every try and the 2-second wait before the one retry,
+after a 429, 529 or 5xx); it sends fixed instructions and a cleaned JSON
+document of the trip without ids, notes, booking references, costs, links,
+addresses or people (API_CONTRACT §3.30 "The model stage"), and records the
+model, token counts and latency with the run and its usage row. The model
+constant `claude-sonnet-5-5` is flagged for the owner (plan §8 O1). The
+function logs nothing about trips, models or places: only error class names,
+HTTP statuses and run error codes.
+
+Apple (B5b, `trip-ai/apple.ts`, `planner.ts`, `decide.ts`): after the model
+stage, each activity's query is searched near its stop and a place is kept
+only when the match is close (50 km) and plausible; then the routes the
+scheduler needs are asked as ETA matrices (each activity with its stop, the six
+nearest plans of its stop on the scope's days and the other activities; at most
+480 pairs, and only the legs the run's remaining calls can carry, so a trip's
+size never adds CPU work: a 500-plan upload's places stage takes milliseconds,
+F1 review M2). Every Apple call is reserved first
+under the `trip-ai` service of `clearlist_reserve_apple_call` (60 a minute,
+120 an hour, 240 a day per account, and the shared Maps budget of 20,000 a
+day), at most 48 a generation and 12 an accept or edit; the account's own
+`places` and `eta` limits are never touched. Searches share the Apple cache
+table with `places` (a day; a hit costs nothing), routes stay in the
+function's memory (ten minutes). Apple's 429 and a refused key write the same
+breakers as `places` (`places:v1:quota`, `places:v1:refused`), so one pause
+stops both functions. A spent budget, an open breaker, Apple failing or the
+places stage's 30 seconds running out never fail a generation: the rest of the
+activities become Ideas or fall back to estimates that "need checking". Accept
+and edit check each draft against the trip as it is (the hard rules SQL checks
+again, and the travel from the plan before it and to the one after), answer
+`409 conflict` or `422 checks_required` (the admin confirms with
+`acknowledgeChecks`), and check once more if the trip changes before the
+commit. They ask Apple about the trip's places only while the deciding admin's
+own consent holds ("Always allow", or a live "Allow once" session); otherwise
+every leg is unverified and nothing of the trip goes to Apple (F1 review L2), so
+an admin who never consented confirms each timed decision. Measure on staging before the beta: the search-match rate (places
+found per activity), the share of drafts that need checking, Apple calls per
+generation, and the SMOKE TEST fields `places` already lists (the ETA
+coordinate echo and transit ETAs), which these routes rely on too.
+
+**Owner decisions still open for AI trips** (plan §8; each value is flagged in the code or the migration):
+- O1, the model: `MODEL` in `supabase/functions/trip-ai/limits.ts` is `claude-sonnet-5-5`
+  (decided by the conductor on 16 December 2026, about half `claude-opus-5-5`'s price). Confirm it, or change it
+  before the beta, and size the Anthropic spend limit above to match. Also O1: whether a shared trip's
+  generations count against the requester (as built) or the owner.
+- O1, the quotas (plan §2.6; in `clearlist_trip_ai_begin`, `clearlist_trip_ai_open_run` and `supabase/functions/trip-ai/limits.ts`):
+  5 generations per account a rolling day, 20 a UTC month, 8 per trip a rolling day, 10 failed attempts a rolling
+  day (refunded or dead), 200 attempts for everyone per UTC day (the spend cap, refunded attempts included), 20
+  consent sessions per account an hour, 2 attempts
+  per session; the run deadline (140 s), the model's timeout (90 s), the heartbeat (240 s), 48 Apple calls a
+  generation and 12 an accept or edit; the trip's 120-draft limit.
+- O2, packaging: a free allowance or a subscription, and who funds a shared trip (design §11).
+- O3, the planning horizon: 7 days and 10 stops per run, or more.
+- O4, retention (30 days for runs, discarded and superseded and local drafts; 90 for accepted drafts; 30 days after
+  their last change for the drafts of a trip that isn't shared any more; "Always allow" lapses after 12 months unless
+  given again, F1 review L5) and the consent and privacy wording, including Anthropic's data handling and the mapping
+  provider's terms. The consent text should say that decisions (accept, edit) ask Apple for travel times only while
+  the deciding admin's own consent holds (F1 review L2).
+- O5, whether and when to start ownership transfer (plan §2.4; not in version one).
+- O6, the opening-hours provider (none yet: every draft says "Opening hours not checked").
+- O7, rollout: the beta allowlist, when to switch `generation` to `on`, and a staging project for the
+  concurrency and timing checks.
+- O8, whether to keep or drop the `dd4cfaf7` toolchain edits (saved as a patch by batch B0).
+- O9, whether local-only trips ship in version one (plan: yes; they need a signed-in account, and the snapshot
+  leaves the device only after consent).
+- L4 (F1 security review), by design and kept: **delegated admins can raise viewers to editors.** Making a viewer a
+  trip admin makes them an editor (design §2), and removing admin leaves them an editor, so an admin, not only the
+  owner, can permanently give a viewer edit rights. Confirm it, or restrict making a viewer an admin to the owner (or
+  restore the viewer role when a non-owner removes the grant).
+- Residual risks from the same review, for the owner to accept (no code change):
+  - I1: an editor who isn't an admin can copy what they can read of a shared trip into a "local" trip of their own and
+    generate on it; the server can't tell a copy from a device trip. The admin gate controls shared drafts, not what a
+    member may send to the model from their own device.
+  - I2: plan, stop, place and trip names go to Anthropic as typed (e-mail addresses, links, phone and card numbers and
+    ids are blanked), so they may carry people's names or booking references. The apps' "View data being shared"
+    preview must show exactly the document `promptOf` builds.
+  - I4: accepts and edits spend the product-wide Maps budget (20,000 a day, shared with `places`) even while generation
+    is off: at most 12 calls a request and 240 a day per account, and now only with the deciding admin's consent.
+  - I5: every `begin` queues on one global lock and counts today's usage rows across all endpoints; fine for the beta,
+    but add an index on `clearlist_api_usage (endpoint, called_at)` (a new migration) before switching to `on`.
+
+## Smart Inbox core (`20261218100000_inbox_core`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-01
+(`docs/universal-inbox/PLAN.md` §2 and §4). Push it only when the owner approves the inbox migrations and the bucket
+(`docs/universal-inbox/BLOCKERS.md` B6, items 1 and 2). No Edge function needs it yet; the inbox functions come in
+later batches.
+
+What applying it does:
+
+- creates the per-user inbox tables (`inbox_imports`, `inbox_attachments`, `inbox_extractions`, `inbox_actions`,
+  `inbox_events`, `inbox_settings`, `inbox_capture_keys`) and the operator tables (`clearlist_inbox_flags`,
+  `clearlist_inbox_beta_users`, `clearlist_inbox_ops`). Clients may only read their own rows (capture keys without
+  the hash); every write goes through an RPC or the service role;
+- seeds every flag `off` and one ops row whose global spend caps are `0`, so no AI money can be spent until the
+  owner sets them (B6 item 5);
+- inserts the bucket `inbox-private` into `storage.buckets` (private, 10,000,000 bytes, PDF, JPEG, PNG, HEIC, HEIF
+  and plain text), and adds the restrictive policy `inbox-private: no client access` on `storage.objects`;
+- replaces `clearlist_deletion_storage` in place, so the deployed `delete-account` also removes everything under the
+  account's prefix in `inbox-private`. No redeploy is needed for that.
+
+It changes no existing row, policy or grant, and nothing in the current apps reads the new tables.
+
+Rollback, before any inbox data exists: drop the policy `inbox-private: no client access`, delete the (empty) bucket
+through the Storage API, restore `clearlist_deletion_storage` from `20260926182918`, then drop the ten tables and the
+`inbox_*` functions. Evidence: `supabase/tests/inbox-rls.test.mjs`, `inbox-storage.test.mjs` and
+`inbox-deletion.test.mjs`.
+
+## Smart Inbox queue and ledger (`20261218100100_inbox_queue_ledger`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-02
+(`docs/universal-inbox/PLAN.md` §2, §3 and §5). It needs `20261218100000_inbox_core`. Push it only when the owner
+approves the inbox migrations (`docs/universal-inbox/BLOCKERS.md` B6, item 1). No deployed Edge function calls it;
+`inbox-ingest` and `inbox-worker` (S1-07, S1-08) will.
+
+What applying it does:
+
+- creates the queue tables `inbox_jobs` and `inbox_batches` (service role only), the plan tables
+  `clearlist_plan_tiers` (Free: 4 tasks a month; Pro: 40, of which 10 instant and 30 overnight; a 2.5p ceiling per
+  instant task, 1.25p per overnight task; monthly spend caps 12p and 70p) and `clearlist_plan_grants` (service-only
+  writes; the owner reads their own), and the ledger tables `clearlist_ai_tasks` (the owner reads their own) and
+  `clearlist_ai_spend` (service role only). Nobody is Pro until the owner adds a grant (B6 item 6);
+  `clearlist_profiles.tier` is never read;
+- adds service-only functions: `inbox_submit_core`, `inbox_claim_jobs`, `inbox_complete_job`, `inbox_fail_job`,
+  `inbox_defer_job`, `inbox_sweep`, `clearlist_plan_tier`, `clearlist_ai_reserve`, `clearlist_ai_settle`,
+  `clearlist_ai_release`, `clearlist_ai_call_begin` and `clearlist_ai_call_end`; and `clearlist_ai_balance()` for
+  signed-in clients, which reads the receipt-scan and trip-ai meters without changing them;
+- schedules the cron job `inbox-sweep` (every minute, `SELECT public.inbox_sweep()`) where pg_cron is installed (it is,
+  since `20261128180000`). Where pg_net is installed too it also schedules `inbox-worker-instant` (every minute),
+  `inbox-worker-batch-submit` (01:00 UTC) and `inbox-worker-batch-poll` (every 15 minutes). Those kicks do nothing until
+  the Vault holds `inbox_worker_url` and `inbox_worker_secret` (B6 item 4), and only post when a job is waiting.
+  After enabling pg_net later, run `SELECT public.clearlist_inbox_schedule();` once (idempotent) to add them.
+
+With every inbox flag `off` and the global spend caps at `0` (from `20261218100000`), nothing can be submitted and no
+model call can start. It changes no existing row, policy, grant or function, and the receipt-scan and trip-ai charges
+are untouched.
+
+Rollback, before any inbox data exists: unschedule the `inbox-*` cron jobs, then drop the six tables, the functions
+and the two `inbox_imports` indexes (`inbox_imports_owner_created`, `inbox_imports_held`) this file adds. Evidence: `supabase/tests/inbox-queue.test.mjs`, `inbox-ledger.test.mjs` and `inbox-caps.test.mjs`.
+
+## Smart Inbox device RPCs (`20261218100200_inbox_device_rpcs`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-06
+(`docs/universal-inbox/PLAN.md` §1, §6 and §7; the wire contract is `docs/universal-inbox/CONTRACT.md` §11). It needs
+`20261218100000_inbox_core`. Push it with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6
+item 1). No Edge function calls it; the apps call its RPCs once the inbox ships (S1-11, A-03).
+
+What applying it does:
+
+- adds two nullable columns to `inbox_actions` (`undo_id`, `undone_at`, set together), two indexes, and a trigger that
+  refuses any approved, applying or applied action whose payload fails Actions v1 (CONTRACT §8);
+- adds the device RPCs `inbox_state`, `inbox_decide`, `inbox_claim_apply`, `inbox_ack_applied` and `inbox_undo`
+  (EXECUTE to `authenticated` only) and their service-only helpers (`inbox_action_payload_error` and others).
+
+It changes no existing row, policy or grant. The inbox tables are empty until the inbox ships, so the new trigger and
+check have nothing to refuse.
+
+Rollback, before any inbox data exists: drop the five RPCs and the helpers (`inbox_payload_value_ok`,
+`inbox_action_payload_error`, `inbox_import_json`, `inbox_action_json`, `inbox_unresolved`, `inbox_refresh_import`,
+`inbox_lock_action`), the trigger `inbox_actions_payload` and its function, the indexes
+`inbox_actions_owner_updated` and `inbox_imports_owner_status`, the constraint `inbox_actions_undo` and the two
+columns. Evidence: `supabase/tests/inbox-device-rpcs.test.mjs`.
+
+## Smart Inbox worker (`20261218100300_inbox_worker`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-08
+(`docs/universal-inbox/PLAN.md` §1 and §3). It needs `20261218100000_inbox_core`, `20261218100100_inbox_queue_ledger`
+and `20261218100200_inbox_device_rpcs`. Push it with the inbox migrations, only when the owner approves them
+(`BLOCKERS.md` B6 item 1).
+
+What applying it does:
+
+- adds one nullable column, `inbox_jobs.carry` (what an overnight job keeps until its batch result arrives), on a
+  service-only table;
+- adds service-only functions (EXECUTE to `service_role` only) that the `inbox-worker` Edge function calls:
+  `inbox_worker_load`, `inbox_worker_write`, `inbox_worker_set_carry` and the batch bookkeeping
+  `inbox_worker_batch_open`, `_mark`, `_list` and `_jobs`.
+
+It changes no existing row, policy or grant. Deploying the function is a separate step. Before it can run, the owner sets
+the secret `INBOX_WORKER_SECRET` on `inbox-worker`, `inbox-ingest` and `inbox-api` (the same value as the Vault entry
+`inbox_worker_secret`), and `ANTHROPIC_API_KEY` plus `INBOX_MODEL_MODE=live` on `inbox-worker` once budget B4 is approved.
+Until then the function's model client is simulated and answers every request with an empty reply, so every import goes
+to review and nothing is charged. `verify_jwt = false` for `inbox-worker`: pg_net sends the worker secret, not a JWT, and
+the function checks the secret itself.
+
+Rollback, before any inbox data exists: drop the seven functions and the column `inbox_jobs.carry` with its constraint.
+Evidence: `supabase/tests/inbox-worker.test.mjs`, `inbox-pipeline.test.mjs` and `inbox-batch.test.mjs`.
+
+## Smart Inbox learned rules (`20261218110000_inbox_rules`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-01
+(`docs/universal-inbox/PLAN.md` §8; the wire contract is `docs/universal-inbox/CONTRACT.md` §14). It needs
+`20261218100000_inbox_core`. Push it with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6
+item 1). No Edge function calls it yet; the policy step (S2-02) and the apps' Learned Rules screens (S2-02, A-04) will.
+
+What applying it does:
+
+- creates `inbox_rule_evidence` and `inbox_rules`. Owners may only read their own rows; every write goes through an
+  RPC or the service role. Both cascade from `auth.users`, so an account deletion removes them (no Storage objects);
+- adds the trigger `inbox_actions_rule_evidence` on `inbox_actions`. It records evidence only when the action's owner
+  moves it in their own session (`inbox_decide`, `inbox_undo`), never for the worker or the service role, and a
+  failure in it never blocks the decision;
+- adds the device RPCs `inbox_rules`, `inbox_rule_edit`, `inbox_rule_disable`, `inbox_rule_reset`, `inbox_rules_reset`
+  and `inbox_rule_from_action` (EXECUTE to `authenticated` only), the service functions `inbox_record_rule_evidence`,
+  `inbox_rules_for`, `inbox_rule_used` and `inbox_rules_sweep`, and internal `clearlist_inbox_rule_*` helpers;
+- schedules the cron job `clearlist-inbox-rules-sweep` (03:17 UTC daily, `SELECT public.inbox_rules_sweep()`) where
+  pg_cron is installed. It deletes evidence older than 180 days, learned rules nothing supports any more, and rules
+  turned off or expired a year ago.
+
+It changes no existing row, policy, grant or function. With the `auto_file` flag `off` (from `20261218100000`), no
+learned rule can act by itself.
+
+Rollback, before any inbox data exists: unschedule `clearlist-inbox-rules-sweep`, drop the trigger
+`inbox_actions_rule_evidence`, the two tables, and the `inbox_rule*`, `inbox_rules*`, `inbox_record_rule_evidence` and
+`clearlist_inbox_rule_*` functions. Evidence: `supabase/tests/inbox-rules.test.mjs`.
+
+## Smart Inbox reconciliation (`20261218110100_inbox_reconcile`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-03
+(`docs/universal-inbox/BRIEF.md` §4 "Reconciliation", PLAN.md §2 and §8; the wire contract is
+`docs/universal-inbox/CONTRACT.md` §8 and §15). It needs `20261218100000_inbox_core` and
+`20261218100200_inbox_device_rpcs`. Push it with the inbox migrations, only when the owner approves them (`BLOCKERS.md`
+B6 item 1). No deployed Edge function calls it; `inbox-worker` (S1-08) will, and the apps apply the new kinds from S2-04
+(iOS) and A-05 (Android).
+
+What applying it does:
+
+- creates `inbox_entities`, `inbox_entity_versions` and `inbox_entity_refs` (service role only; RLS on with the
+  restrictive active-account policy; every row hangs off an inbox import of the same owner, so account deletion removes
+  them by cascade). References are kept only as keyed hashes: no raw booking reference or order number is stored;
+- adds the service-only functions `inbox_reconcile_lookup` and `inbox_reconcile_record`, and `inbox_entity_history`
+  for signed-in clients (their own history only);
+- widens the CHECK `inbox_actions_kind_values` with `trip.update_plans`, `trip.cancel_plans` and `receipt.refund`, and
+  adds the CHECK `inbox_actions_review_only` (a cancellation or a refund is never `policy = 'auto'`);
+- replaces `inbox_action_payload_error` (from `20261218100200`) with the same body plus the three kinds' rules. Every
+  payload it accepted or refused before gets the same answer, word for word (`inbox-device-rpcs.test.mjs` checks it on
+  the shared vectors).
+
+It changes no existing row, policy or grant. The inbox tables are empty until the inbox ships, so the wider and the new
+CHECK have nothing to refuse.
+
+Rollback, before any inbox data exists: drop the three functions and the three tables, restore
+`inbox_action_payload_error` from `20261218100200`, drop the CHECK `inbox_actions_review_only`, and put back
+`inbox_actions_kind_values` without the three kinds. Evidence: `supabase/tests/inbox-reconcile.test.mjs`.
+
+## Smart Inbox operations and retention (`20261218110200_inbox_ops`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-12
+(`docs/universal-inbox/BRIEF.md` §1 and §5, PLAN.md §3-§5; the wire contract is `docs/universal-inbox/CONTRACT.md`
+§16). It needs every earlier inbox file (`20261218100000` to `20261218110100`). Push it with the inbox migrations, only
+when the owner approves them (`BLOCKERS.md` B6 item 1). No deployed Edge function calls it; `inbox-api`'s new `export`
+operation does once deployed, the worker drains its storage purge queue once S1-15 wires
+`supabase/functions/_shared/inbox/purge.ts` in, and S2-13 sends its notification candidates.
+
+What applying it does:
+
+- creates `inbox_notify_prefs` (the digest's local time and zone; the owner reads their own),
+  `inbox_notifications` (what S2-13 sent; the owner reads their own), `inbox_storage_purge` (objects waiting for the
+  Storage API) and `clearlist_inbox_ops_log` (the operator's switch, recall and requeue log). The last two are service
+  role only. All four have RLS with the restrictive active-account policy, and the three per-user ones cascade from
+  `auth.users`;
+- seeds six flags, all `off`: `pause:booking`, `pause:receipt`, `pause:recipe`, `pause:link` (on: that import domain
+  is review-only; any `pause:<domain>` key works) and `notify:digest`, `notify:urgent` (S2-13's sends);
+- adds three indexes (`inbox_attachments_live`, `inbox_events_created`, `inbox_actions_proposed`) and the trigger
+  `inbox_actions_auto_file_gate`: an automatic approval written while a worker holds the import's lease is stored as a
+  proposal when the `auto_file` flag is off for the owner, the owner hasn't opted in, or the domain is paused. It never
+  touches the owner's own decisions or a write outside a lease;
+- adds the operator's service-only functions `inbox_set_flag`, `inbox_set_breaker`, `inbox_recall_auto_approved` and
+  `inbox_requeue_dead`; the dashboard `inbox_queue_health`, `inbox_cost_daily`, `inbox_cost_summary` and
+  `inbox_ops_alerts`; retention `inbox_retention_purge`, `inbox_purge_claim` and `inbox_purge_done`; the export twin
+  `inbox_export_for`; and `inbox_notify_candidates` and `inbox_notify_record`. Signed-in clients get `inbox_export`,
+  `inbox_get_notify_prefs` and `inbox_set_notify_prefs`. Internal `clearlist_inbox_*` helpers are callable by nobody;
+- schedules the cron job `clearlist-inbox-retention` (23 minutes past every hour, `SELECT public.inbox_retention_purge()`)
+  where pg_cron is installed. Each pass ends holds past their limit, marks originals past their owner's retention (0,
+  30 or 90 days after the import ended) deleted and queues their objects, queues orphan objects, and prunes events
+  (365 days), notification records (90), finished jobs and batches (30), dead jobs (90) and the operator's log (400).
+
+It changes no existing row, policy, grant or function. The inbox tables are empty until the inbox ships, so the
+trigger has nothing to hold and the purge nothing to delete.
+
+The bytes of a purged original stay in Storage until the worker drains `inbox_storage_purge` (the database can't
+remove them). Until S1-15 wires that pass in, an operator can drain it by hand with the service role: `SELECT * FROM
+inbox_purge_claim(100)`, remove those paths from `inbox-private` through the Storage API, then
+`SELECT inbox_purge_done(ARRAY[...])`. `inbox_ops_alerts()` reports `purge_backlog` when an item waits over an hour.
+
+Operator's switches (service role, each logged in `clearlist_inbox_ops_log`):
+
+```sql
+SELECT inbox_set_breaker(true, 'xavier', 'provider_outage');   -- no model call starts; deterministic work goes on
+SELECT inbox_set_flag('ai', 'off', 'xavier', 'incident');       -- the same, through the flag
+SELECT inbox_set_flag('auto_file', 'off', 'xavier', 'bad_filings');
+SELECT inbox_recall_auto_approved('xavier', 'bad_filings');    -- unclaimed automatic approvals back to review
+SELECT inbox_set_flag('pause:receipt', 'on', 'xavier', NULL);   -- receipts review-only
+SELECT inbox_set_flag('channel:ios_share', 'off', 'xavier', NULL);
+SELECT inbox_requeue_dead(ARRAY(SELECT id FROM inbox_jobs WHERE state = 'dead' AND last_error = 'provider_5xx'), 'xavier', 'provider_fixed');
+```
+
+Rollback, before any inbox data exists: unschedule `clearlist-inbox-retention`, drop the trigger
+`inbox_actions_auto_file_gate`, the four tables, the three indexes, the six flag rows and the `inbox_*` and
+`clearlist_inbox_*` functions this file adds. Evidence: `supabase/tests/inbox-ops.test.mjs` and
+`inbox-retention.test.mjs`.
+
+## Smart Inbox remaining domains (`20261218110300_inbox_domains`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-09
+(`docs/universal-inbox/BRIEF.md` §3 "Domain adapters", PLAN.md §7 and §8; the wire contract is
+`docs/universal-inbox/CONTRACT.md` §8 and §17). It needs `20261218100000_inbox_core`, `20261218100100_inbox_queue_ledger`,
+`20261218100200_inbox_device_rpcs`, `20261218100300_inbox_worker` and `20261218110100_inbox_reconcile`. Push it with the
+inbox migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1). No deployed Edge function calls it;
+`inbox-worker` will once S2-10 wires the remaining adapters, and the apps apply the new kinds from S2-11 (iOS) and A-05
+(Android).
+
+What applying it does:
+
+- replaces `inbox_action_payload_error` (from `20261218110100`) with the same body plus the rules of `expense.create`,
+  `bill.draft_split` and `list.add_items`. Every payload it accepted or refused before gets the same answer, word for
+  word (`inbox-device-rpcs.test.mjs` checks it on the shared vectors). `inbox_actions_kind_values` already lists the three
+  kinds (from `20261218100000`), so no CHECK on kinds changes;
+- widens the CHECK `inbox_actions_review_only`: an `expense.create` or a `bill.draft_split` is never `policy = 'auto'`;
+- creates `inbox_typed_drafts` (service role only; RLS on with the restrictive active-account policy; every row hangs off
+  an extraction of an inbox import of the same owner, so account deletion removes them by cascade), the check
+  `inbox_typed_draft_error` (its CHECK) and the worker's writer `inbox_worker_write_drafts` (service role, under the job's
+  lease). Typed drafts are held behind `domain:budget`, `domain:places` or `domain:invoices` and nothing ever applies them.
+
+It changes no existing row, policy or grant. The inbox tables are empty until the inbox ships, so the wider CHECK has
+nothing to refuse.
+
+Rollback, before any inbox data exists: drop `inbox_worker_write_drafts`, the table `inbox_typed_drafts` and
+`inbox_typed_draft_error`, put back `inbox_actions_review_only` with only `trip.cancel_plans` and `receipt.refund`, and
+restore `inbox_action_payload_error` from `20261218110100`. Evidence: `supabase/tests/inbox-extract-more.test.mjs`.
+
+### `20261218110400_inbox_domains_more` (S2-10)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-10. It needs
+`20261218110200_inbox_ops` and `20261218110300_inbox_domains`. What applying it does:
+
+- replaces `inbox_action_payload_error` with `20261218110300`'s body, except that a `receipt.create` line's `quantity`
+  must be a whole number from 1 to 999 (message: "quantity must be a whole number from 1 to 999."), the same rule
+  `contract.ts` `validateActionPayload` now has (S1-L4, server half). Every other payload gets the same answer;
+- replaces `clearlist_inbox_export` with `20261218110200`'s body plus `typed_drafts` in each import's entry (every
+  `inbox_typed_drafts` row of the owner for that import, held or superseded).
+
+It changes no table, column, grant or policy. Rollback, before any inbox data exists: restore the two functions from the
+earlier files. Evidence: `supabase/tests/inbox-adapters-more.test.mjs`, `inbox-device-rpcs.test.mjs`.
+
+## Smart Inbox review follow-ups (`20261218120000_inbox_s1_fixes`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S1-15, the follow-up to the
+slice security review (`docs/universal-inbox/SECURITY_REVIEW_S1.md`; the wire contract is
+`docs/universal-inbox/CONTRACT.md` §7, §11.8, §13, §15 and §16). It needs every earlier inbox file (`20261218100000` to
+`20261218110300`). Push it with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1), and
+deploy `inbox-worker`, `inbox-ingest` and `inbox-api` from the same commit: the worker reserves tasks the submit core no
+longer reserves.
+
+What applying it does:
+
+- **Lazy reservation.** Replaces `inbox_submit_core`: a new capture is queued with a job and no task, and is never
+  `quota_held` at submit. Adds `inbox_reserve_for_job` (service role), which the worker calls just before its first
+  model request, under the job's lease and the same per-user lock, caps and lane fallback as before; a refusal holds the
+  import as `quota_held`. Replaces `inbox_worker_load` (one more key, `ceiling_pence`) and `clearlist_inbox_resume_holds`
+  (it respects a capture key's daily cap).
+- **Imports that end without an action.** Adds `inbox_dismiss_import` and `inbox_resume_consent_held` (authenticated
+  only), and the trigger `inbox_imports_retention` (held, failed and duplicate imports get a `retain_until`).
+- **Bounded worker passes.** Creates `clearlist_inbox_guards` (one row of limits) and `inbox_worker_passes` (service role
+  only; RLS on with the restrictive policy), and `inbox_worker_pass_begin` / `_end`. Replaces `inbox_sweep`
+  (single-flight; it skips an owner whose submit is running) and `inbox_complete_job` (the import follows its live
+  actions).
+- **Reads and limits.** Adds `inbox_import_original` and `inbox_kick_allowed` (service role). Replaces
+  `inbox_resolve_capture_key` (a key unused for `key_idle_days`, 90, is refused).
+- **On top of `20261218110200`.** Replaces `clearlist_inbox_kick` (an instant pass is also kicked for a non-empty purge
+  queue, which the worker now drains) and `clearlist_inbox_retention_purge` (one more step: an ended import past its
+  owner's `retention_days` loses its text, URL and source names and links; it answers one more key, `bodies`). Adds the
+  nullable column `inbox_imports.body_purged_at` and widens the CHECKs `inbox_imports_text_kind` and
+  `inbox_imports_url_kind` to allow a blanked body.
+
+It changes no existing row, policy or grant. Every replaced function keeps its signature and its one grantee.
+
+**Limits the operator can tune** (`UPDATE clearlist_inbox_guards SET ...`): `instant_passes` (2), `batch_passes` (1),
+`instant_gap_ms` (1000), `batch_submit_gap_s` (3600), `batch_poll_gap_s` (60), `pass_lease_s` (170), `kick_interval_s`
+(10), `key_daily_tasks` (20) and `key_idle_days` (90).
+
+**Rotating the worker secret** (SECURITY_REVIEW_S1 S1-M2, step 4). The same value sits in four places; a pass started
+with the old one in the gap only delays work.
+
+1. Make a new secret: `openssl rand -hex 32`.
+2. Set it on the three functions at once (the project's secrets are shared by `inbox-worker`, `inbox-ingest` and
+   `inbox-api`), with the value on stdin and never in an argument: `printf 'INBOX_WORKER_SECRET=%s\n' "$S" | supabase
+   secrets set --env-file /dev/stdin --project-ref <ref>` (`supabase/scripts/inbox-rollout.md`, "The recipe for the two
+   shared secrets").
+3. Update Vault in the same minute with the same `\bind` form, so the value is a parameter and not part of the
+   statement: `select vault.update_secret((select id from vault.secrets where name = 'inbox_worker_secret'), $1) \bind :s \g`
+   in `psql`. Rotate `INBOX_CRON_SECRET` and `inbox_cron_secret` the same way, with a value that differs.
+4. Check: the next minute's `inbox-worker-instant` cron call answers 202 (`net._http_response`), and a capture's kick
+   logs `inbox-kick` `sent`.
+
+Rollback, before any inbox data exists: restore the replaced functions from `20261218100000` (`inbox_resolve_capture_key`),
+`20261218100100` (`inbox_submit_core`, `inbox_sweep`, `inbox_complete_job`, `clearlist_inbox_resume_holds`,
+`clearlist_inbox_kick`), `20261218100300` (`inbox_worker_load`) and `20261218110200`
+(`clearlist_inbox_retention_purge`); drop the trigger `inbox_imports_retention`, the new functions and the two tables;
+put back the two kind CHECKs and drop `inbox_imports.body_purged_at`. Evidence: `supabase/tests/inbox-review-fixes.test.mjs`,
+`inbox-e2e.test.mjs` and the updated `inbox-ledger`, `inbox-caps`, `inbox-queue` and `inbox-retention` tests.
+
+## Smart Inbox delete my data (`20261218120300_inbox_delete_my_data`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-14 (wire contract:
+`docs/universal-inbox/CONTRACT.md` §16.4 and §16.5; retention is the existing `retention_days` setting, 0, 30 or 90, saved
+with `inbox_set_settings`). It needs `20261218110200_inbox_ops` (the purge queue). Push it with the inbox migrations, only
+when the owner approves them (`BLOCKERS.md` B6 item 1). No Edge function changes.
+
+- **What applying it does.** Adds `inbox_delete_my_data()`, EXECUTE to `authenticated` only. It changes no existing row,
+  table, policy or grant.
+- **What a call does.** For the signed-in person only: queues every object under their `inbox-private` prefix in
+  `inbox_storage_purge` (the worker's next pass removes the bytes), then deletes their imports (attachments, extractions,
+  actions, drafts, jobs and entity history cascade), account-level events, learned rules and evidence, entity records and
+  notification records. It keeps what was already filed into lists and trips, settings and notification preferences,
+  capture keys and the AI cost ledger. It answers counts, and a second call answers zeros.
+- **Rollout check.** After applying, delete test data from a beta account and confirm `inbox_storage_purge` drains.
+- **Rollback.** `DROP FUNCTION public.inbox_delete_my_data();` (nothing else depends on it). Rows it deleted don't come back.
+  Evidence: `supabase/tests/inbox-delete-my-data.test.mjs`.
+
+## Smart Inbox final review lows (`20261218130100_inbox_p1_lows`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-22
+(`docs/universal-inbox/SECURITY_REVIEW_P1.md`: P1-L1, P1-L13, P1-L15). Deploy `inbox-worker` from the same commit
+(`reconcile.ts` reads `origin_ids`). No client contract changes.
+
+- **What applying it does.** Adds `inbox_action_target_error(owner, kind, payload)` (service role only) and
+  `inbox_notify_cursor` (one row, service role only). Replaces `inbox_worker_write`, `inbox_decide`,
+  `inbox_reconcile_lookup` and `inbox_notify_owners` in place, with the same signatures and grants.
+- **P1-L1.** A trip update, a cancellation or a refund may only name plans (or a receipt) that its target action created,
+  in the same account. The worker's write refuses one that doesn't (`invalid_request`); a person's correction that
+  repoints the target or a plan id is refused (`invalid_payload`). The lookup also answers `origin_ids`, which
+  `reconcile.ts` requires. Also fixed: correcting a payload with no ids to keep (`new_ids` `{}`) stored a NULL payload and
+  always failed.
+- **P1-L13.** The worker's write refuses `{state: approved, policy: review}`. A person's approval (`inbox_decide`) keeps
+  policy `review` and is unchanged. It is a check in the one writer, not a table trigger, because the device approvals
+  and the many test fixtures legitimately store that pair.
+- **P1-L15.** `inbox_notify_owners` filters before it cuts at `p_limit`, starts after the last account the previous call
+  returned (the cursor) and wraps around, so every eligible account is reached over successive passes.
+- **Rollout check.** After applying, a dry run of the notifier moves `inbox_notify_cursor.after_owner` once per page.
+- **Rollback.** Re-create the four functions from `20261218100300`, `20261218100200`, `20261218110100` and
+  `20261218120100`, then `DROP FUNCTION public.inbox_action_target_error(uuid, text, jsonb); DROP TABLE public.inbox_notify_cursor;`.
+  Evidence: `supabase/tests/inbox-p1-lows.test.mjs`.
+
+## End-to-end push alerts (`20261218140000_push_e2e_keys`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by the GDPR sweep (P-01; `docs/gdpr/PUSH_E2E.md`,
+findings 3P-04 to 3P-07). It needs `20261027120000_android_push_devices` only.
+
+- **What applying it does.** Adds `clearlist_push_device_keys` (RLS on, no grant to anon, authenticated or the service
+  role; rows go with their device by cascade), replaces `clearlist_register_push_device(text, text, text)` with
+  `(text, text, text, text)` (the new `p_key` defaults to null, so today's two- and three-argument calls resolve to it
+  unchanged) and adds `clearlist_push_keys_for(text[])`, service role only.
+- **Order.** Push the migration, then deploy `list-notify` and `inbox-worker` from the same commit (they call
+  `clearlist_push_keys_for`; the deployed versions don't, and keep sending plaintext, which is safe). Then ship app
+  builds that send `p_key`. Against a server without the migration such a call answers `PGRST202`; the apps then
+  register again without the key (PUSH_E2E.md section 5), so the order is a preference, not a hazard.
+- **Transition.** A device that sends no key keeps today's plaintext alert. Once the owner decides old builds no longer
+  matter (the keyed builds have been out long enough), set `PUSH_LEGACY_PLAINTEXT=off` on both functions
+  (`supabase secrets set PUSH_LEGACY_PLAINTEXT=off`): such devices then get "ClearList" / "New activity", still opening
+  the right list when tapped. Unset, or any other value, keeps plaintext.
+- **Rollout check.** After a keyed build registers, `SELECT count(*) FROM clearlist_push_device_keys` (as `postgres`)
+  grows, and a test alert to that device arrives with its usual text while the function log shows only `APNs 200`-style
+  lines. Never select the `key` column.
+- **Rollback.** Deploy the previous `list-notify` and `inbox-worker`, then `DROP FUNCTION
+  public.clearlist_push_keys_for(text[]); DROP TABLE public.clearlist_push_device_keys;` and re-create
+  `clearlist_register_push_device` from `20261027120000` (drop the four-argument one first). Keyed app builds then fail
+  to register until the migration is back; their devices lose alerts, not data.
+- Evidence: `supabase/tests/push-e2e.test.mjs`, `supabase/tests/push-e2e-sql.test.mjs`,
+  `supabase/tests/gdpr-third-party.test.mjs` and `supabase/tests/gdpr-logs.test.mjs`.
+
+## GDPR erasure, minimisation and export (`20261218150000` to `20261218150300`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by the GDPR sweep (S-01; `docs/gdpr/BASELINE_DB.md`
+findings DB-01 and DB-03 to DB-07, `docs/gdpr/AUDIT_CLIENT.md` DEV-05). Four files, each re-runnable (functions and triggers
+are created or replaced by name). No table, column, policy or grant on an existing table changes, and no Edge function
+needs redeploying: the deployed `delete-account` calls the same three RPCs in the same order.
+
+- **`20261218150000_gdpr_account_erasure`.** Replaces `clearlist_handover_shared_items(uuid)` (it now runs the new
+  `clearlist_leaver_names(uuid)` and `clearlist_release_list_names(uuid, text[])` first, and clears the leaver's own items in the write that hands them over) and `clearlist_deletion_storage(uuid)` (the leaver's prefix in every bucket,
+  not only `inbox-private`). The leaver's `added_by`, `checked_by`, `crossed_out_by`, `list_activity.target_name` and both
+  `last_modified_by` become NULL on what the others keep; both apps already render NULL ("Added 2 min ago", "someone").
+  Existing rows are not rewritten until an account is deleted. Rows outside the 20260927100200 text bounds are left
+  alone (the "Text bounds" pre-check finds none).
+- **`20261218150100_gdpr_inbox_minimise`.** Adds a trigger on `inbox_imports.body_purged_at` that runs
+  `clearlist_inbox_minimise(uuid)` when the retention pass blanks a body, and a trigger on `inbox_events` that keeps only
+  the writers' keys with ids, codes, counts and flags. Once, it cleans every stored event and minimises every import
+  already body-purged (none before the inbox ships). The retention pass itself is unchanged. With no inbox file applied it
+  creates only functions.
+- **`20261218150200_gdpr_account_export`.** Adds `clearlist_account_export(text, integer)`, authenticated only
+  (`android/docs/API_CONTRACT.md` "Account export"). Read-only. Nothing calls it until the apps add the export.
+- **`20261218150300_gdpr_personal_backup_prune`.** Adds `clearlist_backup_prune(jsonb, uuid[])`, authenticated only, and
+  its helper `clearlist_backup_personal(uuid, uuid)`, service role only (API_CONTRACT "Personal backup prune"). Nothing
+  calls it until the apps send it; until then a deleted personal list or item stays on the server as before.
+- **Rollout check.** As `postgres`: `SELECT prosecdef, proacl FROM pg_proc WHERE proname IN ('clearlist_account_export',
+  'clearlist_backup_prune')` shows definers executable by `authenticated` only; `SELECT tgname FROM pg_trigger WHERE tgname
+  IN ('inbox_events_clean_detail', 'inbox_imports_minimise')` lists both once the inbox files are applied.
+- **Rollback.** Re-create `clearlist_handover_shared_items` from `20261217120000` and `clearlist_deletion_storage` from
+  `20261218100000`; `DROP TRIGGER inbox_imports_minimise ON public.inbox_imports; DROP TRIGGER inbox_events_clean_detail ON
+  public.inbox_events;` and drop the two RPCs. What was already cleared or minimised stays so.
+- Evidence: `supabase/tests/gdpr-erasure.test.mjs`, `gdpr-inbox-minimise.test.mjs`, `gdpr-account-export.test.mjs` and
+  `gdpr-backup-prune.test.mjs`.
+
+## Smart Inbox known names (`20261218160000_inbox_known_names`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by the GDPR sweep (G-D1; `docs/gdpr/PII_LAYER.md`,
+`docs/gdpr/REDTEAM_1.md` "a bare first name"). Push it with the other inbox migrations, only with the owner's approval
+(B6 item 1), and deploy `inbox-worker` from the same commit. No client contract changes (`android/docs/API_CONTRACT.md`
+doesn't name this RPC: it is service-only and server-internal).
+
+- **What applying it does.** Replaces `inbox_worker_load(uuid, uuid)` in place: the same signature, the same body as
+  `20261218120000_inbox_s1_fixes`, still `SECURITY DEFINER` with an empty `search_path` and EXECUTE to `service_role`
+  only. It answers one more key, `known_names`: the owner's display name (`clearlist_profiles.display_name`) and e-mail
+  (`auth.users.email`), then the display names of the other people who share a live list or trip with the owner through
+  `list_shares` (the name on the list, or their profile name when that is blank or an app stand-in such as
+  "Collaborator"), most recently joined first. Trimmed, at most 200 characters each, distinct ignoring case, at most 20.
+  Nobody who shares no live list with the owner is in it. No table, row, policy or grant changes.
+- **What the worker does with them.** `inbox-worker` passes them as `ExtractionInput.knownNames`, which the router hands
+  only to the placeholder detector (`_shared/pii`, `tokenise(text, { knownNames })`), so a member's bare first name in a
+  note ("Remind ... to bring the tent") becomes a placeholder before any model request. The names never go into a
+  prompt, a log line, an event, a stored row, a draft, the overnight carry or a notification; this RPC's answer is the
+  only place they appear.
+- **Order.** Either order is safe. A worker deployed before the migration reads no `known_names` and passes none
+  (today's behaviour); the deployed worker ignores the extra key until it is redeployed.
+- **Overnight lane.** The batch result is read by rebuilding the placeholders from the stored import with the names the
+  load answers then, and checked against a digest of what was sent. If the owner's names change between the 01:00 batch
+  submit and its result in a way that touches the text (a member named in it joins or leaves, or the owner renames
+  themselves), the digest differs and the import goes to review uncharged: its task is released, though the batch call's
+  cost stays in the ledger (the existing `validation_failed` path of `router.ts` `resumeOvernight`). That is accepted:
+  it is rare, and a person still sees the import.
+- **Rollout check.** As `postgres`: `SELECT prosecdef, proconfig, proacl, position('known_names' IN prosrc) > 0 AS
+  has_names FROM pg_proc WHERE oid = 'public.inbox_worker_load(uuid,uuid)'::regprocedure` shows a definer with
+  `search_path=""`, EXECUTE for `service_role` (and the owner) only, and `has_names` true. Don't call the RPC for a real
+  account in a shared console: its answer holds names. On staging, an instant import of a note naming a test co-member
+  shows the name as `⟦NAME_1⟧` in the provider's request log, if one is kept.
+- **Rollback.** Re-apply the previous definition: the `CREATE OR REPLACE FUNCTION public.inbox_worker_load` block of
+  `20261218120000_inbox_s1_fixes.sql` with its `REVOKE` and `GRANT` lines. The worker then passes no names (the detector
+  still finds what it finds without them). Nothing was stored, so nothing needs cleaning.
+- Evidence: `supabase/tests/gdpr-known-names.test.mjs`.
+- **The detector changes of the same branch (R-02, `docs/gdpr/REDTEAM_1.md`).** No migration: they ship with
+  `inbox-worker`, `parse-receipt` and `trip-ai`. Placeholders change, so an overnight import submitted before the deploy
+  and read after it goes to review uncharged (the same digest check), and a device's photo plan made before the
+  deploy gets one `REDACTION_STALE` 409 and plans again. No placeholder kind was added, so the redaction plan's `kind`
+  list is unchanged.
 
 ## Smoke and lifecycle checks
 
@@ -1288,7 +2334,45 @@ drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
 - Verify backups and a restore in an isolated environment, realtime publication
   delivery and app account-switch isolation on physical Apple devices.
 
+
+## Smart Inbox digest and urgent alerts (`20261218120100_inbox_notify`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-13 (wire contract:
+`docs/universal-inbox/CONTRACT.md` §16.6). It needs `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`. Push it
+with the inbox migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1), and deploy `inbox-worker` from the
+same commit. `list-notify` is unchanged (its APNs code moved to `_shared/push.ts`; redeploy it with the next release).
+
+- **What applying it does.** Adds `inbox_notify_context(p_owner)` and `inbox_notify_owners(p_limit)`, both EXECUTE to
+  `service_role` only. They read; they change no row, policy or grant.
+- **What the worker does with them.** An instant pass runs the notifier at most once in five minutes per isolate
+  (`inbox-worker/notify.ts`). It sends only when the `notify:digest` or `notify:urgent` flag is on for the account and the
+  APNs secrets (`APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID`) are set on `inbox-worker`; without
+  them nothing is claimed. Both flags are off as seeded. Android devices (S2-21) are sent through FCM when `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` and `FCM_PRIVATE_KEY` are set on `inbox-worker` too, and skipped without them.
+- **Rollout check.** Turn `notify:urgent` on for the beta first, set the secrets, and watch the worker's `notify` log line
+  (counts only).
+
 Configure website release URL and pinned SFTP host keys separately per
 [web/README.md](../web/README.md). Neither placeholder URLs nor absent Apple
 credentials are release-ready. Repository branch-rule protection requires a
 repository administrator; access for this session is not administrative.
+
+## Smart Inbox loose ends (`20261218120200_inbox_loose_ends`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-20. It needs
+`20261218110000_inbox_rules`, `20261218110200_inbox_ops` and `20261218120000_inbox_s1_fixes`. Push it with the inbox
+migrations, only when the owner approves them (`BLOCKERS.md` B6 item 1). It replaces three functions in place and adds
+no table, column or grant.
+
+- **Rules learn from shared pages.** `inbox_submit_core` keeps the page a capture was shared from as
+  `inbox_imports.source->>'source_url'`, but `inbox_record_rule_evidence` and `inbox_rule_from_action` read
+  `source->>'url'`, so a host rule never learned from a shared page. Both now read `source_url`. The TypeScript engine
+  (`rules.ts` `scopesOf`, fed `source_url` by the pipeline) already agreed. Evidence recorded before the migration is
+  not rewritten; the next decision on an import re-records it.
+- **A lazy requeue.** `inbox_requeue_dead` no longer reserves a task. The job goes back pending with no task and the
+  import queued in the job's lane; the worker reserves through `inbox_reserve_for_job` just before its first model
+  call, as for a new capture. The skips `quota_exhausted` and `spend_cap` are gone from the requeue (the hold happens
+  at the worker, with the usual `quota_held` import).
+
+Code and scripts that ship with it, with no SQL: an ICS cancellation notice reaches reconciliation as a cancellation
+(`trip.cancel_plans`, always review); the cron lane has its own kick secret (see "Separate cron kick secret" under
+"Smart Inbox review follow-ups"); the iOS share-extension test and the scanned-PDF OCR fallback.

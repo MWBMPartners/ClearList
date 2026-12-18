@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.IdTokenProvider
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.Nonce
 import com.mwbm.clearlist.core.network.SupabaseError
 import kotlinx.coroutines.CoroutineScope
@@ -134,9 +134,9 @@ public class SignInFlow(
                 mutableState.value = SignInState()
                 throw e
             } catch (e: SupabaseError) {
-                show(e.message.orEmpty())
+                show(ErrorText.message(e))
             } catch (e: IOException) {
-                show(NetworkErrorText.of(e))
+                show(ErrorText.message(e))
             }
         }
     }
@@ -154,7 +154,7 @@ public class SignInFlow(
     }
 
     public companion object {
-        public const val GOOGLE_UNAVAILABLE: String = "Sign in with Google isn't set up in this build of Clearlist."
+        public const val GOOGLE_UNAVAILABLE: String = "Sign in with Google isn't set up in this build of ClearList."
         public const val GOOGLE_INCOMPLETE: String = "Google sign-in returned incomplete credentials."
         public const val NO_GOOGLE_ACCOUNT: String = "There's no Google account on this device. Add one in Settings, then try again."
     }

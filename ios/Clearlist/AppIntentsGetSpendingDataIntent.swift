@@ -25,8 +25,8 @@ struct GetSpendingDataIntent: AppIntent {
             return .result(dialog: "No spending data available. Scan some receipts in ClearList first.")
         }
 
-        let trips = summary.thisMonthTripCount
-        var msg = "This month: \(summary.thisMonthTotal.asCurrency) across \(trips) trip\(trips == 1 ? "" : "s"). Last month: \(summary.lastMonthTotal.asCurrency)."
+        let shops = String(AttributedString(localized: "^[\(summary.thisMonthTripCount) shop](inflect: true)").characters)
+        var msg = "This month: \(summary.thisMonthTotal.asCurrency) across \(shops). Last month: \(summary.lastMonthTotal.asCurrency)."
 
         if let cats = aiExportBlob()?.spending?.categoryBreakdown?.prefix(3), !cats.isEmpty {
             let topCats = cats.map { "\($0.category) (\(spokenInt($0.percentage))%)" }.joined(separator: ", ")

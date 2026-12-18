@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.network.AccountTransitions
+import com.mwbm.clearlist.core.sync.PushKeyRing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -22,6 +24,10 @@ public class SharedListAccountTransitions(
     private val settings: AppSettings? = null,
     /** The stored travel times and call counts (their coordinates are the account's trips'), which go when the account is deleted. */
     private val travelEtas: () -> TravelEtaStore? = { null },
+    /** The Smart Inbox's outbox and capture key, which go when the account is deleted (iOS `InboxStore.forget`). */
+    private val inbox: () -> InboxAccountLifecycle? = { null },
+    /** The end-to-end push keys, which go when the account is deleted (PUSH_E2E.md section 4.1). */
+    private val pushKeys: () -> PushKeyRing? = { null },
     private val engine: () -> SharedListSyncEngine,
 ) : AccountTransitions {
     override fun prepare() {
@@ -36,6 +42,8 @@ public class SharedListAccountTransitions(
     override suspend fun removeDeletedAccountData(scope: String) {
         engine().removeDeletedAccountData(scope)
         travelEtas()?.clear()
+        inbox()?.forget(scope)
+        pushKeys()?.deleteAll()
     }
 
     override fun deletionStarted() {

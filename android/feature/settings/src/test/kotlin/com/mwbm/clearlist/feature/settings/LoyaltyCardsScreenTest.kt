@@ -134,7 +134,7 @@ class LoyaltyCardsScreenTest {
     fun `Delete asks first, names the card, and deletes it only once confirmed`() {
         show()
         customAction(row("Lidl Plus"), "Delete")
-        compose.onNodeWithText("Delete \"Lidl Plus\"?").assertExists()
+        compose.onNodeWithText("Delete “Lidl Plus”?").assertExists()
         compose.onNodeWithText("The card number and points settings will be removed. This can't be undone.").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
@@ -153,7 +153,7 @@ class LoyaltyCardsScreenTest {
         customAction(row("Lidl Plus"), "Delete")
         state = state.copy(cards = state.cards - LoyaltySamples.LIDL)
         compose.waitForIdle()
-        compose.onNodeWithText("Delete \"card\"?").assertExists()
+        compose.onNodeWithText("Delete “card”?").assertExists()
     }
 
     @Test
@@ -194,8 +194,8 @@ class LoyaltyCardsScreenTest {
     fun `with no cards it says so and Add Card opens Add Loyalty Card, as the bar's + does`() {
         show(LoyaltySamples.EMPTY)
         compose.onNodeWithText("No Loyalty Cards").assertExists()
-        compose.onNodeWithText("Add your loyalty cards to track\npoints earned from receipts.").assertExists()
-        compose.onNode(hasText("Add Card") and hasClickAction()).performClick()
+        compose.onNodeWithText("Add your loyalty cards to track points earned from receipts.").assertExists()
+        compose.onNode(hasText("Add Card…") and hasClickAction()).performClick()
         compose.waitUntil(3_000) { heading("Add Loyalty Card") }
         compose.onNodeWithText("Cancel").performClick()
         compose.waitUntil(3_000) { !heading("Add Loyalty Card") }
@@ -236,7 +236,7 @@ class LoyaltyCardsScreenTest {
         compose.onNodeWithContentDescription("Card Name").performTextInput("Gym")
         compose.onNode(hasText("Custom") and isButton()).assertIsSelected()
         compose.onNodeWithContentDescription("Store Name").performTextInput("PureGym")
-        compose.onNodeWithContentDescription("Card Number (optional)").performTextInput("123456")
+        compose.onNodeWithContentDescription("Card Number (Optional)").performTextInput("123456")
         compose.onNodeWithContentDescription("Points per £1").performScrollTo().performTextReplacement("2.5")
         save.assertIsEnabled().performClick()
         compose.waitUntil(3_000) { !heading("Add Loyalty Card") }
@@ -258,7 +258,7 @@ class LoyaltyCardsScreenTest {
         compose.onNodeWithContentDescription("Add Card").performClick()
         compose.waitUntil(3_000) { heading("Add Loyalty Card") }
         compose.onNodeWithText("Points per €1").performScrollTo().assertExists()
-        compose.onNodeWithText("Point value (cents)").assertExists()
+        compose.onNodeWithText("Point Value (cents)").assertExists()
     }
 
     @Test

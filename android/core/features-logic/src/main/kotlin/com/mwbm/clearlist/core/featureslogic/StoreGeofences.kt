@@ -32,7 +32,7 @@ public enum class FixStep { WAIT_FOR_ACCESS, REQUEST, FAIL }
 public enum class LocationProblem(
     public val message: String,
 ) {
-    DENIED("Location access is off for Clearlist. Turn it on in Settings to save stores and get arrival alerts."),
+    DENIED("Location access is off for ClearList. Turn it on in Settings to save stores and get arrival alerts."),
     NEEDS_ALWAYS("Arrival alerts need location access set to \u201CAllow all the time\u201D. You can change this in Settings."),
     NO_FIX("Couldn't find your current location. Check your signal and try again."),
 }

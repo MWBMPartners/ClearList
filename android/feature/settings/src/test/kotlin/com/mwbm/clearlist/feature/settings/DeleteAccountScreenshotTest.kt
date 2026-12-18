@@ -15,7 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Account ▸ Delete Account in each style, light and dark, beside docs/ios-reference/settings/ (tools/
  * ios_gallery_account.patch, tools/capture_ios_components.sh): the signed-in account section (settings-account) and with
- * a deletion pending (settings-account-pending), "Delete your Clearlist account permanently?" (settings-delete-confirm),
+ * a deletion pending (settings-account-pending), "Delete your ClearList account permanently?" (settings-delete-confirm),
  * and the Delete Account sheet as it opens (settings-delete), sending (settings-delete-deleting), pending
  * (settings-delete-pending) and after a failed retry (settings-delete-error). iOS's account is an Apple one; Android
  * signs in with Google only, so the sheet's words and button are Google's. Also M12f's "Back up unassigned personal
@@ -73,7 +73,7 @@ class DeleteAccountScreenshotTest(
         compose.captureScreen(path("settings-delete-confirm"))
     }
 
-    /** M12f: "Back up unassigned personal lists?", Material's alert over Settings. */
+    /** M12f: "Back Up Unassigned Personal Lists?", Material's alert over Settings. */
     @Test
     fun backup() {
         compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.account(style, dark), confirmingBackup = true) }

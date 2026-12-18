@@ -1,0 +1,1979 @@
+{
+  "comment": "Smart Inbox proactive-check vectors (S2-05; docs/universal-inbox/CONTRACT.md section 18). Shared by supabase/tests/inbox-checks.test.mjs and ios/ClearlistTests/InboxChecksTests.swift; the two copies must stay identical. Each case runs the checks on `input` and expects exactly `expected`, in order.",
+  "version": 1,
+  "cases": [
+    {
+      "name": "overlap: two plans clash tomorrow (urgent)",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "a",
+                "title": "Walking tour",
+                "kind": "event",
+                "starts_at": "2026-03-11T10:00:00+00:00",
+                "ends_at": "2026-03-11T12:00:00+00:00"
+              },
+              {
+                "id": "b",
+                "title": "Lunch at Time Out",
+                "kind": "event",
+                "starts_at": "2026-03-11T11:30:00+00:00",
+                "ends_at": "2026-03-11T13:00:00+00:00"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "overlap:t1",
+          "check": "overlap",
+          "severity": "urgent",
+          "message": "Walking tour and Lunch at Time Out overlap by 30 minutes on Lisbon. Check the times.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "a",
+            "b"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "overlap: 10 minutes is under the threshold",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "a",
+                "title": "Tour",
+                "starts_at": "2026-03-11T10:00:00Z",
+                "ends_at": "2026-03-11T12:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Lunch",
+                "starts_at": "2026-03-11T11:50:00Z",
+                "ends_at": "2026-03-11T13:00:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "overlap: exactly 15 minutes counts, far away is digest",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Rome",
+            "plans": [
+              {
+                "id": "a",
+                "title": "Museum",
+                "starts_at": "2026-04-20T10:00:00+02:00",
+                "ends_at": "2026-04-20T12:00:00+02:00"
+              },
+              {
+                "id": "b",
+                "title": "Coffee",
+                "starts_at": "2026-04-20T11:45:00+02:00",
+                "ends_at": "2026-04-20T12:30:00+02:00"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "overlap:t1",
+          "check": "overlap",
+          "severity": "digest",
+          "message": "Museum and Coffee overlap by 15 minutes on Rome. Check the times.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "a",
+            "b"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "overlap: a stay never overlaps",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Rome",
+            "plans": [
+              {
+                "id": "h",
+                "title": "Hotel Roma",
+                "kind": "hotel",
+                "starts_at": "2026-04-20T15:00:00+02:00",
+                "ends_at": "2026-04-22T11:00:00+02:00"
+              },
+              {
+                "id": "b",
+                "title": "Dinner",
+                "starts_at": "2026-04-20T19:00:00+02:00",
+                "ends_at": "2026-04-20T21:00:00+02:00"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "overlap: offsets are compared as instants, not wall clocks",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Hop",
+            "plans": [
+              {
+                "id": "a",
+                "title": "Flight to Paris",
+                "kind": "flight",
+                "starts_at": "2026-05-01T09:00:00+01:00",
+                "ends_at": "2026-05-01T11:00:00+02:00"
+              },
+              {
+                "id": "b",
+                "title": "Taxi",
+                "kind": "other",
+                "starts_at": "2026-05-01T09:30:00+00:00",
+                "ends_at": "2026-05-01T10:30:00+00:00"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "overlap: several pairs are one finding",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Big trip",
+            "plans": [
+              {
+                "id": "a",
+                "title": "One",
+                "starts_at": "2026-05-01T09:00:00Z",
+                "ends_at": "2026-05-01T11:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Two",
+                "starts_at": "2026-05-01T10:00:00Z",
+                "ends_at": "2026-05-01T12:00:00Z"
+              },
+              {
+                "id": "c",
+                "title": "Three",
+                "starts_at": "2026-05-01T10:30:00Z",
+                "ends_at": "2026-05-01T11:00:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "overlap:t1",
+          "check": "overlap",
+          "severity": "digest",
+          "message": "3 pairs of plans overlap on Big trip. The biggest clash is One and Two, by 1 hour. Check the times.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "a",
+            "b",
+            "c"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "overlap: a past trip is skipped",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Old",
+            "plans": [
+              {
+                "id": "a",
+                "title": "One",
+                "starts_at": "2026-03-01T09:00:00Z",
+                "ends_at": "2026-03-01T11:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Two",
+                "starts_at": "2026-03-01T10:00:00Z",
+                "ends_at": "2026-03-01T12:00:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "overlap: plans with no end time are skipped",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Open",
+            "plans": [
+              {
+                "id": "a",
+                "title": "One",
+                "starts_at": "2026-05-01T09:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Two",
+                "starts_at": "2026-05-01T09:30:00Z",
+                "ends_at": "2026-05-01T12:00:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "gap: late arrival on the day a stay begins",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight BA 502",
+                "kind": "flight",
+                "starts_at": "2026-03-12T19:30:00Z",
+                "ends_at": "2026-03-12T22:15:00Z"
+              },
+              {
+                "id": "h",
+                "title": "Hotel Lumiere, Lisbon",
+                "kind": "hotel",
+                "start_date": "2026-03-12",
+                "end_date": "2026-03-14"
+              },
+              {
+                "id": "r",
+                "title": "Flight home",
+                "kind": "flight",
+                "starts_at": "2026-03-14T18:00:00Z",
+                "ends_at": "2026-03-14T20:30:00Z"
+              }
+            ],
+            "start_date": "2026-03-12",
+            "end_date": "2026-03-14"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "arrival_gap:t1",
+          "check": "arrival_gap",
+          "severity": "urgent",
+          "message": "Flight BA 502 gets in at 22:15, late for check-in at Hotel Lumiere, Lisbon. Ask the stay if you can check in late.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "f",
+            "h"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gap: arrival at 21:59 is fine",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight BA 502",
+                "kind": "flight",
+                "starts_at": "2026-03-12T19:30:00Z",
+                "ends_at": "2026-03-12T21:59:00Z"
+              },
+              {
+                "id": "h",
+                "title": "Hotel Lumiere",
+                "kind": "hotel",
+                "start_date": "2026-03-12",
+                "end_date": "2026-03-14"
+              },
+              {
+                "id": "r",
+                "title": "Flight home",
+                "kind": "flight",
+                "starts_at": "2026-03-14T18:00:00Z",
+                "ends_at": "2026-03-14T20:30:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "gap: a night with no stay (digest)",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Alps",
+            "plans": [
+              {
+                "id": "h1",
+                "title": "Chalet Bellevue",
+                "kind": "hotel",
+                "start_date": "2026-06-01",
+                "end_date": "2026-06-03"
+              },
+              {
+                "id": "h2",
+                "title": "Hotel Mont Blanc",
+                "kind": "hotel",
+                "start_date": "2026-06-05",
+                "end_date": "2026-06-07"
+              },
+              {
+                "id": "r",
+                "title": "Train home",
+                "kind": "train",
+                "starts_at": "2026-06-07T10:00:00Z",
+                "ends_at": "2026-06-07T14:00:00Z"
+              }
+            ],
+            "start_date": "2026-06-01",
+            "end_date": "2026-06-07"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "arrival_gap:t1",
+          "check": "arrival_gap",
+          "severity": "digest",
+          "message": "Alps has no stay for the nights of 3 Jun to 4 Jun. Add one if you need it.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gap: a stay with no end day means the nights can't be judged",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Alps",
+            "plans": [
+              {
+                "id": "h1",
+                "title": "Chalet Bellevue",
+                "kind": "hotel",
+                "start_date": "2026-06-01"
+              },
+              {
+                "id": "e",
+                "title": "Ski day",
+                "start_date": "2026-06-04"
+              }
+            ],
+            "start_date": "2026-06-01",
+            "end_date": "2026-06-07"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "gap: an overnight flight covers its night",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Tokyo",
+            "plans": [
+              {
+                "id": "h1",
+                "title": "Park Hotel",
+                "kind": "hotel",
+                "start_date": "2026-06-01",
+                "end_date": "2026-06-03"
+              },
+              {
+                "id": "f",
+                "title": "Flight JL 44",
+                "kind": "flight",
+                "starts_at": "2026-06-03T20:00:00+01:00",
+                "ends_at": "2026-06-04T16:00:00+09:00"
+              },
+              {
+                "id": "h2",
+                "title": "Sakura Hotel",
+                "kind": "hotel",
+                "start_date": "2026-06-04",
+                "end_date": "2026-06-06"
+              },
+              {
+                "id": "r",
+                "title": "Flight home",
+                "kind": "flight",
+                "starts_at": "2026-06-06T12:00:00+09:00",
+                "ends_at": "2026-06-06T22:00:00+01:00"
+              }
+            ],
+            "start_date": "2026-06-01",
+            "end_date": "2026-06-06"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "gap: late arrival and a missing night make one finding, urgent",
+      "input": {
+        "today": "2026-03-12",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight BA 502",
+                "kind": "flight",
+                "starts_at": "2026-03-12T19:30:00Z",
+                "ends_at": "2026-03-12T23:10:00Z"
+              },
+              {
+                "id": "h",
+                "title": "Hotel Lumiere, Lisbon",
+                "kind": "hotel",
+                "start_date": "2026-03-12",
+                "end_date": "2026-03-13"
+              },
+              {
+                "id": "r",
+                "title": "Flight home",
+                "kind": "flight",
+                "starts_at": "2026-03-15T18:00:00Z",
+                "ends_at": "2026-03-15T20:30:00Z"
+              }
+            ],
+            "start_date": "2026-03-12",
+            "end_date": "2026-03-15"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "arrival_gap:t1",
+          "check": "arrival_gap",
+          "severity": "urgent",
+          "message": "Flight BA 502 gets in at 23:10, late for check-in at Hotel Lumiere, Lisbon. Ask the stay if you can check in late. Lisbon has no stay for the nights of 13 Mar to 14 Mar. Add one if you need it.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "f",
+            "h"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gap: a trip with no stays says nothing about nights",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Day out",
+            "plans": [
+              {
+                "id": "e",
+                "title": "Museum",
+                "start_date": "2026-06-01"
+              }
+            ],
+            "start_date": "2026-06-01",
+            "end_date": "2026-06-04"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "gap: a trip over a year isn't walked night by night (S2-18)",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Alps",
+            "plans": [
+              {
+                "id": "h1",
+                "title": "Chalet Bellevue",
+                "kind": "hotel",
+                "start_date": "2026-06-01",
+                "end_date": "2026-06-03"
+              },
+              {
+                "id": "e",
+                "title": "Museum",
+                "start_date": "2027-06-05"
+              }
+            ],
+            "start_date": "2026-06-01",
+            "end_date": "2027-06-05"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "missing: a flight out and no way back (digest)",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight to Lisbon",
+                "kind": "flight",
+                "starts_at": "2026-04-01T08:00:00+01:00",
+                "ends_at": "2026-04-01T11:00:00+01:00"
+              },
+              {
+                "id": "h",
+                "title": "Hotel Lumiere",
+                "kind": "hotel",
+                "start_date": "2026-04-01",
+                "end_date": "2026-04-06"
+              }
+            ],
+            "start_date": "2026-04-01",
+            "end_date": "2026-04-06"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "missing_segment:t1",
+          "check": "missing_segment",
+          "severity": "digest",
+          "message": "There's no flight or train home after Flight to Lisbon. The trip runs to 6 Apr. Add it if you've booked it.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "f"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "missing: a return flight exists",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight to Lisbon",
+                "kind": "flight",
+                "starts_at": "2026-04-01T08:00:00+01:00",
+                "ends_at": "2026-04-01T11:00:00+01:00"
+              },
+              {
+                "id": "g",
+                "title": "Flight home",
+                "kind": "flight",
+                "starts_at": "2026-04-06T18:00:00+01:00",
+                "ends_at": "2026-04-06T20:30:00+01:00"
+              },
+              {
+                "id": "h",
+                "title": "Hotel Lumiere",
+                "kind": "hotel",
+                "start_date": "2026-04-01",
+                "end_date": "2026-04-06"
+              }
+            ],
+            "start_date": "2026-04-01",
+            "end_date": "2026-04-06"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "missing: leaving tomorrow with no way back (urgent)",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight to Lisbon",
+                "kind": "flight",
+                "starts_at": "2026-03-11T08:00:00+00:00",
+                "ends_at": "2026-03-11T11:00:00+00:00"
+              }
+            ],
+            "start_date": "2026-03-11",
+            "end_date": "2026-03-15"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "missing_segment:t1",
+          "check": "missing_segment",
+          "severity": "urgent",
+          "message": "There's no flight or train home after Flight to Lisbon. The trip runs to 15 Mar. Add it if you've booked it.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "f"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "missing: a trip more than 120 days away is left alone",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Far",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight to Lima",
+                "kind": "flight",
+                "starts_at": "2026-09-01T08:00:00Z",
+                "ends_at": "2026-09-01T18:00:00Z"
+              }
+            ],
+            "start_date": "2026-09-01",
+            "end_date": "2026-09-10"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "missing: a stay in a city nothing goes to",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Iberia",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight to Lisbon",
+                "kind": "flight",
+                "starts_at": "2026-04-01T08:00:00+01:00",
+                "ends_at": "2026-04-01T11:00:00+01:00",
+                "place": "Lisbon Airport, Lisbon"
+              },
+              {
+                "id": "g",
+                "title": "Flight home",
+                "kind": "flight",
+                "starts_at": "2026-04-08T08:00:00+01:00",
+                "ends_at": "2026-04-08T11:00:00+01:00",
+                "place": "Heathrow, London"
+              },
+              {
+                "id": "h0",
+                "title": "Hotel Lisboa, Lisbon",
+                "kind": "hotel",
+                "start_date": "2026-04-01",
+                "end_date": "2026-04-04",
+                "place": "Hotel Lisboa, Lisbon"
+              },
+              {
+                "id": "h",
+                "title": "Hotel Sol, Seville",
+                "kind": "hotel",
+                "start_date": "2026-04-04",
+                "end_date": "2026-04-08",
+                "place": "Hotel Sol, Seville"
+              }
+            ],
+            "start_date": "2026-04-01",
+            "end_date": "2026-04-08"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "missing_segment:t1",
+          "check": "missing_segment",
+          "severity": "digest",
+          "message": "Hotel Sol, Seville is in Seville, but no flight or train goes there. Add it if you've booked it.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "h"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "missing: a journey with no place means nothing is claimed",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Iberia",
+            "plans": [
+              {
+                "id": "f",
+                "title": "Flight to Lisbon",
+                "kind": "flight",
+                "starts_at": "2026-04-01T08:00:00+01:00",
+                "ends_at": "2026-04-01T11:00:00+01:00"
+              },
+              {
+                "id": "g",
+                "title": "Flight home",
+                "kind": "flight",
+                "starts_at": "2026-04-08T08:00:00+01:00",
+                "ends_at": "2026-04-08T11:00:00+01:00"
+              },
+              {
+                "id": "h0",
+                "title": "Hotel Lisboa, Lisbon",
+                "kind": "hotel",
+                "start_date": "2026-04-01",
+                "end_date": "2026-04-04",
+                "place": "Hotel Lisboa, Lisbon"
+              },
+              {
+                "id": "h",
+                "title": "Hotel Sol, Seville",
+                "kind": "hotel",
+                "start_date": "2026-04-04",
+                "end_date": "2026-04-08",
+                "place": "Hotel Sol, Seville"
+              }
+            ],
+            "start_date": "2026-04-01",
+            "end_date": "2026-04-08"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "kinds: read from the title when none is given",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Kinds",
+            "plans": [
+              {
+                "id": "a",
+                "title": "Eurostar to Paris",
+                "starts_at": "2026-05-01T09:00:00Z",
+                "ends_at": "2026-05-01T11:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Airbnb in Paris",
+                "start_date": "2026-05-01",
+                "end_date": "2026-05-03"
+              },
+              {
+                "id": "c",
+                "title": "Dinner",
+                "starts_at": "2026-05-01T10:00:00Z",
+                "ends_at": "2026-05-01T12:00:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "overlap:t1",
+          "check": "overlap",
+          "severity": "digest",
+          "message": "Eurostar to Paris and Dinner overlap by 1 hour on Kinds. Check the times.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "a",
+            "c"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "receipts: a duplicate pair",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r2",
+            "merchant": "Tesco Express",
+            "date": "2026-03-08",
+            "currency": "GBP",
+            "total_minor": 1250
+          },
+          {
+            "id": "r1",
+            "merchant": "tesco  express!",
+            "date": "2026-03-08",
+            "currency": "GBP",
+            "total_minor": 1250
+          },
+          {
+            "id": "r3",
+            "merchant": "Tesco Express",
+            "date": "2026-03-08",
+            "currency": "GBP",
+            "total_minor": 1260
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "duplicate_receipt:r1+r2",
+          "check": "duplicate_receipt",
+          "severity": "digest",
+          "message": "tesco express! on 8 Mar looks recorded twice for £12.50. Delete the extra if it's a repeat.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1",
+            "r2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "receipts: three of a kind, other day and other total are apart",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Pret",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 845
+          },
+          {
+            "id": "r2",
+            "merchant": "Pret",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 845
+          },
+          {
+            "id": "r3",
+            "merchant": "Pret",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 845
+          },
+          {
+            "id": "r4",
+            "merchant": "Pret",
+            "date": "2026-03-08",
+            "currency": "GBP",
+            "total_minor": 845
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "duplicate_receipt:r1+r2+r3",
+          "check": "duplicate_receipt",
+          "severity": "digest",
+          "message": "Pret on 9 Mar looks recorded 3 times for £8.45. Delete the extra if it's a repeat.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1",
+            "r2",
+            "r3"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "receipts: under 3.00 is too small to flag",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Kiosk",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 250
+          },
+          {
+            "id": "r2",
+            "merchant": "Kiosk",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 250
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "receipts: 46 days old is left alone, 45 still counts",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Argos",
+            "date": "2026-01-23",
+            "currency": "GBP",
+            "total_minor": 4999
+          },
+          {
+            "id": "r2",
+            "merchant": "Argos",
+            "date": "2026-01-23",
+            "currency": "GBP",
+            "total_minor": 4999
+          },
+          {
+            "id": "r3",
+            "merchant": "Boots",
+            "date": "2026-01-24",
+            "currency": "GBP",
+            "total_minor": 1000
+          },
+          {
+            "id": "r4",
+            "merchant": "Boots",
+            "date": "2026-01-24",
+            "currency": "GBP",
+            "total_minor": 1000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "duplicate_receipt:r3+r4",
+          "check": "duplicate_receipt",
+          "severity": "digest",
+          "message": "Boots on 24 Jan looks recorded twice for £10.00. Delete the extra if it's a repeat.",
+          "link": {
+            "kind": "receipt",
+            "id": "r3"
+          },
+          "refs": [
+            "r3",
+            "r4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "receipts: different currency is not a duplicate",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Cafe",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 1000
+          },
+          {
+            "id": "r2",
+            "merchant": "Cafe",
+            "date": "2026-03-09",
+            "currency": "EUR",
+            "total_minor": 1000
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "totals: items above the total with no subtotal",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Lidl",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 2000,
+            "items": [
+              {
+                "total_minor": 1500
+              },
+              {
+                "total_minor": 1200
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "receipt_total:r1",
+          "check": "receipt_total",
+          "severity": "digest",
+          "message": "Lidl on 9 Mar: the items add up to £27.00, more than the total of £20.00. A discount would explain it. Check the receipt.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "totals: items well under the total",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Cafe Roma",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 5000,
+            "items": [
+              {
+                "total_minor": 1500
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "receipt_total:r1",
+          "check": "receipt_total",
+          "severity": "digest",
+          "message": "Cafe Roma on 9 Mar: the items add up to £15.00, well under the total of £50.00. An item may be missing. Check the receipt.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "totals: a service charge on a restaurant bill is fine",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Bistro",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 5500,
+            "items": [
+              {
+                "total_minor": 2500
+              },
+              {
+                "total_minor": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "totals: subtotal and tax disagree with the total",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Currys",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 12000,
+            "subtotal_minor": 10000,
+            "tax_minor": 1000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "receipt_total:r1",
+          "check": "receipt_total",
+          "severity": "digest",
+          "message": "Currys on 9 Mar: the subtotal and tax come to £110.00, but the total says £120.00. Check the receipt.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "totals: subtotal, tax and tip agree",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Currys",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 12000,
+            "subtotal_minor": 10000,
+            "tax_minor": 1000,
+            "extra_minor": 1000
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "totals: items disagree with the subtotal; two receipts group",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r2",
+            "merchant": "Spar",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 3000,
+            "subtotal_minor": 3000,
+            "items": [
+              {
+                "total_minor": 1000
+              },
+              {
+                "total_minor": 1000
+              }
+            ]
+          },
+          {
+            "id": "r1",
+            "merchant": "Aldi",
+            "date": "2026-03-07",
+            "currency": "GBP",
+            "total_minor": 4000,
+            "subtotal_minor": 4000,
+            "items": [
+              {
+                "total_minor": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "receipt_total:r1+r2",
+          "check": "receipt_total",
+          "severity": "digest",
+          "message": "2 receipts have totals that don't add up. The first is Aldi on 7 Mar: the items add up to £20.00, but the subtotal says £40.00. Check them.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1",
+            "r2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "totals: within tolerance is fine",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Aldi",
+            "date": "2026-03-07",
+            "currency": "GBP",
+            "total_minor": 4000,
+            "subtotal_minor": 4000,
+            "items": [
+              {
+                "total_minor": 1990
+              },
+              {
+                "total_minor": 2005
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "totals: yen has no decimals",
+      "input": {
+        "today": "2026-03-10",
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Ramen",
+            "date": "2026-03-09",
+            "currency": "JPY",
+            "total_minor": 3000,
+            "items": [
+              {
+                "total_minor": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "receipt_total:r1",
+          "check": "receipt_total",
+          "severity": "digest",
+          "message": "Ramen on 9 Mar: the items add up to JPY 5,000, more than the total of JPY 3,000. A discount would explain it. Check the receipt.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "recipe: some ingredients are on a list",
+      "input": {
+        "today": "2026-03-10",
+        "recipes": [
+          {
+            "id": "c1",
+            "title": "Pad Thai",
+            "added_on": "2026-03-08",
+            "ingredients": [
+              "200g rice noodles",
+              "2 tbsp fish sauce",
+              "1 lime",
+              "3 cloves garlic",
+              "100g peanuts"
+            ]
+          }
+        ],
+        "list_items": [
+          {
+            "name": "Limes",
+            "list_id": "l1"
+          },
+          {
+            "name": "Garlic",
+            "list_id": "l1"
+          },
+          {
+            "name": "Milk",
+            "list_id": "l1"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "recipe_suggestion:c1",
+          "check": "recipe_suggestion",
+          "severity": "digest",
+          "message": "Pad Thai: 2 of 5 ingredients seem to be on a shopping list already. ClearList doesn't know what's in your cupboard, so check what you have first.",
+          "link": {
+            "kind": "recipe",
+            "id": "c1"
+          },
+          "refs": [
+            "c1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "recipe: nothing is on a list",
+      "input": {
+        "today": "2026-03-10",
+        "recipes": [
+          {
+            "id": "c1",
+            "title": "Dal",
+            "added_on": "2026-03-10",
+            "ingredients": [
+              "1 cup red lentils",
+              "1 onion",
+              "2 tsp turmeric"
+            ]
+          }
+        ],
+        "list_items": []
+      },
+      "expected": [
+        {
+          "id": "recipe_suggestion:c1",
+          "check": "recipe_suggestion",
+          "severity": "digest",
+          "message": "Dal: none of its 3 ingredients are on a shopping list yet. ClearList doesn't know what's in your cupboard, so check what you have first.",
+          "link": {
+            "kind": "recipe",
+            "id": "c1"
+          },
+          "refs": [
+            "c1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "recipe: a collected item is not counted",
+      "input": {
+        "today": "2026-03-10",
+        "recipes": [
+          {
+            "id": "c1",
+            "title": "Dal",
+            "added_on": "2026-03-10",
+            "ingredients": [
+              "1 cup red lentils",
+              "1 onion",
+              "2 tsp turmeric"
+            ]
+          }
+        ],
+        "list_items": [
+          {
+            "name": "Onions",
+            "collected": true
+          },
+          {
+            "name": "Red lentils"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "recipe_suggestion:c1",
+          "check": "recipe_suggestion",
+          "severity": "digest",
+          "message": "Dal: 1 of 3 ingredients seems to be on a shopping list already. ClearList doesn't know what's in your cupboard, so check what you have first.",
+          "link": {
+            "kind": "recipe",
+            "id": "c1"
+          },
+          "refs": [
+            "c1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "recipe: everything is on a list, so nothing is said",
+      "input": {
+        "today": "2026-03-10",
+        "recipes": [
+          {
+            "id": "c1",
+            "title": "Dal",
+            "added_on": "2026-03-10",
+            "ingredients": [
+              "1 cup red lentils",
+              "1 onion",
+              "2 tsp turmeric"
+            ]
+          }
+        ],
+        "list_items": [
+          {
+            "name": "Lentils"
+          },
+          {
+            "name": "Onions"
+          },
+          {
+            "name": "Turmeric"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "recipe: an old recipe or a short one is left alone",
+      "input": {
+        "today": "2026-03-10",
+        "recipes": [
+          {
+            "id": "c1",
+            "title": "Old",
+            "added_on": "2026-02-20",
+            "ingredients": [
+              "a flour",
+              "b flour",
+              "c flour",
+              "d flour"
+            ]
+          },
+          {
+            "id": "c2",
+            "title": "Tiny",
+            "added_on": "2026-03-10",
+            "ingredients": [
+              "1 egg",
+              "salt"
+            ]
+          }
+        ],
+        "list_items": []
+      },
+      "expected": []
+    },
+    {
+      "name": "recipe: several are one finding",
+      "input": {
+        "today": "2026-03-10",
+        "recipes": [
+          {
+            "id": "c2",
+            "title": "Dal",
+            "added_on": "2026-03-10",
+            "ingredients": [
+              "lentils",
+              "onion",
+              "turmeric"
+            ]
+          },
+          {
+            "id": "c1",
+            "title": "Curry",
+            "added_on": "2026-03-09",
+            "ingredients": [
+              "chicken",
+              "onion",
+              "rice"
+            ]
+          }
+        ],
+        "list_items": []
+      },
+      "expected": [
+        {
+          "id": "recipe_suggestion:c1+c2",
+          "check": "recipe_suggestion",
+          "severity": "digest",
+          "message": "2 recipes you saved lately have ingredients that aren't on a shopping list. ClearList doesn't know what's in your cupboard, so check what you have first.",
+          "link": {
+            "kind": "recipe",
+            "id": "c1"
+          },
+          "refs": [
+            "c1",
+            "c2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "order: urgent first, then by check",
+      "input": {
+        "today": "2026-03-10",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Rome",
+            "plans": [
+              {
+                "id": "a",
+                "title": "One",
+                "starts_at": "2026-05-01T09:00:00Z",
+                "ends_at": "2026-05-01T11:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Two",
+                "starts_at": "2026-05-01T10:00:00Z",
+                "ends_at": "2026-05-01T12:00:00Z"
+              }
+            ]
+          },
+          {
+            "id": "t2",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "a2",
+                "title": "Tour",
+                "starts_at": "2026-03-11T10:00:00Z",
+                "ends_at": "2026-03-11T12:00:00Z"
+              },
+              {
+                "id": "b2",
+                "title": "Lunch",
+                "starts_at": "2026-03-11T11:00:00Z",
+                "ends_at": "2026-03-11T13:00:00Z"
+              }
+            ]
+          }
+        ],
+        "receipts": [
+          {
+            "id": "r1",
+            "merchant": "Pret",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 845
+          },
+          {
+            "id": "r2",
+            "merchant": "Pret",
+            "date": "2026-03-09",
+            "currency": "GBP",
+            "total_minor": 845
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "overlap:t2",
+          "check": "overlap",
+          "severity": "urgent",
+          "message": "Tour and Lunch overlap by 1 hour on Lisbon. Check the times.",
+          "link": {
+            "kind": "trip",
+            "id": "t2"
+          },
+          "refs": [
+            "t2",
+            "a2",
+            "b2"
+          ]
+        },
+        {
+          "id": "overlap:t1",
+          "check": "overlap",
+          "severity": "digest",
+          "message": "One and Two overlap by 1 hour on Rome. Check the times.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "duplicate_receipt:r1+r2",
+          "check": "duplicate_receipt",
+          "severity": "digest",
+          "message": "Pret on 9 Mar looks recorded twice for £8.45. Delete the extra if it's a repeat.",
+          "link": {
+            "kind": "receipt",
+            "id": "r1"
+          },
+          "refs": [
+            "r1",
+            "r2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty: nothing in, nothing out",
+      "input": {
+        "today": "2026-03-10"
+      },
+      "expected": []
+    },
+    {
+      "name": "empty: a bad today gives nothing",
+      "input": {
+        "today": "tomorrow",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "a",
+                "title": "One",
+                "starts_at": "2026-05-01T09:00:00Z",
+                "ends_at": "2026-05-01T11:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Two",
+                "starts_at": "2026-05-01T10:00:00Z",
+                "ends_at": "2026-05-01T12:00:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "empty: a trip over today is still current",
+      "input": {
+        "today": "2026-03-14",
+        "trips": [
+          {
+            "id": "t1",
+            "title": "Lisbon",
+            "plans": [
+              {
+                "id": "a",
+                "title": "One",
+                "starts_at": "2026-03-14T09:00:00Z",
+                "ends_at": "2026-03-14T11:00:00Z"
+              },
+              {
+                "id": "b",
+                "title": "Two",
+                "starts_at": "2026-03-14T10:00:00Z",
+                "ends_at": "2026-03-14T12:00:00Z"
+              }
+            ],
+            "start_date": "2026-03-12",
+            "end_date": "2026-03-14"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "overlap:t1",
+          "check": "overlap",
+          "severity": "urgent",
+          "message": "One and Two overlap by 1 hour on Lisbon. Check the times.",
+          "link": {
+            "kind": "trip",
+            "id": "t1"
+          },
+          "refs": [
+            "t1",
+            "a",
+            "b"
+          ]
+        }
+      ]
+    }
+  ],
+  "helpers": {
+    "plan_kind": [
+      {
+        "title": "Flight BA 502",
+        "kind": null,
+        "expected": "flight"
+      },
+      {
+        "title": "Hotel Lumiere",
+        "kind": "hotel",
+        "expected": "hotel"
+      },
+      {
+        "title": "Airbnb in Paris",
+        "kind": null,
+        "expected": "hotel"
+      },
+      {
+        "title": "Eurostar to Paris",
+        "kind": null,
+        "expected": "train"
+      },
+      {
+        "title": "Dinner",
+        "kind": null,
+        "expected": "other"
+      },
+      {
+        "title": "Hotel near the airport",
+        "kind": null,
+        "expected": "hotel"
+      },
+      {
+        "title": "Walking tour",
+        "kind": "event",
+        "expected": "event"
+      },
+      {
+        "title": "Stay at Ana's",
+        "kind": null,
+        "expected": "hotel"
+      },
+      {
+        "title": "Tgv Lyon",
+        "kind": null,
+        "expected": "train"
+      }
+    ],
+    "money": [
+      {
+        "minor": 0,
+        "currency": "GBP",
+        "expected": "£0.00"
+      },
+      {
+        "minor": 5,
+        "currency": "GBP",
+        "expected": "£0.05"
+      },
+      {
+        "minor": 1250,
+        "currency": "GBP",
+        "expected": "£12.50"
+      },
+      {
+        "minor": 123456,
+        "currency": "GBP",
+        "expected": "£1,234.56"
+      },
+      {
+        "minor": -250,
+        "currency": "USD",
+        "expected": "-$2.50"
+      },
+      {
+        "minor": 999,
+        "currency": "EUR",
+        "expected": "€9.99"
+      },
+      {
+        "minor": 1200,
+        "currency": "CHF",
+        "expected": "CHF 12.00"
+      },
+      {
+        "minor": 5000,
+        "currency": "JPY",
+        "expected": "JPY 5,000"
+      }
+    ],
+    "merchant_key": [
+      {
+        "name": "Tesco Express!",
+        "expected": "tescoexpress"
+      },
+      {
+        "name": "  M&S  Food ",
+        "expected": "msfood"
+      },
+      {
+        "name": "Café Nöir",
+        "expected": "cafénöir"
+      },
+      {
+        "name": "７-Eleven",
+        "expected": "７eleven"
+      },
+      {
+        "name": "!!!",
+        "expected": ""
+      }
+    ],
+    "food_words": [
+      {
+        "text": "200g rice noodles",
+        "expected": [
+          "rice",
+          "noodle"
+        ]
+      },
+      {
+        "text": "2 tbsp fish sauce",
+        "expected": [
+          "fish",
+          "sauce"
+        ]
+      },
+      {
+        "text": "3 cloves garlic",
+        "expected": [
+          "garlic"
+        ]
+      },
+      {
+        "text": "Limes",
+        "expected": [
+          "lime"
+        ]
+      },
+      {
+        "text": "1 cup red lentils (dried)",
+        "expected": [
+          "red",
+          "lentil"
+        ]
+      },
+      {
+        "text": "Fresh basil leaves",
+        "expected": [
+          "basil",
+          "leave"
+        ]
+      },
+      {
+        "text": "Glass",
+        "expected": [
+          "glass"
+        ]
+      }
+    ],
+    "duration": [
+      {
+        "minutes": 1,
+        "expected": "1 minute"
+      },
+      {
+        "minutes": 14,
+        "expected": "14 minutes"
+      },
+      {
+        "minutes": 15,
+        "expected": "15 minutes"
+      },
+      {
+        "minutes": 59,
+        "expected": "59 minutes"
+      },
+      {
+        "minutes": 60,
+        "expected": "1 hour"
+      },
+      {
+        "minutes": 61,
+        "expected": "1 hour 1 minute"
+      },
+      {
+        "minutes": 90,
+        "expected": "1 hour 30 minutes"
+      },
+      {
+        "minutes": 120,
+        "expected": "2 hours"
+      },
+      {
+        "minutes": 185,
+        "expected": "3 hours 5 minutes"
+      }
+    ]
+  }
+}

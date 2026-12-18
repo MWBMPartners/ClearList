@@ -9,16 +9,20 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -115,8 +119,9 @@ class CombinedShoppingScreenTest {
             .onNode(hasText("Party") and hasText("3 items"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
         compose.onNode(hasText("Lists") and hasText("2")).assertExists()
-        compose.onNode(hasText("Total items") and hasText("4")).assertExists()
-        compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Just Groceries")
+        // The items to get show once, on Start Combined, not again in the summary.
+        compose.onNodeWithText("Total Items").assertDoesNotExist()
+        compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Just Groceries").assertHeightIsAtLeast(48.dp)
 
         compose.onNodeWithText("Start Combined (4 items)").performClick()
         settle()
@@ -136,9 +141,8 @@ class CombinedShoppingScreenTest {
     fun `with nothing to get across the chosen lists, Start Combined can't start, and says item for one`() {
         val one = ShoppingSamples.combineState(selected = true, combinable = listOf(ShoppingChoice(ShoppingSamples.party, 1)))
         showSheet(one.copy(items = one.items.map { it.copy(isChecked = true) }))
-        compose.onNodeWithText("Start Combined (1 item)").assertExists()
         // The current list has nothing left to get: only Party's one item.
-        compose.onNode(hasText("Total items") and hasText("1")).assertExists()
+        compose.onNodeWithText("Start Combined (1 item)").assertExists()
 
         val nothing = ShoppingSamples.combineState(selected = true, combinable = listOf(ShoppingChoice(ShoppingSamples.party, 0)))
         sheet = nothing.copy(items = nothing.items.map { it.copy(isChecked = true) })
@@ -193,7 +197,7 @@ class CombinedShoppingScreenTest {
         customAction("Milk", "Collect")
         compose.onNodeWithText("Show Collected (1)").performClick()
         compose.onNode(hasText("Crisps")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        customAction("Crisps", "Mark Not Collected")
+        customAction("Crisps", "Uncollect")
         assertEquals(listOf("collect 4:milkeach", "uncollect 6:crispseach"), calls)
     }
 
@@ -214,11 +218,12 @@ class CombinedShoppingScreenTest {
         settle()
         // Under the summary the shop is out of TalkBack's reach, as it's out of sight.
         compose.onNode(hiddenShop).assertExists()
-        compose.onNodeWithText("🎉").assertExists()
-        compose.onNodeWithText("Shopping Complete!").assertExists()
-        compose.onNodeWithText("1 of 3 items collected").assertExists()
+        // Said as solo's summary says it: not "complete", as two of the three are still to get.
+        compose.onAllNodesWithText("✅").assertCountEquals(0) // decoration: hidden from TalkBack (FL2-S1)
+        compose.onNodeWithText("1 of 3").assertExists()
+        compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("From 2 lists").assertExists()
-        compose.onNodeWithText("Finishing clears collected items from permanent lists. The trip is saved in Archive.").assertDoesNotExist()
+        compose.onNodeWithText("Finishing clears collected items from permanent lists. This shop is saved in Archive.").assertDoesNotExist()
         compose.onNodeWithText("Finish").performClick()
         compose.onNodeWithText("Keep Shopping").performClick()
         assertEquals(listOf("done", "finish", "keep"), calls)
@@ -234,7 +239,7 @@ class CombinedShoppingScreenTest {
             ),
         )
         settle()
-        compose.onNodeWithText("Finishing clears collected items from permanent lists. The trip is saved in Archive.").assertExists()
+        compose.onNodeWithText("Finishing clears collected items from permanent lists. This shop is saved in Archive.").assertExists()
     }
 
     @Test

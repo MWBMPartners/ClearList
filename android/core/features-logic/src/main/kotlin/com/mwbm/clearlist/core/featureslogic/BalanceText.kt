@@ -80,7 +80,7 @@ public object BalanceText {
             else -> null
         }
 
-    /** My position in every currency where it isn't 0, by currency code; "You're all settled up" when none. */
+    /** My position in every currency where it isn't 0, by currency code; [ALL_SETTLED] when none. */
     public fun summary(
         ledger: BalanceLedger,
         names: BalanceNames,
@@ -92,8 +92,10 @@ public object BalanceText {
                 .entries
                 .sortedWith(compareBy(PartyKey.ORDER) { it.key })
                 .mapNotNull { position(it.value, it.key, locale) }
-        return lines.ifEmpty { listOf("You're all settled up") }
+        return lines.ifEmpty { listOf(ALL_SETTLED) }
     }
+
+    public const val ALL_SETTLED: String = "You're all settled up"
 
     /**
      * The converted total of my position: "In total you're owed ≈ £x" / "In total you owe ≈ £x" / "In total you're even".
@@ -264,11 +266,20 @@ public object BalanceText {
 
     public const val COMPLIANCE: String = "Calculated from the receipts; check before paying."
 
-    /** "Rates from the ECB, 12 Nov 2026". */
+    /**
+     * The footer's caution (iOS `BalanceText.complianceText(sources:)`, UtilitiesBalanceText.swift:190-193): quick expenses and
+     * recurring bills have no receipt, so when they are all there is, it says "bills".
+     */
+    public fun complianceText(sources: List<BillSource>): String {
+        val receiptless = sources.isNotEmpty() && sources.all { it == BillSource.EXPENSE || it == BillSource.RECURRING }
+        return if (receiptless) "Calculated from the bills; check before paying." else COMPLIANCE
+    }
+
+    /** "Rates from the European Central Bank, 12 Nov 2026". */
     public fun rates(
         table: FxTable,
         locale: Locale = Locale.getDefault(),
-    ): String = "Rates from the ECB, ${BillDates.text(table.date, locale) ?: table.date}"
+    ): String = "Rates from the European Central Bank, ${BillDates.text(table.date, locale) ?: table.date}"
 
     /** "No exchange rate for AED, KWD." (null for none). */
     public fun noRate(codes: List<String>): String? =

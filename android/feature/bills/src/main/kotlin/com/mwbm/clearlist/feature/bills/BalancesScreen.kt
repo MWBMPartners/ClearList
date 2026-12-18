@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.bills
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -28,6 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -38,17 +45,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.data.PaymentToast
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -60,13 +68,16 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BalanceRow
 import com.mwbm.clearlist.core.featureslogic.BalanceText
 import com.mwbm.clearlist.core.featureslogic.PaymentRow
 import java.util.UUID
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 // Who owes whom (holiday plan M8, docs/plans/designs/M8-balances.md §9.3): the device user's position, the Settle Up rows, the
 // payments waiting for the other person to agree (§3.5), former members, notes and the history of confirmed payments. A sheet over
@@ -175,16 +186,22 @@ internal fun BalancesPage(
                 stringResource(R.string.balances_title),
                 BAR_HEIGHT,
                 BAR_CENTRE,
-                leading = {
-                    SheetButton(stringResource(R.string.bill_done), barButtonText(), Modifier.testTag(BalanceTags.DONE), onClick = onDone)
-                },
+                // Done top right, after Add Expense (iOS's `.confirmationAction`).
                 trailing = {
-                    if (state.canAddExpense) {
-                        BarIconButton(
-                            "plus",
-                            stringResource(R.string.expense_new),
-                            actions.onAddExpense,
-                            Modifier.testTag(BalanceTags.ADD_EXPENSE),
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (state.canAddExpense) {
+                            BarIconButton(
+                                "plus",
+                                stringResource(R.string.expense_new),
+                                actions.onAddExpense,
+                                Modifier.testTag(BalanceTags.ADD_EXPENSE),
+                            )
+                        }
+                        SheetButton(
+                            stringResource(R.string.bill_done),
+                            barButtonText(),
+                            Modifier.testTag(BalanceTags.DONE),
+                            onClick = onDone,
                         )
                     }
                 },
@@ -245,7 +262,7 @@ private fun BalancesMessage(
         )
         if (onAdd != null) {
             PillButton(
-                stringResource(R.string.expense_new),
+                stringResource(R.string.expense_new_menu),
                 Modifier.padding(top = 16.dp).testTag(BalanceTags.EMPTY_ADD),
                 prominent = true,
                 onClick = onAdd,
@@ -268,8 +285,10 @@ private fun BalancesList(
         focusRequesters[target]?.bringIntoView()
         actions.focusShown()
     }
+    // Once nobody owes anybody, Settle Up's "Everyone's settled up." says it: the summary would repeat it (iOS `isAllSettled`).
+    val allSettled = state.settleRows.isEmpty() && state.summary == listOf(BalanceText.ALL_SETTLED)
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-        FormSections(listOf(summarySection(state)))
+        if (!allSettled) FormSections(listOf(summarySection(state)))
         FormSections(listOf(settleSection(state, actions)))
         if (state.pending.isNotEmpty()) {
             Column(Modifier.testTag(BalanceTags.PENDING)) { FormSections(listOf(pendingSection(state, actions, ::requester))) }
@@ -350,32 +369,24 @@ private fun SettleRow(
     actions: BalancesActions,
 ) {
     val colors = ClearlistTheme.colors
-    val hint = stringResource(R.string.balances_row_hint)
-    val settleUp = stringResource(R.string.balances_settle_up)
+    val settleUp = stringResource(R.string.balances_settle_up_action)
+    val settleUpLabel = stringResource(R.string.balances_settle_up_label, entry.text)
     FormRow(position) {
         Column(
             Modifier
                 .weight(1f)
                 .testTag(entry.transferTag)
-                .then(if (entry.canSettle) Modifier.clickable { actions.onSettle(entry.row) } else Modifier)
-                .clearAndSetSemantics {
-                    contentDescription = entry.label
-                    // A row I can't record has no hint or action at all (an empty-named one would still be offered, §9.9).
+                // A tap anywhere on the row still settles, for sighted people; it adds no action or role to what TalkBack hears.
+                .then(
                     if (entry.canSettle) {
-                        role = Role.Button
-                        onClick(label = hint) {
-                            actions.onSettle(entry.row)
-                            true
-                        }
-                        customActions =
-                            listOf(
-                                CustomAccessibilityAction(settleUp) {
-                                    actions.onSettle(entry.row)
-                                    true
-                                },
-                            )
-                    }
-                },
+                        Modifier.pointerInput(entry.row) { detectTapGestures { actions.onSettle(entry.row) } }
+                    } else {
+                        Modifier
+                    },
+                )
+                // Plain text for TalkBack: the pill beside it is the one control for settling, so one debt is one focus stop plus
+                // one button, and voice access hears each button by its debt (iOS :388-414).
+                .clearAndSetSemantics { contentDescription = entry.label },
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             BasicText(entry.text, style = billText(AppTextStyle.BODY, colors.text, FontWeight.SemiBold))
@@ -385,7 +396,9 @@ private fun SettleRow(
         }
         if (entry.canSettle) {
             Spacer(Modifier.width(12.dp))
-            PillButton(settleUp, Modifier.testTag(entry.settleTag), prominent = false) { actions.onSettle(entry.row) }
+            PillButton(settleUp, Modifier.testTag(entry.settleTag), prominent = false, description = settleUpLabel) {
+                actions.onSettle(entry.row)
+            }
         }
     }
 }
@@ -577,7 +590,7 @@ private fun BalancesFooterText(state: BalancesState) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             BillSymbol("info.circle", 13f, color)
-            BasicText(BalanceText.COMPLIANCE, style = style)
+            BasicText(state.context?.compliance ?: BalanceText.COMPLIANCE, style = style)
         }
         state.footer.rates?.let { BasicText(it, Modifier.testTag(BalanceTags.RATES), style = style) }
         state.footer.noRate?.let { BasicText(it, style = style) }
@@ -585,37 +598,55 @@ private fun BalancesFooterText(state: BalancesState) {
     }
 }
 
+/**
+ * The payment toast (iOS `ToastBar` in ViewsBalancesView.swift `toastView`; `balances-toast`, `balances-undo`), drawn as the app's one
+ * toast ([com.mwbm.clearlist.core.designsystem.component.UndoBar]'s look): a tick, the message, and Undo in the brand colour while
+ * the payment can be undone, on a floating surface card. TalkBack hears "… Undo available.", as VoiceOver does.
+ */
 @Composable
 private fun BalancesToast(
     toast: PaymentToast,
     onUndo: (PaymentToast) -> Unit,
 ) {
-    val colors = ClearlistTheme.colors
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val shape = RoundedCornerShape(16.dp)
+    val canUndo = toast.undo != null
+    val announcement = stringResource(DesignR.string.undo_available, toast.message)
     Row(
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp),
+            .dropShadow(shape, Shadow(radius = 12.dp, color = Color.Black.copy(alpha = 0.15f), offset = DpOffset(0.dp, 4.dp)))
+            .background(colors.surface, shape)
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+            .heightIn(min = 44.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Symbol("checkmark.circle.fill", AppFont.size(tokens.style, AppTextStyle.BODY), colors.textSecondary)
         BasicText(
             toast.message,
-            Modifier.weight(1f).testTag(BalanceTags.TOAST).semantics { liveRegion = LiveRegionMode.Polite },
-            style = billText(AppTextStyle.SUBHEADLINE, colors.textSecondary),
+            Modifier.weight(1f).testTag(BalanceTags.TOAST).semantics {
+                if (canUndo) contentDescription = announcement
+                liveRegion = LiveRegionMode.Polite
+            },
+            style = billText(AppTextStyle.SUBHEADLINE, colors.text, FontWeight.Medium),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
-        if (toast.undo != null) {
+        if (canUndo) {
+            // SwiftUI's Spacer(minLength: 8) before the button, inside HStack(spacing: 12).
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
-                    .defaultMinSize(minHeight = 44.dp)
+                    .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch)
+                    .clip(RoundedCornerShape(10.dp))
                     .testTag(BalanceTags.UNDO)
                     .clickable(role = Role.Button) { onUndo(toast) },
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(
-                    stringResource(R.string.balances_undo),
-                    style = billText(AppTextStyle.SUBHEADLINE, ClearlistTheme.colors.accent, FontWeight.SemiBold),
-                )
+                BasicText(stringResource(R.string.balances_undo), style = billText(AppTextStyle.SUBHEADLINE, tokens.brand, FontWeight.Bold))
             }
         }
     }
@@ -686,7 +717,7 @@ private fun BalancesAlerts(
 
 /**
  * SwiftUI's `.bordered` (a field-coloured capsule in the accent) or `.borderedProminent` (an accent capsule): a text button that
- * is at least 44 tall.
+ * is at least 48 tall (Android's minimum tap target).
  */
 @Composable
 internal fun PillButton(
@@ -694,6 +725,8 @@ internal fun PillButton(
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
     enabled: Boolean = true,
+    /** What a screen reader says instead of [text], when the visible words need their subject. */
+    description: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -702,9 +735,10 @@ internal fun PillButton(
     val ink = if (prominent) ClearlistTheme.tokens.onListColor else colors.accent
     Box(
         modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .background(fill.let { if (enabled) it else it.copy(alpha = 0.4f) }, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

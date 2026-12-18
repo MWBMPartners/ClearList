@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,7 +52,7 @@ import com.mwbm.clearlist.wear.R
 
 /**
  * A list on the watch (iOS `WatchListDetailView`): its name, then "2 of 5" with a bar in the list's colour, or, once
- * every item is ticked, the completion view; "To Get" and "Done (n)" with large rows to tick. Ticking needs the phone
+ * every item is ticked, the completion view; "To Get" and "Collected (n)" with large rows to tick. Ticking needs the phone
  * link up and a list this account can change; otherwise the rows show but can't be tapped. "List not found" for a list
  * the phone no longer sends.
  */
@@ -84,6 +85,17 @@ fun WatchListDetailScreen(
             val unchecked = list.items.filter { !it.isChecked }
             val checked = list.items.filter { it.isChecked }
             val enabled = state.isReadyForChanges && list.allowsChanges
+            // Rows that can't be tapped say why, rather than only dimming (iOS `unavailableNote`).
+            if (!enabled) {
+                item {
+                    Text(
+                        stringResource(if (!list.allowsChanges) R.string.watch_view_only else R.string.watch_waiting_for_phone),
+                        Modifier.fillMaxWidth().transformedHeight(this, spec).testTag("watch-list-unavailable"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WatchColors.secondary,
+                    )
+                }
+            }
             when {
                 unchecked.isEmpty() && list.items.isNotEmpty() ->
                     item {
@@ -203,7 +215,7 @@ fun WatchItemRow(
                     item.name,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
                     color = if (item.isChecked) WatchColors.secondary else Color.White,

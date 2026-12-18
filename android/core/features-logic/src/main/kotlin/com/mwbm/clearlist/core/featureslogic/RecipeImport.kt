@@ -33,12 +33,12 @@ public data class ParsedRecipe(
  * network code.
  */
 public object RecipeImport {
-    public const val NOT_VALID_URL: String = "The URL is not valid."
-    public const val NO_RECIPE_FOUND: String = "No recipe data found on this page."
-    public const val PARSING_FAILED: String = "Could not parse the recipe data."
+    public const val NOT_VALID_URL: String = "That link isn't valid."
+    public const val NO_RECIPE_FOUND: String = "No recipe found on this page."
+    public const val PARSING_FAILED: String = "Couldn't read the recipe on this page."
 
-    /** iOS `RecipeImportError.fetchFailed`: [reason] is the request's own failure, in `URLError`'s words. */
-    public fun fetchFailed(reason: String): String = "Could not fetch the page: $reason"
+    /** iOS `RecipeImportError.fetchFailed`: [reason] is `ErrorText`'s plain sentence, never the request's own text. */
+    public fun fetchFailed(reason: String): String = "Couldn't load the page. $reason"
 
     /**
      * What the sheet fetches for what was typed (iOS `fetchRecipe`): trimmed of spaces and tabs, with "https://" put

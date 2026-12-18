@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,9 +87,10 @@ public fun UndoBar(
         )
         // SwiftUI's Spacer(minLength: 8) before the button, inside HStack(spacing: 12).
         Spacer(Modifier.width(8.dp))
+        // Android's 48 dp touch target (iOS's is 44 pt).
         Box(
             Modifier
-                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.Button, onClick = onUndo)
                 .testTag("undo-delete"),
@@ -104,46 +105,10 @@ public fun UndoBar(
 }
 
 /**
- * The toast after an item is swiped away (iOS `UndoToast`, ViewsListDetailView.swift:3254-3276): "{item} deleted"
- * and a blue Undo on the surface, just above the add bar.
- */
-@Composable
-public fun UndoToast(
-    itemName: String,
-    onUndo: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    Row(
-        modifier
-            .padding(bottom = 4.dp)
-            .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText(
-            stringResource(R.string.item_deleted, itemName),
-            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-            style = appText(14f, colors.textSecondary),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // HStack's spacing either side of its Spacer.
-        Spacer(Modifier.width(16.dp))
-        BasicText(
-            stringResource(R.string.undo),
-            Modifier.clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onUndo),
-            style = appText(14f, tokens.system.blue, FontWeight.SemiBold),
-        )
-    }
-}
-
-/**
- * A short confirmation above the add bar (iOS's template toast, ViewsListDetailView.swift:1584-1594): a tick and
- * the message ("Saved Groceries as a template") on the field colour. The screen hides it after
- * [MESSAGE_TOAST_MILLIS], a newer one restarting the wait, and plays the success haptic.
+ * A short confirmation with nothing to undo, in [UndoBar]'s look (iOS `ToastBar` without an action,
+ * ViewsComponentsListDeletionUndo.swift): a tick and the message on the same floating surface card, so the app has
+ * one toast design. The trip's "Alerts muted for this trip" uses it; the screen hides it after [MESSAGE_TOAST_MILLIS],
+ * a newer one restarting the wait. TalkBack reads the message as it arrives.
  */
 @Composable
 public fun MessageToast(
@@ -151,18 +116,28 @@ public fun MessageToast(
     modifier: Modifier = Modifier,
     symbol: String = "checkmark.circle.fill",
 ) {
-    val colors = ClearlistTheme.colors
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .background(colors.field, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .dropShadow(shape, Shadow(radius = 12.dp, color = Color.Black.copy(alpha = 0.15f), offset = DpOffset(0.dp, 4.dp)))
+            .background(colors.surface, shape)
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+            .heightIn(min = 44.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        horizontalArrangement = Arrangement.spacedBy(LABEL_ICON_SPACING),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol(symbol, 14f, colors.text)
-        BasicText(message, style = appText(14f, colors.text, FontWeight.Medium))
+        Symbol(symbol, AppFont.size(tokens.style, AppTextStyle.BODY), colors.textSecondary)
+        BasicText(
+            message,
+            Modifier.weight(1f),
+            style = AppFont.app(tokens.style, AppTextStyle.SUBHEADLINE, FontWeight.Medium).copy(color = colors.text),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

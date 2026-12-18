@@ -1,0 +1,837 @@
+// Reconciliation of amendments, cancellations and refunds (docs/universal-inbox/BRIEF.md §4 "Reconciliation", PLAN.md
+// §8, CONTRACT.md §8 and §15; batch S2-03). For one import it decides whether it is new, a repeat of something the
+// person already has (a duplicate), an update of it, a cancellation, a refund, or uncertain. The key is an exact,
+// printed reference (a booking reference, an order number); the provider, a flight or train number, the place and the
+// day corroborate it; the model's own confidence never enters. A conflict abstains.
+//
+// The worker calls `reconcile(input, deps)` twice (S1-08 wires it; see CONTRACT §15):
+//   1. before any paid step (no `route`): on the item's text only, by rules. A repeat delivery (the same text again) is
+//      caught here, and so is a cancellation or a refund of something known that the rules can read: no model call and
+//      no charge. Otherwise `next` says to extract (`routeImport`), or to read the notice (`routeChange`).
+//   2. after the paid step (`route` or `change` set): on the validated draft, to tell an update from a new booking and
+//      from a repeat.
+// The server never writes personal data (PLAN §0 decision 4): it proposes trip.update_plans, trip.cancel_plans or
+// receipt.refund, naming the records by the server ids the original action's apply used, each change guarded by the
+// value it expects. A cancellation or a refund always goes to review. Raw references are only hashed (`keyedHash`).
+// Pure apart from `deps`: no network, no database, no logs.
+
+import type { BookingDraft, DeterministicResult, ExtractionInput, ProposedAction, ReceiptDraft, Validated } from "./adapter.ts";
+import {
+  type FieldChange, type InboxActionPayload, type PlanField, type ReceiptCreatePayload, type ReceiptRefundPayload, type TripAddPlansPayload,
+  type TripCancelPlansPayload, type TripPlanDraft, type TripUpdatePlansPayload, validateActionPayload,
+} from "./contract.ts";
+import { placeWords } from "./match.ts";
+import { localDay, norm, prepareSource, suspectLine } from "./prompts.ts";
+import type { RouteResult } from "./router.ts";
+import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, validateChange, type ValidationContext } from "./schemas.ts";
+import { looksLikeIcs, readIcs } from "../ics.ts";
+import { proposeBookings } from "./adapters/booking.ts";
+import { proposeReceipt } from "./adapters/receipt.ts";
+
+export const RECONCILE_VERSION = 1;
+
+// ---------------------------------------------------------------- references, as keyed hashes
+
+export type EntityKind = "booking" | "receipt";
+/** ref: a booking reference or an order number; content: a delivery's normalised text (a repeat is caught before any
+ *  paid step); receipt: a receipt's merchant, day, currency and total (corroboration only, never an exact id). */
+export type RefKind = "ref" | "content" | "receipt";
+export type RefKey = { kind: RefKind; hash: string };
+
+const HASH_LABEL = "clearlist-inbox-ref-v1";
+/** SHA-256 (hex) of the owner, the kind and the value: the same reference of two owners hashes apart, and no raw
+ *  reference is stored by reconciliation. */
+export async function keyedHash(owner: string, kind: RefKind, value: string): Promise<string> {
+  const data = new TextEncoder().encode(`${HASH_LABEL}\u0000${owner.toLowerCase()}\u0000${kind}\u0000${value}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A reference as it is keyed: upper-case letters and digits only ("wt-71204" and "WT 71204" are one reference). */
+export const normalizeReference = (value: string): string => value.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const MIN_REFERENCE = 5;
+
+// "Booking reference: ZK4M9P", "Order ref: HLT-31877", "Confirmation number: 7740215", "Ticket no. WT-71204". The "#" owns
+// the whitespace after it (S2-H1): "\s*#?\s*" split a long run of spaces every possible way.
+const LABELLED_REF = /\b(?:booking|reservation|confirmation|ticket|pnr|order|receipt|transaction|invoice)(?:\s+(?:reference|ref\.?|number|no\.?|code|id))?\s*(?:[:#]|\bno\.)\s*(?:#\s*)?([A-Za-z0-9][A-Za-z0-9-]{3,24})(?![A-Za-z0-9-])/giu;
+// "Refund for order RH-55120", "booking ZK4M9P has been changed": unlabelled, so a digit is required.
+const NAMED_REF = /\b(?:[Oo]rder|[Bb]ooking|[Rr]eservation|[Tt]icket)\s+(?:no\.?\s*|number\s*|#\s*)?([A-Z0-9][A-Z0-9-]{3,24})(?![A-Za-z0-9-])/gu;
+// "Flight BB 108", "Train service 1A24": a leg's number, labelled.
+const LEG_NUMBER = /\b(?:[Ff]light|[Tt]rain(?: service)?|[Ss]ervice)\s+([A-Z0-9]{2}\s?\d{1,4}[A-Z]?|\d[A-Z]\d{2})(?![A-Za-z0-9])/gu;
+
+/** The references `text` prints after a label, as printed, at most 10: upper-case, at least 5 letters and digits, and a
+ *  digit unless it is 6 or more letters (a PNR). Lines that read as instructions to a model are skipped. */
+function scanReferences(text: string | null): string[] {
+  const out: string[] = [], seen: string[] = [];
+  const take = (raw: string, needDigit: boolean) => {
+    if (!/^[A-Z0-9-]+$/.test(raw)) return;
+    const ref = normalizeReference(raw);
+    const digit = /\d/.test(ref);
+    if (ref.length < MIN_REFERENCE || (needDigit && !digit) || (!digit && ref.length < 6) || seen.includes(ref)) return;
+    seen.push(ref);
+    out.push(raw);
+  };
+  for (const line of (text ?? "").split(/\r\n|\r|\n|\f/u)) {
+    if (suspectLine(line)) continue;
+    for (const m of line.matchAll(LABELLED_REF)) take(m[1], false);
+    for (const m of line.matchAll(NAMED_REF)) take(m[1], true);
+    if (out.length >= 10) break;
+  }
+  return out.slice(0, 10);
+}
+
+/** `scanReferences`, normalised (as they are keyed). */
+export const printedReferences = (text: string | null): string[] => scanReferences(text).map(normalizeReference);
+
+/** Whether `text` prints a flight or train number (normalised, "BB108"), allowing a space or "-" between its parts. */
+function mentionsNumber(text: string, number: string): boolean {
+  const parts = number.match(/[A-Z]+|\d+/g);
+  if (!parts) return false;
+  return new RegExp(`(?<![A-Za-z0-9])${parts.join("[\\s-]?")}(?![A-Za-z0-9])`, "iu").test(text);
+}
+
+/** The calendar an item carries, as the booking adapter reads it: the structured `ics`, else the text when it is one. */
+const calendarOf = (input: ExtractionInput): string | null => input.structured?.ics ?? (looksLikeIcs(input.text) ? input.text : null);
+
+/** The UIDs of the calendar `input` carries: events it would file, or a cancellation it names (none when it is no calendar). */
+function icsUidsOf(input: ExtractionInput): string[] {
+  const calendar = calendarOf(input);
+  const read = calendar ? readIcs(calendar, { timeZone: input.timeZone }) : null;
+  return read?.kind === "events" ? read.uids : read?.kind === "notice" ? read.notice.uids : [];
+}
+
+// ---------------------------------------------------------------- what the server knows (inbox_reconcile_lookup)
+
+/** One booking leg as the entity knows it: the plan's server id (the origin action's `new_ids.plans[i]`) and the plan
+ *  fields as last proposed. Never a raw reference. */
+export type BookingLeg = {
+  plan: string; kind: string; number: string | null; title: string;
+  starts_at?: string; ends_at?: string; start_date?: string; end_date?: string; place?: string; cancelled?: true;
+};
+export type BookingSnapshot = {
+  v: 1; kind: "booking"; provider: string[]; legs: BookingLeg[]; price: { amount_minor: number; currency: string } | null;
+};
+/** `total_minor` is the receipt's total as last proposed (net of the refunds recorded). */
+export type ReceiptSnapshot = {
+  v: 1; kind: "receipt"; receipt: string; merchant: string | null; purchased_on: string | null; currency: string | null;
+  total_minor: number | null; refunded_minor: number;
+};
+export type Snapshot = BookingSnapshot | ReceiptSnapshot;
+
+/** An entity as `inbox_reconcile_lookup` answers it. `version` and `snapshot` are as of before this import's own
+ *  version (so a rerun decides the same); `linked` is this import's earlier link to it, if any. */
+export type EntityView = {
+  id: string; kind: EntityKind; state: "active" | "cancelled" | "refunded";
+  version: number; latest_version: number;
+  origin_import: string; origin_action: string | null; origin_state: string | null;
+  /** The ids the origin action allocated (its `new_ids`): the only ones a reconciling action may name (P1-L1). Missing means unknown. */
+  origin_ids?: { plans: string[]; receipt: string | null } | null;
+  matches: { kind: RefKind; hash: string; import: string }[];
+  snapshot: Snapshot | null;
+  linked: { relation: string; version: number | null; action: string | null } | null;
+};
+
+// ---------------------------------------------------------------- the decision
+
+export type ReconcileOutcome = "continue" | "new" | "duplicate" | "update" | "cancellation" | "refund" | "uncertain";
+/** What the worker does next. extract: run the router (the paid step); read_change: run `routeChange` on the notice,
+ *  then reconcile again with `change`; settle: nothing more to read, store the decision. */
+export type ReconcileNext = "extract" | "read_change" | "settle";
+export type ReconcileReason =
+  | "content_repeat" | "same_facts" | "related" | "no_reference" | "no_entity" | "several_entities" | "reference_unverified"
+  | "kind_conflict" | "provider_conflict" | "uncorroborated" | "legs_changed" | "date_moved" | "title_changed" | "origin_not_applied"
+  | "origin_dismissed" | "no_target" | "already_cancelled" | "partial_cancellation" | "number_mismatch" | "date_mismatch"
+  | "which_legs" | "currency_mismatch" | "over_refund" | "refund_unread" | "booking_refund" | "possible_duplicate"
+  | "cancellation_unlinked" | "refund_unlinked" | "amendment_unlinked" | "mixed_notice" | "nothing_to_apply" | "review_only"
+  | "entity_cancelled" | "not_reconcilable" | "facts_differ" | "unreadable_notice";
+
+/** The automatic-filing gates the policy already enforces (policy.ts): all must hold before an update is auto-filed. */
+export type ReconcileGates = { autoFile: boolean; autoFileFlag: boolean; thresholdMet: boolean };
+
+export type ReconcileInput = {
+  /** The import's owner (from the database, never the envelope): every hash is keyed by it. */
+  owner: string;
+  importId: string;
+  /** The extraction version the worker stores (null before the paid step). */
+  extractionVersion?: number | null;
+  input: ExtractionInput;
+  /** The router's result (stage 2). */
+  route?: RouteResult | null;
+  /** The adapter's proposal for the route's draft (adapters/index.ts `proposeFor`); computed when left out. */
+  proposed?: ProposedAction | null;
+  /** `routeChange`'s reading, when stage 1 answered `next: "read_change"`. */
+  change?: Validated<ChangeDraft> | null;
+  gates?: ReconcileGates;
+};
+
+export type ReconcileDeps = {
+  /** `inbox_reconcile_lookup(p_owner, p_import, p_refs)`: the owner's entities known by any of `refs`. */
+  lookup(refs: RefKey[]): Promise<EntityView[]>;
+  newUuid(): string;
+};
+
+export type ReconcileRelation = "origin" | "amends" | "cancels" | "refunds" | "duplicates" | "uncertain";
+/** `inbox_reconcile_record`'s p_record. */
+export type ReconcileRecord = {
+  relation: ReconcileRelation;
+  entity: string | null;
+  entity_kind?: EntityKind;
+  base_version?: number;
+  state?: "active" | "cancelled";
+  extraction_version: number | null;
+  action: string | null;
+  duplicate_of?: string;
+  refs: RefKey[];
+  snapshot: Snapshot | null;
+  changed: string[];
+  reasons: string[];
+};
+
+export type ReconcileActionKind = "trip.update_plans" | "trip.cancel_plans" | "receipt.refund";
+type OriginFacts =
+  | { kind: "booking"; numbers: (string | null)[]; provider: string[]; price: BookingSnapshot["price"] }
+  | { kind: "receipt"; merchant: string | null; purchased_on: string | null; currency: string | null; total_minor: number | null };
+
+export type ReconcileDecision = {
+  v: 1;
+  stage: "preflight" | "extracted";
+  outcome: ReconcileOutcome;
+  next: ReconcileNext;
+  /** The entity it concerns (for new: none yet). */
+  entity: { id: string; kind: EntityKind; version: number } | null;
+  /** The action to store instead of the adapter's: always validated against CONTRACT §8. */
+  action: { kind: ReconcileActionKind; payload: InboxActionPayload } | null;
+  /** Store the adapter's own proposal (new, or uncertain with nothing better), under the normal policy for new and
+   *  always in review for uncertain. */
+  keepProposed: boolean;
+  /** For `action`: auto only for a safe update with every gate open; a cancellation or a refund never. */
+  policy: "review" | "auto";
+  /** The import's status when reconciliation settles it (duplicate, needs_review, ready); null: the normal policy. */
+  status: "duplicate" | "needs_review" | "ready" | null;
+  /** false: never charge (a repeat, or settled without a model); null: charge as the router says (`route.charge`). */
+  charge: false | null;
+  uncertain: boolean;
+  reasons: ReconcileReason[];
+  changed: string[];
+  /** The import this one repeats, when known (a repeat of the same text). */
+  duplicateOf: string | null;
+  /** Complete with `recordFor` once the action is stored, then pass to `inbox_reconcile_record`; null: record nothing. */
+  record: ReconcileRecord | null;
+  /** For `recordFor` (a new entity's facts until its action's ids exist). */
+  origin: OriginFacts | null;
+};
+
+const decision = (stage: ReconcileDecision["stage"], outcome: ReconcileOutcome, over: Partial<ReconcileDecision> = {}): ReconcileDecision => ({
+  v: 1, stage, outcome, next: "settle", entity: null, action: null, keepProposed: false, policy: "review", status: null, charge: null,
+  uncertain: outcome === "uncertain", reasons: [], changed: [], duplicateOf: null, record: null, origin: null, ...over,
+});
+const entityRef = (e: EntityView) => ({ id: e.id, kind: e.kind, version: e.version });
+const uniq = <T>(xs: T[]) => [...new Set(xs)];
+
+// ---------------------------------------------------------------- the device's guard rule (reference semantics)
+
+type Value = string | number | null;
+/** A record's fields as the device holds them, by contract field name (a plan: title, starts_at, ...; a receipt:
+ *  total_minor). A missing field is unset (null). */
+export type GuardedRecord = Record<string, Value | undefined>;
+/** A plan's start (starts_at, start_date) and end (ends_at, end_date) each change together: both guards hold or
+ *  neither field changes, so a plan never ends up with a time and a date for one end. */
+const GROUPS: readonly (readonly string[])[] = [["starts_at", "start_date"], ["ends_at", "end_date"]];
+const groupsOf = (changes: FieldChange<string, Value>[]) => {
+  const out: FieldChange<string, Value>[][] = [];
+  for (const g of GROUPS) { const part = changes.filter((c) => g.includes(c.field)); if (part.length) out.push(part); }
+  for (const c of changes) if (!GROUPS.some((g) => g.includes(c.field))) out.push([c]);
+  return out;
+};
+const current = (r: GuardedRecord, f: string): Value => r[f] ?? null;
+
+/**
+ * How a device applies a guarded change set (CONTRACT §8; S2-04 follows this rule): a change lands only where the
+ * record still holds its `from`; where the record already holds `to` it is done (a replay changes nothing); anywhere
+ * else the person has edited it since, so it is kept and reported, never overwritten. A start or end pair moves
+ * together. Returns the new record and the fields applied, already done, and kept.
+ */
+export function applyGuarded(record: GuardedRecord, changes: FieldChange<string, Value>[]): { record: GuardedRecord; applied: string[]; already: string[]; kept: string[] } {
+  const out = { ...record };
+  const applied: string[] = [], already: string[] = [], kept: string[] = [];
+  for (const group of groupsOf(changes)) {
+    if (group.every((c) => current(record, c.field) === c.to)) { already.push(...group.map((c) => c.field)); continue; }
+    if (!group.every((c) => current(record, c.field) === c.from || current(record, c.field) === c.to)) { kept.push(...group.map((c) => c.field)); continue; }
+    for (const c of group) { if (c.to === null) delete out[c.field]; else out[c.field] = c.to; }
+    applied.push(...group.map((c) => c.field));
+  }
+  return { record: out, applied, already, kept };
+}
+
+/**
+ * How a device undoes a guarded change set (the compensation `inbox_undo` records): a field goes back to `from` only
+ * while it still holds the `to` the change set; one edited since keeps the person's value ("You've changed this since;
+ * it was kept"). A pair moves back together. Never touches a field the change set didn't name.
+ */
+export function compensateGuarded(record: GuardedRecord, changes: FieldChange<string, Value>[]): { record: GuardedRecord; restored: string[]; kept: string[] } {
+  const out = { ...record };
+  const restored: string[] = [], kept: string[] = [];
+  for (const group of groupsOf(changes)) {
+    if (!group.every((c) => current(record, c.field) === c.to)) { kept.push(...group.map((c) => c.field)); continue; }
+    for (const c of group) { if (c.from === null) delete out[c.field]; else out[c.field] = c.from; }
+    restored.push(...group.map((c) => c.field));
+  }
+  return { record: out, restored, kept };
+}
+
+// ---------------------------------------------------------------- reading a notice without a model
+
+const MONEY = /(?:(£|€|\$|GBP|EUR|USD)\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)|(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s?(GBP|EUR|USD|£|€))(?![\d.,])/giu;
+const SYMBOL: Record<string, string> = { "£": "GBP", "€": "EUR", GBP: "GBP", EUR: "EUR", USD: "USD" };
+const REGION = (locale: string) => /^[A-Za-z]{2,3}[_-]([A-Za-z]{2})\b/.exec(locale)?.[1].toUpperCase() ?? null;
+
+/** The one amount a refund line prints, as the change schema's raw refund; null when it prints none or several. */
+function refundIn(line: string, locale: string): { amount: number; currency: string } | null {
+  const found = [...line.matchAll(MONEY)];
+  if (found.length !== 1) return null;
+  const m = found[0];
+  const unit = (m[1] ?? m[4]).toUpperCase();
+  const currency = unit === "$" ? (REGION(locale) === "US" ? "USD" : null) : SYMBOL[unit] ?? null;
+  const digits = (m[2] ?? m[3]).replace(/,(?=\d{3}\b)/g, "").replace(",", ".");
+  const amount = Number(digits);
+  return currency && Number.isFinite(amount) && amount > 0 ? { amount, currency } : null;
+}
+
+/**
+ * Reads a cancellation or a refund notice by rules, in the change schema's raw shape, for the same validator as the
+ * model's reading (schemas.ts `validateChange`). The statement is the first line with the strongest cue, the
+ * references are the labelled ones, and a refund's amount is the one amount on a refund line. Null for anything else
+ * (an amendment's new details always need the extraction).
+ */
+export function readChange(input: ExtractionInput): DeterministicResult | null {
+  const text = input.text;
+  if (!text || text.length > 20_000) return null;
+  const cues = changeCues(text);
+  const kind: ChangeKind | undefined = cues.includes("cancellation") ? "cancellation" : cues.includes("refund") ? "refund" : undefined;
+  if (!kind) return null;
+  const lines = text.split(/\r\n|\r|\n|\f/u).map((l) => l.trim()).filter((l) => l && !suspectLine(l));
+  const cueLine = (k: ChangeKind) => lines.find((l) => l.length <= 300 && CUE_TEST[k](l));
+  const statement = cueLine(kind);
+  const references = scanReferences(text);
+  if (!statement || references.length === 0) return null;
+  // The legs a cancellation names: labelled numbers on its cancellation lines.
+  const numbers = kind === "cancellation"
+    ? uniq(lines.filter((l) => l.length <= 300 && CUE_TEST.cancellation(l)).flatMap((l) => [...l.matchAll(LEG_NUMBER)].map((m) => m[1]))).slice(0, 20) : [];
+  let refund = { amount: null as number | null, currency: "", quote: "", date: { value: "", quote: "" } };
+  const refundLines = lines.filter((l) => l.length <= 300 && CUE_TEST.refund(l));
+  const amounts = refundLines.map((l) => ({ l, r: refundIn(l, input.locale) })).filter((x) => x.r !== null);
+  if (amounts.length === 1) refund = { amount: amounts[0].r!.amount, currency: amounts[0].r!.currency, quote: amounts[0].l, date: { value: "", quote: "" } };
+  else if (kind === "refund") return null; // a refund whose amount the rules can't read is the model's (or a person's)
+  return {
+    raw: { kind, references, statement, cancellation: { scope: "unknown", numbers }, refund },
+    evidence: text,
+  };
+}
+const CUE_TEST: Record<ChangeKind, (line: string) => boolean> = {
+  cancellation: (l) => changeCues(l).includes("cancellation"),
+  refund: (l) => changeCues(l).includes("refund"),
+  amendment: (l) => changeCues(l).includes("amendment"),
+};
+
+/** The validation context for a notice read from `input`'s own text. */
+function noticeContext(input: ExtractionInput): ValidationContext {
+  const source = prepareSource({ ...input, title: null, url: null, file: null, kind: "text" });
+  return { haystack: source.evidence, locale: input.locale, capturedDay: localDay(input.capturedAt, input.timeZone), url: null, flags: [] };
+}
+
+// ---------------------------------------------------------------- the entry point
+
+/**
+ * Reconciles one import. Before the paid step (no `route`, no `change`) it reads only the item's text, by rules; after
+ * it, the validated draft. See the file header and CONTRACT §15 for where the worker calls it.
+ */
+export async function reconcile(input: ReconcileInput, deps: ReconcileDeps): Promise<ReconcileDecision> {
+  if (input.change) return afterChange(input, deps, input.change);
+  if (input.route) return afterExtraction(input, deps, input.route);
+  return preflight(input, deps);
+}
+
+type Keys = { keys: RefKey[]; content: string | null; refs: Map<string, string> };
+
+/** The hashes to look up: the text's content, and each reference (hash → normalised reference). */
+async function keysFor(owner: string, text: string | null, references: string[]): Promise<Keys> {
+  const keys: RefKey[] = [];
+  const content = text && text.trim() ? await keyedHash(owner, "content", norm(text)) : null;
+  if (content) keys.push({ kind: "content", hash: content });
+  const refs = new Map<string, string>();
+  for (const r of uniq(references.map(normalizeReference)).filter((r) => r.length >= MIN_REFERENCE).slice(0, 20)) {
+    const hash = await keyedHash(owner, "ref", r);
+    refs.set(hash, r);
+    keys.push({ kind: "ref", hash });
+  }
+  return { keys, content, refs };
+}
+
+const byRef = (found: EntityView[]) => found.filter((e) => e.matches.some((m) => m.kind === "ref"));
+/** The person dismissed or undid what the entity's first import proposed (or a rerun replaced it). */
+/** Whether plan [id] is one the entity's origin action allocated. Unknown (an older lookup) is no. */
+const ownsPlan = (e: EntityView, id: string) => !!e.origin_ids && Array.isArray(e.origin_ids.plans) && e.origin_ids.plans.some((p) => String(p).toLowerCase() === id.toLowerCase());
+const ownsReceipt = (e: EntityView, id: string) => typeof e.origin_ids?.receipt === "string" && e.origin_ids.receipt.toLowerCase() === id.toLowerCase();
+const originGone = (e: EntityView) => !!e.origin_state && ["dismissed", "undone", "superseded"].includes(e.origin_state);
+/** The same text again. A repeat of an import whose proposal the person dismissed is shown again instead (`dismissed`),
+ *  still without a second charge. */
+const repeatOf = (found: EntityView[]) => {
+  for (const e of found) {
+    const m = e.matches.find((x) => x.kind === "content");
+    if (m) return { e, import: m.import, dismissed: originGone(e) && m.import === e.origin_import };
+  }
+  return null;
+};
+
+function duplicate(stage: ReconcileDecision["stage"], input: ReconcileInput, e: EntityView, reason: ReconcileReason, keys: RefKey[], of: string | null): ReconcileDecision {
+  return decision(stage, "duplicate", {
+    entity: entityRef(e), status: "duplicate", charge: false, reasons: [reason], duplicateOf: of,
+    record: { relation: "duplicates", entity: e.id, extraction_version: input.extractionVersion ?? null, action: null, refs: keys, snapshot: null,
+      changed: [], reasons: [reason], ...(of ? { duplicate_of: of } : {}) },
+  });
+}
+
+/** An uncertain link to one entity, for the review to show (no version). */
+const uncertainLink = (input: ReconcileInput, e: EntityView, keys: RefKey[], reasons: ReconcileReason[]): ReconcileRecord => ({
+  relation: "uncertain", entity: e.id, extraction_version: input.extractionVersion ?? null, action: null, refs: keys, snapshot: null,
+  changed: [], reasons,
+});
+
+async function preflight(input: ReconcileInput, deps: ReconcileDeps): Promise<ReconcileDecision> {
+  const text = input.input.text;
+  const extract = (reasons: ReconcileReason[] = [], e: EntityView | null = null) =>
+    decision("preflight", "continue", { next: "extract", reasons, entity: e ? entityRef(e) : null });
+  if (!text || !text.trim()) return extract();
+  const cues = changeCues(text);
+  // A calendar that only cancels (METHOD:CANCEL, or every event STATUS:CANCELLED) names its events by UID: they are the
+  // references, beside any printed one. The rules read it; no model is called.
+  const calendar = calendarOf(input.input);
+  const notice = calendar ? readIcs(calendar, { timeZone: input.input.timeZone }) : null;
+  const cancelsCalendar = notice?.kind === "notice";
+  const k = await keysFor(input.owner, text, [...(cancelsCalendar ? notice.notice.uids : []), ...printedReferences(text)]);
+  const found = await deps.lookup(k.keys);
+  const repeat = repeatOf(found);
+  if (repeat?.dismissed) return extract(["origin_dismissed"], repeat.e);
+  if (repeat) return duplicate("preflight", input, repeat.e, "content_repeat", k.keys, repeat.import);
+  const known = byRef(found);
+  if (cancelsCalendar) {
+    // Which events of a known booking it cancels isn't recorded, so a booking of several is the person's to say
+    // (`which_legs`); one event is cancelled whole. Always review, never auto: changeDecision's rule for any cancellation.
+    const change: ChangeDraft = { kind: "cancellation", references: notice.notice.uids, statement: "Calendar event cancelled",
+      cancellation: { scope: "part", numbers: [] }, refund: null };
+    return changeDecision("preflight", input, deps, change, found, k);
+  }
+  if (cues.includes("cancellation") || cues.includes("refund")) {
+    const det = readChange(input.input);
+    const read = det ? validateChange(det.raw, noticeContext(input.input)) : null;
+    if (read?.draft) return changeDecision("preflight", input, deps, read.draft, found, k);
+    // The rules saw a cue but couldn't read the notice: a model reading is worth it only for something known.
+    if (known.length === 1) return decision("preflight", "continue", { next: "read_change", entity: entityRef(known[0]), reasons: ["related"] });
+    if (known.length > 1) return decision("preflight", "uncertain", { status: "needs_review", charge: false, reasons: ["several_entities"] });
+    return extract(["no_entity"]);
+  }
+  // An amendment, the same booking in other words, or something new: the details need the extraction.
+  return known.length > 0 ? extract(["related"], known.length === 1 ? known[0] : null) : extract();
+}
+
+async function afterChange(input: ReconcileInput, deps: ReconcileDeps, change: Validated<ChangeDraft>): Promise<ReconcileDecision> {
+  const draft = change.draft;
+  if (!draft || draft.kind === "amendment") {
+    // No notice the evidence supports, or an amendment (whose new details need the extraction).
+    return draft ? decision("extracted", "continue", { next: "extract", reasons: ["related"] })
+      : decision("extracted", "uncertain", { status: "needs_review", reasons: ["unreadable_notice"] });
+  }
+  const k = await keysFor(input.owner, input.input.text, [...draft.references, ...printedReferences(input.input.text)]);
+  return changeDecision("extracted", input, deps, draft, await deps.lookup(k.keys), k);
+}
+
+// ---------------------------------------------------------------- cancellations and refunds
+
+function changeDecision(stage: ReconcileDecision["stage"], input: ReconcileInput, deps: ReconcileDeps, change: ChangeDraft,
+  found: EntityView[], k: Keys): ReconcileDecision {
+  const settleWith = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) =>
+    decision(stage, outcome, { status: "needs_review", charge: stage === "preflight" ? false : null, ...over });
+  const repeat = repeatOf(found);
+  if (repeat) return duplicate(stage, input, repeat.e, "content_repeat", k.keys, repeat.import);
+  const known = byRef(found);
+  if (known.length === 0) return settleWith("uncertain", { reasons: [change.kind === "cancellation" ? "cancellation_unlinked" : "refund_unlinked", "no_entity"] });
+  if (known.length > 1) return settleWith("uncertain", { reasons: ["several_entities"] });
+  const e = known[0];
+  const text = input.input.text ?? "";
+  if (originGone(e)) {
+    return settleWith("uncertain", { entity: entityRef(e), reasons: ["origin_dismissed"], record: uncertainLink(input, e, k.keys, ["origin_dismissed"]) });
+  }
+  if (change.kind === "cancellation") {
+    if (e.kind !== "booking" || e.snapshot?.kind !== "booking") {
+      return settleWith("uncertain", { entity: entityRef(e), reasons: ["kind_conflict"], record: uncertainLink(input, e, k.keys, ["kind_conflict"]) });
+    }
+    return cancelBooking(stage, input, deps, change, e, e.snapshot, text, k, settleWith);
+  }
+  if (e.kind !== "receipt" || e.snapshot?.kind !== "receipt") {
+    return settleWith("uncertain", { entity: entityRef(e), reasons: ["booking_refund"], record: uncertainLink(input, e, k.keys, ["booking_refund"]) });
+  }
+  return refundReceipt(stage, input, deps, change, e, e.snapshot, text, k, settleWith);
+}
+
+type Settle = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => ReconcileDecision;
+
+function cancelBooking(stage: ReconcileDecision["stage"], input: ReconcileInput, _deps: ReconcileDeps, change: ChangeDraft, e: EntityView,
+  snap: BookingSnapshot, text: string, k: Keys, settle: Settle): ReconcileDecision {
+  const active = snap.legs.filter((l) => !l.cancelled);
+  if (e.state === "cancelled" || active.length === 0) return duplicate(stage, input, e, "already_cancelled", k.keys, null);
+  const reasons: ReconcileReason[] = [];
+  const abstain = (...why: ReconcileReason[]) => settle("uncertain", { entity: entityRef(e), reasons: why, record: uncertainLink(input, e, k.keys, why) });
+  if (!e.origin_action) return abstain("no_target");
+  // Which legs: the numbers the notice names, else all of them.
+  const named = uniq([...(change.cancellation?.numbers ?? []).map(normalizeReference),
+    ...active.flatMap((l) => l.number && mentionsNumber(text, l.number) ? [l.number] : [])]);
+  let legs = active;
+  if (named.length > 0) {
+    legs = active.filter((l) => l.number !== null && named.includes(l.number));
+    if (legs.length === 0) return abstain("number_mismatch");
+    if (legs.length < active.length) reasons.push("partial_cancellation");
+  } else if (change.cancellation?.scope === "part" && active.length > 1) return abstain("which_legs");
+  // P1-L1: a cancellation names only plans the origin action created, never ids a stored snapshot merely says it has.
+  if (legs.some((l) => !ownsPlan(e, l.plan))) return abstain("no_target");
+  // Corroboration: the provider, a leg's number or a leg's day is printed; a printed day that is none of the legs' is a
+  // conflict worth flagging. Either way a cancellation goes to review.
+  const lines = text.split(/\r\n|\r|\n|\f/u).filter((l) => !suspectLine(l));
+  const words = new Set(placeWords(text));
+  const days = uniq(active.flatMap((l) => [l.starts_at ?? l.start_date, l.ends_at ?? l.end_date]).filter((d): d is string => !!d).map((d) => d.slice(0, 10)));
+  const datedLines = lines.filter((l) => DATE_LIKE.test(l));
+  const dayPrinted = days.some((d) => lines.some((l) => dateInQuote(d, l, input.input.locale)));
+  const corroborated = snap.provider.some((w) => words.has(w)) || named.length > 0 || dayPrinted;
+  if (!corroborated) reasons.push("uncorroborated");
+  if (datedLines.length > 0 && !dayPrinted) reasons.push("date_mismatch");
+  if (e.origin_state !== "applied") reasons.push("origin_not_applied");
+  const payload: TripCancelPlansPayload = {
+    new_ids: {}, target: { action: e.origin_action },
+    plans: legs.map((l) => ({ id: l.plan, title: l.title.slice(0, 200) })),
+    ...(change.refund ? { refund: { amount_minor: change.refund.amount_minor, currency: change.refund.currency } } : {}),
+  };
+  const action = checked("trip.cancel_plans", payload);
+  if (!action) return abstain("no_target");
+  const ids = new Set(legs.map((l) => l.plan));
+  const next: BookingSnapshot = { ...snap, legs: snap.legs.map((l) => ids.has(l.plan) ? { ...l, cancelled: true as const } : l) };
+  const whole = next.legs.every((l) => l.cancelled);
+  // Doubt (nothing corroborates it, or it prints another day) only links: the entity's version moves on evidence alone.
+  const uncertain = reasons.includes("uncorroborated") || reasons.includes("date_mismatch");
+  const why: ReconcileReason[] = [...reasons, "review_only"];
+  return settle(uncertain ? "uncertain" : "cancellation", {
+    entity: entityRef(e), action, uncertain, reasons: why, changed: ["cancelled"],
+    record: uncertain ? uncertainLink(input, e, k.keys, why) : {
+      relation: "cancels", entity: e.id, base_version: e.version, state: whole ? "cancelled" : "active",
+      extraction_version: input.extractionVersion ?? null, action: null, refs: k.keys, snapshot: next, changed: ["cancelled"], reasons: why,
+    },
+  });
+}
+const DATE_LIKE = /(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4})(?!\d)/u;
+
+function refundReceipt(_stage: ReconcileDecision["stage"], input: ReconcileInput, deps: ReconcileDeps, change: ChangeDraft, e: EntityView,
+  snap: ReceiptSnapshot, text: string, k: Keys, settle: Settle): ReconcileDecision {
+  const abstain = (...why: ReconcileReason[]) => settle("uncertain", { entity: entityRef(e), reasons: why, record: uncertainLink(input, e, k.keys, why) });
+  if (!e.origin_action) return abstain("no_target");
+  if (!ownsReceipt(e, snap.receipt)) return abstain("no_target");
+  const refund = change.refund;
+  if (!refund) return abstain("refund_unread");
+  if (snap.currency && refund.currency !== snap.currency) return abstain("currency_mismatch");
+  if (snap.total_minor !== null && refund.amount_minor > snap.total_minor) return abstain("over_refund");
+  const reasons: ReconcileReason[] = [];
+  const merchant = new Set(placeWords(snap.merchant));
+  if (merchant.size > 0 && !placeWords(text).some((w) => merchant.has(w))) reasons.push("uncorroborated");
+  if (e.origin_state !== "applied") reasons.push("origin_not_applied");
+  const payload: ReceiptRefundPayload = {
+    new_ids: { line: deps.newUuid() }, target: { action: e.origin_action, receipt: snap.receipt },
+    currency: refund.currency, amount_minor: refund.amount_minor,
+    ...(refund.refunded_on ? { refunded_on: refund.refunded_on } : {}),
+    ...(snap.total_minor !== null ? { changes: [{ field: "total_minor" as const, from: snap.total_minor, to: snap.total_minor - refund.amount_minor }] } : {}),
+  };
+  const action = checked("receipt.refund", payload);
+  if (!action) return abstain("no_target");
+  const next: ReceiptSnapshot = {
+    ...snap, total_minor: snap.total_minor === null ? null : snap.total_minor - refund.amount_minor, refunded_minor: snap.refunded_minor + refund.amount_minor,
+  };
+  const uncertain = reasons.includes("uncorroborated");
+  const why: ReconcileReason[] = [...reasons, "review_only"];
+  const changed = snap.total_minor === null ? [] : ["total_minor"];
+  return settle(uncertain ? "uncertain" : "refund", {
+    entity: entityRef(e), action, uncertain, reasons: why, changed,
+    record: uncertain ? uncertainLink(input, e, k.keys, why) : {
+      relation: "refunds", entity: e.id, base_version: e.version, extraction_version: input.extractionVersion ?? null, action: null,
+      refs: k.keys, snapshot: next, changed, reasons: why,
+    },
+  });
+}
+
+/** A reconciling payload that passes CONTRACT §8, or null. */
+function checked(kind: ReconcileActionKind, payload: InboxActionPayload): ReconcileDecision["action"] {
+  const r = validateActionPayload(kind, payload);
+  return r.ok ? { kind, payload: r.value } : null;
+}
+
+// ---------------------------------------------------------------- after the extraction
+
+async function afterExtraction(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult): Promise<ReconcileDecision> {
+  const cues = changeCues(input.input.text);
+  const draft = route.extraction?.draft ?? null;
+  if (route.status !== "extracted" || !draft) {
+    // Nothing extracted. A notice the earlier stage couldn't link still goes to a person, flagged.
+    if (cues.includes("cancellation")) return decision("extracted", "uncertain", { status: "needs_review", reasons: ["cancellation_unlinked"] });
+    if (cues.includes("refund")) return decision("extracted", "uncertain", { status: "needs_review", reasons: ["refund_unlinked"] });
+    return decision("extracted", "new", { reasons: ["not_reconcilable"] });
+  }
+  if (route.domain === "booking" && "bookings" in draft) return booking(input, deps, route, draft, cues);
+  if (route.domain === "receipt" && "merchant" in draft) return receipt(input, deps, route, draft, cues);
+  return decision("extracted", "new", { reasons: ["not_reconcilable"] });
+}
+
+const idKey = (s: string | null | undefined) => (s ? normalizeReference(s) : null);
+const sameInstant = (a: string, b: string) => a === b || (Date.parse(a) === Date.parse(b) && !Number.isNaN(Date.parse(a)));
+const day = (l: { starts_at?: string; start_date?: string }) => (l.starts_at ?? l.start_date ?? "").slice(0, 10) || null;
+
+/** A booking leg's plan fields, as `trip.add_plans` carries them. */
+function planFields(p: TripPlanDraft): Omit<BookingLeg, "plan" | "number"> {
+  const leg: Omit<BookingLeg, "plan" | "number"> = { kind: p.kind, title: p.title };
+  for (const f of ["starts_at", "ends_at", "start_date", "end_date", "place"] as const) if (p[f] !== undefined) leg[f] = p[f];
+  return leg;
+}
+
+/** Pairs the draft's legs with the entity's live legs: by kind and number, then by kind in order where the counts of
+ *  that kind agree. The rest stay unpaired. */
+function pairLegs(old: BookingLeg[], next: { kind: string; number: string | null }[]): { pairs: [number, number][]; byNumber: number; newOnly: number[]; oldOnly: number[] } {
+  const live = old.map((l, i) => ({ l, i })).filter((x) => !x.l.cancelled);
+  const usedOld = new Set<number>(), usedNew = new Set<number>();
+  const pairs: [number, number][] = [];
+  next.forEach((n, j) => {
+    if (!n.number) return;
+    const hit = live.find((x) => !usedOld.has(x.i) && x.l.kind === n.kind && x.l.number === n.number);
+    if (hit) { pairs.push([hit.i, j]); usedOld.add(hit.i); usedNew.add(j); }
+  });
+  const byNumber = pairs.length;
+  for (const kind of uniq(next.map((n) => n.kind))) {
+    const o = live.filter((x) => x.l.kind === kind && !usedOld.has(x.i));
+    const n = next.map((x, j) => ({ x, j })).filter((y) => y.x.kind === kind && !usedNew.has(y.j));
+    if (o.length === n.length) o.forEach((x, t) => { pairs.push([x.i, n[t].j]); usedOld.add(x.i); usedNew.add(n[t].j); });
+  }
+  return {
+    pairs, byNumber, newOnly: next.map((_, j) => j).filter((j) => !usedNew.has(j)),
+    oldOnly: live.filter((x) => !usedOld.has(x.i)).map((x) => x.i),
+  };
+}
+
+/** The guarded changes that take a leg from what the entity knows to what the new draft prints. A field the draft
+ *  doesn't print is never cleared (abstaining is not removing). */
+function diffLeg(old: BookingLeg, next: TripPlanDraft, printedTitle: string | null): { changes: FieldChange<PlanField, string>[]; dateMoved: boolean; titleChanged: boolean } {
+  const changes: FieldChange<PlanField, string>[] = [];
+  const push = (field: PlanField, from: string | null, to: string | null) => { if (from !== to) changes.push({ field, from, to }); };
+  let dateMoved = false;
+  for (const [at, dd] of [["starts_at", "start_date"], ["ends_at", "end_date"]] as const) {
+    const oldAt = old[at] ?? null, oldDay = old[dd] ?? null, newAt = next[at] ?? null, newDay = next[dd] ?? null;
+    const before = (oldAt ?? oldDay)?.slice(0, 10) ?? null;
+    if (newAt) {
+      if (!(oldAt && sameInstant(oldAt, newAt))) push(at, oldAt, newAt);
+      if (oldDay) push(dd, oldDay, null);
+      if (before && before !== newAt.slice(0, 10)) dateMoved = true;
+    } else if (newDay) {
+      if (oldAt) {
+        if (oldAt.slice(0, 10) !== newDay) { push(at, oldAt, null); push(dd, null, newDay); dateMoved = true; }
+      } else if (oldDay !== newDay) { push(dd, oldDay, newDay); if (oldDay) dateMoved = true; }
+    }
+  }
+  if (next.place && norm(next.place) !== norm(old.place ?? "")) push("place", old.place ?? null, next.place);
+  let titleChanged = false;
+  if (printedTitle && norm(next.title) !== norm(old.title)) { push("title", old.title, next.title); titleChanged = true; }
+  return { changes, dateMoved, titleChanged };
+}
+
+function applyToLeg(leg: BookingLeg, changes: FieldChange<PlanField, string>[]): BookingLeg {
+  const out: BookingLeg = { ...leg };
+  for (const c of changes) {
+    if (c.field === "title") { if (c.to !== null) out.title = c.to; continue; }
+    if (c.to === null) delete out[c.field]; else out[c.field] = c.to;
+  }
+  return out;
+}
+
+const gatesOpen = (g: ReconcileGates | undefined) => !!g && g.autoFile && g.autoFileFlag && g.thresholdMet;
+
+async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult, draft: BookingDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
+  const evidence = route.extraction?.evidence ?? {};
+  const items = draft.bookings.slice(0, 20);
+  const proposed = input.proposed?.kind === "trip.add_plans" ? input.proposed : proposeBookings(draft, input.input);
+  const plans = proposed?.kind === "trip.add_plans" ? proposed.payload.plans : [];
+  const numbers = items.map((b) => idKey(b.number));
+  const verified = new Set<string>(), unverified = new Set<string>();
+  items.forEach((b, i) => {
+    const r = idKey(b.reference);
+    if (!r || r.length < MIN_REFERENCE) return;
+    (evidence[`bookings[${i}].reference`]?.verified === true ? verified : unverified).add(r);
+  });
+  // A calendar's UIDs are read by rules from the file, so they are verified references: a later cancellation (or the same
+  // entry sent again) is matched by them.
+  for (const uid of icsUidsOf(input.input).map(normalizeReference)) if (uid.length >= MIN_REFERENCE) verified.add(uid);
+  const k = await keysFor(input.owner, input.input.text, [...verified, ...unverified, ...printedReferences(input.input.text)]);
+  const found = await deps.lookup(k.keys);
+  const provider = uniq(items.flatMap((b) => placeWords(b.title)));
+  const origin: OriginFacts = {
+    kind: "booking", numbers, provider,
+    price: items[0]?.price ? { amount_minor: items[0].price.amount_minor, currency: items[0].price.currency } : null,
+  };
+  const originRecord = (reasons: ReconcileReason[]): ReconcileRecord => ({
+    relation: "origin", entity: null, entity_kind: "booking", extraction_version: input.extractionVersion ?? null, action: null,
+    refs: k.keys, snapshot: null, changed: [], reasons,
+  });
+  const repeat = repeatOf(found);
+  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
+  if (repeat?.dismissed) {
+    return review("uncertain", { entity: entityRef(repeat.e), keepProposed: true, charge: false, reasons: ["origin_dismissed"],
+      record: uncertainLink(input, repeat.e, k.keys, ["origin_dismissed"]) });
+  }
+  if (repeat) return duplicate("extracted", input, repeat.e, "content_repeat", k.keys, repeat.import);
+  const known = byRef(found);
+
+  if (known.length === 0) {
+    // Nothing known by these references: a new booking. A notice that says it changes or cancels one is flagged.
+    if (plans.length === 0) return decision("extracted", "new", { reasons: ["not_reconcilable"] });
+    if (cues.includes("cancellation")) return review("uncertain", { keepProposed: true, reasons: ["mixed_notice"], record: originRecord(["mixed_notice"]), origin });
+    if (cues.includes("amendment")) return review("uncertain", { keepProposed: true, reasons: ["amendment_unlinked"], record: originRecord(["amendment_unlinked"]), origin });
+    return decision("extracted", "new", { record: originRecord([]), origin });
+  }
+  if (known.length > 1) return review("uncertain", { keepProposed: true, reasons: ["several_entities"] });
+  const e = known[0];
+  const flag = (why: ReconcileReason[]) => review("uncertain", { entity: entityRef(e), keepProposed: true, reasons: why, record: uncertainLink(input, e, k.keys, why) });
+  if (e.kind !== "booking" || e.snapshot?.kind !== "booking") return flag(["kind_conflict"]);
+  if (e.state === "cancelled") return flag(["entity_cancelled"]);
+  if (originGone(e)) return flag(["origin_dismissed"]);
+  if (cues.includes("cancellation")) return flag(["mixed_notice"]);
+  const snap = e.snapshot;
+  const matchedHashes = new Set(e.matches.filter((m) => m.kind === "ref").map((m) => m.hash));
+  const matchedRefs = [...matchedHashes].map((h) => k.refs.get(h)).filter((r): r is string => !!r);
+  const reasons: ReconcileReason[] = [];
+  if (matchedRefs.length > 0 && !matchedRefs.some((r) => verified.has(r))) reasons.push("reference_unverified");
+
+  // Corroboration and conflict.
+  const kindsNew = new Set(items.map((b) => b.kind as string)), kindsOld = new Set(snap.legs.map((l) => l.kind));
+  if (![...kindsNew].some((x) => kindsOld.has(x))) return flag(["kind_conflict"]);
+  const { pairs, byNumber, newOnly, oldOnly } = pairLegs(snap.legs, items.map((b, i) => ({ kind: b.kind, number: numbers[i] })));
+  const providerShared = provider.some((w) => snap.provider.includes(w));
+  if (provider.length > 0 && snap.provider.length > 0 && !providerShared && byNumber === 0) return flag(["provider_conflict"]);
+  const placeShared = pairs.some(([i, j]) => placeWords(snap.legs[i].place, snap.legs[i].title).some((w) => placeWords(plans[j]?.place, plans[j]?.title).includes(w)));
+  const dayShared = pairs.some(([i, j]) => plans[j] && day(snap.legs[i]) === day(plans[j]));
+  if (!(providerShared || byNumber > 0 || placeShared || dayShared)) reasons.push("uncorroborated");
+  if (pairs.length === 0) return flag(uniq([...reasons, "legs_changed"]));
+  if (newOnly.length > 0) reasons.push("legs_changed");
+
+  // The changes, leg by leg.
+  const updates: { id: string; changes: FieldChange<PlanField, string>[] }[] = [];
+  const nextLegs = [...snap.legs];
+  let dateMoved = false, titleChanged = false;
+  for (const [i, j] of pairs) {
+    if (!plans[j]) continue;
+    const d = diffLeg(snap.legs[i], plans[j], items[j].title);
+    dateMoved ||= d.dateMoved;
+    titleChanged ||= d.titleChanged;
+    if (d.changes.length > 0) { updates.push({ id: snap.legs[i].plan, changes: d.changes }); nextLegs[i] = applyToLeg(snap.legs[i], d.changes); }
+  }
+  const price = origin.price;
+  const priceChanged = !!price && !!snap.price && (price.amount_minor !== snap.price.amount_minor || price.currency !== snap.price.currency);
+  if (updates.length === 0 && newOnly.length === 0 && !priceChanged) {
+    // Every leg it prints is one the entity has, unchanged: a repeat. No new proposal, no charge.
+    return reasons.includes("uncorroborated") || reasons.includes("reference_unverified") ? flag(reasons)
+      : duplicate("extracted", input, e, "same_facts", k.keys, null);
+  }
+  if (updates.some((u) => !ownsPlan(e, u.id))) return flag(uniq([...reasons, "no_target"]));
+  if (dateMoved) reasons.push("date_moved");
+  if (titleChanged) reasons.push("title_changed");
+  if (e.origin_state !== "applied") reasons.push("origin_not_applied");
+  if (!e.origin_action) return flag(uniq([...reasons, "no_target"]));
+  const changed = uniq(updates.flatMap((u) => u.changes.map((c) => c.field)));
+  const nextSnap: BookingSnapshot = { ...snap, legs: nextLegs, price: price ?? snap.price, provider: uniq([...snap.provider, ...provider]) };
+  const record = (why: ReconcileReason[]): ReconcileRecord => ({
+    relation: "amends", entity: e.id, base_version: e.version, extraction_version: input.extractionVersion ?? null, action: null,
+    refs: k.keys, snapshot: nextSnap, changed, reasons: why,
+  });
+  if (updates.length === 0) {
+    // Only the price (which no plan carries) or legs it can't place changed: the history keeps it; nothing to apply.
+    const why: ReconcileReason[] = uniq([...reasons, "nothing_to_apply"]);
+    return newOnly.length > 0 ? review("uncertain", { entity: entityRef(e), keepProposed: true, reasons: why, record: record(why) })
+      : decision("extracted", "duplicate", { entity: entityRef(e), status: "duplicate", charge: false, reasons: why, record: record(why) });
+  }
+  const update: TripUpdatePlansPayload = { new_ids: {}, target: { action: e.origin_action }, plans: updates };
+  const action = checked("trip.update_plans", update);
+  if (!action) return flag(uniq([...reasons, "no_target"]));
+  const uncertain = reasons.some((r) => ["reference_unverified", "uncorroborated", "legs_changed"].includes(r));
+  const safe = !uncertain && reasons.length === 0 && changed.every((f) => f === "starts_at" || f === "ends_at" || f === "place")
+    && oldOnly.length === 0 && !route.mustReview && route.flags.length === 0 && gatesOpen(input.gates);
+  return decision("extracted", uncertain ? "uncertain" : "update", {
+    entity: entityRef(e), action, policy: safe ? "auto" : "review", status: safe ? "ready" : "needs_review", uncertain, reasons, changed,
+    record: uncertain ? uncertainLink(input, e, k.keys, reasons) : record(reasons),
+  });
+}
+
+async function receipt(input: ReconcileInput, deps: ReconcileDeps, _route: RouteResult, draft: ReceiptDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
+  const merchant = draft.merchant ? norm(draft.merchant).replace(/[^\p{L}\p{N}]+/gu, "") || null : null;
+  const k = await keysFor(input.owner, input.input.text, printedReferences(input.input.text));
+  const factsKey = merchant && draft.purchased_on && draft.currency && draft.total_minor !== null
+    ? await keyedHash(input.owner, "receipt", `${merchant}|${draft.purchased_on}|${draft.currency}|${draft.total_minor}`) : null;
+  if (factsKey) k.keys.push({ kind: "receipt", hash: factsKey });
+  const found = await deps.lookup(k.keys);
+  const origin: OriginFacts = { kind: "receipt", merchant: draft.merchant, purchased_on: draft.purchased_on, currency: draft.currency, total_minor: draft.total_minor };
+  const proposed = input.proposed?.kind === "receipt.create" ? input.proposed : proposeReceipt(draft);
+  const originRecord = (reasons: ReconcileReason[]): ReconcileRecord | null => proposed ? {
+    relation: "origin", entity: null, entity_kind: "receipt", extraction_version: input.extractionVersion ?? null, action: null,
+    refs: k.keys, snapshot: null, changed: [], reasons,
+  } : null;
+  const repeat = repeatOf(found);
+  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
+  if (repeat?.dismissed) {
+    return review("uncertain", { entity: entityRef(repeat.e), keepProposed: true, charge: false, reasons: ["origin_dismissed"],
+      record: uncertainLink(input, repeat.e, k.keys, ["origin_dismissed"]) });
+  }
+  if (repeat) return duplicate("extracted", input, repeat.e, "content_repeat", k.keys, repeat.import);
+  const known = byRef(found);
+  if (known.length > 1) return review("uncertain", { keepProposed: true, reasons: ["several_entities"] });
+  if (known.length === 1) {
+    const e = known[0];
+    const flag = (why: ReconcileReason[]) => review("uncertain", { entity: entityRef(e), keepProposed: true, reasons: why, record: uncertainLink(input, e, k.keys, why) });
+    if (e.kind !== "receipt" || e.snapshot?.kind !== "receipt") return flag(["kind_conflict"]);
+    const s = e.snapshot;
+    const same = s.merchant !== null && norm(s.merchant).replace(/[^\p{L}\p{N}]+/gu, "") === merchant && s.purchased_on === draft.purchased_on
+      && s.currency === draft.currency && s.total_minor !== null && s.total_minor + s.refunded_minor === draft.total_minor;
+    return same ? duplicate("extracted", input, e, "same_facts", k.keys, null) : flag(["facts_differ"]);
+  }
+  const byFacts = found.filter((e) => e.matches.some((m) => m.kind === "receipt"));
+  if (byFacts.length > 0) return review("uncertain", { keepProposed: true, reasons: ["possible_duplicate"], record: originRecord(["possible_duplicate"]), origin });
+  if (cues.includes("refund")) return review("uncertain", { keepProposed: true, reasons: ["refund_unlinked"] });
+  return decision("extracted", "new", { record: originRecord([]), origin });
+}
+
+// ---------------------------------------------------------------- recording
+
+/**
+ * The p_record for `inbox_reconcile_record`, once the worker has stored the decision's action (or the adapter's, for a
+ * new entity): `action` is its id; `payload` is the stored payload, needed for a new entity (its plans' or receipt's
+ * server ids become the entity's). Null when there is nothing to record, or a new entity's payload is missing.
+ */
+export function recordFor(d: ReconcileDecision, stored: { action?: string | null; payload?: InboxActionPayload | null } = {}): ReconcileRecord | null {
+  if (!d.record) return null;
+  const r: ReconcileRecord = { ...d.record, action: stored.action ?? null };
+  if (r.relation !== "origin") return r;
+  const o = d.origin, p = stored.payload;
+  if (!o || !p) return null;
+  if (o.kind === "booking") {
+    const add = p as TripAddPlansPayload;
+    if (!Array.isArray(add.plans) || !Array.isArray(add.new_ids?.plans) || add.plans.length !== add.new_ids.plans.length) return null;
+    const legs = add.plans.map((plan, i): BookingLeg => ({ plan: add.new_ids.plans[i].toLowerCase(), number: o.numbers[i] ?? null, ...planFields(plan) }));
+    return { ...r, snapshot: { v: 1, kind: "booking", provider: o.provider, legs, price: o.price } };
+  }
+  const rc = p as ReceiptCreatePayload;
+  if (typeof rc.new_ids?.receipt !== "string") return null;
+  return {
+    ...r, snapshot: {
+      v: 1, kind: "receipt", receipt: rc.new_ids.receipt.toLowerCase(), merchant: rc.merchant ?? o.merchant, purchased_on: rc.purchased_on ?? o.purchased_on,
+      currency: rc.currency ?? o.currency, total_minor: rc.total_minor ?? o.total_minor, refunded_minor: 0,
+    },
+  };
+}
+

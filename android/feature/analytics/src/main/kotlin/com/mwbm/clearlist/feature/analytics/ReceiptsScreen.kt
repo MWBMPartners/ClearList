@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -119,6 +120,11 @@ internal fun ReceiptsFrame(
             state.isEmpty -> {
                 BillsRow(state.billCount, actions.onOpenBills, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
                 ReceiptsEmptyState(actions.onScanReceipt, Modifier.weight(1f))
+            }
+            // A search nothing matches isn't a blank page under the cards (FL2-S6): the Bills row stays, as on iOS.
+            state.query.isNotEmpty() && state.shown.isEmpty() -> {
+                BillsRow(state.billCount, actions.onOpenBills, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+                ReceiptsNoResults(state.query, Modifier.weight(1f))
             }
             else ->
                 Column(
@@ -258,7 +264,7 @@ private fun SortMenu(
     }
 }
 
-/** "This Month" (:128-166): the month's total, its trips and the average per trip. */
+/** "This Month" (:128-166): the month's total, its shops and the average per shop. */
 @Composable
 private fun MonthSummaryCard(state: ReceiptsState) {
     val colors = ClearlistTheme.colors
@@ -274,7 +280,7 @@ private fun MonthSummaryCard(state: ReceiptsState) {
                 pluralStringResource(R.plurals.receipts_trips, month.count, month.count),
                 appText(14f, colors.textSecondary, FontWeight.Medium),
             )
-            month.average?.let { Line(stringResource(R.string.avg_per_trip, money.of(it)), appText(13f, colors.textTertiary)) }
+            month.average?.let { Line(stringResource(R.string.receipts_avg_per_shop, money.of(it)), appText(13f, colors.textTertiary)) }
         }
     }
 }
@@ -290,27 +296,44 @@ private fun ReceiptCard(
     val colors = tokens.colors
     val money = money(currencyCode)
     val dates = analyticsDates()
+    // One spoken line in the order a person says it, not the emoji, a dot and the pieces (iOS `accessibilityLabel`, FL2-S7).
+    val items = pluralStringResource(R.plurals.receipt_items, receipt.itemCount, receipt.itemCount)
+    val spoken =
+        stringResource(
+            if (receipt.isFullyVerified) R.string.receipt_spoken_verified else R.string.receipt_spoken,
+            receipt.storeName,
+            dates.long(receipt.receiptDate),
+            items,
+            money.of(receipt.total),
+        )
+    val shows = stringResource(R.string.receipt_shows_hint)
     Row(
         Modifier
             .analyticsCard(14.dp)
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)
-            .semantics(mergeDescendants = true) {}
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = shows, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
             .testTag(AnalyticsTags.receipt(receipt.storeName)),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(54.dp).background(tokens.system.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(54.dp).background(tokens.system.fill, RoundedCornerShape(10.dp)).clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
             BasicText(receipt.storeEmoji, style = appText(28f, colors.text))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Line(receipt.storeName, appText(16f, colors.text, FontWeight.SemiBold))
+        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Line(receipt.storeName, appText(16f, colors.text, FontWeight.SemiBold), maxLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Line(dates.medium(receipt.receiptDate), appText(13f, colors.textSecondary))
                 Line(stringResource(R.string.receipt_dot), appText(13f, colors.textTertiary))
-                Line(stringResource(R.string.receipt_items, receipt.itemCount), appText(13f, colors.textSecondary))
+                Line(
+                    pluralStringResource(R.plurals.receipt_items, receipt.itemCount, receipt.itemCount),
+                    appText(13f, colors.textSecondary),
+                )
             }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Line(money.of(receipt.total), digitsText(18f, colors.text, FontWeight.Bold))
             if (receipt.isFullyVerified) {
                 Symbol("checkmark.seal.fill", 14f, tokens.system.green, contentDescription = stringResource(R.string.receipt_verified))
@@ -319,26 +342,69 @@ private fun ReceiptCard(
     }
 }
 
-/** No receipts (:168-186): the receipt glyph, "No Receipts Yet", the prompt, and Scan Receipt once scanning exists. */
+/** A search nothing matches (iOS `ContentUnavailableView`, ViewsReceiptsHistoryView.swift:143-146), as Home's search says it. */
+@Composable
+private fun ReceiptsNoResults(
+    query: String,
+    modifier: Modifier,
+) {
+    val colors = ClearlistTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Symbol("magnifyingglass", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.receipts_no_results_title, query.trim()),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            stringResource(R.string.receipts_no_results_message),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
+    }
+}
+
+/**
+ * No receipts (iOS's `ContentUnavailableView`, ViewsReceiptsHistoryView.swift:230-240): the receipt glyph, "No Receipts Yet",
+ * the prompt, and Scan Receipt once scanning exists, centred as the app's other empty states draw it.
+ */
 @Composable
 private fun ReceiptsEmptyState(
     onScanReceipt: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val colors = ClearlistTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Spacer(Modifier.weight(1f))
-        Symbol("doc.text.viewfinder", 56f, tokens.brand.copy(alpha = 0.6f))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            BasicText(stringResource(R.string.receipts_empty_title), style = appText(22f, colors.text, FontWeight.Bold))
-            BasicText(
-                stringResource(R.string.receipts_empty_message),
-                style = appText(16f, colors.textSecondary).copy(textAlign = TextAlign.Center),
-            )
-        }
+        Symbol("doc.text.viewfinder", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.receipts_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            stringResource(R.string.receipts_empty_message),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
         if (onScanReceipt != null) {
-            AccentButton(stringResource(R.string.scan_receipt), onScanReceipt, Modifier.padding(horizontal = 48.dp), symbol = "camera.fill")
+            Spacer(Modifier.height(16.dp))
+            AccentButton(
+                stringResource(R.string.scan_receipt_action),
+                onScanReceipt,
+                Modifier.padding(horizontal = 16.dp),
+                symbol = "camera.fill",
+            )
         }
         Spacer(Modifier.weight(1f))
     }

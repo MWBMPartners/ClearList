@@ -353,7 +353,7 @@ class CrossOutLogicTest {
         val reminding = list.copy(reminderEnabled = true, reminderDate = NINE_AM.plusSeconds(3_600))
         assertNull(ListNotifications.reminder(reminding, listOf(crossedBins, item("Done", checked = true)), NINE_AM))
         val (notice, _) = assertNotNull(ListNotifications.reminder(reminding, listOf(crossedBins, item("Mop")), NINE_AM))
-        assertEquals("1 item still unticked — check you have everything.", notice.body)
+        assertEquals("1 item still to collect. Check you have everything.", notice.body)
     }
 
     /** iOS `exportMarksCrossedOutItems` (CrossOutTests.swift:832-852). */

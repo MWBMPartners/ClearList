@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.featureslogic.OcrLayout
 import com.mwbm.clearlist.core.featureslogic.OcrLine
 import com.mwbm.clearlist.core.featureslogic.ReceiptPdf
 import com.mwbm.clearlist.core.featureslogic.ReceiptUpload
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,6 +44,7 @@ public class AndroidReceiptImages
     constructor(
         @param:ApplicationContext private val context: Context,
         private val recognizer: ReceiptTextRecognizer,
+        private val redactor: PhotoRedactor,
     ) : ReceiptImages {
         override suspend fun load(uri: Uri): Bitmap? =
             withContext(Dispatchers.IO) {
@@ -63,6 +65,8 @@ public class AndroidReceiptImages
         override fun photo(bitmap: Bitmap): ReceiptPhoto =
             object : ReceiptPhoto {
                 override suspend fun uploadJpeg(): ByteArray? = withContext(Dispatchers.Default) { ReceiptJpeg.encode(bitmap) }
+
+                override suspend fun redactable(): RedactablePhoto? = redactor.redactable(bitmap)
 
                 override suspend fun recognisedLines(): List<OcrLine> = OcrLayout.lines(recognizer.recognise(bitmap))
             }
@@ -170,7 +174,10 @@ public object ReceiptPdfPages {
     }
 }
 
-/** The JPEG an AI read sends (iOS `receiptUploadJPEG()`): at most 2000 px, 85% and lower until it fits 4 MiB. */
+/**
+ * The JPEG an AI read sends (iOS `receiptUploadJPEG()`): at most 2000 px, 85% and lower until it fits 4 MiB. A photo
+ * painted by [PhotoRedactor] is encoded here too, so it carries no EXIF or GPS either.
+ */
 public object ReceiptJpeg {
     public fun encode(
         bitmap: Bitmap,

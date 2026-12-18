@@ -19,11 +19,39 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // A store-arrival relaunch delivers its region event to the location
         // manager, which must exist (with a context) before any view appears.
         LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
+        // Smart Inbox: listens for a rejected capture key (nothing is read or sent until smart filing is on).
+        InboxStore.shared.start()
+        // Smart Inbox: no capture is running at launch, so any temporary copy an earlier one left goes (P1-L6).
+        DispatchQueue.global(qos: .utility).async {
+            InboxCaptureTemp.sweep()
+            // Guest-mode captures (kept on the device, never sent) are removed; none is made any more (P1-L16).
+            try? InboxOutbox.appGroup()?.removeAccountData(scope: InboxOutbox.guestScope)
+        }
+        // Smart Inbox: the background pull of inbox state (BGAppRefresh), registered before launch finishes.
+        InboxBackgroundRefresh.register()
         return true
     }
 
+    /// Smart Inbox: the system relaunches the app to deliver results of a background upload (the app's own or a
+    /// share extension's); the session is recreated and `completionHandler` runs once its events are handled.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        if !InboxUploader.handleBackgroundEvents(identifier: identifier, completion: completionHandler) { completionHandler() }
+    }
+
+    /// Smart Inbox: each time the app comes to the foreground it sends what the outbox is holding and reads the
+    /// inbox's state (only once smart filing is on).
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        let scope = try? AppGroupService.activeAccountScope()
+        InboxUploader.drainOnForeground(scope: scope)
+        InboxStore.foregroundIfEnabled(scope: scope)
+    }
+
     /// Travel times answered a moment ago are written before the app is suspended or ends.
-    func applicationDidEnterBackground(_ application: UIApplication) { TravelCache.flushAll() }
+    func applicationDidEnterBackground(_ application: UIApplication) {
+        TravelCache.flushAll()
+        InboxBackgroundRefresh.schedule()
+    }
     func applicationWillTerminate(_ application: UIApplication) { TravelCache.flushAll() }
 
     /// Shared-list alerts reach this device through this token.
@@ -48,7 +76,15 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// 10 min" reminder (M9a §2.6) names the trip day it opens.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard let route = AlertRoute(userInfo: response.notification.request.content.userInfo) else { return }
+        // iOS can skip the Notification Service Extension: a tapped alert may still hold its sealed envelope
+        // (`e2e`). Open it here, so the tap routes the same; one that won't open routes by its category only.
+        let userInfo = PushE2E.routingInfo(response.notification.request.content.userInfo) { PushKeyRing.live.key(forKid: $0) }
+        // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
+        if let inbox = InboxNotifyRoute(userInfo: userInfo) {
+            await MainActor.run { inbox.store(in: .standard) }
+            return
+        }
+        guard let route = AlertRoute(userInfo: userInfo) else { return }
         await MainActor.run { route.store(in: .standard) }
     }
 }

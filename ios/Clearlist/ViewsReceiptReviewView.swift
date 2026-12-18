@@ -20,6 +20,8 @@ struct ReceiptReviewView: View {
     let targetList: ClearList?
     /// Why the AI parse failed, when the items came from on-device OCR instead.
     let aiFallbackMessage: String?
+    /// The AI that read it was the person's own Anthropic key (GDPR sweep DEV-04): one line says so.
+    let usedPersonalKey: Bool
 
     @Environment(\.dismiss)      private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -65,11 +67,12 @@ struct ReceiptReviewView: View {
     private let paymentOptions: [String]
 
     init(parsed: ParsedReceipt, accentColor: Color,
-         targetList: ClearList? = nil, aiFallbackMessage: String? = nil) {
+         targetList: ClearList? = nil, aiFallbackMessage: String? = nil, usedPersonalKey: Bool = false) {
         self.parsed = parsed
         self.accentColor = accentColor
         self.targetList = targetList
         self.aiFallbackMessage = aiFallbackMessage
+        self.usedPersonalKey = usedPersonalKey
 
         _storeName = State(initialValue: parsed.storeName)
         _receiptDate = State(initialValue: ReceiptDates.clamped(parsed.receiptDate))
@@ -90,6 +93,15 @@ struct ReceiptReviewView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 10)
+                    }
+                    if usedPersonalKey {
+                        Text(AIScanNotice.personalKeyLine)
+                            .appFont(size: 12)
+                            .foregroundStyle(Theme.current.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 6)
+                            .accessibilityIdentifier("receipt-personal-key-note")
                     }
                     headerSection
                     itemsSection
@@ -118,14 +130,17 @@ struct ReceiptReviewView: View {
         .task {
             await loadPriceDeltas()
         }
-        .alert("Check off grocery items?", isPresented: $showGroceryCheckOff) {
-            Button("Check Off \(matchedGroceryCount) Items") {
+        .alert("Check Off Grocery Items?", isPresented: $showGroceryCheckOff) {
+            // Resolved to a plain string, so "1 Item" agrees whatever the alert does with markdown.
+            Button(String(AttributedString(localized: "Check Off ^[\(matchedGroceryCount) Item](inflect: true)").characters)) {
                 checkOffGroceryItems()
                 continueAfterCheckOff()
             }
             Button("Skip", role: .cancel) { continueAfterCheckOff() }
         } message: {
-            Text("Found \(matchedGroceryCount) matching items in \(checkOffListName).")
+            // Only the count goes through the markdown: the list's name, the user's own words, is set in as it is.
+            let found = String(AttributedString(localized: "^[\(matchedGroceryCount) matching item](inflect: true)").characters)
+            Text(verbatim: "Found \(found) in \(checkOffListName).")
         }
         .grocerySplitPresentation(
             stage: $splitStage, request: $splitRequest,
@@ -139,16 +154,16 @@ struct ReceiptReviewView: View {
 
     private var headerSection: some View {
         VStack(spacing: 0) {
-            sectionLabel("STORE DETAILS")
+            sectionLabel("Store Details")
 
             VStack(spacing: 12) {
                 HStack {
                     Text("Store")
-                        .font(.app(size: 15))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 70, alignment: .leading)
+                        .appFont(size: 15)
+                        .foregroundStyle(Theme.current.textSecondary)
+                        .frame(minWidth: 70, alignment: .leading)
                     TextField("Store name", text: $storeName)
-                        .font(.app(size: 16))
+                        .appFont(size: 16)
                         .textFieldStyle(.plain)
                 }
 
@@ -156,9 +171,9 @@ struct ReceiptReviewView: View {
 
                 HStack {
                     Text("Date")
-                        .font(.app(size: 15))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 70, alignment: .leading)
+                        .appFont(size: 15)
+                        .foregroundStyle(Theme.current.textSecondary)
+                        .frame(minWidth: 70, alignment: .leading)
                     DatePicker("", selection: $receiptDate, in: ...Date.now, displayedComponents: .date)
                         .labelsHidden()
                     Spacer()
@@ -168,9 +183,9 @@ struct ReceiptReviewView: View {
 
                 HStack {
                     Text("Payment")
-                        .font(.app(size: 15))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 70, alignment: .leading)
+                        .appFont(size: 15)
+                        .foregroundStyle(Theme.current.textSecondary)
+                        .frame(minWidth: 70, alignment: .leading)
                     Picker("", selection: $paymentMethod) {
                         ForEach(paymentOptions, id: \.self) { option in
                             Text(option.isEmpty ? "Unknown" : option).tag(option)
@@ -184,10 +199,10 @@ struct ReceiptReviewView: View {
                     Divider()
 
                     HStack {
-                        Text("Card")
-                            .font(.app(size: 15))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 70, alignment: .leading)
+                        Text("Loyalty Card")
+                            .appFont(size: 15)
+                            .foregroundStyle(Theme.current.textSecondary)
+                            .frame(minWidth: 70, alignment: .leading)
                         Picker("", selection: $selectedLoyaltyCardId) {
                             Text("None").tag(UUID?.none)
                             ForEach(loyaltyCards) { card in
@@ -203,10 +218,10 @@ struct ReceiptReviewView: View {
                     Divider()
 
                     HStack {
-                        Text("By")
-                            .font(.app(size: 15))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 70, alignment: .leading)
+                        Text("Shopped By")
+                            .appFont(size: 15)
+                            .foregroundStyle(Theme.current.textSecondary)
+                            .frame(minWidth: 70, alignment: .leading)
                         Picker("", selection: $selectedHouseholdMemberId) {
                             Text("—").tag(UUID?.none)
                             ForEach(householdMembers) { member in
@@ -229,7 +244,7 @@ struct ReceiptReviewView: View {
 
     private var itemsSection: some View {
         VStack(spacing: 0) {
-            sectionLabel("ITEMS (\(items.count))")
+            sectionLabel("Items (\(items.count))")
 
             VStack(spacing: 0) {
                 // Rows bind by id, not index: removing a row (or a focused field committing
@@ -263,7 +278,7 @@ struct ReceiptReviewView: View {
                         Image(systemName: "plus.circle.fill")
                             .foregroundStyle(accentColor)
                         Text("Add Missing Item")
-                            .font(.app(size: 15, weight: .medium))
+                            .appFont(size: 15, weight: .medium)
                     }
                     .foregroundStyle(accentColor)
                     .padding(.horizontal, 20)
@@ -292,19 +307,19 @@ struct ReceiptReviewView: View {
         } label: {
             HStack(spacing: 12) {
                 Text(item.wrappedValue.emoji)
-                    .font(.app(size: 28))
-                    .frame(width: 36)
+                    .appFont(size: 28)
+                    .frame(minWidth: 36)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.wrappedValue.name.isEmpty ? "New Item" : item.wrappedValue.name)
-                        .font(.app(size: 16, weight: .medium))
+                        .appFont(size: 16, weight: .medium)
                         .foregroundStyle(Color.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
 
                     if item.wrappedValue.quantity > 1 {
-                        Text("\(item.wrappedValue.quantity)x @ \(item.wrappedValue.formattedUnitPrice)")
-                            .font(.app(size: 13))
-                            .foregroundStyle(.tertiary)
+                        Text("\(item.wrappedValue.quantity) × \(item.wrappedValue.formattedUnitPrice)")
+                            .appFont(size: 13)
+                            .foregroundStyle(Theme.current.textSecondary)
                     }
                 }
 
@@ -312,36 +327,44 @@ struct ReceiptReviewView: View {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(item.wrappedValue.formattedTotalPrice)
-                        .font(.app(size: 16, weight: .semibold))
+                        .appFont(size: 16, weight: .semibold)
                         .monospacedDigit()
 
                     // Price alert badge — shown when price moved ≥ 5% vs historical median
+                    // As Analytics' change: dearer in the warning colour, cheaper with a green arrow.
+                    // VoiceOver reads it as one phrase, the direction in words.
                     if let delta = priceDeltas[item.wrappedValue.id] {
+                        let percent = Text("\(abs(delta), specifier: "%.0f")%")
                         HStack(spacing: 2) {
                             Image(systemName: delta > 0 ? "arrow.up" : "arrow.down")
-                                .font(.app(size: 9, weight: .bold))
-                            Text("\(abs(delta), specifier: "%.0f")%")
-                                .font(.app(size: 10, weight: .semibold))
+                                .appFont(size: 11, weight: .bold)
+                                .foregroundStyle(delta > 0 ? Color.warningText : Color.green)
+                            percent
+                                .appFont(size: 12, weight: .semibold)
                         }
-                        .foregroundStyle(delta > 0 ? .red : .green)
+                        .foregroundStyle(delta > 0 ? Color.warningText : Color.primary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(
-                            (delta > 0 ? Color.red : Color.green).opacity(0.12),
+                            (delta > 0 ? Color.orange : Color.green).opacity(0.12),
                             in: Capsule()
                         )
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(delta > 0 ? Text("Up \(percent)") : Text("Down \(percent)"))
                     }
                 }
 
-                // Confidence indicator
+                // Confidence indicator, named for VoiceOver
                 if item.wrappedValue.isVerified {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                        .font(.app(size: 18))
+                        .appFont(size: 18)
+                        .accessibilityLabel("Verified")
                 } else if item.wrappedValue.needsReview {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                        .font(.app(size: 18))
+                        .appFont(size: 18)
+                        .accessibilityLabel("Needs review")
                 }
             }
             .padding(.horizontal, 20)
@@ -360,11 +383,11 @@ struct ReceiptReviewView: View {
         VStack(spacing: 12) {
             HStack {
                 Text("Name")
-                    .font(.app(size: 14))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .leading)
+                    .appFont(size: 14)
+                    .foregroundStyle(Theme.current.textSecondary)
+                    .frame(minWidth: 60, alignment: .leading)
                 TextField("Item name", text: item.name)
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: item.wrappedValue.name) { _, newValue in
                         (item.wrappedValue.emoji, item.wrappedValue.category) = CustomEmojiService.resolve(newValue, custom: nil)
@@ -373,10 +396,10 @@ struct ReceiptReviewView: View {
             }
 
             HStack {
-                Text("Qty")
-                    .font(.app(size: 14))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .leading)
+                Text("Quantity")
+                    .appFont(size: 14)
+                    .foregroundStyle(Theme.current.textSecondary)
+                    .frame(minWidth: 60, alignment: .leading)
 
                 Button {
                     if item.wrappedValue.quantity > 1 {
@@ -385,15 +408,18 @@ struct ReceiptReviewView: View {
                     }
                 } label: {
                     Image(systemName: "minus.circle.fill")
-                        .font(.app(size: 24))
+                        .appFont(size: 24)
                         .foregroundStyle(item.wrappedValue.quantity > 1 ? accentColor : Color.systemGray4)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Decrease Quantity")
 
                 Text("\(item.wrappedValue.quantity)")
-                    .font(.app(size: 17, weight: .semibold))
+                    .appFont(size: 17, weight: .semibold)
                     .monospacedDigit()
-                    .frame(width: 40)
+                    .frame(minWidth: 40)
 
                 Button {
                     guard item.wrappedValue.quantity < ReceiptQuantity.range.upperBound else { return }
@@ -401,21 +427,25 @@ struct ReceiptReviewView: View {
                     item.wrappedValue.recalcTotal()
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .font(.app(size: 24))
+                        .appFont(size: 24)
                         .foregroundStyle(accentColor)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Increase Quantity")
 
                 Spacer()
 
                 Text("Unit Price")
-                    .font(.app(size: 14))
-                    .foregroundStyle(.secondary)
+                    .appFont(size: 14)
+                    .foregroundStyle(Theme.current.textSecondary)
                 TextField("0.00", text: item.unitPriceText)
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.decimalPad)
-                    .frame(width: 80)
+                    .accessibilityLabel("Unit Price")
+                    .frame(minWidth: 80)
                     .onChange(of: item.wrappedValue.unitPriceText) { _, _ in
                         item.wrappedValue.recalcFromUnitPrice()
                     }
@@ -423,9 +453,9 @@ struct ReceiptReviewView: View {
 
             HStack {
                 Text("Category")
-                    .font(.app(size: 14))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .leading)
+                    .appFont(size: 14)
+                    .foregroundStyle(Theme.current.textSecondary)
+                    .frame(minWidth: 60, alignment: .leading)
 
                 Picker("", selection: item.category) {
                     ForEach(AisleCategory.allCases) { cat in
@@ -443,12 +473,19 @@ struct ReceiptReviewView: View {
                     HapticFeedback.notification(.success)
                     withAnimation(.spring(response: 0.25)) { editingItemID = nil }
                 } label: {
-                    Label("Verified", systemImage: "checkmark.circle.fill")
-                        .font(.app(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.green, in: Capsule())
+                    // A green tick beside the word on a green tint: white on green is too faint to read.
+                    Label {
+                        Text("Verified").foregroundStyle(Color.primary)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    .appFont(size: 14, weight: .semibold)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color.green.opacity(0.15), in: Capsule())
+                    // The capsule stays its size; the tap area is 44 pt tall.
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -462,8 +499,10 @@ struct ReceiptReviewView: View {
                 }
             } label: {
                 Label("Remove Item", systemImage: "trash")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.red)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -476,7 +515,7 @@ struct ReceiptReviewView: View {
 
     private var totalsSection: some View {
         VStack(spacing: 0) {
-            sectionLabel("TOTALS")
+            sectionLabel("Totals")
 
             VStack(spacing: 12) {
                 totalRow(label: "Subtotal", text: $subtotalText)
@@ -494,10 +533,10 @@ struct ReceiptReviewView: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.yellow)
                             Text("Items total (\((itemSum).asCurrency)) doesn't match receipt total (\((total).asCurrency))")
-                                .font(.app(size: 13))
-                                .foregroundStyle(.secondary)
+                                .appFont(size: 13)
+                                .foregroundStyle(Theme.current.textSecondary)
                             Spacer()
-                            Button("Add Difference") {
+                            Button("Add as Miscellaneous") {
                                 let miscItem = EditableReceiptItem(
                                     name: "Miscellaneous",
                                     unitPrice: total - itemSum,
@@ -506,8 +545,12 @@ struct ReceiptReviewView: View {
                                 )
                                 withAnimation { items.append(miscItem) }
                             }
-                            .font(.app(size: 13, weight: .medium))
+                            .appFont(size: 13, weight: .medium)
                             .foregroundStyle(accentColor)
+                            .multilineTextAlignment(.trailing)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                            .padding(.vertical, -10)
                         }
                         .padding(12)
                         .background(Color.yellow.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
@@ -523,17 +566,18 @@ struct ReceiptReviewView: View {
     private func totalRow(label: String, text: Binding<String>, bold: Bool = false) -> some View {
         HStack {
             Text(label)
-                .font(.app(size: 15, weight: bold ? .bold : .regular))
-                .foregroundStyle(bold ? .primary : .secondary)
-                .frame(width: 70, alignment: .leading)
+                .appFont(size: 15, weight: bold ? .bold : .regular)
+                .foregroundStyle(bold ? Color.primary : Theme.current.textSecondary)
+                .frame(minWidth: 70, alignment: .leading)
             Text(CurrencyFormat.symbol)
-                .font(.app(size: 15))
-                .foregroundStyle(.secondary)
+                .appFont(size: 15)
+                .foregroundStyle(Theme.current.textSecondary)
             TextField("0.00", text: text)
-                .font(.app(size: bold ? 18 : 16, weight: bold ? .bold : .regular))
+                .appFont(size: bold ? 18 : 16, weight: bold ? .bold : .regular)
                 .keyboardType(.decimalPad)
                 .textFieldStyle(.plain)
                 .monospacedDigit()
+                .accessibilityLabel(label)
         }
     }
 
@@ -549,31 +593,36 @@ struct ReceiptReviewView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
-                        Text("\(reviewCount) item\(reviewCount == 1 ? "" : "s") need\(reviewCount == 1 ? "s" : "") review")
-                            .font(.app(size: 14))
-                            .foregroundStyle(.secondary)
+                        Text("^[\(reviewCount) item](inflect: true) to review")
+                            .appFont(size: 14)
+                            .foregroundStyle(Theme.current.textSecondary)
                     }
                 }
 
                 HStack(spacing: 12) {
-                    Button {
-                        markAllVerified()
-                    } label: {
-                        Text("Mark All Verified")
-                            .font(.app(size: 15, weight: .medium))
-                            .foregroundStyle(accentColor)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(accentColor.opacity(0.12),
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    // Every line already verified: no button that does nothing, and Save takes the width. (Not
+                    // "0 to review": the button also verifies the lines that were read with confidence, which
+                    // is what earns the receipt its seal.)
+                    if items.contains(where: { !$0.isVerified }) {
+                        Button {
+                            markAllVerified()
+                        } label: {
+                            Text("Mark All Verified")
+                                .appFont(size: 15, weight: .medium)
+                                .foregroundStyle(accentColor)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .background(accentColor.opacity(0.12),
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     Button {
                         saveReceipt()
                     } label: {
                         Text("Save Receipt")
-                            .font(.app(size: 15, weight: .semibold))
+                            .appFont(size: 15, weight: .semibold)
                             .foregroundStyle(Theme.current.onAccentFill)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -593,11 +642,14 @@ struct ReceiptReviewView: View {
 
     // MARK: - Helpers
 
-    private func sectionLabel(_ title: String) -> some View {
+    /// A section's title, shown in capitals (as Receipt details' "Items" and "Totals").
+    private func sectionLabel(_ title: LocalizedStringKey) -> some View {
         HStack {
             Text(title)
-                .font(.app(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .appFont(size: 13, weight: .semibold)
+                .foregroundStyle(Theme.current.textSecondary)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
         }
         .padding(.horizontal, 20)

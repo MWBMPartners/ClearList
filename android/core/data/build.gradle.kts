@@ -31,3 +31,27 @@ tasks.withType<Test>().configureEach {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("clearlist.iosSources", iosSources.asFile.absolutePath)
 }
+
+// InboxContractVectorTest reads the shared vectors from the backend's tests folder (never a copy), so an edit there reruns it.
+val inboxVectors = rootProject.layout.projectDirectory.file("../supabase/tests/inbox-contract-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(inboxVectors).withPropertyName("inboxContractVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// InboxRecipeParityTest reads the recipe JSON-LD vectors from the backend's tests folder (never a copy).
+val recipeVectors = rootProject.layout.projectDirectory.file("../supabase/tests/recipe-jsonld-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(recipeVectors).withPropertyName("recipeJsonLdVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// InboxUrlSanitizerTest reads the shared link-cleaner vectors from the backend's tests folder (never a copy).
+val urlSanitizeVectors = rootProject.layout.projectDirectory.file("../supabase/tests/url-sanitize-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(urlSanitizeVectors).withPropertyName("urlSanitizeVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// PushE2ETest and SealedPushTest read the shared push vectors from the backend's tests folder (never a copy).
+val pushVectors = rootProject.layout.projectDirectory.file("../supabase/tests/push-e2e-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(pushVectors).withPropertyName("pushE2eVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

@@ -75,6 +75,23 @@ import UIKit
         #expect(ListColors(hex: "#FF2D55", style: .tint).base != Theme.tint.accent)
     }
 
+    /// Text on a filled list colour (`ListColors.onBase`): white where it reads, else black, so every preset reaches
+    /// WCAG AA's 4.5:1 in every style and mode. White alone was 2.4–4.4:1 on light colours.
+    @Test func textOnAListColourReads() throws {
+        for preset in AppTheme.presetColors {
+            for style in AppStyle.allCases where style != .ledger {
+                let shades = try #require(ListColors.baseShades(RGB(hex: preset.hex), style: style))
+                for shade in [shades.light, shades.dark] {
+                    #expect(shade.textOnFill.contrast(with: shade) >= 4.5, "\(preset.label) \(style) \(shade.hex)")
+                }
+            }
+        }
+        #expect(ListColors.baseShades(RGB(hex: "#2DD4BF"), style: .ledger) == nil)
+        #expect(RGB(hex: "#2DD4BF").textOnFill == .black)
+        #expect(RGB(hex: "#0F766E").textOnFill == .white)
+        #expect(abs(RGB.black.contrast(with: .white) - 21) < 0.01)
+    }
+
     @Test func rowsInAGroupKnowTheirPlace() {
         #expect(RowPosition(index: 0, count: 1) == .only)
         #expect(RowPosition(index: 0, count: 3) == .first)
@@ -223,5 +240,25 @@ import UIKit
         list.shareRole = "viewer"
         #expect(ListDetailView.addItem(named: "Eggs", to: list, smartSuggestions: false, in: context) == nil)
         #expect(list.items.count == 2)
+    }
+
+    /// F3 §1: "2 milk" in the quick add is milk, 2 of them; a to-do list keeps the number in the name.
+    @Test func compactQuickAddReadsATypedAmount() throws {
+        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self, PurchaseHistory.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = container.mainContext
+        defer { RememberedEmoji.shared.reload(from: context) }
+        let shop = ClearList(name: "Shop", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
+        let jobs = ClearList(name: "Jobs", emoji: "✅", listType: .todo, accentColorHex: "#007AFF")
+        context.insert(shop)
+        context.insert(jobs)
+
+        let milk = try #require(ListDetailView.addItem(named: "2 milk", to: shop, smartSuggestions: false, in: context))
+        #expect(milk.name == "milk" && milk.quantity == 2 && milk.unit == "each" && milk.category == .dairy)
+        let mince = try #require(ListDetailView.addItem(named: "500g mince", to: shop, smartSuggestions: false, in: context))
+        #expect(mince.name == "mince" && mince.quantity == 500 && mince.unit == "g")
+        let washing = try #require(ListDetailView.addItem(named: "2 loads of washing", to: jobs, smartSuggestions: false,
+                                                          in: context))
+        #expect(washing.name == "2 loads of washing" && washing.quantity == 1 && washing.unit == "each")
     }
 }

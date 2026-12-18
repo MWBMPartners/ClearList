@@ -53,7 +53,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -72,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -298,8 +298,8 @@ private fun Reading() {
 /**
  * The lines read (iOS `previewView`): "N items found" with Select All or Deselect All over an inset-grouped card of
  * rows, each its circle (ticked in the list's colour), its emoji and its name; a tap leaves a line out or brings it
- * back. At the foot, on the style's surface under a hairline, "Add N Items" in the style's accent, or a grey "Select
- * Items to Add" that does nothing.
+ * back. At the foot, on the style's surface under a hairline, "Add N Items" in the style's accent, or "Select Items to
+ * Add" in the secondary text on the field grey, which does nothing (white on grey was 1.7:1).
  */
 @Composable
 private fun Preview(
@@ -335,14 +335,14 @@ private fun Preview(
                     .fillMaxWidth()
                     .tactile(source)
                     .clip(shape)
-                    .background(if (count == 0) tokens.system.gray3 else colors.accentFill, shape)
+                    .background(if (count == 0) colors.field else colors.accentFill, shape)
                     .clickable(source, ripple(), enabled = count > 0, role = Role.Button) { onAdd(items.selectedNames) }
                     .padding(vertical = 15.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
                     if (count == 0) stringResource(R.string.ocr_select_items) else pluralStringResource(R.plurals.ocr_add, count, count),
-                    style = appText(17f, if (count == 0) Color.White else colors.onAccentFill, FontWeight.SemiBold),
+                    style = appText(17f, if (count == 0) colors.textSecondary else colors.onAccentFill, FontWeight.SemiBold),
                 )
             }
         }
@@ -443,34 +443,33 @@ private fun LineRow(
 }
 
 /**
- * "No Text Found" (iOS `noTextView`): the text viewfinder, the advice, and Try Again as a prominent capsule in the
- * list's colour (`.borderedProminent.tint(accentColor)`), its label in the style's text colour as the app's foreground
- * style sets it. Ledger's list colours are its text colour, so iOS draws that label black on black (white on white in
- * dark), unreadable; where the two can't be told apart, Android draws it in the list colour's own ink.
+ * "No Text Found" (iOS `noTextView`, a `ContentUnavailableView`): the text viewfinder, the title (a heading), the
+ * advice, and Try Again as a prominent capsule in the list's colour with white or black on it, whichever reads, as Take
+ * a Photo's.
  */
 @Composable
 private fun NoText(
     accent: Color,
     onTryAgain: () -> Unit,
 ) {
-    val tokens = ClearlistTheme.tokens
     Column(
         Modifier.fillMaxSize().padding(horizontal = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Symbol("text.viewfinder", 56f, SystemLabel.secondary())
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicText(
-                stringResource(R.string.ocr_no_text),
-                Modifier.semantics { heading() },
-                style = appText(20f, SystemLabel.primary(), FontWeight.Bold),
-            )
-            BasicText(
-                stringResource(R.string.ocr_no_text_message),
-                style = appText(15f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
-            )
-        }
+        Symbol("text.viewfinder", 44f, SystemLabel.secondary())
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.ocr_no_text),
+            Modifier.semantics { heading() },
+            style = appText(22f, SystemLabel.primary(), FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            stringResource(R.string.ocr_no_text_message),
+            style = appText(15f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(16.dp))
         Box(
             Modifier
                 .heightIn(min = PROMINENT_HEIGHT)
@@ -480,23 +479,10 @@ private fun NoText(
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val ink = if (contrast(tokens.colors.text, accent) < MIN_LABEL_CONTRAST) tokens.onListColor else tokens.colors.text
-            BasicText(stringResource(R.string.ocr_try_again), style = appText(17f, ink))
+            BasicText(stringResource(R.string.ocr_try_again), style = appText(17f, Contrast.textOn(accent)))
         }
     }
 }
-
-/** WCAG's contrast ratio between two colours (1 for the same colour, 21 for black on white). */
-private fun contrast(
-    a: Color,
-    b: Color,
-): Float {
-    val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
-    return (light + 0.05f) / (dark + 0.05f)
-}
-
-/** Below this a label can't be read on its capsule. */
-private const val MIN_LABEL_CONTRAST = 1.5f
 
 /** SwiftUI's `Divider`: a hairline in UIKit's separator colour. */
 @Composable

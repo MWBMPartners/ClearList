@@ -30,6 +30,9 @@ dependencies {
     testImplementation(project(":core:database"))
     // inMemoryClearlistDatabase.
     testImplementation(testFixtures(project(":core:database")))
+    // InMemoryStore and FakeBackend (the surfaces test applies accepted drafts), TripAiFixtures (its AI states).
+    testImplementation(testFixtures(project(":core:data")))
+    testImplementation(testFixtures(project(":core:network")))
 }
 
 // TripSourcesTest reads the Swift the trip screens' words and identifiers come from: a change there reruns it.
@@ -71,6 +74,10 @@ iosSourceInputs(
     // The ideas board's votes (M9c §A6): the order's call and the vote button's words.
     "ServicesTripPlanEdits.swift",
     "UtilitiesPlanVotes.swift",
+    // AI trip suggestions on the trip screens (AI trips A2): the card's words and identifiers, the placement's rules, the edit form.
+    "UtilitiesTripAI*.swift",
+    // The Suggest Itinerary sheet (AI trips A3): its state machine, steps and words.
+    "ServicesTripAISheetModel.swift",
 )
 
 tasks.withType<Test>().configureEach {

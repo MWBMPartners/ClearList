@@ -17,6 +17,13 @@ struct WatchListDetailView: View {
         connectivity.lists.first(where: { $0.id == listID })
     }
 
+    /// Why every row is dimmed: the phone isn't connected yet, or the list is view-only. Nil when taps work.
+    static func unavailableNote(ready: Bool, allowsChanges: Bool) -> String? {
+        if !allowsChanges { return "View only." }
+        if !ready { return "Waiting for your iPhone." }
+        return nil
+    }
+
     var body: some View {
         Group {
             if let snap = snapshot {
@@ -24,6 +31,16 @@ struct WatchListDetailView: View {
                 let checked = snap.items.filter { $0.isChecked }
 
                 List {
+                    // Rows that can't be tapped say why, rather than only dimming.
+                    if let reason = Self.unavailableNote(ready: connectivity.isReadyForChanges, allowsChanges: snap.allowsChanges) {
+                        Section {
+                            Text(reason)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("watch-list-unavailable")
+                        }
+                    }
+
                     // Completion or progress header
                     if unchecked.isEmpty && !snap.items.isEmpty {
                         Section {
@@ -70,7 +87,7 @@ struct WatchListDetailView: View {
 
                     // Checked items
                     if !checked.isEmpty {
-                        Section("Done (\(checked.count))") {
+                        Section("Collected (\(checked.count))") {
                             ForEach(checked) { item in
                                 WatchItemRow(
                                     item: item,
@@ -110,20 +127,22 @@ struct WatchItemRow: View {
                 Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(item.isChecked ? .green : Color(hex: accentHex))
                     .font(.system(size: 18))
+                    .accessibilityHidden(true)
 
                 Text(item.emoji)
                     .font(.system(size: 14))
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name)
-                        .font(.system(size: 14, weight: .medium))
-                        .lineLimit(1)
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(2)
                         .strikethrough(item.isChecked)
                         .foregroundStyle(item.isChecked ? .secondary : .primary)
 
                     if !item.quantityText.isEmpty {
                         Text(item.quantityText)
-                            .font(.system(size: 11))
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -133,5 +152,10 @@ struct WatchItemRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.quantityText.isEmpty ? item.name : "\(item.name), \(item.quantityText)")
+        .accessibilityValue(item.isChecked ? "Collected" : "To get")
+        .accessibilityHint(item.isChecked ? "Double-tap to put it back." : "Double-tap to collect it.")
+        .accessibilityAddTraits(.isButton)
     }
 }

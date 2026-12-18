@@ -212,10 +212,10 @@ class ClearlistTileTest(
     }
 
     @Test
-    fun `with no lists it asks to open Clearlist on the phone, and opens the app`() {
+    fun `with no lists it asks to open ClearList on the phone, and opens the app`() {
         val layout = requestTile(null)
         val texts = texts(layout.root)
-        assertTrue(texts.toString(), texts.containsAll(listOf("ClearList", "Open Clearlist on\nyour phone to sync")))
+        assertTrue(texts.toString(), texts.containsAll(listOf("ClearList", "Open ClearList on your phone to sync")))
         assertEquals(setOf<String?>(null), opens(layout))
         capture("empty", layout)
     }

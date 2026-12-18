@@ -10,9 +10,11 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -65,6 +67,25 @@ class ShoppingTest {
         val milk = item("Milk", checked = true)
         assertEquals(1, ShoppingItemOrdering.visibleItems(listOf(milk), setOf(milk.id)).size)
         assertTrue(ShoppingItemOrdering.visibleItems(listOf(milk), emptySet()).isEmpty())
+    }
+
+    /** F3 §17: the shopper's own swipe on the last row still to get opens the summary; nothing else does. */
+    @Test
+    fun `collecting the last row still to get opens the summary`() {
+        val listId = UUID.randomUUID()
+        val milk = SoloRow(item("Milk", checked = true), listId)
+        var bread = item("Bread")
+        // Milk collected, Bread still to get: not the last.
+        assertFalse(ShoppingItemOrdering.collectedTheLast(true, listOf(milk, SoloRow(bread, listId))))
+        // A crossed-out row isn't to get, so it doesn't hold the summary back.
+        bread = bread.copy(crossedOutAt = Instant.EPOCH)
+        assertTrue(ShoppingItemOrdering.collectedTheLast(true, listOf(milk, SoloRow(bread, listId))))
+        // Collecting the crossed-out row itself (it wasn't to get) doesn't open it.
+        bread = bread.copy(isChecked = true)
+        assertFalse(ShoppingItemOrdering.collectedTheLast(false, listOf(milk, SoloRow(bread, listId))))
+        // Bread was to get and now everything is collected: the summary opens.
+        bread = bread.copy(crossedOutAt = null)
+        assertTrue(ShoppingItemOrdering.collectedTheLast(true, listOf(milk, SoloRow(bread, listId))))
     }
 
     @Test

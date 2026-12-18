@@ -1,10 +1,13 @@
 /** A non-null, non-array object. */
 export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** A model reply's JSON: at most [max] characters, a ```json fence stripped. Throws [message] when it isn't text or is too long, SyntaxError when it isn't JSON. */
+/** A model reply's JSON: at most [max] characters, a ```json fence stripped. Throws [message] when it isn't text or is too long, SyntaxError when it isn't JSON.
+ *  The closing fence is cut with `endsWith` and `trimEnd`, the same as `/\s*```$/` (whose `\s` is `trimEnd`'s white space)
+ *  but linear: the regex retried every run of white space in the reply (S2-18, P1-L10). */
 export function modelJson(raw: unknown, max: number, message: string): unknown {
   if (typeof raw !== "string" || raw.length > max) throw new Error(message);
-  return JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+  const open = raw.trim().replace(/^```(?:json)?\s*/i, "");
+  return JSON.parse(open.endsWith("```") ? open.slice(0, -3).trimEnd() : open);
 }
 
 /** Padded standard base64 that starts with [magic] ("/9j/" is a JPEG, "JVBERi0" a PDF). */

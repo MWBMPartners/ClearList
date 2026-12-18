@@ -40,6 +40,7 @@ import com.mwbm.clearlist.core.featureslogic.BillWords
 import com.mwbm.clearlist.core.featureslogic.ExpenseForm
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
+import com.mwbm.clearlist.core.network.ErrorText
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -197,7 +198,7 @@ public class QuickExpenseViewModel
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    mutable.update { it.copy(errorMessage = failure.message ?: failure.toString()) }
+                    mutable.update { it.copy(errorMessage = ErrorText.message(failure)) }
                 } finally {
                     saving = false
                 }
@@ -256,6 +257,8 @@ internal fun QuickExpensePage(
 ) {
     var addingGuest by rememberSaveable { mutableStateOf(initialAddGuest) }
     var guestName by rememberSaveable { mutableStateOf("") }
+    // A new expense starts in its name, once (not again as the name scrolls back into view); editing focuses nothing.
+    var startedInName by rememberSaveable { mutableStateOf(false) }
     val form = state.form
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -293,6 +296,11 @@ internal fun QuickExpensePage(
                             stringResource(R.string.bill_date),
                             BillDates.EARLIEST..LocalDate.of(9999, 12, 31),
                             actions.edit,
+                            NameToAmount(!state.isEditing && !startedInName) { startedInName = true },
+                            FieldProblems(
+                                name = QuickExpense.Problem.NAME in state.problems,
+                                amount = QuickExpense.Problem.AMOUNT in state.problems,
+                            ),
                         ),
                         payerSection(form, BalanceTags.EXPENSE_PAYER, actions.edit),
                         splitSection(

@@ -266,8 +266,8 @@ and the other phone's row loses its date.
 
 1. On "Cross 11", iPhone: More ▸ **Add Event Details** → **Date & Time** on → "Starts": the day after tomorrow, 19:00;
    "Place or address": "Southbank Centre, London" → **Done**.
-2. Android: the card at the top of Cross 11 → the Event sheet → **Your reply**: Going.
-3. iPhone: the card → **Your reply**: Maybe. Then Android: More ▸ **Event Details** → change "Starts" to 20:30 →
+2. Android: the card at the top of Cross 11 → the Event sheet → **Your Reply**: Going.
+3. iPhone: the card → **Your Reply**: Maybe. Then Android: More ▸ **Event Details** → change "Starts" to 20:30 →
    **Done**.
 4. Android: **Open in Maps**. Then Android: More ▸ Event Details → **Remove Event Details**.
 
@@ -288,8 +288,8 @@ Alerts shows no "Turn On Notifications" row. Lock each phone after its step unle
 
 1. On "Cross 11", iPhone: give Bread to A.
 2. Android: tick Milk and Eggs, then wait.
-3. Android: Settings ▸ Shared List Alerts ▸ **Items given to me** off. iPhone: give Eggs to A.
-4. Android: turn **Items given to me** back on. Then Android: Cross 11 ▸ More ▸ **Mute Alerts**. iPhone: give Milk to A.
+3. Android: Settings ▸ Shared List Alerts ▸ **Items Given to Me** off. iPhone: give Eggs to A.
+4. Android: turn **Items Given to Me** back on. Then Android: Cross 11 ▸ More ▸ **Mute Alerts**. iPhone: give Milk to A.
 5. Android: More ▸ **Unmute Alerts**; open Cross 11 and keep it on screen. iPhone: give Eggs to nobody, then to A.
 6. Tap the alert from step 1 (or any) in Android's notification shade; then Android Settings ▸ **Sign Out**.
 
@@ -314,7 +314,7 @@ join it on Android and add Eggs.
    Deletion**, online.
 4. On the iPhone, open Cross 16 and Cross 16b.
 
-**Expect:** step 1 shows "Deletion could not be completed. Your personal device data is preserved. Supabase error 409:
+**Expect:** step 1 shows "Deletion couldn't be completed. Your personal device data is preserved. Supabase error 409:
 Use the Google account linked to this ClearList account." and Continue with Google again. Step 2 shows a network error,
 Sign Out turns off and Resume Account Deletion appears; nothing shared syncs meanwhile. Step 3 signs Android out: the
 gate or signed-out Settings, "Keep me" still there, the shared copies gone. Step 4: the iPhone loses Cross 16, which

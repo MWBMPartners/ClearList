@@ -92,7 +92,21 @@ class EnumRawValuesTest {
         assertEquals("Can't Go", RsvpStatus.NOT_GOING.label)
         assertEquals(listOf("collected", "given", "noted", "shopping"), ListAlertKind.entries.map { it.raw })
         assertEquals(
-            listOf("added", "checked", "unchecked", "deleted", "joined", "left", "claimed", "assigned", "unassigned"),
+            listOf(
+                "added",
+                "checked",
+                "unchecked",
+                "deleted",
+                "joined",
+                "left",
+                "claimed",
+                "assigned",
+                "unassigned",
+                "admin_added",
+                "admin_removed",
+                "owner_changed",
+                "became_owner",
+            ),
             ActivityAction.entries.map { it.raw },
         )
         assertNull(ActivityAction.fromRaw("renamed"))

@@ -99,10 +99,10 @@ public class BookingWriter(
     }
 
     /**
-     * [draft]'s plans on [stop]: each with every draft field set through its `ServerBounds` rule (iOS `addImported`), its day
-     * normalised without re-flowing. Returns how many were added.
+     * [drafts]' plans on [stop]: each with every draft field set through its `ServerBounds` rule (iOS `addImported`), its day
+     * normalised without re-flowing. Returns how many were added. Add Stay writes its check-in and check-out here too (F5 §3).
      */
-    private suspend fun addPlans(
+    public suspend fun addPlans(
         stop: ClearList,
         drafts: List<BookingDraft>,
     ): Int {

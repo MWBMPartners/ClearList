@@ -216,7 +216,7 @@ public object EventPlace {
  * ModelsPlace.swift:123-185).
  */
 public object EventRange {
-    /** The trip kinds besides packing lists (ViewsComponentsListKinds.swift:64-71; M5 adds trips). */
+    /** The trip kinds besides packing lists (ViewsComponentsListKinds.swift:68-75; M5 adds trips). */
     private val TRIP_KINDS = setOf("holiday", "travel", "camping")
 
     /** The event's end when it counts: not before the start, nor more than 366 days after it (iOS `effectiveEventEnd`). */
@@ -272,7 +272,7 @@ public object EventRange {
 
 /** Who's coming to a shared list's event (iOS `ListEventSheet.whosComing` and `myReply`). */
 public object EventReplies {
-    /** The user's own reply ("Your reply"), or null before they've replied (or signed out, with no account to reply as). */
+    /** The user's own reply ("Your Reply"), or null before they've replied (or signed out, with no account to reply as). */
     public fun mine(
         people: List<AssignablePerson>,
         replies: Map<String, String>,
@@ -283,7 +283,7 @@ public object EventReplies {
             ?.let { replies[it] }
             ?.let(RsvpStatus::fromRaw)
 
-    /** Each person with an account, in [people]'s order (the user first), with their reply or null ("No reply"). */
+    /** Each person with an account, in [people]'s order (the user first), with their reply or null ("No Reply"). */
     public fun rows(
         people: List<AssignablePerson>,
         replies: Map<String, String>,

@@ -297,6 +297,9 @@ nonisolated struct BookingFlags: Equatable, Sendable {
     var duplicate = false
     /// The endpoint's zone wasn't known, so its clock time was read in the stop's zone (or the device's).
     var zoneGuessed = false
+    /// F8 §2 (docs/plans/designs/F8-suggestions-you-can-trust.md): a hotel whose place is near another stop than the
+    /// one its dates put it in (or near a stop while in none): that stop, for the row to point out and move to.
+    var nearStop: BookingTarget?
 }
 
 /// A plan to add. Names and notes are data literals (English, synced); times are whole seconds since 1970.
@@ -469,7 +472,7 @@ nonisolated enum BookingText {
 
     /// The "Add" button's text: "Add 3 Plans", "Add 1 Plan", "Add" (an accepted proposal alone), "Add Plans".
     static func addLabel(plans: Int, proposals: Int) -> String {
-        if plans > 0 { return plans == 1 ? "Add 1 Plan" : "Add \(plans) Plans" }
+        if plans > 0 { return "Add " + String(AttributedString(localized: "^[\(plans) Plan](inflect: true)").characters) }
         return proposals > 0 ? "Add" : "Add Plans"
     }
 }
@@ -636,6 +639,21 @@ nonisolated enum BookingPlans {
                          dayDate: tree.contains(local, in: root) ? local : nil, instant: instant, hadCandidate: false)
     }
 
+    /// F8 §2: the stop a hotel's place is near when its dates put it elsewhere: the nearest stop within
+    /// `TripStay.nearMeters` (stops within `TripStay.sameTownMeters` of it as near), unless the draft's own is among
+    /// them. Nil for other kinds, a hotel without a place, or one near none.
+    private static func nearStop(of draft: BookingDraft, tree: Tree) -> BookingTarget? {
+        guard draft.kind == .hotel, let place = draft.place else { return nil }
+        let hotel = TravelPoint(lat: place.latitude, lng: place.longitude)
+        let near = tree.leaves.sorted { ($0.order, $0.id) < ($1.order, $1.id) }
+            .compactMap { leaf in tree.coordinate(of: leaf).map { (target: tree.target(of: leaf), meters: meters($0, hotel)) } }
+            .filter { $0.meters <= TripStay.nearMeters }
+        guard let best = near.map(\.meters).min() else { return nil }
+        let tied = near.filter { $0.meters <= best + TripStay.sameTownMeters }
+        if tied.contains(where: { $0.target == draft.target }) { return nil }
+        return tied.first?.target
+    }
+
     // MARK: Build
 
     /// Maps the entries to drafts and proposals for the trip in `context` (§1.9-1.10). Entries are bounded again
@@ -685,6 +703,7 @@ nonisolated enum BookingPlans {
             var draft = draft
             draft.flags.duplicate = isDuplicate(draft, among: context.plans)
             draft.included = !draft.flags.duplicate
+            draft.flags.nearStop = nearStop(of: draft, tree: tree)
             return draft
         }
         let rootZone = tree.zone(of: tree.root)
@@ -789,11 +808,11 @@ nonisolated enum BookingPlans {
                 drafts.append(arrive)
             }
         case .hotel:
-            if let d = draft(.checkIn, name: "Check in: \(entry.title)", ep: startEp, other: endEp, cost: true, lines: details) {
+            if let d = draft(.checkIn, name: TripStay.checkInName(entry.title), ep: startEp, other: endEp, cost: true, lines: details) {
                 drafts.append(d)
             }
             let out = endpoint(entry.end, fallback: entry.start?.place, kind: kind, context: context)
-            if out.date != nil, let d = draft(.checkOut, name: "Check out: \(entry.title)", ep: out, other: nil) {
+            if out.date != nil, let d = draft(.checkOut, name: TripStay.checkOutName(entry.title), ep: out, other: nil) {
                 drafts.append(d)
             }
         case .car:
@@ -1029,6 +1048,23 @@ nonisolated struct BookingReview: Sendable {
 
     mutating func retarget(_ key: String, to target: BookingTarget) { edits[key, default: Edit()].target = target }
 
+    /// F8 §2: the stop a row's hotel is near, when its dates put it elsewhere and the person hasn't moved the row:
+    /// pointed out on the row, one tap from moving there. Nil otherwise.
+    func nearStop(_ draft: BookingDraft) -> BookingChoice? {
+        guard let near = draft.flags.nearStop, edits[draft.key]?.target == nil, draft.target != near else { return nil }
+        return base.choices.first { $0.target == near }
+    }
+
+    /// F8 §2: moves the row's hotel to the stop it is near: its check-in and check-out together (every row of the same
+    /// booking pointed there), as the person's own edit.
+    mutating func moveToNearStop(_ key: String) {
+        guard let draft = drafts.first(where: { $0.key == key }), let near = nearStop(draft)?.target else { return }
+        for other in drafts where other.entryIndex == draft.entryIndex && other.flags.nearStop == near
+            && edits[other.key]?.target == nil {
+            edits[other.key, default: Edit()].target = near
+        }
+    }
+
     mutating func setTripDates(_ on: Bool) {
         accept.tripDates = on
         rebuild()
@@ -1055,5 +1091,227 @@ nonisolated struct BookingReview: Sendable {
         for (key, edit) in edits {
             if let target = edit.target, !targets.contains(target) { edits[key]?.target = nil }
         }
+    }
+}
+
+// MARK: - Stays
+
+/// A hotel stay added by hand (F5 §3, docs/plans/designs/F5-trip-setup.md): the same two plans booking import makes for a
+/// hotel, so a stay reads the same however it was added. Android: `TripStay` in `BookingImport.kt`.
+nonisolated enum TripStay {
+    /// 15:00 and 11:00: the usual check-in and check-out, shown on the plans and two taps to change.
+    static let checkInMinute = 15 * 60
+    static let checkOutMinute = 11 * 60
+    private static let checkInPrefix = "Check in: "
+    private static let checkOutPrefix = "Check out: "
+
+    static func checkInName(_ hotel: String) -> String { checkInPrefix + hotel }
+    static func checkOutName(_ hotel: String) -> String { checkOutPrefix + hotel }
+
+    /// The nights proposed for a new stay in a stop with `stopDays` (sorted): from the latest day a stay checks out
+    /// there (a plan named "Check out: …"), else the stop's first day, to its last day, as a proposal (one tap on a later
+    /// day moves the check-out). Nil for a stop without days.
+    static func proposal(stopDays: [String], plans: [(name: String, day: String?)]) -> DateRangePick? {
+        guard let firstDay = stopDays.first, let lastDay = stopDays.last else { return nil }
+        let checkOuts = plans.filter { $0.name.hasPrefix(checkOutPrefix) }.compactMap(\.day)
+            .filter { firstDay <= $0 && $0 <= lastDay }
+        let first = checkOuts.max() ?? firstDay
+        return DateRangePick(first: first, last: lastDay > first ? lastDay : nil, proposed: true)
+    }
+
+    /// Whether the picked days are inside the stop's days: the sheet says so when they aren't.
+    static func isInside(_ pick: DateRangePick, stopDays: [String]) -> Bool {
+        guard let (first, last) = pick.saved, let firstDay = stopDays.first, let lastDay = stopDays.last else { return false }
+        return firstDay <= first && last <= lastDay
+    }
+
+    /// Whether Add can write the stay: at least one night, inside the stop's days.
+    static func canAdd(_ pick: DateRangePick, stopDays: [String]) -> Bool {
+        guard let (first, last) = pick.saved, last > first else { return false }
+        return isInside(pick, stopDays: stopDays)
+    }
+
+    /// The check-in at 15:00 on `first` and the check-out at 11:00 on `last`, in `zone`, at `place`, for
+    /// `TripPlanEdits.addImported`. Empty for a blank name.
+    static func drafts(name: String, place: Place?, first: String, last: String, zone: TimeZone,
+                       stopID: String) -> [BookingDraft] {
+        let hotel = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !hotel.isEmpty else { return [] }
+        func draft(_ role: BookingRole, _ planName: String, day: String, minute: Int) -> BookingDraft? {
+            guard let start = TripTime.instant(day: day, minute: minute, zone: zone) else { return nil }
+            return BookingDraft(key: "stay-\(role.rawValue)", entryIndex: 0, kind: .hotel, role: role, name: planName,
+                                start: TripTime.epoch(start), end: nil, dayDate: day, date: day, minute: minute,
+                                zoneKnown: true, zoneID: zone.identifier, place: place, placeLabel: nil, placeQuery: nil,
+                                bookingRef: nil, costMinor: nil, currency: nil, notes: nil, travelModeToNext: nil,
+                                target: .node(stopID), included: true, flags: BookingFlags())
+        }
+        return [draft(.checkIn, checkInName(hotel), day: first, minute: checkInMinute),
+                draft(.checkOut, checkOutName(hotel), day: last, minute: checkOutMinute)].compactMap { $0 }
+    }
+
+    // MARK: The leg a stay goes in (F6 §1, docs/plans/designs/F6-stay-finds-its-leg.md)
+
+    /// A hotel this near a leg's place, or nearer, is in that leg: a city and its day trips.
+    static let nearMeters = 100_000.0
+    /// Legs within this of the nearest one's distance count as the same place (a city visited twice).
+    static let sameTownMeters = 5_000.0
+
+    /// A node a stay can go in (no stops of its own, two days or more): its place's point (else its parent's), its days,
+    /// and its plans' names and days, for its proposal.
+    nonisolated struct Leg: Sendable {
+        var id: String
+        var name: String
+        var point: TravelPoint?
+        var days: [String]
+        var plans: [(name: String, day: String?)]
+        /// F8 §1 (docs/plans/designs/F8-suggestions-you-can-trust.md): the hotels the user has put in it. While it has
+        /// nights left they say where it is too, so a hotel near one is suggested here.
+        var stays: [Stay] = []
+    }
+
+    /// F8 §1: a hotel of a stay in a leg: its check-in plan's hotel and place.
+    nonisolated struct Stay: Equatable, Sendable {
+        var hotel: String
+        var point: TravelPoint
+    }
+
+    /// F8 §1: how far a hotel is from a leg, and from what: the leg's own place (`stay` nil), or a stay's hotel.
+    nonisolated struct Near: Equatable, Sendable {
+        var meters: Double
+        var stay: String?
+    }
+
+    /// F8 §1: the stays among a leg's plans: each "Check in: …" plan with a place.
+    static func stays(plans: [(name: String, place: Place?)]) -> [Stay] {
+        plans.compactMap { plan in
+            guard plan.name.hasPrefix(checkInPrefix), let place = plan.place else { return nil }
+            let hotel = String(plan.name.dropFirst(checkInPrefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            return hotel.isEmpty ? nil : Stay(hotel: hotel, point: TravelPoint(lat: place.latitude, lng: place.longitude))
+        }
+    }
+
+    /// Whether a leg has a night without a stay.
+    static func hasNightsLeft(_ leg: Leg) -> Bool { proposal(stopDays: leg.days, plans: leg.plans)?.last != nil }
+
+    /// F8 §1: the nearest of a leg's places to `point`: its own place, then, while it has nights left, its stays' hotels
+    /// (a full leg's hotels don't pull: a city visited twice gets its second hotel). Nil when it has none.
+    static func near(_ point: TravelPoint, to leg: Leg) -> Near? {
+        var best = leg.point.map { Near(meters: BookingPlans.meters($0, point), stay: nil) }
+        guard hasNightsLeft(leg) else { return best }
+        for stay in leg.stays {
+            let meters = BookingPlans.meters(stay.point, point)
+            if meters < best?.meters ?? .infinity { best = Near(meters: meters, stay: stay.hotel) }
+        }
+        return best
+    }
+
+    /// The leg chosen; whether the hotel chose it (by distance, or a leg without a place by name); and whether the hotel
+    /// is far from every leg (each has a place, and none is near).
+    nonisolated struct Match: Equatable, Sendable {
+        var leg: String
+        var byPlace: Bool
+        var far: Bool
+    }
+
+    /// F6 §2: the leg the sheet shows, and the leg the user chose: the one Add Stay was opened on, a suggestion they
+    /// tapped, or one picked from the Stop menu. The app only suggests. A leg the user hasn't chosen shows greyed,
+    /// and Add waits for a tap on it.
+    nonisolated struct Pick: Equatable, Sendable {
+        var leg: String?
+        var chosen: String?
+        /// The leg shown is where the picked hotel is.
+        var byHotel = false
+
+        /// A leg is shown that the user hasn't chosen.
+        var isSuggestion: Bool { leg != nil && leg != chosen }
+
+        /// Opening on a node, given its legs (itself when it is one). A node with one leg has chosen it. Otherwise
+        /// the first leg with nights left is suggested.
+        static func opening(from node: String, legs: [Leg]) -> Pick {
+            if legs.count == 1, let only = legs.first { return Pick(leg: only.id, chosen: only.id) }
+            return Pick(leg: TripStay.leg(for: nil, among: legs, current: node)?.leg, chosen: nil)
+        }
+
+        /// A hotel picked: the leg where it is becomes the suggestion. With no match by place (a far hotel, or none),
+        /// the leg goes back to the user's choice, else stays: an earlier hotel's suggestion doesn't outlive it.
+        func hotel(_ match: Match?) -> Pick {
+            guard let match, match.byPlace else { return Pick(leg: chosen ?? leg, chosen: chosen, byHotel: false) }
+            return Pick(leg: match.leg, chosen: chosen, byHotel: true)
+        }
+
+        /// The suggestion tapped.
+        func confirmed() -> Pick { Pick(leg: leg, chosen: leg, byHotel: byHotel) }
+
+        /// A leg picked from the Stop menu.
+        func choosing(_ id: String) -> Pick { Pick(leg: id, chosen: id) }
+    }
+
+    /// The leg a stay at `place` goes in, among `legs` (in the trip's order). `current` is the leg the sheet is on: it
+    /// stays, unless the hotel is nearer another. Nil without legs.
+    static func leg(for place: Place?, among legs: [Leg], current: String?) -> Match? {
+        guard let first = legs.first else { return nil }
+        // Of legs as good as each other: the one the sheet is on, else the first with nights left, else the first.
+        func prefer(_ tied: [Leg]) -> Leg {
+            tied.first { $0.id == current } ?? tied.first(where: hasNightsLeft) ?? tied.first ?? first
+        }
+        guard let place else { return Match(leg: prefer(legs).id, byPlace: false, far: false) }
+        let hotel = TravelPoint(lat: place.latitude, lng: place.longitude)
+        // F8 §1: a leg's places are its own and, while it has nights left, its stays' hotels.
+        let near = legs.compactMap { leg in TripStay.near(hotel, to: leg).map { (leg: leg, meters: $0.meters) } }
+            .filter { $0.meters <= nearMeters }
+        if let best = near.map(\.meters).min() {
+            let tied = near.filter { $0.meters <= best + sameTownMeters }.map(\.leg)
+            return Match(leg: prefer(tied).id, byPlace: true, far: false)
+        }
+        // A leg without a place: its name, as whole words, in the hotel's name or address.
+        let text = IdeaSuggestions.fold([place.name, place.address ?? ""].joined(separator: ", "))
+        let named = legs.filter { leg in
+            let words = IdeaSuggestions.fold(leg.name.trimmingCharacters(in: .whitespacesAndNewlines))
+            return leg.point == nil && words.unicodeScalars.count >= 3 && containsWords(text, words)
+        }
+        if !named.isEmpty { return Match(leg: prefer(named).id, byPlace: true, far: false) }
+        // Far: every leg says where it is (its place, or a stay's hotel that counts), and none is near.
+        let placed = legs.allSatisfy { $0.point != nil || (hasNightsLeft($0) && !$0.stays.isEmpty) }
+        return Match(leg: prefer(legs).id, byPlace: false, far: placed)
+    }
+
+    /// F7 §4 (docs/plans/designs/F7-suggest-dont-decide.md): after a stay at `hotel` is added in the leg `leg`, checking
+    /// out on `checkOut`, the leg Add Next Stay would suggest: the first, in the trip's order, with nights left, counting
+    /// the new check-out. Nil when every night of the trip has a stay.
+    static func nextLeg(afterStay hotel: String, in leg: String, checkOut: String, among legs: [Leg]) -> Leg? {
+        legs.first { candidate in
+            var plans = candidate.plans
+            if candidate.id == leg { plans.append((name: checkOutName(hotel), day: checkOut)) }
+            return proposal(stopDays: candidate.days, plans: plans)?.last != nil
+        }
+    }
+
+    /// F7 §2 (docs/plans/designs/F7-suggest-dont-decide.md): how far the hotel is from a leg's place, said under the
+    /// suggestion; nil for a leg without a place.
+    static func meters(from place: Place, to leg: Leg) -> Double? {
+        leg.point.map { BookingPlans.meters($0, TravelPoint(lat: place.latitude, lng: place.longitude)) }
+    }
+
+    /// A distance as the footer says it: whole kilometres, or whole miles where roads are signed in miles; never under 1.
+    static func distanceText(meters: Double, miles: Bool) -> String {
+        let count = max(1, Int((meters / (miles ? 1_609.344 : 1_000)).rounded()))
+        return "\(count) \(miles ? "mi" : "km")"
+    }
+
+    /// Roads are signed in miles in the US, the UK, Liberia and Myanmar.
+    static func usesMiles(region: String?) -> Bool { ["US", "GB", "LR", "MM"].contains(region?.uppercased() ?? "") }
+
+    /// Whether `words` is in `text` with neither a letter nor a digit right before or right after it.
+    static func containsWords(_ text: String, _ words: String) -> Bool {
+        let hay = Array(text.unicodeScalars), needle = Array(words.unicodeScalars)
+        guard !needle.isEmpty, hay.count >= needle.count else { return false }
+        for at in 0...(hay.count - needle.count) where hay[at..<(at + needle.count)].elementsEqual(needle) {
+            let end = at + needle.count
+            if (at == 0 || !IdeaSuggestions.isWordScalar(hay[at - 1]))
+                && (end == hay.count || !IdeaSuggestions.isWordScalar(hay[end])) {
+                return true
+            }
+        }
+        return false
     }
 }

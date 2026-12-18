@@ -1479,7 +1479,7 @@ class BalanceMathTest {
         assertEquals("Settled together as £27.99", BalanceText.settledTogether(together, gb))
         val toMe = settlement("f2", member("e2"), member("e1"), 500)
         assertEquals("Sam paid you £5.00", BalanceText.payment(toMe, names, ledger, gb))
-        assertEquals("Rates from the ECB, 12 Nov 2026", BalanceText.rates(file.table, gb))
+        assertEquals("Rates from the European Central Bank, 12 Nov 2026", BalanceText.rates(file.table, gb))
         assertEquals("No exchange rate for AED, KWD.", BalanceText.noRate(listOf("KWD", "AED")))
         // The Settle Up sheet.
         assertEquals("You owe Sam", BalanceText.settleTitle(names.myKey, file.key("m:e2"), names, ledger))

@@ -467,6 +467,22 @@ private func remoteList(_ extra: String = "") throws -> RemoteList {
         #expect(fallback.timeZoneID == nil)
     }
 
+    /// F7 §3 (docs/plans/designs/F7-suggest-dont-decide.md): a search centred on a point (Add Stay's leg) asks near it;
+    /// one without asks with no point.
+    @Test func placeSearchLooksNearTheStaysStop() {
+        let capeTown = TravelPoint(lat: -33.9249, lng: 18.4241)
+        let completer = FakeCompleter()
+        let search = PlaceSearch(completer: completer, near: capeTown)
+        search.query = "table bay"
+        #expect(completer.fragments == ["table bay"])
+        #expect(completer.nears == [capeTown])
+
+        let plain = FakeCompleter()
+        let anywhere = PlaceSearch(completer: plain)
+        anywhere.query = "table bay"
+        #expect(plain.nears == [nil])
+    }
+
     @Test func placeSearchShowsTheFirstEightSuggestionsAndResolvesTheTappedOne() async {
         let completer = FakeCompleter()
         let search = PlaceSearch(completer: completer)
@@ -554,11 +570,15 @@ private func remoteList(_ extra: String = "") throws -> RemoteList {
     var onResults: (([PlaceCompletion]) -> Void)?
     var onFailure: (() -> Void)?
     var fragments: [String] = []
+    var nears: [TravelPoint?] = []
     var cancels = 0
     var resolved: Place?
     var resolvedTitles: [String] = []
 
-    func search(_ fragment: String) { fragments.append(fragment) }
+    func search(_ fragment: String, near: TravelPoint?) {
+        fragments.append(fragment)
+        nears.append(near)
+    }
     func cancel() { cancels += 1 }
     func resolve(_ completion: PlaceCompletion) async -> Place? {
         resolvedTitles.append(completion.title)

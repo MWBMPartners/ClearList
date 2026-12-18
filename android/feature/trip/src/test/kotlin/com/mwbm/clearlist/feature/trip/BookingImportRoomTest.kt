@@ -17,6 +17,8 @@ import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.BookingTarget
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -26,11 +28,13 @@ import com.mwbm.clearlist.core.network.BookingResponse
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.RedactPlan
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.feature.receipts.PhotoRedactor
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -230,11 +234,33 @@ class BookingImportRoomTest {
                     },
                     pdfPages = { 1 },
                     firstPageJpeg = { byteArrayOf(1) },
+                    pdfText = {
+                        "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
+                    },
                     now = { now },
+                    // A plan that finds nothing to paint: what is painted is tested in :core:data and :feature:receipts.
+                    redaction = PhotoRedaction { RedactPlan(1, emptyList(), "0758d3e6bad84d88a95f4c36403d7d44") },
+                    redactable = { jpeg ->
+                        object : RedactablePhoto {
+                            override val lines: List<String> = listOf("BOOKING")
+
+                            override suspend fun paint(plan: RedactPlan): ByteArray = jpeg
+                        }
+                    },
                 )
             return BookingImportViewModel(
                 to,
-                BookingFiles(context, images),
+                BookingFiles(
+                    context,
+                    images,
+                    PhotoRedactor({
+                        emptyList()
+                    }, { emptyList() }),
+                    { _, _, _ ->
+                        com.mwbm.clearlist.core.data.inbox
+                            .InboxSidecar()
+                    },
+                ),
                 store,
                 trips,
                 booking,
@@ -465,6 +491,28 @@ class BookingImportRoomTest {
                 assertFalse(state.canRead)
                 vm.setText("a".repeat(20))
                 assertTrue(state.canRead)
+            }
+        }
+
+    @Test
+    fun `a picked photo or pdf is read at once, without Read Booking, and signed out it waits`() =
+        runTest {
+            importing {
+                vm.setPhoto(byteArrayOf(1, 2, 3), null, read = true)
+                settle()
+                assertEquals(BookingPhase.REVIEW, state.phase)
+                assertTrue(bodies.single().containsKey("imageBase64"))
+            }
+            importing {
+                vm.setPdf("%PDF-1.4".toByteArray(), "Ticket.pdf", read = true)
+                settle()
+                assertEquals(BookingPhase.REVIEW, state.phase)
+                assertTrue(bodies.single().containsKey("text") && !bodies.single().containsKey("pdfBase64"))
+            }
+            importing(signedIn = false) {
+                vm.setPhoto(byteArrayOf(1, 2, 3), null, read = true)
+                settle()
+                assertTrue(bodies.isEmpty() && state.phase == BookingPhase.SOURCE && state.file != null)
             }
         }
 

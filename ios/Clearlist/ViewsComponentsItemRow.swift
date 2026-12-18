@@ -41,16 +41,18 @@ struct ItemRow<AssignControl: View>: View {
 
     var body: some View {
         let theme = Theme.current
-        let base = theme.listBaseColor(item.list?.accentColorHex ?? "#8E8E93")
+        let colors = theme.listColors(item.list?.accentColorHex ?? "#8E8E93")
+        let base = colors.base
         let compact = theme.style == .compact
         let quantityText = item.quantityText
+        let name = nameFont(theme)
         HStack(spacing: compact ? 10 : 12) {
             CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: base, onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
 
             if let emoji = ItemEmoji.shown(for: item) {
                 Text(emoji)
-                    .font(.app(size: compact ? 17 : 20))
+                    .appFont(size: compact ? 17 : 20)
                     .opacity(item.isChecked ? 0.45 : fade)
                     .accessibilityHidden(true)
             }
@@ -58,7 +60,7 @@ struct ItemRow<AssignControl: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(item.name)
-                        .font(nameFont(theme))
+                        .appFont(size: name.size, weight: name.weight)
                         .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
                         .strikethrough(item.isChecked || item.isCrossedOut,
                                        color: item.isCrossedOut ? theme.text : theme.textSecondary)
@@ -66,22 +68,23 @@ struct ItemRow<AssignControl: View>: View {
                         .lineLimit(2)
                     if item.photoData != nil {
                         Image(systemName: "camera.fill")
-                            .font(.app(size: 11))
+                            .appFont(size: 11)
                             .foregroundStyle(theme.textTertiary)
                             .opacity(fade)
                             .accessibilityLabel("Has a photo")
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                secondLine(theme, base)
-                    .opacity(fade)
+                secondLine(theme, colors.ink)
+                    // The name carries the fade; "Crossed out by Sam" stays readable (faded, it was 1.7:1).
+                    .opacity(crossedOutText == nil ? fade : 1)
             }
 
             Spacer(minLength: 6)
 
             if compact, let meta = compactMeta {
                 Text(meta)
-                    .font(.appNumber(size: 12))
+                    .appNumberFont(size: 12)
                     .foregroundStyle(theme.textTertiary)
                     .lineLimit(1)
                     .opacity(fade)
@@ -96,13 +99,19 @@ struct ItemRow<AssignControl: View>: View {
 
             // ── Quantity ───────────────────────────────────────────────
             if !quantityText.isEmpty {
-                Text(quantityText)
-                    .font(compact ? .appNumber(size: 12, weight: .medium) : .app(size: 13, weight: .medium))
-                    .foregroundStyle(theme.textSecondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(theme.field, in: Capsule())
-                    .opacity(fade)
+                // Grows with Dynamic Type, as the name beside it does.
+                Group {
+                    if compact {
+                        Text(quantityText).appNumberFont(size: 12, weight: .medium)
+                    } else {
+                        Text(quantityText).appFont(size: 13, weight: .medium)
+                    }
+                }
+                .foregroundStyle(theme.textSecondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(theme.field, in: Capsule())
+                .opacity(fade)
             }
 
             assignControl
@@ -137,11 +146,12 @@ struct ItemRow<AssignControl: View>: View {
         }
     }
 
-    private func nameFont(_ theme: Theme) -> Font {
+    /// The name's size and weight in the style; it grows with Dynamic Type (`appFont`).
+    private func nameFont(_ theme: Theme) -> (size: CGFloat, weight: Font.Weight) {
         switch theme.style {
-        case .compact: return .app(size: 15, weight: .medium)
-        case .soft: return .app(size: 16)
-        default: return .app(size: 17)
+        case .compact: return (15, .medium)
+        case .soft: return (16, .regular)
+        default: return (17, .regular)
         }
     }
 
@@ -174,15 +184,21 @@ struct ItemRow<AssignControl: View>: View {
 
     // MARK: Second line
 
+    /// "Crossed out by Sam" on a crossed-out row that knows who.
+    private var crossedOutText: String? {
+        ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil)
+    }
+
     /// Whose it is, a recipe, a due date or note, who collected it; on a
-    /// shared list (outside Compact) who added it. Nothing otherwise.
+    /// shared list (outside Compact) who added it. Nothing otherwise. `ink`
+    /// is the list's colour as text, for "Yours".
     @ViewBuilder
-    private func secondLine(_ theme: Theme, _ base: Color) -> some View {
+    private func secondLine(_ theme: Theme, _ ink: Color) -> some View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if let text = ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil) {
+        if let text = crossedOutText {
             Text(text)
-                .font(.app(size: 12))
-                .foregroundStyle(theme.textTertiary)
+                .appFont(size: 12)
+                .foregroundStyle(theme.textSecondary)
                 .lineLimit(1)
         } else if let assignee, !item.isChecked {
             HStack(spacing: 4) {
@@ -191,38 +207,38 @@ struct ItemRow<AssignControl: View>: View {
                     .lineLimit(1)
                 if let due = item.dueDate {
                     Text("· \(DueText.text(due))")
-                        .foregroundStyle(due < .now ? Color.red : theme.textSecondary)
+                        .foregroundStyle(due < .now ? Color.warningText : theme.textSecondary)
                         .lineLimit(1)
                 }
             }
-            .font(.app(size: 12, weight: assignee.isMe ? .semibold : .regular))
-            .foregroundStyle(assignee.isMe ? base : theme.textSecondary)
+            .appFont(size: 12, weight: assignee.isMe ? .semibold : .regular)
+            .foregroundStyle(assignee.isMe ? ink : theme.textSecondary)
         } else if !item.isChecked, item.dueDate != nil || !note.isEmpty {
             HStack(spacing: 4) {
                 if let due = item.dueDate {
                     Label(DueText.text(due), systemImage: "clock")
-                        .foregroundStyle(due < .now ? Color.red : theme.textSecondary)
+                        .foregroundStyle(due < .now ? Color.warningText : theme.textSecondary)
                 }
                 if !note.isEmpty {
                     Text((item.dueDate == nil ? "" : "· ") + "💬 " + note)
                         .foregroundStyle(theme.textSecondary)
                 }
             }
-            .font(.app(size: 12))
-            .lineLimit(1)
+            .appFont(size: 12)
+            .lineLimit(2)
         } else if !item.isChecked, let recipe = item.recipeSource {
             Label(recipe, systemImage: "fork.knife")
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(theme.textSecondary)
                 .lineLimit(1)
         } else if item.isChecked, let checkedBy = item.checkedBy {
             Text("Collected by \(checkedBy)")
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(theme.textTertiary)
                 .lineLimit(1)
         } else if isShared, !item.isChecked, theme.style != .compact {
             Text(ItemAttribution.addedText(relative: item.createdAt.relativeFormatted, addedBy: item.addedBy, isShared: isShared))
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(theme.textTertiary)
                 .lineLimit(1)
         }
@@ -256,7 +272,7 @@ struct LinkChip: View {
             HStack(spacing: 4) {
                 icon
                 Text(host)
-                    .font(.app(size: 12, weight: .medium))
+                    .appFont(size: 12, weight: .medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -283,10 +299,10 @@ struct LinkChip: View {
                 .frame(width: 14, height: 14)
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         } else {
-            Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+            Image(systemName: "link").appFont(size: 10, weight: .semibold)
         }
         #else
-        Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+        Image(systemName: "link").appFont(size: 10, weight: .semibold)
         #endif
     }
 }
@@ -386,7 +402,7 @@ struct CheckboxButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(itemName)
         .accessibilityValue(isChecked ? "Collected" : "Not collected")
-        .accessibilityHint(isChecked ? "Double-tap to mark not collected" : "Double-tap to mark collected")
+        .accessibilityHint(isChecked ? "Double-tap to uncollect" : "Double-tap to collect")
     }
 }
 

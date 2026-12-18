@@ -7,45 +7,53 @@
 
     <!-- Account (ViewsSettingsView.swift:177-347). -->
     <string name="settings_account">Account</string>
-    <string name="settings_signed_in">Signed in</string>
+    <string name="settings_signed_in">Signed In</string>
     <string name="settings_display_name">Display name</string>
     <string name="settings_save">Save</string>
     <!-- Android only: TalkBack's word for the tick shown once the name is saved, a symbol iOS leaves unlabelled. -->
     <string name="settings_name_saved">Saved</string>
-    <!-- Signing out (ViewsSettingsView.swift:177-178, :320). -->
+    <!-- Signing out: the row, which only asks first, so no ellipsis, and its question (ViewsSettingsView.swift:359, :185-186). -->
     <string name="settings_sign_out">Sign Out</string>
-    <string name="settings_sign_out_title">Sign out of collaboration?</string>
+    <string name="settings_sign_out_title">Sign Out of Your ClearList Account?</string>
     <!-- Android wording: personal data stays on this device (iOS: "belong to this device and iCloud"). -->
     <string name="settings_sign_out_message">Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device, and will remain available.</string>
-    <!-- Signed out (ViewsSettingsView.swift:330). -->
+    <!-- Signed out (ViewsSettingsView.swift:337). -->
     <string name="settings_sign_in_prompt">Sign in to use AI receipt scanning, cloud backup, and shared lists.</string>
-    <!-- Android wording: the sign-in sheet offers Google (iOS: "Sign In with Apple"); the share sheet's word (ViewsShareListSheet.swift:159). -->
-    <string name="settings_sign_in">Sign In</string>
+    <!-- iOS's row, which opens the sign-in sheet (ViewsSettingsView.swift:344); Android's sheet offers Google. -->
+    <string name="settings_sign_in">Sign In…</string>
     <!-- Android wording: iOS says "belong to your device and iCloud". -->
-    <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in Clearlist account. Your display name appears beside edits in shared lists.</string>
-    <!-- The account's tools (ViewsSettingsView.swift:190-195, :319, :323). -->
+    <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in ClearList account. Your display name appears beside edits in shared lists.</string>
+    <!--
+        The account's tools (ViewsSettingsView.swift:332, :198, :362): Back Up only asks first, so no ellipsis; Resume Account
+        Deletion opens its sheet, so it has one.
+    -->
     <string name="settings_backup">Back Up Unassigned Personal Lists</string>
-    <string name="settings_backup_title">Back up unassigned personal lists?</string>
-    <string name="settings_backup_message">This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account will not be uploaded.</string>
+    <string name="settings_backup_title">Back Up Unassigned Personal Lists?</string>
+    <string name="settings_backup_message">This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account won\'t be uploaded.</string>
     <string name="settings_backup_confirm">Back Up to This Account</string>
-    <string name="settings_resume_deletion">Resume Account Deletion</string>
+    <string name="settings_resume_deletion">Resume Account Deletion…</string>
     <!-- Android wording: iOS ends "personal iCloud data remains available". -->
     <string name="settings_resume_deletion_note">Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.</string>
-    <!-- Delete Account and its question (ViewsSettingsView.swift:171, :172). -->
+    <!-- Delete Account and its question (ViewsSettingsView.swift:180, :179). -->
     <string name="settings_delete_account">Delete Account</string>
-    <string name="settings_delete_title">Delete your Clearlist account permanently?</string>
+    <string name="settings_delete_title">Delete Your ClearList Account Permanently?</string>
     <!--
-        Android wording: iOS says "Personal device and iCloud data will remain. You will confirm with Apple before
-        deletion."; Android accounts sign in with Google only, so they confirm with Google.
+        The row: it asks first, then a sheet asks you to confirm with your account, so it ends in an ellipsis
+        (ViewsSettingsView.swift:369).
     -->
-    <string name="settings_delete_message_google">Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device data will remain. You will confirm with Google before deletion.</string>
+    <string name="settings_delete_account_action">Delete Account…</string>
+    <!--
+        Android wording: iOS says "You'll confirm with Apple next. Nothing is deleted until you do." (ViewsSettingsView.swift:193);
+        Android accounts sign in with Google only, so they confirm with Google. What goes and what stays is on the sheet, once.
+    -->
+    <string name="settings_delete_message_google">You\'ll confirm with Google next. Nothing is deleted until you do.</string>
 
     <!-- The Delete Account sheet (ViewsDeleteAccountView.swift:18, :64). -->
     <string name="delete_account_title">Delete Account</string>
-    <!-- Android: iOS's "Confirm your Apple ID" for Google ("Google Account" is Google's own term). -->
-    <string name="delete_account_heading_google">Confirm your Google Account</string>
+    <!-- Android: iOS's "Confirm Your Apple ID" for Google ("Google Account" is Google's own term). -->
+    <string name="delete_account_heading_google">Confirm Your Google Account</string>
     <!-- Android wording: iOS names the Apple ID and ends "stored on this device and in iCloud will remain". -->
-    <string name="delete_account_body_google">Continue with the Google Account linked to this Clearlist account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device will remain.</string>
+    <string name="delete_account_body_google">Continue with the Google Account linked to this ClearList account to permanently delete your account, cloud backups, and lists only you use. Lists and trips you share pass to the next person on them. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device will remain.</string>
     <!-- Android only: Google's own button text for this (its sign-in branding guidelines). -->
     <string name="delete_account_continue_google">Continue with Google</string>
     <!-- Deleting, and retrying (ViewsDeleteAccountView.swift:23, :25, :40). -->
@@ -57,8 +65,8 @@
     <string name="settings_alerts">Shared List Alerts</string>
     <string name="settings_alerts_turn_on">Turn On Notifications</string>
     <string name="settings_alerts_turn_on_in_settings">Turn On Notifications in Settings</string>
-    <string name="settings_alerts_given">Items given to me</string>
-    <string name="settings_alerts_collected">Items others collect</string>
+    <string name="settings_alerts_given">Items Given to Me</string>
+    <string name="settings_alerts_collected">Items Others Collect</string>
     <string name="settings_alerts_unavailable">Alert settings aren\'t available right now.</string>
     <string name="settings_alerts_save_failed">Couldn\'t save that. Check your connection and try again.</string>
     <string name="settings_alerts_footer">Grouped, never one per item: “James collected 5 items” once they stop for a minute or so, or “…Everything\'s done” when the list is finished.</string>
@@ -66,14 +74,14 @@
     <!-- Appearance (ViewsSettingsView.swift:373-448). -->
     <string name="settings_appearance">Appearance</string>
     <string name="settings_style">Style</string>
-    <!-- TalkBack: a style's swatch, "Native: Familiar iOS lists" (ViewsComponentsStyleKit.swift:372). -->
+    <!-- TalkBack: a style's swatch, "Native: Clean, familiar lists" (ViewsComponentsStyleKit.swift:372). -->
     <string name="settings_style_label">%1$s: %2$s</string>
     <!-- Light & Dark, the accent and the currency (ViewsSettingsView.swift:387-448). -->
     <string name="settings_light_dark">Light &amp; Dark</string>
     <string name="settings_scheme_system">System</string>
     <string name="settings_scheme_light">Light</string>
     <string name="settings_scheme_dark">Dark</string>
-    <string name="settings_default_accent">Default Accent Color</string>
+    <string name="settings_default_accent">Default Accent Colour</string>
     <string name="settings_accent_auto_mark">A</string>
     <string name="settings_accent_auto">Auto</string>
     <string name="settings_currency">Currency</string>
@@ -84,40 +92,42 @@
     <string name="settings_keep_screen_on">Keep Screen On</string>
     <string name="settings_shopping_footer">Keep Screen On prevents auto-lock while Shopping Mode is active.</string>
 
-    <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-536). -->
+    <!-- Learned Shopping Routes (ViewsSettingsView.swift:465-538). -->
     <string name="settings_routes">Learned Shopping Routes</string>
-    <string name="settings_routes_empty">Shop a list 3+ times and Clearlist will learn your route through the store</string>
-    <!-- iOS writes "\(n) trip\(n == 1 ? "" : "s") learned" (ViewsSettingsView.swift:481). -->
+    <string name="settings_routes_empty">Shop a list 3+ times and ClearList will learn your route through the store.</string>
+    <!-- iOS writes "^[\(n) shop](inflect: true) learned" (ViewsSettingsView.swift:520). -->
     <plurals name="settings_routes_trips">
-        <item quantity="one">%1$d trip learned</item>
-        <item quantity="other">%1$d trips learned</item>
+        <item quantity="one">%1$d shop learned</item>
+        <item quantity="other">%1$d shops learned</item>
     </plurals>
-    <!-- The confidence badge, "92%" (ViewsSettingsView.swift:493-530). -->
+    <!-- The confidence badge, "92%" (ViewsSettingsView.swift:495-532). -->
     <string name="settings_routes_percent">%1$d%%</string>
     <string name="settings_routes_footer">Each route is learned per list from the order you check items off. Swipe to reset one and start fresh.</string>
     <string name="settings_routes_reset">Reset</string>
     <string name="settings_routes_reset_title">Reset Learned Route?</string>
-    <!-- %1$s: the store, capitalised (ViewsSettingsView.swift:515). -->
-    <string name="settings_routes_reset_message">This will delete all learned route data for %1$s. This cannot be undone.</string>
+    <!-- %1$s: the store, capitalised (ViewsSettingsView.swift:554). -->
+    <string name="settings_routes_reset_message">This will delete all learned route data for %1$s. This can\'t be undone.</string>
 
-    <!-- Features (ViewsSettingsView.swift:540-571). -->
+    <!-- Features (ViewsSettingsView.swift:542-573). -->
     <string name="settings_features">Features</string>
 
-    <!-- Receipt AI (ViewsSettingsView.swift:573-660). -->
+    <!-- Receipt AI (ViewsSettingsView.swift:575-662). -->
     <string name="settings_receipt_ai">Receipt AI</string>
-    <string name="settings_ai_scans">AI scans</string>
+    <string name="settings_ai_scans">AI Scans</string>
     <string name="settings_anthropic_key">Anthropic API Key</string>
     <string name="settings_key_active">Active</string>
     <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
     <string name="settings_save_key">Save Key</string>
-    <string name="settings_key_saved">Saved ✓</string>
-    <!-- TalkBack: the field's clear button (iOS draws xmark.circle.fill with no label; UIKit's words for a field's clear button). -->
-    <string name="settings_clear_key">Clear text</string>
+    <string name="settings_key_saved">Saved</string>
+    <!-- The field's clear button, as VoiceOver names it (ViewsSettingsView.swift:675). -->
+    <string name="settings_clear_key">Clear Key</string>
+    <!-- ViewsSettingsView.swift:739 (OWNER REVIEW there): withdraws the AI notice's Continue -->
+    <string name="settings_forget_ai_choice">Forget AI Scan Choice</string>
     <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
     <string name="settings_receipt_ai_footer" tools:ignore="PluralsCandidate">Signed-in accounts get %1$d free AI receipt scans a month; after that, receipts are read on your phone until the 1st. A personal Anthropic key is optional: it\'s used once your AI scans run out and is stored encrypted on this device. Without a sign-in or a key, scanning uses on-device text recognition.</string>
 
     <!--
-        AI & Automation (ViewsSettingsView.swift:664-692). Android wording where iOS names Siri and Apple Shortcuts:
+        AI & Automation (ViewsSettingsView.swift:666-694). Android wording where iOS names Siri and Apple Shortcuts:
         Google Assistant and shortcuts.
     -->
     <string name="settings_ai">AI &amp; Automation</string>
@@ -139,17 +149,17 @@
         Google, …" phrases are M13c's App Actions (the app's values/shortcuts.xml, where AppShortcutsXmlTest checks each
         phrase here has one) and Start Shopping its launcher shortcut. Google Assistant can't ask for what a phrase leaves
         out, nor say a reply aloud (Clearlist shows it), so M13c rewords AI Trip Packer and Quick Weekly Shop to match
-        (owner decisions, STATUS M13c). Its title and How to set up: ViewsAIShortcutsPackView.swift:20, :57.
+        (owner decisions, STATUS M13c). Its title and How to Set Up: ViewsAIShortcutsPackView.swift:20, :57.
     -->
     <string name="ai_shortcuts_title">AI Shortcuts Pack</string>
-    <string name="ai_shortcuts_how_to">How to set up</string>
+    <string name="ai_shortcuts_how_to">How to Set Up</string>
     <!-- Android: in place of iOS's "Open Shortcuts App" (Android has no Shortcuts app): Android's digital assistant. -->
     <string name="ai_shortcuts_open_assistant">Open Assistant</string>
     <!-- Android: the AI export made on demand, handed to the Android share sheet (iOS's Shortcuts action returns it). -->
     <string name="ai_shortcuts_share_data">Share Data for AI</string>
     <!-- %1$d: the step's number (ViewsAIShortcutsPackView.swift:61). -->
     <string name="ai_shortcuts_step_number">%1$d.</string>
-    <!-- Android only: How to set up's state for TalkBack, which iOS's DisclosureGroup speaks itself. -->
+    <!-- Android only: How to Set Up's state for TalkBack, which iOS's DisclosureGroup speaks itself. -->
     <string name="ai_shortcuts_expanded">Expanded</string>
     <string name="ai_shortcuts_collapsed">Collapsed</string>
     <!-- Share Data for AI refused: AI &amp; Automation's message, then OK, as an intent's refusal shows it (ContentView.swift:202). -->
@@ -157,23 +167,23 @@
 
     <!-- The cards (ViewsAIShortcutsPackView.swift:100-190): iOS's names, descriptions, tags and prompts. -->
     <string name="ai_meal_name">AI Meal Planner</string>
-    <string name="ai_meal_description">Ask ChatGPT or Claude to plan your weekly meals, then add the ingredients straight to your Clearlist grocery list.</string>
+    <string name="ai_meal_description">Ask ChatGPT or Claude to plan your weekly meals, then add the ingredients straight to your ClearList grocery list.</string>
     <!--
-        Android: the share sheet's Clearlist sheet (M13b), its title (ShareView.swift:173), in place of iOS's "Add to
+        Android: the share sheet's Clearlist sheet (M13b), its title (ShareView.swift:189), in place of iOS's "Add to
         Grocery List" action; then iOS's steps, worded for Android (ViewsAIShortcutsPackView.swift:114-151).
     -->
-    <string name="ai_meal_tag">Add to Clearlist</string>
+    <string name="ai_meal_tag">Add to ClearList</string>
     <string name="ai_meal_step_1">Open ChatGPT, Claude or Gemini</string>
     <string name="ai_meal_step_2">Prompt: \'Plan 7 dinners for the week. Reply with only the ingredients, as one comma-separated list\'</string>
     <string name="ai_meal_step_3">Share the AI\'s response</string>
-    <string name="ai_meal_step_4">Choose Clearlist in the share sheet</string>
+    <string name="ai_meal_step_4">Choose ClearList in the share sheet</string>
     <string name="ai_meal_step_5">Under \'Add to\', pick your grocery list</string>
     <string name="ai_meal_step_6">Tap Add</string>
 
     <string name="ai_spending_name">AI Spending Analyst</string>
     <string name="ai_spending_description">Send your spending data to an AI for personalised budget advice and spending pattern analysis.</string>
     <string name="ai_export_tag">Export Analytics Data</string>
-    <string name="ai_export_step_1">In Clearlist Settings, turn on \'Read Lists\' and \'Read Spending &amp; Analytics\'</string>
+    <string name="ai_export_step_1">In ClearList Settings, turn on \'Read Lists\' and \'Read Spending &amp; Analytics\'</string>
     <string name="ai_export_step_2">Tap \'Share Data for AI\' below</string>
     <string name="ai_export_step_3">Choose ChatGPT, Claude, Gemini or your preferred AI app</string>
     <string name="ai_spending_step_4">Prompt: \'Analyse my grocery spending and suggest ways to save\'</string>
@@ -184,47 +194,49 @@
     <string name="ai_nutrition_step_4">Prompt: \'Using the nutrition section of this data, suggest healthier swaps\'</string>
 
     <string name="ai_trip_name">AI Trip Packer</string>
-    <string name="ai_trip_description">Tell Clearlist where you\'re going and for how long, and it builds a packing list for the trip.</string>
+    <string name="ai_trip_description">Tell ClearList where you\'re going and for how long, and it builds a packing list for the trip.</string>
     <string name="ai_trip_tag">Generate Packing List</string>
     <!--
         M13c: Google Assistant can't ask for the destination and days as Siri does, so they're said in the phrase; it
         can't take the weather (ViewsAIShortcutsPackView.swift:163).
     -->
-    <string name="ai_trip_step_1">Say \'Hey Google, pack for a trip to Lisbon in Clearlist\'</string>
-    <string name="ai_trip_step_2">Add the number of days: \'Hey Google, pack for a 5 day trip to Lisbon in Clearlist\'</string>
-    <string name="ai_trip_step_3">Optionally, add the kind of trip: \'Hey Google, pack for a 5 day ski trip to Geneva in Clearlist\'</string>
-    <string name="ai_trip_step_4">Clearlist builds the packing list and adds it to your lists</string>
+    <string name="ai_trip_step_1">Say \'Hey Google, pack for a trip to Lisbon in ClearList\'</string>
+    <string name="ai_trip_step_2">Add the number of days: \'Hey Google, pack for a 5 day trip to Lisbon in ClearList\'</string>
+    <string name="ai_trip_step_3">Optionally, add the kind of trip: \'Hey Google, pack for a 5 day ski trip to Geneva in ClearList\'</string>
+    <string name="ai_trip_step_4">ClearList builds the packing list and adds it to your lists</string>
 
     <string name="ai_weekly_name">Quick Weekly Shop</string>
     <!--
         M13c: two phrases rather than one shortcut, and Clearlist shows what's left where Siri reads it out
         (ViewsAIShortcutsPackView.swift:165-178).
     -->
-    <string name="ai_weekly_description">Ask Google Assistant what\'s left on your grocery list, then open Clearlist ready to shop.</string>
+    <string name="ai_weekly_description">Ask Google Assistant what\'s left on your grocery list, then open ClearList ready to shop.</string>
     <string name="ai_weekly_tag_read">Read Grocery List</string>
     <string name="ai_weekly_tag_shop">Start Shopping</string>
-    <string name="ai_weekly_step_1">Say \'Hey Google, read my grocery list in Clearlist\' — Clearlist shows your unchecked items</string>
-    <string name="ai_weekly_step_2">Then say \'Hey Google, start shopping in Clearlist\'</string>
-    <string name="ai_weekly_step_3">Or touch and hold the Clearlist icon and drag \'Start Shopping\' to your Home screen</string>
+    <string name="ai_weekly_step_1">Say \'Hey Google, read my grocery list in ClearList\' — ClearList shows your unchecked items</string>
+    <string name="ai_weekly_step_2">Then say \'Hey Google, start shopping in ClearList\'</string>
+    <string name="ai_weekly_step_3">Or touch and hold the ClearList icon and drag \'Start Shopping\' to your Home screen</string>
 
     <string name="ai_budget_name">Budget Check</string>
     <string name="ai_budget_description">A quick voice check of this month\'s grocery spending, with last month and top categories for context.</string>
     <string name="ai_budget_tag_spending">Grocery Spending</string>
     <string name="ai_budget_tag_data">Get Spending Data</string>
-    <string name="ai_budget_step_1">No setup needed: say \'Hey Google, my grocery spending in Clearlist\' for this month\'s total</string>
-    <string name="ai_budget_step_2">For more detail, say \'Hey Google, get my spending data in Clearlist\' — it adds last month and your top categories</string>
+    <string name="ai_budget_step_1">No setup needed: say \'Hey Google, my grocery spending in ClearList\' for this month\'s total</string>
+    <string name="ai_budget_step_2">For more detail, say \'Hey Google, get my spending data in ClearList\' — it adds last month and your top categories</string>
 
-    <!-- Travel (ViewsSettingsView.swift:697-733). -->
+    <!-- Travel (ViewsSettingsView.swift:724-789). -->
     <string name="settings_travel">Travel</string>
     <string name="settings_calendar_scanning">Calendar Scanning</string>
     <string name="settings_scan_calendar_now">Scan Calendar Now</string>
-    <!-- Travel ▸ Temperature (ViewsSettingsView.swift:730-735; the options UtilitiesWeather.swift:85-91). -->
+    <!-- Travel ▸ Temperature (ViewsSettingsView.swift:732-737; the options UtilitiesWeather.swift:85-91). -->
     <string name="settings_temperature">Temperature</string>
     <string name="settings_temperature_automatic">Automatic</string>
     <string name="settings_temperature_celsius">Celsius (°C)</string>
     <string name="settings_temperature_fahrenheit">Fahrenheit (°F)</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>
-    <!-- Scan Calendar Now's alert (ViewsSettingsView.swift:728-732). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
+    <!-- Travel's footer, after the line above: the trip settings below Temperature (ViewsSettingsView.swift:819; holiday plans M5, M6 and M9a). -->
+    <string name="settings_trip_footer">When a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.</string>
+    <!-- Scan Calendar Now's alert (ViewsSettingsView.swift:730-734). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
     <string name="settings_travel_scan_title">Calendar Scan Complete</string>
     <plurals name="settings_travel_scan_found">
         <item quantity="one">Found %1$d new upcoming trip.</item>
@@ -232,7 +244,7 @@
     </plurals>
     <string name="settings_ok">OK</string>
 
-    <!-- Lists (ViewsSettingsView.swift:738-759); the list types' names (ModelsEnums.swift:23-31). -->
+    <!-- Lists (ViewsSettingsView.swift:740-761); the list types' names (ModelsEnums.swift:23-31). -->
     <string name="settings_lists">Lists</string>
     <string name="settings_default_list_type">Default List Type</string>
     <string name="list_type_grocery">Grocery / Shopping</string>
@@ -241,72 +253,82 @@
     <string name="list_type_gift">Gift Ideas</string>
     <string name="list_type_general">General</string>
     <string name="settings_smart_suggestions">Smart Quantity Suggestions</string>
-    <!-- Lists ▸ Cross Out With (ViewsSettingsView.swift:754-761; the options UtilitiesCrossOut.swift:24). -->
+    <!-- Lists ▸ Cross Out With (ViewsSettingsView.swift:756-763; the options UtilitiesCrossOut.swift:24). -->
     <string name="settings_cross_out_with">Cross Out With</string>
     <string name="settings_cross_out_double_tap">Double Tap</string>
     <string name="settings_cross_out_long_press">Long-Press Menu</string>
-    <!-- Lists ▸ Shift Later Plans and the footer's second paragraph (ViewsSettingsView.swift:768-779; holiday plans M5 and M6). -->
+    <!-- Travel ▸ Shift Later Plans (ViewsSettingsView.swift:758; holiday plan M5). Lists' footer (ViewsSettingsView.swift:811). -->
     <string name="settings_shift_later">Shift Later Plans</string>
-    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.</string>
-    <!-- Lists ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:781-788; holiday plan M9a §2.6). -->
+    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.</string>
+    <!-- Travel ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:766-772; holiday plan M9a §2.6). -->
     <string name="settings_leave_reminders">Leave Reminders</string>
-    <string name="settings_leave_reminders_off">Turn on notifications for Clearlist in Settings to get them.</string>
-    <!-- Lists ▸ Default Travel Mode and its options (ViewsSettingsView.swift:772; UtilitiesTravel.swift:299-301; holiday plan M6). -->
+    <string name="settings_leave_reminders_off">Turn on notifications for ClearList in Settings to get them.</string>
+    <!-- Calendar Scanning on, and the calendar refused: what to do (ViewsSettingsView.swift:789, :793). -->
+    <string name="settings_calendar_off">Turn on Calendars for ClearList in Settings to scan.</string>
+    <string name="settings_calendar_open_settings">Open Settings</string>
+    <!-- Travel ▸ Default Travel Mode and its options (ViewsSettingsView.swift:761; UtilitiesTravel.swift:299-301; holiday plan M6). -->
     <string name="settings_default_travel_mode">Default Travel Mode</string>
     <string name="settings_travel_walk">Walk</string>
     <string name="settings_travel_drive">Drive</string>
     <string name="settings_travel_transit">Transit</string>
 
     <!--
-        Data (ViewsSettingsView.swift:761-815). iOS doesn't pluralise "records". Its iCloud Sync row has no Android
+        Data (ViewsSettingsView.swift:763-817). iOS doesn't pluralise "records". Its iCloud Sync row has no Android
         counterpart (PLAN §6.3).
     -->
     <string name="settings_data">Data</string>
     <string name="settings_clear_history">Clear Purchase History</string>
-    <string name="settings_history_records" tools:ignore="PluralsCandidate">%1$d records</string>
+    <!-- iOS writes "^[n record](inflect: true)" (ViewsSettingsView.swift:869). -->
+    <plurals name="settings_history_records">
+        <item quantity="one">%1$d record</item>
+        <item quantity="other">%1$d records</item>
+    </plurals>
     <string name="settings_history_empty">Empty</string>
     <string name="settings_history_cleared">Cleared</string>
     <string name="settings_clear_history_title">Clear Purchase History?</string>
-    <string name="settings_clear_history_message" tools:ignore="PluralsCandidate">This removes all %1$d purchase records used for quantity suggestions and quick-add chips. This cannot be undone.</string>
+    <!-- iOS writes "^[n purchase record](inflect: true)" (ViewsSettingsView.swift:256). -->
+    <plurals name="settings_clear_history_message">
+        <item quantity="one">This removes all %1$d purchase record used for quantity and item suggestions. This can\'t be undone.</item>
+        <item quantity="other">This removes all %1$d purchase records used for quantity and item suggestions. This can\'t be undone.</item>
+    </plurals>
     <string name="settings_clear">Clear</string>
-    <string name="settings_export_spending">Export Spending (CSV)</string>
+    <string name="settings_export_spending">Export Spending…</string>
     <string name="settings_export_lists">Export All Lists (Text)</string>
-    <!-- iOS writes "\(n) list\(n == 1 ? "" : "s")" (ViewsSettingsView.swift:794). -->
+    <!-- iOS writes "^[\(n) list](inflect: true)" (ViewsSettingsView.swift:858). -->
     <plurals name="settings_export_lists_count">
         <item quantity="one">%1$d list</item>
         <item quantity="other">%1$d lists</item>
     </plurals>
 
-    <!-- About (ViewsSettingsView.swift:828-861). %1$s: the version name; %2$s: the build. -->
+    <!-- About (ViewsSettingsView.swift:935-973). %1$s: the version name; %2$s: the build. -->
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
     <string name="settings_version_value">%1$s (%2$s)</string>
     <string name="settings_share_app">Share ClearList</string>
     <string name="settings_share_app_message">Shop together with ClearList:</string>
-    <string name="settings_get_app">Get ClearList</string>
-    <string name="settings_send_feedback">Send Feedback</string>
+    <string name="settings_send_feedback">Send Feedback…</string>
     <!--
-        Android only (M14d): Play's User Data policy wants the privacy policy linked inside the app; iOS's About has no
-        such row (owner decision: add it to iOS too, as App Review guideline 5.1.1(i) asks the same).
+        About's Privacy Policy, before Credits (ViewsSettingsView.swift:971-975): Play's User Data policy (M14d) and App
+        Review guideline 5.1.1(i) both want the privacy policy linked inside the app.
     -->
     <string name="settings_privacy_policy">Privacy Policy</string>
 
     <!--
-        Credits (:863-889). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and
+        Credits (:865-891). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and
         SwiftData, Material Symbols for SF Symbols, ML Kit for Vision, Android's ongoing notification (a Live Update from
-        Android 16, M10c) for ActivityKit's Live Activities. The typefaces word for word. Its title: ViewsSettingsView.swift:857.
+        Android 16, M10c) for ActivityKit's Live Activities. The typefaces word for word. Its title: ViewsSettingsView.swift:859.
     -->
     <string name="credits_title">Credits</string>
-    <string name="credits_built_with">Clearlist is built with Jetpack Compose and Room.</string>
+    <string name="credits_built_with">ClearList is built with Jetpack Compose and Room.</string>
     <string name="credits_icons">Icons from Material Symbols by Google, under the Apache License 2.0.</string>
-    <string name="credits_ocr">OCR powered by ML Kit text recognition.</string>
+    <string name="credits_ocr">Text recognition powered by ML Kit.</string>
     <!-- iOS "Voice input powered by Apple Speech framework.": Android's recogniser (M12l). -->
     <string name="credits_voice">Voice input powered by Android speech recognition.</string>
     <string name="credits_live_updates">Live Updates powered by Android\'s ongoing notifications.</string>
-    <!-- Weather (M4): "Weather by Apple Weather." (ViewsSettingsView.swift:894) and the OpenStreetMap credit (ViewsWeatherStrip.swift:181). -->
+    <!-- Weather (M4): "Weather by Apple Weather." (ViewsSettingsView.swift:896) and the OpenStreetMap credit (ViewsWeatherStrip.swift:181). -->
     <string name="credits_weather">Weather by Apple Weather.</string>
     <string name="credits_timezone">Time-zone data © OpenStreetMap contributors (ODbL)</string>
-    <!-- The typefaces, word for word (ViewsSettingsView.swift:873-878). -->
+    <!-- The typefaces, word for word (ViewsSettingsView.swift:875-880). -->
     <string name="credits_typefaces">Typefaces</string>
     <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>
     <string name="credits_figtree">Figtree by Erik Kennedy (Tint).</string>
@@ -340,11 +362,13 @@
     <!-- Features ▸ Loyalty Cards (ViewsLoyaltyCardsView.swift:15-164). -->
     <string name="loyalty_title">Loyalty Cards</string>
     <string name="loyalty_add_card">Add Card</string>
+    <!-- The empty state's button, which opens the form (ViewsLoyaltyCardsView.swift:144). -->
+    <string name="loyalty_add_card_action">Add Card…</string>
     <string name="loyalty_empty_title">No Loyalty Cards</string>
-    <string name="loyalty_empty_message">Add your loyalty cards to track\npoints earned from receipts.</string>
+    <string name="loyalty_empty_message">Add your loyalty cards to track points earned from receipts.</string>
     <string name="loyalty_delete">Delete</string>
     <!-- %1$s: the card's name, or loyalty_delete_fallback once it has gone (ViewsLoyaltyCardsView.swift:62, :77). -->
-    <string name="loyalty_delete_title">Delete \"%1$s\"?</string>
+    <string name="loyalty_delete_title">Delete “%1$s”?</string>
     <string name="loyalty_delete_fallback">card</string>
     <string name="loyalty_delete_message">The card number and points settings will be removed. This can\'t be undone.</string>
     <!-- Add Loyalty Card (ViewsLoyaltyCardsView.swift:168-323). -->
@@ -355,13 +379,13 @@
     <string name="loyalty_card_details">Card Details</string>
     <string name="loyalty_card_name">Card Name</string>
     <string name="loyalty_store_name">Store Name</string>
-    <string name="loyalty_card_number">Card Number (optional)</string>
+    <string name="loyalty_card_number">Card Number (Optional)</string>
     <string name="loyalty_points_system">Points System</string>
     <string name="loyalty_points_name">Points Name</string>
-    <!-- %1$s: one unit of the app's currency, "£1" (ViewsLoyaltyCardsView.swift:248). -->
+    <!-- %1$s: one unit of the app's currency, "£1" (ViewsLoyaltyCardsView.swift:233). -->
     <string name="loyalty_points_per">Points per %1$s</string>
     <!-- %1$s: "pence" or "cents" (ViewsLoyaltyCardsView.swift:179, :259). -->
-    <string name="loyalty_point_value">Point value (%1$s)</string>
+    <string name="loyalty_point_value">Point Value (%1$s)</string>
     <string name="loyalty_rate_placeholder" translatable="false">1.0</string>
     <!-- The card's detail (:327-444). %1$s: "£1". -->
     <string name="loyalty_per_spent">per %1$s spent</string>
@@ -372,24 +396,25 @@
     <string name="household_add_member">Add Member</string>
     <!-- The user's capsule beside their name (ViewsHouseholdView.swift:101). -->
     <string name="household_you">You</string>
-    <!-- %1$s: the day they were added, "1 Mar 2026" (ViewsHouseholdView.swift:66, :109, :147, :149). -->
+    <!-- %1$s: the day they were added, "1 Mar 2026" (ViewsHouseholdView.swift:66, :109). -->
     <string name="household_member_since">Member since %1$s</string>
-    <string name="household_empty_title">Household Members</string>
-    <string name="household_empty_message">Track who does the shopping\nand compare spending per person.</string>
+    <!-- Household's empty state (ViewsHouseholdView.swift:140-141, a ContentUnavailableView). -->
+    <string name="household_empty_title">No Household Members</string>
+    <string name="household_empty_message">Track who does the shopping and compare spending per person.</string>
     <string name="household_delete">Delete</string>
     <!-- %1$s: the member's name (ViewsHouseholdView.swift:58, :72). -->
-    <string name="household_delete_title">Delete \"%1$s\"?</string>
+    <string name="household_delete_title">Delete “%1$s”?</string>
     <string name="household_delete_message">They\'ll be removed from your household. This can\'t be undone.</string>
     <!-- Add Member (:182-283). -->
     <string name="household_name">Name</string>
     <string name="household_member_name">Member name</string>
     <string name="household_avatar">Avatar</string>
-    <string name="household_color">Color</string>
+    <string name="household_color">Colour</string>
     <string name="household_add">Add</string>
-    <!-- Features ▸ Store Locations (ViewsStoreLocationsView.swift:121). -->
+    <!-- Features ▸ Store Locations (ViewsStoreLocationsView.swift:112). -->
     <string name="stores_title">Store Locations</string>
-    <!-- Android only: the toolbar's plus, which iOS draws with no label and VoiceOver reads "Add" from the symbol. -->
-    <string name="stores_add">Add</string>
+    <!-- The toolbar's plus, as VoiceOver names it (ViewsStoreLocationsView.swift:127). -->
+    <string name="stores_add">Add Store</string>
     <!-- No location access, or no arrival alerts (ViewsStoreLocationsView.swift:52-78). -->
     <string name="stores_access_required">Location Access Required</string>
     <string name="stores_access_required_message">Enable location access to get notified when you arrive at a saved store.</string>
@@ -399,22 +424,22 @@
     <string name="stores_alerts_off_message">Arrival alerts need location set to “Allow all the time” so ClearList can notice when you reach a store.</string>
     <!-- The saved stores (ViewsStoreLocationsView.swift:78-194). -->
     <string name="stores_turn_on_alerts">Turn On Arrival Alerts</string>
-    <string name="stores_empty_title">No saved stores</string>
-    <string name="stores_empty_message">Stores can be saved after completing a shopping session, or added manually below.</string>
+    <string name="stores_empty_title">No Saved Stores</string>
+    <string name="stores_empty_message">Stores can be saved after completing a shopping session, or added with the + button.</string>
     <string name="stores_saved">Saved Stores</string>
     <string name="stores_linked_list">Linked List</string>
     <string name="stores_linked_none">None</string>
-    <string name="stores_linked_unavailable">Unavailable list</string>
+    <string name="stores_linked_unavailable">Unavailable List</string>
     <!-- Android only: a store's swipe, which iOS's onDelete labels "Delete" itself. -->
     <string name="stores_delete">Delete</string>
     <!-- "Add Store" (ViewsStoreLocationsView.swift:138-148). -->
     <string name="stores_add_title">Add Store</string>
-    <string name="stores_add_message">Save your current location as a store for arrival notifications.</string>
+    <string name="stores_add_message">Save your current location as a store for arrival alerts.</string>
     <string name="stores_store_name">Store name</string>
     <string name="stores_use_current_location">Use Current Location</string>
     <!-- "Location Unavailable" (ViewsStoreLocationsView.swift:30-43, :149-165). Android wording: "Allow all the time" for "Always". -->
     <string name="stores_unavailable_title">Location Unavailable</string>
-    <string name="stores_problem_denied">Location access is off for Clearlist. Turn it on in Settings to save stores and get arrival alerts.</string>
+    <string name="stores_problem_denied">Location access is off for ClearList. Turn it on in Settings to save stores and get arrival alerts.</string>
     <string name="stores_problem_needs_always">Arrival alerts need location access set to “Allow all the time”. You can change this in Settings.</string>
     <string name="stores_problem_no_fix">Couldn\'t find your current location. Check your signal and try again.</string>
     <string name="stores_open_settings">Open Settings</string>
@@ -433,11 +458,11 @@
     <string name="settings_payments">Payments</string>
     <!-- ViewsPaymentLinksSection.swift:50 -->
     <string name="settings_payments_username">username</string>
-    <!-- ViewsPaymentLinksSection.swift:78 -->
-    <string name="settings_payments_monzo_rule">Use 2 to 40 letters, numbers or hyphens.</string>
     <!-- ViewsPaymentLinksSection.swift:79 -->
-    <string name="settings_payments_paypal_rule">Use up to 20 letters or numbers.</string>
+    <string name="settings_payments_monzo_rule">Use 2 to 40 letters, numbers or hyphens.</string>
     <!-- ViewsPaymentLinksSection.swift:80 -->
+    <string name="settings_payments_paypal_rule">Use up to 20 letters or numbers.</string>
+    <!-- ViewsPaymentLinksSection.swift:81 -->
     <string name="settings_payments_revolut_rule">Use 3 to 32 letters or numbers.</string>
     <!-- ViewsPaymentLinksSection.swift:36 -->
     <string name="settings_payments_footer">Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can see them. ClearList never handles the money.</string>

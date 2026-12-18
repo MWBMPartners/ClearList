@@ -29,7 +29,7 @@ class PlanSourcesTest {
                 listOf("plan_length_end", "case none = \"No End\", end = \"Ends At\", duration = \"Duration\"", "Ends At"),
                 listOf("plan_length_duration", "case none = \"No End\", end = \"Ends At\", duration = \"Duration\"", "Duration"),
                 listOf("plan_ends", "DatePicker(\"Ends\", selection:", "Ends"),
-                listOf("plan_booking_ref", "Text(\"Booking reference\")", "Booking reference"),
+                listOf("plan_booking_ref", "Text(\"Booking Reference\")", "Booking Reference"),
                 listOf("plan_booking_placeholder", "TextField(\"Optional\", text:", "Optional"),
                 listOf("plan_cost", "Text(\"Cost\")", "Cost"),
                 listOf("plan_cost_placeholder", "TextField(\"0.00\", text: \$costText)", "0.00"),
@@ -73,7 +73,7 @@ class PlanSourcesTest {
             )
         }
         // 09:00 when Time is switched on, durations in 15-minute steps to a day, a note's pin, and the section replacing Details.
-        assertTrue("minute: 540" in source && "in: 15...1440, step: 15" in source && "hasPrefix(\"📍 \")" in source)
+        assertTrue("minute: on ? 540 : nil" in source && "in: 15...1440, step: 15" in source && "hasPrefix(\"📍 \")" in source)
         val detail = swift("ViewsItemDetailSheet.swift")
         assertTrue("if item.isPlan {" in detail && "PlanDetailsSection(item: item)" in detail)
         val editing = File("src/main/kotlin/com/mwbm/clearlist/feature/itemdetail/PlanEditing.kt").readText()

@@ -24,8 +24,8 @@ class ListLookSourcesTest {
             listOf(
                 "menu_icon_colour",
                 screen,
-                "Label(\"Icon & Colour\", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))",
-                "Icon & Colour",
+                "Label(\"Icon & Colour…\", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))",
+                "Icon & Colour…",
             ),
             listOf("look_title", sheet, ".navigationTitle(\"Icon & Colour\")", "Icon & Colour"),
             listOf("look_icon", sheet, "sectionLabel(\"Icon\")", "Icon"),

@@ -63,6 +63,15 @@ class ShoppingNotificationTest : ShoppingTestBase() {
         }
 
     @Test
+    fun `a list of one item counts it as one item, as iOS's grammar agreement does`() =
+        runTest {
+            val shop = shop { it.insertList(groceries, listOf(bananas)) }
+            shop.vm.shown()
+            runCurrent()
+            assertEquals("0 of 1 item · 🥬 Produce", text(notices.shopping).detail)
+        }
+
+    @Test
     fun `each collection moves it on to the next aisle`() =
         runTest {
             val shop = shop { it.insertList(groceries, shopItems) }
@@ -76,6 +85,14 @@ class ShoppingNotificationTest : ShoppingTestBase() {
             shop.vm.collect(bread.id)
             shop.vm.collect(milk.id)
             advanceTimeBy(ShoppingModeViewModel.FLASH_MILLIS + 1)
+            // F3 §17: the last item collected opens the summary, which rests the notification on the whole count, as Done does.
+            assertNotNull(shop.vm.state.value.summary)
+            val ended = checkNotNull(notices.shopping)
+            assertTrue(ended.ending)
+            assertEquals(4 to 4, ended.state.checkedCount to ended.state.totalItems)
+            // Keep Shopping: it starts again, everything collected.
+            shop.vm.keepShopping()
+            runCurrent()
             val done = text(notices.shopping)
             assertEquals(listOf("All collected", "Done", "4 of 4 items"), listOf(done.headline, done.chip, done.detail))
             assertFalse(notices.shopping!!.ending)

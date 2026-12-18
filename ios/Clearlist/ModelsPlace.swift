@@ -126,7 +126,7 @@ extension ClearList: PlaceFields {
 /// A list event's date range: which lists are trips, the end's default and the local days it covers.
 /// Android: `core/features-logic` `EventDetails.kt` (`EventRange`).
 nonisolated enum EventRange {
-    /// Packing lists and the Holiday, Travel and Camping kinds (ViewsComponentsListKinds.swift:64-71); M5 adds trips.
+    /// Packing lists and the Holiday, Travel and Camping kinds (ViewsComponentsListKinds.swift:68-75); M5 adds trips.
     @MainActor static func isTripLike(_ list: ClearList) -> Bool {
         list.listType == .packing || ["holiday", "travel", "camping"].contains(ListKind.matching(emoji: list.emoji)?.id)
     }

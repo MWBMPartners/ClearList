@@ -64,12 +64,14 @@ nonisolated enum BalanceText {
         return nil
     }
 
-    /// My position in every currency where it isn't 0, by currency code; "You're all settled up" when none.
+    /// My position in every currency where it isn't 0, by currency code; [allSettled] when none.
     @MainActor static func summary(_ ledger: BalanceLedger, names: BalanceNames, locale: Locale = .current) -> [String] {
         let lines = ledger.position(of: names.myKey).sorted { $0.key < $1.key }
             .compactMap { position($0.value, currency: $0.key, locale: locale) }
-        return lines.isEmpty ? ["You're all settled up"] : lines
+        return lines.isEmpty ? [allSettled] : lines
     }
+
+    static let allSettled = "You're all settled up"
 
     /// The converted total of my position: "In total you're owed ≈ £x" / "In total you owe ≈ £x" /
     /// "In total you're even". Nil unless I'm owed or owe in at least two currencies and every one of them
@@ -184,10 +186,15 @@ nonisolated enum BalanceText {
     // MARK: Footer (§9.3 item 6)
 
     static let compliance = "Calculated from the receipts; check before paying."
+    /// The footer's caution: quick expenses and recurring bills have no receipt, so when they are all there is, it says "bills".
+    static func complianceText(sources: [BillSource]) -> String {
+        let receiptless = !sources.isEmpty && sources.allSatisfy { $0 == .expense || $0 == .recurring }
+        return receiptless ? "Calculated from the bills; check before paying." : compliance
+    }
 
-    /// "Rates from the ECB, 12 Nov 2026".
+    /// "Rates from the European Central Bank, 12 Nov 2026".
     @MainActor static func rates(_ table: FxTable, locale: Locale = .current) -> String {
-        "Rates from the ECB, \(BillText.dateText(table.date, locale: locale) ?? table.date)"
+        "Rates from the European Central Bank, \(BillText.dateText(table.date, locale: locale) ?? table.date)"
     }
 
     /// "No exchange rate for AED, KWD." (nil for none).

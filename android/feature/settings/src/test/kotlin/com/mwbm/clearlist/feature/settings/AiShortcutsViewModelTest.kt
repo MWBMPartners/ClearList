@@ -176,7 +176,7 @@ class AiShortcutsViewModelTest {
             val page = page()
             share(page)
             assertNull(page.state.value.sharing)
-            assertEquals("AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.", page.state.value.error)
+            assertEquals("AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.", page.state.value.error)
             page.errorShown()
             assertNull(page.state.value.error)
         }
@@ -188,12 +188,12 @@ class AiShortcutsViewModelTest {
             settings.set(AppSetting.AI_READING_LISTS, false)
             val page = page()
             share(page)
-            assertEquals("Full data export is turned off. Enable it in Clearlist Settings → AI & Automation.", page.state.value.error)
+            assertEquals("Full data export is turned off. Enable it in ClearList Settings → AI & Automation.", page.state.value.error)
             settings.set(AppSetting.AI_READING_LISTS, true)
             settings.set(AppSetting.AI_READING_SPENDING, false)
             page.errorShown()
             share(page)
-            assertEquals("Full data export is turned off. Enable it in Clearlist Settings → AI & Automation.", page.state.value.error)
+            assertEquals("Full data export is turned off. Enable it in ClearList Settings → AI & Automation.", page.state.value.error)
             assertNull(page.state.value.sharing)
         }
 }

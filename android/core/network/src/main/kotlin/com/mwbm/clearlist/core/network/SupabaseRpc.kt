@@ -61,16 +61,24 @@ public class SupabaseRpc(
         token: String,
         environment: String,
         platform: PushPlatform,
+        key: String? = null,
     ) {
-        rpc(
-            "clearlist_register_push_device",
+        fun body(withKey: Boolean) =
             buildJsonObject {
                 put("p_token", token)
                 put("p_environment", environment)
                 // iOS's two-argument call means APNs; the column defaults to it.
                 if (platform != PushPlatform.APNS) put("p_platform", platform.raw)
-            },
-        )
+                // The end-to-end push key (PUSH_E2E.md section 4.1); every registration carries it.
+                if (withKey && key != null) put("p_key", key)
+            }
+        try {
+            rpc("clearlist_register_push_device", body(withKey = true))
+        } catch (e: SupabaseError.Http) {
+            // A server from before the key migration answers 404 PGRST202: repeat the call once without the key.
+            if (key == null || e.status != 404 || e.code != "PGRST202") throw e
+            rpc("clearlist_register_push_device", body(withKey = false))
+        }
     }
 
     public suspend fun unregisterPushDevice(token: String) {
@@ -173,6 +181,15 @@ public class SupabaseRpc(
 
     // Receipts
 
+    /**
+     * Asks `parse-receipt` which runs of a photo's OCR [lines] to paint over (`mode: "redact-plan"`, IMAGE_REDACTION §2.1;
+     * 15 s). No model call and no scan used. Any failure throws: the caller then doesn't send the photo.
+     */
+    public suspend fun redactPlan(lines: List<String>): RedactPlan {
+        val reply = edgeFunction("parse-receipt", PhotoRedactionWire.planBody(lines), REDACT_PLAN_TIMEOUT)
+        return PhotoRedactionWire.plan(reply.status, reply.body)
+    }
+
     /** The account's AI scan allowance this month. */
     public suspend fun fetchScanBalance(): ScanBalance = ScanBalance.decodeRpc(rpc("clearlist_scan_balance", JsonObject(emptyMap())))
 
@@ -184,6 +201,7 @@ public class SupabaseRpc(
     public suspend fun parseReceipt(
         imageBase64: String,
         mimeType: String = "image/jpeg",
+        redaction: RedactionAttachment? = null,
     ): ReceiptResponse {
         val reply =
             edgeFunction(
@@ -191,7 +209,7 @@ public class SupabaseRpc(
                 buildJsonObject {
                     put("imageBase64", imageBase64)
                     put("mimeType", mimeType)
-                },
+                }.let { body -> redaction?.addTo(body) ?: body },
                 RECEIPT_TIMEOUT,
             )
         return receiptResponse(reply.status, reply.body)
@@ -206,8 +224,9 @@ public class SupabaseRpc(
     public suspend fun parseBill(
         imageBase64: String,
         currencyHint: String?,
+        redaction: RedactionAttachment? = null,
     ): BillResponse {
-        val reply = edgeFunction("parse-receipt", billScanBody(imageBase64, currencyHint), RECEIPT_TIMEOUT)
+        val reply = edgeFunction("parse-receipt", billScanBody(imageBase64, currencyHint, redaction), RECEIPT_TIMEOUT)
         return billResponse(reply.status, reply.body)
     }
 
@@ -321,6 +340,9 @@ public class SupabaseRpc(
         public val FX_TIMEOUT: Duration = 15.seconds
         public val RECEIPT_TIMEOUT: Duration = 90.seconds
 
+        /** The redaction plan call (IMAGE_REDACTION §4.1 step 3). */
+        public val REDACT_PLAN_TIMEOUT: Duration = 15.seconds
+
         /** iOS `edgeFunction("link-preview", …, timeout: 12)`: the server's own deadline is 8 s. */
         public val LINK_PREVIEW_TIMEOUT: Duration = 12.seconds
 
@@ -336,6 +358,7 @@ public class SupabaseRpc(
             body: String,
         ): ReceiptResponse {
             ScanLimitError.from(status, body)?.let { throw it }
+            PhotoRedactionWire.stale(status, body)?.let { throw it }
             if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
             if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
             val json =
@@ -352,12 +375,13 @@ public class SupabaseRpc(
         public fun billScanBody(
             imageBase64: String,
             currencyHint: String?,
+            redaction: RedactionAttachment? = null,
         ): JsonObject =
             buildJsonObject {
                 put("mode", "bill")
                 put("imageBase64", imageBase64)
                 currencyHint?.takeIf { hint -> hint.length == 3 && hint.all { it in 'A'..'Z' } }?.let { put("currencyHint", it) }
-            }
+            }.let { body -> redaction?.addTo(body) ?: body }
 
         /**
          * [receiptResponse]'s mapping (402 `scan_limit`, 429, other statuses), for a bill (iOS `billResponse`,
@@ -369,6 +393,7 @@ public class SupabaseRpc(
             body: String,
         ): BillResponse {
             ScanLimitError.from(status, body)?.let { throw it }
+            PhotoRedactionWire.stale(status, body)?.let { throw it }
             if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
             if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
             val json =
@@ -384,7 +409,7 @@ public class SupabaseRpc(
         /**
          * §1.4 exactly: `{"mode":"booking", <one source>, "today", "locale"?, "tripStart"?, "tripEnd"?}` (iOS
          * `bookingScanBody`). An absent value is left out, never `null` (the server answers `<key> must be a string` to a
-         * null source); nothing else (`ocrText`, `currencyHint`, `mimeType`) is sent. [locale] is its language-REGION when it
+         * null source); nothing else (`currencyHint`, `mimeType`) is sent, and `ocrText` only with a redacted photo ([RedactionAttachment], DV-02). [locale] is its language-REGION when it
          * has both; the trip's days go together or not at all.
          */
         public fun bookingScanBody(
@@ -393,6 +418,7 @@ public class SupabaseRpc(
             locale: Locale,
             tripStart: String?,
             tripEnd: String?,
+            redaction: RedactionAttachment? = null,
         ): JsonObject =
             buildJsonObject {
                 put("mode", "booking")
@@ -407,7 +433,7 @@ public class SupabaseRpc(
                     put("tripStart", tripStart)
                     put("tripEnd", tripEnd)
                 }
-            }
+            }.let { body -> if (source is BookingScanSource.Image) redaction?.addTo(body) ?: body else body }
 
         /**
          * The request's `locale`: language-REGION, null without both (iOS `locale.language.languageCode` and `locale.region`). The
@@ -430,6 +456,7 @@ public class SupabaseRpc(
             body: String,
         ): BookingResponse {
             ScanLimitError.from(status, body)?.let { throw it }
+            PhotoRedactionWire.stale(status, body)?.let { throw it }
             if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
             if (status == 422 && messageOr(body, "") == BookingImportError.UNSUPPORTED_MODE) throw BookingImportError.Unavailable()
             if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
@@ -470,8 +497,9 @@ public class SupabaseListAlertsHost(
         token: String,
         environment: String,
         platform: PushPlatform,
+        key: String?,
     ) {
-        rpc.registerPushDevice(token, environment, platform)
+        rpc.registerPushDevice(token, environment, platform, key)
     }
 
     override suspend fun unregisterPushDevice(token: String) {

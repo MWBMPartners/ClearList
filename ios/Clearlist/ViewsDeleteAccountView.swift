@@ -14,10 +14,10 @@ struct DeleteAccountView: View {
         NavigationStack {
             VStack(spacing: 24) {
                 Image(systemName: "person.crop.circle.badge.minus")
-                    .font(.app(size: 48)).foregroundStyle(.red)
-                Text("Confirm your Apple ID")
+                    .appFont(size: 48).foregroundStyle(.red)
+                Text("Confirm Your Apple ID")
                     .font(.app(.title2, weight: .bold))
-                Text("Continue with the Apple ID linked to this ClearList account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device and in iCloud will remain.")
+                Text("Continue with the Apple ID linked to this ClearList account to permanently delete your account, cloud backups, and lists only you use. Lists and trips you share pass to the next person on them. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device and in iCloud will remain.")
                     .font(.app(.body)).foregroundStyle(.secondary)
                 if isDeleting {
                     ProgressView("Deleting account…")
@@ -32,7 +32,7 @@ struct DeleteAccountView: View {
                                 dismiss()
                             } catch {
                                 isDeleting = false
-                                errorMessage = error.localizedDescription
+                                errorMessage = ErrorText.message(for: error)
                             }
                         }
                     }
@@ -47,7 +47,7 @@ struct DeleteAccountView: View {
                             nonce = fresh
                             request.nonce = AppleAuthorizationNonce.hash(fresh)
                             request.requestedScopes = []
-                        } catch { errorMessage = error.localizedDescription }
+                        } catch { errorMessage = ErrorText.message(for: error) }
                     } onCompletion: { result in complete(result) }
                     .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                     // Built once by UIKit: rebuild it when light/dark changes after launch.
@@ -56,7 +56,10 @@ struct DeleteAccountView: View {
                     .accessibilityIdentifier("confirm-account-deletion-apple")
                 }
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).font(.app(.callout))
+                    Text(errorMessage).foregroundStyle(Color.warningText).font(.app(.callout))
+                        .accessibilityIdentifier("delete-account-error")
+                        .onAppear { AccessibilityNotification.Announcement(errorMessage).post() }
+                        .onChange(of: errorMessage) { _, new in AccessibilityNotification.Announcement(new).post() }
                 }
             }
             .multilineTextAlignment(.center)
@@ -92,12 +95,12 @@ struct DeleteAccountView: View {
                     dismiss()
                 } catch {
                     isDeleting = false
-                    errorMessage = "Deletion could not be completed. Your personal device and iCloud data is preserved. \(error.localizedDescription)"
+                    errorMessage = "Deletion couldn't be completed. Your personal device and iCloud data is preserved. \(ErrorText.message(for: error))"
                 }
             }
         } catch {
             if (error as? ASAuthorizationError)?.code != .canceled {
-                errorMessage = error.localizedDescription
+                errorMessage = ErrorText.message(for: error)
             }
         }
     }

@@ -56,6 +56,12 @@ class ShoppingSourcesTest {
             listOf("start_shopping_current_list", sheet, "Text(\"Current List\")", "Current List"),
             listOf("start_shopping_selected", sheet, "? \"Selected\" : \"Not selected\"", "Selected"),
             listOf("start_shopping_not_selected", sheet, "? \"Selected\" : \"Not selected\"", "Not selected"),
+            listOf(
+                "start_shopping_always_included",
+                sheet,
+                ".accessibilityHint(locked ? \"Always included\" : \"\")",
+                "Selected, always included",
+            ),
             listOf("start_shopping_combine_with", sheet, "Text(\"Combine With\")", "Combine With"),
             listOf(
                 "start_shopping_combine_footer",
@@ -65,55 +71,50 @@ class ShoppingSourcesTest {
             ),
             listOf("start_shopping_summary", sheet, "Section(\"Summary\")", "Summary"),
             listOf("start_shopping_summary_lists", sheet, "Text(\"Lists\")", "Lists"),
-            listOf("start_shopping_summary_total", sheet, "Text(\"Total items\")", "Total items"),
             listOf("start_shopping_just", sheet, "Text(\"Just \\(primaryList.name)\")", "Just %1\$s"),
             listOf("combined_shopping_lists_combined", session, "\"\\(sourceLists.count) lists combined\"", "%1\$d lists combined"),
-            listOf("combined_summary_emoji", combined, "Text(\"🎉\")", "🎉"),
-            listOf("combined_summary_title", combined, "Text(\"Shopping Complete!\")", "Shopping Complete!"),
+            // The combined summary says its count as solo's does, with the same ✅ and Finish.
+            listOf("shopping_summary_emoji", combined, "Text(\"✅\")", "✅"),
             listOf(
-                "combined_summary_count",
+                "shopping_summary_count",
                 combined,
-                "Text(\"\\(session.checkedCount) of \\(session.totalCount) items collected\")",
-                "%1\$d of %2\$d items collected",
+                "ShoppingSummaryCount(collectedCount: session.checkedCount, totalCount: session.totalCount)",
+                "%1\$d of %2\$d",
             ),
-            listOf("combined_summary_from", combined, "Text(\"From \\(session.sourceLists.count) lists\")", "From %1\$d lists"),
+            listOf("shopping_summary_finish", combined, "ShoppingSummaryFinishButton(accentColor: accentColor)", "Finish"),
             listOf(
                 "combined_summary_clears",
                 combined,
-                "Text(\"Finishing clears collected items from permanent lists. The trip is saved in Archive.\")",
-                "Finishing clears collected items from permanent lists. The trip is saved in Archive.",
+                "Text(\"Finishing clears collected items from permanent lists. This shop is saved in Archive.\")",
+                "Finishing clears collected items from permanent lists. This shop is saved in Archive.",
             ),
-            listOf("shopping_mode_count", shopping, "Text(\"\\(checkedCount) of \\(totalCount) items\")", "%1\$d of %2\$d items"),
             listOf("shopping_mode_tell_everyone", shopping, "\"Tell everyone you're shopping\"", "Tell everyone you're shopping"),
             listOf("shopping_mode_everyone_knows", shopping, "\"Everyone knows you're shopping\"", "Everyone knows you're shopping"),
             listOf("shopping_mode_close", shopping, ".accessibilityLabel(\"Close Shopping Mode\")", "Close Shopping Mode"),
             listOf("shopping_mode_progress", shopping, ".accessibilityLabel(\"Shopping progress\")", "Shopping progress"),
-            listOf(
-                "shopping_mode_progress_value",
-                shopping,
-                ".accessibilityValue(\"\\(checkedCount) of \\(totalCount) items collected\")",
-                "%1\$d of %2\$d items collected",
-            ),
             listOf("shopping_mode_usual_path", shopping, "Text(\"Sorted by your usual path\")", "Sorted by your usual path"),
             listOf("shopping_mode_hide_collected", shopping, "\"Hide Collected\"", "Hide Collected"),
             listOf("shopping_mode_show_collected", shopping, "\"Show Collected (\\(collected.count))\"", "Show Collected (%1\$d)"),
+            listOf("shopping_mode_expanded", shopping, ".accessibilityValue(showCollected ? \"Expanded\" : \"Collapsed\")", "Expanded"),
+            listOf("shopping_mode_collapsed", shopping, ".accessibilityValue(showCollected ? \"Expanded\" : \"Collapsed\")", "Collapsed"),
             listOf("shopping_mode_basket", shopping, "Label(\"Basket\", systemImage: \"cart.fill\")", "Basket"),
             listOf("shopping_mode_of_budget", shopping, "Text(\"of \\(budget.asCurrencyWhole)\")", "of %1\$s"),
             listOf("shopping_mode_done", shopping, "Label(\"Done Shopping\", systemImage: \"checkmark.circle.fill\")", "Done Shopping"),
             listOf("shopping_summary_emoji", shopping, "Text(\"✅\")", "✅"),
             listOf("shopping_summary_count", shopping, "Text(\"\\(collectedCount) of \\(totalCount)\")", "%1\$d of %2\$d"),
-            listOf("shopping_summary_items_collected", shopping, "Text(\"items collected\")", "items collected"),
+            listOf("shopping_summary_item_collected", shopping, "Text(totalCount == 1 ? \"item collected\" :", "item collected"),
+            listOf("shopping_summary_items_collected", shopping, ": \"items collected\")", "items collected"),
             listOf(
                 "shopping_summary_clears",
                 shopping,
-                "Text(\"Finishing clears collected items from this list. The trip is saved in Archive.\")",
-                "Finishing clears collected items from this list. The trip is saved in Archive.",
+                "Text(\"Finishing clears collected items from this list. This shop is saved in Archive.\")",
+                "Finishing clears collected items from this list. This shop is saved in Archive.",
             ),
             listOf(
                 "shopping_summary_scan_receipt",
                 shopping,
-                "Label(\"Scan Receipt\", systemImage: \"doc.text.viewfinder\")",
-                "Scan Receipt",
+                "Label(\"Scan Receipt…\", systemImage: \"doc.text.viewfinder\")",
+                "Scan Receipt…",
             ),
             listOf("shopping_summary_finish", shopping, "Text(\"Finish\")", "Finish"),
             listOf("shopping_summary_keep_shopping", shopping, "Button(\"Keep Shopping\", action: onKeepShopping)", "Keep Shopping"),
@@ -147,21 +148,57 @@ class ShoppingSourcesTest {
 
     @Test
     fun `the counted strings say item for one and items otherwise, as iOS does`() {
-        val counted = "\\(list.uncheckedCount) \\(list.uncheckedCount == 1 ? \"item\" : \"items\")"
+        val counted = "^[\\(list.uncheckedCount) item](inflect: true)"
         assertTrue(swift(sheet).contains("Text(\"$counted\")"))
         assertEquals(mapOf("one" to "%1\$d item", "other" to "%1\$d items"), plurals["start_shopping_list_items"])
-        val solo = "Start Shopping (\\(primaryList.uncheckedCount) \\(primaryList.uncheckedCount == 1 ? \"item\" : \"items\"))"
+        val solo = "Start Shopping (^[\\(primaryList.uncheckedCount) item](inflect: true))"
         assertTrue(swift(sheet).contains("Text(\"$solo\")"))
         assertEquals(
             mapOf("one" to "Start Shopping (%1\$d item)", "other" to "Start Shopping (%1\$d items)"),
             plurals["start_shopping_solo"],
         )
-        val combinedStart = "Start Combined (\\(totalUnchecked) \\(totalUnchecked == 1 ? \"item\" : \"items\"))"
+        val combinedStart = "Start Combined (^[\\(totalUnchecked) item](inflect: true))"
         assertTrue(swift(sheet).contains("Text(\"$combinedStart\")"))
         assertEquals(
             mapOf("one" to "Start Combined (%1\$d item)", "other" to "Start Combined (%1\$d items)"),
             plurals["start_shopping_combined"],
         )
+    }
+
+    /**
+     * Shopping Mode's and the combined summary's counts agree with the total, as iOS's automatic grammar agreement
+     * (`^[\(n) item](inflect: true)`) does: "1 of 1 item", "2 of 3 items", "From 2 lists".
+     */
+    @Test
+    fun `shopping mode's counts say item for a total of one and items otherwise, as iOS does`() {
+        val forms =
+            listOf(
+                listOf(
+                    "shopping_mode_count",
+                    shopping,
+                    "Text(\"\\(checkedCount) of ^[\\(totalCount) item](inflect: true)\")",
+                    "%1\$d of %2\$d item",
+                    "%1\$d of %2\$d items",
+                ),
+                listOf(
+                    "shopping_mode_progress_value",
+                    shopping,
+                    ".accessibilityValue(Text(\"\\(checkedCount) of ^[\\(totalCount) item](inflect: true) collected\"))",
+                    "%1\$d of %2\$d item collected",
+                    "%1\$d of %2\$d items collected",
+                ),
+                listOf(
+                    "combined_summary_from",
+                    combined,
+                    "Text(\"From ^[\\(session.sourceLists.count) list](inflect: true)\")",
+                    "From %1\$d list",
+                    "From %1\$d lists",
+                ),
+            )
+        for ((name, file, swiftText, one, other) in forms) {
+            assertTrue("$name: $swiftText not in $file", swift(file).contains(swiftText))
+            assertEquals(name, mapOf("one" to one, "other" to other), plurals[name])
+        }
     }
 
     /**
@@ -176,10 +213,21 @@ class ShoppingSourcesTest {
 
     @Test
     fun `combined shopping's summary takes Finish and Keep Shopping from the solo summary's words`() {
-        assertTrue(swift(combined).contains("Text(\"Finish\")"))
+        // Finish is the solo summary's own button, shared.
+        assertTrue(swift(shopping).substringAfter("struct ShoppingSummaryFinishButton: View {").contains("Text(\"Finish\")"))
+        assertTrue(swift(combined).contains("ShoppingSummaryFinishButton(accentColor: accentColor)"))
         assertTrue(swift(combined).contains("Button(\"Keep Shopping\")"))
         assertEquals("Finish", strings["shopping_summary_finish"])
         assertEquals("Keep Shopping", strings["shopping_summary_keep_shopping"])
+    }
+
+    /** F3 §2: Start Shopping skips its sheet when no other list can be combined, on iOS as here. */
+    @Test
+    fun `Start Shopping opens shopping mode at once with nothing to combine`() {
+        assertTrue(swift(sheet).contains("static func hasCombinable(with primary: ClearList, in context: ModelContext) -> Bool"))
+        assertTrue(swift("ViewsListDetailView.swift").contains("if CombineShoppingSheet.hasCombinable(with: list, in: modelContext) {"))
+        val start = File("src/main/kotlin/com/mwbm/clearlist/feature/shopping/StartShopping.kt").readText()
+        assertTrue(start.contains("if (state.combinable.isEmpty() && state.canStartSolo) shopping = SOLO else sheetShown = true"))
     }
 
     @Test

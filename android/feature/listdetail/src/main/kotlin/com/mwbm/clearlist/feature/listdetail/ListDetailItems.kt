@@ -21,9 +21,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -47,6 +50,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +66,7 @@ import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
 import com.mwbm.clearlist.core.designsystem.component.ItemRow
@@ -370,7 +374,7 @@ private fun titlePadding(): PaddingValues =
     PaddingValues(top = 16.dp, bottom = if (ClearlistTheme.tokens.style == ClearlistStyle.LEDGER) 0.dp else 4.dp)
 
 /**
- * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:2214-2251): tapping the
+ * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:2269-2314): tapping the
  * title opens or closes the group; Clear asks first ([onClear] null for viewers and templates).
  */
 @Composable
@@ -406,16 +410,24 @@ internal fun CollectedHeader(
         }
         if (onClear != null) {
             val label = pluralStringResource(R.plurals.collected_clear_label, count, count)
-            BasicText(
-                stringResource(R.string.collected_clear),
+            // The pill drawn where it was, its target at least 48 dp (iOS: 44 pt), taking in the row's space above and below
+            // it as the title's does: the first collected row, just below, would otherwise take Compose's reach. Destructive
+            // by its colour, on no tint (red on the red tint was 3.1:1).
+            Box(
                 Modifier
-                    .padding(padding)
-                    .background(red.copy(alpha = 0.1f), StyleMetrics.Capsule)
+                    .sizeIn(minWidth = MinTouch, minHeight = MinTouch)
                     .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onClear)
                     .semantics { contentDescription = label }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                style = appText(12f, red, FontWeight.SemiBold),
-            )
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                // The pill's word is its face; TalkBack reads the button's label once ("Clear 3 collected items").
+                BasicText(
+                    stringResource(R.string.collected_clear),
+                    Modifier.semantics { hideFromAccessibility() }.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = appText(12f, red, FontWeight.SemiBold),
+                )
+            }
         }
     }
 }
@@ -433,7 +445,7 @@ private fun FilterEmptyText(kind: ListDetailContent.FilterEmpty) {
 /**
  * One item (iOS `itemRow`, ViewsListDetailView.swift:911-1020) in its row chrome: swipe right to collect or restore
  * (green or blue, a medium haptic), left to delete with the Undo toast (red, a warning haptic), long-press for View
- * Details (M7f), Mark Collected or Uncollected, Who's Getting It (its own menu, as iOS's submenu) and Delete; an open
+ * Details (M7f), Collect or Uncollect, Who's Getting It (its own menu, as iOS's submenu) and Delete; an open
  * item's person button where items can be given out ([AssignButton]). A view-only copy offers none of them.
  */
 @Composable
@@ -452,7 +464,7 @@ private fun ItemEntry(
     val canEdit = !content.isReadOnly
     // Edit mode moves rows; the Collected group's rows don't swipe meanwhile either.
     val swipes = canEdit && !content.isReordering
-    val collect = stringResource(if (item.isChecked) R.string.swipe_restore else R.string.swipe_collect)
+    val collect = stringResource(if (item.isChecked) R.string.swipe_uncollect else R.string.swipe_collect)
     val toggle = {
         haptics(ClearlistHaptic.MEDIUM)
         actions.toggle(item.id)
@@ -739,8 +751,8 @@ private fun ReorderableSection(
 }
 
 /**
- * The empty list (iOS `emptyState`, ViewsListDetailView.swift:786-810): the list kind's symbol bobbing, "Your list is
- * empty", "Tap below to start adding items" and an arrow down to the add bar.
+ * The empty list (iOS `emptyState`, ViewsListDetailView.swift:802-829): the list kind's symbol bobbing, "Your list is
+ * empty", "Tap below to start adding items" and an arrow down to the add bar, which a view-only copy has neither of.
  */
 @Composable
 internal fun EmptyState(
@@ -762,7 +774,9 @@ internal fun EmptyState(
         } else {
             null
         }
-    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Where the whole message doesn't fit (a short screen with the keyboard up), it scrolls; where it fits, the
+    // spacers share the height as before (iOS `ViewThatFits`, ViewsListDetailView.swift:486).
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Symbol(
@@ -772,8 +786,14 @@ internal fun EmptyState(
                 Modifier.graphicsLayer { translationY = (bob?.value ?: 0f) * density },
             )
             BasicText(stringResource(R.string.empty_title), style = appText(22f, colors.text, FontWeight.Bold))
-            BasicText(stringResource(R.string.empty_message), style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center))
-            Symbol("arrow.down", 22f, accent)
+            // A view-only member has no add bar below to point at.
+            if (!content.isReadOnly) {
+                BasicText(
+                    stringResource(R.string.empty_message),
+                    style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+                )
+                Symbol("arrow.down", 22f, accent)
+            }
         }
         Spacer(Modifier.weight(2f))
     }

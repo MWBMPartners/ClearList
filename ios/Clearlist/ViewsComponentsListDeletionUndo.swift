@@ -105,7 +105,7 @@ private struct ListDeletionUndo: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if frontmost, let pending = deleter.pending {
-                    UndoDeleteBar(message: pending.message) { withAnimation { deleter.undo() } }
+                    ToastBar(message: pending.message, actionIdentifier: "undo-delete") { withAnimation { deleter.undo() } }
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -127,29 +127,60 @@ private struct ListDeletionUndo: ViewModifier {
     }
 }
 
-private struct UndoDeleteBar: View {
+/// The app's one toast: an icon, a message of up to two lines and, when there
+/// is one, a single action (Undo, Rename) with a 44 pt target, on a floating
+/// card. A deleted list, a deleted item, the link toast, List Detail's
+/// confirmations and Balances' payments all draw it, so they look alike.
+struct ToastBar: View {
     let message: String
-    let undo: () -> Void
+    var systemImage = "trash"
+    var actionTitle: LocalizedStringKey = "Undo"
+    /// The message's identifier, for a screen whose tests find the toast's words (Balances' `balances-toast`).
+    var messageIdentifier: String? = nil
+    var actionIdentifier: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "trash")
+            Image(systemName: systemImage)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(message)
-                .font(.app(.subheadline, weight: .medium))
-                .lineLimit(2)
+            messageText
             Spacer(minLength: 8)
-            Button("Undo", action: undo)
-                .font(.app(.subheadline, weight: .bold))
-                .foregroundStyle(AppTheme.brand)
-                .frame(minWidth: 44, minHeight: 44)
-                .accessibilityIdentifier("undo-delete")
+            if let action {
+                actionButton(action)
+            }
         }
+        .frame(minHeight: 44)
         .padding(.leading, 16)
         .padding(.trailing, 8)
         .padding(.vertical, 4)
         .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+    }
+
+    @ViewBuilder
+    private var messageText: some View {
+        let text = Text(message)
+            .font(.app(.subheadline, weight: .medium))
+            .lineLimit(2)
+        if let messageIdentifier {
+            text.accessibilityIdentifier(messageIdentifier)
+        } else {
+            text
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(_ action: @escaping () -> Void) -> some View {
+        let button = Button(actionTitle, action: action)
+            .font(.app(.subheadline, weight: .bold))
+            .foregroundStyle(AppTheme.brand)
+            .frame(minWidth: 44, minHeight: 44)
+        if let actionIdentifier {
+            button.accessibilityIdentifier(actionIdentifier)
+        } else {
+            button
+        }
     }
 }

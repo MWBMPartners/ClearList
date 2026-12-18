@@ -19,7 +19,7 @@
 //
 //  SKIP AUTH
 //  ─────────
-//  On ClearlistApp's full-screen gate, "Continue without signing in" sets
+//  On ClearlistApp's full-screen gate, "Continue Without Signing In" sets
 //  @AppStorage clearlist.skippedAuth to true so ClearlistApp shows ContentView
 //  anyway. The receipt scanner and cloud sync won't work without auth, but the
 //  local-first app functions fully. Presented as a sheet, the view offers
@@ -124,6 +124,7 @@ struct AuthView: View {
                         if isLoading {
                             ProgressView("Signing in…")
                                 .frame(minHeight: 52)
+                                .onAppear { AccessibilityNotification.Announcement("Signing in").post() }
                         } else {
                             SignInWithAppleButton(.signIn) { request in
                                 errorMessage = nil
@@ -144,16 +145,20 @@ struct AuthView: View {
                         if let error = errorMessage {
                             Text(error)
                                 .font(.app(.callout))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.warningText)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("sign-in-error")
+                                // The failure appears under the button; say it aloud, since focus stays where it was.
+                                .onAppear { AccessibilityNotification.Announcement(error).post() }
+                                .onChange(of: error) { _, new in AccessibilityNotification.Announcement(new).post() }
                         }
 
                         if isAppGate {
                             Button {
                                 hasSkippedAuth = true
                             } label: {
-                                Text("Continue without signing in")
+                                Text("Continue Without Signing In")
                                     .font(.app(.subheadline, weight: .medium))
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -206,7 +211,7 @@ struct AuthView: View {
                     }
                 } catch {
                     await MainActor.run {
-                        errorMessage = error.localizedDescription
+                        errorMessage = ErrorText.message(for: error)
                         isLoading    = false
                     }
                 }
@@ -216,7 +221,7 @@ struct AuthView: View {
             // User cancelled (ASAuthorizationError.canceled) — no need to show an error.
             let asError = error as? ASAuthorizationError
             if asError?.code != .canceled {
-                errorMessage = error.localizedDescription
+                errorMessage = ErrorText.message(for: error)
             }
         }
     }

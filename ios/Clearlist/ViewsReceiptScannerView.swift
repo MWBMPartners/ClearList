@@ -37,6 +37,10 @@ struct ReceiptScannerView: View {
     @State private var showFilePicker = false
     @State private var usingClaudeVision = false
     @State private var claudeError: String? = nil
+    /// The scan was read with the person's own Anthropic key (DEV-04).
+    @State private var usedPersonalKey = false
+    /// A photo held until the person has seen the one-time AI notice (DEV-01).
+    @State private var noticeImage: UIImage?
     /// The running parse; cancelled when a new photo is picked or the scanner closes.
     @State private var processingTask: Task<Void, Never>?
     /// The receipt-scan Live Activity this scanner started and hasn't ended yet.
@@ -49,7 +53,13 @@ struct ReceiptScannerView: View {
     /// receipt saved keeps only what was read from it).
     @State private var photo: UIImage?
 
-    private let accentColor = Color(hex: "#2DD4BF") // teal
+    /// The scanner's teal for text and buttons: deep in light mode (5.5:1 on white, and white on it), bright in dark
+    /// (9.1:1 on the sheet). The bright teal alone was 1.9:1 on white.
+    private let accentColor = Color(light: "#0F766E", dark: "#2DD4BF")
+    /// The bright teal, only for the AI sparkles' circle (decoration, not text).
+    private let sparkleColor = Color(hex: "#2DD4BF")
+
+    @Environment(\.self) private var environment
 
     enum ScanPhase { case pickSource, processing, noItems, review }
 
@@ -75,7 +85,8 @@ struct ReceiptScannerView: View {
                             parsed: receipt,
                             accentColor: accentColor,
                             targetList: targetList,
-                            aiFallbackMessage: claudeError
+                            aiFallbackMessage: claudeError,
+                            usedPersonalKey: usedPersonalKey
                         )
                     }
                 }
@@ -106,6 +117,22 @@ struct ReceiptScannerView: View {
             processingTask = nil
             endScanActivity()
         }
+        .confirmationDialog(AIScanNotice.title, isPresented: Binding(get: { noticeImage != nil }, set: { if !$0 { noticeImage = nil } }),
+                            titleVisibility: .visible) {
+            Button(AIScanNotice.continueButton) {
+                guard let image = noticeImage else { return }
+                noticeImage = nil
+                if let id = SupabaseManager.shared.currentUserId { AIScanNotice.accept(accountID: id) }
+                process(image)
+            }
+            Button(AIScanNotice.onDeviceButton) {
+                guard let image = noticeImage else { return }
+                noticeImage = nil
+                process(image, onDeviceOnly: true)
+            }
+        } message: {
+            Text(AIScanNotice.message)
+        }
         .sheet(isPresented: $showPicker) {
             ImagePickerView(sourceType: pickerSourceType) { image in
                 showPicker = false
@@ -126,8 +153,10 @@ struct ReceiptScannerView: View {
 
     private var pickMessage: String {
         purpose == .bill ? "Photograph the bill, or upload a photo or screenshot of it."
-            : "Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt."
+            : "Photograph a paper receipt, upload a screenshot, or import a digital receipt."
     }
+
+    private var cameraTitle: String { purpose == .bill ? "Scan Paper Bill" : "Scan Paper Receipt" }
 
     private var billManualTitle: String? { purpose == .bill ? "Enter Bill Manually" : nil }
 
@@ -141,7 +170,7 @@ struct ReceiptScannerView: View {
             title: pickTitle,
             message: pickMessage,
             accentColor: accentColor,
-            cameraTitle: "Scan Paper Receipt",
+            cameraTitle: cameraTitle,
             libraryTitle: "Upload Screenshot or Photo",
             onFiles: { showFilePicker = true },
             manualTitle: billManualTitle,
@@ -155,7 +184,7 @@ struct ReceiptScannerView: View {
             if let balance = scanAllowance.current {
                 Label(ScanBalanceText.scannerLine(balance), systemImage: "sparkles")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .padding(.bottom, 8)
                     .accessibilityIdentifier("scan-allowance")
             }
@@ -167,12 +196,12 @@ struct ReceiptScannerView: View {
     /// The camera is already up on the top half: take the photo from here.
     private var foldedPickSource: some View {
         ScannerCaptureControls(
-            title: "Point the camera at the receipt",
+            title: purpose == .bill ? "Point the camera at the bill" : "Point the camera at the receipt",
             message: "Lay it flat with all of it in view and take the photo. What it reads appears here to check and save.",
             accentColor: accentColor,
             camera: camera,
             isCapturing: isCapturing,
-            captureTitle: "Scan Paper Receipt",
+            captureTitle: cameraTitle,
             libraryTitle: "Upload Screenshot or Photo",
             note: scanAllowance.current.map { ScanBalanceText.scannerLine($0) },
             onCapture: capture,
@@ -224,32 +253,32 @@ struct ReceiptScannerView: View {
                 // Animated Claude logo-like indicator
                 ZStack {
                     Circle()
-                        .fill(accentColor.opacity(0.12))
+                        .fill(sparkleColor.opacity(0.12))
                         .frame(width: 56, height: 56)
                     Image(systemName: "sparkles")
                         .font(.app(size: 24, weight: .medium))
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(sparkleColor)
                 }
                 Text(purpose == .bill ? "Reading your bill…" : "Analysing with AI…")
-                    .font(.app(size: 17, weight: .medium))
+                    .appFont(size: 17, weight: .medium)
                     .foregroundStyle(.primary)
-                Text(purpose == .bill ? "Finding lines, service and tip" : "Claude Vision is reading your receipt")
-                    .font(.app(size: 14))
-                    .foregroundStyle(.secondary)
+                Text(purpose == .bill ? "Finding lines, service and tip" : "Reading your receipt…")
+                    .appFont(size: 14)
+                    .foregroundStyle(Theme.current.textSecondary)
             } else {
                 ProgressView()
                     .scaleEffect(1.4)
                 Text(purpose == .bill ? "Reading bill…" : "Reading receipt…")
-                    .font(.app(size: 17))
-                    .foregroundStyle(.secondary)
+                    .appFont(size: 17)
+                    .foregroundStyle(Theme.current.textSecondary)
                 Text(purpose == .bill ? "Extracting lines and prices" : "Extracting items, prices, and totals")
-                    .font(.app(size: 14))
-                    .foregroundStyle(.tertiary)
+                    .appFont(size: 14)
+                    .foregroundStyle(Theme.current.textSecondary)
             }
 
             // Non-blocking error banner while the on-device fallback runs
             if let claudeError {
-                ReceiptAIFallbackBanner(message: claudeError)
+                ReceiptAIFallbackBanner(message: claudeError, isBill: purpose == .bill)
                     .padding(.horizontal, 20)
             }
 
@@ -265,21 +294,21 @@ struct ReceiptScannerView: View {
             Spacer()
 
             Image(systemName: "doc.text.magnifyingglass")
-                .font(.app(size: 56))
+                .appFont(size: 56)
                 .foregroundStyle(.secondary)
 
             VStack(spacing: 8) {
                 Text(purpose == .bill ? "No Lines Found" : "No Items Found")
-                    .font(.app(size: 22, weight: .bold))
+                    .appFont(size: 22, weight: .bold)
                 Text(purpose == .bill ? "We couldn't read any lines on this bill. Try a sharper photo, or enter it by hand."
                      : "We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
-                    .font(.app(size: 15))
-                    .foregroundStyle(.secondary)
+                    .appFont(size: 15)
+                    .foregroundStyle(Theme.current.textSecondary)
                     .multilineTextAlignment(.center)
             }
 
             if let claudeError {
-                ReceiptAIFallbackBanner(message: claudeError)
+                ReceiptAIFallbackBanner(message: claudeError, isBill: purpose == .bill)
             }
 
             VStack(spacing: 12) {
@@ -291,8 +320,8 @@ struct ReceiptScannerView: View {
                     phase = .pickSource
                 } label: {
                     Text("Try Another Photo")
-                        .font(.app(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .appFont(size: 16, weight: .semibold)
+                        .foregroundStyle(accentColor.textOnFill(in: environment))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .background(accentColor,
@@ -304,7 +333,7 @@ struct ReceiptScannerView: View {
                     if purpose == .bill { enterBillManually() } else { withAnimation { phase = .review } }
                 }
                 .accessibilityIdentifier(purpose == .bill ? "scanner-bill-manual" : "scanner-items-manual")
-                .font(.app(size: 15, weight: .medium))
+                .appFont(size: 15, weight: .medium)
                 .foregroundStyle(accentColor)
                 .frame(minHeight: 44)
             }
@@ -316,7 +345,14 @@ struct ReceiptScannerView: View {
 
     // MARK: Process
 
-    private func process(_ image: UIImage) {
+    private func process(_ image: UIImage, onDeviceOnly: Bool = false) {
+        // First AI scan on this account: the notice comes first, and the photo waits for the answer.
+        if !onDeviceOnly, AIScanNotice.needed(accountID: SupabaseManager.shared.currentUserId) {
+            processingTask?.cancel()
+            noticeImage = image
+            phase = .pickSource
+            return
+        }
         processingTask?.cancel()
         endScanActivity()
         capturedImage = image
@@ -324,12 +360,13 @@ struct ReceiptScannerView: View {
         phase = .processing
         let scanID = ShoppingActivityService.shared.startReceiptScan()
         self.scanID = scanID
-        usingClaudeVision = purpose == .bill ? SupabaseManager.shared.isAuthenticated : ClaudeReceiptService.isConfigured
+        usingClaudeVision = !onDeviceOnly && (purpose == .bill ? SupabaseManager.shared.isAuthenticated : ClaudeReceiptService.isConfigured)
         claudeError = nil
+        usedPersonalKey = false
 
         if purpose == .bill {
             processingTask = Task {
-                let outcome = await BillScanService.scan(image: image)
+                let outcome = await BillScanService.scan(image: image, onDeviceOnly: onDeviceOnly)
                 // Dismissed (or replaced by another photo) while reading: touch nothing.
                 guard !Task.isCancelled else { return }
                 ShoppingActivityService.shared.updateReceiptScan(
@@ -349,14 +386,16 @@ struct ReceiptScannerView: View {
 
         processingTask = Task {
             var aiParsed: ParsedReceipt?
-            if ClaudeReceiptService.isConfigured {
+            if !onDeviceOnly, ClaudeReceiptService.isConfigured {
                 do {
                     // Primary path: Claude Vision — far more accurate for complex receipts
-                    aiParsed = try await ClaudeReceiptService.parse(image: image)
+                    let read = try await ClaudeReceiptService.parseReporting(image: image)
+                    aiParsed = read.receipt
+                    usedPersonalKey = read.usedPersonalKey
                 } catch {
                     guard !Task.isCancelled else { return }
                     // Graceful fallback: surface the error, use on-device OCR instead
-                    claudeError = (error as? ClaudeReceiptError)?.errorDescription ?? error.localizedDescription
+                    claudeError = ErrorText.message(for: error)
                     usingClaudeVision = false
                 }
             }
@@ -393,18 +432,21 @@ struct ReceiptScannerView: View {
 
 // MARK: - AI Fallback Banner
 
-/// Tells the user the AI parse failed and on-device OCR was used instead.
+/// Tells the user the AI didn't read the receipt or bill and the phone did instead; `message` says
+/// why (a dropped connection, or the AI's own refusal), so the lead doesn't guess (audit M11).
 struct ReceiptAIFallbackBanner: View {
     let message: String
+    var isBill = false
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(.orange)
-            Text("AI unavailable — used on-device OCR. \(message)")
-                .font(.app(size: 12))
-                .foregroundStyle(.secondary)
+            Text(isBill ? "The AI didn't read this bill, so your phone did. Check the lines. \(message)"
+                        : "The AI didn't read this receipt, so your phone did. Check the items. \(message)")
+                .appFont(size: 12)
+                .foregroundStyle(Theme.current.textSecondary)
         }
         .padding(10)
         .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 10))

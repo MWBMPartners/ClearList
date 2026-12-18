@@ -11,7 +11,7 @@
 //  Identifiers (ids use the earlier plan's lowercase uuid):
 //    gap-<from>                   the row (a menu button); its label is the spoken sentence
 //    gap-mode-<from>-<mode>       "Walk", "Drive", "Transit" in its menu
-//    gap-apple-<from>, gap-google-<from>   "Directions in Apple Maps" / "... Google Maps"
+//    gap-apple-<from>, gap-google-<from>   "Directions in Apple Maps" / "… Google Maps"
 //
 
 import SwiftData
@@ -50,9 +50,15 @@ struct TravelGapSlot: View {
     /// False on a page that isn't on screen (a neighbouring day): it doesn't ask for anything.
     var active: Bool = true
     var canEdit: Bool = true
+    /// True in a scroll view that builds all its rows at once (the stop agenda, 1.47): the row asks only while it's on
+    /// screen, as it did when the agenda built rows only as they came into view.
+    var asksOnlyOnScreen = false
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(TravelDefaults.key) private var defaultRaw = TravelMode.walk.rawValue
+    /// Whether the row is in the scroll view's visible area (`asksOnlyOnScreen` only).
+    @State private var onScreen = false
     private let store = TravelETAStore.shared
 
     private var fromID: String { from.id.uuidString.lowercased() }
@@ -97,19 +103,23 @@ struct TravelGapSlot: View {
         return text
     }
 
+    /// Whether the row asks for its travel time now.
+    private var asks: Bool { active && (!asksOnlyOnScreen || onScreen) }
+
     var body: some View {
         if let request {
             // "Leave by" moves with the clock: the row is redrawn every minute while it is on screen.
             TimelineView(.everyMinute) { _ in row(verdict: verdict(at: store.now)) }
-                .task(id: "\(active)|\(request.key)") {
+                .task(id: "\(asks)|\(request.key)") {
                     // Ask only while this row is on screen on the current page; leaving (scrolling away, swiping to
                     // another day) takes a still-waiting request back, so the second of waiting is a dwell time.
-                    guard active else { return }
+                    guard asks else { return }
                     let slot = "\(fromID)|\(to.id.uuidString.lowercased())"
                     store.want(slot: slot, request)
                     try? await Task.sleep(for: .seconds(86_400))
                     store.unwant(slot: slot, request)
                 }
+                .modifier(OnScreenTracker(enabled: asksOnlyOnScreen, onScreen: $onScreen))
         }
     }
 
@@ -119,23 +129,32 @@ struct TravelGapSlot: View {
         return HStack(spacing: 8) {
             Color.clear.frame(width: leading)
             Menu { menu } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: TravelText.symbol(mode))
-                        .imageScale(.small)
-                    Text(minutes.map(TravelText.time(minutes:)) ?? "Directions")
-                        .monospacedDigit()
+                // At the accessibility sizes the late or leave-by words stack under the time instead of clipping.
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+                layout {
+                    HStack(spacing: 6) {
+                        Image(systemName: TravelText.symbol(mode))
+                            .imageScale(.small)
+                        Text(minutes.map(TravelText.time(minutes:)) ?? "Directions")
+                            .monospacedDigit()
+                    }
                     switch verdict {
                     case .late(let late):
-                        Image(systemName: "exclamationmark.triangle.fill").imageScale(.small).foregroundStyle(.orange)
-                        Text(TravelText.late(minutes: late)).foregroundStyle(.orange)
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill").imageScale(.small).foregroundStyle(Color.warningText)
+                            Text(TravelText.late(minutes: late)).foregroundStyle(Color.warningText)
+                        }
                     case .leaveBy:
                         if let leaveClock { Text("· " + TravelText.leaveBy(leaveClock)) }
                     case .none:
                         EmptyView()
                     }
+                    // Colour alone must not be the cue that a time is old.
+                    if stale { Text("· last known") }
                 }
                 .font(.app(.footnote, weight: .medium))
-                .foregroundStyle(stale ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
+                .foregroundStyle(stale ? AnyShapeStyle(Theme.current.textTertiary) : AnyShapeStyle(.secondary))
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -167,7 +186,7 @@ struct TravelGapSlot: View {
         if let request {
             Button {
                 if let url = TravelDirections.appleMaps(from: request.from, to: request.to, mode: mode) { TravelOpener.openAppleMaps(url) }
-            } label: { Label("Directions in Apple Maps", systemImage: "map") }
+            } label: { Label("Directions in Apple Maps", systemImage: "arrow.triangle.turn.up.right.diamond") }
                 .accessibilityIdentifier("gap-apple-\(fromID)")
             Button {
                 if let url = TravelDirections.googleMaps(from: request.from, to: request.to, mode: mode) { TravelOpener.openGoogleMaps(url) }
@@ -181,5 +200,22 @@ struct TravelGapSlot: View {
         from.travelModeToNext = option.rawValue
         stop.markAsUpdated()
         try? modelContext.save()
+    }
+}
+
+/// Keeps `onScreen` up to date with the view's visibility in its scroll view, when `enabled`. Only the row's own state
+/// changes, and not its size, so scrolling can't lay anything out again.
+private struct OnScreenTracker: ViewModifier {
+    let enabled: Bool
+    @Binding var onScreen: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.onScrollVisibilityChange(threshold: 0.01) { visible in
+                if onScreen != visible { onScreen = visible }
+            }
+        } else {
+            content
+        }
     }
 }

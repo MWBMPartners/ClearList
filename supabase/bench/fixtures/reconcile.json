@@ -1,0 +1,277 @@
+{
+  "note": "Synthetic, de-identified journeys for reconciliation (S2-03, supabase/tests/inbox-reconcile.test.mjs): each item follows an earlier fixture (`follows`, an id here or in manifest.json) and says what reconcile.ts should decide (`expect`). Every name, reference, address and amount is invented. `replies` are SIMULATED model replies, written by hand: `classify` for the router's classifier, `extract` for its extraction, `change` for routeChange's reading of a notice the rules can't read. Items with no reply are settled by rules before any paid step.",
+  "captured_at": "2026-12-18T09:30:00Z",
+  "time_zone": "Europe/London",
+  "locale": "en_GB",
+  "items": [
+    {
+      "id": "amended",
+      "file": "amended-booking.txt",
+      "follows": "flight",
+      "domain": "booking",
+      "expect": "update",
+      "changed": [
+        "starts_at",
+        "ends_at"
+      ],
+      "paid": true
+    },
+    {
+      "id": "amended-hotel",
+      "file": "amended-hotel.txt",
+      "follows": "hotel",
+      "domain": "booking",
+      "expect": "update",
+      "changed": [
+        "starts_at",
+        "ends_at"
+      ],
+      "paid": true,
+      "reasons": [
+        "date_moved"
+      ]
+    },
+    {
+      "id": "amended-event",
+      "file": "amended-event.txt",
+      "follows": "event",
+      "domain": "booking",
+      "expect": "update",
+      "changed": [
+        "starts_at"
+      ],
+      "paid": true
+    },
+    {
+      "id": "flight-forwarded",
+      "file": "flight-forwarded.txt",
+      "follows": "flight",
+      "domain": "booking",
+      "expect": "duplicate",
+      "paid": true
+    },
+    {
+      "id": "cancelled",
+      "file": "cancelled-booking.txt",
+      "follows": "train",
+      "domain": "booking",
+      "expect": "cancellation",
+      "paid": false,
+      "refund_minor": 5280
+    },
+    {
+      "id": "cancelled-flight",
+      "file": "cancelled-flight.txt",
+      "follows": "flight",
+      "domain": "booking",
+      "expect": "cancellation",
+      "paid": false,
+      "refund_minor": 8940
+    },
+    {
+      "id": "cancelled-wrong-date",
+      "file": "cancelled-wrong-date.txt",
+      "follows": "flight",
+      "domain": "booking",
+      "expect": "uncertain",
+      "paid": false,
+      "reasons": [
+        "date_mismatch"
+      ]
+    },
+    {
+      "id": "cancelled-unknown",
+      "file": "cancelled-unknown.txt",
+      "follows": null,
+      "domain": "booking",
+      "expect": "uncertain",
+      "paid": false,
+      "reasons": [
+        "no_entity"
+      ]
+    },
+    {
+      "id": "order-receipt",
+      "file": "order-receipt.txt",
+      "follows": null,
+      "domain": "receipt",
+      "expect": "new",
+      "paid": true
+    },
+    {
+      "id": "refund",
+      "file": "refund-receipt.txt",
+      "follows": "order-receipt",
+      "domain": "receipt",
+      "expect": "refund",
+      "paid": false,
+      "refund_minor": 1200
+    },
+    {
+      "id": "refund-two-amounts",
+      "file": "refund-two-amounts.txt",
+      "follows": "order-receipt",
+      "domain": "receipt",
+      "expect": "refund",
+      "paid": true,
+      "refund_minor": 1595
+    }
+  ],
+  "replies": {
+    "classify": {
+      "order-receipt": {
+        "domain": "receipt",
+        "booking_kind": "none",
+        "sensitive": "none",
+        "evidence": "Online order receipt"
+      }
+    },
+    "extract": {
+      "amended-hotel": {
+        "bookings": [
+          {
+            "kind": "hotel",
+            "title": "The Quay House, Falmouth",
+            "reference": "7740215",
+            "number": "",
+            "start": {
+              "date": "2027-04-10",
+              "time": "14:00",
+              "quote": "Check-in: Saturday 10 April 2027, from 14:00",
+              "place": "The Quay House, Falmouth",
+              "time_zone": "Europe/London"
+            },
+            "end": {
+              "date": "2027-04-13",
+              "time": "10:30",
+              "quote": "Check-out: Tuesday 13 April 2027, until 10:30",
+              "place": "The Quay House, Falmouth",
+              "time_zone": "Europe/London"
+            },
+            "price": {
+              "amount": 336,
+              "currency": "GBP",
+              "quote": "Total price: GBP 336.00"
+            }
+          }
+        ]
+      },
+      "amended-event": {
+        "bookings": [
+          {
+            "kind": "event",
+            "title": "The Paper Moon",
+            "reference": "HLT-31877",
+            "number": "",
+            "start": {
+              "date": "2027-05-14",
+              "time": "20:00",
+              "quote": "Date: Friday 14 May 2027 Doors 19:30, curtain 20:00",
+              "place": "Harbour Lights Theatre, Pier Road, Brightside",
+              "time_zone": "Europe/London"
+            },
+            "end": {
+              "date": "",
+              "time": "",
+              "quote": "",
+              "place": "",
+              "time_zone": ""
+            },
+            "price": {
+              "amount": null,
+              "currency": "",
+              "quote": ""
+            }
+          }
+        ]
+      },
+      "flight-forwarded": {
+        "bookings": [
+          {
+            "kind": "flight",
+            "title": "Bluebird Airways",
+            "reference": "ZK4M9P",
+            "number": "BB 108",
+            "start": {
+              "date": "2027-03-20",
+              "time": "08:15",
+              "quote": "Departs: Sat 20 Mar 2027 08:15",
+              "place": "Edinburgh (EDI) Terminal 1",
+              "time_zone": "Europe/London"
+            },
+            "end": {
+              "date": "2027-03-20",
+              "time": "10:50",
+              "quote": "Arrives: Sat 20 Mar 2027 10:50",
+              "place": "Amsterdam Schiphol (AMS) Terminal 2",
+              "time_zone": "Europe/Amsterdam"
+            },
+            "price": {
+              "amount": 89.4,
+              "currency": "GBP",
+              "quote": "Total fare: £89.40"
+            }
+          }
+        ]
+      },
+      "order-receipt": {
+        "merchant": "NORTHGATE OUTDOOR",
+        "date": {
+          "value": "2026-12-09",
+          "quote": "Date: 09/12/2026"
+        },
+        "currency": "GBP",
+        "total": {
+          "amount": 41.5,
+          "quote": "TOTAL £41.50"
+        },
+        "savings": {
+          "amount": null,
+          "quote": ""
+        },
+        "items": [
+          {
+            "name": "HEAD TORCH",
+            "quantity": null,
+            "amount": 12,
+            "quote": "HEAD TORCH 12.00"
+          },
+          {
+            "name": "TRAIL SOCKS 2 PACK",
+            "quantity": null,
+            "amount": 9.5,
+            "quote": "TRAIL SOCKS 2 PACK 9.50"
+          },
+          {
+            "name": "WATER BOTTLE 750ML",
+            "quantity": null,
+            "amount": 20,
+            "quote": "WATER BOTTLE 750ML 20.00"
+          }
+        ]
+      }
+    },
+    "change": {
+      "refund-two-amounts": {
+        "kind": "refund",
+        "references": [
+          "NG-55120"
+        ],
+        "statement": "NORTHGATE OUTDOOR - Refund confirmation",
+        "cancellation": {
+          "scope": "unknown",
+          "numbers": []
+        },
+        "refund": {
+          "amount": 15.95,
+          "currency": "GBP",
+          "quote": "Refund of £12.00 for the head torch and £3.95 delivery, £15.95 in total.",
+          "date": {
+            "value": "",
+            "quote": ""
+          }
+        }
+      }
+    }
+  }
+}

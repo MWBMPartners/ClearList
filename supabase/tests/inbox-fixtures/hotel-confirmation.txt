@@ -1,0 +1,11 @@
+Harbourview Hotel Porto
+Reservation confirmed
+Confirmation number: 58213907
+
+Check-in: Friday 12 February 2027, from 15:00
+Check-out: Monday 15 February 2027, until 11:00
+Room: Double room, river view
+Guests: 2 adults, 3 nights
+
+Address: Rua das Flores 12, Porto, Portugal
+Total price: EUR 412.50 (taxes included)

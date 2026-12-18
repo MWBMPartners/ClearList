@@ -30,6 +30,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.featureslogic.OcrLine
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -37,6 +39,7 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemoryAnthropicKeyStore
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.RedactPlan
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseRest
@@ -54,6 +57,10 @@ import kotlin.time.Duration
 internal const val IPHONE_QUALIFIERS: String = "en-rGB-w402dp-h874dp-hdpi"
 
 internal object ReceiptSamples {
+    val jpeg: ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
+
+    /** A plan that finds nothing to paint (the photo's own redaction has its tests in :core:data and here in PhotoRedactorTest). */
+    val noRedactions: PhotoRedaction = PhotoRedaction { RedactPlan(1, emptyList(), "0758d3e6bad84d88a95f4c36403d7d44") }
     val now: Instant = Instant.parse("2026-10-29T10:00:00Z")
     val london: ZoneId = ZoneId.of("Europe/London")
     val resets: Instant = Instant.parse("2026-11-01T00:00:00Z")
@@ -183,10 +190,11 @@ internal class ScannerGraph(
     private val ai =
         ClaudeReceiptService(
             auth,
-            { rpc.parseReceipt(it) },
+            { image, redaction -> rpc.parseReceipt(image, redaction = redaction) },
             keys,
             AnthropicReceiptClient(server, "https://api.anthropic.com/v1/messages"),
             allowance,
+            ReceiptSamples.noRedactions,
             clock = { ReceiptSamples.now },
             zone = { ReceiptSamples.london },
         )
@@ -196,8 +204,9 @@ internal class ScannerGraph(
     val bills: BillScanner =
         BillScanner(
             auth,
-            { image, hint -> rpc.parseBill(image, hint) },
+            { image, hint, redaction -> rpc.parseBill(image, hint, redaction) },
             allowance,
+            ReceiptSamples.noRedactions,
             { "GBP" },
             { ReceiptSamples.now },
             { ReceiptSamples.london },
@@ -214,9 +223,17 @@ internal class FakeImages(
 
     override suspend fun load(uri: Uri): Bitmap? = picked[uri]
 
-    override fun photo(bitmap: Bitmap): ReceiptPhoto =
-        object : ReceiptPhoto {
-            override suspend fun uploadJpeg(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
+    override fun photo(bitmap: Bitmap): ReceiptPhoto {
+        val texts = lines.map { it.text }
+        return object : ReceiptPhoto {
+            override suspend fun uploadJpeg(): ByteArray = ReceiptSamples.jpeg
+
+            override suspend fun redactable(): RedactablePhoto =
+                object : RedactablePhoto {
+                    override val lines: List<String> = texts
+
+                    override suspend fun paint(plan: RedactPlan): ByteArray = ReceiptSamples.jpeg
+                }
 
             override suspend fun recognisedLines(): List<OcrLine> {
                 hold?.await()
@@ -224,6 +241,7 @@ internal class FakeImages(
                 return lines
             }
         }
+    }
 }
 
 /** The scanner drawn in place over an iPhone 17 Pro's screen: 62 dp for its status bar, 34 for its home indicator. */

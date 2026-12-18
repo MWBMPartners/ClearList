@@ -17,8 +17,13 @@ import com.mwbm.clearlist.core.data.SharedVotes
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TripAiCache
+import com.mwbm.clearlist.core.data.TripAiLocalApply
+import com.mwbm.clearlist.core.data.TripAiStore
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.VoteCache
 import com.mwbm.clearlist.core.data.VoteOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
@@ -27,15 +32,19 @@ import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.SupabaseListAlertsHost
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
+import com.mwbm.clearlist.core.network.TripAiClient
 import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.core.sync.ListAlertsHost
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.PushKeyRing
+import com.mwbm.clearlist.core.sync.PushKeyVault
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Clock
 import javax.inject.Provider
@@ -59,8 +68,19 @@ object SyncModule {
         shoppingActivities: Provider<ShoppingActivityService>,
         settings: AppSettings,
         travelEtas: Provider<TravelEtaStore>,
+        inbox: Provider<InboxAccountLifecycle>,
+        pushKeys: Provider<PushKeyRing>,
     ): SharedListAccountTransitions =
-        SharedListAccountTransitions(scope, { shoppingActivities.get() }, settings, travelEtas = { travelEtas.get() }) { engine.get() }
+        SharedListAccountTransitions(
+            scope,
+            { shoppingActivities.get() },
+            settings,
+            travelEtas = { travelEtas.get() },
+            inbox = { inbox.get() },
+            pushKeys = { pushKeys.get() },
+        ) {
+            engine.get()
+        }
 
     @Provides
     @Singleton
@@ -77,6 +97,10 @@ object SyncModule {
         engine: Provider<SharedListSyncEngine>,
     ): ListAlertsHost = SupabaseListAlertsHost(auth, rpc) { listId -> engine.get().hasUnsentItems(listId) }
 
+    @Provides
+    @Singleton
+    fun pushKeyRing(vault: PushKeyVault): PushKeyRing = PushKeyRing(vault)
+
     /** Android registers FCM tokens as `production` (API_CONTRACT §3.4). */
     @Provides
     @Singleton
@@ -84,7 +108,8 @@ object SyncModule {
         prefs: PreferenceStore,
         host: ListAlertsHost,
         @ApplicationScope scope: CoroutineScope,
-    ): ListAlerts = ListAlerts(prefs, host, scope)
+        pushKeys: PushKeyRing,
+    ): ListAlerts = ListAlerts(prefs, host, scope, keys = pushKeys)
 
     @Provides
     @Singleton
@@ -100,6 +125,7 @@ object SyncModule {
         paymentLinks: PaymentLinksRepository,
         fxRates: FxRates,
         votes: SharedVotes,
+        tripAi: TripAiStore,
     ): SharedListSyncEngine =
         SharedListSyncEngine(
             auth,
@@ -113,6 +139,7 @@ object SyncModule {
             paymentLinks = paymentLinks,
             fxRates = fxRates,
             votes = votes,
+            tripAi = tripAi,
         )
 
     /**
@@ -136,6 +163,49 @@ object SyncModule {
             VoteCache(File(context.cacheDir, VoteCache.DIRECTORY_NAME)),
             now = clock::instant,
         )
+
+    /** The AI trip calls (AI trips A1; iOS `TripAIClient`). */
+    @Provides
+    @Singleton
+    fun tripAiClient(rest: SupabaseRest): TripAiClient = TripAiClient(rest)
+
+    /**
+     * AI trip suggestions (AI trips A1; iOS `TripAIStore.shared`): their state cache in `cacheDir/trip-ai/`, on the main-thread
+     * [ApplicationScope] as the engine that resets them with the account.
+     */
+    @Provides
+    @Singleton
+    fun tripAiStore(
+        auth: AuthClient,
+        client: TripAiClient,
+        @ApplicationScope scope: CoroutineScope,
+        @ApplicationContext context: Context,
+        prefs: PreferenceStore,
+        clock: Clock,
+        localApply: Provider<TripAiLocalApply>,
+    ): TripAiStore =
+        TripAiStore(
+            auth,
+            client,
+            scope,
+            TripAiCache(File(context.cacheDir, TripAiCache.DIRECTORY_NAME)),
+            prefs,
+            clock::instant,
+        ).also { store ->
+            // A local trip's accepted AI suggestions become plans on this device, once each (AI trips A2; iOS `installTripAIApplier`).
+            // Provider: the apply needs the trip repository, which needs the engine, which needs this store.
+            store.onLocalState = { state -> scope.launch { localApply.get().applyAndRecord(state) } }
+        }
+
+    /** A local trip's accepted AI suggestions becoming plans (AI trips A1; iOS `TripAILocalApply`). */
+    @Provides
+    @Singleton
+    fun tripAiLocalApply(
+        trips: TripRepository,
+        store: SharedListStore,
+        auth: AuthClient,
+        prefs: PreferenceStore,
+    ): TripAiLocalApply = TripAiLocalApply(trips, store, auth, prefs)
 
     @Provides
     @Singleton

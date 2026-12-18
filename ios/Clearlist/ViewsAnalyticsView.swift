@@ -134,7 +134,7 @@ struct AnalyticsView: View {
             if #available(iOS 27.0, *) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showExportSheet = true } label: {
-                        Label("Export", systemImage: "square.and.arrow.up")
+                        Label("Export Spending", systemImage: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Export Spending")
                 }
@@ -297,9 +297,9 @@ struct AnalyticsView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: section.icon)
-                                .font(.app(size: 12))
+                                .appFont(size: 12)
                             Text(section.label)
-                                .font(.app(size: 14, weight: .medium))
+                                .appFont(size: 14, weight: .medium)
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -308,8 +308,11 @@ struct AnalyticsView: View {
                             in: Capsule()
                         )
                         .foregroundStyle(selectedSection == section ? Theme.current.onAccentFill : Theme.current.text)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
                 }
             }
         }
@@ -365,23 +368,23 @@ struct AnalyticsView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "star.fill")
-                    .font(.app(size: 22))
+                    .appFont(size: 22)
                     .foregroundStyle(.yellow)
-                    .frame(width: 36)
+                    .frame(minWidth: 36)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Loyalty Points")
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(Color.primary)
                     Text("\(String(format: "%.0f", totalPoints)) points this month")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(.quaternary)
             }
             .analyticsCard(padding: 14)
@@ -395,23 +398,23 @@ struct AnalyticsView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "basket.fill")
-                    .font(.app(size: 22))
+                    .appFont(size: 22)
                     .foregroundStyle(accentColor)
-                    .frame(width: 36)
+                    .frame(minWidth: 36)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Basket Tracker")
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(Color.primary)
-                    Text("\(trackedBaskets.count) basket\(trackedBaskets.count == 1 ? "" : "s") tracked")
-                        .font(.app(size: 13))
+                    Text("^[\(trackedBaskets.count) basket](inflect: true) tracked")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(.quaternary)
             }
             .analyticsCard(padding: 14)
@@ -431,7 +434,7 @@ struct AnalyticsView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("This Month")
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                 Spacer()
                 Image(systemName: "calendar")
                     .foregroundStyle(.secondary)
@@ -439,42 +442,48 @@ struct AnalyticsView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\((monthTotal).asCurrency)")
-                    .font(.app(size: 34, weight: .bold))
+                    .appFont(size: 34, weight: .bold)
                     .monospacedDigit()
 
                 if lastMonthTotal > 0 {
+                    // Cap the label so a tiny last-month baseline can't render
+                    // an absurd value like "39900%".
+                    let changeText = abs(changePercent) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(changePercent)))%"
+                    // A rise in the warning colour, a fall with a green arrow: red and green text don't pass contrast.
                     HStack(spacing: 4) {
                         Image(systemName: changePercent >= 0 ? "arrow.up.right" : "arrow.down.right")
-                        // Cap the label so a tiny last-month baseline can't render
-                        // an absurd value like "39900%".
-                        Text(abs(changePercent) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(changePercent)))%")
+                            .foregroundStyle(changePercent >= 0 ? Color.warningText : Color.green)
+                        Text(changeText)
                     }
-                    .font(.app(size: 13, weight: .semibold))
-                    .foregroundStyle(changePercent >= 0 ? .red : .green)
+                    .appFont(size: 13, weight: .semibold)
+                    .foregroundStyle(changePercent >= 0 ? Color.warningText : Color.primary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(
-                        (changePercent >= 0 ? Color.red : Color.green).opacity(0.12),
+                        (changePercent >= 0 ? Color.orange : Color.green).opacity(0.12),
                         in: Capsule()
                     )
+                    // VoiceOver reads it as one phrase, the direction in words.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(changePercent >= 0 ? "Up \(changeText)" : "Down \(changeText)")
                 }
             }
 
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(monthTrips)")
-                        .font(.app(size: 20, weight: .bold))
-                    Text("trips")
-                        .font(.app(size: 13))
+                        .appFont(size: 20, weight: .bold)
+                    Text("shops")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\((avgPerTrip).asCurrency)")
-                        .font(.app(size: 20, weight: .bold))
+                        .appFont(size: 20, weight: .bold)
                         .monospacedDigit()
-                    Text("avg/trip")
-                        .font(.app(size: 13))
+                    Text("average per shop")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -490,33 +499,33 @@ struct AnalyticsView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("This Year")
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                 Spacer()
                 Image(systemName: "chart.line.uptrend.xyaxis")
                     .foregroundStyle(.secondary)
             }
 
             Text("\((yearTotal).asCurrency)")
-                .font(.app(size: 28, weight: .bold))
+                .appFont(size: 28, weight: .bold)
                 .monospacedDigit()
 
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\((avgMonthly).asCurrencyWhole)")
-                        .font(.app(size: 18, weight: .bold))
+                        .appFont(size: 18, weight: .bold)
                         .monospacedDigit()
-                    Text("avg/month")
-                        .font(.app(size: 13))
+                    Text("average per month")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
 
                 if let topMonth {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\((topMonth.amount).asCurrencyWhole)")
-                            .font(.app(size: 18, weight: .bold))
+                            .appFont(size: 18, weight: .bold)
                             .monospacedDigit()
                         Text("highest (\(topMonth.date.formatted(.dateTime.month(.abbreviated))))")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -525,25 +534,18 @@ struct AnalyticsView: View {
         .analyticsCard()
     }
 
+    /// No receipts yet: the app's empty state, as Receipts draws it.
     private var emptyAnalyticsCard: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "chart.bar.xaxis")
-                .font(.app(size: 40))
-                .foregroundStyle(accentColor.opacity(0.6))
-
-            Text("Scan receipts to unlock analytics")
-                .font(.app(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
-
+        ContentUnavailableView {
+            Label("No Receipts Yet", systemImage: "chart.bar.xaxis")
+        } description: {
+            Text("Scan receipts to unlock analytics.")
+        } actions: {
             Button { showReceiptScanner = true } label: {
-                Label("Scan Receipt", systemImage: "camera.fill")
-                    .accentButton(color: accentColor)
+                Label("Scan Receipt…", systemImage: "camera.fill")
             }
-            .buttonStyle(.tactile)
-            .padding(.horizontal, 24)
+            .buttonStyle(.borderedProminent)
         }
-        .frame(maxWidth: .infinity)
-        .analyticsCard(padding: 24)
     }
 
     // MARK: - Nutrition Section
@@ -559,9 +561,9 @@ struct AnalyticsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Your Grocery Nutrition Profile")
-                                .font(.app(size: 17, weight: .bold))
-                            Text("Based on \(summary.receiptCount) receipt\(summary.receiptCount == 1 ? "" : "s")")
-                                .font(.app(size: 13))
+                                .appFont(size: 17, weight: .bold)
+                            Text("Based on ^[\(summary.receiptCount) receipt](inflect: true)")
+                                .appFont(size: 13)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -572,14 +574,14 @@ struct AnalyticsView: View {
                         Image(systemName: "flame.fill")
                             .foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Avg. per shop")
+                            Text("Average per shop")
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
                                 Text("\(summary.avgCaloriesPerShop, specifier: "%.0f")")
-                                    .font(.app(size: 24, weight: .bold, design: .rounded))
+                                    .appFont(size: 24, weight: .bold, design: .rounded)
                                     .monospacedDigit()
-                                Text("kcal (est.)")
+                                Text("kcal (estimated)")
                                     .font(.app(.caption))
                                     .foregroundStyle(.secondary)
                             }
@@ -599,6 +601,7 @@ struct AnalyticsView: View {
                                 .foregroundStyle(Color(hex: "#FFCC00"))
                         }
                         .frame(height: 160)
+                        .accessibilityLabel("Macronutrient Balance")
 
                         HStack(spacing: 16) {
                             nutritionLegendDot(color: Color(hex: "#FF3B30"), label: "Protein", pct: summary.totalProtein / total * 100)
@@ -612,7 +615,7 @@ struct AnalyticsView: View {
                     if !scoreDist.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Nutri-Score Distribution")
-                                .font(.app(size: 14, weight: .semibold))
+                                .appFont(size: 14, weight: .semibold)
 
                             let scoreTotal = scoreDist.values.reduce(0, +)
                             GeometryReader { geo in
@@ -628,7 +631,7 @@ struct AnalyticsView: View {
                                                         Text(score.displayName)
                                                             .font(.app(.caption2))
                                                             .fontWeight(.bold)
-                                                            .foregroundStyle(.white)
+                                                            .foregroundStyle(Color(hex: score.letterHex))
                                                     }
                                                 }
                                         }
@@ -637,6 +640,10 @@ struct AnalyticsView: View {
                                 .clipShape(Capsule())
                             }
                             .frame(height: 24)
+                            // Parts under 8% carry no letter and none has a share on screen: say them all.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Nutri-Score Distribution")
+                            .accessibilityValue(Self.nutriScoreSpoken(scoreDist))
                         }
                     }
 
@@ -645,7 +652,7 @@ struct AnalyticsView: View {
                     if !novaDist.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Processing Level (NOVA)")
-                                .font(.app(size: 14, weight: .semibold))
+                                .appFont(size: 14, weight: .semibold)
 
                             let novaTotal = novaDist.values.reduce(0, +)
                             HStack(spacing: 12) {
@@ -658,7 +665,7 @@ struct AnalyticsView: View {
                                             Text("\(pct, specifier: "%.0f")%")
                                                 .font(.app(.caption))
                                                 .fontWeight(.semibold)
-                                                .foregroundStyle(Color(hex: group.colorHex))
+                                                .foregroundStyle(Theme.current.text)
                                             Text(group.displayName)
                                                 .font(.app(.caption2))
                                                 .foregroundStyle(.secondary)
@@ -676,13 +683,13 @@ struct AnalyticsView: View {
                 let trend = snapshot.nutriScoreTrend ?? []
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Nutri-Score Trend")
-                        .font(.app(size: 17, weight: .bold))
+                        .appFont(size: 17, weight: .bold)
 
                     intervalPicker
 
                     if trend.count < 2 {
                         Text("Not enough scored items for a trend at this interval")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 20)
                             .frame(maxWidth: .infinity)
@@ -716,6 +723,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 180)
+                        .accessibilityLabel("Nutri-Score Trend")
                     }
                 }
                 .analyticsCard()
@@ -725,7 +733,7 @@ struct AnalyticsView: View {
                 if !catNutrition.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Calories by Category")
-                            .font(.app(size: 17, weight: .bold))
+                            .appFont(size: 17, weight: .bold)
 
                         Chart(catNutrition.prefix(8)) { item in
                             BarMark(
@@ -745,6 +753,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: CGFloat(min(catNutrition.count, 8)) * 36)
+                        .accessibilityLabel("Calories by Category")
                     }
                     .analyticsCard()
                 }
@@ -755,7 +764,7 @@ struct AnalyticsView: View {
                 if !leaderboard.best.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Healthiest Purchases")
-                            .font(.app(size: 17, weight: .bold))
+                            .appFont(size: 17, weight: .bold)
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
@@ -772,7 +781,7 @@ struct AnalyticsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Items to Consider")
-                                .font(.app(size: 17, weight: .bold))
+                                .appFont(size: 17, weight: .bold)
                             Spacer()
                         }
                         Text("You might want to explore alternatives for these frequently purchased items.")
@@ -802,22 +811,24 @@ struct AnalyticsView: View {
                 .padding(16)
                 .background(Theme.current.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
             } else if snapshot.nutrition != nil {
-                // No data state
-                VStack(spacing: 12) {
-                    Image(systemName: "leaf")
-                        .font(.app(size: 40))
-                        .foregroundStyle(.tertiary)
-                    Text("No nutrition data yet")
-                        .font(.app(.headline))
-                    Text("Nutrition profiles will appear here once you scan receipts and items have been matched with Open Food Facts.")
-                        .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .analyticsCard(padding: 32)
+                // No data yet: the app's empty state.
+                ContentUnavailableView(
+                    "No Nutrition Data Yet",
+                    systemImage: "leaf",
+                    description: Text("Nutrition profiles will appear here once you scan receipts and items have been matched with Open Food Facts.")
+                )
             }
         }
+    }
+
+    /// The Nutri-Score bar in words: "A 40%, B 30%, C 20%, E 10%" (the bar's own total, A to E, none left out).
+    static func nutriScoreSpoken(_ distribution: [NutriScore: Int]) -> String {
+        let total = max(distribution.values.reduce(0, +), 1)
+        return [NutriScore.a, .b, .c, .d, .e].compactMap { score in
+            guard let count = distribution[score], count > 0 else { return nil }
+            let percent = Int((Double(count) / Double(total) * 100).rounded())
+            return "\(score.displayName) \(percent)%"
+        }.joined(separator: ", ")
     }
 
     private func nutritionLegendDot(color: Color, label: String, pct: Double) -> some View {
@@ -833,13 +844,15 @@ struct AnalyticsView: View {
         VStack(spacing: 6) {
             Text(item.emoji)
                 .font(.app(.title2))
-            Text(item.name.prefix(12))
+            // The whole name, wrapped to two lines in the 80 pt card.
+            Text(item.name)
                 .font(.app(.caption))
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
             Text(item.nutriScore.displayName)
                 .font(.app(.caption2))
                 .fontWeight(.bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(hex: item.nutriScore.letterHex))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 2)
                 .background(Color(hex: item.nutriScore.colorHex), in: Capsule())
@@ -863,7 +876,7 @@ struct AnalyticsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Loyalty Points")
-                            .font(.app(size: 17, weight: .bold))
+                            .appFont(size: 17, weight: .bold)
                         Spacer()
                         Image(systemName: "star.fill")
                             .foregroundStyle(.yellow)
@@ -871,7 +884,7 @@ struct AnalyticsView: View {
 
                     if summary.isEmpty {
                         Text("Link loyalty cards to receipts to track points")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 20)
                             .frame(maxWidth: .infinity)
@@ -879,19 +892,19 @@ struct AnalyticsView: View {
                         HStack(spacing: 20) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(String(format: "%.0f", totalPoints))")
-                                    .font(.app(size: 28, weight: .bold))
+                                    .appFont(size: 28, weight: .bold)
                                     .monospacedDigit()
                                 Text("total points")
-                                    .font(.app(size: 13))
+                                    .appFont(size: 13)
                                     .foregroundStyle(.secondary)
                             }
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(totalValue.asCurrency)")
-                                    .font(.app(size: 28, weight: .bold))
+                                    .appFont(size: 28, weight: .bold)
                                     .monospacedDigit()
                                 Text("estimated value")
-                                    .font(.app(size: 13))
+                                    .appFont(size: 13)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -902,17 +915,17 @@ struct AnalyticsView: View {
                         ForEach(summary) { item in
                             HStack(spacing: 10) {
                                 Text(item.emoji)
-                                    .font(.app(size: 24))
+                                    .appFont(size: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.cardName)
-                                        .font(.app(size: 15, weight: .medium))
+                                        .appFont(size: 15, weight: .medium)
                                     Text("\(String(format: "%.0f", item.totalPoints)) \(item.pointsName)")
-                                        .font(.app(size: 13))
+                                        .appFont(size: 13)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Text("\(item.totalValue.asCurrency)")
-                                    .font(.app(size: 15, weight: .semibold))
+                                    .appFont(size: 15, weight: .semibold)
                                     .monospacedDigit()
                             }
                         }
@@ -927,7 +940,7 @@ struct AnalyticsView: View {
             if !pointsData.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Points Over Time")
-                        .font(.app(size: 17, weight: .bold))
+                        .appFont(size: 17, weight: .bold)
 
                     intervalPicker
 
@@ -940,6 +953,7 @@ struct AnalyticsView: View {
                         .cornerRadius(4)
                     }
                     .frame(height: 180)
+                    .accessibilityLabel("Points Over Time")
                     .chartYAxis {
                         AxisMarks(position: .leading) { value in
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
@@ -970,7 +984,7 @@ struct AnalyticsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Household Spending")
-                            .font(.app(size: 17, weight: .bold))
+                            .appFont(size: 17, weight: .bold)
                         Spacer()
                         Image(systemName: "person.2.fill")
                             .foregroundStyle(.secondary)
@@ -978,7 +992,7 @@ struct AnalyticsView: View {
 
                     if breakdown.isEmpty {
                         Text("Assign household members to receipts to see breakdown")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 20)
                             .frame(maxWidth: .infinity)
@@ -998,6 +1012,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 200)
+                        .accessibilityLabel("Household Spending")
                         .chartYAxis { currencyYAxis }
 
                         Divider()
@@ -1014,6 +1029,7 @@ struct AnalyticsView: View {
                                 .cornerRadius(4)
                             }
                             .frame(height: 180)
+                            .accessibilityLabel("Household Spending Shares")
                         }
 
                         Divider()
@@ -1028,14 +1044,14 @@ struct AnalyticsView: View {
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(member.memberName)
-                                        .font(.app(size: 15, weight: .medium))
+                                        .appFont(size: 15, weight: .medium)
                                     HStack(spacing: 8) {
-                                        Text("\(member.tripCount) trip\(member.tripCount == 1 ? "" : "s")")
+                                        Text("^[\(member.tripCount) shop](inflect: true)")
                                         if let store = member.favouriteStore {
                                             Text("· \(store)")
                                         }
                                     }
-                                    .font(.app(size: 13))
+                                    .appFont(size: 13)
                                     .foregroundStyle(.secondary)
                                 }
 
@@ -1043,11 +1059,11 @@ struct AnalyticsView: View {
 
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text("\((member.totalSpend).asCurrency)")
-                                        .font(.app(size: 15, weight: .semibold))
+                                        .appFont(size: 15, weight: .semibold)
                                         .monospacedDigit()
                                     if totalHousehold > 0 {
                                         Text("\(String(format: "%.0f", member.totalSpend / totalHousehold * 100))%")
-                                            .font(.app(size: 13))
+                                            .appFont(size: 13)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -1071,14 +1087,14 @@ struct AnalyticsView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Spending Over Time")
-                    .font(.app(size: 17, weight: .bold))
+                    .appFont(size: 17, weight: .bold)
 
                 if snapshot.spendSeries == nil {
                     // Not loaded yet; reserve the chart's height to avoid a layout jump
                     Color.clear.frame(height: 220)
                 } else if data.isEmpty {
                     Text("No receipt data for this period")
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                         .foregroundStyle(.secondary)
                         .frame(height: 200)
                         .frame(maxWidth: .infinity)
@@ -1117,6 +1133,7 @@ struct AnalyticsView: View {
                         }
                     }
                     .frame(height: 220)
+                    .accessibilityLabel("Spending Over Time")
                     .chartYAxis { currencyYAxis }
                     .chartXAxis { dayXAxis }
                 }
@@ -1137,26 +1154,30 @@ struct AnalyticsView: View {
             if !changes.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Price Changes")
-                        .font(.app(size: 17, weight: .bold))
+                        .appFont(size: 17, weight: .bold)
 
                     ForEach(changes) { change in
+                        let changeText = "\(String(format: "%.0f", abs(change.changePercent)))%"
                         HStack(spacing: 10) {
                             Text(change.emoji)
-                                .font(.app(size: 24))
+                                .appFont(size: 24)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(change.name.capitalized)
-                                    .font(.app(size: 15, weight: .medium))
+                                    .appFont(size: 15, weight: .medium)
                                 Text("\((change.oldPrice).asCurrency) → \((change.newPrice).asCurrency)")
-                                    .font(.app(size: 13))
+                                    .appFont(size: 13)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             HStack(spacing: 3) {
                                 Image(systemName: change.changePercent > 0 ? "arrow.up" : "arrow.down")
-                                Text("\(String(format: "%.0f", abs(change.changePercent)))%")
+                                    .foregroundStyle(change.changePercent > 0 ? Color.warningText : Color.green)
+                                Text(changeText)
                             }
-                            .font(.app(size: 14, weight: .semibold))
-                            .foregroundStyle(change.changePercent > 0 ? .red : .green)
+                            .appFont(size: 14, weight: .semibold)
+                            .foregroundStyle(change.changePercent > 0 ? Color.warningText : Color.primary)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(change.changePercent > 0 ? "Up \(changeText)" : "Down \(changeText)")
                         }
                         if change.id != changes.last?.id {
                             Divider()
@@ -1177,11 +1198,11 @@ struct AnalyticsView: View {
             if let breakdown = snapshot.categories {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Spending by Category")
-                        .font(.app(size: 17, weight: .bold))
+                        .appFont(size: 17, weight: .bold)
 
                     if breakdown.isEmpty {
                         Text("No data for this period")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 40)
                             .frame(maxWidth: .infinity)
@@ -1196,6 +1217,7 @@ struct AnalyticsView: View {
                             .cornerRadius(4)
                         }
                         .frame(height: 220)
+                        .accessibilityLabel("Spending by Category")
 
                         // Legend
                         ForEach(breakdown) { item in
@@ -1204,15 +1226,15 @@ struct AnalyticsView: View {
                                     .fill(item.category.color)
                                     .frame(width: 12, height: 12)
                                 Text("\(item.category.emoji) \(item.category.displayName)")
-                                    .font(.app(size: 14, weight: .medium))
+                                    .appFont(size: 14, weight: .medium)
                                 Spacer()
                                 Text("\((item.amount).asCurrency)")
-                                    .font(.app(size: 14))
+                                    .appFont(size: 14)
                                     .monospacedDigit()
                                 Text("\(String(format: "%.0f", item.percentage))%")
-                                    .font(.app(size: 13))
+                                    .appFont(size: 13)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 36, alignment: .trailing)
+                                    .frame(minWidth: 36, alignment: .trailing)
                             }
                         }
                     }
@@ -1231,11 +1253,11 @@ struct AnalyticsView: View {
             if let stores = snapshot.stores {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Store Comparison")
-                        .font(.app(size: 17, weight: .bold))
+                        .appFont(size: 17, weight: .bold)
 
                     if stores.isEmpty {
                         Text("No data for this period")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 40)
                             .frame(maxWidth: .infinity)
@@ -1254,27 +1276,28 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 200)
+                        .accessibilityLabel("Store Comparison")
                         .chartYAxis { currencyYAxis }
 
                         // Store details
                         ForEach(stores) { store in
                             HStack(spacing: 10) {
                                 Text("🏪")
-                                    .font(.app(size: 24))
+                                    .appFont(size: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(store.store)
-                                        .font(.app(size: 15, weight: .medium))
-                                    Text("\(store.tripCount) visit\(store.tripCount == 1 ? "" : "s")")
-                                        .font(.app(size: 13))
+                                        .appFont(size: 15, weight: .medium)
+                                    Text("^[\(store.tripCount) visit](inflect: true)")
+                                        .appFont(size: 13)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text("\((store.totalSpend).asCurrency)")
-                                        .font(.app(size: 15, weight: .semibold))
+                                        .appFont(size: 15, weight: .semibold)
                                         .monospacedDigit()
-                                    Text("avg \((store.averageSpend).asCurrency)/trip")
-                                        .font(.app(size: 12))
+                                    Text("\((store.averageSpend).asCurrency) average per shop")
+                                        .appFont(size: 12)
                                         .foregroundStyle(.tertiary)
                                 }
                             }
@@ -1301,11 +1324,11 @@ struct AnalyticsView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Most Purchased")
-                        .font(.app(size: 17, weight: .bold))
+                        .appFont(size: 17, weight: .bold)
 
                     if topItems.isEmpty {
                         Text("No data for this period")
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 20)
                             .frame(maxWidth: .infinity)
@@ -1313,25 +1336,25 @@ struct AnalyticsView: View {
                         ForEach(Array(topItems.enumerated()), id: \.element.id) { index, item in
                             HStack(spacing: 12) {
                                 Text("\(index + 1)")
-                                    .font(.app(size: 14, weight: .bold))
+                                    .appFont(size: 14, weight: .bold)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 20)
+                                    .frame(minWidth: 20)
 
                                 Text(item.emoji)
-                                    .font(.app(size: 24))
+                                    .appFont(size: 24)
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name.capitalized)
-                                        .font(.app(size: 15, weight: .medium))
-                                    Text("Bought \(item.count) time\(item.count == 1 ? "" : "s")")
-                                        .font(.app(size: 13))
+                                        .appFont(size: 15, weight: .medium)
+                                    Text("Bought ^[\(item.count) time](inflect: true)")
+                                        .appFont(size: 13)
                                         .foregroundStyle(.secondary)
                                 }
 
                                 Spacer()
 
                                 Text("\((item.totalSpend).asCurrency)")
-                                    .font(.app(size: 15, weight: .semibold))
+                                    .appFont(size: 15, weight: .semibold)
                                     .monospacedDigit()
                             }
                             if index < topItems.count - 1 {
@@ -1349,9 +1372,9 @@ struct AnalyticsView: View {
             // Item search
             VStack(alignment: .leading, spacing: 12) {
                 Text("Item Lookup")
-                    .font(.app(size: 17, weight: .bold))
+                    .appFont(size: 17, weight: .bold)
 
-                TextField("Search for an item...", text: $itemSearchText)
+                TextField("Search for an item", text: $itemSearchText)
                     .textFieldStyle(.roundedBorder)
 
                 if !itemSearchText.isEmpty, let lookup = itemLookup {
@@ -1363,8 +1386,8 @@ struct AnalyticsView: View {
                     } else if let checkOff = checkOffStats {
                         checkOffItemStatsView(checkOff)
                     } else {
-                        Text("No purchase data found for \"\(itemSearchText)\"")
-                            .font(.app(size: 14))
+                        Text("No purchase data found for “\(itemSearchText)”")
+                            .appFont(size: 14)
                             .foregroundStyle(.secondary)
                     }
 
@@ -1383,14 +1406,14 @@ struct AnalyticsView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(stats.emoji)
-                    .font(.app(size: 32))
+                    .appFont(size: 32)
                 Text(stats.name.capitalized)
-                    .font(.app(size: 18, weight: .bold))
+                    .appFont(size: 18, weight: .bold)
                 Spacer()
             }
 
             LazyVGrid(columns: statColumns, spacing: 12) {
-                statCell(title: "Avg Price", value: "\((stats.averagePrice).asCurrency)")
+                statCell(title: "Average Price", value: "\((stats.averagePrice).asCurrency)")
                 statCell(title: "Times Bought", value: "\(stats.purchaseCount)")
                 statCell(title: "Price Range", value: "\((stats.minPrice).asCurrency)–\((stats.maxPrice).asCurrency)")
                 statCell(title: "Total Spent", value: "\((stats.totalSpend).asCurrency)")
@@ -1398,7 +1421,7 @@ struct AnalyticsView: View {
                 if let interval = ItemDetailSheet.purchaseIntervalText(stats.averageDaysBetween) {
                     statCell(title: "Buy Every", value: interval)
                 }
-                statCell(title: "Avg Qty", value: "\(String(format: "%.1f", stats.averageQuantity))")
+                statCell(title: "Average Quantity", value: "\(String(format: "%.1f", stats.averageQuantity))")
 
                 if let store = stats.cheapestStore {
                     statCell(title: "Cheapest At", value: store)
@@ -1408,7 +1431,7 @@ struct AnalyticsView: View {
             // Price history chart for this item
             if priceHistory.count >= 2 {
                 Text("Price History")
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                     .padding(.top, 4)
 
                 Chart(priceHistory.indices, id: \.self) { i in
@@ -1427,6 +1450,7 @@ struct AnalyticsView: View {
                     .symbolSize(20)
                 }
                 .frame(height: 120)
+                .accessibilityLabel("Price History")
                 .chartYAxis {
                     AxisMarks(position: .leading) { value in
                         AxisValueLabel {
@@ -1446,11 +1470,11 @@ struct AnalyticsView: View {
     private func shoppingFrequencyCard(_ frequencyItems: [AnalyticsService.CheckOffFrequencyItem]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Shopping Frequency")
-                .font(.app(size: 17, weight: .bold))
+                .appFont(size: 17, weight: .bold)
 
             if frequencyItems.isEmpty {
                 Text("Check off items while shopping to see frequency data")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 20)
                     .frame(maxWidth: .infinity)
@@ -1458,25 +1482,25 @@ struct AnalyticsView: View {
                 ForEach(Array(frequencyItems.enumerated()), id: \.element.id) { index, item in
                     HStack(spacing: 12) {
                         Text("\(index + 1)")
-                            .font(.app(size: 14, weight: .bold))
+                            .appFont(size: 14, weight: .bold)
                             .foregroundStyle(.secondary)
-                            .frame(width: 20)
+                            .frame(minWidth: 20)
 
                         Text(item.emoji)
-                            .font(.app(size: 24))
+                            .appFont(size: 24)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name.capitalized)
-                                .font(.app(size: 15, weight: .medium))
+                                .appFont(size: 15, weight: .medium)
 
                             HStack(spacing: 4) {
-                                Text("Bought \(item.checkOffCount) time\(item.checkOffCount == 1 ? "" : "s")")
-                                    .font(.app(size: 13))
+                                Text("Bought ^[\(item.checkOffCount) time](inflect: true)")
+                                    .appFont(size: 13)
                                     .foregroundStyle(.secondary)
 
                                 if let days = item.averageDaysBetween, days.isFinite, days > 0, days < 36_500 {
-                                    Text("· Every \(Int(days))d")
-                                        .font(.app(size: 12, weight: .medium))
+                                    Text("· Every ^[\(Int(days)) day](inflect: true)")
+                                        .appFont(size: 12, weight: .medium)
                                         .foregroundStyle(.tertiary)
                                 }
                             }
@@ -1486,7 +1510,7 @@ struct AnalyticsView: View {
 
                         if let price = item.averagePrice {
                             Text("\((price).asCurrency)")
-                                .font(.app(size: 15, weight: .semibold))
+                                .appFont(size: 15, weight: .semibold)
                                 .monospacedDigit()
                         }
                     }
@@ -1505,9 +1529,9 @@ struct AnalyticsView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(item.emoji)
-                    .font(.app(size: 32))
+                    .appFont(size: 32)
                 Text(item.name.capitalized)
-                    .font(.app(size: 18, weight: .bold))
+                    .appFont(size: 18, weight: .bold)
                 Spacer()
             }
 
@@ -1519,11 +1543,11 @@ struct AnalyticsView: View {
                 }
 
                 if let price = item.averagePrice {
-                    statCell(title: "Avg Price", value: "\((price).asCurrency)")
+                    statCell(title: "Average Price", value: "\((price).asCurrency)")
                 }
 
                 if let qty = item.averageQuantity {
-                    statCell(title: "Avg Qty", value: "\(String(format: "%.1f", qty))")
+                    statCell(title: "Average Quantity", value: "\(String(format: "%.1f", qty))")
                 }
 
                 if let store = item.cheapestStore {
@@ -1546,12 +1570,12 @@ struct AnalyticsView: View {
     private func statCell(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.app(size: 12))
+                .appFont(size: 12)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.app(size: 16, weight: .semibold))
+                .appFont(size: 16, weight: .semibold)
                 .monospacedDigit()
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1789,13 +1813,16 @@ struct PillPicker<Option: Identifiable & Equatable>: View {
                     withAnimation { selection = option }
                 } label: {
                     Text(label(option))
-                        .font(.app(size: isSmall ? 12 : 13, weight: isSmall ? .medium : .semibold))
+                        .appFont(size: isSmall ? 12 : 13, weight: isSmall ? .medium : .semibold)
                         .padding(.horizontal, isSmall ? 10 : 12)
                         .padding(.vertical, isSmall ? 5 : 6)
                         .background(selection == option ? accent.opacity(0.15) : Color.clear, in: Capsule())
                         .foregroundStyle(selection == option ? accent : .secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
             }
         }
     }

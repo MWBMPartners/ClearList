@@ -29,7 +29,7 @@ Should be confirmed, not blocking:
 6. **Open Food Facts as sharing** (D-d): declared (conservative). The policy names it either way.
 7. **Firebase at launch** (D-f): Device or other IDs is **Required** because Firebase makes an installation ID at every launch. Starting FCM only at sign-in would make it optional.
 8. **Health apps** (§5.8): answered "no health features". Analytics shows nutrition for groceries bought, from Open Food Facts; if you see that as nutrition tracking, answer the Health declaration accordingly.
-9. **Not Play, same policy:** iOS has no in-app Privacy Policy row (D-j).
+9. **Not Play, same policy:** iOS now has the same in-app Privacy Policy row (D-j, done).
 10. **90-day usage records.** `clearlist_api_usage` is deleted after 90 days by the migration in this PR. Confirmed 28 Nov 2026 (relayed by the Eng Lead). The migration is applied only when Xavier runs the rollout.
 11. **Company details.** The policy names MWBM Partners Ltd and leaves the postal address and company number as placeholders.
 
@@ -150,7 +150,7 @@ Place coordinates are a different path, and Data safety ticks both Location type
 **All or some functionality is restricted** (shared lists, cloud backup and AI receipt scans need sign-in). Instructions to paste:
 
 ```
-Most of ClearList works without an account: choose "Continue without signing in". To test shared lists, cloud backup and AI receipt scanning, open Settings > Account > Sign In and sign in with any Google account. No ClearList username or password exists. To test joining a shared list, sign in on a second device or account and open an invitation link created from a list's Share button.
+Most of ClearList works without an account: choose "Continue Without Signing In". To test shared lists, cloud backup and AI receipt scanning, open Settings > Account > Sign In and sign in with any Google account. No ClearList username or password exists. To test joining a shared list, sign in on a second device or account and open an invitation link created from a list's Share button.
 ```
 
 ### 5.2 Ads

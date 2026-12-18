@@ -38,7 +38,7 @@ final class RecurringBillsUITests: XCTestCase {
         save(in: app)
         let row = element(app, "recurring-row-Rent")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "The template is listed")
-        XCTAssertTrue(row.label.hasPrefix("Rent, £900.00 · Monthly · next "), row.label)
+        XCTAssertTrue(row.label.hasPrefix("Rent, £900.00 · Monthly · Next "), row.label)
         XCTAssertFalse(element(app, "recurring-empty").exists)
         capture("Recurring bills", app: app)
 
@@ -58,7 +58,7 @@ final class RecurringBillsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit Recurring Bill"].waitForExistence(timeout: 10))
         setSwitch("recurring-paused", on: false, in: app)
         save(in: app)
-        XCTAssertTrue(waitUntil { row.label.hasPrefix("Rent, £950.50 · Monthly · next ") }, row.label)
+        XCTAssertTrue(waitUntil { row.label.hasPrefix("Rent, £950.50 · Monthly · Next ") }, row.label)
 
         // Delete: gone, and the screen is empty again.
         row.tap()
@@ -66,7 +66,7 @@ final class RecurringBillsUITests: XCTestCase {
         let delete = element(app, "recurring-delete")
         reveal(delete, in: app)
         delete.tap()
-        let confirm = app.alerts["Delete this recurring bill?"]
+        let confirm = app.alerts["Delete This Recurring Bill?"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertTrue(confirm.staticTexts["Bills it already added stay."].exists)
         confirm.buttons["Delete"].tap()
@@ -94,10 +94,7 @@ final class RecurringBillsUITests: XCTestCase {
         app.barButton("Cancel", in: review).tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !review.exists }, "Cancel closes the review")
 
-        let list = app.buttons["list-Split shop"].firstMatch
-        XCTAssertTrue(list.waitForExistence(timeout: 10))
-        for _ in 0..<6 where !list.isHittable { app.swipeUp() }
-        list.tap()
+        app.listRow("Split shop").tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 10), "Split shop opens")
 
         app.buttons["More options"].firstMatch.tap()
@@ -150,11 +147,12 @@ final class RecurringBillsUITests: XCTestCase {
         XCTAssertTrue(waitUntil { toggle.value as? String == want }, "\(id) is \(want)")
     }
 
-    /// Scrolls the form up (to see further down; never down, which could pull the sheet away) until `target` is on screen
-    /// and above any keyboard: XCTest calls an element under the keyboard hittable.
+    /// Scrolls the form with held drags (`XCUIApplication.reveal`: a swipe from the middle of the closed Duo lands on the
+    /// keys, and its fling overshoots a short screen) until `target` is on screen and above any keyboard: XCTest calls an
+    /// element under the keyboard hittable.
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !isClear(target, in: app) { app.swipeUp() }
+        app.reveal(target)
         XCTAssertTrue(isClear(target, in: app), "\(target) is on screen and above the keyboard")
     }
 

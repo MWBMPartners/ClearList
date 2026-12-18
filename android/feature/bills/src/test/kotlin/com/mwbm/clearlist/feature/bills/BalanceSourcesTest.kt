@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.bills
 import com.mwbm.clearlist.testing.iossources.AndroidStrings
 import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -26,17 +27,36 @@ class BalanceSourcesTest {
         listOf(
             listOf("balances_title", "ViewsBalancesView.swift", ".navigationTitle(\"Balances\")", "Balances"),
             listOf("balances_settle_up", "ViewsBalancesView.swift", "Text(\"Settle Up\")", "Settle Up"),
+            // A row's button opens the Settle Up sheet, so it ends in an ellipsis (§18).
+            listOf("balances_settle_up_action", "ViewsBalancesView.swift", "Button(\"Settle Up…\")", "Settle Up…"),
             listOf("balances_pending_title", "ViewsBalancesView.swift", "Text(\"Waiting to Be Confirmed\")", "Waiting to Be Confirmed"),
             listOf("balances_declined_dismiss", "ViewsBalancesView.swift", "Button(\"Dismiss\")", "Dismiss"),
             listOf("balances_confirm", "ViewsBalancesView.swift", "Button(\"Confirm\")", "Confirm"),
-            listOf("balances_cancel_payment", "ViewsBalancesView.swift", "Button(\"Cancel Payment\")", "Cancel Payment"),
+            listOf(
+                "balances_cancel_payment",
+                "ViewsBalancesView.swift",
+                "Button(\"Cancel Payment\", role: .destructive)",
+                "Cancel Payment",
+            ),
+            // A waiting row's button only asks first, so no ellipsis (§21).
+            listOf(
+                "balances_cancel_payment",
+                "ViewsBalancesView.swift",
+                "Button(\"Cancel Payment\") { cancelling = row }",
+                "Cancel Payment",
+            ),
             listOf("balances_former_title", "ViewsBalancesView.swift", "Text(\"Former Members\")", "Former Members"),
             listOf("balances_show_bills", "ViewsBalancesView.swift", "Button(\"Show Bills\")", "Show Bills"),
             listOf("balances_history_title", "ViewsBalancesView.swift", "Text(\"Payments\")", "Payments"),
             listOf("balances_remove_payment", "ViewsBalancesView.swift", "Button(\"Remove Payment\")", "Remove Payment"),
             listOf("balances_offline", "ViewsBalancesView.swift", "Showing what this phone last saw.", "Showing what this phone last saw."),
-            listOf("balances_undo", "ViewsBalancesView.swift", "Button(\"Undo\")", "Undo"),
-            listOf("balances_row_hint", "ViewsBalancesView.swift", "Double-tap to settle up.", "settle up"),
+            listOf("balances_undo", "ViewsBalancesView.swift", "actionTitle: \"Undo\"", "Undo"),
+            listOf(
+                "balances_settle_up_label",
+                "ViewsBalancesView.swift",
+                ".accessibilityLabel(\"Settle Up, \\(text)\")",
+                "Settle Up, %1\$s",
+            ),
             listOf("balances_error_title", "ViewsBalancesView.swift", "Couldn't Record This Payment", "Couldn't Record This Payment"),
             listOf("prompt_later", "ViewsBalancesView.swift", "Button(\"Later\"", "Later"),
             listOf(
@@ -45,7 +65,7 @@ class BalanceSourcesTest {
                 "It won't count, and they can send it again.",
                 "It won't count, and they can send it again.",
             ),
-            listOf("balances_cancel_title", "ViewsBalancesView.swift", "\"Cancel this payment?\"", "Cancel this payment?"),
+            listOf("balances_cancel_title", "ViewsBalancesView.swift", "\"Cancel This Payment?\"", "Cancel This Payment?"),
             listOf(
                 "balances_cancel_message",
                 "ViewsBalancesView.swift",
@@ -53,8 +73,8 @@ class BalanceSourcesTest {
                 "%1\$s won't be asked to confirm it.",
             ),
             listOf("balances_keep", "ViewsBalancesView.swift", "Button(\"Keep\"", "Keep"),
-            listOf("balances_remove_title", "ViewsBalancesView.swift", "\"Remove this payment?\"", "Remove this payment?"),
-            listOf("balances_remove_title_many", "ViewsBalancesView.swift", "\"Remove these payments?\"", "Remove these payments?"),
+            listOf("balances_remove_title", "ViewsBalancesView.swift", "\"Remove This Payment?\"", "Remove This Payment?"),
+            listOf("balances_remove_title_many", "ViewsBalancesView.swift", "\"Remove These Payments?\"", "Remove These Payments?"),
             listOf("balances_remove", "ViewsBalancesView.swift", "Button(\"Remove\"", "Remove"),
             listOf(
                 "balances_remove_message",
@@ -114,6 +134,8 @@ class BalanceSourcesTest {
                 "Pay with %1\$s, opens %2\$s",
             ),
             listOf("expense_new", "ViewsQuickExpenseSheet.swift", "\"Add Expense\"", "Add Expense"),
+            listOf("expense_new_menu", "ViewsBalancesView.swift", "Button(\"Add Expense…\")", "Add Expense…"),
+            listOf("expense_new_menu", "ViewsBillsListView.swift", "Label(\"Add Expense…\"", "Add Expense…"),
             listOf("expense_edit", "ViewsQuickExpenseSheet.swift", "\"Edit Expense\"", "Edit Expense"),
             listOf("expense_name", "ViewsQuickExpenseSheet.swift", "TextField(\"What was it for?\"", "What was it for?"),
             listOf("expense_save", "ViewsQuickExpenseSheet.swift", "Button(\"Save\"", "Save"),
@@ -137,7 +159,7 @@ class BalanceSourcesTest {
                 "Add rent or a bill you share the same way every time.",
                 "Add rent or a bill you share the same way every time.",
             ),
-            listOf("recurring_row", "ViewsRecurringBillsView.swift", "· next ", "%1\$s · %2\$s · next %3\$s"),
+            listOf("recurring_row", "ViewsRecurringBillsView.swift", "· Next ", "%1\$s · %2\$s · Next %3\$s"),
             listOf("recurring_row_paused", "ViewsRecurringBillsView.swift", "· Paused", "%1\$s · %2\$s · Paused"),
             listOf("recurring_name", "ViewsRecurringBillsView.swift", ".accessibilityLabel(\"Name\")", "Name"),
             listOf("recurring_name_placeholder", "ViewsRecurringBillsView.swift", "TextField(\"Rent\"", "Rent"),
@@ -154,8 +176,8 @@ class BalanceSourcesTest {
             listOf(
                 "recurring_delete_title",
                 "ViewsRecurringBillsView.swift",
-                "\"Delete this recurring bill?\"",
-                "Delete this recurring bill?",
+                "\"Delete This Recurring Bill?\"",
+                "Delete This Recurring Bill?",
             ),
             listOf(
                 "recurring_delete_message",
@@ -396,14 +418,17 @@ class BalanceSourcesTest {
     fun `the symbols the screens name`() {
         val named =
             mapOf(
-                "ViewsBalancesView.swift" to listOf("arrow.left.arrow.right", "info.circle", "plus", "trash"),
+                "ViewsBalancesView.swift" to listOf("arrow.left.arrow.right", "info.circle", "plus", "trash", "checkmark.circle.fill"),
                 "ViewsSettleUpSheet.swift" to listOf("doc.on.doc", "info.circle"),
                 "ViewsQuickExpenseSheet.swift" to listOf("person.badge.plus", "trash"),
                 "ViewsRecurringBillsView.swift" to listOf("repeat", "person.badge.plus", "plus", "chevron.forward"),
                 "ViewsBillsListView.swift" to listOf("ellipsis.circle", "plus.circle", "arrow.left.arrow.right", "repeat"),
-                "ViewsPaymentLinksSection.swift" to listOf("creditcard"),
             )
         for ((file, symbols) in named) for (symbol in symbols) assertTrue("$file doesn't name $symbol", "\"$symbol\"" in swift(file))
+        // Settings' Payments header is its words alone on both platforms (the UI clean-up dropped iOS's credit card).
+        val payments = swift("ViewsPaymentLinksSection.swift")
+        assertTrue("} header: {\n            Text(\"Payments\")" in payments)
+        assertFalse("\"creditcard\"" in payments)
     }
 
     /** The numbers and orders the behaviour rests on, as iOS writes them. */
@@ -449,5 +474,20 @@ class BalanceSourcesTest {
         val sheet = File("src/main/kotlin/com/mwbm/clearlist/feature/bills/SettleUpSheet.kt").readText()
         assertTrue("stateDescription = BalanceText.convertValue(plan, convert, locale)" in sheet)
         assertTrue("BalanceText.planTotal(plan, locale) }" !in sheet)
+    }
+
+    /** F3 §8: a new expense starts in its name and Return moves to the amount; editing focuses nothing, on both. */
+    @Test
+    fun `Add Expense starts in the name and moves to the amount`() {
+        val ios = swift("ViewsQuickExpenseSheet.swift")
+        val gap = "\n" + " ".repeat(20)
+        val name = ".focused(\$focus, equals: .name)$gap.submitLabel(.next)$gap.onSubmit { focus = .amount }"
+        assertTrue(name in ios)
+        assertTrue(".focused(\$focus, equals: .amount)" in ios)
+        assertTrue("if editing == nil { focus = .name }" in ios)
+        val sheet = File("src/main/kotlin/com/mwbm/clearlist/feature/bills/QuickExpenseSheet.kt").readText()
+        assertTrue("NameToAmount(!state.isEditing && !startedInName) { startedInName = true }" in sheet)
+        val rows = File("src/main/kotlin/com/mwbm/clearlist/feature/bills/ExpenseFormSections.kt").readText()
+        assertTrue("keyboardActions = KeyboardActions(onNext = { amountFocus.requestFocus() })" in rows)
     }
 }

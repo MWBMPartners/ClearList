@@ -13,6 +13,9 @@
 //                       management, remove), live presence dots, recent
 //                       activity, and Stop Sharing / Leave List.
 //
+//  A trip's root opens the same sheet, which then says "Trip" and counts its
+//  plans in every stop.
+//
 //  Invite links are https://clearl1st.mwbm.io/join?token=… The share button
 //  sends that text through the system share sheet. Tokens are single-use,
 //  expire after 7 days, and stop working when revoked.
@@ -24,6 +27,8 @@ import Combine
 
 struct ShareListSheet: View {
     let list: ClearList
+    /// A trip's plans in all its stops, which its first share uploads (the trip's screen counts them).
+    var planCount = 0
     var onLeave: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
@@ -36,6 +41,8 @@ struct ShareListSheet: View {
     @State private var newInviteRole = "editor"
     @State private var isWorking = false
     @State private var errorMessage: String?
+    /// The failure alert's title: what didn't happen ("Couldn't <Verb> <Thing>").
+    @State private var errorTitle: LocalizedStringKey = "Couldn't Share List"
     /// Members / invite links couldn't be fetched; offer a retry instead of a spinner.
     @State private var loadFailed = false
     /// Balances this sheet's own `subscribe` when it goes away.
@@ -43,11 +50,30 @@ struct ShareListSheet: View {
     @State private var showAuthSheet = false
     @State private var showStopSharingConfirm = false
     @State private var showLeaveConfirm = false
+    /// The last person leaving deletes the list or trip.
+    @State private var showDeleteConfirm = false
+    /// The member the owner is about to hand the list to (Transfer Ownership…).
+    @State private var transferTarget: ListShareMember?
     @State private var memberPendingRemoval: ListShareMember?
     @State private var shareAfterNamePrompt: NameGatedAction?
+    /// A trip admin change waiting for its confirmation (AI trips I3).
+    @State private var adminChange: AdminChange?
+    @State private var showRevokeConfirm = false
+
+    private struct AdminChange: Identifiable {
+        let member: ListShareMember
+        let action: TripAIAdminRules.Action
+        var id: String { member.userId + "\(action)" }
+    }
 
     private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
     private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
+    /// A trip shares as a whole: the sheet calls it a trip and counts its plans.
+    private var isTrip: Bool { list.isItinerary }
+    private var sheetTitle: LocalizedStringKey {
+        if isTrip { return list.isSharedRemotely ? "Shared Trip" : "Share Trip" }
+        return list.isSharedRemotely ? "Shared List" : "Share List"
+    }
     /// Signed in, or (UI tests) a seeded sheet's stand-in account is (`SharedListSyncEngine.seedInvitesForUITests`).
     private var isSignedIn: Bool { supabase.isAuthenticated || seededAccount != nil }
     private var myUserID: String? { seededAccount ?? supabase.currentUserId }
@@ -61,6 +87,17 @@ struct ShareListSheet: View {
     private var members: [ListShareMember] { engine.membersByList[list.id] ?? [] }
     private var onlineIDs: Set<String> { engine.onlineUserIDs[list.id] ?? [] }
     private var recentActivity: [ActivityEntry] { Array((engine.activityByList[list.id] ?? []).prefix(3)) }
+    // Trip admins (AI trips I3): only a shared trip's sheet, and only while the server has the feature (or an admin exists).
+    private var ai: TripAIStore { .shared }
+    private var aiState: TripAIState? { isTrip && list.isSharedRemotely ? ai.state(for: list.id) : nil }
+    private var showsAdmins: Bool { TripAIAdminRules.shows(isAvailable: ai.isAvailable, state: aiState) }
+    // Membership authority (leaving, transfer, delegated admins' member controls): only once the server has it.
+    private var membershipPresent: Bool { engine.membershipAvailable == true }
+    private var membersState: MembersState? { membershipPresent ? engine.membersStateByList[list.id] : nil }
+    /// The owner's Leave: shown only with the feature; disabled while nobody else could take over.
+    private var leaveMode: MembershipRules.Leave {
+        MembershipRules.leave(state: membersState, available: membershipPresent, isOwner: isOwner)
+    }
 
     var body: some View {
         Group {
@@ -86,7 +123,7 @@ struct ShareListSheet: View {
                     sharedManagement
                 }
             }
-            .navigationTitle(list.isSharedRemotely ? "Shared List" : "Share List")
+            .navigationTitle(sheetTitle)
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -102,7 +139,7 @@ struct ShareListSheet: View {
             AuthView(returnToListID: list.id)
         }
         .displayNamePrompt(before: $shareAfterNamePrompt)
-        .alert("Sharing Error", isPresented: .init(
+        .alert(errorTitle, isPresented: .init(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
@@ -113,6 +150,8 @@ struct ShareListSheet: View {
         .task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             guard list.isSharedRemotely, isSignedIn else { return }
+            if isTrip { await ai.open(trip: list.id) }
+            await engine.probeMembershipIfNeeded()
             if subscribedListID == nil {
                 subscribedListID = list.id
                 engine.subscribe(to: list)
@@ -153,13 +192,13 @@ struct ShareListSheet: View {
         VStack(spacing: 18) {
             Spacer()
             Image(systemName: "person.2.circle")
-                .font(.app(size: 56))
+                .appFont(size: 56)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
-            Text("Sign in to share lists")
-                .font(.app(size: 20, weight: .bold, design: .rounded))
+            Text("Sign In to Share Lists")
+                .appFont(size: 20, weight: .bold, design: .rounded)
             Text("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -184,22 +223,22 @@ struct ShareListSheet: View {
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Everyone sees changes live", systemImage: "bolt.fill")
-                        Label("See who checked off each item", systemImage: "checkmark.circle")
+                        Label(isTrip ? "See who added each plan" : "See who checked off each item", systemImage: "checkmark.circle")
                         Label("Single-use invite links, 7-day expiry", systemImage: "link")
                     }
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Shopping together")
+                    Text("How Sharing Works")
                 }
-    
+
                 Section {
                     Picker("New members can", selection: $newInviteRole) {
-                        Text("Add & check items").tag("editor")
+                        Text(isTrip ? "Add & edit plans" : "Add & check items").tag("editor")
                         Text("View only").tag("viewer")
                     }
                     .pickerStyle(.menu)
-    
+
                     Button {
                         shareAfterNamePrompt = NameGatedAction(run: shareNow)
                     } label: {
@@ -208,20 +247,34 @@ struct ShareListSheet: View {
                             if isWorking {
                                 ProgressView()
                             } else {
-                                Label("Share This List", systemImage: "person.badge.plus")
-                                    .font(.app(size: 16, weight: .semibold))
+                                Label(isTrip ? "Share This Trip" : "Share This List", systemImage: "person.badge.plus")
+                                    .appFont(size: 16, weight: .semibold)
                             }
                             Spacer()
                         }
                     }
                     .disabled(isWorking)
                 } footer: {
-                    Text("\(list.name) and its \(list.items.count) item\(list.items.count == 1 ? "" : "s") will be uploaded to your ClearList account so invited members can sync it.")
+                    if isTrip {
+                        Text("\(list.name) and its ^[\(planCount) plan](inflect: true) will be uploaded to your ClearList account so invited members can sync it.")
+                    } else {
+                        Text("\(list.name) and its ^[\(list.items.count) item](inflect: true) will be uploaded to your ClearList account so invited members can sync it.")
+                    }
                 }
             }
             .styledRow()
         }
         .styledList()
+    }
+
+    /// Shows the failure alert, titled with what didn't happen and worded with why.
+    private func fail(_ title: LocalizedStringKey, _ message: String) {
+        errorTitle = title
+        errorMessage = message
+    }
+
+    private func fail(_ title: LocalizedStringKey, _ error: Error) {
+        fail(title, ErrorText.message(for: error))
     }
 
     private func shareNow() {
@@ -235,9 +288,10 @@ struct ShareListSheet: View {
                 let invite = try await engine.shareList(list, inviteRole: newInviteRole)
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 invites = [invite]
+                send(invite)
                 do { try await engine.refreshMembers(listID: listID) } catch { loadFailed = true }
             } catch {
-                errorMessage = error.localizedDescription
+                fail(isTrip ? "Couldn't Share Trip" : "Couldn't Share List", error)
             }
         }
     }
@@ -254,6 +308,9 @@ struct ShareListSheet: View {
                     inviteSection
                 }
                 membersSection
+                if showsAdmins, TripAIAdminRules.showsPrivacyRow(isAvailable: ai.isAvailable, state: aiState) {
+                    privacySection
+                }
                 if !recentActivity.isEmpty {
                     activitySection
                 }
@@ -267,7 +324,7 @@ struct ShareListSheet: View {
     private var loadErrorSection: some View {
         Section {
             Label("Couldn't load sharing details. Check your connection.", systemImage: "exclamationmark.triangle")
-                .font(.app(size: 14))
+                .appFont(size: 14)
                 .foregroundStyle(.secondary)
             Button("Try Again") {
                 Task { await loadSharedState() }
@@ -285,20 +342,24 @@ struct ShareListSheet: View {
 
             Menu {
                 Button { createInvite(role: "editor") } label: {
-                    Label("Can add & check items", systemImage: "pencil")
+                    Label(isTrip ? "Can add & edit plans" : "Can add & check items", systemImage: "pencil")
                 }
                 Button { createInvite(role: "viewer") } label: {
                     Label("View only", systemImage: "eye")
                 }
             } label: {
                 Label("New Invite Link", systemImage: "plus.circle.fill")
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
             }
             .disabled(isWorking)
         } header: {
             Text("Invite Links")
         } footer: {
-            Text("Each link can be used once, expires after 7 days, and stops working if you revoke it. The other person opens it and joins this list.")
+            if isTrip {
+                Text("Each link can be used once, expires after 7 days, and stops working if you revoke it. The other person opens it and joins this trip.")
+            } else {
+                Text("Each link can be used once, expires after 7 days, and stops working if you revoke it. The other person opens it and joins this list.")
+            }
         }
     }
 
@@ -309,27 +370,23 @@ struct ShareListSheet: View {
             : expiryLabel(for: invite)
         return HStack(spacing: 10) {
             Image(systemName: "link")
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(kind) link")
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
                 Text(detail)
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(kind) invite link")
             .accessibilityValue(detail)
             Spacer()
-            if let link = invite.joinURLString {
+            if invite.joinURLString != nil {
                 Button {
-                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                    OutgoingShare.present(
-                        urlString: link,
-                        message: "Tap to join \(list.name) on ClearList:"
-                    )
+                    send(invite)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.app(size: 15, weight: .semibold))
@@ -356,7 +413,7 @@ struct ShareListSheet: View {
                         try await engine.revokeInvite(invite)
                         invites.removeAll { $0.id == invite.id }
                     } catch {
-                        errorMessage = "Couldn't revoke the link, so it may still work. \(error.localizedDescription)"
+                        fail("Couldn't Revoke Link", "The link may still work. \(ErrorText.message(for: error))")
                     }
                 }
             } label: {
@@ -381,10 +438,18 @@ struct ShareListSheet: View {
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 // A load or Try Again running meanwhile may already have fetched it.
                 invites = ShareInviteList.inserting(invite, into: invites)
+                send(invite)
             } catch {
-                errorMessage = error.localizedDescription
+                fail("Couldn't Create Link", error)
             }
         }
+    }
+
+    /// The share sheet with an invite's link, as its row's send button opens it. A new link (Share This List, New
+    /// Invite Link) opens it at once (F3 §5); its row stays for sending again.
+    private func send(_ invite: ShareInvite) {
+        guard let link = invite.joinURLString, ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        OutgoingShare.present(urlString: link, message: "Tap to join \(list.name) on ClearList:")
     }
 
     // ── Members ────────────────────────────────────────────────────────────
@@ -393,7 +458,7 @@ struct ShareListSheet: View {
         Section {
             if members.isEmpty && !loadFailed {
                 Text("Loading members…")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
             }
             ForEach(members) { member in
@@ -403,25 +468,81 @@ struct ShareListSheet: View {
             Text("Members")
         }
         .confirmationDialog(
-            "Remove \(memberPendingRemoval?.displayName ?? "member")?",
+            "Remove \(memberPendingRemoval?.displayName ?? "Member")?",
             isPresented: .init(
                 get: { memberPendingRemoval != nil },
                 set: { if !$0 { memberPendingRemoval = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("Remove from List", role: .destructive) {
+            Button(isTrip ? "Remove from Trip" : "Remove from List", role: .destructive) {
                 guard let member = memberPendingRemoval else { return }
                 Task {
                     guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                     do { try await engine.removeMember(member, from: list) }
-                    catch { errorMessage = error.localizedDescription }
+                    catch { fail("Couldn't Remove Member", error) }
                 }
                 memberPendingRemoval = nil
             }
         } message: {
-            Text("They'll lose access immediately. Their copy moves to Archived on their devices as a read-only list.")
+            Text(isTrip ? "They'll lose access immediately. Their copy moves to Archive on their devices as a read-only trip."
+                        : "They'll lose access immediately. Their copy moves to Archive on their devices as a read-only list.")
         }
+        .confirmationDialog(adminDialog.title, isPresented: adminDialogShown, titleVisibility: .visible) {
+            Button(adminDialog.button) { applyAdminChange() }
+        } message: {
+            Text(adminDialog.message)
+        }
+        .confirmationDialog(MembershipText.transferTitle(transferTarget?.displayName ?? "Member"),
+                            isPresented: .init(get: { transferTarget != nil }, set: { if !$0 { transferTarget = nil } }),
+                            titleVisibility: .visible) {
+            Button(MembershipText.transferOwnership) { applyTransfer() }
+                .accessibilityIdentifier("transfer-ownership-confirm")
+        } message: {
+            Text(MembershipText.transferMessage(name: transferTarget?.displayName ?? "Member", list: list.name, isTrip: isTrip))
+        }
+    }
+
+    /// Hands the list over: the server makes this account an editor (a trip's admin), and its links stop working.
+    private func applyTransfer() {
+        guard let member = transferTarget else { return }
+        transferTarget = nil
+        Task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            do {
+                try await engine.transferOwnership(to: member, in: list)
+                invites = []
+            } catch {
+                fail(LocalizedStringKey(MembershipText.couldntTransfer), error)
+            }
+        }
+    }
+
+    /// What the viewer can do to a member's row: the server's members state decides when it has one; without it
+    /// only the owner manages members, as before, and the trip admin actions follow the AI state.
+    private func actions(for member: ListShareMember) -> [MembershipRules.Action] {
+        if let state = membersState, let row = state.member(member.userId) {
+            return MembershipRules.actions(member: row, me: myUserID, state: state,
+                                           adminSwitchOn: ai.isAvailable == true && aiState?.available == true)
+        }
+        var actions = MembershipRules.legacyActions(member: member.userId, role: member.role, me: myUserID, iAmOwner: isOwner)
+        guard showsAdmins, let state = aiState else { return actions }
+        let admin = TripAIAdminRules.actions(member: member.userId, role: member.role, me: myUserID, state: state).map { action -> MembershipRules.Action in
+            switch action {
+            case .make: return .makeAdmin
+            case .remove: return .removeAdmin
+            case .stepDown: return .stepDown
+            }
+        }
+        if let remove = actions.firstIndex(of: .remove) { actions.insert(contentsOf: admin, at: remove) } else { actions += admin }
+        return actions
+    }
+
+    private func badge(for member: ListShareMember) -> String? {
+        if let state = membersState, let row = state.member(member.userId) {
+            return MembershipRules.badge(for: row, state: state)
+        }
+        return showsAdmins ? aiState.flatMap { TripAIAdminRules.badge(for: member.userId, state: $0) } : nil
     }
 
     private func memberRow(_ member: ListShareMember) -> some View {
@@ -429,6 +550,9 @@ struct ShareListSheet: View {
         let isOnline = onlineIDs.contains(member.userId)
         let name = member.displayName ?? "Member"
         let shownName = isMe ? "\(name) (You)" : name
+        // A badge that only repeats the role ("Owner" on a list) is left to the role line.
+        let badge = badge(for: member).flatMap { $0 == roleLabel(member.role) ? nil : $0 }
+        let actions = actions(for: member)
 
         return HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
@@ -444,44 +568,148 @@ struct ShareListSheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(shownName)
-                    .font(.app(size: 15, weight: .medium))
+                    .appFont(size: 15, weight: .medium)
+                if let badge {
+                    Text(badge)
+                        .appFont(size: 12, weight: .semibold)
+                        .foregroundStyle(Theme.current.textSecondary)
+                        .accessibilityIdentifier("trip-admin-badge")
+                }
+                // The green dot on the avatar says online; green words were 2.2:1.
                 Text(isOnline ? "Online now" : roleLabel(member.role))
-                    .font(.app(size: 12))
-                    .foregroundStyle(isOnline ? .green : .secondary)
+                    .appFont(size: 12)
+                    .foregroundStyle(Theme.current.textSecondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(shownName), \(roleLabel(member.role))")
+            .accessibilityLabel([shownName, badge, roleLabel(member.role)].compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue(isOnline ? "Online now" : "")
 
             Spacer()
 
-            if isOwner && !isMe {
+            if !actions.isEmpty {
                 Menu {
-                    Button { setRole(member, to: "editor") } label: {
-                        Label("Can add & check items", systemImage: member.role == "editor" ? "checkmark" : "pencil")
-                    }
-                    Button { setRole(member, to: "viewer") } label: {
-                        Label("View only", systemImage: member.role == "viewer" ? "checkmark" : "eye")
-                    }
-                    Divider()
-                    Button(role: .destructive) { memberPendingRemoval = member } label: {
-                        Label("Remove from List", systemImage: "person.badge.minus")
+                    ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                        if action == .remove, index > 0 { Divider() }
+                        actionButton(action, member: member)
                     }
                 } label: {
                     Text(roleLabel(member.role))
-                        .font(.app(size: 12, weight: .semibold))
+                        .appFont(size: 12, weight: .semibold)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.systemFill, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                // A 44 pt tap target that reaches into the row's padding, so the row stays its height.
+                .padding(.vertical, -5)
                 .accessibilityLabel("Manage \(name)")
                 .accessibilityValue(roleLabel(member.role))
             } else {
                 Text(roleLabel(member.role))
-                    .font(.app(size: 12, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(_ action: MembershipRules.Action, member: ListShareMember) -> some View {
+        let title = MembershipRules.title(action, isTrip: isTrip)
+        let id = MembershipRules.identifier(action)
+        switch action {
+        case .makeEditor:
+            Button { setRole(member, to: "editor") } label: {
+                Label(title, systemImage: member.role == "editor" ? "checkmark" : "pencil")
+            }
+            .accessibilityIdentifier(id)
+        case .makeViewer:
+            Button { setRole(member, to: "viewer") } label: {
+                Label(title, systemImage: member.role == "viewer" ? "checkmark" : "eye")
+            }
+            .accessibilityIdentifier(id)
+        case .makeAdmin, .removeAdmin, .stepDown:
+            Button { adminChange = AdminChange(member: member, action: Self.adminAction(action)) } label: {
+                Label(title, systemImage: action == .makeAdmin ? "person.badge.shield.checkmark" : "person.badge.minus")
+            }
+            .accessibilityIdentifier(id)
+        case .transfer:
+            Button { transferTarget = member } label: {
+                Label(title, systemImage: "person.crop.circle.badge.checkmark")
+            }
+            .accessibilityIdentifier(id)
+        case .remove:
+            Button(role: .destructive) { memberPendingRemoval = member } label: {
+                Label(title, systemImage: "person.badge.minus")
+            }
+            .accessibilityIdentifier(id)
+        }
+    }
+
+    private static func adminAction(_ action: MembershipRules.Action) -> TripAIAdminRules.Action {
+        switch action {
+        case .removeAdmin: return .remove
+        case .stepDown: return .stepDown
+        default: return .make
+        }
+    }
+
+    // ── Trip admins and AI planning privacy (AI trips I3) ──────────────────
+
+    private var adminDialogShown: Binding<Bool> {
+        .init(get: { adminChange != nil }, set: { if !$0 { adminChange = nil } })
+    }
+
+    private var adminDialog: (title: String, message: String, button: String) {
+        guard let change = adminChange else { return ("", "", "") }
+        let text = TripAIAdminRules.confirmation(change.action, name: change.member.displayName ?? "Member", role: change.member.role)
+        return (text.title, text.message, TripAIAdminRules.title(change.action))
+    }
+
+    private func applyAdminChange() {
+        guard let change = adminChange, let member = UUID(uuidString: change.member.userId) else { return }
+        let enabled = change.action == .make
+        adminChange = nil
+        Task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            if await ai.perform(.setAdmin(member: member, enabled: enabled), trip: list.id) == nil {
+                fail(LocalizedStringKey(TripAIText.couldntChangeAdmin), ai.error(list.id)?.message ?? TripAIText.tryAgain)
+            }
+            // Promoting a viewer makes them an editor too: read the members again.
+            try? await engine.refreshMembers(listID: list.id)
+        }
+    }
+
+    private var privacySection: some View {
+        Section {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(TripAIText.planningPrivacy).appFont(size: 15, weight: .medium)
+                    Text(TripAIText.planningPrivacyDetail)
+                        .appFont(size: 12)
+                        .foregroundStyle(Theme.current.textSecondary)
+                }
+                Spacer(minLength: 8)
+                Button(TripAIText.revoke, role: .destructive) { showRevokeConfirm = true }
+                    .buttonStyle(.bordered)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("\(TripAIText.revoke), \(TripAIText.planningPrivacy)")
+                    .accessibilityIdentifier("trip-ai-revoke")
+            }
+            .accessibilityIdentifier("trip-ai-privacy")
+        }
+        .confirmationDialog(TripAIText.revokeTitle, isPresented: $showRevokeConfirm, titleVisibility: .visible) {
+            Button(TripAIText.revoke, role: .destructive) {
+                Task {
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                    if await ai.perform(.revokeConsent, trip: list.id) == nil {
+                        fail(LocalizedStringKey(TripAIText.couldntRevoke), ai.error(list.id)?.message ?? TripAIText.tryAgain)
+                    }
+                }
+            }
+        } message: {
+            Text(TripAIText.revokeNote)
         }
     }
 
@@ -497,7 +725,7 @@ struct ShareListSheet: View {
         Task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             do { try await engine.updateRole(of: member, to: role, in: list) }
-            catch { errorMessage = error.localizedDescription }
+            catch { fail("Couldn't Change Role", error) }
         }
     }
 
@@ -508,14 +736,14 @@ struct ShareListSheet: View {
             ForEach(recentActivity) { entry in
                 HStack(spacing: 8) {
                     Text(entry.collaboratorName)
-                        .font(.app(size: 14, weight: .semibold))
+                        .appFont(size: 14, weight: .semibold)
                     Text(entry.description)
-                        .font(.app(size: 14))
-                        .lineLimit(1)
+                        .appFont(size: 14)
+                        .lineLimit(2)
                     Spacer()
                     Text(entry.timestamp.relativeFormatted)
-                        .font(.app(size: 12))
-                        .foregroundStyle(.tertiary)
+                        .appFont(size: 12)
+                        .foregroundStyle(Theme.current.textTertiary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -534,8 +762,9 @@ struct ShareListSheet: View {
                 } label: {
                     Label("Stop Sharing", systemImage: "person.2.slash")
                 }
+                .accessibilityIdentifier("share-stop-sharing")
                 .confirmationDialog(
-                    "Stop sharing \"\(list.name)\"?",
+                    "Stop Sharing “\(list.name)”?",
                     isPresented: $showStopSharingConfirm,
                     titleVisibility: .visible
                 ) {
@@ -546,39 +775,88 @@ struct ShareListSheet: View {
                                 try await engine.stopSharing(list)
                                 dismiss()
                             } catch {
-                                errorMessage = error.localizedDescription
+                                fail("Couldn't Stop Sharing", error)
                             }
                         }
                     }
                 } message: {
-                    Text("All members lose access. You keep this list; members keep a read-only copy in their Archived lists.")
+                    Text(isTrip ? "All members lose access. You keep this trip; members keep a read-only copy in their Archive."
+                                : "All members lose access. You keep this list; members keep a read-only copy in their Archive.")
                 }
-            } else {
+            }
+            if leaveMode != .hidden {
                 Button(role: .destructive) {
-                    showLeaveConfirm = true
+                    startLeave()
                 } label: {
-                    Label("Leave List", systemImage: "rectangle.portrait.and.arrow.right")
+                    Label(MembershipText.leaveButton(isTrip: isTrip), systemImage: "rectangle.portrait.and.arrow.right")
                 }
+                .accessibilityIdentifier("share-leave")
                 .confirmationDialog(
-                    "Leave \"\(list.name)\"?",
+                    MembershipText.leaveTitle(list.name),
                     isPresented: $showLeaveConfirm,
                     titleVisibility: .visible
                 ) {
-                    Button("Leave List", role: .destructive) {
+                    Button(MembershipText.leaveButton(isTrip: isTrip), role: .destructive) {
                         Task {
                             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                             do {
                                 try await engine.leaveList(list)
                                 dismiss()
                                 onLeave()
+                            } catch let error as MembershipError where error.refusal == .soleMember {
+                                // The server's backstop: nobody else is on it, so leaving means deleting.
+                                showDeleteConfirm = true
                             } catch {
-                                errorMessage = error.localizedDescription
+                                fail(LocalizedStringKey(MembershipText.couldntLeave(isTrip: isTrip)), error)
                             }
                         }
                     }
+                    .accessibilityIdentifier("share-leave-confirm")
                 } message: {
-                    Text("The list will be removed from your device. The owner and other members keep it.")
+                    Text(leaveMessage)
                 }
+                .confirmationDialog(
+                    MembershipText.deleteTitle(list.name),
+                    isPresented: $showDeleteConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button(MembershipText.deleteButton(isTrip: isTrip), role: .destructive) {
+                        Task {
+                            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                            do {
+                                try await engine.deleteList(list)
+                                dismiss()
+                                onLeave()
+                            } catch {
+                                fail(LocalizedStringKey(MembershipText.couldntDelete(isTrip: isTrip)), error)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("share-leave-delete-confirm")
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(MembershipText.deleteMessage(isTrip: isTrip))
+                }
+            }
+        }
+    }
+
+    /// The Leave dialog's words: an owner's names who takes over, a member's is unchanged.
+    private var leaveMessage: String {
+        guard isOwner else { return MembershipText.memberLeaveMessage(isTrip: isTrip) }
+        return MembershipText.ownerLeaveMessage(successor: membersState?.successor?.displayName ?? "Someone", isTrip: isTrip)
+    }
+
+    /// An owner's leave reads the members first, so the dialog names the person who would take over now (and, if
+    /// nobody could, the button turns off instead of asking).
+    private func startLeave() {
+        guard isOwner else { showLeaveConfirm = true; return }
+        Task {
+            try? await engine.refreshMembers(listID: list.id)
+            switch leaveMode {
+            case .available: showLeaveConfirm = true
+            case .deletes: showDeleteConfirm = true
+            case .hidden: break
             }
         }
     }

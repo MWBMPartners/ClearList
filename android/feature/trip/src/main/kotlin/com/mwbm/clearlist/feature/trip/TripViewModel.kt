@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.common.TripAiStamp
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.BookingWriter
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.OptimiseEdits
@@ -13,21 +15,28 @@ import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TravelMatrix
+import com.mwbm.clearlist.core.data.TripAiAction
 import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripAiPlacement
+import com.mwbm.clearlist.core.featureslogic.TripAiSnapshot
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -51,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -71,6 +81,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 import java.time.Clock
 import java.time.ZoneId
 import java.util.Locale
@@ -111,6 +122,7 @@ public class TripViewModel
         private val exportFiles: ExportFiles,
         private val billsSource: ListBillsSource,
         private val votesSource: TripVotesSource,
+        private val aiSource: TripAiSource,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -170,6 +182,17 @@ public class TripViewModel
 
         private fun voteShape(lists: List<ClearList>): List<Any?> = lists.map { listOf(it.id, it.isSharedRemotely, it.shareRole) }
 
+        /**
+         * The trip's AI state when AI suggestions show at all (iOS `TripAIScreen.state`: the probe says present and the state is
+         * available, or it already holds drafts to show), and whether an action is under way.
+         */
+        private val aiUi: Flow<TripAiUi> =
+            combine(aiSource.isAvailable, aiSource.state(rootId), aiSource.isBusy(rootId)) { available, held, busy ->
+                TripAiUi(held?.takeIf { TripAiPlacement.shows(available, it) }, busy, available, aiSource.isSignedIn)
+            }.distinctUntilChanged()
+
+        private val extras: Flow<Pair<TripVotes, TripAiUi>> = combine(votes, aiUi, ::Pair)
+
         public val state: StateFlow<TripState> =
             combine(
                 combine(tree, plans, ::Pair),
@@ -185,9 +208,10 @@ public class TripViewModel
                     settings.flow(AppSetting.DEFAULT_TRAVEL_MODE),
                     travel.revision,
                     zoneChanges.changes().onStart { emit(Unit) },
-                    votes,
-                ) { travelMode, travelRevision, _, votes -> Triple(travelMode, travelRevision, votes) },
-            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, votes) ->
+                    extras,
+                ) { travelMode, travelRevision, _, (votes, ai) -> Triple(travelMode, travelRevision, votes to ai) },
+            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, voteAndAi) ->
+                val (votes, ai) = voteAndAi
                 val byId = lists.associateBy { it.id }
                 val uis =
                     lists
@@ -229,6 +253,7 @@ public class TripViewModel
                     alert = overlay.alert,
                     activity = activity[byId[rootId]?.id ?: rootId].orEmpty(),
                     votes = votes,
+                    ai = ai,
                     isGone = lists.none { it.id == rootId },
                     now = clock.instant(),
                     deviceZone = zone,
@@ -298,7 +323,7 @@ public class TripViewModel
             viewModelScope.launch { repository.deleteItem(stop, itemId) }
         }
 
-        /** "Move to Day…", a drop on a header or chip, "Move to Ideas" (iOS `moveToDay`). */
+        /** "Move to Day", a drop on a header or chip, "Move to Ideas" (iOS `moveToDay`). */
         public fun moveToDay(
             stopId: UUID,
             itemId: UUID,
@@ -309,6 +334,43 @@ public class TripViewModel
             val current = state.value
             val before = current.items(stopId)
             val after = TripPlanEdits.move(before, itemId, day, current.zone(stop), current.shiftLater)
+            viewModelScope.launch { write(stop, before, after) }
+        }
+
+        /**
+         * A plan's start from the card's time or "Set Time…" (F2 §4.1; iOS `TripPlanOps.setTime`): a minute of its day in the
+         * stop's zone, or null to clear it, by the rule Item Details uses (`TripPlanEdits.setTime`).
+         */
+        public fun setTime(
+            stopId: UUID,
+            itemId: UUID,
+            minute: Int?,
+        ) {
+            val stop = stop(stopId) ?: return
+            if (!state.value.access.canEdit) return
+            val current = state.value
+            val before = current.items(stopId)
+            val after = TripPlanEdits.setTime(before, itemId, minute, current.zone(stop), current.shiftLater)
+            viewModelScope.launch { write(stop, before, after) }
+        }
+
+        /**
+         * An idea suggestion tapped above a day's add bar (F2 §3.3; iOS `TripPlanOps.planIdea`): the idea moves to [day],
+         * keeping its remembered time of day, and takes [minute] when the bar's text had a time. One write.
+         */
+        public fun planIdea(
+            stopId: UUID,
+            itemId: UUID,
+            day: String,
+            minute: Int?,
+        ) {
+            val stop = stop(stopId) ?: return
+            if (!state.value.access.canEdit) return
+            val current = state.value
+            val zone = current.zone(stop)
+            val before = current.items(stopId)
+            val moved = TripPlanEdits.move(before, itemId, day, zone, current.shiftLater)
+            val after = if (minute != null) TripPlanEdits.setTime(moved, itemId, minute, zone, current.shiftLater) else moved
             viewModelScope.launch { write(stop, before, after) }
         }
 
@@ -358,7 +420,7 @@ public class TripViewModel
             viewModelScope.launch { write(stop, before, after) }
         }
 
-        /** "Move to Stop…": a copy in the target (its day kept when the target has it) and a delete, then the target's day re-flowed. */
+        /** "Move to Stop": a copy in the target (its day kept when the target has it) and a delete, then the target's day re-flowed. */
         public fun moveToStop(
             fromId: UUID,
             itemId: UUID,
@@ -447,6 +509,29 @@ public class TripViewModel
             viewModelScope.launch {
                 val stop = trips.addStop(form.name, form.place, form.firstDay, form.lastDay, parent) ?: return@launch
                 if (hadPlans) prompt.value = FirstStopPrompt(stop.id, stop.name, parent.id)
+            }
+        }
+
+        /**
+         * Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md; iOS `StopDetailsSheet.saveStay`): the hotel's check-in at 15:00 on
+         * the first night and check-out at 11:00 on the last, in the stop's zone, named as booking import names them and written
+         * through its writer (bounds and day order alike). Nothing without a name or a night inside the stop's days. F8 §3: the
+         * sheet's stop suggestions are counted on this device once it is written; nothing is sent.
+         */
+        public fun addStay(
+            stopId: UUID,
+            form: StopForm,
+        ) {
+            val current = state.value
+            val stop = current.list(stopId) ?: return
+            val first = form.firstDay ?: return
+            val last = form.lastDay ?: return
+            if (!TripStay.canAdd(DateRangePick(first, last), current.days(stop))) return
+            val drafts = TripStay.drafts(form.name, form.place, first, last, current.zone(stop), stop.id.toString().lowercase(Locale.ROOT))
+            if (drafts.isEmpty()) return
+            viewModelScope.launch {
+                BookingWriter(repository, trips, store, deviceZone::current, clock::instant).addPlans(stop, drafts)
+                SuggestionTallyStore.record(settings, form.suggestions)
             }
         }
 
@@ -777,6 +862,66 @@ public class TripViewModel
             viewModelScope.launch { votesSource.setVote(voted, itemId, stopId) }
         }
 
+        /**
+         * A trip screen appeared (or the app came back to the foreground): the trip's AI state is polled, one poller however many
+         * screens ask, and read once now (iOS `TripAIVisibility.begin`).
+         */
+        public fun aiBegin() {
+            aiSource.startPolling(rootId)
+            viewModelScope.launch { aiSource.open(rootId) }
+        }
+
+        public fun aiEnd() {
+            aiSource.stopPolling(rootId)
+        }
+
+        /**
+         * A decision on the trip's drafts (iOS `TripAIDraftRow.run`): the store does it online and holds the state it leaves; a
+         * local trip's snapshot goes with an accept or an edit. The server step outlives the screen, as iOS's `Task` does. A refusal
+         * has made the store read the state again; `checks_required` is the question to put to the person.
+         */
+        internal suspend fun aiPerform(action: TripAiAction): TripAiResult =
+            work
+                .async {
+                    val outcome = aiSource.perform(action, rootId) { aiSnapshot() }
+                    TripAiResult.of(action, outcome, if (outcome == null) aiSource.error(rootId) else null)
+                }.await()
+
+        /**
+         * What the Suggest Itinerary sheet reads (iOS `TripAISheet.init`): the trip as a snapshot, whether a shared trip still has unsent
+         * plans, a member's name; its server steps run on [work], so closing the sheet doesn't cancel them.
+         */
+        internal fun aiSheetPorts(): TripAiSheetPorts =
+            TripAiSheetPorts(
+                source = aiSource,
+                snapshot = {
+                    val current = state.value
+                    val root = current.root ?: error("a trip with no root")
+                    TripAiSnapshot.snapshot(root, current.lists, current.items)
+                },
+                hasUnsent = {
+                    val current = state.value
+                    val root = current.root
+                    root != null &&
+                        root.isSharedRemotely &&
+                        TripTree.tree(root.id, current.lists).any { engine.hasUnsentItems(it.id) }
+                },
+                memberName = { id ->
+                    val wanted = TripAiStamp.lower(id)
+                    engine.members.value[rootId]
+                        .orEmpty()
+                        .firstOrNull { it.userId.lowercase() == wanted }
+                        ?.displayName
+                },
+                launch = { block -> work.launch { block() } },
+            )
+
+        private fun aiSnapshot(): JsonObject? {
+            val current = state.value
+            val root = current.root ?: return null
+            return TripAiSnapshot.make(root, current.lists, current.items)
+        }
+
         /** The pick banner's close button: hidden for that bill for good (iOS `BillBannerStore.dismiss`). */
         public fun dismissBillPick(bill: UUID) {
             viewModelScope.launch { billsSource.dismiss(bill) }
@@ -958,8 +1103,12 @@ public class TripViewModel
             date: String,
         ): List<WeatherHour>? = weather.hours(request, date)
 
-        public fun placeQuery(text: String) {
-            places.setQuery(text)
+        /** Find a Place's text; [near] centres the search on a point (F7 §3: Add Stay's leg). */
+        public fun placeQuery(
+            text: String,
+            near: TravelPoint? = null,
+        ) {
+            places.setQuery(text, near)
         }
 
         public suspend fun resolvePlace(suggestion: PlaceSearch.Suggestion): Place? = places.resolve(suggestion)

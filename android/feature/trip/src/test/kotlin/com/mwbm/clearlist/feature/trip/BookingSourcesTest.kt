@@ -80,12 +80,47 @@ class BookingSourcesTest {
                 "booking-edit-stop",
                 "booking-edit-include",
                 "booking-edit-done",
+                // F8 §2: a hotel near another stop than its dates.
+                "booking-edit-near-stop",
             )
         val code = kotlin(*screens.toTypedArray()) + File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
         assertEquals(emptyList<String>(), design.filter { !code.contains("\"$it\"") })
-        for (numbered in listOf("booking-stop-", "booking-row-", "booking-row-toggle-", "booking-row-edit-", "booking-duplicate-")) {
+        val numberedTags =
+            listOf("booking-stop-", "booking-row-", "booking-row-toggle-", "booking-row-edit-", "booking-duplicate-", "booking-near-stop-")
+        for (numbered in numberedTags) {
             assertTrue(numbered, code.contains("\"$numbered$"))
         }
+    }
+
+    /**
+     * F8 §2 (docs/plans/designs/F8-suggestions-you-can-trust.md): a hotel near another stop than its dates says so on its row and
+     * aloud, TalkBack offers the move, and the editor has it one tap away with a note, in iOS's words.
+     */
+    @Test
+    fun `a hotel near another stop is pointed out in iOS's words`() {
+        val review = swift("ViewsBookingReviewView.swift")
+        val service = swift("ServicesBookingImportService.swift")
+        val strings = File("src/main/res/values/strings.xml").readText()
+        for ((swiftText, file, xml) in listOf(
+            Triple("Text(verbatim: \"Near \\(nearStop): check the stop\")", review, "Near %1\$s: check the stop"),
+            // iOS appends to the label; Android's one string takes the label too, so a translation can order it.
+            Triple("text += \", near \\(nearStop): check the stop\"", service, "%1\$s, near %2\$s: check the stop"),
+            Triple("Text(verbatim: \"Move to \\(near.name)\")", review, "Move to %1\$s"),
+            Triple(
+                "Text(verbatim: \"The hotel is near \\(near.name), not the stop its dates are in.\")",
+                review,
+                "The hotel is near %1\$s, not the stop its dates are in.",
+            ),
+        )) {
+            assertTrue("$swiftText isn't in the Swift", file.contains(swiftText))
+            assertTrue("$xml isn't a string", strings.contains(">$xml</string>"))
+        }
+        // The row's action and the editor's button do the same: the rule's move, check-in and check-out together.
+        assertEquals(2, Regex("""model\.mutate \{ \$0\.moveToNearStop\(""").findAll(review).count())
+        val code = kotlin(*screens.toTypedArray())
+        assertEquals(2, Regex("""actions\.moveToNearStop\(""").findAll(code).count())
+        assertTrue(code.contains("public fun moveToNearStop(key: String): Unit = change { it.moveToNearStop(key) }"))
+        assertTrue(code.contains("BookingRowText.spokenLabel(resources, draft, target, locale, near?.name)"))
     }
 
     @Test
@@ -93,6 +128,10 @@ class BookingSourcesTest {
         // iOS: `Text("...")` reads markdown and makes links tappable, so the screens use `Text(verbatim:)`.
         val review = swift("ViewsBookingReviewView.swift")
         assertTrue(review.contains("Text(verbatim: draft.name)"))
+        // The toast inflects its count alone ("1 plan", "3 plans"): the trip's name stays out of the Markdown around it.
+        val service = swift("ServicesBookingImportService.swift")
+        assertTrue(service.contains("AttributedString(localized: \"^[\\(count) plan](inflect: true)\")"))
+        assertTrue(service.contains("return \"Added \\(plans) to \\(trip)\""))
         // Android: nothing in the booking screens builds styled, linked or HTML text, or lets the system find links in it.
         val banned =
             listOf(
@@ -146,5 +185,17 @@ class BookingSourcesTest {
         ) {
             assertTrue(message, kotlin.contains("\"$message\""))
         }
+    }
+
+    /** The "Add to" section's row says "Trip", so the header isn't said twice (UI clean-up pass 2). */
+    @Test
+    fun `the trip row under Add to says Trip, as on iOS`() {
+        val review = swift("ViewsBookingReviewView.swift")
+        assertTrue(review.contains("Section(\"Add to\") {"))
+        assertTrue(review.contains("Picker(\"Trip\", selection:"))
+        val strings = File("src/main/res/values/strings.xml").readText()
+        assertTrue(strings.contains("<string name=\"booking_add_to\">Add to</string>"))
+        assertTrue(strings.contains("<string name=\"booking_target_row\">Trip</string>"))
+        assertTrue(kotlin("BookingReviewScreen.kt").contains("stringResource(R.string.booking_target_row)"))
     }
 }

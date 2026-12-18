@@ -1248,13 +1248,13 @@ class ListRepositoryTest {
                 ),
                 found,
             )
-            assertEquals(RecipeFetch.Failed("No recipe data found on this page."), imports.fetch("example.com/blog"))
-            assertEquals(RecipeFetch.Failed("Could not parse the recipe data."), imports.fetch("https://example.com/huge"))
+            assertEquals(RecipeFetch.Failed("No recipe found on this page."), imports.fetch("example.com/blog"))
+            assertEquals(RecipeFetch.Failed("Couldn't read the recipe on this page."), imports.fetch("https://example.com/huge"))
             assertEquals(
-                RecipeFetch.Failed("Could not fetch the page: The Internet connection appears to be offline."),
+                RecipeFetch.Failed("Couldn't load the page. Check your connection and try again."),
                 imports.fetch("example.com/offline"),
             )
-            assertEquals(RecipeFetch.Failed("The URL is not valid."), imports.fetch("http://example.com/pesto"))
+            assertEquals(RecipeFetch.Failed("That link isn't valid."), imports.fetch("http://example.com/pesto"))
             assertEquals(listOf("http://example.com/pesto"), asked)
         }
 
@@ -1447,7 +1447,7 @@ class ListRepositoryTest {
         runTest {
             val app = start { put(personal) }
             for ((failure, message) in listOf(
-                UnknownHostException("Unable to resolve host") to "The Internet connection appears to be offline.",
+                UnknownHostException("Unable to resolve host") to "Check your connection and try again.",
                 SupabaseError.Http(404, "Recipe not found (code: ZZZZ)") to "Supabase error 404: Recipe not found (code: ZZZZ)",
             )) {
                 val links =
@@ -1527,7 +1527,7 @@ class ListRepositoryTest {
 
             assertNotNull(app.list(shared))
             assertFalse(deleter.isHidden(shared))
-            assertEquals("“Party” is still on this device. offline", deleter.state.value.errorMessage)
+            assertEquals("“Party” is still on this device. Check your connection and try again.", deleter.state.value.errorMessage)
         }
 
     @Test

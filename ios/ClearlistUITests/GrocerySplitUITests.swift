@@ -12,7 +12,7 @@ final class GrocerySplitUITests: XCTestCase {
 
     // MARK: Tests
 
-    /// Save Receipt ▸ Skip check-off ▸ "Split this shop?" ▸ Split Receipt: the editor lists who had what (Milk Sam's, Eggs
+    /// Save Receipt ▸ Skip check-off ▸ "Split This Shop?" ▸ Split Receipt: the editor lists who had what (Milk Sam's, Eggs
     /// Jo's, Bread nobody's, 2 of 3 matched), Save Bill opens the claim screen, Done closes everything; then Receipt
     /// details ▸ Split This Receipt says it is already split, and Open Split shows that bill rather than making a second.
     @MainActor
@@ -68,7 +68,7 @@ final class GrocerySplitUITests: XCTestCase {
         XCTAssertTrue(again.waitForExistence(timeout: 10), "Receipt details offers Split This Receipt")
         reveal(again, in: app)
         again.tap()
-        let alert = app.alerts["This receipt is already split."]
+        let alert = app.alerts["Receipt Already Split"]
         XCTAssertTrue(alert.waitForExistence(timeout: 10), "It isn't split a second time")
         capture("Receipt already split", app: app)
         alert.buttons["Open Split"].firstMatch.tap()
@@ -85,7 +85,7 @@ final class GrocerySplitUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 20), "The review of the read receipt opens")
         save.tap()
         skipCheckOff(in: app)
-        let offer = app.alerts["Split this shop?"]
+        let offer = app.alerts["Split This Shop?"]
         XCTAssertTrue(offer.waitForExistence(timeout: 10), "A shared list you can bill gets the offer")
         XCTAssertTrue(offer.staticTexts["Items go to whoever they're assigned to, or whoever added them. You can check before saving."].exists)
         offer.buttons["Not Now"].firstMatch.tap()
@@ -132,7 +132,7 @@ final class GrocerySplitUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 20), "The review of the read receipt opens")
         save.tap()
         skipCheckOff(in: app)
-        let offer = app.alerts["Split this shop?"]
+        let offer = app.alerts["Split This Shop?"]
         XCTAssertTrue(offer.waitForExistence(timeout: 10), "A shared list you can bill gets the offer")
         capture("Split this shop", app: app)
         offer.buttons["Split Receipt"].firstMatch.tap()
@@ -141,7 +141,7 @@ final class GrocerySplitUITests: XCTestCase {
     /// Milk and Eggs match the list, so check-off asks first; the split follows its answer.
     @MainActor
     private func skipCheckOff(in app: XCUIApplication) {
-        let checkOff = app.alerts["Check off grocery items?"]
+        let checkOff = app.alerts["Check Off Grocery Items?"]
         XCTAssertTrue(checkOff.waitForExistence(timeout: 10), "The matching items are offered for check-off first")
         checkOff.buttons["Skip"].firstMatch.tap()
     }

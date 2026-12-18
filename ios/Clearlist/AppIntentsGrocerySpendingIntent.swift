@@ -26,9 +26,8 @@ struct GrocerySpendingIntent: AppIntent {
         }
 
         let amount = summary.thisMonthTotal.asCurrency
-        let trips = summary.thisMonthTripCount
-        let tripsText = trips == 1 ? "1 shopping trip" : "\(trips) shopping trips"
+        let shops = String(AttributedString(localized: "^[\(summary.thisMonthTripCount) shop](inflect: true)").characters)
 
-        return .result(dialog: "You've spent \(amount) on groceries this month across \(tripsText).")
+        return .result(dialog: "You've spent \(amount) on groceries this month across \(shops).")
     }
 }

@@ -74,11 +74,20 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/FoldLayoutUITests -only-testing:ClearlistUITests/WideLayoutUITests \
     -only-testing:ClearlistUITests/DuoBarsUITests -only-testing:ClearlistUITests/TravelUITests \
     -only-testing:ClearlistUITests/ScreenSmokeUITests \
+    -only-testing:ClearlistUITests/FewerTapsUITests \
+    -only-testing:ClearlistUITests/ItineraryFirstUITests \
+    -only-testing:ClearlistUITests/TripSetupUITests \
+    -only-testing:ClearlistUITests/TripAIUITests -only-testing:ClearlistUITests/TripAISheetUITests \
+    -only-testing:ClearlistUITests/MembershipUITests \
+    -only-testing:ClearlistUITests/InboxUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testIconAndColourChangesAListsIcon \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testItemEmojiIsPickedRememberedAndForgotten \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testItemNotesStayAboveKeyboard \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testItemNotesEditingTheMiddleKeepsPosition \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testCompactQuickAddAddsToThePickedList \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testNewListSuggestsAKindFromItsName \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testStylePickerRestylesTheWholeApp \
     -derivedDataPath "$check_output/DerivedData" \

@@ -148,22 +148,22 @@ class ShoppingFlowTest {
         return groceries.id
     }
 
+    /** With no other grocery list to combine, Start Shopping opens shopping mode at once, with no sheet (F3 §2). */
     private fun startShopping() {
         waitFor { shows("Start Shopping") }
         compose.onNode(hasText("Start Shopping") and hasClickAction()).performClick()
-        waitFor { compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("start-shopping-solo").performClick()
         waitFor { shoppingShows() }
+        assertTrue(compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isEmpty())
     }
 
     /**
      * The shopping step of iOS ClearlistUITests `testCreateCollectAndPersistShoppingList`: with Milk collected and
-     * Bread to get, Start Shopping, then the sheet's solo start, opens shopping mode at "1 of 2 items"; closing it
-     * goes back to the list. Then, as a shop goes on: Bread collected there is stored and bought, and Done Shopping's
-     * Finish closes shopping mode.
+     * Bread to get, and no other grocery list, Start Shopping opens shopping mode at once at "1 of 2 items"; closing it
+     * goes back to the list. Then, as a shop goes on: Bread collected there is stored and bought, the last thing to get,
+     * so the summary opens at once (F3 §17) and Keep Shopping goes back; Done Shopping's Finish closes shopping mode.
      */
     @Test
-    fun `Start Shopping opens its sheet, whose solo start opens shopping mode, which closes back to the list`() {
+    fun `Start Shopping with nothing to combine opens shopping mode at once, which closes back to the list`() {
         runBlocking { settings.set(AppSetting.SKIPPED_AUTH, true) }
         launch()
         val listId = milkAndBread()
@@ -193,6 +193,10 @@ class ShoppingFlowTest {
         waitFor { shows("2 of 2 items") }
         assertTrue(runBlocking { items.items("", listId) }.all { it.isChecked })
         waitFor { runBlocking { purchases.all() }.any { it.itemName == "bread" && it.listName == "Groceries" } }
+        // F3 §17: Bread was the last thing to get, so the summary is up at once; Keep Shopping goes back to the shop.
+        waitFor { shows("items collected") }
+        compose.onNodeWithText("Keep Shopping").performClick()
+        waitFor { !shows("items collected") }
 
         compose.onNodeWithText("Done Shopping").performClick()
         waitFor { shows("items collected") }
@@ -259,8 +263,10 @@ class ShoppingFlowTest {
         waitFor { runBlocking { purchases.all() }.count { it.itemName == "bread" } == 2 }
 
         compose.onNodeWithText("Done Shopping").performClick()
-        waitFor { shows("Shopping Complete!") }
-        compose.onNodeWithText("From 2 lists").assertExists()
+        // The summary says what was collected, as the solo one does (the UI clean-up dropped "Shopping Complete!").
+        waitFor { shows("From 2 lists") }
+        compose.onNodeWithText("1 of 2").assertExists()
+        compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("Finish").performClick()
         waitFor { !shoppingShows() }
         compose.onNodeWithTag("add-item").assertExists()

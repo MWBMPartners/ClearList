@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.featureslogic.CombinedItem
 import com.mwbm.clearlist.core.featureslogic.CombinedShoppingContent
 import com.mwbm.clearlist.core.featureslogic.CombinedShoppingSession
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.ShoppingItemOrdering
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 import com.mwbm.clearlist.core.featureslogic.ShoppingSnapshot
@@ -278,7 +279,8 @@ public class CombinedShoppingViewModel
          * A swipe right on the merged row [rowId]: every list it comes from has it collected, signed with the user's
          * name (iOS `session.checkItem(item, userName: myName)`), a purchase recorded on each grocery list, and its
          * aisle joins the trip's route. It stays on screen washed green for half a second. Nothing for a row already
-         * collected or one this user can no longer edit.
+         * collected or one this user can no longer edit. The last row still to get opens Done Shopping's summary at once
+         * (F3 §17); a collaborator's tick doesn't come through here, so it never does.
          */
         public fun collect(rowId: String) {
             val read = snapshot.value ?: return
@@ -290,6 +292,12 @@ public class CombinedShoppingViewModel
             checkOffSequence = checkOffSequence.afterCollecting(row.category)
             viewModelScope.launch {
                 write(row, changed, checked = true)
+                // F3 §17 (iOS `checkItem`): the last thing to get, collected: the summary at once, over the lists as stored
+                // now (Keep Shopping goes back).
+                val stored = ShoppingSnapshot(read.lists, read.lists.associate { it.id to store.items(it.key) })
+                if (!ui.value.summary && ShoppingItemOrdering.collectedTheLast(!row.isCrossedOut, shop.allItems(stored))) {
+                    showSummary(stored)
+                }
                 delay(FLASH_MILLIS)
                 ui.update { it.copy(flashing = it.flashing - rowId) }
             }
@@ -323,7 +331,11 @@ public class CombinedShoppingViewModel
 
         /** Done Shopping: the summary, over the shop as it is now (iOS `onDone`). */
         public fun done() {
-            val read = snapshot.value
+            showSummary(snapshot.value)
+        }
+
+        /** The summary over the shop as [read]: Done Shopping's, or the last collection's (iOS `openSummary`). */
+        private fun showSummary(read: ShoppingSnapshot?) {
             val shop = session
             // The notification keeps the session's count for a few seconds (iOS `end(checkedCount:total:)`).
             if (read != null && shop != null) trip.done(shop.checkedCount(read), shop.totalCount(read))

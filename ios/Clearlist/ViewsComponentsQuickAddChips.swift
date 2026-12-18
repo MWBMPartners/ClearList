@@ -16,6 +16,8 @@ struct QuickAddChipsRow: View {
     let chips: [QuickAddChip]
     let tappedChips: Set<String>
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`), for a tapped chip's name.
+    let ink: Color
     let onTap: (QuickAddChip) -> Void
     let onMoreTap: () -> Void
 
@@ -54,16 +56,25 @@ struct QuickAddChipsRow: View {
                         .underline(!tappedChips.contains(chip.id), color: theme.textTertiary)
                         .strikethrough(tappedChips.contains(chip.id))
                         .foregroundStyle(theme.text)
-                        .frame(minHeight: 36)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(tappedChips.contains(chip.id) ? .isSelected : [])
+                // A 44 pt tap target that reaches into the strip's padding, inside the scroll view that takes the taps.
+                .padding(.vertical, -2)
                 Text(", ").foregroundStyle(theme.textSecondary)
             }
-            Button("More…", action: onMoreTap)
-                .foregroundStyle(theme.textSecondary)
-                .buttonStyle(.plain)
+            Button(action: onMoreTap) {
+                Text("More…")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .foregroundStyle(theme.textSecondary)
+            .buttonStyle(.plain)
+            .padding(.vertical, -2)
         }
-        .font(.app(size: 13))
+        .appFont(size: 13)
         .padding(.horizontal, 24)
         .padding(.vertical, 2)
     }
@@ -77,7 +88,7 @@ struct QuickAddChipsRow: View {
                 Group {
                     if checked {
                         Image(systemName: "checkmark")
-                            .font(.app(size: 11, weight: .bold))
+                            .appFont(size: 11, weight: .bold)
                             .foregroundStyle(accentColor)
                             .transition(.scale.combined(with: .opacity))
                     } else {
@@ -101,7 +112,7 @@ struct QuickAddChipsRow: View {
                 Text(chip.name)
                     .font(.app(size: theme.style == .compact ? 13 : 14,
                                weight: theme.style == .compact ? .semibold : .medium))
-                    .foregroundStyle(checked ? accentColor : theme.text.opacity(0.85))
+                    .foregroundStyle(checked ? ink : theme.text.opacity(0.85))
             }
             .padding(.horizontal, theme.style == .compact ? 10 : 12)
             .frame(height: theme.style == .compact ? 30 : 34)
@@ -114,8 +125,15 @@ struct QuickAddChipsRow: View {
                 }
             }
             .scaleEffect(checked ? 1.06 : 1.0)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The orange dot in words, and the tick as VoiceOver's "Selected".
+        .accessibilityLabel(chip.isSeasonal ? Text("\(chip.name), Seasonal") : Text(chip.name))
+        .accessibilityAddTraits(checked ? .isSelected : [])
+        // A 44 pt tap target that reaches into the strip's padding, so the strip stays its height.
+        .padding(.vertical, theme.style == .compact ? -7 : -5)
         .animation(.spring(response: 0.3, dampingFraction: 0.55), value: checked)
     }
 
@@ -133,8 +151,11 @@ struct QuickAddChipsRow: View {
             .frame(height: theme.style == .compact ? 30 : 34)
             .background(theme.style == .soft ? theme.surface : theme.field,
                         in: RoundedRectangle(cornerRadius: theme.style == .compact ? 8 : 17, style: .continuous))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.vertical, theme.style == .compact ? -7 : -5)
     }
 }
 
@@ -182,7 +203,7 @@ struct QuickAddMoreSheet: View {
             #if canImport(UIKit)
             .listStyle(.insetGrouped)
             #endif
-            .searchable(text: $searchText, prompt: "Search items…")
+            .searchable(text: $searchText, prompt: "Search items")
             .navigationTitle("All \(listType.displayName) Items")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -216,17 +237,17 @@ struct QuickAddMoreSheet: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(.app(size: 16, weight: .medium))
+                        .appFont(size: 16, weight: .medium)
                         .foregroundStyle(isAdded ? .secondary : .primary)
 
                     if item.isSeasonal {
                         HStack(spacing: 3) {
                             Image(systemName: "leaf.fill")
-                                .font(.app(size: 9))
+                                .appFont(size: 9)
                             Text("Seasonal")
-                                .font(.app(size: 11))
+                                .appFont(size: 11)
                         }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.warningText)
                     }
                 }
 
@@ -234,12 +255,12 @@ struct QuickAddMoreSheet: View {
 
                 if isAdded {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.app(size: 20))
+                        .appFont(size: 20)
                         .foregroundStyle(accentColor)
                         .transition(.scale.combined(with: .opacity))
                 } else {
                     Image(systemName: "plus.circle")
-                        .font(.app(size: 20))
+                        .appFont(size: 20)
                         .foregroundStyle(accentColor)
                 }
             }

@@ -93,7 +93,7 @@ class ArchiveScreenshotTest(
 
 /**
  * The archive's other states, and templates' prompts and menus, in each style (light): the archive with reasons and
- * a delete waiting out its Undo, the empty archive, an archived list with nothing on it, "Start from Template" over
+ * a delete waiting out its Undo, the empty archive, an archived list with nothing on it, the "Start List" prompt over
  * Home, and a list's menu with its Template submenu open (src/test/screenshots/archive/<state>-<style>-light.png).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)

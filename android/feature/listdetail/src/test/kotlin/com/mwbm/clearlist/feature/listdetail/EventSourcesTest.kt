@@ -25,8 +25,8 @@ class EventSourcesTest {
     /** Each string: its name, the Swift file, the Swift text there, and the Android text. */
     private val table =
         listOf(
-            listOf("menu_add_event", screen, "? \"Add Event Details\" : \"Event Details\"", "Add Event Details"),
-            listOf("menu_event", screen, "? \"Add Event Details\" : \"Event Details\"", "Event Details"),
+            listOf("menu_add_event", screen, "? \"Add Event Details…\" : \"Event Details…\"", "Add Event Details…"),
+            listOf("menu_event", screen, "? \"Add Event Details…\" : \"Event Details…\"", "Event Details…"),
             // What follows TalkBack's own "Double-tap to" (M14a).
             listOf("event_card_hint", sheet, ".accessibilityHint(\"Shows the event details\")", "show the event details"),
             listOf("event_title", sheet, ".navigationTitle(\"Event\")", "Event"),
@@ -37,9 +37,9 @@ class EventSourcesTest {
             listOf("event_place", sheet, "TextField(\"Place or address\", text: \$place)", "Place or address"),
             listOf("event_open_in_maps", sheet, "Label(\"Open in Maps\", systemImage: \"map\")", "Open in Maps"),
             listOf("event_whos_coming", sheet, "Text(\"Who's Coming\")", "Who's Coming"),
-            listOf("event_your_reply", sheet, "Picker(\"Your reply\"", "Your reply"),
+            listOf("event_your_reply", sheet, "Picker(\"Your Reply\"", "Your Reply"),
             listOf("event_no_reply_choice", sheet, "Text(\"No Reply\").tag(RSVPStatus?.none)", "No Reply"),
-            listOf("event_no_reply", sheet, "Text(\"No reply\").foregroundStyle(.tertiary)", "No reply"),
+            listOf("event_no_reply", sheet, "Text(\"No Reply\").foregroundStyle(Theme.current.textSecondary)", "No Reply"),
             listOf("event_going", sheet, "case .going: return \"Going\"", "Going"),
             listOf("event_maybe", sheet, "case .maybe: return \"Maybe\"", "Maybe"),
             listOf("event_not_going", sheet, "case .notGoing: return \"Can't Go\"", "Can't Go"),
@@ -91,11 +91,12 @@ class EventSourcesTest {
                 "Text(\"Hourly forecast isn't available for this day yet.\")",
                 "Hourly forecast isn't available for this day yet.",
             ),
+            // One sample reads "last year"; the rest inflect (WeatherSheetText.typicalDetail).
             listOf(
-                "weather_typical_detail",
+                "weather_typical_detail_one_year",
                 weather,
-                "Text(\"Typical for this time of year, from the same dates in the last \\(day.samples ?? 3) years.\")",
-                "Typical for this time of year, from the same dates in the last %1\$d years.",
+                "return \"Typical for this time of year, from the same dates last year.\"",
+                "Typical for this time of year, from the same dates last year.",
             ),
         )
 
@@ -105,6 +106,16 @@ class EventSourcesTest {
             assertTrue("$name: not in $file: $swiftText", swiftText in swift(file))
             assertEquals(name, text, strings[name])
         }
+    }
+
+    @Test
+    fun `the typical day's detail inflects its years as iOS does`() {
+        val source = swift(weather)
+        assertTrue("if samples == 1 {" in source)
+        assertTrue("from the same dates in the last ^[\\(samples) year](inflect: true)." in source)
+        val file = File("src/main/res/values/strings.xml").readText()
+        assertTrue("<plurals name=\"weather_typical_detail\">" in file)
+        assertTrue("in the last %1\$d year.</item>" in file && "in the last %1\$d years.</item>" in file)
     }
 
     @Test
@@ -205,7 +216,7 @@ class EventSourcesTest {
             "@ScaledMetric(relativeTo: .footnote) private var tempFont: CGFloat = 13",
             "@ScaledMetric(relativeTo: .caption2) private var rainFont: CGFloat = 11",
             "@ScaledMetric(relativeTo: .caption2) private var dropFont: CGFloat = 9",
-            "@ScaledMetric(relativeTo: .caption2) private var badgeFont: CGFloat = 10",
+            "@ScaledMetric(relativeTo: .caption) private var badgeFont: CGFloat = 12",
             "@ScaledMetric(relativeTo: .body) private var minWidth: CGFloat = 64",
             "@ScaledMetric(relativeTo: .caption2) private var markHeight: CGFloat = 14",
             "@ScaledMetric(relativeTo: .largeTitle) private var symbolFont: CGFloat = 44",
@@ -233,7 +244,7 @@ class EventSourcesTest {
             "13f, FontWeight.SemiBold",
             "Symbol(WeatherConditions.RAIN_SYMBOL, 9f",
             "AppFont.app(11f)",
-            "AppFont.app(10f, FontWeight.Medium)",
+            "AppFont.app(12f, FontWeight.Medium)",
             "RoundedCornerShape(12.dp)",
             "alpha = 0.10f",
             "STRIP_FADE_MILLIS = 250",

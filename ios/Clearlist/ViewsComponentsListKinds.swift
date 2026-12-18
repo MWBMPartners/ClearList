@@ -35,6 +35,10 @@ struct ListKind: Identifiable, Equatable {
               keywords: ["shopping", "to buy", "clothes"]),
         .init(id: "todo", name: "To-do", symbol: "checklist", emoji: "✅", type: .todo, colorHex: "#007AFF",
               keywords: ["to do", "to-do", "todo", "tasks", "errands", "jobs"]),
+        // A trip (holiday plan M5, docs/plans/designs/M5-trips.md 6.2): its list is created with the itinerary layout.
+        // `.general` keeps shopping, packing suggestions and purchase history off. Older builds see a General list.
+        .init(id: "trip", name: "Trip", symbol: "signpost.right.and.left", emoji: "🧭", type: .general, colorHex: "#2DD4BF",
+              keywords: ["itinerary", "road trip", "city break", "interrail", "tour"]),
         .init(id: "activities", name: "Activities", symbol: "map", emoji: "🗺️", type: .todo, colorHex: "#FF6B6B",
               keywords: ["things to do", "activities", "plans", "bucket list", "days out", "ideas"]),
         .init(id: "date", name: "Date ideas", symbol: "heart", emoji: "❤️", type: .todo, colorHex: "#FF2D55",
@@ -69,10 +73,6 @@ struct ListKind: Identifiable, Equatable {
               keywords: ["holiday", "vacation", "beach", "getaway"]),
         .init(id: "camping", name: "Camping", symbol: "tent", emoji: "🏕️", type: .packing, colorHex: "#34C759",
               keywords: ["camping", "camp", "hike", "hiking"]),
-        // A trip (holiday plan M5, docs/plans/designs/M5-trips.md 6.2): its list is created with the itinerary layout.
-        // `.general` keeps shopping, packing suggestions and purchase history off. Older builds see a General list.
-        .init(id: "trip", name: "Trip", symbol: "signpost.right.and.left", emoji: "🧭", type: .general, colorHex: "#2DD4BF",
-              keywords: ["itinerary", "road trip", "city break", "interrail", "tour"]),
         .init(id: "moving", name: "Moving house", symbol: "shippingbox", emoji: "📦", type: .todo, colorHex: "#FF9500",
               keywords: ["moving", "move house", "removals", "new house", "new flat"]),
         .init(id: "home", name: "Home", symbol: "house", emoji: "🏠", type: .todo, colorHex: "#007AFF",
@@ -214,11 +214,13 @@ struct ListKindPicker: View {
                                 .frame(width: 42, height: 42)
                                 .background(isSelected ? tint : tint.opacity(0.12),
                                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            // Grows with Dynamic Type up to the largest size the 78 pt row holds.
                             Text(kind.name)
-                                .font(.app(size: 11, weight: isSelected ? .semibold : .medium))
+                                .appFont(size: 11, weight: isSelected ? .semibold : .medium)
                                 .foregroundStyle(isSelected ? .primary : .secondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                         }
                         .frame(width: 74)
                         .contentShape(Rectangle())
@@ -283,7 +285,8 @@ struct ListLookSheet: View {
                                 }
                             }
                             .padding(.horizontal, 2)
-                            .padding(.vertical, 4)
+                            // Room for each circle's 44 pt tap target inside the scroll view, which takes no taps past its edge.
+                            .padding(.vertical, 5)
                         }
                     }
                 }
@@ -293,6 +296,7 @@ struct ListLookSheet: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
@@ -305,7 +309,7 @@ struct ListLookSheet: View {
 
     private func sectionLabel(_ title: String) -> some View {
         Text(title)
-            .font(.app(size: 13, weight: .semibold))
+            .appFont(size: 13, weight: .semibold)
             .foregroundStyle(.secondary)
             .textCase(.uppercase)
             .tracking(0.5)
@@ -327,8 +331,12 @@ struct ListLookSheet: View {
                         Image(systemName: "checkmark").font(.app(size: 11, weight: .bold)).foregroundStyle(.white)
                     }
                 }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The circles keep their 34 pt places 12 apart; each tap target reaches 5 pt past its circle.
+        .padding(-5)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

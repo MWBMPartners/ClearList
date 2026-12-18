@@ -97,13 +97,18 @@ class BalancesScreenTest {
     // Settle Up rows
 
     @Test
-    fun `a settle up row is one element that says what it does`() {
+    fun `a settle up row is plain text beside one button that names the debt`() {
         show(owing())
         val node = config("balances-transfer-You-Sam-GBP")
         assertEquals(listOf("You owe Sam £10.00"), node.getOrNull(SemanticsProperties.ContentDescription))
-        assertEquals(listOf("Settle Up"), actionLabels("balances-transfer-You-Sam-GBP"))
-        assertEquals("settle up", node.getOrNull(SemanticsActions.OnClick)?.label)
+        // One debt is plain text plus one button: the row has no action of its own, and the button says whose debt it settles.
+        assertNull(node.getOrNull(SemanticsActions.CustomActions))
+        assertNull(node.getOrNull(SemanticsActions.OnClick))
         compose.onNodeWithTag("balances-settle-You-Sam-GBP").assertExists()
+        assertEquals(
+            listOf("Settle Up, You owe Sam £10.00"),
+            config("balances-settle-You-Sam-GBP").getOrNull(SemanticsProperties.ContentDescription),
+        )
         compose.onNodeWithTag("balances-transfer-You-Sam-GBP").performClick()
         assertEquals(listOf("settle m:${Ids.ME}>m:${Ids.SAM}"), asked)
     }
@@ -273,7 +278,7 @@ class BalancesScreenTest {
     fun `the cancel decline and remove alerts name who they concern`() {
         val row = waiting(payment(Ids.ME, Ids.SAM, 2340, list)).pending[0].payment
         show(balancesState(list = list).copy(cancelling = row))
-        compose.onNodeWithText("Cancel this payment?").assertExists()
+        compose.onNodeWithText("Cancel This Payment?").assertExists()
         compose.onNodeWithText("Sam won't be asked to confirm it.").assertExists()
         compose.onNodeWithText("Keep").performClick()
         compose.onNodeWithText("Cancel Payment").performClick()
@@ -284,7 +289,7 @@ class BalancesScreenTest {
     fun `the remove alert says which payment and brings balances back`() {
         val one = listOf(payment(Ids.SAM, Ids.ME, 1, list))
         show(balancesState(list = list).copy(removing = one))
-        compose.onNodeWithText("Remove this payment?").assertExists()
+        compose.onNodeWithText("Remove This Payment?").assertExists()
         compose.onNodeWithText("Balances go back to what they were before.").assertExists()
         compose.onNodeWithText("Remove").performClick()
         assertEquals(listOf("remove 1"), asked)

@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -128,7 +129,7 @@ import java.time.ZoneOffset
  * raised to large: "Event" with Done, then iOS 26's Form on the style's canvas (`styledList`, drawn by the design
  * system's [FormSections]). **When**: "Date & Time" and, while on, "Starts" with the date and the time in the
  * capsules of iOS's compact picker, each opening Android's picker. **Where**: "Place or address" and "Open in Maps"
- * once there's a place. On a shared list, **Who's Coming**: "Your reply" (No Reply, Going, Maybe, Can't Go) and each
+ * once there's a place. On a shared list, **Who's Coming**: "Your Reply" (No Reply, Going, Maybe, Can't Go) and each
  * member with an account and their reply, with "Couldn't save your reply" when the last one failed. Then "Remove Event
  * Details" on a list with an event. Done saves the form ([ListDetailActions.saveEvent]); a drag, the dim or Back close
  * it unsaved, as on iOS. A view-only copy's When and Where can't be changed, but its member can reply.
@@ -282,7 +283,7 @@ private fun eventSections(
     val dateAndTime = stringResource(R.string.event_date_and_time)
     val endDate = stringResource(R.string.event_end_date)
     val remove = stringResource(R.string.event_remove)
-    val red = ClearlistTheme.tokens.system.red
+    val warning = WarningText.color()
     return buildList {
         add(
             FormSection(
@@ -350,7 +351,7 @@ private fun eventSections(
                         rows.forEach { (person, status) -> add { position -> PersonReplyRow(position, person, status) } }
                     },
                     footer = if (replyFailed) stringResource(R.string.event_reply_failed) else null,
-                    footerColor = red,
+                    footerColor = warning,
                 ),
             )
         }
@@ -637,7 +638,7 @@ private fun PlaceRow(
 }
 
 /**
- * "Your reply" (iOS `Picker` in a Form, iOS 26's menu style): the reply in the style's accent with ⌃⌄, a tap opening
+ * "Your Reply" (iOS `Picker` in a Form, iOS 26's menu style): the reply in the style's accent with ⌃⌄, a tap opening
  * No Reply, Going, Maybe and Can't Go with the chosen one ticked. Picking the same again changes nothing, as iOS's
  * picker doesn't call its binding then.
  */
@@ -699,9 +700,10 @@ private fun replyLabel(status: RsvpStatus): String =
     )
 
 /**
- * A member and their reply (iOS's `HStack`: `PersonAvatar` 26, the name, then the reply's `Label` in its colour, or
- * "No reply" in the tertiary label colour), in the subheadline font. Below a reply iOS starts the separator where the
- * reply's words start, as a List aligns it to a row's `Label` title; below "No reply", at the row's content edge.
+ * A member and their reply (iOS's `HStack`: `PersonAvatar` 26, the name, wrapping as iOS's does, then the reply's `Label`
+ * in its colour, or "No Reply" in the secondary text colour, as Can't Go's words), in the subheadline font. Below a reply
+ * iOS starts the separator where the reply's words start, as a List aligns it to a row's `Label` title; below "No Reply",
+ * at the row's content edge.
  */
 @Composable
 private fun PersonReplyRow(
@@ -724,16 +726,15 @@ private fun PersonReplyRow(
     ) {
         PersonAvatar(person, AVATAR_SIZE)
         Spacer(Modifier.width(AVATAR_GAP))
-        BasicText(person.displayName, Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(person.displayName, Modifier.weight(1f), style = style)
         Spacer(Modifier.width(8.dp))
         val placed = Modifier.onPlaced { textStart = with(density) { it.positionInParent().x.toDp() } - FormMetrics.CardPadding }
         if (status == null) {
-            BasicText(reply, placed, style = style.copy(color = formTertiaryLabel()), maxLines = 1)
+            BasicText(reply, placed, style = style.copy(color = colors.textSecondary), maxLines = 1)
         } else {
-            val color = replyColor(status)
-            Symbol(replySymbol(status), style.fontSize.value, color)
+            Symbol(replySymbol(status), style.fontSize.value, replyColor(status))
             Spacer(Modifier.width(LABEL_GAP))
-            BasicText(reply, placed, style = style.copy(color = color), maxLines = 1)
+            BasicText(reply, placed, style = style.copy(color = replyTextColor(status)), maxLines = 1)
         }
     }
 }
@@ -756,6 +757,11 @@ private fun replyColor(status: RsvpStatus): Color {
         RsvpStatus.NOT_GOING -> tokens.colors.textSecondary
     }
 }
+
+/** iOS `RSVPStatus.textColor`: the reply's words beside its coloured symbol (green and orange words were 2.2:1 on white). */
+@Composable
+private fun replyTextColor(status: RsvpStatus): Color =
+    if (status == RsvpStatus.MAYBE) WarningText.color() else ClearlistTheme.colors.textSecondary
 
 /** Text iOS draws in the system font whatever the style (a compact date picker's capsules). */
 @Composable

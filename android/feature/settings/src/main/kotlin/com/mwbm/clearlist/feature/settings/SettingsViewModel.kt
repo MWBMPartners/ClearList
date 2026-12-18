@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
@@ -144,7 +145,7 @@ public data class AlertRows(
 public data class DataRows(
     /** Most recently updated first. */
     val routes: List<LearnedRoutes.Row> = emptyList(),
-    /** The records list check-offs left (iOS `historyCount`): what quantity suggestions and quick-add chips learn from. */
+    /** The records list check-offs left (iOS `historyCount`): what quantity and item suggestions learn from. */
     val historyCount: Int = 0,
     /** Cleared while Settings shows (iOS `historyCleared`): "Cleared" in place of "Empty". */
     val historyCleared: Boolean = false,
@@ -172,8 +173,10 @@ public data class ReceiptAiRows(
     val keyDraft: String = "",
     /** A personal key is stored. */
     val hasSavedKey: Boolean = false,
-    /** "Saved ✓" in Save Key's place, for two seconds after a save (iOS `apiKeySaved`). */
+    /** "Saved" (a green tick beside it) in Save Key's place, for two seconds after a save (iOS `apiKeySaved`). */
     val keySaved: Boolean = false,
+    /** This account's "Continue" on the AI scan notice is remembered, so "Forget AI Scan Choice" shows (OWNER REVIEW). */
+    val aiChoiceRemembered: Boolean = false,
 ) {
     /** Save Key is off while the field is blank (iOS trims `.whitespaces`). */
     val canSaveKey: Boolean get() = AnthropicKeyStore.trimmed(keyDraft) != null
@@ -220,7 +223,7 @@ public class SettingsViewModel
                         AppSetting.LEAVE_REMINDERS,
                     )
 
-            /** How long "Saved ✓" shows (iOS `asyncAfter(deadline: .now() + 2)`). */
+            /** How long "Saved" shows (iOS `asyncAfter(deadline: .now() + 2)`). */
             internal const val KEY_SAVED_MILLIS: Long = 2_000
 
             /** The settings Settings binds: the 15 of iOS's on-screen 16 Android has (Find Receipts in Photos is iPhone-only). */
@@ -247,6 +250,7 @@ public class SettingsViewModel
             // Receipt AI: the allowance as reported, asked again as Settings opens; the saved key into the field.
             viewModelScope.launch { receiptAi.balance.collect { balance -> updateReceiptAi { it.copy(balance = balance) } } }
             receiptAi.refreshAllowance()
+            updateReceiptAi { it.copy(aiChoiceRemembered = receiptAi.isAiChoiceRemembered()) }
             viewModelScope.launch {
                 val key = receiptAi.savedKey()
                 updateReceiptAi { it.copy(keyDraft = it.keyDraft.ifEmpty { key.orEmpty() }, hasSavedKey = key != null) }
@@ -421,10 +425,10 @@ public class SettingsViewModel
             mutableState.update { it.copy(alerts = it.alerts.copy(prefs = prefs, loaded = true)) }
         }
 
-        /** "Items given to me". */
+        /** "Items Given to Me". */
         public fun setItemsGiven(on: Boolean): Unit = setAlertPrefs { it.copy(itemsGiven = on) }
 
-        /** "Items others collect". */
+        /** "Items Others Collect". */
         public fun setItemsCollected(on: Boolean): Unit = setAlertPrefs { it.copy(itemsCollected = on) }
 
         /**
@@ -455,10 +459,10 @@ public class SettingsViewModel
         /** The Anthropic key field changed. */
         public fun editKey(text: String): Unit = updateReceiptAi { it.copy(keyDraft = text) }
 
-        /** Save Key (iOS `saveAPIKey`): what's typed, trimmed, then "Saved ✓" for two seconds; nothing if it couldn't be stored. */
+        /** Save Key (iOS `saveAPIKey`): what's typed, trimmed, then "Saved" for two seconds; nothing if it couldn't be stored. */
         public fun saveKey(): Unit = storeKey(state.value.receiptAi.keyDraft)
 
-        /** The field's clear button: the field emptied and the saved key removed, "Saved ✓" as Save Key shows it. */
+        /** The field's clear button: the field emptied and the saved key removed, "Saved" as Save Key shows it. */
         public fun clearKey() {
             updateReceiptAi { it.copy(keyDraft = "") }
             storeKey("")
@@ -475,6 +479,12 @@ public class SettingsViewModel
                         updateReceiptAi { it.copy(keySaved = false) }
                     }
             }
+        }
+
+        /** Forget AI Scan Choice: withdraws "Continue", so the notice shows again before the next AI scan. */
+        public fun forgetAiChoice() {
+            receiptAi.forgetAiChoice()
+            updateReceiptAi { it.copy(aiChoiceRemembered = receiptAi.isAiChoiceRemembered()) }
         }
 
         private fun updateReceiptAi(change: (ReceiptAiRows) -> ReceiptAiRows) {
@@ -514,6 +524,13 @@ public class SettingsViewModel
 
         /** The share sheet has the text. */
         public fun listsExportShared(): Unit = updateData { it.copy(listsExport = null) }
+
+        /**
+         * Send Feedback's link, read when tapped (iOS `SuggestionTally.onDevice.feedbackMail`, ViewsSettingsView.swift:898-901): F8 §3
+         * (docs/plans/designs/F8-suggestions-you-can-trust.md), this device's suggestion counts go under the email, where the person
+         * sees them and can delete them; nothing is sent otherwise.
+         */
+        public fun feedbackMail(): String = SuggestionTallyStore.tally(settings).feedbackMail(FEEDBACK_MAIL)
 
         /** iOS `allLists`: every stored list [scope] sees (`isVisibleToCurrentAccount`), archived lists and templates too. */
         private fun visibleLists(scope: String): Flow<List<ClearList>> =

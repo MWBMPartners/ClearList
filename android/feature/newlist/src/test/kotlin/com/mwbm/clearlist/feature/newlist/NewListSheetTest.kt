@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -16,14 +17,17 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
@@ -32,7 +36,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.model.AccentColors
+import com.mwbm.clearlist.core.model.Place
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -114,6 +120,90 @@ class NewListSheetTest {
         compose.onNodeWithTag(NEW_LIST_NAME_TAG).performTextInput("Tea")
         create.assertIsEnabled().performClick()
         assertEquals(listOf("create Tea"), calls)
+    }
+
+    /** F3 §4: the keyboard's Go creates the list, as Create does, once there's a name; on a Trip it only closes the keyboard. */
+    @Test
+    fun `Go on the keyboard creates the list, and a trip's Return leaves Where and When to fill`() {
+        show()
+        val name = compose.onNodeWithTag(NEW_LIST_NAME_TAG)
+        name.performImeAction()
+        assertTrue(calls.none { it.startsWith("create") })
+        name.performTextInput("Tea")
+        name.performImeAction()
+        assertEquals(listOf("create Tea"), calls)
+
+        calls.clear()
+        kind("trip").performScrollTo().performClick()
+        name.performScrollTo().performImeAction()
+        assertTrue(calls.none { it.startsWith("create") })
+        compose.onNodeWithTag("new-trip-dates").assertIsDisplayed()
+        // The button says what it makes (TC9).
+        compose.onNodeWithTag(CREATE_LIST_TAG).assertTextContains("Create Trip")
+    }
+
+    /**
+     * F5 §1 (docs/plans/designs/F5-trip-setup.md), the sheet half of iOS TripSetupUITests `testSeveralPlacesMakeAStopEach`:
+     * each place has its row, with its share of the days, and its remove button; the first keeps F2's tags, the second
+     * counts from 2; "Add another place" sits under them, and the note says each becomes a stop. F7 §1: the shares are a
+     * suggestion, said as one, and a tap on one opens its calendar, where a later day sets that place's own days.
+     */
+    @Test
+    fun `several places show a row each, with their share of the days`() {
+        val removed = mutableListOf<Int>()
+        val pinned = mutableListOf<Pair<Int, Pair<String, String>>>()
+        val rome = Place("Rome", "Italy", 41.9028, 12.4964, null, "Europe/Rome")
+        val florence = Place("Florence", "Italy", 43.7696, 11.2558, null, "Europe/Rome")
+        val trip = ListKind.all.first { it.id == "trip" }
+        show(
+            NewListSamples.opened.copy(
+                form =
+                    NewListSamples.opened.form
+                        .picking(trip)
+                        .typing("Italy"),
+                canFindPlace = true,
+                trip = NewListTrip(listOf(rome, florence), DateRangePick("2027-03-01", "2027-03-15")),
+            ),
+            actions = NewListActions(removeTripPlace = { removed += it }, pinTripDays = { row, days -> pinned += row to days }),
+        )
+        compose.onNodeWithTag("new-trip-place").performScrollTo().assertTextContains("Rome")
+        compose.onNodeWithTag("new-trip-place-days").assertTextContains("Mon 1 – Mon 8 Mar")
+        compose.onNodeWithTag("new-trip-place-2").assertTextContains("Florence")
+        compose.onNodeWithTag("new-trip-place-days-2").assertTextContains("Mon 8 – Mon 15 Mar")
+        compose.onNodeWithTag("new-trip-place-days").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Suggested"))
+        compose.onNodeWithTag("new-trip-days-note").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("new-trip-place-remove").assertExists()
+        compose
+            .onNodeWithTag("new-trip-place-add")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Add another place")
+        compose
+            .onNodeWithTag("new-trip-places-note")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Each place becomes a stop, with the days shared between them.")
+        // Rome's own days: its calendar opens on its share, and one tap on a later day sets them.
+        compose.onNodeWithTag("new-trip-place-days").performScrollTo().performClick()
+        compose.onNodeWithTag("range-day-2027-03-04").performScrollTo().performClick()
+        assertEquals(listOf(0 to ("2027-03-01" to "2027-03-04")), pinned)
+        compose.onAllNodesWithTag("range-calendar").assertCountEquals(0)
+        state = state.copy(trip = state.trip.copy(pins = mapOf(0 to ("2027-03-01" to "2027-03-04"))))
+        compose.waitForIdle()
+        compose.onNodeWithTag("new-trip-place-days").assertTextContains("Mon 1 – Thu 4 Mar")
+        compose.onNodeWithTag("new-trip-place-days-2").assertTextContains("Thu 4 – Mon 15 Mar")
+        compose.onNodeWithTag("new-trip-place-days").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        compose.onNodeWithTag("new-trip-place-remove-2").performScrollTo().performClick()
+        assertEquals(listOf(1), removed)
+
+        // One place is the trip's own: no note, and no share under it.
+        state = state.copy(trip = NewListTrip(listOf(rome), DateRangePick("2027-03-01", "2027-03-15")))
+        compose.waitForIdle()
+        compose.onNodeWithTag("new-trip-place").assertTextContains("Rome")
+        compose.onAllNodesWithTag("new-trip-places-note").assertCountEquals(0)
+        compose.onAllNodesWithTag("new-trip-place-days").assertCountEquals(0)
+        compose.onAllNodesWithTag("new-trip-place-2").assertCountEquals(0)
+        compose.onNodeWithTag("new-trip-place-add").assertExists()
     }
 
     @Test
@@ -236,7 +326,7 @@ class NewListSheetTest {
         compose.waitForIdle()
         compose.onNode(hasEditableText("75.00")).assertExists()
         compose.onNodeWithText("Suggested: £75").assertDoesNotExist()
-        compose.onNodeWithText("When set, a spend-vs-budget bar appears on your list card.").assertExists()
+        compose.onNodeWithText("Shows your estimated spend against this at the top of the list and in Shopping Mode.").assertExists()
     }
 
     @Test

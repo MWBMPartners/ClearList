@@ -25,7 +25,24 @@ class ShareSourcesTest {
                 name.startsWith("share_redirected") -> Unit
                 // Android only: iOS shows the system's own description of why its inbox couldn't be written.
                 name == "share_booking_not_saved" -> Unit
-                name == "share_dont_add" -> assertTrue(view.contains("\"Don’t add \\(item.name)\""))
+                // The "n left out" counts: iOS interpolates the report's number into the same words (SmartInboxShareModel.finish).
+                name == "share_inbox_left_too_large" ->
+                    assertTrue(
+                        text,
+                        view.contains(
+                            "\"" + text.replace("%1\$d", "\\(report.tooLarge)") + "\"",
+                        ),
+                    )
+                name == "share_inbox_left_unsupported" ->
+                    assertTrue(
+                        text,
+                        view.contains(
+                            "\"" + text.replace("%1\$d", "\\(report.unsupported)") + "\"",
+                        ),
+                    )
+                name == "share_inbox_left_not_saved" ->
+                    assertTrue(text, view.contains("\"" + text.replace("%1\$d", "\\(report.skipped + report.failed)") + "\""))
+                name == "share_dont_add" -> assertTrue(view.contains("\"Don't add \\(item.name)\""))
                 name == "share_add_named" -> assertTrue(view.contains("\"Add \\(item.name)\""))
                 else -> assertTrue("$name: \"$text\"", view.contains("\"$text\""))
             }

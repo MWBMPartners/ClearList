@@ -49,6 +49,8 @@ internal data class HomeActions(
     val onNewList: () -> Unit = {},
     val onShowArchive: () -> Unit = {},
     val onShowSettings: () -> Unit = {},
+    /** The Smart Inbox's icon (hidden unless smart filing is on or the inbox holds something). */
+    val inbox: HomeInbox = HomeInbox.Hidden,
     val onTogglePin: (ClearList) -> Unit = {},
     val onTogglePermanent: (ClearList) -> Unit = {},
     val onArchive: (ClearList, String?) -> Unit = { _, _ -> },
@@ -64,7 +66,7 @@ internal data class HomeActions(
     val onCreatePackingList: suspend (DetectedTrip) -> ClearList? = { null },
     val onChooseQuickAddList: (ClearList) -> Unit = {},
     val onQuickAdd: suspend (String, ClearList) -> Boolean = { _, _ -> false },
-    /** "Start from Template" → Start: the new list from the template and the name typed, to open; null if the template went. */
+    /** The "Start List" prompt → Start: the new list from the template and the name typed, to open; null if the template went. */
     val onStartFromTemplate: (suspend (ClearList, String) -> ClearList?)? = null,
     val onSaveCopyAsTemplate: ((ClearList) -> Unit)? = null,
     val onMoveToTemplates: ((ClearList) -> Unit)? = null,
@@ -97,6 +99,7 @@ public fun HomeScreen(
     onShowSettings: () -> Unit = {},
     onBuyAgain: (Receipt) -> Unit = {},
     onOpenArchivedTrip: (UUID) -> Unit = {},
+    inbox: HomeInbox = HomeInbox.Hidden,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
@@ -104,13 +107,14 @@ public fun HomeScreen(
     // iOS `showArchive`; kept across Activity recreation.
     var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
-        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, onOpenArchivedTrip) {
+        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, onOpenArchivedTrip, inbox) {
             HomeActions(
                 onSearch = viewModel::search,
                 onOpenList = onOpenList,
                 onNewList = onNewList,
                 onShowArchive = { archiveShown = true },
                 onShowSettings = onShowSettings,
+                inbox = inbox,
                 onTogglePin = viewModel::togglePin,
                 onTogglePermanent = viewModel::togglePermanent,
                 onArchive = viewModel::archive,
@@ -147,7 +151,7 @@ public fun HomeScreen(
 }
 
 /**
- * "Start from Template" for template [templateId] over whatever shows (the template's own screen's Start List, iOS
+ * The "Start List" prompt for template [templateId] over whatever shows (the template's own screen's Start List, iOS
  * `startFromTemplateAlert` on `ListDetailView`): Start makes the list from the template as stored now and hands it
  * to [onStarted] to open, with the success haptic; Cancel, or a template sync has removed, ends it ([onDismiss]).
  */
@@ -281,13 +285,12 @@ internal fun HomeScreen(
         Column(Modifier.fillMaxSize().background(tokens.colors.canvas)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxSize()) {
-                    HomeTopBar(content.archivedCount, actions.onNewList, actions.onShowArchive, actions.onShowSettings)
+                    HomeTopBar(content.archivedCount, actions.onNewList, actions.onShowArchive, actions.onShowSettings, actions.inbox)
                     if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
                     HomeSearchField(state.query, actions.onSearch)
                     TopCards(
                         state,
                         rowActions,
-                        requests,
                         onOpened = actions.onOpenList,
                         haptic = { haptics(ClearlistHaptic.SUCCESS) },
                         scope = scope,
@@ -322,6 +325,7 @@ internal fun HomeScreen(
             is HomeDialog.Rename ->
                 RenameDialog(
                     shown.list.name,
+                    shown.list.isTemplate,
                     onSave = { name ->
                         dialog = null
                         actions.onRename(shown.list, name)
@@ -374,12 +378,12 @@ private fun HomeState.stillHas(list: ClearList): Boolean = list.key in content.s
 private fun TopCards(
     state: HomeState,
     actions: HomeActions,
-    requests: HomeRequests,
     onOpened: (ClearList) -> Unit,
     haptic: () -> Unit,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
     val cards = state.cards
+    val archiveHaptic = rememberClearlistHaptics()
     TopCard(cards.buyAgain != null) {
         cards.buyAgain?.let { receipt ->
             BuyAgainCard(receipt, onOpen = { actions.onBuyAgain(receipt) }, onDismiss = { actions.onDismissBuyAgain(receipt) })
@@ -406,9 +410,12 @@ private fun TopCards(
             // "All N items checked off": the items that count, which on a finished list are the ticked ones, so crossed-out
             // items aren't claimed (design §7, completion nudge; iOS `checkedCount`).
             state.content.stats(list).countedCount,
+            // The card has said why, so Archive files the list as Completed in one tap (iOS, F3 §6); the swipe and the
+            // long press keep the reason dialog.
             onArchive = {
                 actions.onDismissNudge(list)
-                requests.archive(list)
+                archiveHaptic(ClearlistHaptic.LIGHT)
+                actions.onArchive(list, ClearList.archiveReasons.first())
             },
             onDismiss = { actions.onDismissNudge(list) },
         )

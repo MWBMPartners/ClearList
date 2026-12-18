@@ -1,0 +1,27 @@
+{
+  "about": "Shared vectors for the link cleaner that runs before a shared or Safari URL is queued for the Smart Inbox (GDPR sweep DEV-07). iOS: InboxURLSanitizer.clean (ServicesInboxURLSanitizer.swift). Android: InboxUrlSanitizer.clean (core/data inbox). Rules: drop the fragment; drop query parameters named utm_*, fbclid, gclid, dclid, msclkid, mc_eid, mc_cid, _hsenc, _hsmi, igshid, yclid, ref_src, and parameters named exactly email, e, token, access_token, auth, session, sid, key, code, password, reset (names compared case-insensitively, after decoding %XX of ASCII); keep every other parameter byte for byte, in order; drop empty parameters; drop the '?' when nothing is left. A string that is not an http or https link is returned unchanged.",
+  "cases": [
+    { "name": "plain link is untouched", "input": "https://example.com/recipe", "expected": "https://example.com/recipe" },
+    { "name": "utm parameters go, product parameters stay", "input": "https://shop.example/p/123?color=red&utm_source=news&utm_medium=email&size=M", "expected": "https://shop.example/p/123?color=red&size=M" },
+    { "name": "fragment is dropped", "input": "https://example.com/a#reviews", "expected": "https://example.com/a" },
+    { "name": "empty fragment is dropped", "input": "https://example.com/a#", "expected": "https://example.com/a" },
+    { "name": "fragment that looks like a route with a token", "input": "https://app.example/#/reset?token=abc123", "expected": "https://app.example/" },
+    { "name": "query and fragment both dropped from a hotel link", "input": "https://hotel.example/booking/ABC123?checkin=2026-12-20&checkout=2026-12-22&fbclid=IwAR0#room", "expected": "https://hotel.example/booking/ABC123?checkin=2026-12-20&checkout=2026-12-22" },
+    { "name": "every tracking name", "input": "https://x.example/p?fbclid=1&gclid=2&dclid=3&msclkid=4&mc_eid=5&mc_cid=6&_hsenc=7&_hsmi=8&igshid=9&yclid=10&ref_src=11&id=7", "expected": "https://x.example/p?id=7" },
+    { "name": "every exact secret name", "input": "https://x.example/p?email=a%40b.com&e=a%40b.com&token=1&access_token=2&auth=3&session=4&sid=5&key=6&code=7&password=8&reset=9&id=7", "expected": "https://x.example/p?id=7" },
+    { "name": "nothing left drops the question mark", "input": "https://x.example/p?utm_source=a&token=b", "expected": "https://x.example/p" },
+    { "name": "names are compared without case", "input": "https://x.example/p?UTM_Campaign=a&Token=b&FbClid=c&q=Shoes", "expected": "https://x.example/p?q=Shoes" },
+    { "name": "similar names are kept", "input": "https://x.example/p?keyword=shoes&sessionid=9&ref=abc&codes=2&ea=1&api_key=k&authors=me", "expected": "https://x.example/p?keyword=shoes&sessionid=9&ref=abc&codes=2&ea=1&api_key=k&authors=me" },
+    { "name": "encoding and order of kept parameters are preserved", "input": "https://x.example/s?q=a%20b%2Bc&utm_term=z&page=2&tag=%C3%A9", "expected": "https://x.example/s?q=a%20b%2Bc&page=2&tag=%C3%A9" },
+    { "name": "parameter without a value", "input": "https://x.example/p?token&flag&x=1", "expected": "https://x.example/p?flag&x=1" },
+    { "name": "percent-encoded name is decoded before matching", "input": "https://x.example/p?%74oken=abc&u%74m_source=1&x=1", "expected": "https://x.example/p?x=1" },
+    { "name": "empty parameters are dropped", "input": "https://x.example/p?a=1&&b=2&", "expected": "https://x.example/p?a=1&b=2" },
+    { "name": "bare question mark", "input": "https://x.example/p?", "expected": "https://x.example/p" },
+    { "name": "http link and port", "input": "http://localhost:8080/path?code=1&x=2#top", "expected": "http://localhost:8080/path?x=2" },
+    { "name": "scheme is matched without case", "input": "HTTPS://Example.com/A?Token=1&B=2", "expected": "HTTPS://Example.com/A?B=2" },
+    { "name": "retailer product link keeps its identifiers", "input": "https://www.retailer.example/dp/B0ABC123?th=1&psc=1&ref_=ox_sc&utm_source=x", "expected": "https://www.retailer.example/dp/B0ABC123?th=1&psc=1&ref_=ox_sc" },
+    { "name": "booking link keeps its reference", "input": "https://air.example/manage?ref=XY12AB&lastName=Nguyen&session=zzz", "expected": "https://air.example/manage?ref=XY12AB&lastName=Nguyen" },
+    { "name": "mailto is not a web link", "input": "mailto:me@example.com?subject=hi", "expected": "mailto:me@example.com?subject=hi" },
+    { "name": "plain text is untouched", "input": "see https://x.example/p?token=1 for details", "expected": "see https://x.example/p?token=1 for details" }
+  ]
+}

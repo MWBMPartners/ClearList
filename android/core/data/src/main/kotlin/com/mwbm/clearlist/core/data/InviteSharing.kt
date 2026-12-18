@@ -22,6 +22,11 @@ public class InviteSharing(
     /** `https://clearl1st.mwbm.io/join?token=…` for an invite this device made, else null. */
     public fun link(invite: ShareInvite): String? = tokens.token(invite.id)?.let(ShareLinks::listInvite)
 
+    /** The invite stopped working (ownership moved on, the server revoked it): its token isn't kept. */
+    public fun forget(invite: ShareInvite) {
+        tokens.remove(invite.id)
+    }
+
     /** The text for the share sheet ([message], then [link] on its own line), its token held back from joining. */
     public fun prepare(
         link: String,

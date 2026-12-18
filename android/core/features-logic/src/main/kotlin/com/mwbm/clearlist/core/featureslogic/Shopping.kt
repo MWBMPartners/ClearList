@@ -212,6 +212,17 @@ public object ShoppingItemOrdering {
             .groupBy { it.category }
             .values
             .count { rows -> rows.all { it.isChecked } }
+
+    /**
+     * The shopper's own swipe collected the last row still to get (F3 §17; iOS `ShoppingItemOrdering.collectedTheLast`): the
+     * row was still to get before it ([wasToGet]: not crossed out), and none of [rows] (what shopping mode shows, as they are
+     * after the swipe) is now. Shopping mode then opens its summary at once, as Done Shopping does. A collaborator's tick
+     * never comes through a swipe, so it never opens it.
+     */
+    public fun collectedTheLast(
+        wasToGet: Boolean,
+        rows: List<ShoppingRow>,
+    ): Boolean = wasToGet && rows.none { !it.isChecked && !it.isCrossedOut }
 }
 
 /** What finishing a shop does to one permanent list: a dated archive of what was bought, and the live list cleared. */

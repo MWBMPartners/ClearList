@@ -1,0 +1,9 @@
+Westway Trains - E-ticket
+Ticket reference: WT-71204
+
+Outbound
+Departs 11:05 on 05/05/2027 Bristol Temple Meads
+Arrives 12:48 London Paddington
+Train service 1A24
+
+Price: £52.80

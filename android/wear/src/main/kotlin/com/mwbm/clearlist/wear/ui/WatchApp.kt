@@ -24,7 +24,7 @@ import com.mwbm.clearlist.wear.R
 
 /**
  * The watch app's screens (iOS `WatchHomeView`'s `NavigationStack`): Home, and a list pushed over it, which a swipe
- * dismisses; [openList] (the Tile's tap) pushes that list. "Couldn’t Sync Changes" over either while there's an error.
+ * dismisses; [openList] (the Tile's tap) pushes that list. "Couldn't Sync Changes" over either while there's an error.
  */
 @Composable
 fun WatchApp(
@@ -64,7 +64,7 @@ fun WatchApp(
     }
 }
 
-/** "Couldn’t Sync Changes", the reason, OK (iOS's `.alert` on Home). */
+/** "Couldn't Sync Changes", the reason, OK (iOS's `.alert` on Home). */
 @Composable
 fun SyncErrorDialog(
     message: String?,

@@ -41,6 +41,7 @@ import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -54,6 +55,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ClearlistTokens
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -220,16 +222,35 @@ class SettingsEntryTest {
     }
 
     @Test
-    fun `Get ClearList opens the app's link, and Send Feedback writes to iOS's address`() {
+    fun `Send Feedback writes to iOS's address`() {
         show()
-        compose.onNodeWithText("Get ClearList").performScrollTo().performClick()
-        val link = startedActivity()
-        assertEquals(Intent.ACTION_VIEW, link.action)
-        assertEquals(Uri.parse("https://clearl1st.mwbm.io/get"), link.data)
-        compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
+        compose.onNodeWithText("Send Feedback…").performScrollTo().performClick()
         val mail = startedActivity()
         assertEquals(Intent.ACTION_SENDTO, mail.action)
-        assertEquals(Uri.parse("mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"), mail.data)
+        assertEquals(Uri.parse("mailto:feedback@clearlist.app?subject=ClearList%20Feedback"), mail.data)
+    }
+
+    /**
+     * F8 §3 (iOS ViewsSettingsView.swift:898-901): this device's suggestion counts go under the email, where the person can
+     * delete them.
+     */
+    @Test
+    fun `Send Feedback puts this device's suggestion counts under the email`() {
+        runBlocking {
+            SuggestionTallyStore.record(settings, SuggestionTally.Kind.HOTEL_STOP, kept = true)
+            SuggestionTallyStore.record(settings, SuggestionTally.Kind.HOTEL_STOP, kept = false)
+        }
+        show()
+        compose.onNodeWithText("Send Feedback…").performScrollTo().performClick()
+        val mail = startedActivity()
+        assertEquals(Intent.ACTION_SENDTO, mail.action)
+        assertEquals(
+            Uri.parse(
+                "mailto:feedback@clearlist.app?subject=ClearList%20Feedback" +
+                    "&body=%0A%0A%0A---%0ASuggestions%20kept%20as%20offered%3A%20hotel%20stops%201%20of%202.",
+            ),
+            mail.data,
+        )
     }
 
     @Test
@@ -263,7 +284,7 @@ class SettingsEntryTest {
         assertEquals(Intent.ACTION_SEND, shared.action)
         assertEquals("text/plain", shared.type)
         assertEquals(
-            "Clearlist Export\n\n🛒 Weekly Shop\n───────────────\n☐ 🥛 Milk (2 L)\n☑ 🥚 Eggs\n",
+            "ClearList Export\n\n🛒 Weekly Shop\n───────────────\n☐ 🥛 Milk (2 L)\n☑ 🥚 Eggs\n",
             shared.getStringExtra(Intent.EXTRA_TEXT),
         )
     }

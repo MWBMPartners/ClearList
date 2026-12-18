@@ -319,6 +319,15 @@ public class ClearlistIntents(
 
     private fun spoken(names: List<String>): String = AppIntentHelpers.spokenList(names, joinNames)
 
+    /**
+     * "1 item", "3 items": iOS's automatic grammar agreement (`^[\(n) item](inflect: true)`, `spokenItems` in
+     * AppIntentsGroceryHelpers.swift:51), in English as the replies are. [noun] takes an "s" (item, purchase, receipt, shop).
+     */
+    private fun counted(
+        count: Int,
+        noun: String,
+    ): String = if (count == 1) "1 $noun" else "$count ${noun}s"
+
     /** iOS AddToGroceryListIntent. */
     private suspend fun addToGroceryList(itemNames: String): String {
         val list = AppIntentHelpers.grocerySnapshot(data.lists(), writable = true)
@@ -334,7 +343,7 @@ public class ClearlistIntents(
         val snapshot = AppIntentHelpers.grocerySnapshot(data.lists())
         val unchecked = snapshot.items.filter { !it.isChecked }
         if (unchecked.isEmpty()) return "Your grocery list is empty. Nothing left to get!"
-        return "You have ${unchecked.size} items: ${spoken(unchecked.map { it.name })}."
+        return "You have ${counted(unchecked.size, "item")}: ${spoken(unchecked.map { it.name })}."
     }
 
     /** iOS GroceryCountIntent. */
@@ -343,18 +352,19 @@ public class ClearlistIntents(
         val unchecked = snapshot.items.count { !it.isChecked }
         val total = snapshot.items.size
         return when {
+            // "All 1 item are" doesn't agree, so one item says it its own way.
+            unchecked == 0 && total == 1 -> "Your 1 item is checked off. You're all done!"
             unchecked == 0 && total > 0 -> "All $total items are checked off. You're all done!"
             total == 0 -> "Your grocery list is empty."
-            else -> "You have $unchecked items left on your grocery list."
+            else -> "You have ${counted(unchecked, "item")} left on your grocery list."
         }
     }
 
     /** iOS GrocerySpendingIntent. */
     private suspend fun grocerySpending(): String {
-        val summary = data.spendingSummary() ?: return "No spending data available yet. Open Clearlist and scan some receipts first."
-        val trips = summary.thisMonthTripCount
-        val tripsText = if (trips == 1) "1 shopping trip" else "$trips shopping trips"
-        return "You've spent ${money(summary.thisMonthTotal)} on groceries this month across $tripsText."
+        val summary = data.spendingSummary() ?: return "No spending data available yet. Open ClearList and scan some receipts first."
+        val shops = counted(summary.thisMonthTripCount, "shop")
+        return "You've spent ${money(summary.thisMonthTotal)} on groceries this month across $shops."
     }
 
     /** iOS CheckOffItemIntent. */
@@ -379,8 +389,8 @@ public class ClearlistIntents(
     ): String {
         val itemNames = AppIntentHelpers.splitItemNames(items)
         api.createList(listName, listType ?: "general", itemNames)
-        val countStr = if (itemNames.isEmpty()) "" else " with ${itemNames.size} items"
-        return "Creating $listName$countStr. Open Clearlist to see it."
+        val countStr = if (itemNames.isEmpty()) "" else " with ${counted(itemNames.size, "item")}"
+        return "Creating $listName$countStr. Open ClearList to see it."
     }
 
     /** iOS ReadListIntent: a list not found is the answer. */
@@ -392,8 +402,8 @@ public class ClearlistIntents(
                 return e.message.orEmpty()
             }
         val unchecked = list.items.filter { !it.isChecked }
-        if (unchecked.isEmpty()) return "${list.emoji} ${list.name} is all done! ${list.checkedCount} items checked off."
-        return "${list.emoji} ${list.name} — ${unchecked.size} items remaining: ${spoken(unchecked.map { it.name })}."
+        if (unchecked.isEmpty()) return "${list.emoji} ${list.name} is all done! ${counted(list.checkedCount, "item")} checked off."
+        return "${list.emoji} ${list.name} — ${counted(unchecked.size, "item")} remaining: ${spoken(unchecked.map { it.name })}."
     }
 
     /**
@@ -421,7 +431,7 @@ public class ClearlistIntents(
                 rawText = "AI-generated packing list for $destination",
             ),
         )
-        return "Generating a $numDays-day packing list for $destination. Open Clearlist to see it."
+        return "Generating a $numDays-day packing list for $destination. Open ClearList to see it."
     }
 
     /** iOS AddItemsToListIntent. */
@@ -437,7 +447,7 @@ public class ClearlistIntents(
         api.addItems(list, names, recipe)
         val countStr = if (names.size == 1) "1 item" else "${names.size} items"
         val suffix = recipe?.let { " from $it" }.orEmpty()
-        return "Added $countStr$suffix to ${list.emoji} ${list.name}. Open Clearlist to see them."
+        return "Added $countStr$suffix to ${list.emoji} ${list.name}. Open ClearList to see them."
     }
 
     /** iOS CheckOffItemsIntent: a list not found, or no names, is the answer. */
@@ -471,15 +481,14 @@ public class ClearlistIntents(
                 return e.message.orEmpty()
             }
         val pct = AppIntentHelpers.spokenInt(list.progress * 100)
-        return "${list.emoji} ${list.name}: ${list.totalCount} items total, ${list.checkedCount} done ($pct% complete)."
+        return "${list.emoji} ${list.name}: ${counted(list.totalCount, "item")} total, ${list.checkedCount} done ($pct% complete)."
     }
 
     /** iOS GetSpendingDataIntent: the top three categories when the export has them. */
     private suspend fun getSpendingData(): String {
-        val summary = data.spendingSummary() ?: return "No spending data available. Scan some receipts in Clearlist first."
-        val trips = summary.thisMonthTripCount
+        val summary = data.spendingSummary() ?: return "No spending data available. Scan some receipts in ClearList first."
         var msg =
-            "This month: ${money(summary.thisMonthTotal)} across $trips trip${if (trips == 1) "" else "s"}. " +
+            "This month: ${money(summary.thisMonthTotal)} across ${counted(summary.thisMonthTripCount, "shop")}. " +
                 "Last month: ${money(summary.lastMonthTotal)}."
         val cats =
             data
@@ -507,16 +516,16 @@ public class ClearlistIntents(
                 .orEmpty()
         val min = prices.minOrNull()
         val max = prices.maxOrNull()
-        if (min == null || max == null) return "No price history found for \"$itemName\". Scan receipts in Clearlist to track prices."
+        if (min == null || max == null) return "No price history found for \"$itemName\". Scan receipts in ClearList to track prices."
         val avg = prices.fold(0.0, Double::plus) / prices.size
-        return "$itemName: avg ${money(avg)}, range ${money(min)}–${money(max)} over ${prices.size} purchases."
+        return "$itemName: average ${money(avg)}, range ${money(min)}–${money(max)} over ${counted(prices.size, "purchase")}."
     }
 
     /** iOS GetFullAnalyticsExportIntent: the JSON is the value, for whatever comes next (Android: the share sheet). */
     private suspend fun getFullAnalyticsExport(): IntentReply {
         val json =
             data.aiExport()?.takeIf { it.isNotEmpty() }
-                ?: return IntentReply("No export data available. Open Clearlist to sync your data.", "")
+                ?: return IntentReply("No export data available. Open ClearList to sync your data.", "")
         return IntentReply("Export ready — ${json.toByteArray(Charsets.UTF_8).size} bytes of structured data.", json)
     }
 
@@ -524,11 +533,12 @@ public class ClearlistIntents(
     private suspend fun getNutritionProfile(): String {
         val profile =
             data.receiptSections()?.nutrition
-                ?: return "No nutrition data available. Scan receipts in Clearlist so it can analyse your purchases."
+                ?: return "No nutrition data available. Scan receipts in ClearList so it can analyse your purchases."
         val cal = AppIntentHelpers.spokenInt(profile.avgCaloriesPerShop)
         val p = AppIntentHelpers.spokenInt(profile.totalProtein)
         val c = AppIntentHelpers.spokenInt(profile.totalCarbs)
         val f = AppIntentHelpers.spokenInt(profile.totalFat)
-        return "Avg $cal cal/shop. Total macros: ${p}g protein, ${c}g carbs, ${f}g fat across ${profile.receiptCount} receipts."
+        val receipts = counted(profile.receiptCount, "receipt")
+        return "On average, $cal calories per shop. In total, ${p}g protein, ${c}g carbs and ${f}g fat across $receipts."
     }
 }

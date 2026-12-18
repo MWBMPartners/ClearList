@@ -11,6 +11,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.crypto.tink.Aead
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.AiScanNotice
+import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -56,10 +58,10 @@ import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DisplayNames
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
@@ -190,6 +192,22 @@ class SettingsViewModelTest {
     private val secretsFile: File get() = File(folder.root, EncryptedSecretStore.FILE_NAME)
     private val keys by lazy { EncryptedAnthropicKeyStore(EncryptedSecretStore(secretsFile, storeScope, secretKey)) }
 
+    /** The accounts past the AI scan notice, in memory. */
+    private val aiNotice =
+        object : AiScanNoticeStore {
+            val scopes = mutableSetOf<String>()
+
+            override fun isAccepted(scope: String) = scope in scopes
+
+            override fun accept(scope: String) {
+                scopes += scope
+            }
+
+            override fun forget(scope: String) {
+                scopes -= scope
+            }
+        }
+
     /** The month's allowance the server reports, and how often it was asked. */
     private var serverBalance: ScanBalance? = null
     private var balanceRequests = 0
@@ -241,7 +259,9 @@ class SettingsViewModelTest {
                         history,
                         lists,
                         // The key's reads and writes on the test's clock: the store waits for the disk as they run.
-                        ReceiptAiSettings(allowance, anthropicKeys, UnconfinedTestDispatcher(testScheduler)),
+                        ReceiptAiSettings(allowance, anthropicKeys, UnconfinedTestDispatcher(testScheduler), aiNotice) {
+                            if (auth.isAuthenticated) auth.accountScope else null
+                        },
                         UnassignedListsBackup(auth, lists, { backups++ }, backgroundScope),
                         TravelDetectionService(calendar, trips, { Instant.parse("2026-10-30T12:00:00Z") }) { ZoneOffset.UTC },
                     )
@@ -302,9 +322,9 @@ class SettingsViewModelTest {
                     AppSetting.AI_CHECKING_OFF to true,
                     AppSetting.TRAVEL_DETECTION_ENABLED to true,
                     AppSetting.SMART_SUGGESTIONS to true,
-                    // Holiday plan M5: Settings ▸ Lists ▸ Shift Later Plans (ViewsSettingsView.swift:774).
+                    // Holiday plan M5: Settings ▸ Travel ▸ Shift Later Plans (ViewsSettingsView.swift:756).
                     AppSetting.SHIFT_LATER_PLANS to true,
-                    // Holiday plan M9a: Settings ▸ Lists ▸ Leave Reminders (ViewsSettingsView.swift:782), on by default.
+                    // Holiday plan M9a: Settings ▸ Travel ▸ Leave Reminders (ViewsSettingsView.swift:764), on by default.
                     AppSetting.LEAVE_REMINDERS to true,
                 ),
                 state.switches,
@@ -543,7 +563,7 @@ class SettingsViewModelTest {
             screen.vm.editName("Sam Jones")
             screen.vm.saveName()
             eventually { screen.account.error != null }
-            assertEquals(NetworkErrorText.CONNECTION_LOST, screen.account.error)
+            assertEquals(ErrorText.CONNECTION, screen.account.error)
             assertFalse(screen.account.nameSaved)
             assertFalse(screen.account.isSavingName)
             assertEquals("Sam Jones", screen.account.nameDraft)
@@ -773,7 +793,7 @@ class SettingsViewModelTest {
             eventually { screen.state.data.listsExport != null }
             assertEquals(
                 listOf(
-                    "Clearlist Export",
+                    "ClearList Export",
                     "",
                     "🎉 Party",
                     "─────────",
@@ -898,6 +918,32 @@ class SettingsViewModelTest {
             } finally {
                 relaunch.cancel()
             }
+        }
+
+    @Test
+    fun `Forget AI Scan Choice withdraws Continue so the notice shows again, and the row goes`() =
+        runTest {
+            val first = screen(signedIn = true, settings = InMemoryAppSettings())
+            runCurrent()
+            assertFalse("no row until the notice was continued", first.state.receiptAi.aiChoiceRemembered)
+            AiScanNotice.accept(first.auth.accountScope, aiNotice)
+            viewModels.clear()
+            val screen = screen(signedIn = true, settings = InMemoryAppSettings())
+            runCurrent()
+            assertTrue(screen.state.receiptAi.aiChoiceRemembered)
+            assertFalse(AiScanNotice.needed(screen.auth.accountScope, aiNotice))
+            screen.vm.forgetAiChoice()
+            assertFalse(screen.state.receiptAi.aiChoiceRemembered)
+            assertTrue("the notice shows again before the next scan", AiScanNotice.needed(screen.auth.accountScope, aiNotice))
+        }
+
+    @Test
+    fun `signed out there is no AI choice to forget`() =
+        runTest {
+            val screen = screen(settings = InMemoryAppSettings())
+            runCurrent()
+            screen.vm.forgetAiChoice()
+            assertFalse(screen.state.receiptAi.aiChoiceRemembered)
         }
 
     @Test

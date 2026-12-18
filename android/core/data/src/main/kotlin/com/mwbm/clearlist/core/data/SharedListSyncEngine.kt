@@ -21,6 +21,8 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersState
+import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
@@ -120,6 +122,11 @@ public class SharedListSyncEngine(
      * [SharedVotes.apply]. Null for an engine that doesn't exercise them (iOS `votes`, ServicesSharedListSyncEngine.swift:101-103).
      */
     private val votes: SharedVotes? = null,
+    /**
+     * AI trip suggestions (AI trips A1): their state cache and applied ledgers go with the account. Null for an engine that doesn't
+     * exercise them (iOS `tripAI`, ServicesSharedListSyncEngine.swift:106).
+     */
+    private val tripAi: TripAiStore? = null,
 ) {
     private var configuredLease: AccountLease? = null
 
@@ -152,6 +159,8 @@ public class SharedListSyncEngine(
 
     private var cachedDisplayName: String? = null
     private val membersByList = MutableStateFlow<Map<UUID, List<ListShareMember>>>(emptyMap())
+    private val membersStateByList = MutableStateFlow<Map<UUID, MembersState>>(emptyMap())
+    private val membershipPresent = MutableStateFlow<Boolean?>(null)
 
     private val reconcileAllRunner = CoalescingRunner(scope)
     private val recentlyChanged = MutableStateFlow<Set<UUID>>(emptySet())
@@ -231,6 +240,15 @@ public class SharedListSyncEngine(
 
     /** Members of each shared list, the owner included. */
     public val members: StateFlow<Map<UUID, List<ListShareMember>>> get() = membersByList.asStateFlow()
+
+    /**
+     * The members state of each shared list's root as the server last said it (what the caller may do, who would take over), once
+     * the server has the membership RPCs ([membershipAvailable]); nothing before, so the controls stay as they were.
+     */
+    public val membersState: StateFlow<Map<UUID, MembersState>> get() = membersStateByList.asStateFlow()
+
+    /** Whether the server has the membership RPCs: null until the probe answers (and after an inconclusive answer). */
+    public val membershipAvailable: StateFlow<Boolean?> get() = membershipPresent.asStateFlow()
 
     @Serializable
     internal data class QueuedDelete(
@@ -349,6 +367,7 @@ public class SharedListSyncEngine(
         paymentLinks?.resetForAccountTransition()
         // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
         votes?.removeDeletedAccountData(scope)
+        tripAi?.removeDeletedAccountData(scope)
         // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
         queueWriter.now()
         for (prefix in listOf("$QUEUE_PREFIX.$scope.", "clearlist.sharedSync.$scope.", "clearlist.backup.$scope.")) {
@@ -399,6 +418,8 @@ public class SharedListSyncEngine(
         metadataPushesInFlight.clear()
         cachedDisplayName = null
         membersByList.value = emptyMap()
+        membersStateByList.value = emptyMap()
+        membershipPresent.value = null
         recentlyChanged.value = emptySet()
         reconcileAllRunner.cancel()
         refreshCollector?.cancel()
@@ -430,6 +451,8 @@ public class SharedListSyncEngine(
         fxRates?.resetForAccountTransition()
         // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
         votes?.resetForAccountTransition()
+        // AI trip suggestions are the account's: the state cache and the applied ledger go with it (AI trips A1).
+        tripAi?.resetForAccountTransition()
     }
 
     public suspend fun loadMyDisplayName(): String? =
@@ -1396,7 +1419,16 @@ public class SharedListSyncEngine(
         withLease {
             val root = channelRoot(requireList(listId))
             val tree = unitLists(root)
-            backend.leaveSharedList(root.id, cachedDisplayName)
+            probeMembership()
+            if (membershipPresent.value == true) {
+                // The server writes the `left` row (and, for an owner, hands the list to the successor first); `left: false` means
+                // the caller was already gone, which is done too (§3.34).
+                refusals(root.id) { backend.leaveListRpc(root.id) }
+            } else {
+                // An owner can't leave without the RPCs: only a member's `left` row and DELETE exist (§5.9).
+                if (root.shareRole == ShareRole.OWNER) throw SharedListError.NotConfigured()
+                backend.leaveSharedList(root.id, cachedDisplayName)
+            }
             requireList(root.id)
             // Their bills go with them ([forgetList]): other people's financial details (M7 review N8;
             // ServicesSharedListSyncEngine.swift `leaveList`).
@@ -1506,6 +1538,13 @@ public class SharedListSyncEngine(
     ): Unit =
         withLease {
             val rootId = channelRoot(requireList(listId)).id // memberships are the trip's root's
+            probeMembership()
+            if (membershipPresent.value == true) {
+                val state = refusals(rootId) { backend.removeMemberRpc(rootId, member.userId) }
+                requireList(listId)
+                applyMembersState(rootId, state)
+                return@withLease
+            }
             backend.removeMember(rootId, member.userId)
             requireList(listId)
             refreshMembersQuietly(rootId)
@@ -1518,10 +1557,76 @@ public class SharedListSyncEngine(
     ): Unit =
         withLease {
             val rootId = channelRoot(requireList(listId)).id // memberships are the trip's root's
+            probeMembership()
+            if (membershipPresent.value == true) {
+                val state = refusals(rootId) { backend.setMemberRoleRpc(rootId, member.userId, role.raw) }
+                requireList(listId)
+                applyMembersState(rootId, state)
+                return@withLease
+            }
             backend.updateMemberRole(rootId, member.userId, role.raw)
             requireList(listId)
             refreshMembersQuietly(rootId)
         }
+
+    /**
+     * The owner hands the list (a trip: the whole tree) to [newOwner], any other member (§3.35). The reply is the state as the
+     * previous owner now sees it: an editor, and on a trip a delegated admin. The screen reads the trip's AI state again (the admin
+     * grants moved) and forgets the invite links the previous owner made (the server revoked them).
+     */
+    public suspend fun transferOwnership(
+        newOwner: String,
+        listId: UUID,
+    ): Unit =
+        withLease {
+            val root = channelRoot(requireList(listId))
+            probeMembership()
+            if (membershipPresent.value != true) throw SharedListError.NotConfigured()
+            val state = refusals(root.id) { backend.transferOwnershipRpc(root.id, newOwner) }
+            requireList(listId)
+            applyMembersState(root.id, state)
+        }
+
+    /**
+     * Runs a membership RPC; after any refusal the members are read again (never retried, §2 of the client spec; the screen reads
+     * the trip's AI state again), then the refusal goes on to the caller.
+     */
+    private suspend fun <T> refusals(
+        rootId: UUID,
+        call: suspend () -> T,
+    ): T =
+        try {
+            call()
+        } catch (e: MembershipError) {
+            refreshMembersQuietly(rootId)
+            throw e
+        }
+
+    /** Asks once per signed-in session whether the server has the membership RPCs; an inconclusive answer is asked again. */
+    private suspend fun probeMembership() {
+        if (membershipPresent.value != null || !auth.isAuthenticated) return
+        val lease = auth.accountLease
+        val answer = backend.probeMembership()
+        if (lease != auth.accountLease) return
+        membershipPresent.value = answer
+    }
+
+    /** Holds a members state (an RPC's reply) as the list's members, and acts on our own row ([applyMembers]). */
+    private suspend fun applyMembersState(
+        rootId: UUID,
+        state: MembersState,
+    ) {
+        leased {
+            if (!isCurrentOperation()) return@leased
+            val previous = membersByList.value[rootId].orEmpty().associateBy { it.userId.lowercase() }
+            val rows =
+                state.rows().map { row ->
+                    // The state names no row id and no mute: keep what the last full read said.
+                    previous[row.userId]?.let { row.copy(id = it.id, alertsMuted = it.alertsMuted) } ?: row
+                }
+            applyMembers(rootId, rows, state)
+        }
+    }
 
     /**
      * Mute or Unmute Alerts for this account on a shared list (iOS `ListDetailView.setAlertsMuted`): asks the server,
@@ -2062,7 +2167,19 @@ public class SharedListSyncEngine(
             } ?: return list
         if (change == TripTreeSync.RoleChange.DEMOTED) resetSyncState(list.id)
         if (change == TripTreeSync.RoleChange.PROMOTED && list.id in sharedListIds) seedMissingBaselines(updated)
+        // Handed on (an owner who is now an editor): the owner-only writes the server would refuse or keep are dropped; items stay.
+        if (list.shareRole == ShareRole.OWNER && role != ShareRole.OWNER) dropOwnerOnlyWrites(list.id)
         return updated
+    }
+
+    /**
+     * Ownership went to someone else: the list's queued structure group and any queued stop delete go (only the owner shapes or deletes a
+     * tree), and its structure columns are never sent again ([sendListMetadata]). Queued item edits are kept.
+     */
+    private fun dropOwnerOnlyWrites(listId: UUID) {
+        listMetadataJournal.dropStructure(listId)
+        listDeleteQueue.remove(Ids.wire(listId))
+        queueWriter.request()
     }
 
     /** A role on a trip's root is the role on every stop (memberships exist only on the root, M5 §4.7; :1614-1617). */
@@ -2089,7 +2206,8 @@ public class SharedListSyncEngine(
                 val current = availableList(listId) ?: return
                 if (remoteList != null) {
                     applyRemoteList(remoteList, current)
-                } else if (current.shareRole != ShareRole.OWNER) {
+                } else {
+                    // RLS hides a list this account has left or lost, the owner's too (they may have left on another device).
                     handleRevocation(listId)
                     return
                 }
@@ -2177,7 +2295,7 @@ public class SharedListSyncEngine(
                 var root = availableList(rootId) ?: return
                 if (remoteRoot != null) {
                     applyRemoteList(remoteRoot, root)
-                } else if (root.shareRole != ShareRole.OWNER) {
+                } else {
                     handleRevocation(rootId)
                     return
                 }
@@ -2427,12 +2545,22 @@ public class SharedListSyncEngine(
     internal suspend fun applyRemoteList(
         remote: RemoteList,
         list: ClearList,
-    ): Unit =
-        rowsTurn {
-            val current = store.list(list.id, accountScope)?.takeIf { syncs(it) } ?: return@rowsTurn
+    ) {
+        // A new `user_id` is a handover (a transfer, a succession): the members are read again, which brings our new role.
+        val handedOver = rowsTurn { applyRemoteListRow(remote, list) }
+        if (handedOver) refreshMembersQuietly(treeOf[list.id] ?: list.id)
+    }
+
+    /** [applyRemoteList]'s turn; true when the row names another owner than the copy knew. */
+    private suspend fun applyRemoteListRow(
+        remote: RemoteList,
+        list: ClearList,
+    ): Boolean {
+        run {
+            val current = store.list(list.id, accountScope)?.takeIf { syncs(it) } ?: return false
             if (remote.deletedAt != null) {
                 if (current.shareRole != ShareRole.OWNER) handleRevocation(treeOf[current.id] ?: current.id)
-                return@rowsTurn
+                return false
             }
             val incoming = SyncedListMetadata.from(remote)
             // Only the owner shapes a tree (M5 §4.8; :1450-1465): anyone else's copy takes the server's shape, always.
@@ -2454,9 +2582,15 @@ public class SharedListSyncEngine(
                 applied = TripTreeSync.refile(applied, wasStop = current.isStop)
                 treeOf[current.id] = applied.rootListId?.takeIf { it in sharedListIds } ?: current.id
             }
+            val owner = remote.userId.lowercase().takeIf { it.isNotEmpty() }
+            val known = current.shareOwnerId?.lowercase()
+            val handedOver = owner != null && known != null && known != owner
+            if (owner != null) applied = applied.copy(shareOwnerId = owner)
             store.saveList(applied)
             queueWriter.request()
+            return handedOver
         }
+    }
 
     /**
      * Access ended (removed, or the share torn down): keep the offline data as an archived, read-only copy. [listId] is a
@@ -2488,6 +2622,7 @@ public class SharedListSyncEngine(
         sharedListIds.remove(listId)
         activityByList.value = activityByList.value - listId
         membersByList.value = membersByList.value - listId
+        membersStateByList.value = membersStateByList.value - listId
         resetSyncState(listId)
         pullCursor.forget(listId)
         pendingTreeUploads -= Ids.wire(listId)
@@ -2564,19 +2699,100 @@ public class SharedListSyncEngine(
         val listId = treeOf[listId] ?: listId
         leased {
             if (!isCurrentOperation() || !auth.isAuthenticated) return@leased
-            val fetched = backend.fetchListMembers(listId)
+            probeMembership()
+            var state: MembersState? = null
+            val fetched =
+                if (membershipPresent.value == true) {
+                    try {
+                        val read = backend.fetchMembersState(listId)
+                        state = read
+                        mergedRows(listId, read)
+                    } catch (e: MembershipError) {
+                        // Not on the list any more (or it's gone): no rows, which revokes the copy below. Anything else is a failure.
+                        if (e.reason != MembershipError.Reason.FORBIDDEN) throw e
+                        emptyList()
+                    }
+                } else {
+                    backend.fetchListMembers(listId)
+                }
             if (!isCurrentOperation()) return@leased
-            membersByList.value = membersByList.value + (listId to fetched)
-            val me = myUserId ?: return@leased
-            val list = store.list(listId, accountScope) ?: return@leased
-            if (!list.isSharedRemotely || list.shareRole == ShareRole.REVOKED) return@leased
-            val own = fetched.firstOrNull { it.userId.lowercase() == me }
-            if (own != null) {
-                val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
-                if (role != null && role != list.shareRole) setTreeShareRole(role, list)
-            } else if (list.shareRole != ShareRole.OWNER) {
-                handleRevocation(listId)
+            applyMembers(listId, fetched, state)
+        }
+    }
+
+    /**
+     * A members state as rows: the state's names and roles, with the ids and mutes of the list's own `list_shares` rows when they can
+     * be read (the state carries neither; a read that fails keeps what was known).
+     */
+    private suspend fun mergedRows(
+        listId: UUID,
+        state: MembersState,
+    ): List<ListShareMember> {
+        val own =
+            try {
+                backend.fetchListMembers(listId).associateBy { it.userId.lowercase() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                membersByList.value[listId].orEmpty().associateBy { it.userId.lowercase() }
             }
+        return state.rows().map { row -> own[row.userId]?.let { row.copy(id = it.id, alertsMuted = it.alertsMuted) } ?: row }
+    }
+
+    /**
+     * Holds [fetched] as the list's members and acts on our own row: a role the server changed applies now, the owner's included
+     * (a transfer, a succession), the owner is whoever the server says, and a missing row means we were removed, even for a cached
+     * owner (they may have left on another device), unless the list's own row still says it's ours (a legacy list made without an
+     * owner membership).
+     */
+    private suspend fun applyMembers(
+        listId: UUID,
+        fetched: List<ListShareMember>,
+        state: MembersState?,
+    ) {
+        membersByList.value = membersByList.value + (listId to fetched)
+        if (state != null) membersStateByList.value = membersStateByList.value + (listId to state)
+        val me = myUserId ?: return
+        val list = store.list(listId, accountScope) ?: return
+        if (!list.isSharedRemotely || list.shareRole == ShareRole.REVOKED) return
+        val own = fetched.firstOrNull { it.userId.lowercase() == me }
+        if (own != null) {
+            val ownerId = state?.ownerId?.toString() ?: fetched.firstOrNull { it.role == ShareRole.OWNER.raw }?.userId?.lowercase()
+            if (ownerId != null) setTreeOwnerId(ownerId, list)
+            val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
+            if (role != null && role != list.shareRole) setTreeShareRole(role, list)
+        } else if (!stillOwnedBy(me, listId)) {
+            handleRevocation(listId)
+        }
+    }
+
+    /** The list's row still names this account as its owner (a legacy list that never had an owner membership). */
+    private suspend fun stillOwnedBy(
+        me: String,
+        listId: UUID,
+    ): Boolean {
+        val list = store.list(listId, accountScope) ?: return false
+        if (list.shareRole != ShareRole.OWNER) return false
+        val remote =
+            try {
+                backend.fetchRemoteList(listId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline: nothing says the access ended.
+                return true
+            }
+        return remote != null && remote.deletedAt == null && remote.userId.lowercase() == me
+    }
+
+    /** The owner's id on the root and every list below it (the server moves every stop's `user_id` with the trip's). */
+    private suspend fun setTreeOwnerId(
+        ownerId: String,
+        root: ClearList,
+    ) {
+        for (list in unitLists(root)) {
+            if (list.shareOwnerId?.lowercase() == ownerId) continue
+            rowsTurn { store.updateList(list.id, accountScope) { it.copy(shareOwnerId = ownerId) } }
         }
     }
 

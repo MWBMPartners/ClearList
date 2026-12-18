@@ -13,6 +13,8 @@
 		87480FF42F4F0DF900A4B6CF /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 87480FF32F4F0DF900A4B6CF /* WidgetKit.framework */; };
 		87480FF62F4F0DF900A4B6CF /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 87480FF52F4F0DF900A4B6CF /* SwiftUI.framework */; };
 		874810032F4F0DFB00A4B6CF /* ClearlistWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87480FF12F4F0DF900A4B6CF /* ClearlistWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		87A0000A2F6000000A4B6C03 /* ClearlistSafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87A0000A2F6000000A4B6C02 /* ClearlistSafari.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		87B0000A2F6100000A4B6C03 /* ClearlistNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -65,6 +67,20 @@
 			remoteGlobalIDString = 87480FF02F4F0DF900A4B6CF;
 			remoteInfo = ClearlistWidgetExtension;
 		};
+		87A0000A2F6000000A4B6C04 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 87480F3E2F4E339B00A4B6CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 87A0000A2F6000000A4B6C01;
+			remoteInfo = ClearlistSafari;
+		};
+		87B0000A2F6100000A4B6C04 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 87480F3E2F4E339B00A4B6CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 87B0000A2F6100000A4B6C01;
+			remoteInfo = ClearlistNotificationService;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -87,6 +103,8 @@
 			files = (
 				874810032F4F0DFB00A4B6CF /* ClearlistWidgetExtension.appex in Embed Foundation Extensions */,
 				87480FE02F4F050800A4B6CF /* ClearlistShare.appex in Embed Foundation Extensions */,
+				87A0000A2F6000000A4B6C03 /* ClearlistSafari.appex in Embed Foundation Extensions */,
+				87B0000A2F6100000A4B6C03 /* ClearlistNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -106,6 +124,8 @@
 		87480FF32F4F0DF900A4B6CF /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		87480FF52F4F0DF900A4B6CF /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		874810112F4F129100A4B6CF /* ClearlistWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClearlistWidgetExtension.entitlements; sourceTree = "<group>"; };
+		87A0000A2F6000000A4B6C02 /* ClearlistSafari.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClearlistSafari.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClearlistNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -142,8 +162,20 @@
 		87480FEC2F4F07E000A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistShare" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				ModelsInboxStatus.swift,
+				ServicesInboxImageMetadata.swift,
+				ServicesInboxOutbox.swift,
+				ServicesInboxURLSanitizer.swift,
+				ServicesBookingPDFText.swift,
+				ServicesInboxReadPolicy.swift,
+				ServicesInboxOCR.swift,
+				ServicesInboxSidecarBackfill.swift,
+				ServicesInboxShareCapture.swift,
+				ServicesInboxUploader.swift,
 				ServicesTravelParsing.swift,
 				UtilitiesAppGroup.swift,
+				UtilitiesInboxKeychain.swift,
+				UtilitiesInboxMultipart.swift,
 			);
 			target = 87480FD52F4F050800A4B6CF /* ClearlistShare */;
 		};
@@ -164,6 +196,48 @@
 				UtilitiesExtensions.swift,
 			);
 			target = 87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */;
+		};
+		87A0000A2F6000000A4B6C06 /* Exceptions for "ClearlistSafari" folder in "ClearlistSafari" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 87A0000A2F6000000A4B6C01 /* ClearlistSafari */;
+		};
+		87A0000A2F6000000A4B6C07 /* Exceptions for "Clearlist" folder in "ClearlistSafari" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ModelsInboxStatus.swift,
+				ServicesInboxImageMetadata.swift,
+				ServicesInboxOutbox.swift,
+				ServicesInboxURLSanitizer.swift,
+				ServicesInboxSafariCapture.swift,
+				ServicesBookingPDFText.swift,
+				ServicesInboxReadPolicy.swift,
+				ServicesInboxOCR.swift,
+				ServicesInboxSidecarBackfill.swift,
+				ServicesInboxShareCapture.swift,
+				ServicesInboxUploader.swift,
+				ServicesTravelParsing.swift,
+				UtilitiesAppGroup.swift,
+				UtilitiesInboxKeychain.swift,
+				UtilitiesInboxMultipart.swift,
+			);
+			target = 87A0000A2F6000000A4B6C01 /* ClearlistSafari */;
+		};
+		87B0000A2F6100000A4B6C06 /* Exceptions for "ClearlistNotificationService" folder in "ClearlistNotificationService" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */;
+		};
+		87B0000A2F6100000A4B6C07 /* Exceptions for "Clearlist" folder in "ClearlistNotificationService" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				UtilitiesPushE2E.swift,
+			);
+			target = 87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -191,6 +265,8 @@
 			exceptions = (
 				87480F692F4E339C00A4B6CF /* Exceptions for "Clearlist" folder in "Clearlist" target */,
 				87480FEC2F4F07E000A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistShare" target */,
+				87A0000A2F6000000A4B6C07 /* Exceptions for "Clearlist" folder in "ClearlistSafari" target */,
+				87B0000A2F6100000A4B6C07 /* Exceptions for "Clearlist" folder in "ClearlistNotificationService" target */,
 				8748100F2F4F0E3900A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistWidgetExtension" target */,
 				8734139B2F51E4A5004CCE74 /* Exceptions for "Clearlist" folder in "ClearlistWatch Watch App" target */,
 			);
@@ -221,6 +297,22 @@
 				874810072F4F0DFB00A4B6CF /* Exceptions for "ClearlistWidget" folder in "ClearlistWidgetExtension" target */,
 			);
 			path = ClearlistWidget;
+			sourceTree = "<group>";
+		};
+		87A0000A2F6000000A4B6C08 /* ClearlistSafari */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				87A0000A2F6000000A4B6C06 /* Exceptions for "ClearlistSafari" folder in "ClearlistSafari" target */,
+			);
+			path = ClearlistSafari;
+			sourceTree = "<group>";
+		};
+		87B0000A2F6100000A4B6C08 /* ClearlistNotificationService */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				87B0000A2F6100000A4B6C06 /* Exceptions for "ClearlistNotificationService" folder in "ClearlistNotificationService" target */,
+			);
+			path = ClearlistNotificationService;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -285,6 +377,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		87A0000A2F6000000A4B6C0A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		87B0000A2F6100000A4B6C0A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -296,6 +402,8 @@
 				87480F5A2F4E339C00A4B6CF /* ClearlistTests */,
 				87480F642F4E339C00A4B6CF /* ClearlistUITests */,
 				87480FD72F4F050800A4B6CF /* ClearlistShare */,
+				87A0000A2F6000000A4B6C08 /* ClearlistSafari */,
+				87B0000A2F6100000A4B6C08 /* ClearlistNotificationService */,
 				87480FF72F4F0DF900A4B6CF /* ClearlistWidget */,
 				873413702F51E477004CCE74 /* ClearlistWatch Watch App */,
 				8734137E2F51E478004CCE74 /* ClearlistWatch Watch AppTests */,
@@ -312,6 +420,8 @@
 				87480F572F4E339C00A4B6CF /* ClearlistTests.xctest */,
 				87480F612F4E339C00A4B6CF /* ClearlistUITests.xctest */,
 				87480FD62F4F050800A4B6CF /* ClearlistShare.appex */,
+				87A0000A2F6000000A4B6C02 /* ClearlistSafari.appex */,
+				87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */,
 				87480FF12F4F0DF900A4B6CF /* ClearlistWidgetExtension.appex */,
 				8734136F2F51E477004CCE74 /* ClearlistWatch Watch App.app */,
 				8734137B2F51E478004CCE74 /* ClearlistWatch Watch AppTests.xctest */,
@@ -415,6 +525,8 @@
 			);
 			dependencies = (
 				87480FDF2F4F050800A4B6CF /* PBXTargetDependency */,
+				87A0000A2F6000000A4B6C05 /* PBXTargetDependency */,
+				87B0000A2F6100000A4B6C05 /* PBXTargetDependency */,
 				874810022F4F0DFB00A4B6CF /* PBXTargetDependency */,
 				8734138E2F51E479004CCE74 /* PBXTargetDependency */,
 			);
@@ -435,6 +547,7 @@
 				87480F532F4E339C00A4B6CF /* Sources */,
 				87480F542F4E339C00A4B6CF /* Frameworks */,
 				87480F552F4E339C00A4B6CF /* Resources */,
+				87B0000A2F6100000A4B6C10 /* Copy push vectors */,
 			);
 			buildRules = (
 			);
@@ -518,6 +631,50 @@
 			productReference = 87480FF12F4F0DF900A4B6CF /* ClearlistWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		87A0000A2F6000000A4B6C01 /* ClearlistSafari */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 87A0000A2F6000000A4B6C0E /* Build configuration list for PBXNativeTarget "ClearlistSafari" */;
+			buildPhases = (
+				87A0000A2F6000000A4B6C09 /* Sources */,
+				87A0000A2F6000000A4B6C0A /* Frameworks */,
+				87A0000A2F6000000A4B6C0B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				87A0000A2F6000000A4B6C08 /* ClearlistSafari */,
+			);
+			name = ClearlistSafari;
+			packageProductDependencies = (
+			);
+			productName = ClearlistSafari;
+			productReference = 87A0000A2F6000000A4B6C02 /* ClearlistSafari.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 87B0000A2F6100000A4B6C0E /* Build configuration list for PBXNativeTarget "ClearlistNotificationService" */;
+			buildPhases = (
+				87B0000A2F6100000A4B6C09 /* Sources */,
+				87B0000A2F6100000A4B6C0A /* Frameworks */,
+				87B0000A2F6100000A4B6C0B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				87B0000A2F6100000A4B6C08 /* ClearlistNotificationService */,
+			);
+			name = ClearlistNotificationService;
+			packageProductDependencies = (
+			);
+			productName = ClearlistNotificationService;
+			productReference = 87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -576,6 +733,8 @@
 				87480F562F4E339C00A4B6CF /* ClearlistTests */,
 				87480F602F4E339C00A4B6CF /* ClearlistUITests */,
 				87480FD52F4F050800A4B6CF /* ClearlistShare */,
+				87A0000A2F6000000A4B6C01 /* ClearlistSafari */,
+				87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */,
 				87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */,
 				8734136E2F51E477004CCE74 /* ClearlistWatch Watch App */,
 				8734137A2F51E478004CCE74 /* ClearlistWatch Watch AppTests */,
@@ -641,7 +800,44 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		87A0000A2F6000000A4B6C0B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		87B0000A2F6100000A4B6C0B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		87B0000A2F6100000A4B6C10 /* Copy push vectors */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../supabase/tests/push-e2e-vectors.json",
+			);
+			name = "Copy push vectors";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/push-e2e-vectors.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cp \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		8734136B2F51E477004CCE74 /* Sources */ = {
@@ -700,6 +896,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		87A0000A2F6000000A4B6C09 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		87B0000A2F6100000A4B6C09 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -738,6 +948,16 @@
 			target = 87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */;
 			targetProxy = 874810012F4F0DFB00A4B6CF /* PBXContainerItemProxy */;
 		};
+		87A0000A2F6000000A4B6C05 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 87A0000A2F6000000A4B6C01 /* ClearlistSafari */;
+			targetProxy = 87A0000A2F6000000A4B6C04 /* PBXContainerItemProxy */;
+		};
+		87B0000A2F6100000A4B6C05 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */;
+			targetProxy = 87B0000A2F6100000A4B6C04 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -754,7 +974,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "ClearlistWatch Watch App/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mwbm.Clearlist;
@@ -792,7 +1012,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "ClearlistWatch Watch App/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mwbm.Clearlist;
@@ -928,6 +1148,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Clearlist/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -978,6 +1199,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Clearlist/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -1190,6 +1412,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
 				MARKETING_VERSION = 1.0;
+				INFOPLIST_KEY_NSPrincipalClass = ClearlistUITestWarmUp;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.ClearlistUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1215,6 +1438,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
 				MARKETING_VERSION = 1.0;
+				INFOPLIST_KEY_NSPrincipalClass = ClearlistUITestWarmUp;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.ClearlistUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1239,7 +1463,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistShare/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistShare;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1270,7 +1494,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistShare/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistShare;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1304,7 +1528,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWidget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWidget;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1337,7 +1561,7 @@
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWidget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ClearlistWidget;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1347,6 +1571,132 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.Clearlist.ClearlistWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		87A0000A2F6000000A4B6C0C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClearlistSafari/ClearlistSafari.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 15;
+				DEVELOPMENT_TEAM = Y5XK559SV9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClearlistSafari/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Save to ClearList";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.Clearlist.SafariExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		87A0000A2F6000000A4B6C0D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClearlistSafari/ClearlistSafari.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 15;
+				DEVELOPMENT_TEAM = Y5XK559SV9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClearlistSafari/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Save to ClearList";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.Clearlist.SafariExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		87B0000A2F6100000A4B6C0C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClearlistNotificationService/ClearlistNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 15;
+				DEVELOPMENT_TEAM = Y5XK559SV9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClearlistNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ClearList Alerts";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.Clearlist.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		87B0000A2F6100000A4B6C0D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClearlistNotificationService/ClearlistNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 15;
+				DEVELOPMENT_TEAM = Y5XK559SV9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClearlistNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ClearList Alerts";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.Clearlist.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1440,6 +1790,24 @@
 			buildConfigurations = (
 				874810052F4F0DFB00A4B6CF /* Debug */,
 				874810062F4F0DFB00A4B6CF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		87A0000A2F6000000A4B6C0E /* Build configuration list for PBXNativeTarget "ClearlistSafari" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				87A0000A2F6000000A4B6C0C /* Debug */,
+				87A0000A2F6000000A4B6C0D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		87B0000A2F6100000A4B6C0E /* Build configuration list for PBXNativeTarget "ClearlistNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				87B0000A2F6100000A4B6C0C /* Debug */,
+				87B0000A2F6100000A4B6C0D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

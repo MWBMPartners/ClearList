@@ -13,7 +13,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The trip's More menu with its bill entries (seams review S1; iOS trip-menu-bills-(1)): Scan Bill and Bills (1) in a section of
- * their own between Add Stop and Shift Later Plans, Native light, as src/test/screenshots/trip-menu-bills/native-light.png.
+ * their own after the first section (which ends with Shift Later Plans since the UI clean-up), Native light, as
+ * src/test/screenshots/trip-menu-bills/native-light.png. Since F6 the trip's own menu also offers Add Stay… (its stops have nights),
+ * above Add Stop.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

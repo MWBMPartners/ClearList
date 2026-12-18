@@ -77,6 +77,7 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.AndroidCalendarEvents
+import com.mwbm.clearlist.core.platform.AndroidLocationAccess
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.core.platform.NotificationAccess
@@ -106,21 +107,21 @@ public class SettingsActions(
     public val signIn: () -> Unit = {},
     /** About ▸ Share ClearList: the Android share sheet with "Shop together with ClearList:" and the app's link. */
     public val shareApp: () -> Unit = {},
-    /** About ▸ Get ClearList: the app's link (https://clearl1st.mwbm.io/get). */
-    public val getApp: () -> Unit = {},
     /** About ▸ Send Feedback: an email to feedback@clearlist.app. */
     public val sendFeedback: () -> Unit = {},
-    /** Shared List Alerts ▸ "Items given to me". */
+    /** Shared List Alerts ▸ "Items Given to Me". */
     public val setItemsGiven: (Boolean) -> Unit = {},
-    /** Shared List Alerts ▸ "Items others collect". */
+    /** Shared List Alerts ▸ "Items Others Collect". */
     public val setItemsCollected: (Boolean) -> Unit = {},
+    /** The calendar refusal's "Open Settings": Android's settings page for the app. */
+    public val openAppSettings: () -> Unit = {},
     /** "Turn On Notifications": Android asks (13+); "… in Settings": Android's notification settings for the app. */
     public val turnOnNotifications: () -> Unit = {},
     /** "Reset Learned Route?" ▸ Reset: forgets the store's route (its stored name). */
     public val resetRoute: (String) -> Unit = {},
     /** "Clear Purchase History?" ▸ Clear. */
     public val clearHistory: () -> Unit = {},
-    /** Data ▸ Export Spending (CSV): Export Data over Settings. */
+    /** Data ▸ Export Spending…: Export Spending over Settings. */
     public val exportSpending: () -> Unit = {},
     /** Data ▸ Export All Lists (Text): the lists as text, then the Android share sheet with it. */
     public val exportLists: () -> Unit = {},
@@ -130,6 +131,8 @@ public class SettingsActions(
     public val saveKey: () -> Unit = {},
     /** Receipt AI ▸ the field's clear button: empties it and removes the saved key. */
     public val clearKey: () -> Unit = {},
+    /** Receipt AI ▸ Forget AI Scan Choice: the AI notice shows again before the next scan. */
+    public val forgetAiChoice: () -> Unit = {},
     /** A web page in the browser: About ▸ Privacy Policy, and Credits ▸ a library's licence named only by its terms' address. */
     public val openLink: (String) -> Unit = {},
     /** Travel ▸ Scan Calendar Now. */
@@ -201,6 +204,12 @@ internal enum class SettingsPage {
 
     /** AI & Automation ▸ AI Shortcuts Pack. */
     AI_SHORTCUTS,
+
+    /** Smart Inbox ▸ Learned Rules. */
+    INBOX_RULES,
+
+    /** Smart Inbox ▸ Capture Shortcuts. */
+    INBOX_SHORTCUTS,
     ;
 
     /** The stack that shows this page: from Settings, through Credits for its own pages. */
@@ -208,7 +217,11 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS, AI_SHORTCUTS -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS, AI_SHORTCUTS, INBOX_RULES, INBOX_SHORTCUTS ->
+                    listOf(
+                        MAIN,
+                        this,
+                    )
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
@@ -228,6 +241,12 @@ internal class SettingsSubpages(
     val aiShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> AiShortcutsRoute(onBack) },
     /** Payments (signed in only; M8 §9.8), after Shared List Alerts: its own view model, so tests and screenshots give none. */
     val payments: @Composable (signedIn: Boolean) -> FormSection? = { null },
+    /** Smart Inbox (signed in only; A-04), after Payments: its own view model and dialogs, so tests and screenshots give none. */
+    val inbox: @Composable (signedIn: Boolean, onRules: () -> Unit, onShortcuts: () -> Unit) -> FormSection? = { _, _, _ -> null },
+    /** Smart Inbox ▸ Learned Rules. */
+    val inboxRules: @Composable (onBack: () -> Unit) -> Unit = { onBack -> InboxRulesRoute(onBack) },
+    /** Smart Inbox ▸ Capture Shortcuts. */
+    val inboxShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> InboxCaptureHelpPage(onBack) },
 )
 
 /**
@@ -291,6 +310,7 @@ public fun SettingsSheet(
     val actions =
         remember(viewModel, context, message) {
             SettingsActions(
+                forgetAiChoice = viewModel::forgetAiChoice,
                 setStyle = viewModel::setStyle,
                 setColorScheme = viewModel::setColorScheme,
                 setDefaultAccent = viewModel::setDefaultAccent,
@@ -300,6 +320,13 @@ public fun SettingsSheet(
                     // iOS asks for the calendar when Calendar Scanning is turned on without access (ViewsSettingsView.swift:715-721).
                     if (setting == AppSetting.TRAVEL_DETECTION_ENABLED && on && !calendarReadable) {
                         askCalendar.launch(Manifest.permission.READ_CALENDAR)
+                    }
+                },
+                openAppSettings = {
+                    try {
+                        context.startActivity(AndroidLocationAccess.settingsIntent(context))
+                    } catch (_: ActivityNotFoundException) {
+                        // No settings app to open.
                     }
                 },
                 setDefaultListType = viewModel::setDefaultListType,
@@ -316,8 +343,7 @@ public fun SettingsSheet(
                     val text = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$message\n${ShareLinks.APP}")
                     shareSheet.launch(Intent.createChooser(text, null))
                 },
-                getApp = { context.open(Intent(Intent.ACTION_VIEW, ShareLinks.APP.toUri())) },
-                sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, FEEDBACK_MAIL.toUri())) },
+                sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, viewModel.feedbackMail().toUri())) },
                 setItemsGiven = viewModel::setItemsGiven,
                 setItemsCollected = viewModel::setItemsCollected,
                 resetRoute = viewModel::resetRoute,
@@ -349,11 +375,15 @@ public fun SettingsSheet(
         notificationAccess = access,
         calendarAccess = calendarAccess,
         leaveRemindersRefused = leaveRefused,
-        subpages = SettingsSubpages(payments = { signedIn -> rememberPaymentLinksSection(signedIn) }),
+        subpages =
+            SettingsSubpages(
+                payments = { signedIn -> rememberPaymentLinksSection(signedIn) },
+                inbox = { signedIn, onRules, onShortcuts -> rememberInboxSettingsSection(signedIn, onRules, onShortcuts) },
+            ),
     )
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
-    // Data ▸ Export Spending (CSV): M11g's Export Data over Settings (iOS `ExportSheet()`).
+    // Data ▸ Export Spending…: M11g's Export Spending over Settings (iOS `ExportSheet()`).
     if (exportingSpending) ExportSheet(onDismiss = { exportingSpending = false })
 }
 
@@ -443,6 +473,8 @@ internal fun SettingsSheet(
                         onResumeDeletion = { deletingAccount = true },
                         onBackUpUnassigned = { confirmingBackup = true },
                         onAiShortcuts = { push(SettingsPage.AI_SHORTCUTS) },
+                        onInboxRules = { push(SettingsPage.INBOX_RULES) },
+                        onInboxShortcuts = { push(SettingsPage.INBOX_SHORTCUTS) },
                         subpages = subpages,
                     )
                 SettingsPage.CURRENCY ->
@@ -483,6 +515,8 @@ internal fun SettingsSheet(
                 SettingsPage.HOUSEHOLD -> subpages.household(pop)
                 SettingsPage.STORE_LOCATIONS -> subpages.storeLocations(pop)
                 SettingsPage.AI_SHORTCUTS -> subpages.aiShortcuts(pop)
+                SettingsPage.INBOX_RULES -> subpages.inboxRules(pop)
+                SettingsPage.INBOX_SHORTCUTS -> subpages.inboxShortcuts(pop)
             }
         }
     }
@@ -561,7 +595,9 @@ internal fun SettingsSheet(
         AlertDialog(
             onDismissRequest = { confirmingClear = false },
             title = { Text(stringResource(R.string.settings_clear_history_title)) },
-            text = { Text(stringResource(R.string.settings_clear_history_message, state.data.historyCount)) },
+            text = {
+                Text(pluralStringResource(R.plurals.settings_clear_history_message, state.data.historyCount, state.data.historyCount))
+            },
             confirmButton = {
                 TextButton({
                     confirmingClear = false
@@ -597,10 +633,13 @@ private fun SettingsContent(
     onResumeDeletion: () -> Unit,
     onBackUpUnassigned: () -> Unit,
     onAiShortcuts: () -> Unit,
+    onInboxRules: () -> Unit,
+    onInboxShortcuts: () -> Unit,
     subpages: SettingsSubpages,
 ) {
     val title = stringResource(R.string.settings_title)
     val payments = subpages.payments(state.alerts.isShown)
+    val inbox = subpages.inbox(state.alerts.isShown, onInboxRules, onInboxShortcuts)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, BAR_HEIGHT, BAR_CENTRE, trailing = {
             SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = onDone)
@@ -627,6 +666,7 @@ private fun SettingsContent(
                     calendarAccess,
                     leaveRemindersRefused,
                     payments,
+                    inbox,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))
@@ -661,8 +701,8 @@ private fun Context.open(intent: Intent) {
     }
 }
 
-/** iOS's Send Feedback link (ViewsSettingsView.swift:898). */
-internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"
+/** iOS's Send Feedback link (ViewsSettingsView.swift:901); [SettingsViewModel.feedbackMail] adds the suggestion counts. */
+internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=ClearList%20Feedback"
 
 private const val UNKNOWN = "—"
 private const val PUSH_MILLIS = 350

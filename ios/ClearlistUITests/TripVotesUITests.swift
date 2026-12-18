@@ -168,10 +168,7 @@ final class TripVotesUITests: XCTestCase {
 
     @MainActor
     private func openLondon(in app: XCUIApplication) {
-        let row = app.buttons["list-Spring tour"]
-        XCTAssertTrue(row.waitForExistence(timeout: 60), "The seeded trip is on the Lists tab")
-        app.revealOnLists(row)
-        row.tap()
+        app.listRow("Spring tour").tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 30))
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20))

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -59,6 +60,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
@@ -77,7 +79,8 @@ import java.util.UUID
 
 /**
  * Start Shopping on a list's screen (iOS `showCombineSheet`, then `showShoppingMode` or `combinedSession`,
- * ViewsListDetailView.swift:539-553): the Start Shopping sheet for the list [listId]; then, once its solo button is
+ * ViewsListDetailView.swift:539-553): solo shopping mode at once when no other list can be combined (F3 §2); else the
+ * Start Shopping sheet for the list [listId]; then, once its solo button is
  * tapped, solo shopping mode over everything for [filter]'s items, or once Start Combined is, combined shopping mode
  * over the lists chosen (everyone's items, as iOS's session takes them). Cancel, or shopping mode closing, ends it
  * ([onDismiss]). What's shown survives the Activity being recreated (a rotation): the view models live as long as
@@ -104,12 +107,24 @@ public fun StartShopping(
         null -> {
             val viewModel =
                 hiltViewModel<StartShoppingViewModel, StartShoppingViewModel.Factory>(owner, key = "start/$listId") { it.create(listId) }
-            StartShoppingSheet(
-                viewModel,
-                onStartSolo = { shopping = SOLO },
-                onStartCombined = { ids -> shopping = ids.joinToString(",") },
-                onDismiss = end,
-            )
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            // F3 §2 (iOS `CombineShoppingSheet.hasCombinable`): with no other list to combine, solo shopping opens at once,
+            // with no sheet of one choice. Decided once, when the lists have been read, so a list emptied while the sheet
+            // shows doesn't jump to shopping mode.
+            var sheetShown by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(state.loaded) {
+                if (state.loaded && !sheetShown) {
+                    if (state.combinable.isEmpty() && state.canStartSolo) shopping = SOLO else sheetShown = true
+                }
+            }
+            if (sheetShown) {
+                StartShoppingSheet(
+                    viewModel,
+                    onStartSolo = { shopping = SOLO },
+                    onStartCombined = { ids -> shopping = ids.joinToString(",") },
+                    onDismiss = end,
+                )
+            }
         }
         SOLO -> {
             val viewModel =
@@ -203,7 +218,7 @@ private sealed interface SheetExit {
  * The Start Shopping sheet (iOS `CombineShoppingSheet`) at the medium and large detents with a grabber: Cancel; the
  * current list (locked, ticked) under "Current List"; the other grocery lists to shop with it under "Combine With",
  * each ticked or not with a tap ([StartShoppingViewModel.toggle]), and the merge rule under them; with two or more
- * chosen, "Summary" (Lists, Total items). At the foot, "Start Combined (n items)" in the style's brand colour once two
+ * chosen, "Summary" (Lists). At the foot, "Start Combined (n items)" in the style's brand colour once two
  * or more are chosen ([onStartCombined] with their ids, the current list first), and the solo start
  * (`start-shopping-solo`): "Start Shopping (n items)" in the brand colour, or "Just {name}" once combining
  * ([onStartSolo]). The sheet slides away before either starts. The list going closes it.
@@ -314,7 +329,10 @@ internal fun StartShoppingSheet(
                         stringResource(R.string.start_shopping_just, list?.name.orEmpty()),
                         Modifier
                             .alpha(if (state.canStartSolo) 1f else DISABLED_ALPHA)
+                            // The way back to a solo shop was the smallest thing on the sheet: 48 dp to hit, as the words stay (FL2-L7).
+                            .heightIn(min = MinTouch)
                             .clickable(enabled = state.canStartSolo, role = Role.Button) { close(SheetExit.Solo) }
+                            .wrapContentHeight()
                             .testTag("start-shopping-solo"),
                         style = appText(15f, colors.textSecondary, FontWeight.Medium),
                     )
@@ -387,9 +405,9 @@ private fun CardSeparator(inset: Dp) {
 }
 
 /**
- * A list on the sheet (iOS `listRow`): its icon on a 36 tile of its wash, its name (15 semibold) and "{n} items", and
- * the circle on the right: ticked in its colour when chosen, an empty systemGray3 ring when not. A tap chooses it or
- * not; the current list is [locked], which iOS draws at half strength (a disabled button).
+ * A list on the sheet (iOS `listRow`): its icon on a 36 tile of its wash, its name (15 semibold, up to 2 lines) and
+ * "{n} items", and the circle on the right: ticked in its colour when chosen, an empty ring in the secondary ink when
+ * not. A tap chooses it or not; the current list is [locked], which iOS draws at half strength (a disabled button).
  */
 @Composable
 private fun ListChoiceRow(
@@ -403,15 +421,23 @@ private fun ListChoiceRow(
     val colors = tokens.colors
     val list = choice.list
     val listColors = tokens.listColors(list.accentColorHex)
-    val value = stringResource(if (selected) R.string.start_shopping_selected else R.string.start_shopping_not_selected)
+    val value =
+        stringResource(
+            when {
+                locked -> R.string.start_shopping_always_included
+                selected -> R.string.start_shopping_selected
+                else -> R.string.start_shopping_not_selected
+            },
+        )
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = !locked, role = Role.Button, onClick = onTap)
+            // The list you're in is always part of the shop: its tap does nothing, but it isn't "disabled" (a fault to
+            // TalkBack), and it isn't drawn dimmed (FL2-L7).
+            .clickable(role = Role.Button) { if (!locked) onTap() }
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = verticalPadding)
-            .semantics(mergeDescendants = true) { stateDescription = value }
-            .alpha(if (locked) DISABLED_ALPHA else 1f),
+            .semantics(mergeDescendants = true) { stateDescription = value },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -420,17 +446,17 @@ private fun ListChoiceRow(
             contentAlignment = Alignment.Center,
         ) { ListSymbol(list, 18f, listColors.base) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(list.name, style = appText(15f, colors.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(list.name, style = appText(15f, colors.text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             BasicText(
                 pluralStringResource(R.plurals.start_shopping_list_items, choice.uncheckedCount, choice.uncheckedCount),
                 style = appText(13f, colors.textSecondary),
             )
         }
-        Symbol(if (selected) "checkmark.circle.fill" else "circle", 22f, if (selected) listColors.base else systemGray3())
+        Symbol(if (selected) "checkmark.circle.fill" else "circle", 22f, if (selected) listColors.base else colors.textSecondary)
     }
 }
 
-/** "Summary" with two or more lists chosen (iOS `Section("Summary")`): how many lists, and how much there is to get. */
+/** "Summary" with two or more lists chosen (iOS `Section("Summary")`): how many lists (Start Combined says the items). */
 @Composable
 private fun SummarySection(
     state: StartShoppingState,
@@ -440,8 +466,6 @@ private fun SummarySection(
     SectionTitle(stringResource(R.string.start_shopping_summary), top = if (afterFooter) SUMMARY_AFTER_FOOTER else SECTION_GAP, docked)
     Card {
         SummaryRow(stringResource(R.string.start_shopping_summary_lists), state.selectedLists.size)
-        CardSeparator(16.dp)
-        SummaryRow(stringResource(R.string.start_shopping_summary_total), state.totalUnchecked)
     }
 }
 
@@ -473,10 +497,6 @@ private fun bodyLines(color: Color): TextStyle {
 
 /** SF Pro's body: 22 pt lines for 17 pt text. */
 private const val BODY_LINE_SPACING = 22f / 17f
-
-/** UIKit's `systemGray3`, the unticked ring. */
-@Composable
-private fun systemGray3(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF48484A) else Color(0xFFC7C7CC)
 
 private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 

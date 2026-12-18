@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -401,7 +403,7 @@ class TripScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag("stop-dates-toggle").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithTag("stop-first-day").assertCountEquals(0)
+        compose.onAllNodesWithTag("range-calendar").assertCountEquals(0)
         compose.onNodeWithTag("stop-save").performClick()
         compose.waitForIdle()
         assertEquals("Moved 4 plans to Ideas", compose.onNodeWithTag("trip-undo-message").fetchSemanticsNode().let { label2(it) })
@@ -459,6 +461,91 @@ class TripScreenTest {
         val card = compose.onNodeWithTag("stop-card-${rome.id.toString().lowercase()}")
         card.assertExists()
         assertTrue(label("stop-card-${rome.id.toString().lowercase()}")!!.contains("No plans yet"))
+    }
+
+    /**
+     * F2 §2.2-2.3 (iOS NowNextUITests' `openLondonDay(duringTrip:)`): opened during the trip, the trip goes straight to today's
+     * stop. Back shows the overview, which doesn't push again, and whose "Day 1 of n" leads back to the stop in one tap.
+     */
+    @Test
+    fun testDuringTheTripItOpensOnTodaysStop() {
+        val during = java.time.Instant.parse("${day(0)}T12:00:00Z")
+        compose.setContent {
+            TripFrame {
+                androidx.compose.runtime.CompositionLocalProvider(LocalTripNow provides { during }) {
+                    TripScreen(harness.state, harness.actions, onBack = { backs++ })
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-agenda").assertExists()
+        compose.onNodeWithTag("trip-back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("trip-header").assertExists()
+        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(0)
+        compose.onAllNodesWithTag("trip-progress").assertCountEquals(0)
+        val row = compose.onNodeWithTag("trip-today")
+        assertTrue(label("trip-today")!!.endsWith(", Today in ${london.name}"))
+        row.performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-agenda").assertExists()
+        assertEquals(0, backs)
+    }
+
+    /**
+     * F2 §2.2: the choice is made once, as the trip loads. A stop that appears later (a first stop proposed on today, or one that
+     * syncs in) is never pushed over the overview the person is using.
+     */
+    @Test
+    fun testAStopAddedDuringTheTripIsNotOpened() {
+        val during = java.time.Instant.parse("${day(0)}T12:00:00Z")
+        val seeded = harness.lists
+        harness.lists = seeded.filter { it.id == harness.state.rootId }
+        compose.setContent {
+            TripFrame {
+                androidx.compose.runtime.CompositionLocalProvider(LocalTripNow provides { during }) {
+                    TripScreen(harness.state, harness.actions, onBack = { backs++ })
+                }
+            }
+        }
+        compose.waitForIdle()
+        // A trip without stops is its own agenda (iOS `TripNodeView` shows `StopAgendaView` for a node without children).
+        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(1)
+        harness.lists = seeded
+        compose.waitForIdle()
+        // Still the overview, now with the stops: London (today's) is a card, not a pushed screen.
+        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(0)
+        compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").assertExists()
+    }
+
+    /** Before the trip there is no stop on today: the trip opens on its overview, with the countdown. */
+    @Test
+    fun testBeforeTheTripItOpensOnTheOverview() {
+        show()
+        compose.onNodeWithTag("trip-countdown").assertExists()
+        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(0)
+        compose.onAllNodesWithTag("trip-today").assertCountEquals(0)
+    }
+
+    /**
+     * F2 §4.2 (iOS TripUITests.testAddingAStop): with place search on, Add Stop opens on Find a Place, so the first result
+     * is one tap away; its way back, named for the form, leaves the form and its range calendar to fill by hand.
+     */
+    @Test
+    fun testAddStopOpensOnFindAPlace() {
+        harness.canFindPlace = true
+        show()
+        compose.onNodeWithTag("trip-add-stop").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("place-search-field").assertExists()
+        compose.onAllNodesWithTag("stop-name").assertCountEquals(0)
+        compose
+            .onNode(
+                hasText("Add Stop") and hasClickAction() and hasAnyAncestor(hasTestTag("stop-details-sheet")),
+            ).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-name").assertExists()
+        compose.onNodeWithTag("range-calendar").assertExists()
     }
 
     /**

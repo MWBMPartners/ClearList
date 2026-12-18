@@ -58,24 +58,24 @@ struct HomeListRow: View {
         HStack(spacing: 12) {
             ListMarker(list: list, size: 30)
             Text(list.name)
-                .font(.app(size: 17))
+                .appFont(size: 17)
                 .foregroundStyle(theme.text)
-                .lineLimit(1)
+                .lineLimit(2)
             Spacer(minLength: 8)
             if summary.yours > 0 {
                 Text("\(summary.yours) yours")
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(theme.accent)
             }
             HStack(spacing: 6) {
                 if summary.isShared {
-                    Image(systemName: "person.2").font(.app(size: 14)).accessibilityLabel("Shared")
+                    Image(systemName: "person.2").appFont(size: 14).accessibilityLabel("Shared")
                 }
-                Text("\(summary.remaining)").font(.app(size: 17)).monospacedDigit()
+                Text("\(summary.remaining)").appFont(size: 17).monospacedDigit()
             }
             .foregroundStyle(theme.textSecondary)
             Image(systemName: "chevron.right")
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(theme.textTertiary.opacity(0.7))
                 .accessibilityHidden(true)
         }
@@ -87,17 +87,17 @@ struct HomeListRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name)
-                    .font(.app(size: 19, weight: .medium))
+                    .appFont(size: 19, weight: .medium)
                     .foregroundStyle(theme.text)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(summary.ledgerLine)
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             Text("\(summary.remaining)")
-                .font(.appNumber(size: 19))
+                .appNumberFont(size: 19)
                 .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.text)
         }
         .padding(.vertical, 14)
@@ -109,18 +109,18 @@ struct HomeListRow: View {
             ListMarker(list: list, size: 40)
             VStack(alignment: .leading, spacing: 1) {
                 Text(list.name)
-                    .font(.app(size: 17, weight: .semibold))
+                    .appFont(size: 17, weight: .semibold)
                     .foregroundStyle(theme.text)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(summary.tintLine)
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(colors.ink)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             if list.isPinned {
                 Image(systemName: "pin.fill")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(colors.tile)
                     .accessibilityLabel("Pinned")
             }
@@ -136,12 +136,12 @@ struct HomeListRow: View {
             HStack(spacing: 10) {
                 ListMarker(list: list)
                 Text(list.name)
-                    .font(.app(size: 17, weight: .semibold))
+                    .appFont(size: 17, weight: .semibold)
                     .foregroundStyle(theme.text)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Spacer(minLength: 8)
                 Text(summary.total == 0 ? "Empty" : "\(summary.checked)/\(summary.total)")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(theme.textSecondary)
                     .monospacedDigit()
             }
@@ -163,11 +163,11 @@ struct HomeListRow: View {
             ListMarker(list: list)
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name)
-                    .font(.app(size: 17, weight: .semibold))
+                    .appFont(size: 17, weight: .semibold)
                     .foregroundStyle(theme.text)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(summary.softLine)
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
             }
@@ -183,29 +183,29 @@ struct HomeListRow: View {
         HStack(spacing: 12) {
             ListMarker(list: list)
             Text(list.name)
-                .font(.app(size: 15, weight: .semibold))
+                .appFont(size: 15, weight: .semibold)
                 .foregroundStyle(theme.text)
-                .lineLimit(1)
+                .lineLimit(2)
             Spacer(minLength: 8)
             if summary.yours > 0 {
                 Text("\(summary.yours) yours")
-                    .font(.appNumber(size: 12))
+                    .appNumberFont(size: 12)
                     .foregroundStyle(theme.accent)
             }
             if summary.isShared {
                 Image(systemName: "person.2")
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(theme.textTertiary)
                     .accessibilityLabel("Shared")
             }
             Text(summary.remaining == 0 ? "—" : "\(summary.remaining)")
-                .font(.appNumber(size: 13))
+                .appNumberFont(size: 13)
                 .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.textSecondary)
                 .frame(minWidth: 28, alignment: .trailing)
                 .accessibilityLabel("\(summary.remaining) to get")
         }
         .padding(.horizontal, 12)
-        .frame(height: 48)
+        .frame(minHeight: 48)
         // The open list's amber (from the row background) wins over the quick-add grey.
         .background(isHighlighted && !isSelected ? theme.field : .clear,
                     in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))

@@ -58,7 +58,8 @@ class BalanceTextSourcesTest {
         assertEquals("You're owed £10.00", BalanceText.position(1000, "GBP", gb))
         assertSwift(text, "\"You owe \\(money(-net, currency, locale))\"")
         assertEquals("You owe £10.00", BalanceText.position(-1000, "GBP", gb))
-        assertSwift(text, "[\"You're all settled up\"]")
+        assertSwift(text, "lines.isEmpty ? [allSettled] : lines")
+        assertSwift(text, "static let allSettled = \"${BalanceText.ALL_SETTLED}\"")
         assertEquals(listOf("You're all settled up"), BalanceText.summary(ledger, names, gb))
 
         val table = FxTable("2026-11-12", mapOf("EUR" to 1_000_000L, "GBP" to 500_000L))
@@ -144,8 +145,11 @@ class BalanceTextSourcesTest {
             BalanceText.settledTogether(paid("me", "sam").copy(paidMinor = 2799, paidCurrency = "GBP"), gb),
         )
         assertSwift(text, "static let compliance = \"${BalanceText.COMPLIANCE}\"")
-        assertSwift(text, "\"Rates from the ECB, \\(BillText.dateText(table.date, locale: locale) ?? table.date)\"")
-        assertEquals("Rates from the ECB, 12 Nov 2026", BalanceText.rates(FxTable("2026-11-12", mapOf("EUR" to 1_000_000L)), gb))
+        assertSwift(text, "\"Rates from the European Central Bank, \\(BillText.dateText(table.date, locale: locale) ?? table.date)\"")
+        assertEquals(
+            "Rates from the European Central Bank, 12 Nov 2026",
+            BalanceText.rates(FxTable("2026-11-12", mapOf("EUR" to 1_000_000L)), gb),
+        )
         assertSwift(text, "\"No exchange rate for \\(codes.sorted().joined(separator: \", \")).\"")
         assertEquals("No exchange rate for AED, KWD.", BalanceText.noRate(listOf("KWD", "AED")))
     }

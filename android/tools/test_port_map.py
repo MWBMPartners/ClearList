@@ -126,8 +126,7 @@ oldQueuedFilesAreSwept = P BookingInboxStoreTest › entries older than seven da
 bookingScanBodyIsExact = P BookingScanTest › the booking scan body is exactly the contract
 bookingResponseMapsStatuses = P BookingScanTest › a booking reply maps the statuses the server answers
 lenientDecodingSkipsABadEntry = P BookingImportTest › lenient decoding skips a field not an entry
-pdfOverTenPagesFallsBackToFirstPage = P BookingImporterTest › a pdf over ten pages or 4,500,000 bytes is read from its first page
-pdfOverSizeFallsBackToFirstPage = P BookingImporterTest › a pdf over ten pages or 4,500,000 bytes is read from its first page
+pdfOverSizeFallsBackToFirstPage = P BookingImporterTest › a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes
 lockedPdfNeverReachesTheServer = P BookingImporterTest › a locked or damaged pdf never reaches the server
 aFailedOrEmptyReplyBecomesAMessage = P BookingImporterTest › a failed or empty reply becomes a message
 everyBookingStringIsShownAsPlainText = P BookingImportRoomTest › hostile words are cleaned and shown as plain text
@@ -252,6 +251,10 @@ offTagsGiveAnAisleOnlyWhenRecognised = P AddSourcesTest › Open Food Facts tags
 promptStartsWithTheTemplateNameAndUsesTheTypedOne = P HomeViewModelTest › a template starts a list with the typed name, or its own for a blank one
 ## DayMap
 theWordsMatchTheDesign = P DayMapSourcesTest › the Android-only words are the design's
+## ErrorText
+aDroppedConnectionIsOnePlainSentence = P ErrorTextTest › no reply reads as one plain sentence, never the system's text
+systemAndDecodingErrorsNeverShowTheirText = P ErrorTextTest › a parser's or the platform's text is never shown
+aFailureOnThisDeviceSaysTryAgain = P ErrorTextTest › the given fallback replaces the connection sentence
 ## ExportService
 csvTotalsMatchReceiptsAndEscapeCommasQuotes = P ExportTest › csv escape quotes separators, quotes and line breaks
 summaryGroupsByLocalMonth = P ExportTest › summary csv has one row per month, oldest first
@@ -280,6 +283,14 @@ plannerUpdatesWhenTheDateMovesAndLeavesAnUnchangedOneAlone = N activity
 plannerRestartsWhenTheFixedAttributesDiffer = N activity
 ## FoldLayout
 * = N fold
+## InboxContractVector
+everySharedActionVectorGetsTheServersAnswerFromTheSwiftValidator = P InboxContractVectorTest › every shared action vector gets the servers answer from the Kotlin validator
+## InboxChecks
+vector = P InboxChecksTest › shared vector
+## InboxReconcileApply
+theSwiftGuardEqualsApplyGuardedOnSharedCases = P InboxReconcileApplyTest › the Kotlin guard equals applyGuarded on shared cases
+## InboxOutbox
+captureKeyRoundTripsInTheKeychain = P EncryptedInboxCaptureKeyStoreTest › capture key round trips in the Keystore
 ## IntentPerform
 aiOffThrowsBeforeReading = P ClearlistIntentsTest › with AI and Automation off every intent but Start Shopping is refused, in iOS's words
 aSubPermissionTurnedOffNamesTheAction = P ClearlistIntentsTest › each switch an intent needs refuses it alone, naming its action
@@ -442,7 +453,7 @@ aSharedPdfSavedLongAgoSurvivesTheLaunchSweep = P BookingInboxStoreTest › the s
 oversizePdfIsRefused = P BookingInboxStoreTest › a pdf over ten megabytes is refused and leaves nothing behind
 importBookingEnqueuesPreparedText = P ShareViewModelTest › text of at least twenty characters can be imported as a booking and is kept prepared for the app
 theActivationRuleParsesAndTakesAPdfTextAndAWebLink = P SharedIntentTest › a text share offers its text, and no pdf
-theActivationRuleLeavesPhotosAndFileLinksAlone = G sharing | the share target ignores photos and file links
+theActivationRuleOffersImagesAndLeavesFileLinksAndOtherFilesAlone = P ShareTargetActivationPortTest › the activation rule leaves photos and file links alone
 ## ShareSeed
 titleSplitsAndCaps = P ShareImportTest › long shares are capped, never splitting a character
 seedTextIsTheTitleElseTheLastPathComponentWithSpaces = P ShareImportTest › a shared link list takes its first web link
@@ -493,6 +504,7 @@ theChosenStyleIsSaved = P ThemeChoiceTest › every saved style is the design sy
 everyIconExists = P ClearlistIconsTest › every icon a list can show exists
 theEmojiKeyboardTakesEmojiNotLetters = N iOS forced emoji keyboard: Android uses the Jetpack emoji picker in a sheet (PLAN §6.3 'Forced emoji keyboard')
 rowsInAGroupKnowTheirPlace = G accessibility | rows in a group know their place (position in set)
+textOnAListColourReads = P ListColorsTest › text on a list colour's base reads at 4,5 to 1
 ## SyncMergeAndMoney
 sumsArePennyExact = P CurrencyFormatTest › money sums are exact in pennies
 emptySumIsZero = G money | an empty sum is zero
@@ -673,6 +685,29 @@ forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken = P ListAlertsTest �
 """
 MANUAL += MANUAL_AP5
 
+# GDPR P-01 (docs/gdpr/PUSH_E2E.md): end-to-end sealed push alerts. Android opens the envelope in ClearlistMessagingService.
+MANUAL += """
+## ListAlerts
+aSessionEndedWithoutAnUnregisterAlsoDropsTheKeys = N iOS keeps a forced sign-out's token to re-key it (`sessionEnded`) and drops the keys there too; Android has no forced-sign-out note: its only sign-out path is `forgetDevice`, which drops them (ListAlertsTest, every registration carries the key and a new token makes a new one) and account deletion drops them in `removeDeletedAccountData`
+## PushE2E
+aFailureOrAPlaintextAlertLeavesTheContentToTheCaller = N iOS's Notification Service Extension hands back the unchanged `UNNotificationContent`; Android has no extension, its service posts the generic alert itself (SealedPushTest, an envelope that won't open still opens the inbox or the app)
+aMissingFunctionAnswerIsRecognised = P SupabaseRpcTest › a registration carries the push key, and a server without the key function is asked again without it
+aTapRoutesFromTheEnvelopeWhenTheExtensionDidNotRun = N iOS can skip its extension, so a tapped alert still holds the envelope and the app opens it; Android never shows a sealed alert unopened: `onMessageReceived` opens it and posts it with its own tap intent (SealedPushTest, PushFlowTest)
+theExtensionsContentCarriesTheTitleBodyThreadAndRoutingIds = P SealedPushTest › an opened bill alert names its bill
+"""
+
+# FL2P: iOS's agenda pin (AgendaPin.offset, IOS_RECOMMENDED_CHANGES 1.47) has no Android twin to test.
+NA["stickyheader"] = (
+    "iOS's stop agenda is a plain stack, so `AgendaPin.offset` works out by hand where a section's header is drawn: in place below the top, "
+    "at the top once scrolled past, pushed off by the next section, still without a scroll view or section. Android's StopAgendaScreen is a "
+    "LazyColumn whose ideas and day headers are Compose `stickyHeader`s: the lazy list pins the header at the top and the next sticky header "
+    "pushes it off natively, so there is no offset maths of ours to test."
+)
+MANUAL += """
+## AgendaPin
+* = N stickyheader
+"""
+
 # PAR2: the parity batch for the defects AP4 held back. Each is ported under its iOS name with the fix that makes it pass, so
 # it needs no line here and its G line is gone:
 #   ReminderSchedule.weeklyAcrossFallBackInLondon, weeklyAcrossBothClockChangesInNewYork and monthlyAcrossClockChanges
@@ -681,6 +716,90 @@ MANUAL += MANUAL_AP5
 #   enclosing operation's lease, as iOS's leased/validatedLease).
 #   PlaceResolver.theSearchIsCentredOnTheStopsPlaceWithin50Km, resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace and
 #   resolveGivesUpAtTheTimeout (TripViewModelRoomTest; the add bar's lookup sends the stop's place as near, gives up at 5 s).
+
+
+# GDPR sweep tidy: the cases the sweep's tests left as gaps, each ported under another name, not applicable, or kept as a gap with its
+# reason. Reasons are added to NA here, so the shared table above is untouched.
+NA.update(
+    {
+        "safari": "iOS Safari Web Extension handler (SafariWebExtensionHandler, the page the extension sends and its one-line reply): Android has no browser extension; a page reaches the inbox through the share target (InboxShareCaptureTest, InboxShareViewModelTest).",
+        "intents": "iOS App Intent `Save to ClearList` (Shortcuts, Siri, the Action button) and its `ios_shortcut` channel: Android has no such intent; its one capture from outside the app is the share target on the `android_share` channel (InboxShareCaptureTest, InboxShareViewModelTest, ShareInboxFlowTest).",
+        "inboxhold": "iOS share extension's memory and time limits (InboxReadPolicy, the hold flag): the extension may not have room to run Vision, so it holds the file and the app attaches the text later. Android's share activity runs inside the app, reads within its time budget, and a read with no room or no result saves the file without text (InboxSidecarTest, with too little time left a capture saves the file and reads no text).",
+        "pdftextlayer": "iOS PDFKit's own text layer (PDFDocument.string) read before any OCR: Android's PdfRenderer has no text layer before Android 15, so every PDF is rendered and read page by page (InboxSidecarTest, a scanned PDF is read only to its first five pages).",
+        "forcedsignout": "iOS's forced sign-out note (`sessionEnded`, `tokenLeftBehind`, `resolveLeftBehindToken`): a forced sign-out leaves the token noted so the next sign-in re-keys it. Android has no forced-sign-out note: its only sign-out path is `forgetDevice`, which drops the token and keys (ListAlertsTest, forgetting the device reports what's waiting, then unregisters the token), and account deletion drops them in `removeDeletedAccountData`.",
+        "bgrefresh": "iOS BGAppRefresh interval for the inbox (15 minutes while a file is held, 4 hours otherwise): Android has no held file and pulls through WorkManager and its push (InboxNotifyRouteTest).",
+    },
+)
+MANUAL += """
+## AIScanNotice
+forgettingTheChoiceBringsTheNoticeBack = P AiScanNoticeTest › forgetting the choice brings the notice back, for that account only
+wordingNamesWhatIsSentAndPromisesNoRemoval = P AiScanNoticeSourcesTest › the notice says what it must, and both apps mark it for the owner
+## BookingImport
+pdfWithATextLayerGoesAsTextNeverAsBytes = P BookingImporterTest › a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes
+pdfWithNoUsableTextGoesAsAPhotoOfPageOne = P BookingImporterTest › a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes
+textLayerThresholds = P BookingImporterTest › the text-layer threshold needs enough characters that are mostly letters and digits
+## InboxExport
+deleteStopsUploadsInFlightBeforeItCallsTheServer = P InboxExportTest › delete stops uploads in flight before it calls the server
+## InboxStore
+forgettingAnAccountStopsItsUploadsInFlight = P InboxStoreTest › forgetting an account stops its uploads in flight
+## InboxUploader
+cancelAllStopsOnlyThatAccountsSendsAndRemovesTheirBodyFiles = P InboxUploaderTest › cancel all stops only that accounts sends and removes their body files
+## InboxOCR
+aCaptureRefusedWhileAnotherRunsRemovesItsCopiesAtOnce = G other | Android has no in-app capture (Add: Files, Photos, Scan; the `android_app` channel is unbuilt), so no busy gate or temporary copies to test
+theCaptureStaysBusyWhileThePickersFilesAreCopied = G other | Android has no in-app capture (the `android_app` channel is unbuilt)
+theLaunchSweepRemovesLeftoverCapturesAndOnlyThose = G other | Android has no in-app capture (the `android_app` channel is unbuilt), so no leftover temporary copies
+appCaptureEnqueuesWithTheReadersTextAndFallsBackWithoutIt = G other | Android has no in-app capture (the `android_app` channel is unbuilt)
+guestModeSavesNothingFromTheInAppCapture = G other | Android has no in-app capture (the `android_app` channel is unbuilt)
+smartFilingOffSavesNothing = G other | Android has no in-app capture (the `android_app` channel is unbuilt); the share target's own gate is InboxShareViewModelTest's
+aFileOverTheLimitIsTurnedAwayBeforeItIsRead = G other | Android's share capture caps a file while it streams it in (InboxShareCaptureTest, a file over the limit is too large) but no test shows the text reader is never asked about it
+aScannedPDFWithNoTextLayerIsReadWithVision = G other | Android reads a scanned PDF with ML Kit (MlKitInboxSidecarReader) and no test runs it: it needs a device
+recognisesTextInARenderedImage = G other | Android reads an image with ML Kit (MlKitInboxSidecarReader) and no test runs it: it needs a device
+aHeldFileIsNotSentUntilTheAppAttachesItsText = N inboxhold
+aPhotoIsReadWhenThereIsRoomAndHeldOtherwise = N inboxhold
+headroomDecidesWhetherToRead = N inboxhold
+theTimeBudgetAndAnEmptyReadingHold = N inboxhold
+planRoutesPDFsAndImages = N inboxhold
+aTextLayerStillWinsOverTheScanFallbackAndACancelledReadGivesNothing = N pdftextlayer
+extractsTextFromAGeneratedPDF = N pdftextlayer
+aPDFWithATextLayerGetsASidecarFromThePlanAndTheEnvelopeCarriesIt = P InboxSidecarTest › a PDF and a photo from the share path both reach the envelope with the device's text (DV-03)
+nonImageOrPDFHasNoSidecarAndGarbageFailsQuietly = P InboxSidecarTest › non image or PDF has no sidecar
+theRefreshComesSoonWhileAFileWaits = N bgrefresh
+cameraRequestIsConsumedOnce = N intents
+## ListAlerts
+aForcedSignOutLeavesTheTokenNotedAndTheNextSignInRekeysIt = N forcedsignout
+aFailedRegistrationKeepsTheNoteForTheNextLaunch = N forcedsignout
+aSettingsSignOutThatUnregisteredTheTokenLeavesNothingBehind = N forcedsignout
+## SafariHandler
+* = N safari
+## SaveToClearListIntent
+* = N intents
+"""
+
+# GDPR DV-02 (docs/gdpr/IMAGE_REDACTION.md §4): on-device photo redaction. iOS's PhotoRedactionTests and Android's
+# PhotoRedactionTest (:core:features-logic, the same server vectors), PhotoRedactorTest (:feature:receipts, real pixels),
+# ReceiptScanningTest, BillScannerTest, BookingImporterTest (:core:data, the fail-closed flow in each scan) and SupabaseRpcTest.
+MANUAL += """
+## PhotoRedaction
+constantsEqualTheVectorsRender = P PhotoRedactionTest › the drawing constants are the server's RENDER
+slicingGivesTheCoveredTextAndPlansAreUsable = P PhotoRedactionTest › the vectors are all here, and every plan is usable and slices to what it covers
+oneFragmentPerLineMapsEachRunToItsCharacters = P PhotoRedactionTest › the layout reproduces each vector's lines, and a run maps to its own characters' box
+aRunAcrossTwoFragmentsHasABoxInEachAndNeverTheGap = P PhotoRedactionTest › a run across two columns is a box in each fragment and the gap between is never painted
+layoutJoinsColumnsOnOneRowWithTheLowestConfidence = P ReceiptScanningTest › a line keeps the lowest confidence of its parts, and parts with no position come last
+layoutTakesOutTheTilt = P ReceiptScanningTest › a tilted photo's lines are found once the tilt is taken out
+paddingIsFifteenPercentOfHeightAtLeastTwoPixels = P PhotoRedactionTest › padding is 15 percent of the height, at least 2 px, on every side
+labelSizeAndItsLimits = P PhotoRedactionTest › a label is 0_6 of the padded height, shrunk to fit, and none below 9 px
+shapesLabelOnlyWhereAskedAndDropBracketsWhenTheFontCant = P PhotoRedactionTest › without the brackets the label is drawn without them, with them it is exact
+aBoxThatIsTheWholeRowIsRefusedForPartOfIt = P PhotoRedactionTest › a box that can't be found at word level is not painted by falling back to the line
+aPlanWithNoRunsStillSendsThePhoto = P PhotoRedactionTest › a plan with no runs still sends the photo, barcodes painted
+aFailedOrUnusablePlanSendsNothing = P PhotoRedactionTest › no text, a failed plan, an unusable plan or a failed paint never reach the send
+aBoxNotFoundOrAFailedPaintSendsNothing = P PhotoRedactionTest › any run without a box stops the whole painting plan
+aStaleScanPlansAgainOnceAndRepaints = P PhotoRedactionTest › a stale redaction plans again once with the same lines and paints again, and a second is a plan failure
+aSecondStaleIsAPlanFailure = P PhotoRedactionTest › a stale redaction plans again once with the same lines and paints again, and a second is a plan failure
+otherScanErrorsPassThroughUntouched = P PhotoRedactionTest › other scan errors pass through and a cancelled scan stays cancelled
+the409BodyIsStaleOnlyWithItsCode = P SupabaseRpcTest › the redaction plan is asked for the lines and read, and a scan carries the text and digest (DV-02)
+theScanBodiesCarryTheRedactionOnlyWhenPainted = P BookingScanTest › a redacted photo carries its OCR text and digest, and nothing else does
+theBoxIsBlackAndNothingOutsideItChanges = P PhotoRedactorTest › a shape is filled black inside and the photo is unchanged outside
+"""
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------

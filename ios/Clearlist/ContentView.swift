@@ -114,6 +114,7 @@ struct ContentView: View {
             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
             // Cooperative lists: register the didSave observer, reconcile shared
             // lists, and replay any offline mutation queues.
+            installTripAIApplier()
             SharedListSyncEngine.shared.configure(context: modelContext)
             seedOrSettleStarterList()
             CompanionInboxApplier.deleteOrphanedItem(in: modelContext)
@@ -499,8 +500,9 @@ struct ContentView: View {
         inbox.drainAll()
         var notice: (String, String)?
         if let (redirectedCount, fallback) = inbox.redirect {
+            let count = String(AttributedString(localized: "^[\(redirectedCount) item](inflect: true)").characters)
             notice = ("Added to \(fallback.name)",
-                      "\(redirectedCount) \(redirectedCount == 1 ? "item" : "items") from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
+                      "\(count) from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
         }
         return (inbox.reportedStuckImports, notice, inbox.errorMessage)
     }
@@ -544,6 +546,15 @@ struct ContentView: View {
         }
     }
 
+    /// A local trip's accepted AI suggestions become plans on this device, once each (AI trips I2).
+    private func installTripAIApplier() {
+        let context = modelContext
+        TripAIStore.shared.onLocalState = { state in
+            let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            _ = try? TripAILocalApply.applyAndRecord(state, scope: TripAIStore.shared.ledgerScope, lists: lists, context: context)
+        }
+    }
+
     /// `clearlist://joinList?token=XXXX` (or the https join link) — accepts a
     /// shared-list invite, pulls the list + items from Supabase, and navigates to it.
     private func handleJoinToken(_ token: String) {
@@ -575,7 +586,7 @@ struct ContentView: View {
                 try supabase.validate(producingLease)
                 openListID = listID.uuidString   // HomeView observes and navigates
             } catch {
-                notice = ("Couldn't Join List", error.localizedDescription)
+                notice = ("Couldn't Join List", ErrorText.message(for: error))
             }
         }
     }
@@ -644,7 +655,7 @@ struct ContentView: View {
                 // The account changed: the import belongs to the old one.
             } catch {
                 guard isCurrentAccount else { return }
-                notice = ("Couldn't Import Recipe", error.localizedDescription)
+                notice = ("Couldn't Import Recipe", ErrorText.message(for: error))
             }
         }
     }

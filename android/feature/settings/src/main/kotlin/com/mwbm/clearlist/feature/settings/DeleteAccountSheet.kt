@@ -30,8 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +50,7 @@ import com.mwbm.clearlist.core.data.GoogleDeletionStart
 import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -286,7 +289,12 @@ private fun DeleteAccountContent(
             )
     }
     state.errorMessage?.let { message ->
-        BasicText(message, style = textStyle(AppTextStyle.CALLOUT, tokens.system.red).copy(textAlign = TextAlign.Center))
+        BasicText(
+            message,
+            // Spoken when it appears, as iOS announces it: focus stays on the button that failed.
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = textStyle(AppTextStyle.CALLOUT, WarningText.color()).copy(textAlign = TextAlign.Center),
+        )
     }
 }
 

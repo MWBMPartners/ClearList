@@ -17,7 +17,7 @@ public data class ArchivedEntry(
 /**
  * The Archive sheet's lists (iOS `ArchivedListsView`, ViewsArchivedListsView.swift, fed by Home's archive query,
  * ViewsHomeView.swift:83-92): the archived lists and templates [scope] sees, most recently updated first, less any
- * waiting out a delete (iOS `isShown`), each with its counts. Its size is Home's "Archived lists (n)".
+ * waiting out a delete (iOS `isShown`), each with its counts. Its size is Home's "Archive (n)".
  */
 public data class ArchiveContent(
     val entries: List<ArchivedEntry>,

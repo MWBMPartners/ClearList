@@ -54,11 +54,11 @@ class ShareSheetTest {
     @Test
     fun `the item form has iOS's sections, the grocery list chosen, and adds what's ticked`() {
         val state = show(ShareSamples.state(ShareSamples.items))
-        listOf("Add to Clearlist", "Add to", "List", "From recipe (optional)", "e.g. Tikka Masala", "Items to add", "Add item")
+        listOf("Add to ClearList", "Add to", "List", "From Recipe (Optional)", "e.g. Tikka Masala", "Items to Add", "Add Item")
             .forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Groceries").assertExists()
         // Each row's circle says what a tap does.
-        compose.onNodeWithContentDescription("Don’t add Eggs").performClick()
+        compose.onNodeWithContentDescription("Don't add Eggs").performClick()
         compose.onNodeWithContentDescription("Add Eggs").assertExists()
         assertEquals(listOf("Milk", "Sourdough", "Bananas"), state().form?.selectedItemNames)
         compose.onNodeWithTag(SHARE_RECIPE_TAG).performTextReplacement("Tikka Masala")
@@ -90,7 +90,7 @@ class ShareSheetTest {
     @Test
     fun `with no lists it says so and Add is off`() {
         show(ShareSamples.state(ShareSamples.items, lists = emptyList()))
-        compose.onNodeWithText("No lists found. Open Clearlist first to sync your lists.").assertExists()
+        compose.onNodeWithText("No lists found. Open ClearList first to sync your lists.").assertExists()
         compose.onNodeWithTag(SHARE_ADD_TAG).assertIsNotEnabled()
     }
 
@@ -118,15 +118,15 @@ class ShareSheetTest {
         compose.onNodeWithTag(SHARE_DESTINATION_TAG).performTextReplacement("")
         compose.onNodeWithTag(SHARE_CREATE_TAG).assertIsNotEnabled()
         compose.onNodeWithTag(SHARE_SWITCH_TAG).performClick()
-        compose.onNodeWithText("Add to Clearlist").assertExists()
-        compose.onNodeWithText("Items to add").assertExists()
+        compose.onNodeWithText("Add to ClearList").assertExists()
+        compose.onNodeWithText("Items to Add").assertExists()
     }
 
     @Test
     fun `account changed and a list gone are said as iOS says them`() {
         show(ShareSamples.state(ShareSamples.items).copy(error = ShareError.ACCOUNT_CHANGED))
-        compose.onNodeWithText("Couldn’t Save Changes").assertExists()
-        compose.onNodeWithText("Your Clearlist account changed. Reopen this action and try again.").assertExists()
+        compose.onNodeWithText("Couldn't Save Changes").assertExists()
+        compose.onNodeWithText("Your ClearList account changed. Reopen this action and try again.").assertExists()
     }
 
     @Test
@@ -135,7 +135,7 @@ class ShareSheetTest {
         compose.onNodeWithText("Added to Groceries").assertExists()
         compose
             .onNodeWithText(
-                "2 items from Siri or the Share sheet went to Groceries: the list they were sent to was deleted, archived or is read-only.",
+                "2 items from the share sheet went to Groceries: the list they were sent to was deleted, archived or is read-only.",
             ).assertExists()
     }
 
@@ -166,7 +166,7 @@ class ShareSheetTest {
         compose.setContent { ShareFrame(dark = false) { ShareSheet(state, ShareActions(importBooking = { imported++ })) {} } }
         compose.onNodeWithText("Import Booking").assertExists()
         compose.onNodeWithText("Ticket.pdf").assertExists()
-        assertTrue(compose.onAllNodesWithText("Items to add").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Items to Add").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag(SHARE_IMPORT_BOOKING_TAG).performClick()
         assertEquals(1, imported)
     }

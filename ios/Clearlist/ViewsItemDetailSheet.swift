@@ -24,6 +24,9 @@ struct ItemDetailSheet: View {
     /// selected (Rename from the list). A closure, because the list sets that request in the
     /// same update that presents the sheet.
     var startsRenaming: () -> Bool = { false }
+    /// Deletes the item with the list's own Undo toast (the swipe's way). Without it (a trip's plan, which has no
+    /// Undo) the button asks first, as it always did.
+    var onDelete: ((ListItem) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -73,6 +76,17 @@ struct ItemDetailSheet: View {
         })
     }
 
+    /// The name field wraps long names (vertical axis), where Return would insert a newline. Return ends editing instead and
+    /// no newline is ever stored, however it arrives (typed, pasted).
+    private var nameBinding: Binding<String> {
+        let base = editableBinding(\.name)
+        return Binding(get: { base.wrappedValue }, set: { value in
+            guard value.contains(where: \.isNewline) else { base.wrappedValue = value; return }
+            base.wrappedValue = value.split(whereSeparator: \.isNewline).joined(separator: " ")
+            nameFocused = false
+        })
+    }
+
     private static let notesScrollID = "item-notes-field"
     @FocusState private var notesFocused: Bool
     @State private var linkTarget: LinkTarget?
@@ -106,7 +120,9 @@ struct ItemDetailSheet: View {
                         photoSection
                             .disabled(isReadOnly)
                         ItemLinkSection(link: editableBinding(\.link), baseline: editableBinding(\.linkPriceBaseline),
-                                        accentColor: accentColor, isReadOnly: isReadOnly) {
+                                        accentColor: accentColor,
+                                        ink: Theme.current.listColors(item.list?.accentColorHex ?? "#8E8E93").ink,
+                                        isReadOnly: isReadOnly) {
                             linkTarget = LinkTarget(url: $0)
                         }
                         if item.isPlan {
@@ -142,6 +158,7 @@ struct ItemDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .keyboardDoneButton()
             #endif
+            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
@@ -181,7 +198,7 @@ struct ItemDetailSheet: View {
             }
             #endif
             .confirmationDialog(
-                "Delete \"\(item.name)\"?",
+                "Delete \u{201C}\(item.name)\u{201D}?",
                 isPresented: $showDeleteConfirm,
                 titleVisibility: .visible
             ) {
@@ -268,17 +285,20 @@ struct ItemDetailSheet: View {
                 // after the name and the pair stays centred; a long name fills the row (the
                 // pencil keeps its own room) and the field scrolls as before.
                 Text(item.name.isEmpty ? "Item name" : item.name)
-                    .font(.app(size: 24, weight: .bold))
-                    .lineLimit(1)
+                    .appFont(size: 24, weight: .bold)
+                    .lineLimit(1...3)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 4)
                     .hidden()
                     .accessibilityHidden(true)
                     .overlay {
-                        TextField("Item name", text: editableBinding(\.name), selection: $nameSelection)
-                            .font(.app(size: 24, weight: .bold))
+                        TextField("Item name", text: nameBinding, selection: $nameSelection, axis: .vertical)
+                            .lineLimit(1...3)
+                            .appFont(size: 24, weight: .bold)
                             .multilineTextAlignment(.center)
                             .submitLabel(.done)
                             .focused($nameFocused)
+                            .accessibilityIdentifier("item-name-field")
                     }
                 if !isReadOnly {
                     Button(action: beginRenaming) {
@@ -353,9 +373,9 @@ struct ItemDetailSheet: View {
                 Button { showPhotoPicker = true } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "camera.fill")
-                            .font(.app(size: 15))
+                            .appFont(size: 15)
                         Text("Add Photo")
-                            .font(.app(size: 15, weight: .medium))
+                            .appFont(size: 15, weight: .medium)
                     }
                     .foregroundStyle(accentColor)
                     .frame(maxWidth: .infinity)
@@ -384,20 +404,20 @@ struct ItemDetailSheet: View {
                 }
             )) {
                 Text("Due")
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(.secondary)
             }
             .tint(accentColor)
             .accessibilityIdentifier("item-due-toggle")
             if item.dueDate != nil {
-                DatePicker("Due by", selection: Binding(
+                DatePicker("Due By", selection: Binding(
                     get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.dueDate ?? Self.defaultDue() : Self.defaultDue() },
                     set: { value in
                         guard !isReadOnly else { return }
                         item.dueDate = value
                     }
                 ))
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(.secondary)
             }
         }
@@ -413,8 +433,8 @@ struct ItemDetailSheet: View {
     private var assigneeRow: some View {
         let current = item.assigneeKey.flatMap { key in people.first { $0.id == key } }
         return HStack(spacing: 0) {
-            Text("Who's getting it")
-                .font(.app(size: 15))
+            Text("Who's Getting It")
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
             Spacer()
             Menu {
@@ -428,6 +448,7 @@ struct ItemDetailSheet: View {
                     }
                 }
                 if current != nil {
+                    Divider()
                     Button(role: .destructive) { onAssign(nil) } label: {
                         Label("Nobody", systemImage: "person.slash")
                     }
@@ -443,10 +464,10 @@ struct ItemDetailSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.app(size: 11, weight: .semibold))
+                        .appFont(size: 11, weight: .semibold)
                         .foregroundStyle(.secondary)
                 }
-                .font(.app(size: 15, weight: .medium))
+                .appFont(size: 15, weight: .medium)
                 .frame(minHeight: 44)
             }
             .disabled(isReadOnly)
@@ -465,7 +486,7 @@ struct ItemDetailSheet: View {
                 // Quantity stepper
                 HStack(spacing: 0) {
                     Text("Quantity")
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(.secondary)
 
                     Spacer()
@@ -486,7 +507,7 @@ struct ItemDetailSheet: View {
                     .accessibilityLabel("Decrease Quantity")
 
                     Text(QuantityFormat.number(item.quantity))
-                        .font(.app(size: 20, weight: .bold, design: .rounded))
+                        .appFont(size: 20, weight: .bold, design: .rounded)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.snappy, value: item.quantity)
@@ -512,7 +533,7 @@ struct ItemDetailSheet: View {
                 // Unit picker
                 HStack {
                     Text("Unit")
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Picker("Unit", selection: editableBinding(\.unit)) {
@@ -528,7 +549,7 @@ struct ItemDetailSheet: View {
                 // Category picker
                 HStack {
                     Text("Category")
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Picker("Category", selection: editableBinding(\.category)) {
@@ -544,7 +565,7 @@ struct ItemDetailSheet: View {
                 // Price
                 HStack {
                     Text("Estimated Price")
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                         .foregroundStyle(.secondary)
                     Spacer()
                     HStack(spacing: 4) {
@@ -554,7 +575,9 @@ struct ItemDetailSheet: View {
                             #if canImport(UIKit)
                             .keyboardType(.decimalPad)
                             #endif
-                            .frame(width: 70)
+                            .accessibilityLabel("Estimated Price")
+                            .frame(minWidth: 70)
+                            .fixedSize(horizontal: true, vertical: false)
                             .multilineTextAlignment(.trailing)
                             .onChange(of: priceString) {
                                 guard !isReadOnly else { return }
@@ -572,14 +595,14 @@ struct ItemDetailSheet: View {
         }
     }
 
-    // MARK: - Purchase Intelligence
+    // MARK: - Price History
 
     private func purchaseIntelligenceSection(_ stats: ItemStats) -> some View {
         VStack(spacing: 0) {
-            sectionHeader("Purchase Intelligence")
+            sectionHeader("Price History")
 
             VStack(spacing: 12) {
-                statRow(label: "Avg. Price", value: stats.averagePrice.asCurrency)
+                statRow(label: "Average Price", value: stats.averagePrice.asCurrency)
                 Divider()
                 statRow(label: "Price Range", value: "\(stats.minPrice.asCurrency) – \(stats.maxPrice.asCurrency)")
                 Divider()
@@ -603,11 +626,11 @@ struct ItemDetailSheet: View {
     private func statRow(label: String, value: String) -> some View {
         HStack {
             Text(label)
-                .font(.app(size: 14))
+                .appFont(size: 14)
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
         }
     }
 
@@ -624,7 +647,7 @@ struct ItemDetailSheet: View {
             .lineLimit(3...)
             .focused($notesFocused)
             .accessibilityIdentifier("item-notes")
-            .font(.app(size: 15))
+            .appFont(size: 15)
             .padding(16)
             .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             // A marker over the field's last line; scrolling to it keeps the end of the text visible.
@@ -671,7 +694,7 @@ struct ItemDetailSheet: View {
                     metadataRow(label: "Collected", value: checkedAt.formatted(date: .abbreviated, time: .shortened))
                 }
                 if let addedBy = item.addedBy {
-                    metadataRow(label: "Added by", value: addedBy)
+                    metadataRow(label: "Added By", value: addedBy)
                 }
             }
             .padding(16)
@@ -681,12 +704,13 @@ struct ItemDetailSheet: View {
 
     private func metadataRow(label: String, value: String) -> some View {
         HStack {
+            // Secondary, not tertiary: tertiary at 13 pt is too faint to read.
             Text(label)
-                .font(.app(size: 13))
-                .foregroundStyle(.tertiary)
+                .appFont(size: 13)
+                .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(.app(size: 13))
+                .appFont(size: 13)
                 .foregroundStyle(.secondary)
         }
     }
@@ -695,10 +719,16 @@ struct ItemDetailSheet: View {
 
     private var deleteSection: some View {
         Button(role: .destructive) {
-            showDeleteConfirm = true
+            if let onDelete {
+                guard !isReadOnly else { return }
+                onDelete(item)
+                dismiss()
+            } else {
+                showDeleteConfirm = true
+            }
         } label: {
             Label("Delete Item", systemImage: "trash")
-                .font(.app(size: 15, weight: .medium))
+                .appFont(size: 15, weight: .medium)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
         }
@@ -709,7 +739,7 @@ struct ItemDetailSheet: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.app(size: 13, weight: .semibold))
+            .appFont(size: 13, weight: .semibold)
             .textCase(.uppercase)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -749,7 +779,7 @@ struct ItemDetailSheet: View {
     static func purchaseIntervalText(_ days: Double?) -> String? {
         guard let days, days.isFinite, days > 0 else { return nil }
         guard let whole = Int(exactly: days.rounded()), (1...36_500).contains(whole) else { return nil }
-        return "\(whole) day\(whole == 1 ? "" : "s")"
+        return String(AttributedString(localized: "^[\(whole) day](inflect: true)").characters)
     }
 }
 

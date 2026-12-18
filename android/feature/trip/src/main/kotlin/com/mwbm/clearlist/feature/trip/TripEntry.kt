@@ -135,7 +135,7 @@ public fun TripRoot(
                         PlaceSearchPage(
                             state.placeSearch,
                             initialQuery = query,
-                            onQuery = actions.placeQuery,
+                            onQuery = { actions.placeQuery(it, null) },
                             onResolve = actions.resolvePlace,
                             onPicked = onPicked,
                             onBack = onBackFromPicker,
@@ -175,6 +175,8 @@ internal fun TripViewModel.actions(): TripActions =
         toggleCrossOut = ::toggleCrossOut,
         delete = ::delete,
         moveToDay = ::moveToDay,
+        setTime = ::setTime,
+        planIdea = ::planIdea,
         moveToStop = ::moveToStop,
         shift = ::shift,
         reorder = ::reorder,
@@ -182,6 +184,7 @@ internal fun TripViewModel.actions(): TripActions =
         addPlan = { stop, text, day, minute -> addPlan(stop, text, day, minute) },
         addStop = ::addStop,
         saveStop = ::saveStop,
+        addStay = ::addStay,
         movePlansIntoFirstStop = ::movePlansIntoFirstStop,
         keepPlansInTrip = ::keepPlansInTrip,
         undoShrink = ::undoShrink,
@@ -211,4 +214,5 @@ internal fun TripViewModel.actions(): TripActions =
         dismissBillPick = ::dismissBillPick,
         setAlertsMuted = ::setAlertsMuted,
         dismissMuteResult = ::dismissMuteResult,
+        ai = TripAiActions(::aiBegin, ::aiEnd, ::aiPerform, aiSheetPorts()),
     )

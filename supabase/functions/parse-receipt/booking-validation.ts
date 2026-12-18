@@ -2,12 +2,14 @@
 import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
 import { BOOKING_KINDS } from "./booking.ts";
-import { RequestValidationError } from "./validation.ts";
+import { MAX_OCR_CHARS, readRedaction, type Redaction, RequestValidationError } from "./validation.ts";
 import { base64Of, epochDay, isObject, modelJson } from "../_shared/json.ts";
 
 export interface BookingBody {
   mode: "booking"; text?: string; imageBase64?: string; pdfBase64?: string; today: string;
   locale?: string; tripStart?: string; tripEnd?: string;
+  /** A redacted photo's OCR text (docs/gdpr/IMAGE_REDACTION.md): only with `imageBase64` and `redaction`. */
+  ocrText?: string; redaction?: Redaction;
 }
 
 const MAX_TEXT_CHARS = 20_000;
@@ -52,6 +54,16 @@ export function validateBookingBody(body: Record<string, unknown>): BookingBody 
       throw new RequestValidationError(422, "Booking file must be a base64-encoded PDF.");
     }
   }
+  // A redacted photo comes with its OCR text, from which the server rebuilds the placeholders drawn on it. Without a
+  // redaction, ocrText is ignored, as it always was.
+  let redacted: { ocrText: string; redaction: Redaction } | undefined;
+  if (body.redaction !== undefined) {
+    if (body.ocrText !== undefined && typeof body.ocrText !== "string") throw new RequestValidationError(422, "ocrText must be a string");
+    if (typeof body.ocrText === "string" && body.ocrText.length > MAX_OCR_CHARS) throw new RequestValidationError(413, "Booking text is too long.");
+    const ocrText = (body.ocrText as string | undefined)?.trim() || undefined;
+    const redaction = readRedaction(body.redaction, imageBase64, ocrText)!;
+    redacted = { ocrText: ocrText!, redaction };
+  }
   const today = body.today;
   const todayDay = epochDay(today);
   if (todayDay === null || Number((today as string).slice(0, 4)) < 2000 || Number((today as string).slice(0, 4)) > 2100) {
@@ -70,6 +82,7 @@ export function validateBookingBody(body: Record<string, unknown>): BookingBody 
     today: today as string,
     ...(locale ? { locale } : {}),
     ...(trip ? { tripStart: body.tripStart as string, tripEnd: body.tripEnd as string } : {}),
+    ...redacted,
   };
 }
 

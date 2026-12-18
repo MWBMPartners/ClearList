@@ -719,11 +719,15 @@ private class EntryColumns(
 /** SwiftUI's `Color.gradient`: the colour with a slightly lighter top. */
 internal fun Color.gradient(): Brush = Brush.verticalGradient(listOf(lerp(this, Color.White, 0.18f), this))
 
-/** A slice: its colour and what sits inside it (the receipt's P, C and F), if anything. */
+/**
+ * A slice: its colour and what sits inside it (the receipt's P, C and F), if anything, in white, or in black when
+ * [darkInside] (on a light slice: white on the fat's yellow was 1.5:1).
+ */
 internal data class DonutSlice(
     val value: Double,
     val color: Color,
     val inside: String? = null,
+    val darkInside: Boolean = false,
 )
 
 /**
@@ -739,17 +743,30 @@ internal fun DonutChart(
     description: String,
     spacing: Dp = 0.dp,
 ) {
-    val label =
-        if (slices.any { it.inside != null }) {
-            PieChart.SliceLabel.Inside(rememberTextComponent(style = appText(11f, Color.White, FontWeight.Bold)))
-        } else {
-            null
-        }
+    val whiteText = rememberTextComponent(style = appText(11f, Color.White, FontWeight.Bold))
+    val blackText = rememberTextComponent(style = appText(11f, Color.Black, FontWeight.Bold))
     val chart =
         rememberPieChart(
             sliceProvider =
-                remember(slices, label) {
-                    PieChart.SliceProvider.series(slices.map { PieChart.Slice(fill = Fill(it.color), label = label) })
+                remember(slices, whiteText, blackText) {
+                    val labelled = slices.any { it.inside != null }
+                    val white = PieChart.SliceLabel.Inside(whiteText)
+                    val black = PieChart.SliceLabel.Inside(blackText)
+                    PieChart.SliceProvider.series(
+                        slices.map {
+                            PieChart.Slice(
+                                fill = Fill(it.color),
+                                label =
+                                    if (!labelled) {
+                                        null
+                                    } else if (it.darkInside) {
+                                        black
+                                    } else {
+                                        white
+                                    },
+                            )
+                        },
+                    )
                 },
             spacing = spacing,
             innerSize = remember { HoleRatio(DONUT_HOLE) },

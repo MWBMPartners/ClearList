@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
@@ -40,8 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,6 +56,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ItemCatalog
@@ -59,21 +64,23 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AddItemBar
-import com.mwbm.clearlist.core.designsystem.component.MessageToast
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.QuickAddChipsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
-import com.mwbm.clearlist.core.designsystem.component.UndoToast
+import com.mwbm.clearlist.core.designsystem.component.UndoBar
 import com.mwbm.clearlist.core.designsystem.component.glassPill
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
+import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /** The add bar's text and focus, which the screen owns (iOS `AddItemPanel`'s `text` and `@FocusState`). */
 internal class AddBarInput(
@@ -85,6 +92,8 @@ internal class AddBarInput(
     val onFocusChange: (Boolean) -> Unit,
     /** An add from the panel: the screen clears the text and keeps the keyboard up when it's added. */
     val onAdd: (name: String, category: AisleCategory?, amount: AmountDefault?) -> Unit,
+    /** The add bar's submit: the typed text, with any amount typed with the name (F3 §1). */
+    val onSubmit: () -> Unit,
     val onAddReceiptVariant: (String) -> Unit,
     val onAddBoughtTogether: (BoughtTogether.Suggestion) -> Unit,
     val onMore: () -> Unit,
@@ -97,7 +106,8 @@ internal class AddBarInput(
  * Start Shopping on a grocery list with something to get (once shopping mode exists, M10); the Quick Add chips
  * while the bar isn't focused; while it is, autocomplete, the usual amount and receipt names; frequently bought
  * together until the next item is typed; "Added N items" after dictation; the deleted item's Undo; the add bar, or
- * for a view-only copy "View only — ask the owner for edit access"; and the mic tip the first five times a list opens.
+ * for a view-only copy "View only — ask the owner for edit access"; and the mic tip the first five times a list with items
+ * opens.
  */
 @Composable
 internal fun BottomBar(
@@ -113,6 +123,8 @@ internal fun BottomBar(
     val colors = tokens.colors
     val list = content.list
     val accent = listAccent(list)
+    // The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    val ink = tokens.listColors(list.accentColorHex).ink
     Column(
         Modifier
             .fillMaxWidth()
@@ -135,13 +147,12 @@ internal fun BottomBar(
                 Symbol("eye", 13f, colors.textSecondary)
                 BasicText(stringResource(R.string.viewer_footer), style = appText(13f, colors.textSecondary, FontWeight.Medium))
             }
-            // iOS shows the tip under the viewer's footer too (it sits outside the add bar's `if`).
-            MicTip(panel.showsMicTip)
+            // No mic tip: a viewer can't add (ViewsListDetailView.swift:1548).
             return@Column
         }
         // The chips give way to the typing strips while the bar is focused (spring 0.38, 0.78).
         PanelVisibility(!input.focused, ClearlistMotion.iosSpring(0.38, 0.78)) {
-            QuickAddChipsRow(panel.chips, panel.tappedChips, accent, onTap = actions.quickAdd, onMoreTap = input.onMore)
+            QuickAddChipsRow(panel.chips, panel.tappedChips, accent, ink, onTap = actions.quickAdd, onMoreTap = input.onMore)
         }
         val strips = tween<IntSize>(STRIP_MILLIS, easing = ClearlistEasing.EaseInOut)
         PanelVisibility(input.focused && panel.suggestions.isNotEmpty(), strips) {
@@ -149,15 +160,16 @@ internal fun BottomBar(
         }
         val usual = panel.quantitySuggestion?.takeIf { panel.smartSuggestions && input.focused }
         PanelVisibility(usual != null, strips) {
-            QuantitySuggestionBar(Latest(usual) ?: return@PanelVisibility, accent) { amount -> input.onAdd(input.text, null, amount) }
+            QuantitySuggestionBar(Latest(usual) ?: return@PanelVisibility, ink) { amount -> input.onAdd(input.text, null, amount) }
         }
         PanelVisibility(input.focused && panel.receiptVariants.isNotEmpty(), strips) {
-            ReceiptVariantStrip(Latest(panel.receiptVariants), accent, input.onAddReceiptVariant)
+            ReceiptVariantStrip(Latest(panel.receiptVariants), accent, ink, input.onAddReceiptVariant)
         }
         // The toasts, just above the add bar.
         val offer = panel.boughtTogether?.takeIf { input.text.isEmpty() }
         PanelVisibility(offer != null, strips) {
-            BoughtTogetherStrip(Latest(offer) ?: return@PanelVisibility, accent, input.onAddBoughtTogether, actions.dismissBoughtTogether)
+            val shown = Latest(offer) ?: return@PanelVisibility
+            BoughtTogetherStrip(shown, accent, ink, input.onAddBoughtTogether, actions.dismissBoughtTogether)
         }
         ToastVisibility(panel.voiceAdded != null) {
             val added = Latest(panel.voiceAdded) ?: return@ToastVisibility
@@ -165,7 +177,11 @@ internal fun BottomBar(
         }
         ToastVisibility(pendingDelete != null) {
             val item = Latest(pendingDelete) ?: return@ToastVisibility
-            UndoToast(item.name, onUndo = actions.undoDelete, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            UndoBar(
+                stringResource(DesignR.string.item_deleted, item.name),
+                onUndo = actions.undoDelete,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
         }
         ToastVisibility(linkToast != null) {
             val item = Latest(linkToast) ?: return@ToastVisibility
@@ -178,7 +194,7 @@ internal fun BottomBar(
         AddItemBar(
             input.text,
             input.onTextChange,
-            onSubmit = { input.onAdd(input.text, null, null) },
+            onSubmit = input.onSubmit,
             listColorHex = list.accentColorHex,
             liveEmoji = panel.liveEmoji,
             isRecording = panel.isRecording,
@@ -189,7 +205,8 @@ internal fun BottomBar(
             focusRequester = input.focusRequester,
             onFocusChange = input.onFocusChange,
         )
-        MicTip(panel.showsMicTip && !input.focused)
+        // From the first item on: an empty list's own message already points at the add bar.
+        MicTip(panel.showsMicTip && !input.focused && !content.isEmpty)
     }
 }
 
@@ -261,13 +278,13 @@ private fun SuggestionStrip(
 }
 
 /**
- * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:3311-3336), in the
- * list's colour: tapping adds the typed item with that amount.
+ * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:3330-3358), in the
+ * list's colour as text ([ink]): tapping adds the typed item with that amount.
  */
 @Composable
 private fun QuantitySuggestionBar(
     amount: AmountDefault,
-    accent: Color,
+    ink: Color,
     onTap: (AmountDefault) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -279,19 +296,20 @@ private fun QuantitySuggestionBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol("clock.arrow.circlepath", 11f, accent)
-        BasicText(stringResource(R.string.quantity_suggestion, AddPanel.quantityText(amount, locale)), style = appText(13f, accent))
+        Symbol("clock.arrow.circlepath", 11f, ink)
+        BasicText(stringResource(R.string.quantity_suggestion, AddPanel.quantityText(amount, locale)), style = appText(13f, ink))
     }
 }
 
 /**
  * "From receipts:" (iOS `ReceiptVariantStrip`, ViewsListDetailView.swift:3147-3186): below a hairline, the receipt
- * names containing the text, in the list's colour on pills; tapping one adds it.
+ * names containing the text, in the list's colour as text ([ink]) on pills of it; tapping one adds it.
  */
 @Composable
 private fun ReceiptVariantStrip(
     variants: List<String>,
     accent: Color,
+    ink: Color,
     onSelect: (String) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -324,7 +342,7 @@ private fun ReceiptVariantStrip(
                         .glassPill(accent)
                         .clickable(role = Role.Button) { onSelect(variant) }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
-                    style = appText(13f, accent, FontWeight.Medium),
+                    style = appText(13f, ink, FontWeight.Medium),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -335,12 +353,13 @@ private fun ReceiptVariantStrip(
 
 /**
  * "Often with Pasta:" (iOS `FrequentlyBoughtStrip`, ViewsListDetailView.swift:3195-3250): below a hairline, items
- * often on the same receipts as the one just added, in the list's colour on its 8% wash, and ✕.
+ * often on the same receipts as the one just added, in the list's colour as text ([ink]) on its 8% wash, and ✕.
  */
 @Composable
 private fun BoughtTogetherStrip(
     offer: AddPanel.BoughtTogetherOffer,
     accent: Color,
+    ink: Color,
     onSelect: (BoughtTogether.Suggestion) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -373,20 +392,29 @@ private fun BoughtTogetherStrip(
                         .background(accent.copy(alpha = 0.08f), StyleMetrics.Capsule)
                         .clickable(role = Role.Button) { onSelect(item) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
-                    style = appText(13f, accent, FontWeight.Medium),
+                    style = appText(13f, ink, FontWeight.Medium),
                     maxLines = 1,
                 )
             }
             item {
+                // The cards' ✕ (iOS `CardDismissButton`): a 24 dp circle in a 48 dp target, reaching 8 dp into the strip's
+                // padding above and below.
                 Box(
                     Modifier
-                        .size(22.dp)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val trim = 8.dp.roundToPx()
+                            layout(placeable.width, (placeable.height - 2 * trim).coerceAtLeast(0)) { placeable.placeRelative(0, -trim) }
+                        }.size(48.dp)
                         .clip(CircleShape)
-                        .background(tokens.system.fill, CircleShape)
                         .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onDismiss)
                         .semantics { contentDescription = dismiss },
                     contentAlignment = Alignment.Center,
-                ) { Symbol("xmark", 11f, colors.textTertiary, scales = false) }
+                ) {
+                    Box(Modifier.size(24.dp).background(tokens.system.fill, CircleShape), contentAlignment = Alignment.Center) {
+                        Symbol("xmark", 11f, colors.textSecondary, scales = false)
+                    }
+                }
             }
         }
     }
@@ -416,12 +444,12 @@ private fun ToastMessage(toast: ListToast?) {
                 ListToast.Kind.CHORES_DONE_MINE -> stringResource(R.string.chores_done_mine)
                 ListToast.Kind.CHORES_DONE -> stringResource(R.string.chores_done, shown.personName.orEmpty())
             }
-        MessageToast(message, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+        ToastCard(message, "checkmark.circle.fill", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     }
 }
 
 /**
- * "Named from the link" with a Rename button, in the undo toast's style (iOS `LinkNamedToast`, ViewsListDetailView.swift:3280-3304;
+ * "Named from the link" with a Rename button, in the app's one toast (iOS `LinkNamedToast`, ViewsListDetailView.swift:3287-3297;
  * `link-toast` and `link-toast-rename`). The text is announced as the toast arrives (a polite live region).
  */
 @Composable
@@ -429,31 +457,70 @@ private fun LinkNamedToast(
     onRename: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    ToastCard(
+        stringResource(R.string.link_toast),
+        symbol = "link",
+        modifier = modifier.testTag("link-toast"),
+        action = ToastAction(stringResource(R.string.link_toast_rename), "link-toast-rename", onRename),
+    )
+}
+
+/** A toast's one button: its label, its test tag and what it does. */
+private class ToastAction(
+    val label: String,
+    val tag: String,
+    val onClick: () -> Unit,
+)
+
+/**
+ * The app's one toast (iOS `ToastBar`, ViewsComponentsListDeletionUndo.swift), drawn as the design system's `UndoBar`:
+ * [symbol], [message] on up to two lines and, when there is one, a single [action] with a 44 dp target in the accent,
+ * on a floating surface card. TalkBack reads the message as it arrives (a polite live region).
+ */
+@Composable
+private fun ToastCard(
+    message: String,
+    symbol: String,
+    modifier: Modifier = Modifier,
+    action: ToastAction? = null,
+) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
-            .padding(bottom = 4.dp)
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag("link-toast"),
+            .dropShadow(shape, Shadow(radius = 12.dp, color = Color.Black.copy(alpha = 0.15f), offset = DpOffset(0.dp, 4.dp)))
+            .background(colors.surface, shape)
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+            .heightIn(min = 44.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Symbol(symbol, AppFont.size(tokens.style, AppTextStyle.BODY), colors.textSecondary)
         BasicText(
-            stringResource(R.string.link_toast),
+            message,
             Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-            style = appText(14f, colors.textSecondary),
-            maxLines = 1,
+            style = AppFont.app(tokens.style, AppTextStyle.SUBHEADLINE, FontWeight.Medium).copy(color = colors.text),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(16.dp))
-        BasicText(
-            stringResource(R.string.link_toast_rename),
-            Modifier
-                .testTag("link-toast-rename")
-                .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onRename),
-            style = appText(14f, tokens.system.blue, FontWeight.SemiBold),
-        )
+        if (action != null) {
+            // SwiftUI's Spacer(minLength: 8) before the button, inside HStack(spacing: 12).
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = action.onClick)
+                    .testTag(action.tag),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    action.label,
+                    style = AppFont.app(tokens.style, AppTextStyle.SUBHEADLINE, FontWeight.Bold).copy(color = tokens.brand),
+                )
+            }
+        }
     }
 }

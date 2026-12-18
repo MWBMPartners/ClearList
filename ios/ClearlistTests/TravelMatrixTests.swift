@@ -400,7 +400,7 @@ private func request(_ from: OptimisePlan, _ to: OptimisePlan) -> TravelRequest 
         #expect(OptimiseText.saving(seconds: 119) == "Saves about 1 min of travel", "Minutes are floored: it never overclaims")
         #expect(OptimiseText.saving(seconds: 3_900) == "Saves about 1 h 5 min of travel")
         #expect(OptimiseText.undoMessage(seconds: 725) == "New order saves about 12 min")
-        #expect(OptimiseText.rowLabel(number: 2, name: "Tate Modern", time: nil, moved: true) == "2, Tate Modern, any time, moved")
+        #expect(OptimiseText.rowLabel(number: 2, name: "Tate Modern", time: nil, moved: true) == "2, Tate Modern, no time, moved")
         #expect(OptimiseText.rowLabel(number: nil, name: "Picnic", time: "10:30", moved: false) == "Picnic, 10:30")
     }
 }

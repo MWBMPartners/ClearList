@@ -35,7 +35,7 @@ nonisolated enum QuantityFormat {
 /// Shared App Group identifier.
 /// Must match the "App Groups" capability in BOTH the main app AND the Share Extension targets.
 /// To set up: Xcode → target → Signing & Capabilities → + Capability → App Groups → add "group.com.mwbm.Clearlist"
-enum AppGroup {
+nonisolated enum AppGroup {
     static let identifier = "group.com.mwbm.Clearlist"
 }
 
@@ -499,6 +499,16 @@ struct WidgetListSnapshot: Codable, Equatable {
         guard let budget, budget > 0, budget.isFinite, let estimatedSpend, estimatedSpend.isFinite else { return nil }
         let ratio = estimatedSpend / budget
         return ratio.isFinite ? ratio : nil
+    }
+
+    /// What a screen reader says for the widget's header: "Groceries, 3 of 8 collected", or, on a list with a
+    /// budget, "Groceries, 45 percent of budget used".
+    var spokenSummary: String {
+        if let ratio = budgetUsageRatio {
+            let percent = Int((min(max(ratio, 0), 9.99) * 100).rounded())
+            return "\(name), \(percent) percent of budget used"
+        }
+        return "\(name), \(checkedCount) of \(totalCount) collected"
     }
 
     /// The list Siri, the widget and the Watch treat as "my list": the app's grocery list,

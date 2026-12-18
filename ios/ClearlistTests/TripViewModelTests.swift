@@ -145,6 +145,33 @@ private func at(_ day: String, _ minute: Int, _ zone: TimeZone = london) -> Date
         #expect(TripNowNext.compute(plans, now: at("2026-06-02", 60)).next?.id == "Museum")
     }
 
+    /// F4 §2: Directions on the Now and next card go to the "Next" plan's place, with the leg's mode.
+    @Test func directionsGoToWhereTheNextPlanIs() {
+        func plan(_ id: String, _ start: Int, _ end: Int) -> TimedPlan {
+            TimedPlan(id: id, name: id, start: at("2026-06-02", start), end: at("2026-06-02", end))
+        }
+        let museum = TravelPoint(lat: 51.5194, lng: -0.127)
+        let dishoom = TravelPoint(lat: 51.5128, lng: -0.1269)
+        let plans = [plan("A1B2", 630, 720), plan("C3D4", 780, 840), plan("E5F6", 900, 960)]
+        // The map's pins: lowercase ids; lunch is reached by transit, the Tower has no place.
+        let pins = DayMap.pins([
+            DayMapPlan(id: "a1b2", name: "Museum", point: museum, start: nil, checked: false, crossedOut: false,
+                       travelModeToNext: "transit"),
+            DayMapPlan(id: "c3d4", name: "Lunch", point: dishoom, start: nil, checked: false, crossedOut: false,
+                       travelModeToNext: nil),
+            DayMapPlan(id: "e5f6", name: "Tower", point: nil, start: nil, checked: false, crossedOut: false, travelModeToNext: nil),
+        ], defaultMode: .walk)
+        // Under way at the museum: lunch is next, by transit; its uppercase id finds the lowercase pin.
+        let lunch = TripNowNext.directions(TripNowNext.compute(plans, now: at("2026-06-02", 660)), pins: pins)
+        #expect(lunch?.id == "c3d4" && lunch?.point == dishoom && lunch?.modeIn == .transit)
+        // Before the day: the museum, by the default.
+        #expect(TripNowNext.directions(TripNowNext.compute(plans, now: at("2026-06-02", 60)), pins: pins)?.modeIn == .walk)
+        // At lunch: the Tower is next and has no place.
+        #expect(TripNowNext.directions(TripNowNext.compute(plans, now: at("2026-06-02", 800)), pins: pins) == nil)
+        // After the day: nothing is next.
+        #expect(TripNowNext.directions(TripNowNext.compute(plans, now: at("2026-06-02", 1000)), pins: pins) == nil)
+    }
+
     @Test func planDragPayloadsAreLowercaseStrings() {
         let id = UUID()
         #expect(PlanDrag.payload(id) == "clearlist-plan:" + id.uuidString.lowercased())

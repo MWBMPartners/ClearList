@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.bills
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +54,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -109,7 +113,11 @@ public fun BillEditorSheet(
     onDismiss: () -> Unit,
     onSaved: (BillRef) -> Unit = {},
 ) {
-    BillSheet(onDismiss) { close -> BillEditorHost(request, close, onSaved = onSaved, onSavedClose = close) }
+    // A new bill holding a scan or typing can't be swiped or backed away: Cancel asks first (iOS `interactiveDismissDisabled`).
+    var guarded by remember { mutableStateOf(false) }
+    BillSheet(onDismiss, dismissible = !guarded) { close ->
+        BillEditorHost(request, close, onSaved = onSaved, onSavedClose = close, onGuard = { guarded = it })
+    }
 }
 
 /**
@@ -124,13 +132,15 @@ internal fun BillEditorHost(
     onSavedClose: () -> Unit,
     /** A grocery split the server already has a bill for (iOS `onAlreadySplit`). */
     onAlreadySplit: () -> Unit = {},
+    /** Tells a sheet around the editor whether closing it would lose something (see [BillEditorPage]). */
+    onGuard: (Boolean) -> Unit = {},
 ) {
     val owner = rememberBillShowing()
     val viewModel = hiltViewModel<BillEditorViewModel, BillEditorViewModel.Factory>(owner, key = "bill-editor") { it.create(request) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sentences = rememberBillSentences()
     val actions = remember(viewModel) { viewModel.actions { viewModel.start(sentences.words) } }
-    BillEditorPage(state, actions, onCancel, onSaved, onSavedClose, onAlreadySplit = onAlreadySplit)
+    BillEditorPage(state, actions, onCancel, onSaved, onSavedClose, onAlreadySplit = onAlreadySplit, onGuard = onGuard)
 }
 
 internal fun BillEditorViewModel.actions(start: () -> Unit): BillEditorActions =
@@ -156,6 +166,7 @@ internal fun BillEditorPage(
     onSavedClose: () -> Unit,
     initialAddGuest: Boolean = false,
     onAlreadySplit: () -> Unit = {},
+    onGuard: (Boolean) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { actions.start() }
     val alreadySplitHandled by rememberUpdatedState(onAlreadySplit)
@@ -176,6 +187,13 @@ internal fun BillEditorPage(
             if (state.skippedNote == null) closeHandled()
         }
     }
+    // A new bill that holds a scan or typing is kept behind a question; a grocery split's receipt stays on its list (iOS
+    // `needsDiscardCheck`, ViewsBillEditorView.swift:74).
+    val needsDiscardCheck = state.isNew && !form.isGrocerySplit && form.hasEntries
+    val guardChanged by rememberUpdatedState(onGuard)
+    SideEffect { guardChanged(needsDiscardCheck) }
+    var discarding by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = needsDiscardCheck) { discarding = true }
     var addingGuest by rememberSaveable { mutableStateOf(initialAddGuest) }
     var guestName by rememberSaveable { mutableStateOf("") }
     // Off while a save runs and once it has landed (the sheet is still sliding away), so Save Bill can't make a second bill.
@@ -207,7 +225,7 @@ internal fun BillEditorPage(
                     stringResource(R.string.bill_cancel),
                     barButtonText(),
                     Modifier.testTag(BillTags.CANCEL),
-                    onClick = onCancel,
+                    onClick = { if (needsDiscardCheck) discarding = true else onCancel() },
                 )
             },
             trailing = {
@@ -223,7 +241,9 @@ internal fun BillEditorPage(
         // Lazy, and each line keyed by its id: a keystroke recomposes the rows on screen, not all 300 lines.
         LazyColumn(Modifier.weight(1f).fillMaxWidth().imePadding()) {
             state.aiFallbackMessage?.let { message ->
-                item(key = "ai-fallback") { AiFallbackBanner(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                item(
+                    key = "ai-fallback",
+                ) { AiFallbackBanner(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), isBill = true) }
             }
             formSections(sections)
             item(key = "end") { Spacer(Modifier.height(32.dp)) }
@@ -231,6 +251,20 @@ internal fun BillEditorPage(
         NavigationBarClearance()
     }
 
+    if (discarding) {
+        // iOS's confirmation dialog (ViewsBillEditorView.swift:135-138): Discard Bill in red, Keep Editing.
+        Prompt(
+            stringResource(R.string.bill_discard_title),
+            onDismiss = { discarding = false },
+            buttons = {
+                PromptButton(stringResource(R.string.bill_keep_editing), { discarding = false }, bold = true)
+                PromptButton(stringResource(R.string.bill_discard), {
+                    discarding = false
+                    onCancel()
+                }, color = ClearlistTheme.tokens.system.red)
+            },
+        ) {}
+    }
     if (addingGuest) {
         Prompt(
             stringResource(R.string.bill_add_guest),
@@ -265,7 +299,7 @@ internal fun BillEditorPage(
                 PromptButton(stringResource(R.string.bill_cancel), actions.cancelRemoval)
                 PromptButton(stringResource(R.string.bill_remove), actions.confirmRemoval, color = ClearlistTheme.tokens.system.red)
             },
-        ) {}
+        ) { PromptMessage(stringResource(R.string.bill_remove_person_message)) }
     }
     state.skippedNote?.let { note ->
         Prompt(
@@ -329,8 +363,8 @@ private fun whereAndWhen(
                         .testTag(BillTags.DATE_REMOVE)
                         .clickable(role = Role.Button) { actions.edit { it.copy(date = null) } }
                         .semantics { contentDescription = "" }
-                        .heightIn(min = 32.dp)
-                        .padding(4.dp),
+                        .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch),
+                    contentAlignment = Alignment.Center,
                 ) { RemoveDateIcon() }
             }
             if (picking) {
@@ -413,7 +447,7 @@ private fun linesSection(
                 BasicText(
                     BillStoreError.TooManyLines().message.orEmpty(),
                     Modifier.testTag(BillTags.TOO_MANY_LINES),
-                    style = billText(AppTextStyle.FOOTNOTE, ClearlistTheme.tokens.system.red),
+                    style = billText(AppTextStyle.FOOTNOTE, WarningText.color()),
                 )
             }
         }
@@ -455,6 +489,8 @@ private fun LineRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     // What is typed is kept as typed (it can be cleared and retyped); a number clamps to 1…999 (iOS :225-228).
                     var typed by remember(line.id, line.quantity) { mutableStateOf(line.quantity.toString()) }
+                    // The placeholder stays short ("Qty"); the field is read aloud as "Quantity" (iOS `.accessibilityLabel`).
+                    val spoken = stringResource(R.string.bill_line_quantity_label)
                     BillTextField(
                         typed,
                         { text ->
@@ -463,7 +499,10 @@ private fun LineRow(
                             if (quantity != null) update(line.copy(quantity = quantity))
                         },
                         stringResource(R.string.bill_line_quantity),
-                        Modifier.widthIn(min = 40.dp, max = 56.dp).testTag(BillTags.lineQuantity(index)),
+                        Modifier
+                            .widthIn(min = 40.dp, max = 56.dp)
+                            .semantics { contentDescription = spoken }
+                            .testTag(BillTags.lineQuantity(index)),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         textAlign = TextAlign.Center,
                     )
@@ -502,14 +541,16 @@ internal fun QuantityStepper(
     tag: String,
 ) {
     val colors = ClearlistTheme.colors
-    // iOS names the stepper "Qty" (`Stepper("Qty", ...)`, :238): each button says what it changes.
-    val label = stringResource(R.string.bill_line_quantity)
+    // iOS names the stepper "Quantity" (`Stepper("Quantity", ...)`, :258): each button says what it changes.
+    val label = stringResource(R.string.bill_line_quantity_label)
     Row(Modifier.then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).background(colors.field, CircleShape).clip(CircleShape)) {
         listOf("−" to -1, "+" to 1).forEach { (glyph, step) ->
             Box(
+                // 36 tall, which Compose's touch reach takes to 48; 48 wide, as nothing beside a half can reach for it
+                // (iOS's Stepper halves are about 47 pt).
                 Modifier
                     .heightIn(min = 36.dp)
-                    .widthIn(min = 44.dp)
+                    .widthIn(min = MinTouch)
                     .semantics { contentDescription = "$label $glyph" }
                     .clickable(enabled = value + step in 1..999, role = Role.Button) { onChange((value + step).coerceIn(1, 999)) },
                 contentAlignment = Alignment.Center,
@@ -695,7 +736,7 @@ private fun totalsSection(form: BillEditorForm): FormSection {
                         BasicText(
                             BillStoreError.TooLarge().message.orEmpty(),
                             Modifier.testTag(BillTags.TOO_LARGE),
-                            style = billText(AppTextStyle.FOOTNOTE, ClearlistTheme.tokens.system.red),
+                            style = billText(AppTextStyle.FOOTNOTE, WarningText.color()),
                         )
                     }
                 }
@@ -769,7 +810,7 @@ private fun peopleSection(
     rows += { position ->
         FormActionRow(
             position,
-            stringResource(R.string.bill_add_guest),
+            stringResource(R.string.bill_add_guest_action),
             onClick = addGuest,
             symbol = "person.badge.plus",
             modifier = Modifier.testTag(BillTags.ADD_GUEST),

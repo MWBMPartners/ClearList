@@ -104,7 +104,7 @@ class NowNextSourcesTest {
         val settings = swift("ViewsSettingsView.swift")
         assertTrue("Toggle(\"Leave Reminders\", isOn: \$leaveReminders)" in settings)
         assertTrue(".accessibilityIdentifier(\"settings-leave-reminders\")" in settings)
-        assertTrue("Text(\"Turn on notifications for Clearlist in Settings to get them.\")" in settings)
+        assertTrue("Text(\"Turn on notifications for ClearList in Settings to get them.\")" in settings)
         assertTrue(".accessibilityIdentifier(\"settings-leave-reminders-off\")" in settings)
         assertTrue("if leaveReminders && notificationsRefused {" in settings)
         assertTrue(
@@ -117,7 +117,7 @@ class NowNextSourcesTest {
         val settingsStrings = File("../settings/src/main/res/values/strings.xml").readText()
         assertTrue("<string name=\"settings_leave_reminders\">Leave Reminders</string>" in settingsStrings)
         assertTrue(
-            "<string name=\"settings_leave_reminders_off\">Turn on notifications for Clearlist in Settings to get them.</string>" in
+            "<string name=\"settings_leave_reminders_off\">Turn on notifications for ClearList in Settings to get them.</string>" in
                 settingsStrings,
         )
     }

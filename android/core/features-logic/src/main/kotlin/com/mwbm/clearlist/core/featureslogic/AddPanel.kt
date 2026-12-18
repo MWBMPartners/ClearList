@@ -118,10 +118,12 @@ public object AddPanel {
     ): Typing? {
         val term = trimmedWhitespace(text)
         if (term.isEmpty()) return null
+        // The emoji of the name without a typed amount: "2 milk" shows milk's (iOS `typedName`, F3 §1).
+        val typedName = if (TypedAmount.applies(listType)) TypedAmount.parse(term)?.name else null
         return Typing(
             term = term,
             suggestions = ItemCatalog.suggestions(term),
-            liveEmoji = EmojiMemory.customEmoji(term, remembered).orEmpty(),
+            liveEmoji = EmojiMemory.customEmoji(typedName ?: term, remembered).orEmpty(),
             wantsReceiptVariants = listType == ListType.GROCERY && term.graphemeCount() >= RECEIPT_VARIANTS_MIN_LENGTH,
         )
     }

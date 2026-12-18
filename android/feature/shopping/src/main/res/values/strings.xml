@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The Start Shopping sheet (ViewsCombineShoppingSheet.swift:84-213), its counts' nouns worded inline (:142, :158, :195). -->
+    <!-- The Start Shopping sheet (ViewsCombineShoppingSheet.swift:84-213), its counts inflected (:147, :163, :200). -->
     <string name="start_shopping_title">Start Shopping</string>
     <string name="start_shopping_cancel">Cancel</string>
     <string name="start_shopping_current_list">Current List</string>
@@ -16,7 +16,6 @@
     <string name="start_shopping_combine_footer">Items with the same name will be merged and quantities added together.</string>
     <string name="start_shopping_summary">Summary</string>
     <string name="start_shopping_summary_lists">Lists</string>
-    <string name="start_shopping_summary_total">Total items</string>
     <plurals name="start_shopping_combined">
         <item quantity="one">Start Combined (%1$d item)</item>
         <item quantity="other">Start Combined (%1$d items)</item>
@@ -24,43 +23,59 @@
     <string name="start_shopping_just">Just %1$s</string>
     <string name="start_shopping_selected">Selected</string>
     <string name="start_shopping_not_selected">Not selected</string>
+    <!-- iOS says "Selected" as the row's value and "Always included" as its hint (ViewsCombineShoppingSheet.swift:222-224); TalkBack has no hint. -->
+    <string name="start_shopping_always_included">Selected, always included</string>
 
     <!--
-        Shopping mode (ViewsShoppingModeView.swift:132-727). iOS says "items" whatever the count ("1 of 1 items"), so
-        these stay strings, not plurals.
+        Shopping mode (ViewsShoppingModeView.swift:132-749). The counts agree with the total, as iOS's automatic grammar
+        agreement does ("1 of 1 item", "2 of 3 items"); %1$d: collected, %2$d: the total, which picks the form.
     -->
-    <string name="shopping_mode_count" tools:ignore="PluralsCandidate">%1$d of %2$d items</string>
+    <plurals name="shopping_mode_count">
+        <item quantity="one">%1$d of %2$d item</item>
+        <item quantity="other">%1$d of %2$d items</item>
+    </plurals>
     <string name="shopping_mode_tell_everyone">Tell everyone you\'re shopping</string>
     <string name="shopping_mode_everyone_knows">Everyone knows you\'re shopping</string>
     <string name="shopping_mode_close">Close Shopping Mode</string>
     <string name="shopping_mode_progress">Shopping progress</string>
-    <string name="shopping_mode_progress_value" tools:ignore="PluralsCandidate">%1$d of %2$d items collected</string>
+    <plurals name="shopping_mode_progress_value">
+        <item quantity="one">%1$d of %2$d item collected</item>
+        <item quantity="other">%1$d of %2$d items collected</item>
+    </plurals>
     <string name="shopping_mode_usual_path">Sorted by your usual path</string>
     <string name="shopping_mode_hide_collected">Hide Collected</string>
     <string name="shopping_mode_show_collected">Show Collected (%1$d)</string>
+    <!-- The Collected header's state for a screen reader (ViewsShoppingModeView.swift:838). -->
+    <string name="shopping_mode_expanded">Expanded</string>
+    <string name="shopping_mode_collapsed">Collapsed</string>
     <string name="shopping_mode_basket">Basket</string>
     <string name="shopping_mode_of_budget">of %1$s</string>
     <string name="shopping_mode_done">Done Shopping</string>
 
-    <!-- The summary Done Shopping opens (ShoppingSummaryView, ViewsShoppingModeView.swift:819-859). -->
+    <!--
+        The summary Done Shopping opens (ShoppingSummaryView, ViewsShoppingModeView.swift:1010-1018). The line under the
+        count is "item collected" when the total is one (:1012).
+    -->
     <string name="shopping_summary_emoji" translatable="false">✅</string>
     <string name="shopping_summary_count" tools:ignore="PluralsCandidate">%1$d of %2$d</string>
+    <string name="shopping_summary_item_collected">item collected</string>
     <string name="shopping_summary_items_collected">items collected</string>
-    <string name="shopping_summary_clears">Finishing clears collected items from this list. The trip is saved in Archive.</string>
-    <string name="shopping_summary_scan_receipt">Scan Receipt</string>
+    <string name="shopping_summary_clears">Finishing clears collected items from this list. This shop is saved in Archive.</string>
+    <string name="shopping_summary_scan_receipt">Scan Receipt…</string>
     <string name="shopping_summary_finish">Finish</string>
     <string name="shopping_summary_keep_shopping">Keep Shopping</string>
 
     <!--
-        Combined shopping mode (ViewsCombinedShoppingModeView.swift:145-159, ModelsCombinedSession.swift:50); its Finish
-        and Keep Shopping are the summary's above. iOS says "lists" whatever the count, so these stay strings, not plurals.
+        Combined shopping mode (ViewsCombinedShoppingModeView.swift:141-156, ModelsCombinedSession.swift:50); its ✅,
+        count, Finish and Keep Shopping are the summary's above. "n lists combined" shows only for two or more, so it
+        stays a string; "From n lists" agrees with its number, as iOS's automatic grammar agreement does.
     -->
     <string name="combined_shopping_lists_combined" tools:ignore="PluralsCandidate">%1$d lists combined</string>
-    <string name="combined_summary_emoji" translatable="false">🎉</string>
-    <string name="combined_summary_title">Shopping Complete!</string>
-    <string name="combined_summary_count" tools:ignore="PluralsCandidate">%1$d of %2$d items collected</string>
-    <string name="combined_summary_from" tools:ignore="PluralsCandidate">From %1$d lists</string>
-    <string name="combined_summary_clears">Finishing clears collected items from permanent lists. The trip is saved in Archive.</string>
+    <plurals name="combined_summary_from">
+        <item quantity="one">From %1$d list</item>
+        <item quantity="other">From %1$d lists</item>
+    </plurals>
+    <string name="combined_summary_clears">Finishing clears collected items from permanent lists. This shop is saved in Archive.</string>
     <!-- "Save Store Location?" after Finish (ViewsShoppingModeView.swift:284-310). -->
     <string name="shopping_save_store_title">Save Store Location?</string>
     <string name="shopping_save_store_message">Remember this location so we can remind you next time you\'re nearby.</string>

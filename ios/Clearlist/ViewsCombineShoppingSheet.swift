@@ -37,14 +37,26 @@ struct CombineShoppingSheet: View {
     }
 
     /// Other grocery/shopping lists with unchecked items.
-    private var combinableLists: [ClearList] {
-        allLists.filter { list in
+    private var combinableLists: [ClearList] { Self.combinable(allLists, primary: primaryList) }
+
+    /// The lists among `lists` that could be shopped with `primary`: visible to this account, not `primary`, editable,
+    /// grocery, with something to get. With none, Start Shopping skips this sheet (F3 §2).
+    static func combinable(_ lists: [ClearList], primary: ClearList) -> [ClearList] {
+        lists.filter { list in
             list.isVisibleToCurrentAccount &&
-            list.id != primaryList.id &&
+            list.id != primary.id &&
             !list.isSharedViewer &&
             list.listType == .grocery &&
             list.items.contains(where: \.isOpen)
         }
+    }
+
+    /// Whether any list could be shopped with `primary` (the sheet's own lists: not archived, not a stop, not a template).
+    static func hasCombinable(with primary: ClearList, in context: ModelContext) -> Bool {
+        let lists = (try? context.fetch(FetchDescriptor<ClearList>(
+            predicate: #Predicate { $0.isArchived == false && $0.parentListID == nil && $0.isTemplate == false }
+        ))) ?? []
+        return !combinable(lists, primary: primary).isEmpty
     }
 
     private var selectedLists: [ClearList] {
@@ -97,7 +109,7 @@ struct CombineShoppingSheet: View {
                         }
                     }
     
-                    // Preview
+                    // Preview (the items to get show once, on Start Combined)
                     if selectedLists.count > 1 {
                         Section("Summary") {
                             HStack {
@@ -105,13 +117,6 @@ struct CombineShoppingSheet: View {
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text("\(selectedLists.count)")
-                                    .fontWeight(.semibold)
-                            }
-                            HStack {
-                                Text("Total items")
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Text("\(totalUnchecked)")
                                     .fontWeight(.semibold)
                             }
                         }
@@ -139,7 +144,7 @@ struct CombineShoppingSheet: View {
                             dismiss()
                             onStartCombined(session)
                         } label: {
-                            Text("Start Combined (\(totalUnchecked) \(totalUnchecked == 1 ? "item" : "items"))")
+                            Text("Start Combined (^[\(totalUnchecked) item](inflect: true))")
                                 .accentButton(color: AppTheme.brand)
                         }
                         .disabled(totalUnchecked == 0)
@@ -152,10 +157,12 @@ struct CombineShoppingSheet: View {
                     } label: {
                         if selectedLists.count > 1 {
                             Text("Just \(primaryList.name)")
-                                .font(.app(size: 15, weight: .medium))
+                                .appFont(size: 15, weight: .medium)
                                 .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
                         } else {
-                            Text("Start Shopping (\(primaryList.uncheckedCount) \(primaryList.uncheckedCount == 1 ? "item" : "items"))")
+                            Text("Start Shopping (^[\(primaryList.uncheckedCount) item](inflect: true))")
                                 .accentButton(color: AppTheme.brand)
                         }
                     }
@@ -190,27 +197,30 @@ struct CombineShoppingSheet: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(list.name)
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(.primary)
-                    Text("\(list.uncheckedCount) \(list.uncheckedCount == 1 ? "item" : "items")")
-                        .font(.app(size: 13))
+                    Text("^[\(list.uncheckedCount) item](inflect: true)")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Image(systemName: selectedIDs.contains(list.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.app(size: 22))
+                    .appFont(size: 22)
                     .foregroundStyle(
                         selectedIDs.contains(list.id)
                             ? Theme.current.listBaseColor(list.accentColorHex)
-                            : Color.systemGray3
+                            : Theme.current.textSecondary
                     )
             }
             .padding(.vertical, 4)
         }
         .buttonStyle(.plain)
         .accessibilityValue(selectedIDs.contains(list.id) ? "Selected" : "Not selected")
-        .disabled(locked)
+        // The list you're in is always part of the shop. Its tap does nothing, but it isn't "dimmed": that
+        // reads as a fault.
+        .accessibilityHint(locked ? "Always included" : "")
+        .accessibilityAddTraits(locked ? .isSelected : [])
     }
 }

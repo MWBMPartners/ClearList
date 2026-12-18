@@ -175,7 +175,7 @@ class WidgetTest {
         assertEquals(0.25, small.ring)
         assertEquals(WidgetRingColor.ACCENT, small.ringColor)
         assertNull(small.budgetPercent)
-        assertEquals("2" to "/ 8", small.checkedText to small.totalText)
+        assertEquals("2" to "of 8", small.checkedText to small.totalText)
         assertEquals(0.0, WidgetContent.small(snapshot(items = emptyList())).ring)
     }
 
@@ -230,7 +230,7 @@ class WidgetTest {
     fun `the large widget lists up to eight items, seven under a countdown, each with its list and account`() {
         val items = (1..10).map { WidgetItemSnapshot("$it", "Item $it", "", 1.0, "each", isChecked = it == 2) }
         val large = WidgetContent.large(snapshot(items = items), now, Locale.UK)
-        assertEquals("1 / 10", large.countText)
+        assertEquals("1 of 10", large.countText)
         assertEquals((1..10).filter { it != 2 }.take(8).map { "Item $it" }, large.rows.map { it.item.name })
         assertEquals(0.1, large.progress)
         assertTrue(large.rows.all { it.listId == "preview" && it.accountScope == scope })

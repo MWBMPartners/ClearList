@@ -135,8 +135,8 @@ struct BarcodeScannerSheet: View {
                     Text("Scanned")
                         .font(.app(.title3, weight: .bold))
                         .foregroundStyle(theme.text)
-                    Text(found.isEmpty ? "Products appear here, ready to add."
-                                       : "\(found.count) product\(found.count == 1 ? "" : "s") ready to add")
+                    (found.isEmpty ? Text("Products appear here, ready to add.")
+                                   : Text("^[\(found.count) product](inflect: true) ready to add"))
                         .font(.app(.subheadline))
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -155,7 +155,7 @@ struct BarcodeScannerSheet: View {
                 ForEach(found) { scanned in
                     HStack(spacing: 12) {
                         Text(scanned.product.category.emoji)
-                            .font(.app(size: 24))
+                            .appFont(size: 24)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(scanned.product.name)
@@ -176,13 +176,6 @@ struct BarcodeScannerSheet: View {
                 .styledRow()
             }
             .styledList()
-            .overlay {
-                if found.isEmpty {
-                    Label("Point the camera at a barcode", systemImage: "barcode.viewfinder")
-                        .font(.app(.body))
-                        .foregroundStyle(theme.textTertiary)
-                }
-            }
 
             addFoundButton
                 .padding(.horizontal, 20)
@@ -198,7 +191,7 @@ struct BarcodeScannerSheet: View {
             lookupTask?.cancel()
             dismiss()
         }
-        .font(.app(size: 17, weight: .medium))
+        .appFont(size: 17, weight: .medium)
         .foregroundStyle(.white)
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -209,9 +202,12 @@ struct BarcodeScannerSheet: View {
         Button {
             addFound()
         } label: {
-            Label(found.isEmpty ? "Add Products" : "Add \(found.count) Product\(found.count == 1 ? "" : "s")",
-                  systemImage: "plus.circle.fill")
-                .accentButton(color: found.isEmpty ? Color.systemGray3 : Theme.current.cta)
+            Label {
+                found.isEmpty ? Text("Add Products") : Text("Add ^[\(found.count) Product](inflect: true)")
+            } icon: {
+                Image(systemName: "plus.circle.fill")
+            }
+            .accentButton(color: Theme.current.cta)
         }
         .buttonStyle(.tactile)
         .disabled(found.isEmpty)
@@ -242,10 +238,12 @@ struct BarcodeScannerSheet: View {
                 }
             }
         }
-        .font(.app(size: 15, weight: .medium))
+        .appFont(size: 15, weight: .medium)
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(.black.opacity(0.55), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     // MARK: - Lookup
@@ -253,6 +251,8 @@ struct BarcodeScannerSheet: View {
     private func lookup(_ barcode: String) async {
         isLookingUp = true
         errorMessage = nil
+        // A screen reader can't see the pill: say a code was read, then what came of it.
+        AccessibilityNotification.Announcement("Looking up product").post()
         do {
             let result = try await BarcodeScannerService.lookup(barcode: barcode)
             // Closed (Cancel, swipe, or a newer scan) while the lookup ran: add nothing.
@@ -260,9 +260,15 @@ struct BarcodeScannerSheet: View {
             isLookingUp = false
             switch BarcodeScanFlow.afterLookup(isFolded: isFolded, waiting: found.count) {
             case .addAndClose:
+                AccessibilityNotification.Announcement("Added \(result.name)").post()
                 dismiss()
                 onScanned(result)
             case .keepForAdding:
+                // The list isn't added to yet, so nothing else says a code was read.
+                #if canImport(UIKit)
+                HapticFeedback.notification(.success)
+                #endif
+                AccessibilityNotification.Announcement("Found \(result.name), ready to add").post()
                 // The same product scanned again is already waiting.
                 guard !found.contains(where: { $0.barcode == barcode }) else { return }
                 withAnimation { found.append(ScannedProduct(barcode: barcode, product: result)) }
@@ -270,7 +276,8 @@ struct BarcodeScannerSheet: View {
         } catch {
             guard !Task.isCancelled else { return }
             isLookingUp = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
+            if let errorMessage { AccessibilityNotification.Announcement(errorMessage).post() }
             // Auto-clear error and allow retry after 2.5 s
             try? await Task.sleep(for: .milliseconds(2500))
             guard !Task.isCancelled else { return }

@@ -275,7 +275,7 @@ final class TripUITests: XCTestCase {
         openLondon(in: app)
         XCTAssertTrue(element(app, "day-header-\(day(0))").waitForExistence(timeout: 10))
         app.buttons["trip-more"].tap()
-        app.buttons["trip-details"].tap()
+        app.menuButton("trip-details", title: "Stop Details…").tap()
         let toggle = app.switches["stop-dates-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         // The sheet slides in (slowly under load): tap the switch's trailing edge only once it has stopped moving.
@@ -292,7 +292,7 @@ final class TripUITests: XCTestCase {
         }
         XCTAssertTrue(waitUntil { (toggle.value as? String) == "0" }, "The dates toggle is off")
         capture("Stop details without dates", app: app)
-        app.buttons["stop-save"].tap()
+        app.tapStopSave()
         let message = element(app, "trip-undo-message")
         XCTAssertTrue(message.waitForExistence(timeout: 5), "The toast shows")
         XCTAssertEqual(message.label, "Moved 4 plans to Ideas")
@@ -362,12 +362,14 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(element(app, "trip-countdown").exists, "The countdown shows before the trip")
         capture("Trip overview", app: app)
         add.tap()
+        // F2 §4.2: Add Stop opens on Find a Place; Back leaves the form to fill by hand.
+        app.leavePlaceSearch()
         let name = app.textFields["stop-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Rome")
         capture("Add stop", app: app)
-        app.buttons["stop-save"].tap()
+        app.tapStopSave()
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "Rome")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), "The stop appears on the timeline")
         XCTAssertTrue(card.label.contains("No plans yet"), card.label)
@@ -494,14 +496,15 @@ final class TripUITests: XCTestCase {
         let app = launch(seed: true)
         XCTAssertTrue(openTrip(in: app), "The seeded trip opens")
         element(app, "trip-more").tap()
-        let item = element(app, "trip-export-calendar")
+        let item = app.menuButton("trip-export-calendar", title: "Export to Calendar")
         XCTAssertTrue(item.waitForExistence(timeout: 5), "More has Export to Calendar")
-        XCTAssertEqual(item.label, "Export to Calendar")
+        XCTAssertEqual(item.label, "Export to Calendar", "It opens the share sheet, which acts at once, so no ellipsis")
         item.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
     }
 
-    /// Day screen: the toolbar's calendar button opens the share sheet for that day. The test stops there.
+    /// Day screen: a day that can't be optimised (the first day's plans are all timed) has Export Day to Calendar in the
+    /// toolbar itself, not in a More menu of one item, and it opens the share sheet for that day. The test stops there.
     @MainActor
     func testExportDayOpensTheShareSheet() {
         let app = launch(seed: true)
@@ -513,6 +516,7 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
         let export = app.buttons["day-export-calendar"]
         XCTAssertTrue(export.waitForExistence(timeout: 5), "the Day toolbar has the export button")
+        XCTAssertFalse(app.buttons["day-more"].exists, "no More menu of one item")
         XCTAssertEqual(export.label, "Export Day to Calendar")
         export.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
@@ -535,10 +539,7 @@ final class TripUITests: XCTestCase {
 
     @MainActor
     private func openTrip(in app: XCUIApplication) -> Bool {
-        let row = app.buttons["list-Spring tour"]
-        guard row.waitForExistence(timeout: 15) else { return false }
-        app.revealOnLists(row)
-        row.tap()
+        app.listRow("Spring tour").tap()
         return element(app, "trip-overview").waitForExistence(timeout: 10)
     }
 

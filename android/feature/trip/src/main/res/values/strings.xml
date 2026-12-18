@@ -6,33 +6,47 @@
     <!-- Android only: the back button, which UIKit's navigation bar labels "Back" itself. -->
     <string name="list_back">Back</string>
 
-    <!-- The trip's toolbar and More menu (ViewsTripRootView.swift:262-306). -->
+    <!-- The trip's toolbar and More menu (ViewsTripRootView.swift:561-640). Move Out of Trip and Delete Stop only ask to confirm,
+         so the menus' entries and the alert's title and the dialog's button are one string each (:521, :527, :628, :636). Share
+         is labelled as a list's, with the trip's noun (:571). -->
     <string name="trip_reorder_done">Done</string>
-    <string name="trip_share">Share</string>
+    <string name="trip_share">Share trip</string>
+    <string name="trip_manage_share">Manage shared trip</string>
     <string name="trip_more">More options</string>
-    <string name="stop_details">Stop Details</string>
-    <string name="trip_details">Trip Details</string>
-    <string name="trip_add_stop">Add Stop</string>
     <string name="trip_reorder_stops">Reorder Stops</string>
     <string name="settings_shift_later">Shift Later Plans</string>
     <string name="trip_activity">Activity</string>
     <string name="trip_turn_back">Turn Back into a List</string>
     <string name="trip_move_out">Move Out of Trip</string>
     <string name="trip_delete_stop">Delete Stop</string>
+    <!-- The menus' entries that open the Stop Details sheet end in "…" (house style §18): the More menu's
+         (ViewsTripRootView.swift:577, :593) and the stop card's (ViewsTripOverviewView.swift:343, :348). -->
+    <string name="stop_details_menu">Stop Details…</string>
+    <string name="trip_details_menu">Trip Details…</string>
+    <string name="trip_add_stop_menu">Add Stop…</string>
+    <string name="trip_add_substop_menu">Add Sub-stop…</string>
+    <!-- The sheet's titles keep the plain words (ViewsStopDetailsSheet.swift:127-128), as does the Add Stop button on the overview
+         and the agenda (ViewsTripOverviewView.swift:41, ViewsStopAgendaView.swift:503). -->
+    <string name="stop_details">Stop Details</string>
+    <string name="trip_details">Trip Details</string>
+    <string name="trip_add_stop">Add Stop</string>
 
-    <!-- Alerts and the undo toast (ViewsTripRootView.swift:204-250, :330-355). -->
+    <!-- Alerts and the undo toast (ViewsTripRootView.swift:519-540, :902-935). -->
     <string name="trip_cancel">Cancel</string>
-    <string name="trip_delete_stop_title">Delete %1$s?</string>
+    <string name="trip_delete_stop_title">Delete “%1$s”?</string>
     <string name="trip_delete_stop_shared">Its plans and sub-stops are deleted for everyone on the trip.</string>
     <string name="trip_delete_stop_personal">Its plans and sub-stops are deleted.</string>
     <string name="trip_move_out_confirm">Move Out</string>
     <string name="trip_move_out_message">%1$s becomes a list of its own.</string>
     <string name="trip_move_out_failed_title">Couldn\'t Move the Stop</string>
     <string name="trip_ok">OK</string>
-    <string name="trip_first_stop_title">Move the trip\'s plans into %1$s?</string>
+    <string name="trip_first_stop_title">Move the Trip\'s Plans into %1$s?</string>
     <string name="trip_first_stop_move">Move Plans</string>
     <string name="trip_first_stop_keep">Keep Them in the Trip</string>
     <string name="trip_undo">Undo</string>
+    <!-- What TalkBack hears with the undo toast, as VoiceOver's announcement: the message, then the action (iOS
+         `TripUndoToast.announce`, ViewsTripRootView.swift:943). -->
+    <string name="trip_toast_available">%1$s. %2$s available.</string>
 
     <!-- Why Move Out of Trip failed (seams review S3): TripMoveOut (UtilitiesTripBills.swift:83) and SharedListError.stopHasBills
          (ServicesSharedListSyncEngine.swift:66), a stop that holds bills staying in its trip. -->
@@ -40,19 +54,19 @@
     <string name="trip_move_out_has_bills">This stop has bills, so it can\'t move out of the trip.</string>
 
     <!-- Bills on trips and stops (seams review S1) and the trip's alerts (S2), as a list's More menu has them. -->
-    <!-- ViewsTripRootView.swift:412 -->
-    <string name="trip_scan_bill">Scan Bill</string>
+    <!-- ViewsTripRootView.swift:685 -->
+    <string name="trip_scan_bill">Scan Bill…</string>
     <!-- ViewsTripRootView.swift:418 -->
     <string name="trip_bills">Bills (%1$d)</string>
-    <!-- ViewsTripRootView.swift:364 -->
+    <!-- ViewsTripRootView.swift:616 -->
     <string name="trip_mute_alerts">Mute Alerts</string>
-    <!-- ViewsTripRootView.swift:364 -->
+    <!-- ViewsTripRootView.swift:616 -->
     <string name="trip_unmute_alerts">Unmute Alerts</string>
     <!-- ViewsTripRootView.swift:434 -->
     <string name="trip_alerts_muted">Alerts muted for this trip</string>
-    <!-- ViewsTripRootView.swift:434 -->
+    <!-- ViewsTripRootView.swift:715 -->
     <string name="trip_alerts_on">Alerts back on for this trip</string>
-    <!-- ViewsTripRootView.swift:436 -->
+    <!-- ViewsTripRootView.swift:717 -->
     <string name="trip_alerts_failed">Couldn\'t change alerts. Check your connection.</string>
 
     <!-- The overview (ViewsTripOverviewView.swift:12-330). -->
@@ -61,12 +75,15 @@
     <string name="trip_owner_only">Only the trip\'s owner can add stops.</string>
     <string name="trip_not_in_stop">Not in a Stop</string>
     <string name="stop_card_hint">open the stop</string>
-    <string name="trip_edit_stop">Edit Stop</string>
     <string name="trip_add_substop">Add Sub-stop</string>
     <string name="trip_move_up">Move Up</string>
     <string name="trip_move_down">Move Down</string>
     <string name="trip_move_stop_up">Move %1$s Up</string>
     <string name="trip_move_stop_down">Move %1$s Down</string>
+    <!-- During the trip, "Day 3 of 7" leads to today's stop (F2 §2.3): ViewsTripOverviewView.swift:161-177. The hint follows
+         TalkBack's "Double-tap to". -->
+    <string name="trip_today_in">Today in %1$s</string>
+    <string name="trip_today_hint">open today\'s stop</string>
 
     <!-- The stop's agenda (ViewsStopAgendaView.swift:95-507). -->
     <string name="stop_ideas">Ideas</string>
@@ -76,6 +93,9 @@
     <string name="stop_ideas_by_votes">Most votes first</string>
     <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
     <string name="day_empty">Nothing planned</string>
+    <!-- Now and next's Directions (F4 §2): ViewsTripDayView.swift:449-461 (`NowNextBanner`). -->
+    <string name="now_next_directions">Directions</string>
+    <string name="now_next_directions_to">Directions to %1$s</string>
     <!-- The strip's chips (F1 §1.1): ViewsStopAgendaView.swift:453-468, :596; the hints follow TalkBack's "Double-tap to". -->
     <string name="day_chip_hint">show the day</string>
     <string name="stop_chip_ideas_hint">show the ideas</string>
@@ -95,11 +115,9 @@
     <string name="day_next">Next Day</string>
     <string name="day_free_time">%1$s free</string>
     <string name="day_add_plan">Add a plan…</string>
-    <string name="plan_any_time">Any time</string>
-    <string name="plan_any_time_button">Any Time</string>
     <string name="plan_time">Time</string>
     <string name="day_time_at">Time, %1$s</string>
-    <string name="day_time_any">Time, any time</string>
+    <string name="day_time_none">Time, no time</string>
     <string name="swipe_done">Done</string>
     <string name="swipe_not_done">Not Done</string>
 
@@ -114,26 +132,57 @@
     <string name="menu_restore_crossed_out">Restore</string>
     <string name="plan_move_earlier">Move Earlier</string>
     <string name="plan_move_later">Move Later</string>
-    <string name="plan_move_to_day">Move to Day…</string>
+    <!-- The move menus (F2 §9.1): ViewsPlanCard.swift:340-384 (`PlanMoveMenus`). -->
+    <string name="plan_move_to_today">Move to Today</string>
+    <string name="plan_move_to_day">Move to Day</string>
     <string name="plan_move_to_ideas">Move to Ideas</string>
-    <string name="plan_move_to_stop">Move to Stop…</string>
+    <string name="plan_move_to_stop">Move to Stop</string>
     <string name="plan_move_to_action">Move to %1$s</string>
+    <!-- The card's time button, its menu entry and its picker (F2 §4.1): ViewsPlanCard.swift:127-289. -->
+    <string name="plan_set_time">Set Time…</string>
+    <string name="plan_no_time">No Time</string>
+    <string name="plan_change_time">Change time, %1$s</string>
     <string name="plan_delete">Delete</string>
 
-    <!-- Stop Details (ViewsStopDetailsSheet.swift:27-136). -->
+    <!-- Stop Details (ViewsStopDetailsSheet.swift:156-234). -->
     <string name="stop_name">Name</string>
     <string name="stop_place">Place</string>
     <string name="stop_dates_toggle">Add Dates</string>
-    <string name="stop_first_day">First Day</string>
-    <string name="stop_last_day">Last Day</string>
     <string name="stop_add">Add</string>
     <string name="event_find_on_map">Find on Map</string>
     <string name="event_remove_place">Remove Place</string>
     <string name="event_place_hint">change the place</string>
+    <!-- Add Stay (F5 §3, docs/plans/designs/F5-trip-setup.md): ViewsTripRootView.swift:580, ViewsStopDetailsSheet.swift:124-302. -->
+    <string name="trip_add_stay">Add Stay…</string>
+    <string name="stay_title">Add Stay</string>
+    <string name="stay_note">Adds a check-in on the first day and a check-out on the last.</string>
+    <string name="stay_outside">Pick nights within this stop\'s days.</string>
+    <!-- A stay's stop, suggested until the user confirms it (F6 §2, docs/plans/designs/F6-stay-finds-its-leg.md):
+         ViewsStopDetailsSheet.swift:242-363. The hint is worded to follow TalkBack's "Double-tap to". -->
+    <string name="stay_stop">Stop</string>
+    <!-- The suggestion says why, its row is captioned "Suggested", and another stop is in plain sight (F7 §2,
+         docs/plans/designs/F7-suggest-dont-decide.md): ViewsStopDetailsSheet.swift:257-376. -->
+    <string name="stay_suggested_near">Suggested because the hotel is %1$s from %2$s. Tap it to confirm.</string>
+    <string name="stay_suggested_named">Suggested because the hotel\'s name or address mentions %1$s. Tap it to confirm.</string>
+    <string name="stay_suggested">A suggestion to start from. Tap it to confirm.</string>
+    <string name="stay_stop_other">Pick Another Stop…</string>
+    <string name="stay_confirm_hint">confirm the suggested stop</string>
+    <string name="stay_suggested_state">Suggested</string>
+    <string name="stay_far">This hotel isn\'t near any of the trip\'s stops.</string>
+    <!-- From a stay of the user's in that stop, when that is nearer (F8 §1, docs/plans/designs/F8-suggestions-you-can-trust.md):
+         ViewsStopDetailsSheet.swift:269. -->
+    <string name="stay_suggested_near_stay">Suggested because the hotel is %1$s from %2$s, your stay in %3$s. Tap it to confirm.</string>
+    <!-- A confirmed stop can be undone for 5 s (F8 §4): ViewsStopDetailsSheet.swift:289-299; "Undo" is trip_undo. The hint is
+         worded to follow TalkBack's "Double-tap to". -->
+    <string name="stay_stop_confirmed">%1$s confirmed.</string>
+    <string name="stay_undo_hint">make the stop a suggestion again</string>
+    <!-- After a stay, the next one offered (F7 §4, docs/plans/designs/F7-suggest-dont-decide.md): ViewsTripRootView.swift:454. -->
+    <string name="trip_next_stay_message">Stay added. Next: %1$s</string>
+    <string name="trip_next_stay">Add Next Stay</string>
 
     <!-- Add to Trip… (ViewsAddToTripSheet.swift:20-45). -->
     <string name="list_add_to_trip_title">Add to Trip</string>
-    <string name="list_add_to_trip_none">No trips yet</string>
+    <string name="list_add_to_trip_none">No Trips Yet</string>
     <string name="list_add_to_trip_none_message">Make a list a trip first, then add lists to it.</string>
 
     <!-- Travel time between plans (holiday plan M6): the gap row and its menu (ViewsTravelGap.swift:111, :131, :156, :160), the
@@ -147,42 +196,47 @@
     <string name="travel_drive">Drive</string>
     <string name="travel_transit">Transit</string>
 
-    <!-- The "Know when to leave" card on today's Day page (ViewsLeavePromptCard.swift:32-33, :56, :64; holiday plan M9a §2.6). -->
+    <!-- The "Know when to leave" card on today's Day page (ViewsLeavePromptCard.swift:32-33, :56, :67; holiday plan M9a §2.6). -->
     <string name="leave_prompt_title">Know when to leave</string>
     <string name="leave_prompt_message">Get a reminder 10 minutes before you need to set off for your next plan.</string>
     <string name="leave_prompt_on">Turn On</string>
     <string name="leave_prompt_not_now">Not Now</string>
 
     <!-- The Day map (holiday plan M9a §3.5): the toolbar's accessibility label (ViewsTripDayView.swift:124), the sheet (ViewsDayMapSheet.swift:83,
-         :195) and its words (UtilitiesDayMap.swift:70-71, :94-101). "Any time" is plan_any_time. -->
+         :174, :195) and its words (UtilitiesDayMap.swift:70-71, :94-101). -->
     <string name="day_map">Map</string>
     <string name="day_map_done">Done</string>
-    <string name="day_map_open">Open in Maps</string>
-    <string name="day_map_next_stop">Next stop</string>
-    <string name="day_map_stop_of" tools:ignore="PluralsCandidate">Stop %1$d of %2$d</string>
-    <string name="day_map_pin_label">Stop %1$d, %2$s</string>
+    <string name="day_map_open">Directions</string>
+    <string name="day_map_next_plan">Next plan</string>
+    <string name="day_map_plan_of" tools:ignore="PluralsCandidate">Plan %1$d of %2$d</string>
+    <string name="day_map_pin_label">Plan %1$d, %2$s</string>
     <plurals name="day_map_unplaced">
         <item quantity="one">%1$d plan without a place isn\'t on the map.</item>
         <item quantity="other">%1$d plans without a place aren\'t on the map.</item>
     </plurals>
-    <string name="day_map_empty_title">No places on this day</string>
+    <string name="day_map_empty_title">No Places on This Day</string>
     <string name="day_map_empty_message">Add a place to a plan to see it on the map.</string>
+    <string name="day_map_no_time">No time</string>
 
     <!-- Android only: OpenFreeMap's attribution over the map, the note when the tiles can't load, and the map's description for TalkBack. -->
     <string name="day_map_attribution">OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</string>
-    <string name="day_map_fallback">The map couldn\'t load. Your stops are listed below.</string>
+    <string name="day_map_fallback">The map couldn\'t load. Your plans are listed below.</string>
     <plurals name="day_map_description">
-        <item quantity="one">Map of %1$d stop</item>
-        <item quantity="other">Map of %1$d stops</item>
+        <item quantity="one">Map of %1$d plan</item>
+        <item quantity="other">Map of %1$d plans</item>
     </plurals>
 
-    <!-- Optimise Day (holiday plan M9a §4.6): the toolbar button's label and the sheet's words (ServicesDayOptimise.swift OptimiseText :341-:360, the sheet's
-         "Cancel" and "OK" ViewsOptimiseDaySheet.swift:56, :69). "Any time" is plan_any_time. -->
+    <!-- Optimise Day (holiday plan M9a §4.6): the Day screen's More menu entry, which opens the sheet's choice
+         (ViewsTripDayView.swift:136). -->
+    <string name="optimise_day_menu">Optimise Day…</string>
+    <!-- The sheet's title and words (ServicesDayOptimise.swift:352-371, `OptimiseText`), and its "Cancel" and "OK"
+         (ViewsOptimiseDaySheet.swift:59, :73). -->
     <string name="optimise_day">Optimise Day</string>
+    <string name="plan_any_time">No time</string>
     <string name="optimise_close">Cancel</string>
     <string name="optimise_loading">Checking travel times…</string>
     <string name="optimise_saving">Saves about %1$s of travel</string>
-    <string name="optimise_new_order">New order</string>
+    <string name="optimise_new_order">New Order</string>
     <string name="optimise_moved">Moved</string>
     <string name="optimise_apply">Use This Order</string>
     <string name="optimise_keep">Keep Current Order</string>
@@ -208,7 +262,7 @@
     <string name="booking_remove">Remove</string>
     <string name="booking_read">Read Booking</string>
     <string name="booking_footnote">Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it, and isn\'t kept.</string>
-    <string name="booking_signed_out">Sign in to import bookings. Reading one uses one of your free AI scans.</string>
+    <string name="booking_signed_out">Sign in to import bookings.</string>
     <string name="booking_text_cut">The text is long, so only the start will be read.</string>
     <string name="booking_pdf_first_page">This PDF is long, so only its first page will be read.</string>
     <string name="booking_pdf_locked">This PDF is locked or damaged, so it can\'t be read.</string>
@@ -220,7 +274,6 @@
     <string name="booking_reading_announcement">Reading your booking</string>
     <string name="booking_error_title">Couldn\'t Read the Booking</string>
     <string name="booking_refunded">This didn\'t use one of your free AI scans.</string>
-    <string name="booking_try_again">Try Again</string>
     <string name="booking_ok">OK</string>
     <string name="booking_cancel">Cancel</string>
     <string name="booking_photo_unreadable">Couldn\'t read that photo.</string>
@@ -237,6 +290,8 @@
     <string name="booking_review_note">Read by AI from what you shared. Check times and places before you travel.</string>
     <string name="booking_truncated">Only the first 20 bookings were read.</string>
     <string name="booking_add_to">Add to</string>
+    <!-- The row under "Add to" (ViewsBookingReviewView.swift:69), so the header isn't said twice. -->
+    <string name="booking_target_row">Trip</string>
     <string name="booking_new_trip">New Trip</string>
     <string name="booking_trip_dates_header">Trip Dates</string>
     <string name="booking_trip_dates">Set the trip\'s dates to %1$s</string>
@@ -248,8 +303,10 @@
     <string name="booking_zone_guessed">Check the time: the time zone was guessed</string>
     <string name="booking_included">included</string>
     <string name="booking_not_included">not included</string>
-    <string name="booking_include_action">Include</string>
-    <string name="booking_exclude_action">Exclude</string>
+    <!-- ViewsBookingReviewView.swift:133-134: the include circle's one name, with its state as the value. -->
+    <string name="booking_include_in_trip">Include in Trip</string>
+    <string name="booking_toggle_on">On</string>
+    <string name="booking_toggle_off">Off</string>
     <string name="booking_edit_action">Edit</string>
     <string name="booking_edit_title">Edit Plan</string>
     <string name="booking_name">Name</string>
@@ -264,10 +321,18 @@
     <string name="booking_local_time">%1$s local time</string>
     <string name="booking_time_range">%1$s to %2$s</string>
     <string name="booking_goes_to">goes to %1$s</string>
-    <!-- What the row reads aloud after its label: the two badges, which are only drawn (ServicesBookingImportService.swift:826-833). -->
+    <!-- What the row reads aloud after its label: the two badges, which are only drawn (ServicesBookingImportService.swift:835-845). -->
     <string name="booking_duplicate_label">, already in the trip</string>
     <string name="booking_zone_guessed_label">, check the time: the time zone was guessed</string>
-    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:278). -->
+    <!-- A hotel near another stop than its dates (F8 §2, docs/plans/designs/F8-suggestions-you-can-trust.md): the row's line and
+         what it reads aloud after the row's label (ViewsBookingReviewView.swift:191, ServicesBookingImportService.swift:843); its
+         action and the editor's button, and the editor's note (ViewsBookingReviewView.swift:155, :235, :242). -->
+    <string name="booking_near_stop">Near %1$s: check the stop</string>
+    <string name="booking_near_stop_label">%1$s, near %2$s: check the stop</string>
+    <string name="booking_move_to_stop">Move to %1$s</string>
+    <string name="booking_near_stop_note">The hotel is near %1$s, not the stop its dates are in.</string>
+    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:288-289: iOS inflects "^[\(count) plan]"
+         and builds the sentence around it). -->
     <plurals name="booking_added">
         <item quantity="one">Added %1$d plan to %2$s</item>
         <item quantity="other">Added %1$d plans to %2$s</item>
@@ -275,7 +340,7 @@
     <!-- A chosen photo's row names it (ServicesBookingImportService.swift:523). -->
     <string name="booking_photo_row">Photo</string>
     <!-- The shared booking's discard dialog (ViewsBookingImportView.swift:91-100). -->
-    <string name="booking_discard_title">Discard the shared booking?</string>
+    <string name="booking_discard_title">Discard the Shared Booking?</string>
     <string name="booking_discard">Discard</string>
     <string name="booking_keep_later">Keep for Later</string>
     <string name="booking_keep_editing">Keep Editing</string>
@@ -283,7 +348,9 @@
     <string name="trip_zone_none">Times follow this phone\'s time zone.</string>
     <string name="trip_zone_add_place">Add a Place</string>
 
-    <!-- Export to Calendar (ViewsTripRootView.swift:375, ViewsTripDayView.swift:112-114; the alerts ServicesTripCalendarExport.swift:121-129). -->
+    <!-- Export to Calendar, which opens the share sheet and so has no "…" (house style §18): the More menu's
+         (ViewsTripRootView.swift:616), the Day screen's button when the day can't be optimised (ViewsTripDayView.swift:148-150) and
+         its menu entry when it can (:139); the alerts ServicesTripCalendarExport.swift:121-129. -->
     <string name="trip_export_calendar">Export to Calendar</string>
     <string name="day_export_calendar">Export Day to Calendar</string>
     <string name="trip_export_nothing_title">Nothing to Export</string>
@@ -292,8 +359,204 @@
     <string name="trip_export_failed_message">The calendar file couldn\'t be written.</string>
 
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
-    <!-- ViewsTripRootView.swift:473 -->
-    <string name="trip_add_expense">Add Expense</string>
+    <!-- ViewsTripRootView.swift:690 -->
+    <string name="trip_add_expense">Add Expense…</string>
     <!-- ViewsTripRootView.swift:483 -->
     <string name="trip_balances">Balances</string>
+
+    <!-- AI trip suggestions on the stop and day screens (AI trips A2): the words are iOS's `TripAIText` (UtilitiesTripAIText.swift), pinned by TripAiCardSourcesTest. -->
+    <!-- UtilitiesTripAIText.swift:18 -->
+    <string name="trip_ai_suggestion">AI suggestion</string>
+    <!-- UtilitiesTripAIText.swift:19 -->
+    <string name="trip_ai_not_confirmed">not confirmed</string>
+    <!-- UtilitiesTripAIText.swift:20 -->
+    <string name="trip_ai_opening_hours">Opening hours not checked</string>
+    <!-- UtilitiesTripAIText.swift:21 -->
+    <string name="trip_ai_needs_checking">Needs checking</string>
+    <!-- UtilitiesTripAIText.swift:143 -->
+    <string name="trip_ai_idea">Idea</string>
+    <!-- UtilitiesTripAIText.swift:129 -->
+    <string name="trip_ai_accept">Accept</string>
+    <!-- UtilitiesTripAIText.swift:130 -->
+    <string name="trip_ai_edit">Edit</string>
+    <!-- UtilitiesTripAIText.swift:131 -->
+    <string name="trip_ai_discard">Discard</string>
+    <!-- UtilitiesTripAIText.swift:132 -->
+    <string name="trip_ai_ask_vote">Ask Group to Vote</string>
+    <!-- UtilitiesTripAIText.swift:133 -->
+    <string name="trip_ai_close_voting">Close Voting</string>
+    <!-- UtilitiesTripAIText.swift:134 -->
+    <string name="trip_ai_interested">Interested</string>
+    <!-- UtilitiesTripAIText.swift:135 -->
+    <string name="trip_ai_not_for_me">Not for me</string>
+    <!-- UtilitiesTripAIText.swift:136 -->
+    <string name="trip_ai_accept_day">Accept Day</string>
+    <!-- UtilitiesTripAIText.swift:137 -->
+    <string name="trip_ai_discard_remaining">Discard Remaining</string>
+    <!-- UtilitiesTripAIText.swift:138 -->
+    <string name="trip_ai_undo_discard">Undo Discard</string>
+    <!-- UtilitiesTripAIText.swift:139 -->
+    <string name="trip_ai_accept_anyway">Accept Anyway</string>
+    <!-- UtilitiesTripAIText.swift:140 -->
+    <string name="trip_ai_checks_title">Some details aren\'t checked</string>
+    <!-- UtilitiesTripAIText.swift:141 -->
+    <string name="trip_ai_checks_body">A place or a travel time couldn\'t be confirmed. You can still accept it and check it yourself.</string>
+    <!-- UtilitiesTripAIText.swift:206 -->
+    <string name="trip_ai_suggestions">AI Suggestions</string>
+    <!-- UtilitiesTripAIText.swift:208 -->
+    <string name="trip_ai_your_vote">Your vote</string>
+    <!-- UtilitiesTripAIText.swift:209 -->
+    <string name="trip_ai_couldnt_decide">Couldn\'t Update Suggestion</string>
+    <!-- UtilitiesTripAIText.swift:210 -->
+    <string name="trip_ai_ok">OK</string>
+    <!-- UtilitiesTripAIText.swift:22 -->
+    <string name="trip_ai_cancel">Cancel</string>
+    <!-- UtilitiesTripAIText.swift:180 -->
+    <string name="trip_ai_edit_title">Edit Suggestion</string>
+    <!-- UtilitiesTripAIText.swift:181 -->
+    <string name="trip_ai_save">Save</string>
+    <!-- UtilitiesTripAIText.swift:182 -->
+    <string name="trip_ai_field_name">Name</string>
+    <!-- UtilitiesTripAIText.swift:183 -->
+    <string name="trip_ai_field_stop">Stop</string>
+    <!-- UtilitiesTripAIText.swift:184 -->
+    <string name="trip_ai_field_day">Day</string>
+    <!-- UtilitiesTripAIText.swift:185 -->
+    <string name="trip_ai_no_day">No Day (Idea)</string>
+    <!-- UtilitiesTripAIText.swift:186 -->
+    <string name="trip_ai_field_timed">Set a Time</string>
+    <!-- UtilitiesTripAIText.swift:187 -->
+    <string name="trip_ai_field_starts">Starts</string>
+    <!-- UtilitiesTripAIText.swift:188 -->
+    <string name="trip_ai_field_ends">Ends</string>
+    <!-- UtilitiesTripAIText.swift:189 -->
+    <string name="trip_ai_field_travel">Getting There</string>
+    <!-- UtilitiesTripAIText.swift:190 -->
+    <string name="trip_ai_edit_note">Changing the day, time, stop or travel mode starts a new round of votes.</string>
+    <!-- UtilitiesTripAIText.swift:191 -->
+    <string name="trip_ai_problem_name">Give it a name.</string>
+    <!-- UtilitiesTripAIText.swift:192 -->
+    <string name="trip_ai_problem_ends">It must end after it starts.</string>
+    <!-- UtilitiesTripAIText.swift:193 -->
+    <string name="trip_ai_problem_long">It can last at most 8 hours.</string>
+    <!-- UtilitiesTripAIText.swift:194 -->
+    <string name="trip_ai_problem_day">Choose a day this stop has.</string>
+    <!-- UtilitiesTripAIText.swift:197 -->
+    <string name="trip_ai_travel_walk">Walk</string>
+    <!-- UtilitiesTripAIText.swift:198 -->
+    <string name="trip_ai_travel_drive">Drive</string>
+    <!-- UtilitiesTripAIText.swift:199 -->
+    <string name="trip_ai_travel_transit">Public Transport</string>
+    <!-- AI trips A3: the Suggest Itinerary sheet (iOS TripAIText); pinned by TripAiSheetSourcesTest -->
+    <!-- UtilitiesTripAIText.swift:16 -->
+    <string name="ai_sheet_generate">Suggest Itinerary</string>
+    <!-- UtilitiesTripAIText.swift:17 -->
+    <string name="ai_sheet_title">Suggest Itinerary</string>
+    <!-- UtilitiesTripAIText.swift:23 -->
+    <string name="ai_sheet_next">Next</string>
+    <!-- UtilitiesTripAIText.swift:24 -->
+    <string name="ai_sheet_done">Done</string>
+    <!-- UtilitiesTripAIText.swift:83 -->
+    <string name="ai_sheet_start">Generate Suggestions</string>
+    <!-- UtilitiesTripAIText.swift:35 -->
+    <string name="ai_sheet_scope_title">What should we plan?</string>
+    <!-- UtilitiesTripAIText.swift:27 -->
+    <string name="ai_sheet_scope_whole_trip">Whole Trip</string>
+    <!-- UtilitiesTripAIText.swift:28 -->
+    <string name="ai_sheet_scope_this_stop">This Stop</string>
+    <!-- UtilitiesTripAIText.swift:29 -->
+    <string name="ai_sheet_scope_this_day">This Day</string>
+    <!-- UtilitiesTripAIText.swift:30 -->
+    <string name="ai_sheet_scope_selected_days">Selected Days</string>
+    <!-- UtilitiesTripAIText.swift:36 -->
+    <string name="ai_sheet_scope_day_prompt">Day</string>
+    <!-- UtilitiesTripAIText.swift:37 -->
+    <string name="ai_sheet_scope_days_header">Days</string>
+    <!-- UtilitiesTripAIText.swift:31 -->
+    <string name="ai_sheet_scope_too_many_days">Choose up to 7 days.</string>
+    <!-- UtilitiesTripAIText.swift:39 -->
+    <string name="ai_sheet_waiting_to_sync">Waiting for your changes to sync</string>
+    <!-- UtilitiesTripAIText.swift:43 -->
+    <string name="ai_sheet_syncing_note">Suggestions use the trip as everyone sees it. This continues when your changes have synced.</string>
+    <!-- UtilitiesTripAIText.swift:40 -->
+    <string name="ai_sheet_fix_stops_title">Some stops need dates or a place</string>
+    <!-- UtilitiesTripAIText.swift:41 -->
+    <string name="ai_sheet_fix_stops_detail">Add dates and a place to these stops so suggestions fit the right days.</string>
+    <!-- UtilitiesTripAIText.swift:42 -->
+    <string name="ai_sheet_fix_stop">Edit Details</string>
+    <!-- UtilitiesTripAIText.swift:64 -->
+    <string name="ai_sheet_consent_title">Share This Trip With AI?</string>
+    <!-- UtilitiesTripAIText.swift:65 -->
+    <string name="ai_sheet_consent_body">To suggest places, ClearList sends this trip\'s stop names, dates, places and plan names and times to Anthropic, who write the suggestions, and place searches to Apple Maps. Notes, booking references, costs, links and who is assigned are never sent.</string>
+    <!-- UtilitiesTripAIText.swift:50 -->
+    <string name="ai_sheet_consent_shared_note">Everyone on the trip can see the suggestions and vote.</string>
+    <!-- UtilitiesTripAIText.swift:66 -->
+    <string name="ai_sheet_consent_retention">Suggestions are kept for 30 days unless you accept them. Revoking permission can\'t recall data already sent.</string>
+    <!-- UtilitiesTripAIText.swift:67 -->
+    <string name="ai_sheet_view_data">View Data Being Shared</string>
+    <!-- UtilitiesTripAIText.swift:68 -->
+    <string name="ai_sheet_allow_once">Allow Once</string>
+    <!-- UtilitiesTripAIText.swift:69 -->
+    <string name="ai_sheet_always_allow">Always Allow for This Trip</string>
+    <!-- UtilitiesTripAIText.swift:44 -->
+    <string name="ai_sheet_preview_title">Data Being Shared</string>
+    <!-- UtilitiesTripAIText.swift:45 -->
+    <string name="ai_sheet_preview_note">Only this is sent. Notes, booking references, costs, links and who is assigned are never included.</string>
+    <!-- UtilitiesTripAIText.swift:46 -->
+    <string name="ai_sheet_preview_trip">Trip</string>
+    <!-- UtilitiesTripAIText.swift:47 -->
+    <string name="ai_sheet_preview_stop">Stop</string>
+    <!-- UtilitiesTripAIText.swift:48 -->
+    <string name="ai_sheet_preview_plan">Plan</string>
+    <!-- UtilitiesTripAIText.swift:49 -->
+    <string name="ai_sheet_preview_empty">Nothing to share yet.</string>
+    <!-- UtilitiesTripAIText.swift:72 -->
+    <string name="ai_sheet_q_interests">What are you into?</string>
+    <!-- UtilitiesTripAIText.swift:73 -->
+    <string name="ai_sheet_q_transport">How will you get around?</string>
+    <!-- UtilitiesTripAIText.swift:74 -->
+    <string name="ai_sheet_q_pace">Pace</string>
+    <!-- UtilitiesTripAIText.swift:75 -->
+    <string name="ai_sheet_q_budget">Budget</string>
+    <!-- UtilitiesTripAIText.swift:76 -->
+    <string name="ai_sheet_q_hours">Daily hours</string>
+    <!-- UtilitiesTripAIText.swift:51 -->
+    <string name="ai_sheet_q_hours_start">Start</string>
+    <!-- UtilitiesTripAIText.swift:52 -->
+    <string name="ai_sheet_q_hours_end">End</string>
+    <!-- UtilitiesTripAIText.swift:77 -->
+    <string name="ai_sheet_q_walking">Longest walk</string>
+    <!-- UtilitiesTripAIText.swift:54 -->
+    <string name="ai_sheet_q_walk_none">No walking</string>
+    <!-- UtilitiesTripAIText.swift:78 -->
+    <string name="ai_sheet_q_avoid">Avoid</string>
+    <!-- UtilitiesTripAIText.swift:79 -->
+    <string name="ai_sheet_q_needs">Also</string>
+    <!-- UtilitiesTripAIText.swift:53 -->
+    <string name="ai_sheet_q_need_interest">Choose at least one interest.</string>
+    <!-- UtilitiesTripAIText.swift:80 -->
+    <string name="ai_sheet_needs_children">Travelling with children</string>
+    <!-- UtilitiesTripAIText.swift:81 -->
+    <string name="ai_sheet_needs_step_free">Step-free access</string>
+    <!-- UtilitiesTripAIText.swift:82 -->
+    <string name="ai_sheet_needs_meals">Include meal breaks</string>
+    <!-- UtilitiesTripAIText.swift:150 -->
+    <string name="ai_sheet_replace">Replace Unaccepted Suggestions</string>
+    <!-- UtilitiesTripAIText.swift:151 -->
+    <string name="ai_sheet_replace_note">These suggestions will be replaced when the new ones are ready.</string>
+    <!-- UtilitiesTripAIText.swift:138 -->
+    <string name="ai_sheet_cancel_generation">Cancel Generation</string>
+    <!-- UtilitiesTripAIText.swift:153 -->
+    <string name="ai_sheet_progress_note">You can close this. Suggestions appear on the trip when they\'re ready.</string>
+    <!-- UtilitiesTripAIText.swift:154 -->
+    <string name="ai_sheet_try_again">Try Again</string>
+    <!-- UtilitiesTripAIText.swift:158 -->
+    <string name="ai_sheet_ready_note">They appear on the trip as AI suggestions. Nothing is added until an admin accepts it.</string>
+    <string name="ai_sheet_back">Back</string>
+    <!-- ViewsTripAISheet.swift:123 -->
+    <string name="ai_sheet_stage_done">Done</string>
+    <!-- ViewsTripAISheet.swift:577 -->
+    <string name="ai_sheet_stage_current">In progress</string>
+    <!-- ViewsTripAISheet.swift:577 -->
+    <string name="ai_sheet_stage_waiting">Waiting</string>
 </resources>

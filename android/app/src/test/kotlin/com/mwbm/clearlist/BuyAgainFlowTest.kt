@@ -131,7 +131,7 @@ class BuyAgainFlowTest {
         compose.onNodeWithText("Buy Again").performClick()
         waitFor { shows("Add 2 Items to List") }
         inSheet("Semi Skimmed Milk").assertExists()
-        inSheet("Qty: 2").assertExists()
+        inSheet("Quantity: 2").assertExists()
         inSheet("Add 2 Items to List").performClick()
         // The items go on Groceries and, a second later ("2 items added" meanwhile), the sheet goes.
         waitFor { groceryNames().containsAll(listOf("Semi Skimmed Milk", "Free Range Eggs")) }
@@ -152,7 +152,7 @@ class BuyAgainFlowTest {
         waitFor { compose.onAllNodesWithTag("receipt-Tesco").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("receipt-Tesco").onFirst().performClick()
         waitFor { compose.onAllNodesWithTag("receipt-detail").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Buy Again").performScrollTo().performClick()
+        compose.onNodeWithText("Buy Again…").performScrollTo().performClick()
         waitFor { shows("Add 2 Items to List") }
         // Opened on one receipt: no picker, just its lines.
         assertTrue(compose.onAllNodesWithTag("buy-again-receipts").fetchSemanticsNodes().isEmpty())

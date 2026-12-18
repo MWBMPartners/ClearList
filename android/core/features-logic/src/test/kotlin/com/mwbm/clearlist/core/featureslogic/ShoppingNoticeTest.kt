@@ -93,6 +93,16 @@ class ShoppingNoticeTest {
     }
 
     @Test
+    fun `a count of one says item, as iOS's grammar agreement does`() {
+        val one = notice(state(checked = 0, items = null, total = 1), from = ShoppingLiveStart.solo(groceries, totalItems = 1))
+        assertEquals("0 of 1 item · 🍎 Produce", one.detail)
+        val scan = ShoppingLiveStart.receiptScan("scan-1")
+        val found = notice(ShoppingLiveState(checkedCount = 0, scanItemsFound = 1, scanStoreName = "Tesco"), from = scan)
+        assertEquals("1 item found", found.detail)
+        assertEquals("Scanning Receipt, Tesco, 1 item found", found.accessibilityLabel)
+    }
+
+    @Test
     fun `up to three rows can be ticked, the next one marked, moving along as rows are ticked`() {
         val first =
             notice(state(items = listOf(live("Apples", "🍎", checked = true), live("Mango"), live("Bananas", "🍌"), live("Kiwi", "🥝"))))

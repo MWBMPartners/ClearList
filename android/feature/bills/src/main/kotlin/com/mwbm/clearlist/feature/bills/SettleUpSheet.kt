@@ -53,6 +53,7 @@ import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.data.PaymentHandles
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -73,6 +74,7 @@ import com.mwbm.clearlist.core.featureslogic.PartyKey
 import com.mwbm.clearlist.core.featureslogic.PaymentLinks
 import com.mwbm.clearlist.core.featureslogic.PaymentProvider
 import com.mwbm.clearlist.core.featureslogic.SettleUpForm
+import com.mwbm.clearlist.core.network.ErrorText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,7 +211,7 @@ internal fun SettleUpContent(
                     throw cancelled
                 } catch (failure: Exception) {
                     recording = false
-                    errorMessage = failure.message ?: failure.toString()
+                    errorMessage = ErrorText.message(failure)
                 }
             }
         }
@@ -250,7 +252,7 @@ internal fun SettleUpContent(
                     markSection(form, balancesUnavailable, recordNow),
                 ),
             )
-            SettleFooter()
+            SettleFooter(context.compliance)
             Spacer(Modifier.height(32.dp))
         }
         NavigationBarClearance()
@@ -362,7 +364,8 @@ private fun amountSection(
     onConvert: (Boolean) -> Unit,
 ): FormSection {
     val colors = ClearlistTheme.colors
-    val red = ClearlistTheme.tokens.system.red
+    // Errors as orange text (house rule): the system red was 3.6:1 on a form row.
+    val warning = WarningText.color()
     val rows = mutableListOf<@Composable (FormRowPosition) -> Unit>()
     val converting = form.converting
     val locale = form.locale
@@ -418,13 +421,13 @@ private fun amountSection(
                 }
             }
         if (!form.amountInRange) {
-            rows += { position -> FormRow(position) { BasicText(limit, style = billText(AppTextStyle.FOOTNOTE, red)) } }
+            rows += { position -> FormRow(position) { BasicText(limit, style = billText(AppTextStyle.FOOTNOTE, warning)) } }
         }
         if (form.tooLarge) {
             rows +=
                 { position ->
                     FormRow(position) {
-                        BasicText(BillStoreError.PaymentTooLarge().message.orEmpty(), style = billText(AppTextStyle.FOOTNOTE, red))
+                        BasicText(BillStoreError.PaymentTooLarge().message.orEmpty(), style = billText(AppTextStyle.FOOTNOTE, warning))
                     }
                 }
         }
@@ -576,7 +579,7 @@ private fun markSection(
 }
 
 @Composable
-private fun SettleFooter() {
+private fun SettleFooter(compliance: String) {
     val color = formSecondaryText()
     val style = billText(AppTextStyle.FOOTNOTE, color)
     Column(
@@ -585,7 +588,7 @@ private fun SettleFooter() {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BillSymbol("info.circle", 13f, color)
-            BasicText(BalanceText.COMPLIANCE, style = style)
+            BasicText(compliance, style = style)
         }
         BasicText(stringResource(R.string.settle_disclaimer), Modifier.testTag(BalanceTags.SETTLE_DISCLAIMER), style = style)
     }

@@ -119,7 +119,7 @@ class ListRemindersTest {
             val reminder = alarms.armed.getValue(ListNotifications.reminderId(party.id))
             assertEquals(Instant.parse("2026-11-02T18:00:00Z"), reminder.at)
             assertEquals("🎉 Party", reminder.notice.title)
-            assertEquals("2 items still unticked — check you have everything.", reminder.notice.body)
+            assertEquals("2 items still to collect. Check you have everything.", reminder.notice.body)
             assertTrue(ListNotifications.resetId(party.id) !in alarms.armed)
 
             store("guest", party.copy(reminderDate = t0.minusSeconds(60)) to listOf(cake))

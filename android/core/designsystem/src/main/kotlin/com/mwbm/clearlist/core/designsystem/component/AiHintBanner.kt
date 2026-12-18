@@ -21,13 +21,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 
 /**
  * The AI hint (iOS `AIHintBanner`, ViewsComponentsAIHintBanner.swift): yellow `sparkles` (14), [message] in secondary
- * text (13), and the `xmark` (11 medium, tertiary) in a 44-point target that overhangs the banner 12 above and below
+ * text (13), and the `xmark` (11 medium, tertiary) in a 48 dp target (iOS 44) that overhangs the banner above and below
  * (iOS's `.padding(.vertical, -12)`), "Dismiss Tip" for TalkBack; 12 across and 8 down inside, on the field colour with
  * corners of 10, 16 in from its container's edges. The screen shows it only while AI & Automation is on and its hint
  * hasn't been dismissed (`clearlist.ai.hint.*.dismissed`).
@@ -56,11 +57,11 @@ public fun AiHintBanner(
         Box(
             Modifier
                 .layout { measurable, constraints ->
-                    // 44 tall to touch, 20 in the row, as iOS's negative padding lays it out.
+                    // 48 tall to touch (iOS 44), 20 in the row, as iOS's negative padding lays it out.
                     val placeable = measurable.measure(constraints)
                     val overhang = OVERHANG.roundToPx()
                     layout(placeable.width, placeable.height - 2 * overhang) { placeable.placeRelative(0, -overhang) }
-                }.size(44.dp)
+                }.size(MinTouch)
                 .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onDismiss)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
@@ -68,4 +69,4 @@ public fun AiHintBanner(
     }
 }
 
-private val OVERHANG = 12.dp
+private val OVERHANG = 14.dp

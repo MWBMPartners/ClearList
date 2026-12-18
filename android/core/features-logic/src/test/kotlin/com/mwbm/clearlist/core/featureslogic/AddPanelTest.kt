@@ -95,6 +95,17 @@ class AddPanelTest {
         assertEquals("a\n", AddPanel.typing("a\n", ListType.GENERAL, emptyMap())!!.term)
     }
 
+    /** F3 §1 (iOS `AddItemPanel.textChanged`'s `typedName`): the emoji follows the name, not a typed amount. */
+    @Test
+    fun `the remembered emoji follows the name without a typed amount, except on a to-do list`() {
+        val remembered = mapOf("milk" to "🐄", "2 loads of washing" to "🧺")
+        assertEquals("🐄", AddPanel.typing("2 milk", ListType.GROCERY, remembered)!!.liveEmoji)
+        assertEquals("🐄", AddPanel.typing("milk x2", ListType.GENERAL, remembered)!!.liveEmoji)
+        assertEquals("2 milk", AddPanel.typing("2 milk", ListType.GROCERY, remembered)!!.term)
+        assertEquals("🧺", AddPanel.typing("2 loads of washing", ListType.TODO, remembered)!!.liveEmoji)
+        assertEquals("", AddPanel.typing("2 milk", ListType.TODO, remembered)!!.liveEmoji)
+    }
+
     @Test
     fun `receipt names contain the text, each once, not what was typed, at most five`() {
         fun line(name: String) = ReceiptItem(name = name, unitPrice = 1.0)

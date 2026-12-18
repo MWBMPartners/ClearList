@@ -65,10 +65,10 @@ nonisolated enum DayMap {
         return found?.id
     }
 
-    /// "Next stop" (today and this is the next stop) or "Stop n of total".
+    /// "Next plan" (today and this is the next stop) or "Plan n of total": the pins are the day's plans, not the trip's stops.
     static func caption(_ pin: DayMapPin, pins: [DayMapPin], isToday: Bool, now: Int) -> String {
-        if isToday, nextStop(pins, isToday: true, now: now) == pin.id { return "Next stop" }
-        return "Stop \(pin.number) of \(pins.count)"
+        if isToday, nextStop(pins, isToday: true, now: now) == pin.id { return "Next plan" }
+        return "Plan \(pin.number) of \(pins.count)"
     }
 
     private static func coordinates(_ point: TravelPoint) -> String {
@@ -94,9 +94,9 @@ nonisolated enum DayMapText {
         count == 1 ? "1 plan without a place isn't on the map." : "\(count) plans without a place aren't on the map."
     }
 
-    /// A pin's and a row's spoken label: "Stop 2, Lunch".
-    static func pinLabel(number: Int, text: String) -> String { "Stop \(number), \(text)" }
+    /// A pin's and a row's spoken label: "Plan 2, Lunch".
+    static func pinLabel(number: Int, text: String) -> String { "Plan \(number), \(text)" }
 
-    static let emptyTitle = "No places on this day"
+    static let emptyTitle = "No Places on This Day"
     static let emptyMessage = "Add a place to a plan to see it on the map."
 }

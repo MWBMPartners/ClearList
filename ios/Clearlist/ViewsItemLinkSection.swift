@@ -15,6 +15,8 @@ struct ItemLinkSection: View {
     /// The price the link's page had when it was added (writes go through the sheet's editable binding).
     @Binding var baseline: LinkPriceBaseline?
     let accentColor: Color
+    /// The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    let ink: Color
     let isReadOnly: Bool
     let onOpen: (URL) -> Void
 
@@ -33,7 +35,7 @@ struct ItemLinkSection: View {
         if link != nil || !isReadOnly {
             VStack(spacing: 0) {
                 Text("Link")
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,8 +63,8 @@ struct ItemLinkSection: View {
         } else {
             Button(action: beginEditing) {
                 Label("Add Link", systemImage: "link")
-                    .font(.app(size: 15, weight: .medium))
-                    .foregroundStyle(accentColor)
+                    .appFont(size: 15, weight: .medium)
+                    .foregroundStyle(ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(
@@ -81,7 +83,7 @@ struct ItemLinkSection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 TextField("Paste or type a link", text: $draft)
-                    .font(.app(size: 16))
+                    .appFont(size: 16)
                     .textContentType(.URL)
                     #if canImport(UIKit)
                     .keyboardType(.URL)
@@ -104,8 +106,8 @@ struct ItemLinkSection: View {
             }
             if showsError {
                 Text("Enter a link starting with https://")
-                    .font(.app(size: 13))
-                    .foregroundStyle(.red)
+                    .appFont(size: 13)
+                    .foregroundStyle(Color.warningText)
                     .accessibilityIdentifier("item-link-error")
             }
         }
@@ -154,10 +156,10 @@ struct ItemLinkSection: View {
                 icon(for: link)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(host)
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .lineLimit(1)
                     Text(link)
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -187,6 +189,8 @@ struct ItemLinkSection: View {
                         Label("Copy Link", systemImage: "doc.on.doc")
                     }
                     if !isReadOnly {
+                        // The destructive one, last and on its own.
+                        Divider()
                         Button(role: .destructive) {
                             baseline = nil
                             self.link = nil
@@ -205,7 +209,7 @@ struct ItemLinkSection: View {
                 .accessibilityIdentifier("item-link-menu")
             }
             if let url, let preview = LinkPreviews.shared.previews[link] {
-                LinkPreviewCard(preview: preview, accentColor: accentColor) { onOpen(url) }
+                LinkPreviewCard(preview: preview, ink: ink) { onOpen(url) }
             }
             if !isEditing { priceBlock(link) }
         }
@@ -232,7 +236,7 @@ struct ItemLinkSection: View {
                     resultView(record, link: link)
                 } else if let applying {
                     Text(LinkPriceText.baselineLine(applying))
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("item-link-price-baseline")
@@ -252,7 +256,7 @@ struct ItemLinkSection: View {
                                             startingPriceSaved: savedStartingPriceAt == record.at)
             VStack(alignment: .leading, spacing: 4) {
                 Text(lines.first)
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                 if let second = lines.second {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if let mark = lines.mark {
@@ -263,12 +267,12 @@ struct ItemLinkSection: View {
                         }
                         Text(second)
                     }
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(lines.mark == .up ? Color.warningText
-                                     : lines.mark == .down ? Theme.current.text : Color.secondary)
+                                     : lines.mark == .down ? Theme.current.text : Theme.current.textSecondary)
                 }
                 Text(LinkPriceText.checkedAt(record.at))
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -277,7 +281,7 @@ struct ItemLinkSection: View {
             .accessibilityIdentifier("item-link-price-result")
         } else if let message = LinkPriceText.failure(record.fetch, now: record.at) {
             Text(message)
-                .font(.app(size: 13))
+                .appFont(size: 13)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("item-link-price-result")
@@ -291,8 +295,8 @@ struct ItemLinkSection: View {
                 ProgressView()
                 Text("Checking price…")
             }
-            .font(.app(size: 15, weight: .medium))
-            .foregroundStyle(accentColor)
+            .appFont(size: 15, weight: .medium)
+            .foregroundStyle(ink)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -302,8 +306,8 @@ struct ItemLinkSection: View {
             let coolingDown = record?.isCoolingDown(at: clock) ?? false
             Button { checkPrice(link) } label: {
                 Label("Check Price Now", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.app(size: 15, weight: .medium))
-                    .foregroundStyle(accentColor)
+                    .appFont(size: 15, weight: .medium)
+                    .foregroundStyle(ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -378,7 +382,8 @@ struct ItemLinkSection: View {
 /// The page's picture, title and price; tapping it opens the link.
 struct LinkPreviewCard: View {
     let preview: LinkPreview
-    let accentColor: Color
+    /// The list's colour as text, for the price.
+    let ink: Color
     let onOpen: () -> Void
 
     /// The picture, fetched only from a public https link and downsampled;
@@ -400,14 +405,14 @@ struct LinkPreviewCard: View {
                         .accessibilityHidden(true)
                 }
                 Text(preview.title)
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                     .foregroundStyle(Theme.current.text)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                 if let price = preview.price {
                     Text(MinorUnits.text(price.amountMinor, code: price.currency))
-                        .font(.app(size: 15, weight: .semibold))
-                        .foregroundStyle(accentColor)
+                        .appFont(size: 15, weight: .semibold)
+                        .foregroundStyle(ink)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

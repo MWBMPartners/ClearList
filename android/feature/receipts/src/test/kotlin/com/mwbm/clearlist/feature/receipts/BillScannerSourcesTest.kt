@@ -27,6 +27,7 @@ class BillScannerSourcesTest {
                 "Photograph the bill",
                 "Photograph the bill, or upload a photo or screenshot of it.",
             ),
+            listOf("scanner_scan_paper_bill", "ViewsReceiptScannerView.swift", "\"Scan Paper Bill\"", "Scan Paper Bill"),
             listOf("scanner_enter_bill_manually", "ViewsReceiptScannerView.swift", "\"Enter Bill Manually\"", "Enter Bill Manually"),
             listOf("scanner_reading_bill", "ViewsReceiptScannerView.swift", "Reading your bill…", "Reading your bill…"),
             listOf(

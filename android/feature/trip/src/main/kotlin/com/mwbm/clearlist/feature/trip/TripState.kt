@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripDayLink
@@ -158,6 +159,13 @@ public data class StopForm(
     val place: Place?,
     val firstDay: String?,
     val lastDay: String?,
+    /** F6 §2 (docs/plans/designs/F6-stay-finds-its-leg.md): the leg a stay goes in, when the hotel or the Stop row chose it. */
+    val stayLeg: UUID? = null,
+    /**
+     * F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md): each stop suggestion the sheet resolved, kept as offered or
+     * changed, counted on this device once the stay is added (iOS `stayResolutions`).
+     */
+    val suggestions: List<Pair<SuggestionTally.Kind, Boolean>> = emptyList(),
 )
 
 /**
@@ -197,6 +205,8 @@ public data class TripState(
     val activity: List<ActivityEntry> = emptyList(),
     /** The ideas board's votes (M9c): which stops show them and each stop's tallies. */
     val votes: TripVotes = TripVotes(),
+    /** AI suggestions (AI trips A2): the trip's state when they show at all, else nothing. */
+    val ai: TripAiUi = TripAiUi(),
     /** The trip was deleted, left or moved out: the screen closes. */
     val isGone: Boolean = false,
     /** The device's clock and zone, as the screens read "today", "now" and "your time". */

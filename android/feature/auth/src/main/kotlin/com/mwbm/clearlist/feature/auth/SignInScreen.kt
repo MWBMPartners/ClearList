@@ -42,8 +42,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -58,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.SignInState
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -79,7 +82,7 @@ public class SignInActions(
 /**
  * The screen the app opens on when nobody is signed in and local-only use wasn't chosen (iOS `AuthView(isAppGate:
  * true)`, ViewsAuthView.swift:91-170): the app mark, the feature rows, Sign in with Google in iOS's Sign in with Apple's
- * place (Android signs in with Google only), and "Continue without signing in". A sign-in that succeeds changes the
+ * place (Android signs in with Google only), and "Continue Without Signing In". A sign-in that succeeds changes the
  * account, and the app shell then shows the tabs.
  */
 @Composable
@@ -261,7 +264,7 @@ private fun FeatureRow(
 
 /**
  * Sign in with Google (52 tall, corners 12, as iOS's Sign in with Apple), or "Signing in…" while Google's answer is
- * exchanged; the error in red; on the gate, "Continue without signing in" (44 at least). 12 apart.
+ * exchanged; the error in red; on the gate, "Continue Without Signing In" (44 at least). 12 apart.
  */
 @Composable
 private fun Buttons(
@@ -278,8 +281,9 @@ private fun Buttons(
         state.errorMessage?.let { message ->
             BasicText(
                 message,
-                Modifier.fillMaxWidth(),
-                style = AppFont.app(AppTextStyle.CALLOUT).copy(color = tokens.system.red, textAlign = TextAlign.Center),
+                // The failure appears under the button; TalkBack says it, since focus stays where it was (iOS announces it).
+                Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                style = AppFont.app(AppTextStyle.CALLOUT).copy(color = WarningText.color(), textAlign = TextAlign.Center),
             )
         }
         actions.continueWithoutSigningIn?.let { onContinue ->
@@ -307,7 +311,7 @@ private fun Buttons(
 private fun SigningIn() {
     val colors = ClearlistTheme.colors
     Column(
-        Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT),
+        Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

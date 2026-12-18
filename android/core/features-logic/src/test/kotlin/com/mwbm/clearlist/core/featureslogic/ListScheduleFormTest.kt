@@ -52,7 +52,6 @@ class ListScheduleFormTest {
     @Test
     fun `the one-time reminder shows an hour from now until a date is picked, and is stored in whole minutes`() {
         assertEquals(now.plusSeconds(3_600), ListScheduleForm.shownReminderDate(list, now))
-        assertNull(ListScheduleForm.reminding(list, true).reminderDate)
 
         // The day picked keeps the time shown (10:41 in London, an hour from now).
         val onSunday = ListScheduleForm.reminderOn(list, LocalDate.of(2026, 11, 1), now, london)
@@ -65,6 +64,29 @@ class ListScheduleFormTest {
         assertEquals(Instant.parse("2026-11-01T18:00:00Z"), at6.reminderDate)
         assertEquals(18, at6.reminderHour)
         assertEquals(0, at6.reminderMinute)
+    }
+
+    /** F3 §7 (iOS ScheduleReminderTests): switching the one-time reminder on stores the time its picker shows. */
+    @Test
+    fun `one-time reminder arms an hour on, to the minute`() {
+        val armed = ListScheduleForm.reminding(list, true, now, london)
+        assertTrue(armed.reminderEnabled)
+        assertEquals(Instant.parse("2026-10-28T10:41:00Z"), armed.reminderDate)
+        assertEquals(10, armed.reminderHour)
+        assertEquals(41, armed.reminderMinute)
+
+        // A date already chosen is kept.
+        val picked = armed.copy(reminderDate = Instant.parse("2026-11-01T18:00:00Z"))
+        assertEquals(picked.reminderDate, ListScheduleForm.reminding(picked, true, now, london).reminderDate)
+
+        // Switched off, or on a repeating list (which reminds at a time of day), nothing is stored.
+        val off = ListScheduleForm.reminding(list, false, now, london)
+        assertFalse(off.reminderEnabled)
+        assertNull(off.reminderDate)
+        val weekly = ListScheduleForm.reminding(list.copy(recurrence = RecurrenceFrequency.WEEKLY), true, now, london)
+        assertNull(weekly.reminderDate)
+        assertEquals(17, weekly.reminderHour)
+        assertEquals(0, weekly.reminderMinute)
     }
 
     @Test

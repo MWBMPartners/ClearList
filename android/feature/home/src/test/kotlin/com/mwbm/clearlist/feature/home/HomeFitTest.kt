@@ -68,7 +68,8 @@ class HomeFitTest {
 
     private fun assertFits() = assertEquals(emptyList<String>(), TextFit.problems(compose, compose.density))
 
-    private fun leadingHalf(
+    /** The button sits on the trailing side: Done is a confirmation, on the right (left in right to left), as on iOS. */
+    private fun trailingHalf(
         direction: LayoutDirection,
         text: String,
     ) {
@@ -77,9 +78,9 @@ class HomeFitTest {
         if (direction ==
             LayoutDirection.Rtl
         ) {
-            assertTrue("$text at $centre", centre > 201.dp)
-        } else {
             assertTrue("$text at $centre", centre < 201.dp)
+        } else {
+            assertTrue("$text at $centre", centre > 201.dp)
         }
     }
 
@@ -97,7 +98,7 @@ class HomeFitTest {
     fun `the archive and Home's dialogs fit at the largest text and right to left`() {
         archive(LayoutDirection.Rtl)
         assertFits()
-        leadingHalf(LayoutDirection.Rtl, "Done")
+        trailingHalf(LayoutDirection.Rtl, "Done")
         assertTrue(compose.onNodeWithTag(archivedRestoreTag("Weekend away")).getBoundsInRoot().right < 201.dp)
     }
 
@@ -105,13 +106,13 @@ class HomeFitTest {
     fun `the archive fits at the largest text, left to right`() {
         archive(LayoutDirection.Ltr)
         assertFits()
-        leadingHalf(LayoutDirection.Ltr, "Done")
+        trailingHalf(LayoutDirection.Ltr, "Done")
         assertTrue(compose.onNodeWithTag(archivedRestoreTag("Weekend away")).getBoundsInRoot().left > 201.dp)
     }
 
     @Test
     fun `the rename dialog fits at the largest text`() {
-        show(LayoutDirection.Ltr) { RenameDialog("Weekend away", {}, {}) }
+        show(LayoutDirection.Ltr) { RenameDialog("Weekend away", false, {}, {}) }
         assertFits()
         assertButtonsMirror(LayoutDirection.Ltr)
     }
@@ -119,7 +120,7 @@ class HomeFitTest {
     @Test
     @Config(qualifiers = "ar-rXB-w402dp-h874dp-hdpi")
     fun `the rename dialog fits at the largest text and right to left`() {
-        show(LayoutDirection.Rtl) { RenameDialog("Weekend away", {}, {}) }
+        show(LayoutDirection.Rtl) { RenameDialog("Weekend away", false, {}, {}) }
         assertFits()
         assertButtonsMirror(LayoutDirection.Rtl)
     }

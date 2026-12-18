@@ -107,8 +107,8 @@ class ActivityFeedSheetTest {
     @Test
     fun `with nothing yet it says so, and Done closes it`() {
         show(emptyList())
-        compose.onNodeWithText("No activity yet").assertIsDisplayed()
-        compose.onNodeWithText("Collaborator activity will appear here").assertIsDisplayed()
+        compose.onNodeWithText("No Activity Yet").assertIsDisplayed()
+        compose.onNodeWithText("Collaborator activity will appear here.").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("ago", substring = true).fetchSemanticsNodes().isEmpty())
         compose.onNode(hasText("Done") and hasClickAction()).performClick()
         compose.mainClock.advanceTimeBy(2_000)

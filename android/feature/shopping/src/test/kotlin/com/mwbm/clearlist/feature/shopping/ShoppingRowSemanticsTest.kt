@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
  * How TalkBack reads a Shopping Mode row against iOS's `ShoppingModeRow` inside `SwipeableShoppingRow`
  * (ViewsShoppingModeView.swift:889-940, ViewsComponentsSwipeableRow.swift:21-26): the row is one element that combines
  * its name, its note (or, merged, its lists) and its amount, in that order; the emoji is hidden from VoiceOver; only a
- * collected row is selected; and the action is "Collect", or "Mark Not Collected" once collected.
+ * collected row is selected; and the action is "Collect", or "Uncollect" once collected.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = IPHONE_QUALIFIERS)
@@ -83,11 +83,11 @@ class ShoppingRowSemanticsTest {
         assertEquals(listOf("Collect"), milk.actions())
 
         compose.onNodeWithText("Show Collected (3)").performClick()
-        // Bananas, collected: its amount, selected, and Mark Not Collected.
+        // Bananas, collected: its amount, selected, and Uncollect.
         val bananas = row("Bananas")
         assertEquals(listOf("Bananas", "1 kg"), bananas.words())
         assertEquals(true, bananas.config.getOrNull(SemanticsProperties.Selected))
-        assertEquals(listOf("Mark Not Collected"), bananas.actions())
+        assertEquals(listOf("Uncollect"), bananas.actions())
         // Sourdough has no amount or note: its name alone.
         assertEquals(listOf("Sourdough"), row("Sourdough").words())
     }
@@ -102,6 +102,6 @@ class ShoppingRowSemanticsTest {
         compose.onNodeWithText("Show Collected (1)").performClick()
         val crisps = row("Crisps")
         assertEquals(true, crisps.config.getOrNull(SemanticsProperties.Selected))
-        assertEquals(listOf("Mark Not Collected"), crisps.actions())
+        assertEquals(listOf("Uncollect"), crisps.actions())
     }
 }

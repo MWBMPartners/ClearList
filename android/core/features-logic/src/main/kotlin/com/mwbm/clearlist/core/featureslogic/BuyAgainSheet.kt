@@ -58,10 +58,10 @@ public data class BuyAgainForm(
     /** The receipt picker shows when the sheet wasn't opened on one receipt and there's more than one to pick from. */
     val showsPicker: Boolean get() = !preselected && receipts.size > 1
 
-    /** "🧾 No Receipts Yet". */
+    /** "No Receipts Yet". */
     val hasNoReceipts: Boolean get() = receipts.isEmpty()
 
-    /** "✅ All items already on list": a receipt, but nothing on it to buy again. Neither the lines nor Add show. */
+    /** "Nothing New to Add": a receipt, but nothing on it to buy again. Neither the lines nor Add show. */
     val allOnList: Boolean get() = !hasNoReceipts && availableItems.isEmpty()
 
     /** "Add N Items to List": N counts the ticked keys (iOS `selectedItems.count`); with none ticked it's off. */

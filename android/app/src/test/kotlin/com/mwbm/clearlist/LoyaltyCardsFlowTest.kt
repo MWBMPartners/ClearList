@@ -138,7 +138,7 @@ class LoyaltyCardsFlowTest {
         val row = compose.onNode(hasText("Tesco Clubcard") and hasClickAction())
         val delete = row.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Delete" }
         compose.runOnIdle { delete.action() }
-        waitFor { shows("Delete \"Tesco Clubcard\"?") }
+        waitFor { shows("Delete “Tesco Clubcard”?") }
         compose.onNode(hasText("Delete") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         waitFor { runBlocking { cards.card(clubcard.id) } == null }
         waitFor { shows("No Loyalty Cards") }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -120,7 +121,8 @@ internal fun archivedRestoreTag(name: String): String = "archived-restore-$name"
  * The Archive sheet over Home: this account's archived lists, newest first, each with its counts, reason, age and a
  * Restore pill; a swipe right restores, a swipe left deletes with Home's six-second Undo (the Undo bar shows here,
  * over the archive, while it's open). Tapping a list pushes its read-only view, which closes by itself once the list
- * leaves the archive. Done, a drag down, the dim or Back close the sheet; [onDismiss] runs once it has gone.
+ * leaves the archive; its own Restore opens the list, the sheet closing first. Done, a drag down, the dim or Back close
+ * the sheet; [onDismiss] runs once it has gone.
  * [initialOpened] opens a list's view at once, for screenshots.
  */
 @Composable
@@ -152,10 +154,26 @@ internal fun ArchiveSheet(
         haptics(ClearlistHaptic.MEDIUM)
         actions.onDelete(list)
     }
+    // F3 §17 (iOS `onOpen`): Restore in a list's read-only view opens the list once it's back among Home's lists, the
+    // archive closing first; a refused restore leaves it here. The row's Restore keeps the archive open.
+    var opening by remember { mutableStateOf<ListKey?>(null) }
+    val restored = opening?.let { key -> state.content.lists.firstOrNull { it.key == key } }
+    LaunchedEffect(restored) {
+        val list = restored ?: return@LaunchedEffect
+        opening = null
+        scope.launch {
+            sheetState.hide()
+            onDismiss()
+            actions.onOpenList(list)
+        }
+    }
     // The list draws on the style's canvas (iOS `styledList`); the empty state and the read-only view on the sheet's own.
     val container = if (entry == null && !state.archive.isEmpty) ClearlistTheme.colors.canvas else systemSheetBackground()
     ClearlistBottomSheet(onDismissRequest = onDismiss, state = sheetState, containerColor = container) {
-        BackHandler(enabled = opened != null) { opened = null }
+        BackHandler(enabled = opened != null) {
+            opened = null
+            opening = null
+        }
         AnimatedContent(
             targetState = entry,
             transitionSpec = {
@@ -188,9 +206,18 @@ internal fun ArchiveSheet(
                     shown,
                     state,
                     actions,
-                    onBack = { opened = null },
-                    onRestore = { restore(shown.list) },
-                    onDelete = { delete(shown.list) },
+                    onBack = {
+                        opened = null
+                        opening = null
+                    },
+                    onRestore = {
+                        opening = shown.list.key
+                        restore(shown.list)
+                    },
+                    onDelete = {
+                        opening = null
+                        delete(shown.list)
+                    },
                 )
             }
         }
@@ -199,7 +226,7 @@ internal fun ArchiveSheet(
     }
 }
 
-/** Done, then "Archive" as a large title, then the lists (or "Nothing archived"). */
+/** Done (top right), then "Archive" as a large title, then the lists (or "Nothing Archived"). */
 @Composable
 private fun ArchiveListContent(
     state: HomeState,
@@ -213,7 +240,8 @@ private fun ArchiveListContent(
     val entries = state.archive.entries
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar {
-            GlassCapsule(stringResource(R.string.archive_done), onDone, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
+            // iOS `.confirmationAction`: Done on the right, as every other sheet has it.
+            GlassCapsule(stringResource(R.string.archive_done), onDone, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
         }
         BasicText(
             title,
@@ -258,6 +286,8 @@ private fun ArchivedRow(
     val colors = tokens.colors
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
+    // The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    val ink = tokens.listColors(list.accentColorHex).ink
     // Crossed-out items aren't counted (ViewsArchivedListsView.swift, design §7 archive summaries).
     val total = entry.stats.countedCount
     val restoreLabel = stringResource(R.string.archive_restore)
@@ -281,7 +311,7 @@ private fun ArchivedRow(
                 BasicText(
                     list.name,
                     style = appText(15f, colors.text, FontWeight.SemiBold),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -298,58 +328,81 @@ private fun ArchivedRow(
                     )
                     list.archiveReason?.let { reason ->
                         BasicText("·", Modifier.clearAndSetSemantics {}, style = appText(13f, colors.textTertiary))
-                        ArchiveReasonBadge(reason, accent)
+                        ArchiveReasonBadge(reason, accent, ink)
                     }
                 }
                 BasicText(
                     stringResource(R.string.archive_archived, relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale())),
-                    style = appText(11f, colors.textTertiary),
+                    style = appText(11f, colors.textSecondary),
                     maxLines = 1,
                 )
             }
-            BasicText(
-                restoreLabel,
+            // The pill stays small; its tap target is 48 dp tall (iOS `.frame(minHeight: 44)`).
+            Box(
                 Modifier
                     .testTag(archivedRestoreTag(list.name))
-                    .clip(StyleMetrics.Capsule)
-                    .background(accent.copy(alpha = 0.1f), StyleMetrics.Capsule)
-                    .clickable(role = Role.Button) { onRestore(list) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                style = appText(13f, accent, FontWeight.SemiBold),
-                maxLines = 1,
-            )
+                    .heightIn(min = 48.dp)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { onRestore(list) },
+                contentAlignment = Alignment.Center,
+            ) {
+                val restoreNamed = stringResource(R.string.archive_restore_named, list.name)
+                BasicText(
+                    restoreLabel,
+                    Modifier
+                        .background(accent.copy(alpha = 0.1f), StyleMetrics.Capsule)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        // Each row's button says whose it is: "Restore" 12 times in a swipe through the Archive was no help.
+                        .semantics { contentDescription = restoreNamed },
+                    style = appText(13f, ink, FontWeight.SemiBold),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
-/** An archived list's reason ("Seasonal") on its colour (iOS `ArchiveReasonBadge`). */
+/**
+ * An archived list's reason ("Seasonal") on its colour, the words in its [ink] (iOS `ArchiveReasonBadge`): the base
+ * shade at 80% was under 3:1 for light colours.
+ */
 @Composable
 private fun ArchiveReasonBadge(
     reason: String,
     color: Color,
+    ink: Color,
 ) {
     BasicText(
         reason,
         Modifier.background(color.copy(alpha = 0.08f), StyleMetrics.Capsule).padding(horizontal = 6.dp, vertical = 2.dp),
-        style = appText(12f, color.copy(alpha = 0.8f), FontWeight.Medium),
+        style = appText(12f, ink, FontWeight.Medium),
         maxLines = 1,
     )
 }
 
-/** Nothing archived (ViewsArchivedListsView.swift:186-202): a thin archive box, a third of the way down. */
+/**
+ * Nothing Archived (iOS `ContentUnavailableView`, ViewsArchivedListsView.swift:188-191): the archive box, the title
+ * and what to do, centred, as the read-only view's "No Items" and the app's other empty states draw it.
+ */
 @Composable
 private fun ArchiveEmptyState(modifier: Modifier) {
     val colors = ClearlistTheme.colors
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Spacer(Modifier.weight(1f))
-        Symbol("archivebox", 52f, colors.textSecondary)
-        BasicText(stringResource(R.string.archive_empty_title), style = appText(20f, colors.text, FontWeight.SemiBold))
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Symbol("archivebox", 44f, colors.textSecondary)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.archive_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
         BasicText(
             stringResource(R.string.archive_empty_message),
-            Modifier.padding(horizontal = 40.dp),
-            style = appText(14f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
-        Spacer(Modifier.weight(2f))
     }
 }
 
@@ -371,6 +424,8 @@ private fun ArchivedListContent(
     val colors = tokens.colors
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
+    // The list's colour as text (`ListColors.ink`): its base shade is 2.4–4.4:1 on white for light colours.
+    val ink = tokens.listColors(list.accentColorHex).ink
     val locale = currentLocale()
     val dates = rememberMediumDate(locale)
     val density = LocalDensity.current
@@ -423,7 +478,7 @@ private fun ArchivedListContent(
                         BasicText(it, style = appText(15f, colors.text, FontWeight.SemiBold))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        list.archiveReason?.let { ArchiveReasonBadge(it, accent) }
+                        list.archiveReason?.let { ArchiveReasonBadge(it, accent, ink) }
                         BasicText(
                             stringResource(
                                 R.string.archive_archived,
@@ -513,7 +568,7 @@ private fun ArchivedItemRow(
     }
 }
 
-/** `ContentUnavailableView("No items", systemImage: "tray")`. */
+/** `ContentUnavailableView("No Items", systemImage: "tray")`. */
 @Composable
 private fun NoItems() {
     val colors = ClearlistTheme.colors
@@ -523,7 +578,11 @@ private fun NoItems() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Symbol("tray", 44f, colors.textSecondary)
-        BasicText(stringResource(R.string.archive_no_items), style = appText(22f, colors.text, FontWeight.Bold))
+        BasicText(
+            stringResource(R.string.archive_no_items_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold),
+        )
     }
 }
 

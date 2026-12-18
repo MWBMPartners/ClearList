@@ -1,0 +1,672 @@
+{
+  "about": "ICS import vectors (Smart Inbox S2-10; docs/universal-inbox/PARSERS.md section 1). Read by supabase/tests/inbox-adapters-more.test.mjs, and by ios/ClearlistTests when the iOS reader is written (S2-11): the two copies must stay identical. Each case: a calendar text, the capture's instant and IANA zone, and what the reader must give: plans as proposeBookings writes them for trip.add_plans (earliest first, at most 20), the flags it raises (zone_assumed, recurrence_ignored, truncated), or only a cancellation notice (with the UIDs it names, for reconciliation: CONTRACT section 15), or null when the text is not read. Times are the exact instant with its offset; a day-only plan has no time. No attendee, organizer, e-mail address or phone number may appear in a plan.",
+  "vectors": [
+    {
+      "name": "one all-day event",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;VALUE=DATE:20270320\nDTEND;VALUE=DATE:20270321\nSUMMARY:Spring fair\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Spring fair",
+            "start_date": "2027-03-20"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a three-day all-day event, DTEND exclusive",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;VALUE=DATE:20270320\nDTEND;VALUE=DATE:20270323\nSUMMARY:Weekend away\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Weekend away",
+            "start_date": "2027-03-20",
+            "end_date": "2027-03-22"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "an all-day event with no end is one day",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;VALUE=DATE:20270410\nSUMMARY:Open day\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Open day",
+            "start_date": "2027-04-10"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "an all-day event with DURATION:P2D",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;VALUE=DATE:20270410\nDURATION:P2D\nSUMMARY:Retreat\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Retreat",
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a UTC event captured in Europe/London in summer",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270720T140000Z\nDTEND:20270720T153000Z\nSUMMARY:Call\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-07-10T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Call",
+            "starts_at": "2027-07-20T15:00:00+01:00",
+            "ends_at": "2027-07-20T16:30:00+01:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a TZID=Europe/Paris event with a LOCATION, in winter",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;TZID=Europe/Paris:20270320T091500\nDTEND;TZID=Europe/Paris:20270320T103000\nSUMMARY:Workshop\nLOCATION:Maison Rouge\\, Paris\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Workshop",
+            "starts_at": "2027-03-20T09:15:00+01:00",
+            "ends_at": "2027-03-20T10:30:00+01:00",
+            "place": "Maison Rouge, Paris"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a TZID=Europe/Paris event with a LOCATION, in summer",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;TZID=Europe/Paris:20270620T091500\nSUMMARY:Workshop\nLOCATION:Maison Rouge\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-06-01T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Workshop",
+            "starts_at": "2027-06-20T09:15:00+02:00",
+            "place": "Maison Rouge"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "the same without a LOCATION, captured in America/New_York",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;TZID=Europe/Paris:20270320T091500\nSUMMARY:Workshop\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "America/New_York",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Workshop",
+            "starts_at": "2027-03-20T04:15:00-04:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a TZID with a path prefix",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;TZID=/mozilla.org/20050126_1/Europe/Paris:20270320T091500\nSUMMARY:Workshop\nLOCATION:Maison Rouge\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Workshop",
+            "starts_at": "2027-03-20T09:15:00+01:00",
+            "place": "Maison Rouge"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "an unknown TZID is read in the capture's zone and flagged",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;TZID=Mars/Olympus:20270320T091500\nSUMMARY:Landing\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Landing",
+            "starts_at": "2027-03-20T09:15:00+00:00"
+          }
+        ],
+        "flags": [
+          "zone_assumed"
+        ],
+        "notice": null
+      }
+    },
+    {
+      "name": "a floating time is read in the capture's zone and flagged",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270320T091500\nDTEND:20270320T101500\nSUMMARY:Standup\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Standup",
+            "starts_at": "2027-03-20T09:15:00+00:00",
+            "ends_at": "2027-03-20T10:15:00+00:00"
+          }
+        ],
+        "flags": [
+          "zone_assumed"
+        ],
+        "notice": null
+      }
+    },
+    {
+      "name": "DURATION:PT1H30M",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270320T090000Z\nDURATION:PT1H30M\nSUMMARY:Review\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Review",
+            "starts_at": "2027-03-20T09:00:00+00:00",
+            "ends_at": "2027-03-20T10:30:00+00:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a folded SUMMARY with escapes",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;VALUE=DATE:20270320\nSUMMARY:Dinner at Rosa\\, Sam; Pat and a ver\n y long\\nname that wraps\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Dinner at Rosa, Sam; Pat and a very long name that wraps",
+            "start_date": "2027-03-20"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "RRULE is not expanded",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nRRULE:FREQ=WEEKLY;COUNT=10\nSUMMARY:Choir\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Choir",
+            "starts_at": "2027-03-22T18:00:00+00:00"
+          }
+        ],
+        "flags": [
+          "recurrence_ignored"
+        ],
+        "notice": null
+      }
+    },
+    {
+      "name": "METHOD:CANCEL is a cancellation notice",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:CANCEL\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "u1@example.test"
+          ]
+        }
+      }
+    },
+    {
+      "name": "STATUS:CANCELLED is a cancellation notice",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "u1@example.test"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a cancelled event beside a live one is dropped",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nUID:u2\nDTSTART:20270323T180000Z\nSUMMARY:Rehearsal\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Rehearsal",
+            "starts_at": "2027-03-23T18:00:00+00:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "25 events: the earliest 20, truncated",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:e0\nDTSTART;VALUE=DATE:20270425\nSUMMARY:Event 24\nEND:VEVENT\nBEGIN:VEVENT\nUID:e1\nDTSTART;VALUE=DATE:20270424\nSUMMARY:Event 23\nEND:VEVENT\nBEGIN:VEVENT\nUID:e2\nDTSTART;VALUE=DATE:20270423\nSUMMARY:Event 22\nEND:VEVENT\nBEGIN:VEVENT\nUID:e3\nDTSTART;VALUE=DATE:20270422\nSUMMARY:Event 21\nEND:VEVENT\nBEGIN:VEVENT\nUID:e4\nDTSTART;VALUE=DATE:20270421\nSUMMARY:Event 20\nEND:VEVENT\nBEGIN:VEVENT\nUID:e5\nDTSTART;VALUE=DATE:20270420\nSUMMARY:Event 19\nEND:VEVENT\nBEGIN:VEVENT\nUID:e6\nDTSTART;VALUE=DATE:20270419\nSUMMARY:Event 18\nEND:VEVENT\nBEGIN:VEVENT\nUID:e7\nDTSTART;VALUE=DATE:20270418\nSUMMARY:Event 17\nEND:VEVENT\nBEGIN:VEVENT\nUID:e8\nDTSTART;VALUE=DATE:20270417\nSUMMARY:Event 16\nEND:VEVENT\nBEGIN:VEVENT\nUID:e9\nDTSTART;VALUE=DATE:20270416\nSUMMARY:Event 15\nEND:VEVENT\nBEGIN:VEVENT\nUID:e10\nDTSTART;VALUE=DATE:20270415\nSUMMARY:Event 14\nEND:VEVENT\nBEGIN:VEVENT\nUID:e11\nDTSTART;VALUE=DATE:20270414\nSUMMARY:Event 13\nEND:VEVENT\nBEGIN:VEVENT\nUID:e12\nDTSTART;VALUE=DATE:20270513\nSUMMARY:Event 12\nEND:VEVENT\nBEGIN:VEVENT\nUID:e13\nDTSTART;VALUE=DATE:20270512\nSUMMARY:Event 11\nEND:VEVENT\nBEGIN:VEVENT\nUID:e14\nDTSTART;VALUE=DATE:20270511\nSUMMARY:Event 10\nEND:VEVENT\nBEGIN:VEVENT\nUID:e15\nDTSTART;VALUE=DATE:20270510\nSUMMARY:Event 9\nEND:VEVENT\nBEGIN:VEVENT\nUID:e16\nDTSTART;VALUE=DATE:20270509\nSUMMARY:Event 8\nEND:VEVENT\nBEGIN:VEVENT\nUID:e17\nDTSTART;VALUE=DATE:20270508\nSUMMARY:Event 7\nEND:VEVENT\nBEGIN:VEVENT\nUID:e18\nDTSTART;VALUE=DATE:20270507\nSUMMARY:Event 6\nEND:VEVENT\nBEGIN:VEVENT\nUID:e19\nDTSTART;VALUE=DATE:20270506\nSUMMARY:Event 5\nEND:VEVENT\nBEGIN:VEVENT\nUID:e20\nDTSTART;VALUE=DATE:20270505\nSUMMARY:Event 4\nEND:VEVENT\nBEGIN:VEVENT\nUID:e21\nDTSTART;VALUE=DATE:20270504\nSUMMARY:Event 3\nEND:VEVENT\nBEGIN:VEVENT\nUID:e22\nDTSTART;VALUE=DATE:20270503\nSUMMARY:Event 2\nEND:VEVENT\nBEGIN:VEVENT\nUID:e23\nDTSTART;VALUE=DATE:20270502\nSUMMARY:Event 1\nEND:VEVENT\nBEGIN:VEVENT\nUID:e24\nDTSTART;VALUE=DATE:20270501\nSUMMARY:Event 0\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Event 13",
+            "start_date": "2027-04-14"
+          },
+          {
+            "kind": "event",
+            "title": "Event 14",
+            "start_date": "2027-04-15"
+          },
+          {
+            "kind": "event",
+            "title": "Event 15",
+            "start_date": "2027-04-16"
+          },
+          {
+            "kind": "event",
+            "title": "Event 16",
+            "start_date": "2027-04-17"
+          },
+          {
+            "kind": "event",
+            "title": "Event 17",
+            "start_date": "2027-04-18"
+          },
+          {
+            "kind": "event",
+            "title": "Event 18",
+            "start_date": "2027-04-19"
+          },
+          {
+            "kind": "event",
+            "title": "Event 19",
+            "start_date": "2027-04-20"
+          },
+          {
+            "kind": "event",
+            "title": "Event 20",
+            "start_date": "2027-04-21"
+          },
+          {
+            "kind": "event",
+            "title": "Event 21",
+            "start_date": "2027-04-22"
+          },
+          {
+            "kind": "event",
+            "title": "Event 22",
+            "start_date": "2027-04-23"
+          },
+          {
+            "kind": "event",
+            "title": "Event 23",
+            "start_date": "2027-04-24"
+          },
+          {
+            "kind": "event",
+            "title": "Event 24",
+            "start_date": "2027-04-25"
+          },
+          {
+            "kind": "event",
+            "title": "Event 0",
+            "start_date": "2027-05-01"
+          },
+          {
+            "kind": "event",
+            "title": "Event 1",
+            "start_date": "2027-05-02"
+          },
+          {
+            "kind": "event",
+            "title": "Event 2",
+            "start_date": "2027-05-03"
+          },
+          {
+            "kind": "event",
+            "title": "Event 3",
+            "start_date": "2027-05-04"
+          },
+          {
+            "kind": "event",
+            "title": "Event 4",
+            "start_date": "2027-05-05"
+          },
+          {
+            "kind": "event",
+            "title": "Event 5",
+            "start_date": "2027-05-06"
+          },
+          {
+            "kind": "event",
+            "title": "Event 6",
+            "start_date": "2027-05-07"
+          },
+          {
+            "kind": "event",
+            "title": "Event 7",
+            "start_date": "2027-05-08"
+          }
+        ],
+        "flags": [
+          "truncated"
+        ],
+        "notice": null
+      }
+    },
+    {
+      "name": "DTEND before DTSTART has no end",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270320T120000Z\nDTEND:20270320T110000Z\nSUMMARY:Backwards\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Backwards",
+            "starts_at": "2027-03-20T12:00:00+00:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "01:30 on 28 March 2027 in Europe/London does not exist",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;TZID=Europe/London:20270328T013000\nSUMMARY:Gap\nLOCATION:Kew\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-20T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Gap",
+            "starts_at": "2027-03-28T02:30:00+01:00",
+            "place": "Kew"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "01:30 on 31 October 2027 in Europe/London happens twice",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;TZID=Europe/London:20271031T013000\nSUMMARY:Fold\nLOCATION:Kew\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-10-20T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Fold",
+            "starts_at": "2027-10-31T01:30:00+01:00",
+            "place": "Kew"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a VALARM inside the event is ignored",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270320T090000Z\nSUMMARY:Alarmed\nBEGIN:VALARM\nACTION:DISPLAY\nTRIGGER:-PT15M\nDESCRIPTION:Remember\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Alarmed",
+            "starts_at": "2027-03-20T09:00:00+00:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "CRLF line ends read the same",
+      "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nBEGIN:VEVENT\r\nUID:u1@example.test\r\nDTSTAMP:20270101T000000Z\r\nDTSTART:20270320T090000Z\r\nSUMMARY:Alarmed\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Remember\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Alarmed",
+            "starts_at": "2027-03-20T09:00:00+00:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a calendar with no VEVENT is not read",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VTODO\nUID:t\nSUMMARY:Pay rent\nEND:VTODO\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": null
+    },
+    {
+      "name": "text that is not a calendar is not read",
+      "ics": "BEGIN:VCARD\nFN:Sam\nEND:VCARD\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": null
+    },
+    {
+      "name": "attendees and organizers are never read",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270320T090000Z\nSUMMARY:Planning\nORGANIZER;CN=Sam:mailto:sam@example.test\nATTENDEE;CN=Pat:mailto:pat@example.test\nDESCRIPTION:Call +44 20 7946 0000\nURL:https://example.test/x\nCONTACT:sam@example.test\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Planning",
+            "starts_at": "2027-03-20T09:00:00+00:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a changed occurrence of a series is skipped",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nRRULE:FREQ=WEEKLY\nSUMMARY:Choir\nEND:VEVENT\nBEGIN:VEVENT\nUID:u1@example.test\nRECURRENCE-ID:20270329T180000Z\nDTSTART:20270329T190000Z\nSUMMARY:Choir (moved)\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Choir",
+            "starts_at": "2027-03-22T18:00:00+00:00"
+          }
+        ],
+        "flags": [
+          "recurrence_ignored"
+        ],
+        "notice": null
+      }
+    },
+    {
+      "name": "an event with no summary is titled Event",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:u1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART;VALUE=DATE:20270320\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Event",
+            "start_date": "2027-03-20"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "events are in start order",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//EN\nBEGIN:VEVENT\nUID:b\nDTSTART:20270402T090000Z\nSUMMARY:Later\nEND:VEVENT\nBEGIN:VEVENT\nUID:a\nDTSTART:20270401T090000Z\nSUMMARY:Sooner\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Sooner",
+            "starts_at": "2027-04-01T10:00:00+01:00"
+          },
+          {
+            "kind": "event",
+            "title": "Later",
+            "starts_at": "2027-04-02T10:00:00+01:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "a byte-order mark and a lower-case header",
+      "ics": "\ufeffbegin:vcalendar\nbegin:vevent\nUID:x\nDTSTART:20270320T090000Z\nSUMMARY:Marked\nend:vevent\nend:vcalendar\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "plans": [
+          {
+            "kind": "event",
+            "title": "Marked",
+            "starts_at": "2027-03-20T09:00:00+00:00"
+          }
+        ],
+        "flags": [],
+        "notice": null
+      }
+    },
+    {
+      "name": "METHOD:CANCEL names every UID it cancels, once each",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:CANCEL\nBEGIN:VEVENT\nUID:a1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nUID:a2@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nEND:VEVENT\nBEGIN:VEVENT\nUID:a1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "a1@example.test",
+            "a2@example.test"
+          ]
+        }
+      }
+    },
+    {
+      "name": "STATUS:CANCELLED with no UID names none",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": false,
+          "uids": []
+        }
+      }
+    },
+    {
+      "name": "a cancellation's UID is trimmed, and one over 255 characters is not named",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:CANCEL\nBEGIN:VEVENT\nUID:  b1@example.test  \nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nUID:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "b1@example.test"
+          ]
+        }
+      }
+    },
+    {
+      "name": "every event STATUS:CANCELLED in a calendar of two names both UIDs",
+      "ics": "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:c1@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nUID:c2@example.test\nDTSTAMP:20270101T000000Z\nDTSTART:20270322T180000Z\nSUMMARY:Choir\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n",
+      "captured_at": "2027-03-15T09:00:00Z",
+      "time_zone": "Europe/London",
+      "expect": {
+        "notice": {
+          "kind": "cancellation",
+          "uid_present": true,
+          "uids": [
+            "c1@example.test",
+            "c2@example.test"
+          ]
+        }
+      }
+    }
+  ]
+}

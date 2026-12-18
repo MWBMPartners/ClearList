@@ -61,11 +61,11 @@ class VoiceScreenTest {
     private var panel by mutableStateOf(Gallery.panel(Gallery.groceries, Gallery.groceryItems))
     private val voice = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 4)
 
-    private fun show() {
+    private fun show(state: ListDetailState = Gallery.state(Gallery.groceries, Gallery.groceryItems)) {
         compose.setContent {
             ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
                 CompositionLocalProvider(LocalNow provides { Gallery.NOW }, LocalSheetWindow provides inPlaceSheetWindow()) {
-                    ListDetailScreen(Gallery.state(Gallery.groceries, Gallery.groceryItems), actions, panel = panel, voice = voice)
+                    ListDetailScreen(state, actions, panel = panel, voice = voice)
                 }
             }
         }
@@ -104,7 +104,7 @@ class VoiceScreenTest {
 
         answer(granted = false)
         compose.onNodeWithText("Microphone Access Required").assertIsDisplayed()
-        compose.onNodeWithText("To use voice input, allow microphone access in Settings > Privacy > Microphone.").assertIsDisplayed()
+        compose.onNodeWithText("Allow microphone access in Settings to add items by voice.").assertIsDisplayed()
         assertEquals(0, dictations)
 
         compose.onNodeWithText("Open Settings").performClick()
@@ -193,5 +193,21 @@ class VoiceScreenTest {
         compose.waitForIdle()
         assertTrue(compose.onAllNodes(hasText(tip)).fetchSemanticsNodes().isEmpty())
         assertNotNull(compose.onNode(hasContentDescription("Add items by voice")))
+    }
+
+    @Test
+    fun `a new, empty list shows no tip yet, and its own message points at the add bar`() {
+        panel = panel.copy(showsMicTip = true)
+        show(Gallery.state(Gallery.groceries, emptyList()))
+        compose.onNodeWithText("Tap below to start adding items").assertIsDisplayed()
+        assertTrue(!shows("Tip: Tap Microphone to add multiple items at once"))
+    }
+
+    @Test
+    fun `a view-only member, who can't add, sees no tip`() {
+        panel = panel.copy(showsMicTip = true)
+        show(Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers))
+        compose.onNodeWithText("View only — ask the owner for edit access").assertIsDisplayed()
+        assertTrue(!shows("Tip: Tap Microphone to add multiple items at once"))
     }
 }

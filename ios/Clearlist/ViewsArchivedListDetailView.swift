@@ -25,6 +25,7 @@ struct ArchivedListDetailView: View {
             if list.isItinerary {
                 // A trip reads as its screens, with nothing to change (M5 design 6.3).
                 TripRootView(rootID: list.id, readOnly: true)
+                    .barsStayPut()
                     .toolbar {
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
@@ -50,7 +51,7 @@ struct ArchivedListDetailView: View {
             header(accentColor: accentColor)
 
             if sections.isEmpty {
-                ContentUnavailableView("No items", systemImage: "tray")
+                ContentUnavailableView("No Items", systemImage: "tray")
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
@@ -72,6 +73,7 @@ struct ArchivedListDetailView: View {
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .barsStayPut()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button(role: .destructive, action: onDelete) {
@@ -94,7 +96,8 @@ struct ArchivedListDetailView: View {
             }
             HStack(spacing: 6) {
                 if let reason = list.archiveReason {
-                    ArchiveReasonBadge(reason: reason, color: accentColor)
+                    ArchiveReasonBadge(reason: reason, color: accentColor,
+                                       ink: Theme.current.listColors(list.accentColorHex).ink)
                 }
                 Text("Archived \(list.updatedAt.formatted(date: .abbreviated, time: .omitted))")
                     .font(.app(.footnote))

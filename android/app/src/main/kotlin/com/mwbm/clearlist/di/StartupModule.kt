@@ -65,7 +65,7 @@ object StartupModule {
             auth.accountLease
         }
 
-    /** The name prompt before a join from an invite (ContentView.swift:88, :567); the shell shows it. */
+    /** The name prompt before a join from an invite (ContentView.swift:88, :568); the shell shows it. */
     @Provides
     @Singleton
     fun joinNamePrompter(

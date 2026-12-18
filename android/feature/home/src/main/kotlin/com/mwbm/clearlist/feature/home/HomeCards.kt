@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,28 +60,38 @@ private fun CardFrame(
     ) { content() }
 }
 
-/** An ✕ in the tertiary colour; [hit] is its tap target (the nudge's is 44 pt, drawn 10 pt into the card's padding). */
+/**
+ * The ✕ that dismisses a card, one look on every card (iOS `CardDismissButton`, ViewsComponentsStyleKit.swift): a small
+ * glyph in a 24 dp circle, with a 48 dp tap target drawn 12 dp into the card's padding so the card stays its height.
+ */
 @Composable
 private fun DismissButton(
     label: String,
-    hit: Dp,
     onClick: () -> Unit,
-    overhang: Dp = 0.dp,
 ) {
+    val tokens = ClearlistTheme.tokens
     Box(
         Modifier
             .layout { measurable, constraints ->
                 // iOS `.padding(.vertical, -10)`: the target reaches into the card's padding without making it taller.
                 val placeable = measurable.measure(constraints)
-                val trim = overhang.roundToPx()
+                val trim = DISMISS_OVERHANG.roundToPx()
                 layout(placeable.width, (placeable.height - 2 * trim).coerceAtLeast(0)) { placeable.placeRelative(0, -trim) }
-            }.size(hit)
+            }.size(DISMISS_TARGET)
             .clip(StyleMetrics.Capsule)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Symbol("xmark", 12f, ClearlistTheme.colors.textTertiary) }
+    ) {
+        Box(Modifier.size(24.dp).background(tokens.system.fill, CircleShape), contentAlignment = Alignment.Center) {
+            Symbol("xmark", 11f, tokens.colors.textSecondary)
+        }
+    }
 }
+
+/** The ✕'s tap target, and how far it reaches into the card's padding above and below. */
+private val DISMISS_TARGET = 48.dp
+private val DISMISS_OVERHANG = 12.dp
 
 /**
  * Buy Again (ViewsHomeView.swift:649-690): 🔄, "Buy Again" and "From {store} · {date}"; the card opens Buy Again, its
@@ -110,7 +122,7 @@ internal fun BuyAgainCard(
                     )
                 }
             }
-            DismissButton(stringResource(R.string.home_dismiss_buy_again), 24.dp, onDismiss)
+            DismissButton(stringResource(R.string.home_dismiss_buy_again), onDismiss)
         }
     }
 }
@@ -134,7 +146,7 @@ internal fun TripSuggestionCard(
                     BasicText(
                         stringResource(R.string.home_trip_detected, trip.destination),
                         style = appText(15f, colors.text, FontWeight.SemiBold),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -146,7 +158,7 @@ internal fun TripSuggestionCard(
                         BasicText(trip.tripType.displayName, style = meta)
                     }
                 }
-                DismissButton(stringResource(R.string.home_dismiss_trip), 24.dp, onDismiss)
+                DismissButton(stringResource(R.string.home_dismiss_trip), onDismiss)
             }
             Row(Modifier.padding(top = 10.dp)) {
                 BasicText(
@@ -165,8 +177,9 @@ internal fun TripSuggestionCard(
 }
 
 /**
- * The nudge to archive a finished list (ViewsHomeView.swift:578-631): 🎉, "{name} is done!", "All {n} items checked
- * off. Ready to archive?", Archive in the list's colour (which asks for a reason), and a 44 pt ✕ ("Dismiss").
+ * The nudge to archive a finished list (ViewsHomeView.swift:578-631): 🎉, "{name} is done!", "All {n} item(s) checked
+ * off" (each up to two lines), Archive in the list's colour (which files it as Completed, F3 §6), and the ✕
+ * ("Dismiss").
  */
 @Composable
 internal fun CompletionNudgeCard(
@@ -184,13 +197,13 @@ internal fun CompletionNudgeCard(
                 BasicText(
                     stringResource(R.string.home_nudge_title, list.name),
                     style = appText(15f, colors.text, FontWeight.SemiBold),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 BasicText(
-                    stringResource(R.string.home_nudge_message, totalCount),
+                    pluralStringResource(R.plurals.home_nudge_message, totalCount, totalCount),
                     style = appText(13f, colors.textSecondary),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -201,9 +214,10 @@ internal fun CompletionNudgeCard(
                     .background(tokens.listBaseColor(list.accentColorHex), StyleMetrics.Capsule)
                     .clickable(role = Role.Button, onClick = onArchive)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
-                style = appText(12f, tokens.onListColor, FontWeight.SemiBold),
+                // White or black on the list's colour, whichever reads (`ListColors.onBase`).
+                style = appText(12f, tokens.listColors(list.accentColorHex).onBase, FontWeight.SemiBold),
             )
-            DismissButton(stringResource(R.string.home_dismiss), 44.dp, onDismiss, overhang = 10.dp)
+            DismissButton(stringResource(R.string.home_dismiss), onDismiss)
         }
     }
 }

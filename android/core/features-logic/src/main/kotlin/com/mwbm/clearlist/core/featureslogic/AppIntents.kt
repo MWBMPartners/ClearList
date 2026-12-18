@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.SwiftText
 
 /**
@@ -106,11 +107,12 @@ public object AppIntentHelpers {
 /** Why an intent couldn't run (iOS `ClearlistIntentError`), in iOS's words. */
 public sealed class ClearlistIntentError(
     message: String,
-) : Exception(message) {
-    public class NoGroceryList : ClearlistIntentError("No grocery list found. Open Clearlist first to sync your lists.")
+) : Exception(message),
+    LocalizedError {
+    public class NoGroceryList : ClearlistIntentError("No grocery list found. Open ClearList first to sync your lists.")
 
     public class NoWritableList :
-        ClearlistIntentError("Your lists are view-only, so nothing was changed. Open Clearlist to refresh your access.")
+        ClearlistIntentError("Your lists are view-only, so nothing was changed. Open ClearList to refresh your access.")
 
     public class NoItems : ClearlistIntentError("No item names were provided.")
 
@@ -119,7 +121,7 @@ public sealed class ClearlistIntentError(
         public val available: List<String>,
     ) : ClearlistIntentError(
             "No list named '$name' found. " +
-                if (available.isEmpty()) "Open Clearlist first to sync your lists." else "Available: ${available.joinToString(", ")}",
+                if (available.isEmpty()) "Open ClearList first to sync your lists." else "Available: ${available.joinToString(", ")}",
         )
 }
 
@@ -129,8 +131,9 @@ public sealed class ClearlistIntentError(
  */
 public sealed class AppGroupInboxError(
     message: String,
-) : Exception(message) {
-    public class AccountChanged : AppGroupInboxError("Your Clearlist account changed. Reopen this action and try again.")
+) : Exception(message),
+    LocalizedError {
+    public class AccountChanged : AppGroupInboxError("Your ClearList account changed. Reopen this action and try again.")
 
-    public class ReadOnly : AppGroupInboxError("This list is read-only. Open Clearlist to refresh your access.")
+    public class ReadOnly : AppGroupInboxError("This list is read-only. Open ClearList to refresh your access.")
 }

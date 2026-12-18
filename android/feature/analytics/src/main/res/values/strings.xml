@@ -9,9 +9,9 @@
         The AI hint (ViewsAnalyticsView.swift:63-66). Android wording, an owner decision: iOS says "Ask Siri about your
         spending"; the phrase works once M13c's App Actions do.
     -->
-    <string name="ai_hint_analytics">Ask Google Assistant about your spending — try \"My grocery spending in Clearlist\"</string>
+    <string name="ai_hint_analytics">Ask Google Assistant about your spending — try \"My grocery spending in ClearList\"</string>
 
-    <!-- The sections, periods and intervals (ViewsAnalyticsView.swift:1657-1664, :1689-1694, :1725-1727). -->
+    <!-- The sections, periods and intervals (ViewsAnalyticsView.swift:1669-1676, :1701-1706, :1737-1739). -->
     <string name="section_overview">Overview</string>
     <string name="section_spending">Spending</string>
     <string name="section_categories">Categories</string>
@@ -32,12 +32,12 @@
     <string name="interval_weekly">Weekly</string>
     <string name="interval_monthly">Monthly</string>
 
-    <!-- Overview (ViewsAnalyticsView.swift:370-536). -->
+    <!-- Overview (ViewsAnalyticsView.swift:373-543). -->
     <string name="overview_this_month">This Month</string>
-    <string name="overview_trips">trips</string>
-    <string name="overview_avg_trip">avg/trip</string>
+    <string name="overview_trips">shops</string>
+    <string name="overview_avg_trip">average per shop</string>
     <string name="overview_this_year">This Year</string>
-    <string name="overview_avg_month">avg/month</string>
+    <string name="overview_avg_month">average per month</string>
     <string name="overview_highest">highest (%1$s)</string>
     <string name="overview_loyalty">Loyalty Points</string>
     <string name="overview_points_this_month">%1$s points this month</string>
@@ -46,16 +46,27 @@
         <item quantity="one">%1$d basket tracked</item>
         <item quantity="other">%1$d baskets tracked</item>
     </plurals>
-    <string name="overview_empty">Scan receipts to unlock analytics</string>
+    <!-- No receipts yet: the empty state, as Receipts draws it (ViewsAnalyticsView.swift:540, :542). -->
+    <string name="overview_empty_title">No Receipts Yet</string>
+    <string name="overview_empty">Scan receipts to unlock analytics.</string>
+    <!-- The Receipts bar's button (ViewsReceiptsHistoryView.swift:93). -->
     <string name="scan_receipt">Scan Receipt</string>
+    <!-- The empty states' button, which opens the scanner (ViewsAnalyticsView.swift:545, ViewsReceiptsHistoryView.swift:236). -->
+    <string name="scan_receipt_action">Scan Receipt…</string>
 
-    <!-- Spending (ViewsAnalyticsView.swift:1070, :1077, :1136, :1146). -->
+    <!-- Spending (ViewsAnalyticsView.swift:1079, :1086, :1146, :1156). -->
     <string name="spending_title">Spending Over Time</string>
     <string name="spending_empty">No receipt data for this period</string>
     <string name="price_changes_title">Price Changes</string>
     <string name="price_change_prices">%1$s → %2$s</string>
+    <!--
+        A change's arrow and size read as one phrase, the direction in words, as VoiceOver reads them
+        (ViewsAnalyticsView.swift:468, :1159; ViewsBasketTrackerView.swift:423, :558, :578).
+    -->
+    <string name="change_up">Up %1$s</string>
+    <string name="change_down">Down %1$s</string>
 
-    <!-- Categories and stores (ViewsAnalyticsView.swift:1176-1273). -->
+    <!-- Categories and stores (ViewsAnalyticsView.swift:1188-1285). -->
     <string name="categories_title">Spending by Category</string>
     <string name="no_data_for_period">No data for this period</string>
     <string name="analytics_stores_title">Store Comparison</string>
@@ -63,9 +74,9 @@
         <item quantity="one">%1$d visit</item>
         <item quantity="other">%1$d visits</item>
     </plurals>
-    <string name="avg_per_trip">avg %1$s/trip</string>
+    <string name="avg_per_trip">%1$s average per shop</string>
 
-    <!-- Items (ViewsAnalyticsView.swift:1300-1531); iOS writes "..." in the search prompt. -->
+    <!-- Items (ViewsAnalyticsView.swift:1312-1543); iOS writes "..." in the search prompt. -->
     <string name="items_most_purchased">Most Purchased</string>
     <plurals name="items_bought_times">
         <item quantity="one">Bought %1$d time</item>
@@ -73,34 +84,45 @@
     </plurals>
     <string name="frequency_title">Shopping Frequency</string>
     <string name="frequency_empty">Check off items while shopping to see frequency data</string>
-    <string name="frequency_every">· Every %1$dd</string>
+    <!-- The days spelled out, not "7d" (ViewsAnalyticsView.swift:1478, an inflected count). -->
+    <plurals name="frequency_every">
+        <item quantity="one">· Every %1$d day</item>
+        <item quantity="other">· Every %1$d days</item>
+    </plurals>
     <string name="lookup_title">Item Lookup</string>
-    <string name="lookup_prompt" tools:ignore="TypographyEllipsis">Search for an item...</string>
-    <string name="lookup_nothing">No purchase data found for \"%1$s\"</string>
-    <string name="stat_avg_price">Avg Price</string>
+    <string name="lookup_prompt">Search for an item</string>
+    <string name="lookup_nothing">No purchase data found for “%1$s”</string>
+    <string name="stat_avg_price">Average Price</string>
     <string name="stat_times_bought">Times Bought</string>
     <string name="stat_price_range">Price Range</string>
     <string name="stat_range">%1$s–%2$s</string>
     <string name="stat_total_spent">Total Spent</string>
     <string name="stat_buy_every">Buy Every</string>
-    <string name="stat_avg_qty">Avg Qty</string>
+    <string name="stat_avg_qty">Average Quantity</string>
     <string name="stat_cheapest_at">Cheapest At</string>
     <string name="stat_last_bought">Last Bought</string>
     <string name="price_history">Price History</string>
+    <!-- Buy Every's days, inflected (ViewsItemDetailSheet.swift:757), as Item Details shows them. -->
+    <plurals name="buy_every_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
 
-    <!-- Nutrition (ViewsAnalyticsView.swift:447-823). -->
+    <!-- Nutrition (ViewsAnalyticsView.swift:453-831). -->
     <string name="nutrition_profile">Your Grocery Nutrition Profile</string>
     <plurals name="nutrition_based_on">
         <item quantity="one">Based on %1$d receipt</item>
         <item quantity="other">Based on %1$d receipts</item>
     </plurals>
-    <string name="nutrition_avg_per_shop">Avg. per shop</string>
-    <string name="nutrition_kcal_est">kcal (est.)</string>
+    <string name="nutrition_avg_per_shop">Average per shop</string>
+    <string name="nutrition_kcal_est">kcal (estimated)</string>
     <string name="nutrition_protein">Protein</string>
     <string name="nutrition_carbs">Carbs</string>
     <string name="nutrition_fat">Fat</string>
     <string name="nutrition_legend">%1$s %2$s%%</string>
     <string name="nutrition_score_distribution">Nutri-Score Distribution</string>
+    <!-- One score's share, as the bar's value reads it (ViewsAnalyticsView.swift:829-830). -->
+    <string name="nutrition_score_share">%1$s %2$d%%</string>
     <string name="nutrition_processing">Processing Level (NOVA)</string>
     <string name="nutrition_percent">%1$s%%</string>
     <string name="nutrition_trend">Nutri-Score Trend</string>
@@ -110,10 +132,10 @@
     <string name="nutrition_consider">Items to Consider</string>
     <string name="nutrition_consider_message">You might want to explore alternatives for these frequently purchased items.</string>
     <string name="nutrition_disclaimer">Nutritional data is sourced from Open Food Facts and is estimated. This is for informational purposes only and is not a substitute for professional dietary advice.</string>
-    <string name="nutrition_empty_title">No nutrition data yet</string>
+    <string name="nutrition_empty_title">No Nutrition Data Yet</string>
     <string name="nutrition_empty_message">Nutrition profiles will appear here once you scan receipts and items have been matched with Open Food Facts.</string>
 
-    <!-- Points (ViewsAnalyticsView.swift:370, :870-926). -->
+    <!-- Points (ViewsAnalyticsView.swift:373, :879-935). -->
     <string name="points_title">Loyalty Points</string>
     <string name="points_empty">Link loyalty cards to receipts to track points</string>
     <string name="points_total">total points</string>
@@ -121,12 +143,12 @@
     <string name="points_card_line">%1$s %2$s</string>
     <string name="points_over_time">Points Over Time</string>
 
-    <!-- Household (ViewsAnalyticsView.swift:969, :977, :1030, :1032). -->
+    <!-- Household (ViewsAnalyticsView.swift:968, :976, :1029, :1031). -->
     <string name="analytics_household_title">Household Spending</string>
     <string name="household_empty">Assign household members to receipts to see breakdown</string>
     <plurals name="household_trips">
-        <item quantity="one">%1$d trip</item>
-        <item quantity="other">%1$d trips</item>
+        <item quantity="one">%1$d shop</item>
+        <item quantity="other">%1$d shops</item>
     </plurals>
     <string name="household_store">· %1$s</string>
 
@@ -141,43 +163,61 @@
     <string name="sort_lowest">Lowest Total</string>
     <string name="receipts_this_month">This Month</string>
     <plurals name="receipts_trips">
-        <item quantity="one">%1$d trip</item>
-        <item quantity="other">%1$d trips</item>
+        <item quantity="one">%1$d shop</item>
+        <item quantity="other">%1$d shops</item>
     </plurals>
+    <string name="receipts_avg_per_shop">%1$s average per shop</string>
+    <!-- Receipts' empty state (ViewsReceiptsHistoryView.swift:230-240, a ContentUnavailableView). -->
     <string name="receipts_empty_title">No Receipts Yet</string>
-    <string name="receipts_empty_message">Scan your first receipt to start\ntracking your spending.</string>
-    <!-- iOS writes "items" whatever the count ("\(receipt.itemCount) items") (ViewsReceiptsHistoryView.swift:217-233). -->
-    <string name="receipt_items" tools:ignore="PluralsCandidate">%1$d items</string>
+    <string name="receipts_empty_message">Scan your first receipt to start tracking your spending.</string>
+    <!-- "1 item", "2 items" (ViewsReceiptsHistoryView.swift:285, ViewsReceiptDetailView.swift:281). -->
+    <plurals name="receipt_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="receipt_dot" translatable="false">·</string>
-    <!-- TalkBack's word for the seal iOS shows unlabelled here: iOS's word for a verified line (ViewsReceiptReviewView.swift:433). -->
+    <!-- A receipt's card as one line, with its hint (ViewsReceiptsHistoryView.swift:292-295). -->
+    <string name="receipt_spoken">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="receipt_spoken_verified">%1$s, %2$s, %3$s, %4$s, verified</string>
+    <!-- Follows TalkBack's own "Double-tap to", so iOS's "Shows the receipt" (ViewsReceiptsHistoryView.swift:302) reads "show the receipt". -->
+    <string name="receipt_shows_hint">show the receipt</string>
+    <!-- A search nothing matches (ViewsReceiptsHistoryView.swift:143-145). -->
+    <string name="receipts_no_results_title">No Results for “%1$s”</string>
+    <string name="receipts_no_results_message">Try a different store or item.</string>
+    <!-- The verified seal's name, as VoiceOver reads it (ViewsReceiptsHistoryView.swift:286, ViewsReceiptDetailView.swift:216). -->
     <string name="receipt_verified">Verified</string>
     <!-- Android only: the back button, which UIKit's navigation bar labels "Back" itself. -->
     <string name="back">Back</string>
 
+    <!-- The receipt's bar: the header card names the store, so the bar doesn't (ViewsReceiptDetailView.swift:97). -->
+    <string name="receipt_title">Receipt</string>
     <!-- Android only: the share button's label, which VoiceOver reads from ShareLink's symbol itself. -->
     <string name="receipt_share">Share</string>
-    <!-- A receipt (ViewsReceiptDetailView.swift:106-567). -->
+    <!-- A receipt (ViewsReceiptDetailView.swift:106-568). -->
     <string name="receipt_shopped_by">Shopped by %1$s</string>
     <string name="receipt_points">~%1$s %2$s</string>
     <string name="receipt_points_value">(~%1$s)</string>
-    <string name="receipt_items_header">ITEMS</string>
-    <string name="receipt_quantity">%1$dx @ %2$s</string>
-    <string name="receipt_totals">TOTALS</string>
+    <!-- Section headers in Title Case; the screen shows them in capitals (`.textCase(.uppercase)`, :278, :351, :403). -->
+    <string name="receipt_items_header">Items</string>
+    <string name="receipt_quantity">%1$d × %2$s</string>
+    <string name="receipt_totals">Totals</string>
     <string name="receipt_subtotal">Subtotal</string>
     <string name="receipt_tax">Tax/VAT</string>
     <string name="receipt_total">Total</string>
-    <string name="receipt_nutrition">NUTRITION (ESTIMATED)</string>
+    <string name="receipt_nutrition">Nutrition (Estimated)</string>
     <string name="receipt_estimated_total">Estimated Total</string>
     <string name="receipt_kcal">kcal</string>
     <string name="receipt_macro_protein">P</string>
     <string name="receipt_macro_carbs">C</string>
     <string name="receipt_macro_fat">F</string>
     <string name="receipt_macro_legend">%1$s %2$sg</string>
-    <string name="receipt_nova">NOVA Processing Level</string>
+    <string name="receipt_nova">Processing Level (NOVA)</string>
     <string name="receipt_nova_count">%1$s (%2$d)</string>
     <string name="receipt_nutrition_disclaimer">Nutritional data is estimated using Open Food Facts. Values may vary.</string>
     <string name="receipt_notes">Notes</string>
-    <string name="receipt_buy_again">Buy Again</string>
+    <!-- The buttons under a receipt: Buy Again opens a sheet, so it ends in an ellipsis; Delete only asks first, so it doesn't;
+         then Delete's question (ViewsReceiptDetailView.swift:622, :647, :116). -->
+    <string name="receipt_buy_again">Buy Again…</string>
     <string name="receipt_delete">Delete Receipt</string>
     <string name="receipt_delete_title">Delete Receipt?</string>
     <string name="receipt_delete_message">This will permanently remove this receipt and all its items.</string>
@@ -189,9 +229,9 @@
     <string name="chart_points">%1$s: %2$s</string>
     <string name="chart_no_points">%1$s: no data</string>
 
-    <!-- Export Data (iOS ViewsExportSheet.swift:59-106), word for word, "..." too. -->
-    <string name="export_title">Export Data</string>
-    <string name="export_close">Close</string>
+    <!-- Export Spending (iOS ViewsExportSheet.swift:59-106), word for word. -->
+    <string name="export_title">Export Spending</string>
+    <string name="export_done">Done</string>
     <string name="export_date_range">Date Range</string>
     <!-- The pickers' hidden labels, which VoiceOver reads (`DatePicker("From", …).labelsHidden()`, ViewsExportSheet.swift:110-195). -->
     <string name="export_from">From</string>
@@ -203,31 +243,37 @@
     <string name="export_monthly_summary_description">One row per month with total spend, trip count, average per trip, top store and category.</string>
     <string name="export_item_prices">Item Prices</string>
     <string name="export_item_prices_description">Price history for every item across all receipts. Track price changes in a spreadsheet.</string>
-    <string name="export_preparing" tools:ignore="TypographyEllipsis">Preparing export...</string>
-    <string name="export_failed">Export Failed</string>
+    <string name="export_preparing">Preparing Export…</string>
+    <string name="export_failed">Couldn\'t Export Spending</string>
     <string name="export_failed_message">The export file couldn\'t be written. %1$s</string>
     <string name="export_ok">OK</string>
 
-    <!-- The Basket Tracker (iOS ViewsBasketTrackerView.swift:35-579), word for word, "..." too. -->
+    <!-- The Basket Tracker (iOS ViewsBasketTrackerView.swift:35-589), word for word. -->
     <string name="basket_tracker_title">Basket Tracker</string>
     <string name="basket_create">Create Basket</string>
-    <!-- iOS writes "\(count) items" whatever the count (ViewsBasketTrackerView.swift:120). -->
-    <string name="basket_items_count" tools:ignore="PluralsCandidate">%1$d items</string>
-    <string name="basket_delete_title">Delete \"%1$s\"?</string>
+    <!-- The empty state's button, which opens the form (ViewsBasketTrackerView.swift:151). -->
+    <string name="basket_create_action">Create Basket…</string>
+    <!-- "1 item", "2 items" (ViewsBasketTrackerView.swift:120). -->
+    <plurals name="basket_items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="basket_delete_title">Delete “%1$s”?</string>
     <!-- The confirmation's title once its basket has gone (iOS `?? "basket"`, ViewsBasketTrackerView.swift:60-261). -->
     <string name="basket_delete_fallback">basket</string>
     <string name="basket_delete_message">The basket and its tracked items will be removed. Your receipts won\'t be affected.</string>
     <string name="basket_delete">Delete</string>
+    <!-- The Basket Tracker's empty state (ViewsBasketTrackerView.swift:145-154, a ContentUnavailableView). -->
     <string name="basket_empty_title">Track Basket Costs</string>
-    <string name="basket_empty_message">Create a basket of items you buy regularly\nand track how the total cost changes.</string>
+    <string name="basket_empty_message">Create a basket of items you buy regularly and track how the total cost changes.</string>
     <string name="basket_info">Basket Info</string>
     <string name="basket_name">Basket Name</string>
     <string name="basket_emoji">Emoji</string>
     <string name="basket_items_section">Items (%1$d)</string>
-    <string name="basket_search" tools:ignore="TypographyEllipsis">Search receipt items...</string>
+    <string name="basket_search">Search receipt items</string>
     <string name="basket_quick_start">Quick Start</string>
-    <string name="basket_use_template">Use \"Weekly Essentials\" template</string>
-    <!-- A chip's ✕ (iOS `accessibilityLabel("Remove \(name)")`, ViewsBasketTrackerView.swift:243-579). -->
+    <string name="basket_use_template">Use “Weekly Essentials” Template</string>
+    <!-- A chip's ✕ (iOS `accessibilityLabel("Remove \(name)")`, ViewsBasketTrackerView.swift:243-589). -->
     <string name="basket_remove">Remove %1$s</string>
     <string name="basket_save">Save</string>
     <string name="basket_cost_over_time">Basket Cost Over Time</string>
@@ -250,14 +296,16 @@
     <!-- ViewsReceiptsHistoryView.swift:168 -->
     <string name="receipts_bills">Bills</string>
     <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
-    <!-- ViewsReceiptDetailView.swift:618 -->
-    <string name="receipt_detail_split">Split This Receipt</string>
+    <!-- ViewsReceiptDetailView.swift:634 -->
+    <string name="receipt_detail_split">Split This Receipt…</string>
     <!-- ViewsGrocerySplitSheet.swift:355 -->
     <string name="receipt_split_with">Split With</string>
-    <!-- ViewsGrocerySplitSheet.swift:211 -->
-    <string name="receipt_already_split">This receipt is already split.</string>
-    <!-- ViewsGrocerySplitSheet.swift:213 -->
+    <!-- ViewsGrocerySplitSheet.swift:219 -->
+    <string name="receipt_already_split">Receipt Already Split</string>
+    <!-- ViewsGrocerySplitSheet.swift:225 -->
+    <string name="receipt_already_split_message">This receipt has a split on this list. Open it to see who had what.</string>
+    <!-- ViewsGrocerySplitSheet.swift:221 -->
     <string name="receipt_open_split">Open Split</string>
-    <!-- ViewsGrocerySplitSheet.swift:215 -->
+    <!-- ViewsGrocerySplitSheet.swift:223 -->
     <string name="receipt_already_split_ok">OK</string>
 </resources>

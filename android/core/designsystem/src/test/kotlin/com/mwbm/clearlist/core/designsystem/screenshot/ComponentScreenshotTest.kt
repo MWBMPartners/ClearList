@@ -53,7 +53,6 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRowLayout
 import com.mwbm.clearlist.core.designsystem.component.SwipeToConfirmRowLayout
 import com.mwbm.clearlist.core.designsystem.component.UndoBar
-import com.mwbm.clearlist.core.designsystem.component.UndoToast
 import com.mwbm.clearlist.core.designsystem.component.chipStyle
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -276,6 +275,7 @@ class ComponentScreenshotTest(
         capture("chips") {
             val tokens = ClearlistTheme.tokens
             val accent = tokens.listBaseColor(GalleryLists.groceries.hex)
+            val ink = tokens.listColors(GalleryLists.groceries.hex).ink
             val chips =
                 listOf(
                     QuickAddChip("🧹", "Vacuum"),
@@ -300,13 +300,13 @@ class ComponentScreenshotTest(
                 }
                 Caption("quick add: plain · ticked · seasonal · more")
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickAddChipButton("Vacuum", checked = false, accentColor = accent, onClick = {})
-                    QuickAddChipButton("Mop Floors", checked = true, accentColor = accent, onClick = {})
-                    QuickAddChipButton("Pumpkin", checked = false, accentColor = accent, onClick = {}, isSeasonal = true)
+                    QuickAddChipButton("Vacuum", checked = false, accentColor = accent, ink = ink, onClick = {})
+                    QuickAddChipButton("Mop Floors", checked = true, accentColor = accent, ink = ink, onClick = {})
+                    QuickAddChipButton("Pumpkin", checked = false, accentColor = accent, ink = ink, onClick = {}, isSeasonal = true)
                     QuickAddMoreChip(onClick = {})
                 }
                 Caption("quick add strip (Ledger: words)")
-                QuickAddChipsRow(chips, tapped = setOf("Mop Floors"), accentColor = accent, onTap = {}, onMoreTap = {})
+                QuickAddChipsRow(chips, tapped = setOf("Mop Floors"), accentColor = accent, ink = ink, onTap = {}, onMoreTap = {})
             }
         }
 
@@ -323,9 +323,9 @@ class ComponentScreenshotTest(
                 }
                 Caption("header buttons: archive with badge · settings · new list · more")
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StyleIconButton("archivebox", "Archived lists (1)", {}, badge = true)
+                    StyleIconButton("archivebox", "Archive (1)", {}, badge = true)
                     StyleIconButton("slider.horizontal.3", "Settings", {})
-                    StyleIconButton("plus", "New list", {})
+                    StyleIconButton("plus", "New List", {})
                     StyleIconButton("ellipsis", "More options", {})
                 }
                 Caption("accent button: accent · list colour with icon · disabled")
@@ -358,7 +358,11 @@ class ComponentScreenshotTest(
                     SwipeAction("Delete", "trash", system.red) {},
                     SwipeAction("Archive", "archivebox", Rgb.fromHex("#636366").toColor()) {},
                 )
-            val leading = listOf(SwipeAction("Pin", "pin.fill", system.orange) {}, SwipeAction("Lock", "lock.fill", system.teal) {})
+            val leading =
+                listOf(
+                    SwipeAction("Pin", "pin.fill", system.orange) {},
+                    SwipeAction("Make Permanent", "lock.fill", system.teal) {},
+                )
             ComponentFrame(listBackground()) {
                 listOf(
                     "swipe actions: closed" to 0.dp,
@@ -395,8 +399,6 @@ class ComponentScreenshotTest(
             ComponentFrame(listBackground()) {
                 Caption("undo bar (list deleted)")
                 UndoBar("Deleted “Weekly shop”", onUndo = {}, modifier = Modifier.padding(horizontal = 16.dp))
-                Caption("undo toast (item deleted)")
-                UndoToast("Milk", onUndo = {}, modifier = Modifier.padding(horizontal = 16.dp))
                 Caption("message toast")
                 MessageToast("Saved Groceries as a template", Modifier.padding(horizontal = 16.dp))
                 Caption("countdown: days · final day · reached")

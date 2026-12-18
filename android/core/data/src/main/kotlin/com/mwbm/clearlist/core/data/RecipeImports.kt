@@ -9,7 +9,7 @@ import com.mwbm.clearlist.core.model.ItemUnit
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
-import com.mwbm.clearlist.core.network.NetworkErrorText
+import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.RecipePage
 import com.mwbm.clearlist.core.network.RecipePageFetcher
 import com.mwbm.clearlist.core.network.SharedRecipe
@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
@@ -68,7 +67,11 @@ public class RecipeImports(
         val url = RecipeImport.fetchUrl(typed)
         return when (val page = pages(url)) {
             RecipePage.InvalidUrl -> RecipeFetch.Failed(RecipeImport.NOT_VALID_URL)
-            is RecipePage.FetchFailed -> RecipeFetch.Failed(RecipeImport.fetchFailed(page.message))
+            is RecipePage.FetchFailed -> {
+                // People read the plain sentence; the request's own failure goes to the log (iOS `RecipeImportError.fetchFailed`).
+                ErrorText.log("Recipe page not fetched: ${page.message}")
+                RecipeFetch.Failed(RecipeImport.fetchFailed(ErrorText.CONNECTION))
+            }
             RecipePage.TooLarge -> RecipeFetch.Failed(RecipeImport.PARSING_FAILED)
             is RecipePage.Html ->
                 withContext(parsing) { RecipeImport.parsePage(page.html, url) }?.let { RecipeFetch.Found(it) }
@@ -123,7 +126,7 @@ public class SupabaseSharedRecipes(
     ): Unit = rest.recordRecipeImport(recipeId, listId)
 }
 
-/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :633, :647). */
+/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :634, :648). */
 public data class RecipeLinkNotice(
     val message: String,
 ) {
@@ -207,7 +210,7 @@ public class RecipeLinkImports(
                 currentCoroutineContext().ensureActive()
             } catch (e: Exception) {
                 if (auth.accountLease != lease) return@launch
-                mutableNotice.value = RecipeLinkNotice(if (e is IOException) NetworkErrorText.of(e) else e.message.orEmpty())
+                mutableNotice.value = RecipeLinkNotice(ErrorText.message(e))
             }
         }
     }

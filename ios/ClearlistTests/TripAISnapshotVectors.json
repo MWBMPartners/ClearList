@@ -1,0 +1,1234 @@
+{
+ "about": [
+  "Canonical vectors for the AI trip planning snapshot (AI trips plan B2a; API_CONTRACT §2.16).",
+  "The server builds a shared trip's snapshot with public.clearlist_trip_ai_snapshot; the apps build a local trip's with the same rules.",
+  "Each case is a trip as rows (lists: id, parentId, name, eventAt, eventEndAt, place, deleted; plans: the item fields) and the snapshot expected from it.",
+  "Compare parsed JSON, not text: nodes and plans are ordered by their lowercase id; object keys in any order.",
+  "Rules: a node's zone is its own place's IANA zone (only a zone the platform knows), else its parent's, else the root's, else null (never the device's);",
+  "startDate/endDate are the local dates of eventAt and of eventEndAt (else eventAt) in that zone, null without a zone or eventAt;",
+  "a node's name is its first 200 Unicode scalars; plans are those not deleted and not crossed out unless ticked, in live lists whose parents are live;",
+  "times are whole-second UTC Z, rounded down; travelMode is walk, drive or transit, else null; booked is whether a booking reference exists;",
+  "places carry name, address, lat, lng and the validated tz (never mapsId); nothing else (notes, costs, links, assignees, members) appears."
+ ],
+ "cases": [
+  {
+   "name": "a stop with its own place and dates; the root has neither",
+   "trip": "00000000-0000-4000-a000-000000001001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000001001",
+     "parentId": null,
+     "name": "Italy",
+     "eventAt": null,
+     "eventEndAt": null,
+     "place": null,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000001002",
+     "parentId": "00000000-0000-4000-a000-000000001001",
+     "name": "Rome",
+     "eventAt": "2027-03-01T11:00:00Z",
+     "eventEndAt": "2027-03-04T11:00:00Z",
+     "place": {
+      "name": "Rome",
+      "address": "Rome, Italy",
+      "lat": 41.9028,
+      "lng": 12.4964,
+      "tz": "Europe/Rome",
+      "mapsId": "I6D9F0A2B"
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000001001",
+     "listId": "00000000-0000-4000-a000-000000001002",
+     "name": "Colosseum",
+     "dayDate": "2027-03-02",
+     "startAt": "2027-03-02T09:00:00Z",
+     "endAt": "2027-03-02T11:00:00Z",
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": "walk",
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000001001",
+      "parentId": null,
+      "name": "Italy",
+      "zone": null,
+      "startDate": null,
+      "endDate": null,
+      "place": null
+     },
+     {
+      "id": "00000000-0000-4000-a000-000000001002",
+      "parentId": "00000000-0000-4000-a000-000000001001",
+      "name": "Rome",
+      "zone": "Europe/Rome",
+      "startDate": "2027-03-01",
+      "endDate": "2027-03-04",
+      "place": {
+       "name": "Rome",
+       "address": "Rome, Italy",
+       "lat": 41.9028,
+       "lng": 12.4964,
+       "tz": "Europe/Rome"
+      }
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000001001",
+      "listId": "00000000-0000-4000-a000-000000001002",
+      "name": "Colosseum",
+      "dayDate": "2027-03-02",
+      "startAt": "2027-03-02T09:00:00Z",
+      "endAt": "2027-03-02T11:00:00Z",
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": "walk",
+      "booked": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "zones inherit from the parent, then the root; dates are local to the zone; an end defaults to the start",
+   "trip": "00000000-0000-4000-a000-000000002001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000002001",
+     "parentId": null,
+     "name": "USA and France",
+     "eventAt": "2027-03-27T16:00:00Z",
+     "eventEndAt": "2027-04-02T16:00:00Z",
+     "place": {
+      "name": "New York",
+      "address": null,
+      "lat": 40.7128,
+      "lng": -74.006,
+      "tz": "America/New_York",
+      "mapsId": null
+     },
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000002002",
+     "parentId": "00000000-0000-4000-a000-000000002001",
+     "name": "Brooklyn",
+     "eventAt": "2027-03-28T03:30:00Z",
+     "eventEndAt": null,
+     "place": null,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000002003",
+     "parentId": "00000000-0000-4000-a000-000000002001",
+     "name": "Paris",
+     "eventAt": "2027-03-28T23:30:00Z",
+     "eventEndAt": "2027-03-31T10:00:00Z",
+     "place": {
+      "name": "Paris",
+      "address": null,
+      "lat": 48.8566,
+      "lng": 2.3522,
+      "tz": "Europe/Paris",
+      "mapsId": null
+     },
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000002004",
+     "parentId": "00000000-0000-4000-a000-000000002003",
+     "name": "Montmartre",
+     "eventAt": "2027-03-29T22:30:00Z",
+     "eventEndAt": null,
+     "place": {
+      "name": "Montmartre",
+      "address": null,
+      "lat": 48.8867,
+      "lng": 2.3431,
+      "tz": null,
+      "mapsId": null
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000002001",
+      "parentId": null,
+      "name": "USA and France",
+      "zone": "America/New_York",
+      "startDate": "2027-03-27",
+      "endDate": "2027-04-02",
+      "place": {
+       "name": "New York",
+       "address": null,
+       "lat": 40.7128,
+       "lng": -74.006,
+       "tz": "America/New_York"
+      }
+     },
+     {
+      "id": "00000000-0000-4000-a000-000000002002",
+      "parentId": "00000000-0000-4000-a000-000000002001",
+      "name": "Brooklyn",
+      "zone": "America/New_York",
+      "startDate": "2027-03-27",
+      "endDate": "2027-03-27",
+      "place": null
+     },
+     {
+      "id": "00000000-0000-4000-a000-000000002003",
+      "parentId": "00000000-0000-4000-a000-000000002001",
+      "name": "Paris",
+      "zone": "Europe/Paris",
+      "startDate": "2027-03-29",
+      "endDate": "2027-03-31",
+      "place": {
+       "name": "Paris",
+       "address": null,
+       "lat": 48.8566,
+       "lng": 2.3522,
+       "tz": "Europe/Paris"
+      }
+     },
+     {
+      "id": "00000000-0000-4000-a000-000000002004",
+      "parentId": "00000000-0000-4000-a000-000000002003",
+      "name": "Montmartre",
+      "zone": "Europe/Paris",
+      "startDate": "2027-03-30",
+      "endDate": "2027-03-30",
+      "place": {
+       "name": "Montmartre",
+       "address": null,
+       "lat": 48.8867,
+       "lng": 2.3431,
+       "tz": null
+      }
+     }
+    ],
+    "plans": []
+   }
+  },
+  {
+   "name": "a trip without a zone anywhere has no days, never the device's zone",
+   "trip": "00000000-0000-4000-a000-000000003001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000003001",
+     "parentId": null,
+     "name": "Road trip",
+     "eventAt": "2027-05-01T12:00:00Z",
+     "eventEndAt": "2027-05-03T12:00:00Z",
+     "place": null,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000003002",
+     "parentId": "00000000-0000-4000-a000-000000003001",
+     "name": "Somewhere",
+     "eventAt": "2027-05-02T12:00:00Z",
+     "eventEndAt": null,
+     "place": {
+      "name": "Somewhere",
+      "address": null,
+      "lat": 10,
+      "lng": 10,
+      "tz": null,
+      "mapsId": null
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000003001",
+     "listId": "00000000-0000-4000-a000-000000003002",
+     "name": "Lunch",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": 60,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000003001",
+      "parentId": null,
+      "name": "Road trip",
+      "zone": null,
+      "startDate": null,
+      "endDate": null,
+      "place": null
+     },
+     {
+      "id": "00000000-0000-4000-a000-000000003002",
+      "parentId": "00000000-0000-4000-a000-000000003001",
+      "name": "Somewhere",
+      "zone": null,
+      "startDate": null,
+      "endDate": null,
+      "place": {
+       "name": "Somewhere",
+       "address": null,
+       "lat": 10,
+       "lng": 10,
+       "tz": null
+      }
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000003001",
+      "listId": "00000000-0000-4000-a000-000000003002",
+      "name": "Lunch",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": 60,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "a zone the server doesn't know counts as none, and the node inherits",
+   "trip": "00000000-0000-4000-a000-000000004001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000004001",
+     "parentId": null,
+     "name": "Japan",
+     "eventAt": "2027-04-10T03:00:00Z",
+     "eventEndAt": "2027-04-12T03:00:00Z",
+     "place": {
+      "name": "Tokyo",
+      "address": null,
+      "lat": 35.6762,
+      "lng": 139.6503,
+      "tz": "Asia/Tokyo",
+      "mapsId": null
+     },
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000004002",
+     "parentId": "00000000-0000-4000-a000-000000004001",
+     "name": "Olympus",
+     "eventAt": "2027-04-10T15:30:00Z",
+     "eventEndAt": null,
+     "place": {
+      "name": "Olympus Mons",
+      "address": null,
+      "lat": 18.65,
+      "lng": -133.8,
+      "tz": "Mars/Olympus",
+      "mapsId": null
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000004001",
+      "parentId": null,
+      "name": "Japan",
+      "zone": "Asia/Tokyo",
+      "startDate": "2027-04-10",
+      "endDate": "2027-04-12",
+      "place": {
+       "name": "Tokyo",
+       "address": null,
+       "lat": 35.6762,
+       "lng": 139.6503,
+       "tz": "Asia/Tokyo"
+      }
+     },
+     {
+      "id": "00000000-0000-4000-a000-000000004002",
+      "parentId": "00000000-0000-4000-a000-000000004001",
+      "name": "Olympus",
+      "zone": "Asia/Tokyo",
+      "startDate": "2027-04-11",
+      "endDate": "2027-04-11",
+      "place": {
+       "name": "Olympus Mons",
+       "address": null,
+       "lat": 18.65,
+       "lng": -133.8,
+       "tz": null
+      }
+     }
+    ],
+    "plans": []
+   }
+  },
+  {
+   "name": "crossed-out plans are left out unless ticked; deleted plans are left out",
+   "trip": "00000000-0000-4000-a000-000000005001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000005001",
+     "parentId": null,
+     "name": "Lisbon",
+     "eventAt": "2027-06-10T11:00:00Z",
+     "eventEndAt": null,
+     "place": {
+      "name": "Lisbon",
+      "address": null,
+      "lat": 38.7223,
+      "lng": -9.1393,
+      "tz": "Europe/Lisbon",
+      "mapsId": null
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000005001",
+     "listId": "00000000-0000-4000-a000-000000005001",
+     "name": "Tram 28",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000005002",
+     "listId": "00000000-0000-4000-a000-000000005001",
+     "name": "Fado night",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": true,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000005003",
+     "listId": "00000000-0000-4000-a000-000000005001",
+     "name": "Pastéis de nata",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": true,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000005004",
+     "listId": "00000000-0000-4000-a000-000000005001",
+     "name": "Old plan",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": true
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000005005",
+     "listId": "00000000-0000-4000-a000-000000005001",
+     "name": "Ticked and crossed out",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": true,
+     "crossedOut": true,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000005001",
+      "parentId": null,
+      "name": "Lisbon",
+      "zone": "Europe/Lisbon",
+      "startDate": "2027-06-10",
+      "endDate": "2027-06-10",
+      "place": {
+       "name": "Lisbon",
+       "address": null,
+       "lat": 38.7223,
+       "lng": -9.1393,
+       "tz": "Europe/Lisbon"
+      }
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000005001",
+      "listId": "00000000-0000-4000-a000-000000005001",
+      "name": "Tram 28",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     },
+     {
+      "id": "00000000-0000-4000-b000-000000005003",
+      "listId": "00000000-0000-4000-a000-000000005001",
+      "name": "Pastéis de nata",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     },
+     {
+      "id": "00000000-0000-4000-b000-000000005005",
+      "listId": "00000000-0000-4000-a000-000000005001",
+      "name": "Ticked and crossed out",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "notes, booking references, costs, links and assignees never appear; a booking is only booked",
+   "trip": "00000000-0000-4000-a000-000000006001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000006001",
+     "parentId": null,
+     "name": "Berlin",
+     "eventAt": "2027-07-01T10:00:00Z",
+     "eventEndAt": "2027-07-03T10:00:00Z",
+     "place": {
+      "name": "Berlin",
+      "address": null,
+      "lat": 52.52,
+      "lng": 13.405,
+      "tz": "Europe/Berlin",
+      "mapsId": null
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000006001",
+     "listId": "00000000-0000-4000-a000-000000006001",
+     "name": "Philharmonie",
+     "dayDate": "2027-07-02",
+     "startAt": "2027-07-02T18:00:00Z",
+     "endAt": null,
+     "durationMinutes": 150,
+     "place": {
+      "name": "Philharmonie",
+      "address": "Herbert-von-Karajan-Str. 1, 10785 Berlin",
+      "lat": 52.5097,
+      "lng": 13.3699,
+      "tz": "Europe/Berlin",
+      "mapsId": "IABC123"
+     },
+     "travelMode": "transit",
+     "bookingRef": "ABC123",
+     "notes": "Door code 4521",
+     "costMinor": 9500,
+     "currency": "EUR",
+     "link": "https://example.com/tickets",
+     "assigneeName": "Sam",
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000006001",
+      "parentId": null,
+      "name": "Berlin",
+      "zone": "Europe/Berlin",
+      "startDate": "2027-07-01",
+      "endDate": "2027-07-03",
+      "place": {
+       "name": "Berlin",
+       "address": null,
+       "lat": 52.52,
+       "lng": 13.405,
+       "tz": "Europe/Berlin"
+      }
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000006001",
+      "listId": "00000000-0000-4000-a000-000000006001",
+      "name": "Philharmonie",
+      "dayDate": "2027-07-02",
+      "startAt": "2027-07-02T18:00:00Z",
+      "endAt": null,
+      "durationMinutes": 150,
+      "place": {
+       "name": "Philharmonie",
+       "address": "Herbert-von-Karajan-Str. 1, 10785 Berlin",
+       "lat": 52.5097,
+       "lng": 13.3699,
+       "tz": "Europe/Berlin"
+      },
+      "travelMode": "transit",
+      "booked": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "travel modes other than walk, drive and transit read as none",
+   "trip": "00000000-0000-4000-a000-000000007001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000007001",
+     "parentId": null,
+     "name": "Madrid",
+     "eventAt": null,
+     "eventEndAt": null,
+     "place": null,
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000007001",
+     "listId": "00000000-0000-4000-a000-000000007001",
+     "name": "Toledo",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": "drive",
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000007002",
+     "listId": "00000000-0000-4000-a000-000000007001",
+     "name": "Flight home",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": "none",
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000007003",
+     "listId": "00000000-0000-4000-a000-000000007001",
+     "name": "Retiro",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": "bike",
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000007004",
+     "listId": "00000000-0000-4000-a000-000000007001",
+     "name": "Prado",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000007001",
+      "parentId": null,
+      "name": "Madrid",
+      "zone": null,
+      "startDate": null,
+      "endDate": null,
+      "place": null
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000007001",
+      "listId": "00000000-0000-4000-a000-000000007001",
+      "name": "Toledo",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": "drive",
+      "booked": false
+     },
+     {
+      "id": "00000000-0000-4000-b000-000000007002",
+      "listId": "00000000-0000-4000-a000-000000007001",
+      "name": "Flight home",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     },
+     {
+      "id": "00000000-0000-4000-b000-000000007003",
+      "listId": "00000000-0000-4000-a000-000000007001",
+      "name": "Retiro",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     },
+     {
+      "id": "00000000-0000-4000-b000-000000007004",
+      "listId": "00000000-0000-4000-a000-000000007001",
+      "name": "Prado",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "a deleted stop and its sub-stop are left out with their plans",
+   "trip": "00000000-0000-4000-a000-000000008001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000008001",
+     "parentId": null,
+     "name": "Vienna",
+     "eventAt": null,
+     "eventEndAt": null,
+     "place": {
+      "name": "Vienna",
+      "address": null,
+      "lat": 48.2082,
+      "lng": 16.3738,
+      "tz": "Europe/Vienna",
+      "mapsId": null
+     },
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000008002",
+     "parentId": "00000000-0000-4000-a000-000000008001",
+     "name": "Prater",
+     "eventAt": null,
+     "eventEndAt": null,
+     "place": null,
+     "deleted": true
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000008003",
+     "parentId": "00000000-0000-4000-a000-000000008002",
+     "name": "Riesenrad",
+     "eventAt": null,
+     "eventEndAt": null,
+     "place": null,
+     "deleted": true
+    },
+    {
+     "id": "00000000-0000-4000-a000-000000008004",
+     "parentId": "00000000-0000-4000-a000-000000008001",
+     "name": "Belvedere",
+     "eventAt": "2027-08-01T10:00:00Z",
+     "eventEndAt": null,
+     "place": null,
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000008001",
+     "listId": "00000000-0000-4000-a000-000000008002",
+     "name": "Ferris wheel",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000008002",
+     "listId": "00000000-0000-4000-a000-000000008003",
+     "name": "Cabin 7",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000008003",
+     "listId": "00000000-0000-4000-a000-000000008004",
+     "name": "The Kiss",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000008001",
+      "parentId": null,
+      "name": "Vienna",
+      "zone": "Europe/Vienna",
+      "startDate": null,
+      "endDate": null,
+      "place": {
+       "name": "Vienna",
+       "address": null,
+       "lat": 48.2082,
+       "lng": 16.3738,
+       "tz": "Europe/Vienna"
+      }
+     },
+     {
+      "id": "00000000-0000-4000-a000-000000008004",
+      "parentId": "00000000-0000-4000-a000-000000008001",
+      "name": "Belvedere",
+      "zone": "Europe/Vienna",
+      "startDate": "2027-08-01",
+      "endDate": "2027-08-01",
+      "place": null
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000008003",
+      "listId": "00000000-0000-4000-a000-000000008004",
+      "name": "The Kiss",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "times are whole-second UTC, rounded down; an end, a duration or neither",
+   "trip": "00000000-0000-4000-a000-000000009001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000009001",
+     "parentId": null,
+     "name": "London",
+     "eventAt": "2027-02-01T12:00:00Z",
+     "eventEndAt": null,
+     "place": {
+      "name": "London",
+      "address": null,
+      "lat": 51.5074,
+      "lng": -0.1278,
+      "tz": "Europe/London",
+      "mapsId": null
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000009001",
+     "listId": "00000000-0000-4000-a000-000000009001",
+     "name": "British Museum",
+     "dayDate": "2027-02-01",
+     "startAt": "2027-02-01T10:15:30.750Z",
+     "endAt": "2027-02-01T11:00:00.250Z",
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000009002",
+     "listId": "00000000-0000-4000-a000-000000009001",
+     "name": "Tea",
+     "dayDate": "2027-02-01",
+     "startAt": "2027-02-01T14:00:00Z",
+     "endAt": null,
+     "durationMinutes": 45,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    },
+    {
+     "id": "00000000-0000-4000-b000-000000009003",
+     "listId": "00000000-0000-4000-a000-000000009001",
+     "name": "Shopping",
+     "dayDate": "2027-02-01",
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000009001",
+      "parentId": null,
+      "name": "London",
+      "zone": "Europe/London",
+      "startDate": "2027-02-01",
+      "endDate": "2027-02-01",
+      "place": {
+       "name": "London",
+       "address": null,
+       "lat": 51.5074,
+       "lng": -0.1278,
+       "tz": "Europe/London"
+      }
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000009001",
+      "listId": "00000000-0000-4000-a000-000000009001",
+      "name": "British Museum",
+      "dayDate": "2027-02-01",
+      "startAt": "2027-02-01T10:15:30Z",
+      "endAt": "2027-02-01T11:00:00Z",
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     },
+     {
+      "id": "00000000-0000-4000-b000-000000009002",
+      "listId": "00000000-0000-4000-a000-000000009001",
+      "name": "Tea",
+      "dayDate": "2027-02-01",
+      "startAt": "2027-02-01T14:00:00Z",
+      "endAt": null,
+      "durationMinutes": 45,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     },
+     {
+      "id": "00000000-0000-4000-b000-000000009003",
+      "listId": "00000000-0000-4000-a000-000000009001",
+      "name": "Shopping",
+      "dayDate": "2027-02-01",
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "across the date line, the local dates are the zone's",
+   "trip": "00000000-0000-4000-a000-000000010001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000010001",
+     "parentId": null,
+     "name": "New Zealand",
+     "eventAt": "2027-01-10T23:00:00Z",
+     "eventEndAt": "2027-01-12T23:00:00Z",
+     "place": {
+      "name": "Auckland",
+      "address": null,
+      "lat": -36.8485,
+      "lng": 174.7633,
+      "tz": "Pacific/Auckland",
+      "mapsId": null
+     },
+     "deleted": false
+    }
+   ],
+   "plans": [],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000010001",
+      "parentId": null,
+      "name": "New Zealand",
+      "zone": "Pacific/Auckland",
+      "startDate": "2027-01-11",
+      "endDate": "2027-01-13",
+      "place": {
+       "name": "Auckland",
+       "address": null,
+       "lat": -36.8485,
+       "lng": 174.7633,
+       "tz": "Pacific/Auckland"
+      }
+     }
+    ],
+    "plans": []
+   }
+  },
+  {
+   "name": "a list name is cut to its first 200 Unicode scalars (code points); a plan name is kept",
+   "trip": "00000000-0000-4000-a000-000000011001",
+   "lists": [
+    {
+     "id": "00000000-0000-4000-a000-000000011001",
+     "parentId": null,
+     "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail",
+     "eventAt": null,
+     "eventEndAt": null,
+     "place": null,
+     "deleted": false
+    }
+   ],
+   "plans": [
+    {
+     "id": "00000000-0000-4000-b000-000000011001",
+     "listId": "00000000-0000-4000-a000-000000011001",
+     "name": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+     "dayDate": null,
+     "startAt": null,
+     "endAt": null,
+     "durationMinutes": null,
+     "place": null,
+     "travelMode": null,
+     "bookingRef": null,
+     "notes": null,
+     "costMinor": null,
+     "currency": null,
+     "link": null,
+     "assigneeName": null,
+     "checked": false,
+     "crossedOut": false,
+     "deleted": false
+    }
+   ],
+   "expected": {
+    "nodes": [
+     {
+      "id": "00000000-0000-4000-a000-000000011001",
+      "parentId": null,
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+      "zone": null,
+      "startDate": null,
+      "endDate": null,
+      "place": null
+     }
+    ],
+    "plans": [
+     {
+      "id": "00000000-0000-4000-b000-000000011001",
+      "listId": "00000000-0000-4000-a000-000000011001",
+      "name": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+      "dayDate": null,
+      "startAt": null,
+      "endAt": null,
+      "durationMinutes": null,
+      "place": null,
+      "travelMode": null,
+      "booked": false
+     }
+    ]
+   }
+  }
+ ]
+}

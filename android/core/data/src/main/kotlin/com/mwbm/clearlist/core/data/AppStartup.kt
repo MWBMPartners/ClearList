@@ -50,7 +50,7 @@ public interface StartupSteps {
     /** Starts the personal backup, a no-op when signed out; it runs on its own (ContentView.swift:133-140, :178-182). */
     public fun startPersonalBackup()
 
-    /** Redeems an invite opened before signing in (ContentView.swift:141-142, :583-590). */
+    /** Redeems an invite opened before signing in (ContentView.swift:141-142, :584-591). */
     public suspend fun redeemPendingInvite()
 
     /** Re-sends this device's push token without asking for permission (ContentView.swift:143-145). */

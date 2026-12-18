@@ -129,7 +129,7 @@ class HouseholdScreenTest {
         show()
         assertNull(row("You").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions))
         customAction(row("Sam"), "Delete")
-        compose.onNodeWithText("Delete \"Sam\"?").assertExists()
+        compose.onNodeWithText("Delete “Sam”?").assertExists()
         compose.onNodeWithText("They'll be removed from your household. This can't be undone.").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
@@ -148,17 +148,17 @@ class HouseholdScreenTest {
         customAction(row("Sam"), "Delete")
         state = state.copy(members = state.members - HouseholdSamples.SAM)
         compose.waitForIdle()
-        compose.onNodeWithText("Delete \"Sam\"?").assertExists()
+        compose.onNodeWithText("Delete “Sam”?").assertExists()
     }
 
     @Test
     fun `with nobody it says so, and nothing shows before the members have been read`() {
         show(HouseholdSamples.EMPTY)
-        compose.onNodeWithText("Household Members").assertExists()
-        compose.onNodeWithText("Track who does the shopping\nand compare spending per person.").assertExists()
+        compose.onNodeWithText("No Household Members").assertExists()
+        compose.onNodeWithText("Track who does the shopping and compare spending per person.").assertExists()
         state = HouseholdState()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Household Members").assertCountEquals(0)
+        compose.onAllNodesWithText("No Household Members").assertCountEquals(0)
         assertTrue(heading("Household"))
     }
 

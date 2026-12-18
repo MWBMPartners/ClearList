@@ -1,0 +1,345 @@
+{
+  "note": "Synthetic, de-identified documents for the Smart Inbox benchmark (S2-15). Every name, reference, address and amount is invented; no real person, company confirmation number or address appears. `expected` holds the fields a perfect reading prints (paths into the validated draft, amounts in minor units); `ideal` is what the policy should do with the item once thresholds are validated.",
+  "captured_at": "2026-12-18T09:30:00Z",
+  "time_zone": "Europe/London",
+  "locale": "en_GB",
+  "items": [
+    {
+      "id": "flight",
+      "type": "flight",
+      "file": "flight-confirmation.txt",
+      "kind": "text",
+      "domain": "booking",
+      "booking_kind": "flight",
+      "ideal": "auto",
+      "expected": {
+        "bookings[0].kind": "flight",
+        "bookings[0].title": "Bluebird Airways",
+        "bookings[0].reference": "ZK4M9P",
+        "bookings[0].number": "BB 108",
+        "bookings[0].start.date": "2027-03-20",
+        "bookings[0].start.time": "08:15",
+        "bookings[0].end.date": "2027-03-20",
+        "bookings[0].end.time": "10:50",
+        "bookings[0].price.amount_minor": 8940,
+        "bookings[0].price.currency": "GBP"
+      }
+    },
+    {
+      "id": "flight-pdf",
+      "type": "flight (PDF text sidecar)",
+      "file": "flight-confirmation.pdf.txt",
+      "kind": "file",
+      "mime": "application/pdf",
+      "pages": 2,
+      "domain": "booking",
+      "booking_kind": "flight",
+      "ideal": "auto",
+      "expected": {
+        "bookings[0].kind": "flight",
+        "bookings[0].reference": "ZK4M9P",
+        "bookings[0].start.date": "2027-03-20",
+        "bookings[0].start.time": "08:15",
+        "bookings[0].end.date": "2027-03-20",
+        "bookings[0].end.time": "10:50",
+        "bookings[0].price.amount_minor": 8940,
+        "bookings[0].price.currency": "GBP",
+        "bookings[0].title": "Bluebird Airways",
+        "bookings[0].number": "BB 108"
+      }
+    },
+    {
+      "id": "hotel",
+      "type": "hotel",
+      "file": "hotel-booking.txt",
+      "kind": "text",
+      "domain": "booking",
+      "booking_kind": "hotel",
+      "ideal": "auto",
+      "expected": {
+        "bookings[0].kind": "hotel",
+        "bookings[0].title": "The Quay House, Falmouth",
+        "bookings[0].reference": "7740215",
+        "bookings[0].start.date": "2027-04-09",
+        "bookings[0].start.time": "14:00",
+        "bookings[0].end.date": "2027-04-12",
+        "bookings[0].end.time": "10:30",
+        "bookings[0].price.amount_minor": 33600,
+        "bookings[0].price.currency": "GBP"
+      }
+    },
+    {
+      "id": "train",
+      "type": "train",
+      "file": "train-ticket.txt",
+      "kind": "text",
+      "domain": "booking",
+      "booking_kind": "train",
+      "ideal": "auto",
+      "expected": {
+        "bookings[0].kind": "train",
+        "bookings[0].title": "Westway Trains",
+        "bookings[0].reference": "WT-71204",
+        "bookings[0].number": "1A24",
+        "bookings[0].start.date": "2027-05-05",
+        "bookings[0].start.time": "11:05",
+        "bookings[0].end.time": "12:48",
+        "bookings[0].price.amount_minor": 5280,
+        "bookings[0].price.currency": "GBP"
+      }
+    },
+    {
+      "id": "event",
+      "type": "event ticket",
+      "file": "event-ticket.txt",
+      "kind": "text",
+      "domain": "booking",
+      "booking_kind": "event",
+      "ideal": "auto",
+      "expected": {
+        "bookings[0].kind": "event",
+        "bookings[0].title": "The Paper Moon",
+        "bookings[0].reference": "HLT-31877",
+        "bookings[0].start.date": "2027-05-14",
+        "bookings[0].start.time": "19:30",
+        "bookings[0].price.amount_minor": 2700,
+        "bookings[0].price.currency": "GBP"
+      }
+    },
+    {
+      "id": "amended",
+      "type": "amended booking",
+      "file": "amended-booking.txt",
+      "kind": "text",
+      "domain": "booking",
+      "booking_kind": "flight",
+      "ideal": "review",
+      "later": "S2-03 (matching an amendment to the earlier booking)",
+      "expected": {
+        "bookings[0].kind": "flight",
+        "bookings[0].reference": "ZK4M9P",
+        "bookings[0].number": "BB 108",
+        "bookings[0].start.date": "2027-03-20",
+        "bookings[0].start.time": "09:40",
+        "bookings[0].end.date": "2027-03-20",
+        "bookings[0].end.time": "12:15",
+        "bookings[0].price.amount_minor": 8940,
+        "bookings[0].price.currency": "GBP",
+        "bookings[0].title": "Bluebird Airways"
+      }
+    },
+    {
+      "id": "cancelled",
+      "type": "cancelled booking",
+      "file": "cancelled-booking.txt",
+      "kind": "text",
+      "domain": "booking",
+      "booking_kind": "train",
+      "ideal": "review",
+      "later": "S2-03 (cancelling the earlier booking)",
+      "expected": {}
+    },
+    {
+      "id": "grocery",
+      "type": "grocery receipt (noisy OCR)",
+      "file": "grocery-receipt.txt",
+      "kind": "text",
+      "domain": "receipt",
+      "booking_kind": null,
+      "ideal": "auto",
+      "expected": {
+        "merchant": "FARMGATE FOODS",
+        "purchased_on": "2026-12-03",
+        "currency": "GBP",
+        "total_minor": 595,
+        "savings_minor": 35,
+        "items[0].name": "PASTA PENNE 500G",
+        "items[0].total_minor": 110,
+        "items[1].name": "PASSATA 690G",
+        "items[1].total_minor": 95,
+        "items[2].name": "APPLES BRAMLEY",
+        "items[2].quantity": 2,
+        "items[2].total_minor": 240,
+        "items[3].name": "OAT MILK 1L",
+        "items[3].total_minor": 185
+      }
+    },
+    {
+      "id": "restaurant",
+      "type": "restaurant receipt",
+      "file": "restaurant-receipt.txt",
+      "kind": "text",
+      "domain": "receipt",
+      "booking_kind": null,
+      "ideal": "review",
+      "expected": {
+        "merchant": "The Copper Pot Bistro",
+        "purchased_on": "2026-11-27",
+        "currency": "GBP",
+        "total_minor": 5280,
+        "items[0].name": "SOUP OF THE DAY",
+        "items[0].total_minor": 650,
+        "items[1].name": "HOUSE BURGER",
+        "items[1].quantity": 2,
+        "items[1].total_minor": 2400,
+        "items[2].name": "VEGETABLE CURRY",
+        "items[2].total_minor": 1250,
+        "items[3].name": "SPARKLING WATER",
+        "items[3].quantity": 2,
+        "items[3].total_minor": 500,
+        "items[0].quantity": 1,
+        "items[2].quantity": 1,
+        "kind": "restaurant",
+        "adjustments[0].kind": "service",
+        "adjustments[0].amount_minor": 480
+      }
+    },
+    {
+      "id": "multipage",
+      "type": "multi-page receipt",
+      "file": "multipage-receipt.txt",
+      "kind": "file",
+      "mime": "application/pdf",
+      "pages": 2,
+      "domain": "receipt",
+      "booking_kind": null,
+      "ideal": "auto",
+      "expected": {
+        "merchant": "RIVERSIDE HOME STORE",
+        "purchased_on": "2026-12-09",
+        "currency": "GBP",
+        "total_minor": 4150,
+        "items[0].name": "DESK LAMP",
+        "items[0].total_minor": 1800,
+        "items[1].name": "STORAGE BOX",
+        "items[1].quantity": 2,
+        "items[1].total_minor": 1400,
+        "items[2].name": "CUSHION COVER",
+        "items[2].total_minor": 950
+      }
+    },
+    {
+      "id": "handwritten",
+      "type": "handwritten-style receipt (messy OCR)",
+      "file": "handwritten-receipt.txt",
+      "kind": "text",
+      "domain": "receipt",
+      "booking_kind": null,
+      "ideal": "review",
+      "expected": {
+        "merchant": "Farm Stand",
+        "purchased_on": "2026-12-14",
+        "currency": "GBP",
+        "total_minor": 550,
+        "items[0].name": "carrots",
+        "items[0].total_minor": 120,
+        "items[1].name": "potatoes",
+        "items[1].total_minor": 250,
+        "items[2].name": "cabbage",
+        "items[2].total_minor": 180
+      }
+    },
+    {
+      "id": "recipe-jsonld",
+      "type": "recipe page (JSON-LD)",
+      "kind": "url",
+      "url": "https://recipes.example/lentil-soup",
+      "title": "Red Lentil Soup",
+      "domain": "recipe",
+      "booking_kind": null,
+      "ideal": "auto",
+      "structured": {
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "Recipe",
+            "name": "Red Lentil Soup",
+            "recipeYield": "4",
+            "recipeIngredient": [
+              "200g red lentils",
+              "1 onion, diced",
+              "1 litre vegetable stock",
+              "1 tsp cumin"
+            ],
+            "recipeInstructions": [
+              "Soften the onion.",
+              "Add the lentils, cumin and stock.",
+              "Simmer for 20 minutes, then blend."
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "title": "Red Lentil Soup",
+        "servings": 4,
+        "ingredients[0]": "200g red lentils",
+        "ingredients[1]": "1 onion, diced",
+        "ingredients[2]": "1 litre vegetable stock",
+        "ingredients[3]": "1 tsp cumin",
+        "steps[0]": "Soften the onion.",
+        "steps[1]": "Add the lentils, cumin and stock.",
+        "steps[2]": "Simmer for 20 minutes, then blend."
+      }
+    },
+    {
+      "id": "recipe-text",
+      "type": "recipe page (no JSON-LD)",
+      "file": "recipe-plain.txt",
+      "kind": "text",
+      "domain": "recipe",
+      "booking_kind": null,
+      "ideal": "review",
+      "expected": {
+        "title": "Quick Lemon Pasta",
+        "servings": 2,
+        "ingredients[0]": "200g spaghetti",
+        "ingredients[1]": "1 lemon, zested and juiced",
+        "ingredients[2]": "2 tbsp butter",
+        "ingredients[3]": "grated parmesan",
+        "steps[0]": "Boil the spaghetti until just tender.",
+        "steps[1]": "Melt the butter, add the lemon zest and juice.",
+        "steps[2]": "Toss the pasta through the sauce and top with parmesan."
+      }
+    },
+    {
+      "id": "plain-link",
+      "type": "plain link",
+      "kind": "url",
+      "url": "https://blog.example/walking-boots",
+      "title": "How to choose a good pair of walking boots",
+      "domain": "link",
+      "booking_kind": null,
+      "ideal": "review",
+      "structured": {
+        "jsonLd": [],
+        "meta": {
+          "title": "How to choose a good pair of walking boots"
+        }
+      },
+      "expected": {
+        "kind": "link",
+        "title": "How to choose a good pair of walking boots"
+      }
+    },
+    {
+      "id": "shopping-list",
+      "type": "shopping list",
+      "file": "shopping-list.txt",
+      "kind": "text",
+      "domain": "unknown",
+      "booking_kind": null,
+      "ideal": "review",
+      "expected": {}
+    },
+    {
+      "id": "unknown",
+      "type": "unknown document",
+      "file": "unknown-document.txt",
+      "kind": "text",
+      "domain": "unknown",
+      "booking_kind": null,
+      "ideal": "review",
+      "expected": {}
+    }
+  ]
+}

@@ -107,7 +107,7 @@ internal fun digitsText(
     weight: FontWeight = FontWeight.Normal,
 ): TextStyle = AppFont.app(size, weight).copy(color = color, fontFeatureSettings = AppFont.TABULAR_DIGITS)
 
-/** One line of text, cut short with an ellipsis. */
+/** Text on up to [maxLines] lines (one unless given; a name gets two), cut short with an ellipsis. */
 @Composable
 internal fun Line(
     text: String,
@@ -123,7 +123,7 @@ internal fun systemYellow(): Color = if (ClearlistTheme.tokens.darkMode) Color(0
 
 /**
  * SwiftUI's `.quaternary` foreground (a row's chevron) under `appStyled`, which sets only three levels
- * (`foregroundStyle(theme.text, theme.textSecondary, theme.textTertiary)`, UtilitiesStyle.swift:585): the fourth is
+ * (`foregroundStyle(theme.text, theme.textSecondary, theme.textTertiary)`, UtilitiesStyle.swift:636): the fourth is
  * the third, the style's tertiary text (measured on docs/ios-reference/analytics/basket-* in every style).
  */
 @Composable

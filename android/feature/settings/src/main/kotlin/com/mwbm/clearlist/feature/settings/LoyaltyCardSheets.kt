@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -77,7 +80,7 @@ import kotlin.math.roundToInt
  * Add Loyalty Card (:168-323), a large sheet over Loyalty Cards: Cancel, the title and Save (off until there's a card
  * name and a store name), then iOS's Form: Choose a Template (the five UK cards, then 📋 Custom, the chosen one ticked),
  * Card Details (Card Name, Store Name, Card Number on the number pad) and Points System (Points Name, "Points per £1"
- * and "Point value (pence)" on the decimal pad, in the app's currency). The sheet keeps its fields, as iOS's `@State`
+ * and "Point Value (pence)" on the decimal pad, in the app's currency). The sheet keeps its fields, as iOS's `@State`
  * does; [onSave] stores the card, and the sheet slides away once it has. [initialForm] and [scroll] open it as
  * screenshots need it.
  */
@@ -234,11 +237,12 @@ private fun RateRow(
 ) {
     FormRow(position) {
         BasicText(label, Modifier.weight(1f), style = formBody(formSecondaryText()))
+        // At least 80, wider as the text grows (iOS `.frame(minWidth: 80)`), so a large font isn't cut.
         FormTextField(
             text,
             onChange,
             stringResource(R.string.loyalty_rate_placeholder),
-            Modifier.width(RATE_FIELD_WIDTH),
+            Modifier.widthIn(min = RATE_FIELD_WIDTH).width(IntrinsicSize.Max),
             label = label,
             keyboardType = KeyboardType.Decimal,
             textAlign = TextAlign.End,
@@ -324,22 +328,24 @@ internal fun LoyaltyCardDetailSheet(
     }
 }
 
-/** The card itself (:353-399). */
+/** The card itself (:353-399), its text white or black, whichever reads on the card's colour. */
 @Composable
 private fun CardFace(card: LoyaltyCard) {
     val text = ClearlistTheme.colors.text
+    val fill = Rgb.fromHex(card.accentColorHex).toColor()
+    val ink = Contrast.textOn(fill)
     Column(
         Modifier
             .padding(horizontal = DETAIL_INSET)
             .fillMaxWidth()
-            .background(Rgb.fromHex(card.accentColorHex).toColor(), RoundedCornerShape(FACE_RADIUS))
+            .background(fill, RoundedCornerShape(FACE_RADIUS))
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         BasicText(card.emoji, style = appText(64f, text), maxLines = 1)
-        BasicText(card.cardName, style = appText(24f, Color.White, FontWeight.Bold).copy(textAlign = TextAlign.Center))
-        BasicText(card.storeName, style = appText(16f, Color.White.copy(alpha = 0.8f)).copy(textAlign = TextAlign.Center))
+        BasicText(card.cardName, style = appText(24f, ink, FontWeight.Bold).copy(textAlign = TextAlign.Center))
+        BasicText(card.storeName, style = appText(16f, ink.copy(alpha = 0.8f)).copy(textAlign = TextAlign.Center))
         card.cardNumber?.let { number ->
             val barcode = remember(number, card.barcodeFormat) { LoyaltyBarcode.make(number, card.barcodeFormat) }
             Column(
@@ -348,7 +354,7 @@ private fun CardFace(card: LoyaltyCard) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 barcode?.let { LoyaltyBarcodeView(it, Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(BARCODE_HEIGHT)) }
-                BasicText(number, style = appText(18f, Color.White, FontWeight.Medium, FontDesign.MONOSPACED))
+                BasicText(number, style = appText(18f, ink, FontWeight.Medium, FontDesign.MONOSPACED))
             }
         }
     }
@@ -373,7 +379,8 @@ private fun PointsInfo(
     ) {
         BasicText(card.pointsName, style = appText(15f, colors.text, FontWeight.SemiBold))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            PointsFigure(LoyaltyCardPoints.perUnit(card), stringResource(R.string.loyalty_per_spent, unit))
+            val locale = LocalLocale.current.platformLocale
+            PointsFigure(LoyaltyCardPoints.perUnit(card, locale), stringResource(R.string.loyalty_per_spent, unit))
             PointsFigure(LoyaltyCardPoints.value(card, currencyCode), stringResource(R.string.loyalty_per_point))
         }
     }

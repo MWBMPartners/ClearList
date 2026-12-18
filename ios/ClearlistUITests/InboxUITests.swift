@@ -1,0 +1,133 @@
+import XCTest
+
+/// The Smart Inbox's toolbar icon and review sheet (S1-12), with no server: `-clearlist.uiTestSeedInbox YES` gives the
+/// inbox a fake server holding a shared link ("Kettle") and a scanned receipt ("Corner Shop"), each with one proposal.
+/// Without it the icon is hidden. Ids below are the seed's (`UtilitiesInboxUITestSeed.swift`). Android ports these
+/// under the same names.
+final class InboxUITests: XCTestCase {
+    private let linkAction = "11111111-0000-4000-8000-0000000000a1"
+    private let linkImport = "11111111-0000-4000-8000-000000000001"
+    private let receiptAction = "11111111-0000-4000-8000-0000000000a2"
+    private let receiptImport = "11111111-0000-4000-8000-000000000002"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    private func launch(seeded: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-ClearlistStyle", "native"]
+            + (seeded ? ["-clearlist.uiTestSeedInbox", "YES"] : [])
+        app.launch()
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    @MainActor
+    private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return condition()
+    }
+
+    /// Swipes up (opening the sheet to its large height, then scrolling) until `target` can be tapped.
+    @MainActor
+    private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<6 {
+            if target.exists, target.isHittable { return }
+            app.swipeUp()
+        }
+        XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached")
+    }
+
+    /// The icon's VoiceOver value ("2 need you"), empty when nothing waits.
+    private func badge(_ app: XCUIApplication) -> String {
+        (element(app, "inbox-button").value as? String) ?? ""
+    }
+
+    @MainActor
+    private func openSheet(_ app: XCUIApplication) {
+        let button = element(app, "inbox-button")
+        XCTAssertTrue(button.waitForExistence(timeout: 30), "The inbox icon shows once the inbox holds something")
+        button.tap()
+        XCTAssertTrue(element(app, "inbox-row-\(linkImport)").waitForExistence(timeout: 20))
+    }
+
+    @MainActor
+    func testTheIconIsHiddenUntilSmartFilingIsOnOrTheInboxHoldsSomething() {
+        let app = launch(seeded: false)
+        XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 30))
+        XCTAssertFalse(element(app, "inbox-button").waitForExistence(timeout: 3), "A person who never turned it on sees today's toolbar")
+        XCTAssertTrue(app.buttons["Settings"].exists)
+    }
+
+    @MainActor
+    func testTheBadgeCountsWhatNeedsYouAndTheSheetOpens() {
+        let app = launch(seeded: true)
+        let button = element(app, "inbox-button")
+        XCTAssertTrue(button.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntil { self.badge(app) == "2 need you" }, "The count is the unresolved items, got \(badge(app))")
+        button.tap()
+        XCTAssertTrue(element(app, "inbox-sheet").waitForExistence(timeout: 20))
+        XCTAssertTrue(element(app, "inbox-row-\(linkImport)").waitForExistence(timeout: 20))
+        XCTAssertTrue(element(app, "inbox-confirm-\(linkAction)").exists && element(app, "inbox-dismiss-\(linkAction)").exists)
+        XCTAssertEqual(element(app, "inbox-status-\(linkImport)").label, "Needs Review")
+        element(app, "inbox-done").tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "inbox-sheet").exists })
+    }
+
+    @MainActor
+    func testConfirmFilesTheItemAndLowersTheBadge() {
+        let app = launch(seeded: true)
+        openSheet(app)
+        element(app, "inbox-confirm-\(linkAction)").tap()
+        XCTAssertTrue(waitUntil { self.element(app, "inbox-undo-\(self.linkAction)").exists }, "A confirmed item can be undone")
+        XCTAssertFalse(element(app, "inbox-confirm-\(linkAction)").exists)
+        XCTAssertEqual(element(app, "inbox-status-\(linkImport)").label, "Organised")
+        element(app, "inbox-done").tap()
+        XCTAssertTrue(waitUntil { self.badge(app) == "1 needs you" })
+    }
+
+    @MainActor
+    func testDismissRemovesTheItem() {
+        let app = launch(seeded: true)
+        openSheet(app)
+        let dismiss = element(app, "inbox-dismiss-\(receiptAction)")
+        reveal(dismiss, in: app)
+        dismiss.tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.receiptImport)").exists }, "A dismissed item leaves the inbox")
+        XCTAssertTrue(element(app, "inbox-row-\(linkImport)").exists)
+    }
+
+    @MainActor
+    func testUndoTakesAConfirmedItemBack() {
+        let app = launch(seeded: true)
+        openSheet(app)
+        element(app, "inbox-confirm-\(linkAction)").tap()
+        let undo = element(app, "inbox-undo-\(linkAction)")
+        XCTAssertTrue(undo.waitForExistence(timeout: 20))
+        undo.tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.linkImport)").exists }, "An undone item leaves the inbox")
+        XCTAssertTrue(element(app, "inbox-row-\(receiptImport)").exists, "The other item is untouched")
+    }
+
+    @MainActor
+    func testAlwaysDoThisOnAConfirmedItemMakesARule() {
+        let app = launch(seeded: true)
+        openSheet(app)
+        XCTAssertFalse(element(app, "inbox-rules-always-\(linkAction)").exists, "Nothing to make a rule from until the item is confirmed")
+        element(app, "inbox-confirm-\(linkAction)").tap()
+        let always = element(app, "inbox-rules-always-\(linkAction)")
+        XCTAssertTrue(always.waitForExistence(timeout: 20), "A confirmed item offers Always Do This")
+        always.tap()
+        XCTAssertTrue(element(app, "inbox-rules-saved-\(linkAction)").waitForExistence(timeout: 20), "The rule's explanation shows")
+        XCTAssertFalse(always.exists, "The offer goes once the rule is made")
+    }
+}

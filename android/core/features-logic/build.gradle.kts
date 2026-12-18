@@ -6,7 +6,26 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:common"))
     api(project(":core:catalog"))
+    // AI trip suggestions' wire values and words (TripAiPlacement reads TripAiState and TripAiText; AI trips A2).
+    api(project(":core:network"))
     // WeatherRequest builds the weather function's JSON bodies (holiday plan M4), which :core:data sends.
     api(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
+}
+
+dependencies {
+    // IosSources, for the tests that read the iOS app's shared vectors (TripAiSnapshotTest).
+    testImplementation(project(":testing:ios-sources"))
+}
+
+// TripAiSnapshotTest reads ios/ClearlistTests/TripAISnapshotVectors.json itself, so an edit there fails it here and reruns it.
+val iosVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/TripAISnapshotVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(iosVectors).withPropertyName("tripAiSnapshotVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// PhotoRedactionTest reads the server's redaction vectors (supabase/tests/redact-plan-vectors.json): an edit there reruns it.
+val redactionVectors = rootProject.layout.projectDirectory.file("../supabase/tests/redact-plan-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(redactionVectors).withPropertyName("redactPlanVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -80,7 +80,7 @@ private struct TripDayContent: View {
             }
             .overlay(alignment: .bottom) {
                 if let undo = optimiseUndo {
-                    TripUndoToast(message: undo.message) {
+                    TripUndoToast(message: undo.message, systemImage: "wand.and.stars") {
                         DayOptimiseEdits.undo(undo, stop: stop, context: modelContext)
                         dismissUndo()
                     }
@@ -94,6 +94,7 @@ private struct TripDayContent: View {
             .tripCalendarExport($exportScope, root: root, lists: lists)
             .onAppear { if day.isEmpty { day = initialDay } }
             .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
+            .tripAIVisible(trip: stop.treeRootID)
             .background(Theme.current.canvas.ignoresSafeArea())
     }
 
@@ -130,12 +131,20 @@ private struct TripDayContent: View {
                 .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
         }
-        if canOptimise {
-            Button { showOptimise = true } label: { BarIcon("Optimise Day", systemImage: "wand.and.stars") }
-                .accessibilityLabel(OptimiseText.title)
-                .accessibilityIdentifier("day-optimise")
-        }
-        if !readOnly {
+        if !readOnly, canOptimise {
+            // Optimise Day and Export Day to Calendar in a menu, so the bar keeps Map and the day arrows.
+            Menu {
+                Button { showOptimise = true } label: { Label("Optimise Day…", systemImage: "wand.and.stars") }
+                    .accessibilityIdentifier("day-optimise")
+                Button { exportScope = .day(node: stop.id, day: current) } label: {
+                    Label("Export Day to Calendar", systemImage: "calendar.badge.plus")
+                }
+                .accessibilityIdentifier("day-export-calendar")
+            } label: { BarIcon("More options", systemImage: "ellipsis") }
+            .accessibilityLabel("More options")
+            .accessibilityIdentifier("day-more")
+        } else if !readOnly {
+            // A day that can't be optimised would leave the menu one item, so Export Day to Calendar is one tap.
             Button { exportScope = .day(node: stop.id, day: current) } label: {
                 BarIcon("Export Day to Calendar", systemImage: "calendar.badge.plus")
             }
@@ -161,6 +170,7 @@ private struct TripDayContent: View {
     private func showUndo(_ undo: OptimiseUndo) {
         undoTask?.cancel()
         optimiseUndo = undo
+        TripUndoToast.announce(undo.message)
         undoTask = Task {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -205,6 +215,7 @@ private struct DayPage: View {
     private var accent: Color { Theme.current.listBaseColor(stop.accentColorHex) }
     private var ops: TripPlanOps { TripPlanOps(context: modelContext, stop: stop, lists: lists) }
     private var tripDays: [String] { TripTree.tripDays(rootID: stop.treeRootID, in: lists) }
+    private var treeRoot: ClearList { TripTree.root(of: stop, in: lists) ?? stop }
 
     var body: some View {
         let plans = TripPlanEdits.plans(of: stop, on: day)
@@ -227,7 +238,8 @@ private struct DayPage: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 }
-                NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone)
+                NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
+                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
@@ -238,8 +250,42 @@ private struct DayPage: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("day-empty-\(day)")
+                // F4 §3: up to three of the stop's ideas, one tap from this day, for people who can edit.
+                let offered = access.canEdit
+                    ? IdeaSuggestions.pick(query: "", ideas: TripPlanEdits.ideas(of: stop, days: TripTree.days(of: stop, in: lists)),
+                                           name: { $0.name }, crossedOut: { $0.isCrossedOut })
+                    : []
+                if !offered.isEmpty {
+                    IdeaSuggestionRow(ideas: offered, day: day, accentHex: stop.accentColorHex, identifier: "day-ideas-\(day)",
+                                      chipPrefix: "day-idea-\(day)-") { idea in
+                        #if canImport(UIKit)
+                        HapticFeedback.notification(.success)
+                        #endif
+                        ops.planIdea(idea, on: day, minute: nil)
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
             }
-            ForEach(Array(plans.enumerated()), id: \.element.id) { offset, item in
+            let suggestions = TripAIScreen.drafts(trip: stop.treeRootID, stop: stop.id)
+            let timedSuggestions = suggestions.filter { $0.dayDate == day && $0.startAt != nil }
+            if !timedSuggestions.isEmpty {
+                TripAIDayActions(root: treeRoot, lists: lists, stop: stop.id, day: day, accent: accent)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
+            let aiRows = TripAIPlacement.rows(plans: plans.map(TripPlanEdits.timedPlan), drafts: suggestions, day: day)
+            let offsets = Dictionary(plans.enumerated().map { ($1.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+            ForEach(aiRows) { aiRow in
+              if case .draft(let draft) = aiRow {
+                TripAIDraftRow(draft: draft, root: treeRoot, lists: lists, zone: zone, accent: accent)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+              } else if case .plan(let planID) = aiRow, let offset = offsets[planID] {
+                let item = plans[offset]
                 let next = gapTo[item.id.uuidString].flatMap { byID[$0] } // skips crossed-out plans, like the rules
                 VStack(spacing: 0) {
                     PlanRailRow(item: item, zone: zone, accent: accent, access: access, railWidth: railWidth,
@@ -274,6 +320,7 @@ private struct DayPage: View {
                         .tint(item.isChecked ? .blue : .green)
                     }
                 }
+              }
             }
         }
         .styledList()
@@ -354,7 +401,7 @@ struct PlanRailRow: View {
                 if let overlap {
                     Text(overlap)
                         .appFont(size: 12, weight: .medium)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.warningText)
                         .padding(.leading, 6)
                         .accessibilityIdentifier("plan-overlap-\(item.id.uuidString.lowercased())")
                 }
@@ -384,27 +431,76 @@ struct FreeTimeRow: View {
     }
 }
 
+/// "Now" and "Next" on today (M9a §2), on the Day screen and at the top of today in the stop's agenda (F4 §1). When the
+/// "Next" plan has a place, Directions opens Apple Maps there from where you are, by the leg's mode (F4 §2).
 struct NowNextBanner: View {
     let plans: [TimedPlan]
     let zone: TimeZone
+    /// The day's map pins (`DayMap.pins`): the "Next" plan's gives the card its Directions.
+    var pins: [DayMapPin] = []
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let result = TripNowNext.compute(plans, now: context.date)
+            let result = TripNowNext.compute(plans, now: Self.now(context.date))
             let now = result.current.flatMap { TripNowNext.nowLine($0, zone: zone) }
             let next = result.next.flatMap { TripNowNext.nextLine($0, zone: zone) }
             if now != nil || next != nil {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let now { Text(now).appFont(size: 15, weight: .semibold) }
-                    if let next { Text(next).appFont(size: 15).foregroundStyle(now == nil ? Color.primary : Color.secondary) }
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                                          : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                layout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let now { Text(now).appFont(size: 15, weight: .semibold) }
+                        if let next { Text(next).appFont(size: 15).foregroundStyle(now == nil ? Color.primary : Theme.current.textSecondary) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    if let target = TripNowNext.directions(result, pins: pins) {
+                        directionsButton(target)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .background(Theme.current.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("day-now-next")
             }
         }
+    }
+
+    private func directionsButton(_ pin: DayMapPin) -> some View {
+        let theme = Theme.current
+        return Button {
+            if let url = DayMap.appleMaps(to: pin.point, mode: pin.modeIn) { TravelOpener.openAppleMaps(url) }
+        } label: {
+            Label {
+                Text("Directions").foregroundStyle(theme.text)
+            } icon: {
+                Image(systemName: "arrow.triangle.turn.up.right.diamond").foregroundStyle(theme.accent)
+            }
+            .appFont(size: 15, weight: .semibold)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(theme.surface))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Directions to \(pin.name)")
+        .accessibilityIdentifier("now-next-directions")
+    }
+
+    /// The moment the card reads: now, or in the debug build's UI tests (`-clearlist.uiTestNowNextClock <minute>`) that
+    /// minute of today in London, the seeded trip's zone, as the leave card's clock is fixed (F4 §2).
+    static func now(_ date: Date) -> Date {
+        #if DEBUG
+        if let raw = UserDefaults.standard.string(forKey: "clearlist.uiTestNowNextClock"), let minute = Int(raw),
+           let london = TimeZone(identifier: "Europe/London") {
+            return TripTime.instant(day: TripTime.localDate(date, zone: london), minute: minute, zone: london) ?? date
+        }
+        #endif
+        return date
     }
 }
 
@@ -424,23 +520,52 @@ struct DayQuickAddBar: View {
     @State private var picked = Date()
 
     var body: some View {
-        PlanAddBar(text: $text, placeholder: "Add a plan…", identifier: "day-add-plan", accentHex: accentHex, onSubmit: submit) {
-            Button { showTime = true } label: {
-                Text(minute.map(timeText) ?? "Any time")
-                    .appFont(size: 14, weight: .medium)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
+        // F2 §3: the stop's ideas matching the text, one tap from this day.
+        let typed = IdeaSuggestions.typed(text)
+        let ideas = IdeaSuggestions.pick(query: typed.query, ideas: TripPlanEdits.ideas(of: stop, days: days),
+                                         name: { $0.name }, crossedOut: { $0.isCrossedOut })
+        PlanAddBar(text: $text, placeholder: "Add a plan…", identifier: "day-add-plan", accentHex: accentHex, ideas: ideas,
+                   ideaDay: day, onPickIdea: { plan($0, minute: typed.startMinute ?? minute) }, onSubmit: submit) {
+            Button {
+                // The wheel opens at the time already chosen, else 09:00 on this day (the plan card's `beginTimeEdit`), each
+                // time. Nothing is chosen until the wheel turns or Done is tapped.
+                picked = TripTime.instant(day: day, minute: minute ?? 540, zone: zone) ?? Date()
+                showTime = true
+            } label: {
+                // The clock reads it as a control, not a state.
+                HStack(spacing: 4) {
+                    Image(systemName: "clock")
+                    Text(minute.map(timeText) ?? "No Time")
+                }
+                .appFont(size: 14, weight: .medium)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(minute.map { "Time, \(timeText($0))" } ?? "Time, any time")
+            .accessibilityLabel(minute.map { "Time, \(timeText($0))" } ?? "Time, no time")
             .accessibilityIdentifier("day-add-time")
             .popover(isPresented: $showTime) {
+                // The plan card's picker (ViewsPlanCard.swift `timePopover`): a wheel, "No Time" and "Done", which takes the time shown.
                 VStack(spacing: 12) {
                     DatePicker("Time", selection: $picked, displayedComponents: .hourAndMinute)
+                        #if canImport(UIKit)
+                        .datePickerStyle(.wheel)
+                        #endif
+                        .labelsHidden()
                         .environment(\.timeZone, zone)
                         .onChange(of: picked) { _, date in minute = TripTime.minuteOfDay(date, zone: zone) }
-                    Button("Any Time") { minute = nil; showTime = false }
-                        .accessibilityIdentifier("day-add-any-time")
+                    HStack(spacing: 24) {
+                        Button("No Time") { minute = nil; showTime = false }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("day-add-any-time")
+                        Button("Done") {
+                            minute = TripTime.minuteOfDay(picked, zone: zone)
+                            showTime = false
+                        }
+                        .fontWeight(.semibold)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("day-add-time-done")
+                    }
                 }
                 .padding()
                 .presentationCompactAdaptation(.popover)
@@ -453,10 +578,24 @@ struct DayQuickAddBar: View {
         TripText.time(TripTime.instant(day: day, minute: minute, zone: zone) ?? Date(), zone: zone)
     }
 
-    private func submit() {
-        if TripAddPlan.submit(text, day: day, fallbackMinute: minute, stop: stop, days: days, zone: zone, context: modelContext) {
-            text = ""
-            minute = nil
+    private func submit() -> Bool {
+        guard TripAddPlan.submit(text, day: day, fallbackMinute: minute, stop: stop, days: days, zone: zone,
+                                 context: modelContext) else { return false }
+        text = ""
+        minute = nil
+        return true
+    }
+
+    /// F2 §3.3: the idea moves to this day (keeping its remembered time of day), and takes the typed time, else the
+    /// time button's, when there is one.
+    private func plan(_ idea: ListItem, minute: Int?) {
+        guard ListViewSafety.isAvailable(idea, in: modelContext) else { return }
+        withAnimation {
+            TripPlanEdits.move(idea, toDay: day, in: stop, zone: zone)
+            if let minute { TripPlanEdits.setTime(idea, minute: minute, in: stop, zone: zone) }
         }
+        try? modelContext.save()
+        text = ""
+        self.minute = nil
     }
 }

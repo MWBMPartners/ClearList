@@ -105,7 +105,7 @@ class ShareListSheetTest {
         var signIns = 0
         show(ShareListSamples.signedOut(), SheetDetent.Medium) { signIns++ }
         compose.onNodeWithText("Share List").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        compose.onNodeWithText("Sign in to share lists").assertIsDisplayed()
+        compose.onNodeWithText("Sign In to Share Lists").assertIsDisplayed()
         compose
             .onNodeWithText("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
             .assertIsDisplayed()
@@ -116,7 +116,7 @@ class ShareListSheetTest {
     @Test
     fun `not shared yet, it promises what sharing does, picks who new members are, and shares`() {
         show(ShareListSamples.notShared())
-        listOf("Shopping together", "Everyone sees changes live", "See who checked off each item", "Single-use invite links, 7-day expiry")
+        listOf("How Sharing Works", "Everyone sees changes live", "See who checked off each item", "Single-use invite links, 7-day expiry")
             .forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose
             .onNodeWithText(
@@ -200,7 +200,7 @@ class ShareListSheetTest {
         compose.onNodeWithText("Remove from List").performClick()
         compose.onNodeWithText("Remove Alex?").assertIsDisplayed()
         compose
-            .onNodeWithText("They'll lose access immediately. Their copy moves to Archived on their devices as a read-only list.")
+            .onNodeWithText("They'll lose access immediately. Their copy moves to Archive on their devices as a read-only list.")
             .assertIsDisplayed()
         inDialog("Remove from List").performClick()
         assertEquals(listOf("set Alex viewer", "remove Alex"), calls)
@@ -210,9 +210,9 @@ class ShareListSheetTest {
     fun `Stop Sharing asks first, and closes the sheet with the list still open`() {
         show(ShareListSamples.owner())
         button("Stop Sharing").performScrollTo().performClick()
-        compose.onNodeWithText("Stop sharing \"Things to do with the LOML\"?").assertIsDisplayed()
+        compose.onNodeWithText("Stop Sharing “Things to do with the LOML”?").assertIsDisplayed()
         compose
-            .onNodeWithText("All members lose access. You keep this list; members keep a read-only copy in their Archived lists.")
+            .onNodeWithText("All members lose access. You keep this list; members keep a read-only copy in their Archive.")
             .assertIsDisplayed()
         compose
             .onAllNodesWithText("Stop Sharing")
@@ -233,7 +233,7 @@ class ShareListSheetTest {
         labelled("Alex (You), Editor").assertExists()
         assertTrue(compose.onAllNodes(hasContentDescription("Manage Sam")).fetchSemanticsNodes().isEmpty())
         button("Leave List").performScrollTo().performClick()
-        compose.onNodeWithText("Leave \"Things to do with the LOML\"?").assertIsDisplayed()
+        compose.onNodeWithText("Leave “Things to do with the LOML”?").assertIsDisplayed()
         compose.onNodeWithText("The list will be removed from your device. The owner and other members keep it.").assertIsDisplayed()
         inDialog("Leave List").performClick()
         state = state.copy(close = ShareListClose.LEFT)
@@ -254,12 +254,78 @@ class ShareListSheetTest {
     }
 
     @Test
-    fun `a refusal shows as Sharing Error, a failed revoke saying the link may still work`() {
+    fun `a failure is titled with what didn't happen, a failed revoke saying the link may still work`() {
         show(ShareListSamples.owner().copy(alert = SharingAlert("The network connection was lost.", revokeFailed = true)))
-        compose.onNodeWithText("Sharing Error").assertIsDisplayed()
-        compose.onNodeWithText("Couldn't revoke the link, so it may still work. The network connection was lost.").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't Revoke Link").assertIsDisplayed()
+        compose.onNodeWithText("The link may still work. The network connection was lost.").assertIsDisplayed()
         button("OK").performClick()
         assertEquals(listOf("ok"), calls)
+
+        state = state.copy(alert = SharingAlert("The network connection was lost.", step = SharingStep.LEAVE))
+        compose.waitForIdle()
+        compose.onNodeWithText("Couldn't Leave List").assertIsDisplayed()
+        compose.onNodeWithText("The network connection was lost.").assertIsDisplayed()
+    }
+
+    /** TC10: a trip's Share opens the same sheet, which says "Trip" where a list's says "List" and counts its plans. */
+    @Test
+    fun `a trip's sheet says Trip and counts the trip's plans`() {
+        show(ShareListSamples.tripNotShared())
+        compose.onNodeWithText("Share Trip").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        listOf("How Sharing Works", "Everyone sees changes live", "See who added each plan", "Single-use invite links, 7-day expiry")
+            .forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("See who checked off each item").assertDoesNotExist()
+        compose
+            .onNodeWithText("Lisbon and its 12 plans will be uploaded to your ClearList account so invited members can sync it.")
+            .assertIsDisplayed()
+        compose
+            .onNode(hasText("New members can") and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Add & edit plans"))
+        button("Share This Trip").performClick()
+        assertEquals(listOf("share"), calls)
+        state = ShareListSamples.tripNotShared().copy(itemCount = 1)
+        compose.waitForIdle()
+        compose
+            .onNodeWithText("Lisbon and its 1 plan will be uploaded to your ClearList account so invited members can sync it.")
+            .assertExists()
+
+        // Shared, the owner's invite links and members.
+        state = ShareListSamples.tripOwner()
+        compose.waitForIdle()
+        compose.onNodeWithText("Shared Trip").assertIsDisplayed()
+        compose
+            .onNodeWithText("stops working if you revoke it. The other person opens it and joins this trip.", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        button("New Invite Link").performClick()
+        compose.onNodeWithText("Can add & edit plans").performClick()
+        labelled("Manage Alex").performClick()
+        compose.onNodeWithText("Can add & edit plans").assertExists()
+        compose.onNodeWithText("Remove from Trip").performClick()
+        compose
+            .onNodeWithText("They'll lose access immediately. Their copy moves to Archive on their devices as a read-only trip.")
+            .assertIsDisplayed()
+        inDialog("Remove from Trip").performClick()
+        button("Stop Sharing").performScrollTo().performClick()
+        compose
+            .onNodeWithText("All members lose access. You keep this trip; members keep a read-only copy in their Archive.")
+            .assertIsDisplayed()
+        inDialog("Stop Sharing").performClick()
+        assertEquals(listOf("share", "invite ${InviteRole.EDITOR.raw}", "remove Alex", "stop"), calls)
+    }
+
+    @Test
+    fun `a trip's member leaves the trip, and a failure says so`() {
+        show(ShareListSamples.tripMember())
+        button("Leave Trip").performScrollTo().performClick()
+        compose.onNodeWithText("Leave “Lisbon”?").assertIsDisplayed()
+        compose.onNodeWithText("The trip will be removed from your device. The owner and other members keep it.").assertIsDisplayed()
+        inDialog("Leave Trip").performClick()
+        assertEquals(listOf("leave"), calls)
+
+        state = state.copy(alert = SharingAlert("The network connection was lost.", step = SharingStep.LEAVE))
+        compose.waitForIdle()
+        compose.onNodeWithText("Couldn't Leave Trip").assertIsDisplayed()
     }
 
     @Test

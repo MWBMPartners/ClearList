@@ -77,6 +77,14 @@ final class SharedListSyncEngine: ObservableObject {
 
     // ── Published UI state ─────────────────────────────────────────────────
     @Published private(set) var membersByList:  [UUID: [ListShareMember]] = [:]
+    /// The server's members state of each unit's root (membership authority; empty on a server without it).
+    @Published private(set) var membersStateByList: [UUID: MembersState] = [:]
+    /// Whether the server has membership authority, leaving and succession (the `clearlist_list_members` probe):
+    /// nil until asked, or after an inconclusive answer, and counted as absent meanwhile.
+    @Published private(set) var membershipAvailable: Bool?
+    private var membershipProbeTask: Task<Void, Never>?
+    /// The invite ids this device has seen for each unit, so their tokens go when ownership moves.
+    private var inviteIDsByList: [UUID: Set<String>] = [:]
     @Published private(set) var onlineUserIDs:  [UUID: Set<String>] = [:]
     /// Other members in shopping mode on each list, by name.
     @Published private(set) var shoppersByList: [UUID: [String]] = [:]
@@ -101,6 +109,9 @@ final class SharedListSyncEngine: ObservableObject {
     /// Ideas board votes (M9c §A4): their binding rides on each trip's channel once the server has votes.
     /// Nil for a test engine that doesn't exercise them.
     private let votes: SharedVotes?
+    /// AI trip suggestions (AI trips I1): their state cache and the applied ledger go with the account. Nil for
+    /// a test engine that doesn't exercise them.
+    private let tripAI: TripAIStore?
 
     private var storedContext: ModelContext?
     private var configuredLease: AccountLease?
@@ -157,6 +168,8 @@ final class SharedListSyncEngine: ObservableObject {
         storedContext = nil
         subscribedLists = []; subscriberCounts = ListSubscriberCounts(); sharedListIDs = []
         membersByList = [:]; onlineUserIDs = [:]; activityByList = [:]; shoppersByList = [:]; shoppingListIDs = []
+        membersStateByList = [:]; membershipAvailable = nil; inviteIDsByList = [:]
+        membershipProbeTask?.cancel(); membershipProbeTask = nil
         recentlyChangedItemIDs = []
         lastAppliedRemoteHash = [:]; serverFields = [:]; remotelyDeletedIDs = []
         identifierIndex = [:]; pendingPushItemIDs = []; pendingPushListIDs = []
@@ -175,6 +188,8 @@ final class SharedListSyncEngine: ObservableObject {
         fxRates?.resetForAccountTransition()
         // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
         votes?.resetForAccountTransition()
+        // AI trip suggestions are the account's: the state cache and the applied ledger go with it (AI trips I1).
+        tripAI?.resetForAccountTransition()
     }
 
     func removeDeletedAccountData(scope: String) throws {
@@ -183,7 +198,7 @@ final class SharedListSyncEngine: ObservableObject {
         for list in lists where list.isSharedRemotely && list.sharedAccountScope == scope {
             context.delete(list)
         }
-        for marker in try context.fetch(FetchDescriptor<AppliedInboxOperation>()) where marker.accountScope == scope {
+        for marker in try context.fetch(FetchDescriptor<AppliedInboxOperation>()) where marker.accountScope == scope || marker.accountScope == InboxApplier.markerScope(scope) {
             context.delete(marker)
         }
         try context.save()
@@ -197,6 +212,7 @@ final class SharedListSyncEngine: ObservableObject {
         paymentLinks?.resetForAccountTransition()
         // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
         votes?.removeDeletedAccountData(scope: scope)
+        tripAI?.removeDeletedAccountData(scope: scope)
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where
             key.hasPrefix("clearlist.coopQueue.\(scope).") || key.hasPrefix("clearlist.sharedSync.\(scope).")
@@ -315,7 +331,7 @@ final class SharedListSyncEngine: ObservableObject {
 
     private convenience init() {
         self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared,
-                  paymentLinks: .shared, fxRates: .shared, votes: .shared)
+                  paymentLinks: .shared, fxRates: .shared, votes: .shared, tripAI: .shared)
     }
 
     /// For tests (`TripTreeEngineTests`): an engine whose requests go through `supabase` (a manager with a
@@ -323,7 +339,8 @@ final class SharedListSyncEngine: ObservableObject {
     /// events itself (`RealtimeChannel.onPostgresChange`, `onJoined`). `bills` (`SharedBillsTests`) joins
     /// shared bills to its channels, and `votes` (`SharedVotesTests`) the Ideas board's votes to its trips' channels.
     init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool, bills: SharedBills? = nil,
-         paymentLinks: PaymentLinksService? = nil, fxRates: FxRates? = nil, votes: SharedVotes? = nil) {
+         paymentLinks: PaymentLinksService? = nil, fxRates: FxRates? = nil, votes: SharedVotes? = nil,
+         tripAI: TripAIStore? = nil) {
         self.supabase = supabase
         self.realtime = realtime
         self.connectsRealtime = connectsRealtime
@@ -331,6 +348,7 @@ final class SharedListSyncEngine: ObservableObject {
         self.paymentLinks = paymentLinks
         self.fxRates = fxRates
         self.votes = votes
+        self.tripAI = tripAI
     }
 
     // MARK: - Configuration
@@ -441,6 +459,53 @@ final class SharedListSyncEngine: ObservableObject {
     func members(of listID: UUID) -> [ListShareMember] { membersByList[memberListID(of: listID)] ?? [] }
 
     #if DEBUG
+    /// UI tests only (`-ClearlistGallery sharesheet…`): `state` stands in for `listID`'s members state and the
+    /// server has membership authority; leaving, transferring, role changes and removals then change it in memory.
+    func seedMembershipForUITests(_ state: MembersState, of listID: UUID) {
+        membershipAvailable = true
+        membersStateByList[listID] = state
+        membersByList[listID] = state.shareMembers
+    }
+
+    private func seededMembershipState(of listID: UUID) -> MembersState? {
+        uiTestAccounts[listID] != nil ? membersStateByList[listID] : nil
+    }
+
+    private func seedTransfer(to member: ListShareMember, listID: UUID) {
+        guard var state = membersStateByList[listID], let me = uiTestAccounts[listID] else { return }
+        let target = member.userId.lowercased()
+        state.ownerId = target
+        for index in state.members.indices {
+            let id = state.members[index].userId.lowercased()
+            if id == target { state.members[index].role = "owner"; state.members[index].isAdmin = false }
+            else if id == me { state.members[index].role = "editor"; state.members[index].isAdmin = state.isTrip }
+        }
+        state.myRole = "editor"
+        state.canManageMembers = state.isTrip
+        state.canManageAdmins = false
+        state.canTransfer = false
+        membersStateByList[listID] = state
+        membersByList[listID] = state.shareMembers
+        if let list = fetchList(listID) {
+            setTreeShareRole("editor", of: list)
+            noteOwner(target, of: list)
+        }
+        dropInviteLinks(of: listID)
+    }
+
+    private func seedChangeMember(path: String, body: [String: Any], member: ListShareMember, listID: UUID) {
+        guard var state = membersStateByList[listID] else { return }
+        let target = member.userId.lowercased()
+        if path == MembershipWire.removePath {
+            state.members.removeAll { $0.userId.lowercased() == target }
+        } else if let role = body["p_role"] as? String, let index = state.members.firstIndex(where: { $0.userId.lowercased() == target }) {
+            state.members[index].role = role
+            if role == "viewer" { state.members[index].isAdmin = false }
+        }
+        membersStateByList[listID] = state
+        membersByList[listID] = state.shareMembers
+    }
+
     /// UI tests only (`-ClearlistGallery receiptsplit`): `members` stand in for `listID`'s members, with no server.
     func seedMembersForUITests(_ members: [ListShareMember], of listID: UUID) { membersByList[listID] = members }
 
@@ -741,7 +806,7 @@ final class SharedListSyncEngine: ObservableObject {
                 sharedListIDs.insert(listID)
 
                 openChannel(for: list)
-                return try await supabase.createShareInvite(listId: listID.uuidString, role: inviteRole)
+                return noteInvite(try await supabase.createShareInvite(listId: listID.uuidString, role: inviteRole), listID: listID)
             } catch {
                 // Only repair when the model is still live for this account; a
                 // cancelled/transitioned list must not be touched.
@@ -766,7 +831,8 @@ final class SharedListSyncEngine: ObservableObject {
             guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
             guard supabase.isAuthenticated else { throw SharedListError.notAuthenticated }
             // Invites exist only on a trip's root (a stop's is refused: "Share the whole trip instead.").
-            return try await supabase.createShareInvite(listId: channelRoot(of: list).id.uuidString, role: role)
+            let rootID = channelRoot(of: list).id
+            return noteInvite(try await supabase.createShareInvite(listId: rootID.uuidString, role: role), listID: rootID)
         }
     }
 
@@ -829,7 +895,12 @@ final class SharedListSyncEngine: ObservableObject {
             let root = channelRoot(of: list)
             let listID = root.id
             let tree = unitLists(root)
-            try await supabase.leaveSharedList(listId: listID.uuidString)
+            if membershipAvailable == true {
+                // The server writes the `left` row (and, for an owner, hands the list to its successor first).
+                try await leaveThroughRPC(root: root, listID: listID)
+            } else {
+                try await supabase.leaveSharedList(listId: listID.uuidString)
+            }
             try requireAvailableList(root, id: listID)
             // Their bills are other people's financial details: off the list, they go (M7 review N8).
             forgetMoney(tree.map(\.id) + [listID])
@@ -888,6 +959,12 @@ final class SharedListSyncEngine: ObservableObject {
         // Callers hop to a Task first; the list may already be gone.
         let context = try requireAvailableList(list)
         guard list.isSharedRemotely else { throw SharedListError.notConfigured }
+        #if DEBUG
+        if seededMembershipState(of: list.id) != nil {   // UI tests: no server, the copy just goes
+            for member in unitLists(list).reversed() where !member.isDeleted { context.delete(member) }
+            return
+        }
+        #endif
         // A stop of a shared trip on this device is deleted as a stop (owner only), not as the trip.
         let root = channelRoot(of: list)
         if root !== list {
@@ -924,6 +1001,11 @@ final class SharedListSyncEngine: ObservableObject {
             try requireAvailableList(list)
             guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
             let listID = channelRoot(of: list).id   // memberships are the trip's root's
+            if membershipAvailable == true {
+                try await changeMember(path: MembershipWire.removePath, body: MembershipWire.removeBody(list: listID, member: member.userId),
+                                       member: member, list: list, listID: listID)
+                return
+            }
             try await supabase.removeMember(listId: listID.uuidString, userId: member.userId)
             try requireAvailableList(list)
             try? await refreshMembers(listID: listID)
@@ -935,10 +1017,207 @@ final class SharedListSyncEngine: ObservableObject {
             try requireAvailableList(list)
             guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
             let listID = channelRoot(of: list).id   // memberships are the trip's root's
+            if membershipAvailable == true {
+                try await changeMember(path: MembershipWire.setRolePath,
+                                       body: MembershipWire.roleBody(list: listID, member: member.userId, role: role),
+                                       member: member, list: list, listID: listID)
+                return
+            }
             try await supabase.updateMemberRole(listId: listID.uuidString, userId: member.userId, role: role)
             try requireAvailableList(list)
             try? await refreshMembers(listID: listID)
         }
+    }
+
+    // MARK: - Membership authority (§3.31-§3.35)
+
+    /// Asks the server once per signed-in session whether it has membership authority (again after an
+    /// inconclusive answer): `404 PGRST202` no, `403` yes.
+    func probeMembershipIfNeeded() async {
+        guard membershipAvailable == nil, supabase.isAuthenticated, !supabase.hasPendingAccountDeletion else { return }
+        if let membershipProbeTask { return await membershipProbeTask.value }
+        let lease = supabase.accountLease
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let reply = try? await self.supabase.billRequest(path: MembershipWire.listMembersPath, method: "POST",
+                                                             body: MembershipWire.probeBody, timeout: 15)
+            let answer = reply.flatMap { MembershipWire.availability(status: $0.status, data: $0.data) }
+            guard lease == self.supabase.accountLease else { return }
+            self.membershipAvailable = answer
+        }
+        membershipProbeTask = task
+        await task.value
+        membershipProbeTask = nil
+    }
+
+    /// A membership RPC's refusal, before it's put in words.
+    private struct MembershipRPCFailure: Error {
+        let refusal: MembershipRefusal
+        let status: Int
+    }
+
+    private func membershipRPC(_ path: String, _ body: [String: Any]) async throws -> Data {
+        let reply = try await supabase.billRequest(path: path, method: "POST", body: body)
+        guard (200..<300).contains(reply.status) else {
+            throw MembershipRPCFailure(refusal: MembershipWire.refusal(status: reply.status, data: reply.data), status: reply.status)
+        }
+        return reply.data
+    }
+
+    /// After a refusal the members and the trip's AI state are read again, never retried; the error to show, or
+    /// nil when the refusal says nothing (the list is gone, or the refresh finds we were removed).
+    private func membershipRefused(_ failure: MembershipRPCFailure, listID: UUID, isTrip: Bool, name: String?) async -> Error? {
+        try? await refreshMembers(listID: listID)
+        if isTrip { await tripAI?.refresh(trip: listID) }
+        switch failure.refusal {
+        case .accountUnavailable:
+            return SupabaseError.httpError(statusCode: 403, message: SupabaseError.accountUnavailable)
+        case .other:
+            return SupabaseError.httpError(statusCode: failure.status, message: "HTTP \(failure.status)")
+        default:
+            guard let message = MembershipWire.message(for: failure.refusal, name: name, isTrip: isTrip) else { return nil }
+            return MembershipError(refusal: failure.refusal, message: message)
+        }
+    }
+
+    /// A role change or a removal through its RPC (admins, the owner included); the reply is the new members state.
+    private func changeMember(path: String, body: [String: Any], member: ListShareMember, list: ClearList, listID: UUID) async throws {
+        #if DEBUG
+        if seededMembershipState(of: listID) != nil {
+            seedChangeMember(path: path, body: body, member: member, listID: listID)
+            return
+        }
+        #endif
+        do {
+            let state = try MembersState.decode(try await membershipRPC(path, body))
+            try requireAvailableList(list)
+            applyMembersState(state, listID: listID)   // a stop's role follows the trip's (`setTreeShareRole`)
+        } catch let failure as MembershipRPCFailure {
+            if let error = await membershipRefused(failure, listID: listID, isTrip: list.isItinerary, name: member.displayName) { throw error }
+        }
+    }
+
+    /// Hands the list to `member` (the owner only). The caller becomes an editor, and on a trip an admin; the
+    /// links they sent stop working, so their tokens go.
+    func transferOwnership(to member: ListShareMember, in list: ClearList) async throws {
+        return try await validatedLease {
+            try requireAvailableList(list)
+            guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
+            let root = channelRoot(of: list)
+            let listID = root.id
+            #if DEBUG
+            if seededMembershipState(of: listID) != nil {
+                seedTransfer(to: member, listID: listID)
+                return
+            }
+            #endif
+            // The links this owner can still read, so their tokens can go with them.
+            if let live = try? await supabase.fetchShareInvites(listId: listID.uuidString) {
+                for invite in live { noteInvite(invite, listID: listID) }
+            }
+            do {
+                let state = try MembersState.decode(try await membershipRPC(
+                    MembershipWire.transferPath, MembershipWire.transferBody(list: listID, newOwner: member.userId)))
+                try requireAvailableList(list)
+                applyMembersState(state, listID: listID)
+                dropInviteLinks(of: listID)
+                if list.isItinerary { await tripAI?.refresh(trip: listID) }
+            } catch let failure as MembershipRPCFailure {
+                if let error = await membershipRefused(failure, listID: listID, isTrip: list.isItinerary, name: member.displayName) { throw error }
+            }
+        }
+    }
+
+    /// The owner's or a member's leave through `clearlist_leave_list`. A reply of `left: false` (already gone) and a
+    /// refusal that says nothing (not on it any more, or the list was deleted) are done too.
+    private func leaveThroughRPC(root: ClearList, listID: UUID) async throws {
+        #if DEBUG
+        if seededMembershipState(of: listID) != nil { return }
+        #endif
+        do {
+            let reply = try JSONDecoder().decode(LeaveReply.self, from: try await membershipRPC(MembershipWire.leavePath, MembershipWire.leaveBody(listID)))
+            _ = reply   // `newOwnerId` may differ from the name shown if someone else raced; nothing to say
+        } catch let failure as MembershipRPCFailure {
+            if failure.refusal.isSilent { return }
+            if let error = await membershipRefused(failure, listID: listID, isTrip: root.isItinerary, name: nil) { throw error }
+            throw SharedListError.notConfigured
+        }
+    }
+
+    /// The members state the server last sent for `listID`'s root, as the People sheet reads it.
+    func membersState(of listID: UUID) -> MembersState? { membersStateByList[memberListID(of: listID)] }
+
+    /// Stores a members state, shows its members, and follows what it says about this account: its role (a
+    /// role change by an admin, becoming or losing the ownership) and the owner (`shareOwnerId`).
+    private func applyMembersState(_ state: MembersState, listID: UUID, alertsMuted: [String: Bool]? = nil) {
+        let carried = alertsMuted ?? Dictionary((membersByList[listID] ?? []).compactMap { member in
+            member.alertsMuted.map { (member.userId.lowercased(), $0) }
+        }, uniquingKeysWith: { first, _ in first })
+        membersStateByList[listID] = state
+        membersByList[listID] = state.shareMembers.map { member in
+            var row = member
+            row.alertsMuted = carried[member.userId.lowercased()]
+            return row
+        }
+        guard let mine = myUserID?.lowercased(), let list = fetchList(listID),
+              list.isSharedRemotely, list.shareRole != "revoked" else { return }
+        guard let own = state.member(mine) else {
+            handleRevocation(listID: listID)
+            return
+        }
+        applyOwnRole(own.role, of: list, ownerID: state.ownerId)
+    }
+
+    /// Follows this account's role and the owner of a unit's root. Becoming the owner starts the owner-only work
+    /// (a viewer's copy seeds its baselines, as any promotion does; nothing is re-uploaded); losing the ownership
+    /// stops it. A new owner revokes the links the old one sent.
+    private func applyOwnRole(_ role: String, of list: ClearList, ownerID: String?) {
+        let previousRole = list.shareRole
+        if role != previousRole, ["owner", "editor", "viewer"].contains(role) {
+            setTreeShareRole(role, of: list)
+            if previousRole == "owner" && role != "owner" { releaseOwnerOnlyWork(of: list) }
+        }
+        noteOwner(ownerID, of: list)
+    }
+
+    /// Stores the owner's id on every list of the unit (`grocery_lists.user_id` moves with a handover) and forgets
+    /// the links of the previous owner.
+    private func noteOwner(_ ownerID: String?, of list: ClearList) {
+        guard let ownerID, !ownerID.isEmpty else { return }
+        let root = channelRoot(of: list)
+        let previous = root.shareOwnerId?.lowercased()
+        for member in unitLists(root) where member.shareOwnerId?.lowercased() != ownerID.lowercased() {
+            member.shareOwnerId = ownerID.lowercased()
+        }
+        if root.shareOwnerId?.lowercased() != ownerID.lowercased() { root.shareOwnerId = ownerID.lowercased() }
+        if let previous, previous != ownerID.lowercased() { dropInviteLinks(of: root.id) }
+        schedulePersist()
+    }
+
+    /// After a transfer this account is an editor: structure edits and list deletions still queued (and uploads of
+    /// stops not yet sent) would be refused or kept by the server, so they go; item edits stay.
+    private func releaseOwnerOnlyWork(of list: ClearList) {
+        for member in unitLists(channelRoot(of: list)) {
+            _ = listMetadataJournal.dropStructure(listID: member.id)
+            listDeleteQueue.remove(listID: member.id.uuidString)
+            pendingTreeUploads.remove(member.id.uuidString.lowercased())
+            pendingPushListIDs.remove(member.id)
+        }
+        persistQueues()
+    }
+
+    @discardableResult
+    private func noteInvite(_ invite: ShareInvite, listID: UUID) -> ShareInvite {
+        inviteIDsByList[listID, default: []].insert(invite.id)
+        return invite
+    }
+
+    /// Their links are revoked by the server: the tokens kept here for sending go.
+    private func dropInviteLinks(of listID: UUID) {
+        for id in inviteIDsByList.removeValue(forKey: listID) ?? [] { InviteTokenStore.remove(forInvite: id) }
+        #if DEBUG
+        uiTestInvites[listID] = nil
+        #endif
     }
 
     func refreshInvites(for list: ClearList) async throws -> [ShareInvite] {
@@ -948,7 +1227,10 @@ final class SharedListSyncEngine: ObservableObject {
         return try await leased {
             try requireAvailableList(list)
             guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
-            return try await supabase.fetchShareInvites(listId: channelRoot(of: list).id.uuidString)
+            let rootID = channelRoot(of: list).id
+            let invites = try await supabase.fetchShareInvites(listId: rootID.uuidString)
+            for invite in invites { noteInvite(invite, listID: rootID) }
+            return invites
         }
     }
 
@@ -1562,7 +1844,9 @@ final class SharedListSyncEngine: ObservableObject {
             // local edit in that gap could be rebased onto a stale remote baseline.
             if let mine = myUserID, remote.lastModifiedBy == mine { return }
             guard let list = fetchList(listID) else { return }
+            let ownerMoved = list.shareOwnerId != nil && list.shareOwnerId?.lowercased() != remote.userId.lowercased()
             applyRemoteList(remote, to: list)
+            if ownerMoved { launch { [self] in try? await refreshMembers(listID: listID) } }   // a handover: our own role moved too
             rebindTreeChannelIfNeeded(listID)   // the list may have become a trip, or stopped being one
 
         case .activity:
@@ -1576,7 +1860,7 @@ final class SharedListSyncEngine: ObservableObject {
         case .shares:
             // Under RLS a DELETE carries only the primary key and reaches every
             // list's channel, so react only to a row known to be this list's.
-            // refreshMembers detects our own removal (never for the owner).
+            // refreshMembers detects our own removal (an owner's too, once the list's row no longer names them).
             if change.kind == .delete {
                 guard let rowID = (change.oldRecord["id"] as? String)?.lowercased(),
                       membersByList[listID]?.contains(where: { $0.id.lowercased() == rowID }) == true else { return }
@@ -1677,9 +1961,13 @@ final class SharedListSyncEngine: ObservableObject {
 
         // Revoked copies remain archived under their original account scope.
         if remote.deletedAt != nil {
-            if list.shareRole != "owner" { handleRevocation(listID: treeOf[listID] ?? listID) }
+            // An owner's own deletion stays theirs; a list another account owns is revoked, a cached owner included.
+            if list.shareRole != "owner" || remote.userId.lowercased() != (myUserID ?? "").lowercased() {
+                handleRevocation(listID: treeOf[listID] ?? listID)
+            }
             return
         }
+        if list.parentListID == nil { noteOwner(remote.userId, of: list) }   // `user_id` moves with a handover
 
         let incoming = SyncedListMetadata(remote)
         var local = SyncedListMetadata(list)
@@ -1868,7 +2156,8 @@ final class SharedListSyncEngine: ObservableObject {
                 guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return false }
                 if let remoteList {
                     applyRemoteList(remoteList, to: list)
-                } else if list.shareRole != "owner" {
+                } else {
+                    // RLS hides the row: removed, or (an owner) left or replaced on another device.
                     handleRevocation(listID: listID)
                     return false
                 }
@@ -1892,7 +2181,8 @@ final class SharedListSyncEngine: ObservableObject {
                 guard root.isSharedRemotely, root.isVisible(in: supabase.accountScope) else { return false }
                 if let remoteRoot {
                     applyRemoteList(remoteRoot, to: root)
-                } else if root.shareRole != "owner" {
+                } else {
+                    // RLS hides the row: removed, or (an owner) left or replaced on another device.
                     handleRevocation(listID: rootID)
                     return false
                 }
@@ -2118,20 +2408,50 @@ final class SharedListSyncEngine: ObservableObject {
         let listID = treeOf[listID] ?? listID
         return try await leased {
             guard isCurrentOperation, supabase.isAuthenticated else { return }
+            if membershipAvailable == true {
+                do {
+                    let state = try MembersState.decode(try await membershipRPC(MembershipWire.listMembersPath, MembershipWire.listBody(listID)))
+                    guard isCurrentOperation else { return }
+                    // The RPC doesn't carry each member's mute: the memberships' rows do.
+                    let rows = try? await supabase.fetchListMembers(listId: listID.uuidString)
+                    guard isCurrentOperation else { return }
+                    let muted = rows.map { Dictionary($0.compactMap { row in row.alertsMuted.map { (row.userId.lowercased(), $0) } },
+                                                      uniquingKeysWith: { first, _ in first }) }
+                    applyMembersState(state, listID: listID, alertsMuted: muted)
+                } catch let failure as MembershipRPCFailure {
+                    guard isCurrentOperation else { return }
+                    // Not on it any more (a removal, or the owner leaving on another device): the revocation path.
+                    if failure.refusal == .forbidden || failure.refusal == .deleted, let list = fetchList(listID),
+                       list.isSharedRemotely, list.shareRole != "revoked" {
+                        handleRevocation(listID: listID)
+                    }
+                    if !(failure.refusal == .forbidden || failure.refusal == .deleted) {
+                        throw SupabaseError.httpError(statusCode: failure.status, message: "HTTP \(failure.status)")
+                    }
+                }
+                return
+            }
             let members = try await supabase.fetchListMembers(listId: listID.uuidString)
             guard isCurrentOperation else { return }
             membersByList[listID] = members
 
             guard let mine = myUserID?.lowercased(), let list = fetchList(listID),
                   list.isSharedRemotely, list.shareRole != "revoked" else { return }
+            let ownerID = members.first { $0.role == "owner" }?.userId
             if let own = members.first(where: { $0.userId.lowercased() == mine }) {
                 // The owner changed our role: apply it now, not at the next
                 // foreground (a demoted editor would keep queuing refused writes).
-                if own.role != list.shareRole, ["owner", "editor", "viewer"].contains(own.role) {
-                    setTreeShareRole(own.role, of: list)
-                }
+                applyOwnRole(own.role, of: list, ownerID: ownerID)
             } else if list.shareRole != "owner" {
                 // Our own row vanished and we're not the owner: we've been removed.
+                handleRevocation(listID: listID)
+            } else {
+                // A cached owner whose membership is gone has left (or been replaced) on another device, unless the
+                // list's own row still names this account (a legacy list without an owner row).
+                let named: Bool
+                do { named = try await supabase.fetchRemoteList(listId: listID.uuidString)?.userId.lowercased() == mine }
+                catch { return }   // inconclusive: the next refresh decides
+                guard isCurrentOperation, !named, list.shareRole == "owner" else { return }
                 handleRevocation(listID: listID)
             }
         }
@@ -2154,7 +2474,7 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
-    private func activityEntry(from row: ListActivityRow) -> ActivityEntry? {
+    func activityEntry(from row: ListActivityRow) -> ActivityEntry? {
         let kind: ActivityEntry.Kind
         let emoji = row.itemEmoji ?? "📦"
         let name  = row.itemName ?? ""
@@ -2168,6 +2488,10 @@ final class SharedListSyncEngine: ObservableObject {
         case "unassigned": kind = .unassignedItem(emoji: emoji, name: name)
         case "joined":    kind = .joined
         case "left":      kind = .left
+        case "admin_added":   kind = .adminAdded(target: row.targetName ?? "someone")
+        case "admin_removed": kind = .adminRemoved(target: row.targetName ?? "someone")
+        case "owner_changed": kind = .ownerChanged(target: row.targetName ?? "someone")
+        case "became_owner":  kind = .becameOwner
         default:          return nil
         }
         return ActivityEntry(
@@ -2675,7 +2999,7 @@ final class SharedListSyncEngine: ObservableObject {
                 persistQueues()
                 markTreeShared(tree, rootID: rootID, ownerID: uid)
                 openChannel(for: root)
-                return try await supabase.createShareInvite(listId: rootID.uuidString, role: inviteRole)
+                return noteInvite(try await supabase.createShareInvite(listId: rootID.uuidString, role: inviteRole), listID: rootID)
             } catch {
                 // Past the membership the tree is shared server-side: mark it so, as `shareList` does.
                 if let context = try? requireAvailableList(root, id: rootID) {

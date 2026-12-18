@@ -15,6 +15,7 @@ import CloudKit
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss)      private var dismiss
+    @Environment(\.self)         private var environment
 
     // ── Appearance ────────────────────────────────────────────────────────
     @AppStorage("clearlist.colorScheme")      private var colorSchemeRaw   = "system"
@@ -35,6 +36,10 @@ struct SettingsView: View {
     @AppStorage(LeaveReminders.key) private var leaveReminders = true
     /// Notifications are refused for Clearlist (the footnote under "Leave Reminders").
     @State private var notificationsRefused = false
+    /// Calendar scanning is on but the system hasn't let ClearList read calendars (the footnote under "Calendar Scanning").
+    @State private var calendarRefused = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
@@ -62,6 +67,8 @@ struct SettingsView: View {
     @ObservedObject private var scanAllowance = ScanAllowance.shared
     @State private var anthropicAPIKey: String = ""
     @State private var apiKeySaved = false
+    /// OWNER REVIEW: this account's "Continue" on the AI scan notice is remembered, so it can be forgotten here.
+    @State private var aiChoiceRemembered = false
 
     // ── AI & Automation ─────────────────────────────────────────────────
     // Stored in the shared App Group suite so App Intents can read them.
@@ -121,18 +128,18 @@ struct SettingsView: View {
                     accountSection
                     if supabase.isAuthenticated { ListAlertsSection() }
                     if supabase.isAuthenticated { PaymentLinksSection() }
+                    if supabase.isAuthenticated { InboxSettingsSection() }
                     appearanceSection
+                    listsSection
                     shoppingSection
                     learnedLayoutsSection
+                    travelSection
                     featuresSection
                     receiptAISection
                     aiAutomationSection
-                    #if canImport(UIKit)
-                    travelSection
-                    #endif
-                    listsSection
                     dataSection
                     aboutSection
+                    accountActionsSection
                 }
                 .styledRow()
             }
@@ -149,6 +156,10 @@ struct SettingsView: View {
             .task { await loadiCloudStatus() }
             .task { await scanAllowance.refresh() }
             .task { notificationsRefused = await SystemLeaveNotificationCenter().authorization() == .denied }
+            .task { refreshCalendarRefusal() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshCalendarRefusal() }
+            }
             .task {
                 guard supabase.isAuthenticated else { return }
                 await supabase.loadMyDisplayName()
@@ -162,8 +173,9 @@ struct SettingsView: View {
                     quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
                     pendingOperationCount = try AppGroupService.pendingOperationCount(accountScope: supabase.accountScope)
                 }
-                catch { displayNameError = error.localizedDescription }
+                catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
+                aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
             }
             .sheet(isPresented: $showAuthSheet) {
                 AuthView()
@@ -177,66 +189,69 @@ struct SettingsView: View {
                     }
                 }
             }
-            .confirmationDialog("Delete your ClearList account permanently?", isPresented: $showDeleteAccountConfirmation, titleVisibility: .visible) {
+            .confirmationDialog("Delete Your ClearList Account Permanently?", isPresented: $showDeleteAccountConfirmation, titleVisibility: .visible) {
                 Button("Delete Account", role: .destructive) { showDeleteAccountSheet = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device and iCloud data will remain. You will confirm with Apple before deletion.")
+                // What goes and what stays is on the next screen, once; this only says what happens next.
+                Text("You'll confirm with Apple next. Nothing is deleted until you do.")
             }
-            .confirmationDialog("Sign out of collaboration?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
+            .confirmationDialog("Sign Out of Your ClearList Account?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
                 Button("Sign Out", role: .destructive) {
                     Task {
                         // This phone stops getting the account's shared-list alerts.
                         await ListAlerts.shared.forgetDevice()
+                        // Smart Inbox: revoke this device's capture key while the session is still valid.
+                        await InboxStore.shared.willSignOut()
                         do { try supabase.signOut() }
-                        catch { displayNameError = error.localizedDescription }
+                        catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device and iCloud, and will remain available.")
             }
-            .confirmationDialog("Back up unassigned personal lists?", isPresented: $showBackupConfirmation, titleVisibility: .visible) {
+            .confirmationDialog("Back Up Unassigned Personal Lists?", isPresented: $showBackupConfirmation, titleVisibility: .visible) {
                 Button("Back Up to This Account") {
                     do {
                         try AccountDataMigration.adoptUnassignedPersonalLists(in: modelContext, scope: supabase.accountScope)
                         Task { await SupabaseSyncService.syncAll(context: modelContext) }
-                    } catch { displayNameError = error.localizedDescription }
+                    } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account will not be uploaded.")
+                Text("This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account won't be uploaded.")
             }
-            .confirmationDialog("Recover older offline changes?", isPresented: $showRecoveryConfirmation, titleVisibility: .visible) {
+            .confirmationDialog("Recover Older Offline Changes?", isPresented: $showRecoveryConfirmation, titleVisibility: .visible) {
                 Button("Recover as Personal Copies") {
                     do { try AccountDataMigration.recoverLegacyCopies(in: modelContext) }
-                    catch { displayNameError = error.localizedDescription }
+                    catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This device contains older shared copies whose account could not be verified. Recover only if these are your lists. New personal copies will remain on this device and in iCloud; they will never replay changes to shared lists or be backed up until you explicitly choose to do so. Originals are kept.")
+                Text("This device contains older shared copies whose account couldn't be verified. Recover only if these are your lists. New personal copies will remain on this device and in iCloud; they will never replay changes to shared lists or be backed up until you explicitly choose to do so. Originals are kept.")
             }
-            .confirmationDialog("Export older queued changes?", isPresented: $showQueueRecoveryConfirmation, titleVisibility: .visible) {
+            .confirmationDialog(queueRecoveryScope == nil ? "Export Older Queued Changes?" : "Export Pending Changes?", isPresented: $showQueueRecoveryConfirmation, titleVisibility: .visible) {
                 Button("Prepare Recovery Export") {
                     do {
                         let data = try queueRecoveryScope.map { try AppGroupService.exportPendingOperationsData(accountScope: $0) }
                             ?? AppGroupService.exportQuarantinedOperationsData()
                         queueRecoveryExport = String(decoding: data, as: UTF8.self)
                         showQueueRecoveryExport = true
-                    } catch { displayNameError = error.localizedDescription }
+                    } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(queueRecoveryScope == nil
-                    ? "These older changes have no verified account. Export only if this is your data. The readable JSON preserves every operation and destination ID so you can review and recover items manually. Exporting does not apply or remove the queued changes."
-                    : "Export pending changes for this account, including imports whose destination is unavailable. The readable JSON preserves each item and destination so you can recover it manually. Queued changes will remain stored.")
+                    ? "These older changes have no verified account. Export only if this is your data. The file lists every change and the list it was for, so you can review and recover items by hand. Exporting doesn't apply or remove the queued changes."
+                    : "Export pending changes for this account, including imports whose list is no longer available. The file lists each item and the list it was for, so you can recover it by hand. Queued changes will remain stored.")
             }
             .sheet(isPresented: $showQueueRecoveryExport) {
                 NavigationStack {
                     VStack(spacing: 20) {
-                        Text("Your original queued changes are still safely stored. Save this recovery export to review the pending item names and destinations.")
+                        Text("Your original queued changes are still safely stored. Save this recovery file to review the pending items and the lists they were for.")
                         ShareLink(item: queueRecoveryExport) {
-                            Label("Export Recovery JSON", systemImage: "square.and.arrow.up")
+                            Label("Save a Recovery File", systemImage: "square.and.arrow.up")
                         }
                         .buttonStyle(.borderedProminent)
                     }
@@ -254,7 +269,7 @@ struct SettingsView: View {
                 Button("Clear", role: .destructive) { clearHistory() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes all \(historyCount) purchase records used for quantity suggestions and quick-add chips. This cannot be undone.")
+                Text("This removes all ^[\(historyCount) purchase record](inflect: true) used for quantity and item suggestions. This can't be undone.")
             }
             .sheet(isPresented: $showExportSheet) {
                 ExportSheet()
@@ -271,23 +286,28 @@ struct SettingsView: View {
 
     /// Supabase account: sign-in state, display name (what other members of
     /// shared lists see — fixes the "Someone" fallback in attribution,
-    /// presence, and the activity feed), and sign out.
+    /// presence, and the activity feed), and the account's tools. Sign Out and
+    /// Delete Account are last in Settings (`accountActionsSection`).
     private var accountSection: some View {
         Section {
             if supabase.isAuthenticated {
                 HStack {
-                    Label("Signed in", systemImage: "person.crop.circle.badge.checkmark")
+                    Label("Signed In", systemImage: "person.crop.circle.badge.checkmark")
                     Spacer()
                     Image(systemName: "checkmark.icloud.fill")
                         .foregroundStyle(.green)
+                        .accessibilityHidden(true)
                 }
-                .font(.app(size: 15))
+                .appFont(size: 15)
 
                 HStack(spacing: 10) {
                     TextField("Display name", text: $displayNameDraft)
                         #if canImport(UIKit)
                         .textInputAutocapitalization(.words)
                         #endif
+                        // Return saves, as the share's name prompt does (ViewsComponentsDisplayNamePrompt.swift).
+                        .submitLabel(.done)
+                        .onSubmit { if canSaveDisplayName { saveDisplayName() } }
                         .onChange(of: displayNameDraft) {
                             displayNameSaved = false
                             // The server takes 1–60 characters; longer can't be saved.
@@ -301,17 +321,19 @@ struct SettingsView: View {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                             .transition(.scale.combined(with: .opacity))
+                            .accessibilityLabel("Saved")
+                            .accessibilityIdentifier("settings-name-saved")
                     } else {
                         Button("Save") { saveDisplayName() }
-                            .font(.app(size: 14, weight: .semibold))
-                            .disabled(trimmedDisplayName.isEmpty || trimmedDisplayName == (supabase.cachedDisplayName ?? ""))
+                            .appFont(size: 14, weight: .semibold)
+                            .disabled(!canSaveDisplayName)
                     }
                 }
 
                 if let displayNameError {
                     Text(displayNameError)
-                        .font(.app(size: 13))
-                        .foregroundStyle(.red)
+                        .appFont(size: 13)
+                        .foregroundStyle(Color.warningText)
                 }
 
                 if storedLists.contains(where: { $0.isSharedRemotely && $0.sharedAccountScope == nil && !$0.legacyRecoveryCompleted }) {
@@ -330,24 +352,16 @@ struct SettingsView: View {
                     }
                 }
                 Button("Back Up Unassigned Personal Lists") { showBackupConfirmation = true }
-                Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
-                    .disabled(supabase.hasPendingAccountDeletion)
-                if supabase.hasPendingAccountDeletion {
-                    Button("Resume Account Deletion") { showDeleteAccountSheet = true }
-                    Text("Deletion is in progress. Retry it before signing out or changing accounts; personal iCloud data remains available.")
-                        .font(.app(.callout)).foregroundStyle(.secondary)
-                }
-                Button("Delete Account", role: .destructive) { showDeleteAccountConfirmation = true }
-                    .accessibilityIdentifier("delete-account")
             } else {
                 Text("Sign in to use AI receipt scanning, cloud backup, and shared lists.")
-                    .font(.app(size: 14))
+                    .appFont(size: 14)
                     .foregroundStyle(.secondary)
+                // AuthView has Apple's own Sign in with Apple button; this row only opens it.
                 Button {
                     showAuthSheet = true
                 } label: {
-                    Label("Sign In with Apple", systemImage: "apple.logo")
-                        .font(.app(size: 15, weight: .semibold))
+                    Label("Sign In…", systemImage: "person.crop.circle")
+                        .appFont(size: 15, weight: .semibold)
                 }
             }
         } header: {
@@ -359,8 +373,31 @@ struct SettingsView: View {
         }
     }
 
+    /// Sign Out and Delete Account, last in Settings in a section of their own (signed in only).
+    @ViewBuilder
+    private var accountActionsSection: some View {
+        if supabase.isAuthenticated {
+            Section {
+                Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
+                    .disabled(supabase.hasPendingAccountDeletion)
+                if supabase.hasPendingAccountDeletion {
+                    Button("Resume Account Deletion…") { showDeleteAccountSheet = true }
+                    Text("Deletion is in progress. Retry it before signing out or changing accounts; personal iCloud data remains available.")
+                        .font(.app(.callout)).foregroundStyle(.secondary)
+                }
+                Button("Delete Account…", role: .destructive) { showDeleteAccountConfirmation = true }
+                    .accessibilityIdentifier("delete-account")
+            }
+        }
+    }
+
     private var trimmedDisplayName: String {
         displayNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// What the Save button and Return both need: a name that isn't saved yet, and no save under way.
+    private var canSaveDisplayName: Bool {
+        !isSavingName && !trimmedDisplayName.isEmpty && trimmedDisplayName != (supabase.cachedDisplayName ?? "")
     }
 
     private func saveDisplayName() {
@@ -374,8 +411,9 @@ struct SettingsView: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
                     displayNameSaved = true
                 }
+                AccessibilityNotification.Announcement("Saved").post()
             } catch {
-                displayNameError = error.localizedDescription
+                displayNameError = ErrorText.message(for: error)
             }
             isSavingName = false
         }
@@ -406,18 +444,22 @@ struct SettingsView: View {
 
             // Default accent color
             VStack(alignment: .leading, spacing: 10) {
-                Text("Default Accent Color")
-                    .font(.app(size: 15))
+                Text("Default Accent Colour")
+                    .appFont(size: 15)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
+                    // 14 apart, so each 30 pt circle's 44 pt tap target meets the next one's without overlapping;
+                    // 7 on every side, so the targets fit inside the scroll view, which takes no taps past its edge.
+                    HStack(spacing: 14) {
                         // "Auto" swatch — removes global override, uses type default
                         accentSwatch(hex: "", label: "Auto")
                         ForEach(AppTheme.presetColors, id: \.hex) { item in
                             accentSwatch(hex: item.hex, label: item.label)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(7)
                 }
+                // The scroll view reaches 7 into the row's inset, so the first circle stays under the label.
+                .padding(.horizontal, -7)
             }
             .padding(.vertical, 4)
 
@@ -427,6 +469,10 @@ struct SettingsView: View {
                 LabeledContent("Currency", value: CurrencyCatalog.summary(for: currencyCode))
             }
         }
+    }
+
+    private func refreshCalendarRefusal() {
+        calendarRefused = travelDetectionEnabled && !travelService.hasCalendarAccess()
     }
 
     @ViewBuilder
@@ -447,7 +493,7 @@ struct SettingsView: View {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.app(size: 12, weight: .bold))
-                        .foregroundStyle(hex.isEmpty ? Color.primary : .white)
+                        .foregroundStyle(hex.isEmpty ? Color.primary : Color(hex: hex).textOnFill(in: environment))
                 }
             }
             .overlay(
@@ -456,8 +502,14 @@ struct SettingsView: View {
                     lineWidth: 2
                 )
             )
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        // The circle keeps its 30 pt place in the row; its tap target reaches 7 pt past it.
+        .padding(-7)
     }
 
     // MARK: – Shopping
@@ -481,7 +533,7 @@ struct SettingsView: View {
                 HStack {
                     Image(systemName: "mappin.and.ellipse")
                         .foregroundStyle(.secondary)
-                    Text("Shop a list 3+ times and ClearList will learn your route through the store")
+                    Text("Shop a list 3+ times and ClearList will learn your route through the store.")
                         .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
@@ -490,8 +542,8 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(layout.storeName.capitalized)
-                                .font(.app(size: 15, weight: .medium))
-                            Text("\(layout.tripCount) trip\(layout.tripCount == 1 ? "" : "s") learned")
+                                .appFont(size: 15, weight: .medium)
+                            Text("^[\(layout.tripCount) shop](inflect: true) learned")
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
                         }
@@ -509,7 +561,7 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Label("Learned Shopping Routes", systemImage: "mappin.circle")
+            Text("Learned Shopping Routes")
         } footer: {
             if !learnedLayouts.isEmpty {
                 Text("Each route is learned per list from the order you check items off. Swipe to reset one and start fresh.")
@@ -525,7 +577,7 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) { layoutToReset = nil }
         } message: {
             if let storeName = layoutToReset {
-                Text("This will delete all learned route data for \(storeName.capitalized). This cannot be undone.")
+                Text("This will delete all learned route data for \(storeName.capitalized). This can't be undone.")
             }
         }
     }
@@ -537,15 +589,17 @@ struct SettingsView: View {
         return Int((min(max(confidence, 0), 1) * 100).rounded())
     }
 
+    /// 80% and over in the secondary text colour; below, the warning colour on the orange tint it passes contrast on
+    /// (green text didn't).
     @ViewBuilder
     private func confidenceBadge(_ confidence: Double) -> some View {
-        let color: Color = confidence >= 0.8 ? .green : confidence >= 0.6 ? .orange : .red
+        let isLow = confidence < 0.8
         Text("\(Self.confidencePercent(confidence))%")
-            .font(.app(size: 12, weight: .semibold, design: .rounded))
-            .foregroundStyle(color)
+            .appFont(size: 12, weight: .semibold, design: .rounded)
+            .foregroundStyle(isLow ? Color.warningText : Theme.current.textSecondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
+            .background((isLow ? Color.orange : Color.secondary).opacity(0.12), in: Capsule())
     }
 
     // MARK: – Features
@@ -569,17 +623,6 @@ struct SettingsView: View {
             } label: {
                 Label("Store Locations", systemImage: "mappin.circle.fill")
             }
-
-            Toggle(isOn: $autoDetectReceipts) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Find Receipts in Photos", systemImage: "photo.on.rectangle.angled")
-                    Text("Optional. Checks recent photos on this device for receipts. Photos are uploaded for AI parsing only when you choose to scan one.")
-                        .font(.app(.caption))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityIdentifier("auto-detect-receipts")
         }
     }
 
@@ -591,38 +634,55 @@ struct SettingsView: View {
                 LabeledContent {
                     Text(ScanBalanceText.resets(balance))
                 } label: {
-                    Label("AI scans", systemImage: "sparkles")
+                    Label("AI Scans", systemImage: "sparkles")
                     Text(ScanBalanceText.summary(balance))
                 }
                 .accessibilityIdentifier("receipt-scans")
             }
 
+            Toggle(isOn: $autoDetectReceipts) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Find Receipts in Photos", systemImage: "photo.on.rectangle.angled")
+                    Text("Optional. Checks recent photos on this device for receipts. Photos are uploaded for AI parsing only when you choose to scan one.")
+                        .font(.app(.caption))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityIdentifier("auto-detect-receipts")
+
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(AppTheme.brand)
-                        .font(.app(size: 14))
+                        .appFont(size: 14)
                     Text("Anthropic API Key")
-                        .font(.app(size: 15))
+                        .appFont(size: 15)
                     Spacer()
                     if ClaudeReceiptService.isConfigured {
-                        Text("Active")
-                            .font(.app(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.green, in: Capsule())
+                        // A green tick beside the word: white on green didn't pass contrast.
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                                .accessibilityHidden(true)
+                            Text("Active")
+                                .foregroundStyle(.secondary)
+                        }
+                        .appFont(size: 12, weight: .semibold)
                     }
                 }
 
                 // Masked key field — shows last 4 chars when saved, editable on focus
                 HStack {
                     SecureField("sk-ant-api03-…", text: $anthropicAPIKey)
-                        .font(.app(size: 14, design: .monospaced))
+                        .appFont(size: 14, design: .monospaced)
                         #if canImport(UIKit)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         #endif
+                        // Return saves the key, as Save Key does (and, like it, not an empty field).
+                        .submitLabel(.done)
+                        .onSubmit { if !anthropicAPIKey.trimmingCharacters(in: .whitespaces).isEmpty { saveAPIKey() } }
 
                     if !anthropicAPIKey.isEmpty {
                         Button {
@@ -631,8 +691,14 @@ struct SettingsView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
+                                // A 44 pt tap target that reaches into the field's own padding, so the field
+                                // stays as tall as it was.
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                                .padding(-12)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear Key")
                     }
                 }
                 .padding(10)
@@ -644,17 +710,38 @@ struct SettingsView: View {
                     Button {
                         saveAPIKey()
                     } label: {
-                        Text(apiKeySaved ? "Saved ✓" : "Save Key")
-                            .font(.app(size: 14, weight: .semibold))
-                            .foregroundStyle(apiKeySaved ? .green : AppTheme.brand)
+                        HStack(spacing: 4) {
+                            if apiKeySaved {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                    .accessibilityHidden(true)
+                                Text("Saved")
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Save Key")
+                                    .foregroundStyle(AppTheme.brand)
+                            }
+                        }
+                        .appFont(size: 14, weight: .semibold)
                     }
                     .buttonStyle(.plain)
                     .disabled(anthropicAPIKey.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .padding(.vertical, 4)
+
+            // OWNER REVIEW: withdraws "Continue" on the AI scan notice, which shows again before the next scan.
+            if aiChoiceRemembered {
+                Button {
+                    if let id = supabase.currentUserId { AIScanNotice.forget(accountID: id) }
+                    aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
+                } label: {
+                    Label("Forget AI Scan Choice", systemImage: "sparkles")
+                }
+                .accessibilityIdentifier("forget-ai-choice")
+            }
         } header: {
-            Label("Receipt AI", systemImage: "doc.text.viewfinder")
+            Text("Receipt AI")
         } footer: {
             Text("Signed-in accounts get \(ScanBalance.defaultPerMonth) free AI receipt scans a month; after that, receipts are read on your iPhone until the 1st. A personal Anthropic key is optional: it's used once your AI scans run out and is stored in the iOS Keychain. Without a sign-in or a key, scanning uses on-device text recognition.")
         }
@@ -694,7 +781,7 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Label("AI & Automation", systemImage: "cpu")
+            Text("AI & Automation")
         } footer: {
             if aiEnabled {
                 Text("Controls what Siri, Shortcuts, and other AI apps can access. All features are opt-in.")
@@ -706,9 +793,10 @@ struct SettingsView: View {
 
     // MARK: – Travel
 
-    #if canImport(UIKit)
+    /// Calendar scanning (iPhone and iPad), then the trip settings: Shift Later Plans, Default Travel Mode and Leave Reminders.
     private var travelSection: some View {
         Section {
+            #if canImport(UIKit)
             Toggle(isOn: $travelDetectionEnabled) {
                 Label("Calendar Scanning", systemImage: "calendar.badge.clock")
             }
@@ -716,7 +804,22 @@ struct SettingsView: View {
                 if travelDetectionEnabled && !travelService.hasCalendarAccess() {
                     Task {
                         _ = await travelService.requestCalendarAccess()
+                        refreshCalendarRefusal()
                     }
+                }
+                refreshCalendarRefusal()
+            }
+            if calendarRefused {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Turn on Calendars for ClearList in Settings to scan.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(Color.warningText)
+                        .accessibilityIdentifier("settings-calendar-off")
+                    Button("Open Settings") {
+                        if let settings = URL(string: "app-settings:") { openURL(settings) }
+                    }
+                    .font(.app(.footnote, weight: .semibold))
+                    .accessibilityIdentifier("settings-calendar-open-settings")
                 }
             }
 
@@ -740,36 +843,7 @@ struct SettingsView: View {
                 Label("Temperature", systemImage: "thermometer.medium")
             }
             .accessibilityIdentifier("temperature-unit")
-        } header: {
-            Label("Travel", systemImage: "airplane")
-        } footer: {
-            Text("Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.")
-        }
-        .alert("Calendar Scan Complete", isPresented: $showTravelScanAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Found \(travelScanCount) new upcoming trip\(travelScanCount == 1 ? "" : "s").")
-        }
-    }
-    #endif
-
-    // MARK: – Lists
-
-    private var listsSection: some View {
-        Section {
-            Picker("Default List Type", selection: $defaultListTypeRaw) {
-                ForEach(ListType.allCases) { type in
-                    Label(type.displayName, systemImage: listTypeIcon(type))
-                        .tag(type.rawValue)
-                }
-            }
-
-            Toggle("Smart Quantity Suggestions", isOn: $smartSuggestions)
-
-            Picker("Cross Out With", selection: $crossOutGestureRaw) {
-                ForEach(CrossOutGesture.allCases) { Text($0.label).tag($0.rawValue) }
-            }
-            .accessibilityIdentifier("cross-out-gesture")
+            #endif
 
             Toggle("Shift Later Plans", isOn: $shiftLaterPlans)
                 .accessibilityIdentifier("settings-shift-later")
@@ -788,9 +862,43 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings-leave-reminders-off")
             }
         } header: {
+            Text("Travel")
+        } footer: {
+            VStack(alignment: .leading, spacing: 12) {
+                #if canImport(UIKit)
+                Text("Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.")
+                #endif
+                Text("When a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.")
+            }
+        }
+        .alert("Calendar Scan Complete", isPresented: $showTravelScanAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Found ^[\(travelScanCount) new upcoming trip](inflect: true).")
+        }
+    }
+
+    // MARK: – Lists
+
+    private var listsSection: some View {
+        Section {
+            Picker("Default List Type", selection: $defaultListTypeRaw) {
+                ForEach(ListType.allCases) { type in
+                    Label(type.displayName, systemImage: listTypeIcon(type))
+                        .tag(type.rawValue)
+                }
+            }
+
+            Toggle("Smart Quantity Suggestions", isOn: $smartSuggestions)
+
+            Picker("Cross Out With", selection: $crossOutGestureRaw) {
+                ForEach(CrossOutGesture.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .accessibilityIdentifier("cross-out-gesture")
+        } header: {
             Text("Lists")
         } footer: {
-            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.")
+            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.")
         }
     }
 
@@ -808,25 +916,10 @@ struct SettingsView: View {
 
     private var dataSection: some View {
         Section {
-            Button(role: .destructive) {
-                showClearHistoryAlert = true
-            } label: {
-                HStack {
-                    Text("Clear Purchase History")
-                    Spacer()
-                    Text(historyCount == 0
-                         ? (historyCleared ? "Cleared" : "Empty")
-                         : "\(historyCount) records")
-                        .font(.app(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .disabled(historyCount == 0)
-
             Button {
                 showExportSheet = true
             } label: {
-                Text("Export Spending (CSV)")
+                Text("Export Spending…")
                     .foregroundStyle(Color.primary)
             }
 
@@ -837,8 +930,8 @@ struct SettingsView: View {
                     Text("Export All Lists (Text)")
                         .foregroundStyle(Color.primary)
                     Spacer()
-                    Text("\(allLists.count) list\(allLists.count == 1 ? "" : "s")")
-                        .font(.app(size: 13))
+                    Text("^[\(allLists.count) list](inflect: true)")
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -847,10 +940,37 @@ struct SettingsView: View {
             HStack {
                 Text("iCloud Sync")
                 Spacer()
-                Text(iCloudStatus)
-                    .font(.app(size: 13))
-                    .foregroundStyle(iCloudStatusColor)
+                HStack(spacing: 4) {
+                    if iCloudStatus == "Connected" {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                    }
+                    Text(iCloudStatus)
+                        .foregroundStyle(iCloudStatusColor)
+                }
+                .appFont(size: 13)
             }
+
+            // Destructive, so last in the section.
+            Button(role: .destructive) {
+                showClearHistoryAlert = true
+            } label: {
+                HStack {
+                    Text("Clear Purchase History")
+                    Spacer()
+                    Group {
+                        if historyCount == 0 {
+                            Text(historyCleared ? "Cleared" : "Empty")
+                        } else {
+                            Text("^[\(historyCount) record](inflect: true)")
+                        }
+                    }
+                    .appFont(size: 13)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(historyCount == 0)
         } header: {
             Text("Data")
         } footer: {
@@ -860,12 +980,13 @@ struct SettingsView: View {
         }
     }
 
+    /// Connected has a green tick beside it (green text didn't pass contrast).
     private var iCloudStatusColor: Color {
-        if iCloudStatus.hasPrefix("Connected") { return .green }
-        if iCloudStatus == "Not being saved" { return .red }
-        if iCloudStatus == "On this iPhone only" { return .orange }
-        if iCloudStatus == "No iCloud Account" { return .orange }
-        if iCloudStatus == "Restricted"        { return .red }
+        // Problems in the one warning colour that passes contrast as text.
+        if iCloudStatus == "Not Being Saved" { return .warningText }
+        if iCloudStatus == "On This iPhone Only" { return .warningText }
+        if iCloudStatus == "No iCloud Account" { return .warningText }
+        if iCloudStatus == "Restricted"        { return .warningText }
         return .secondary
     }
 
@@ -890,15 +1011,20 @@ struct SettingsView: View {
                     .foregroundStyle(Color.primary)
             }
 
-            Link(destination: URL(string: ShareLinks.app)!) {
-                Label("Get ClearList", systemImage: "arrow.down.app")
+            // F8 §3 (docs/plans/designs/F8-suggestions-you-can-trust.md): this device's suggestion counts go under the
+            // email, where the person sees them and can delete them; nothing is sent otherwise.
+            Link(destination: URL(string: SuggestionTally.onDevice.feedbackMail(
+                "mailto:feedback@clearlist.app?subject=ClearList%20Feedback"))!) {
+                Label("Send Feedback…", systemImage: "envelope")
                     .foregroundStyle(Color.primary)
             }
 
-            Link(destination: URL(string: "mailto:feedback@clearlist.app?subject=ClearList%20Feedback")!) {
-                Label("Send Feedback", systemImage: "envelope")
+            // The website's policy, as App Review (5.1.1) and Play ask, the same row as Android's.
+            Link(destination: URL(string: ShareLinks.privacy)!) {
+                Label("Privacy Policy", systemImage: "hand.raised")
                     .foregroundStyle(Color.primary)
             }
+            .accessibilityIdentifier("privacy-policy")
 
             NavigationLink("Credits") {
                 creditsView
@@ -912,7 +1038,7 @@ struct SettingsView: View {
                 Section {
                     Text("ClearList is built with SwiftUI and SwiftData.")
                     Text("Icons from SF Symbols by Apple.")
-                    Text("OCR powered by Apple Vision framework.")
+                    Text("Text recognition powered by Apple Vision framework.")
                     Text("Voice input powered by Apple Speech framework.")
                     Text("Live Activities powered by ActivityKit.")
                     Text("Weather by Apple Weather.")
@@ -982,12 +1108,12 @@ struct SettingsView: View {
 
     private func loadiCloudStatus() async {
         if let failure = StoreHealth.localStoreFailure {
-            iCloudStatus = "Not being saved"
+            iCloudStatus = "Not Being Saved"
             cloudKitNote = "ClearList couldn't open your saved data, so changes made now last only until the app closes. Your saved data hasn't been changed; restart ClearList, and if this keeps happening free up storage or update the app. (\(failure))"
             return
         }
         if let failure = UserDefaults.standard.string(forKey: StoreHealth.cloudKitFailureKey), !failure.isEmpty {
-            iCloudStatus = "On this iPhone only"
+            iCloudStatus = "On This iPhone Only"
             cloudKitNote = "Lists stay on this iPhone. iCloud couldn't open the store: \(failure)"
             return
         }
@@ -997,7 +1123,7 @@ struct SettingsView: View {
             return
         }
         switch status {
-        case .available:               iCloudStatus = "Connected ✓"
+        case .available:               iCloudStatus = "Connected"
         case .noAccount:               iCloudStatus = "No iCloud Account"
         case .restricted:              iCloudStatus = "Restricted"
         case .temporarilyUnavailable:  iCloudStatus = "Temporarily Unavailable"

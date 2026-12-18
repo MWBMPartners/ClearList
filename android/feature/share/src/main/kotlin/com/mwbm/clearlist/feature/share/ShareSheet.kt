@@ -282,7 +282,7 @@ internal fun ShareSheet(
 }
 
 /**
- * "Import into a Trip" (iOS `importBookingSection`, ShareView.swift:204-211; `share-import-booking`): the booking is kept for the
+ * "Import into a Trip" (iOS `importBookingSection`, ShareView.swift:210-217; `share-import-booking`): the booking is kept for the
  * app, which opens on it. Off while it is being kept.
  */
 @Composable
@@ -316,7 +316,7 @@ private fun ImportBookingSection(
     )
 }
 
-/** A shared PDF's form (iOS `bookingFileForm`, ShareView.swift:213-232): its name, the 10 MB note, and Import into a Trip. */
+/** A shared PDF's form (iOS `bookingFileForm`, ShareView.swift:219-238): its name, the 10 MB note, and Import into a Trip. */
 @Composable
 private fun BookingFileForm(
     state: ShareState,
@@ -345,7 +345,7 @@ private fun BookingFileForm(
     if (state.canImportBooking) ImportBookingSection(state, actions, first = false)
 }
 
-/** The item import form (iOS `itemImportForm`): Add to, From recipe (optional), Items to add. */
+/** The item import form (iOS `itemImportForm`): Add to, From Recipe (Optional), Items to Add. */
 @Composable
 private fun ItemImportForm(
     form: ShareForm,
@@ -418,7 +418,7 @@ private fun ItemImportForm(
 
 /**
  * One item to add: its circle (ticked in the system's blue, else an empty circle in `.secondary`), then its name to
- * edit, struck through and grey once unticked. A new row ("Add item") takes the focus.
+ * edit, struck through and grey once unticked. A new row ("Add Item") takes the focus.
  */
 @Composable
 private fun ItemRow(

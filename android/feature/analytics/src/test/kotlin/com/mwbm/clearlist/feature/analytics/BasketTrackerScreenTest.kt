@@ -100,9 +100,9 @@ class BasketTrackerScreenTest : LondonTest() {
         tracker = BasketSamples.tracker(emptyList())
         showTracker()
         assertTrue(shows("Track Basket Costs"))
-        assertTrue(shows("Create a basket of items you buy regularly\nand track how the total cost changes."))
+        assertTrue(shows("Create a basket of items you buy regularly and track how the total cost changes."))
         compose.onNodeWithContentDescription("Create Basket").performClick()
-        compose.onNode(hasText("Create Basket") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).performClick()
+        compose.onNode(hasText("Create Basket…") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).performClick()
         assertEquals(listOf("create", "create"), calls)
     }
 
@@ -116,11 +116,11 @@ class BasketTrackerScreenTest : LondonTest() {
         assertTrue(calls.isEmpty())
         row.performTouchInput { click(centerRight.copy(x = right - 10f)) }
         compose.waitForIdle()
-        assertTrue(shows("Delete \"Weekly Essentials\"?"))
+        assertTrue(shows("Delete “Weekly Essentials”?"))
         assertTrue(shows("The basket and its tracked items will be removed. Your receipts won't be affected."))
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
-        assertTrue(!shows("Delete \"Weekly Essentials\"?"))
+        assertTrue(!shows("Delete “Weekly Essentials”?"))
         assertTrue(calls.isEmpty())
 
         // TalkBack offers Delete as an action, and it asks the same.
@@ -138,10 +138,10 @@ class BasketTrackerScreenTest : LondonTest() {
         val action = card("Party").fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Delete" }
         compose.runOnIdle { action.action() }
         compose.waitForIdle()
-        assertTrue(shows("Delete \"Party\"?"))
+        assertTrue(shows("Delete “Party”?"))
         tracker = BasketSamples.tracker(listOf(BasketGallery.weeklyEssentials))
         compose.waitForIdle()
-        assertTrue(shows("Delete \"basket\"?"))
+        assertTrue(shows("Delete “basket”?"))
     }
 
     // Create Basket
@@ -214,7 +214,7 @@ class BasketTrackerScreenTest : LondonTest() {
     @Test
     fun `the template fills the form, and a chip's ✕ removes its product`() {
         showCreate()
-        compose.onNodeWithTag(BasketTags.TEMPLATE).assert(hasText("Use \"Weekly Essentials\" template")).performClick()
+        compose.onNodeWithTag(BasketTags.TEMPLATE).assert(hasText("Use “Weekly Essentials” Template")).performClick()
         compose.waitForIdle()
         assertEquals("Weekly Essentials", form.name)
         heading("Items (10)").assertExists()
@@ -270,9 +270,10 @@ class BasketTrackerScreenTest : LondonTest() {
         compose.onNodeWithTag(BasketTags.item("milk")).assert(hasText("Milk") and hasText("£1.55") and hasText("Tesco"))
         heading("Highlights").assertExists()
         assertTrue(shows("Biggest increase:"))
-        assertTrue(shows("+15%"))
+        // The arrow says which way, as the cost's change: no sign (iOS).
+        assertTrue(shows("15%") && !shows("+15%"))
         assertTrue(shows("Best saving:"))
-        assertTrue(shows("-16%"))
+        assertTrue(shows("16%") && !shows("-16%"))
         compose.onNodeWithTag(AnalyticsTags.period(TimePeriod.ONE_YEAR)).performClick()
         assertEquals(listOf("period oneYear"), calls)
     }

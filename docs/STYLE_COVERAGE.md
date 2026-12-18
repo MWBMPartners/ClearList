@@ -1,0 +1,43 @@
+# Style coverage: every new screen in each of the five styles
+
+Native, Ledger, Tint, Soft and Compact (Settings ▸ Appearance ▸ Style). A cell is ✓ when the screen follows the style the way its older peers do (Household, Loyalty, Stores): iOS through `styledList`, `styledRow`, `styledCard`, `styledCanvas` and `Theme.current`; Android through `ClearlistTheme` tokens, `styledCard` and the `Form` components, **and** a Roborazzi golden in that style. `G` means the code follows but no golden exists. Native is the shipped look and is unchanged by this work.
+
+Scope: screens added or substantially changed since `main` on this branch (Smart Inbox, trip AI, range calendar, the receipt-scan notice, PR #13). Older screens that only gained rows (Settings, Home, Receipts) keep their existing per-style goldens.
+
+| # | Screen | iOS (Native Ledger Tint Soft Compact) | Android (Native Ledger Tint Soft Compact) | iOS source | Android source |
+|---|---|---|---|---|---|
+| 1 | Smart Inbox sheet: list, groups, empty state, capture status and Add | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxSheet.swift:97-170 | InboxSheet.kt:284-400 |
+| 2 | Inbox row, proposal and expense/split cards | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxRow.swift:213,256 | InboxSheet.kt:698,883 |
+| 3 | Reconcile cards (update, cancel, refund) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxReconcile.swift (inside the row card) | InboxReconcileText.kt, InboxSheet.kt:698 |
+| 4 | Heads Up rows | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxSheet.swift:115 (rows), ViewsInboxHeadsUp.swift:69 | InboxHeadsUp.kt:148 |
+| 5 | Inbox toolbar button and count badge | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxSheet.swift:28 | feature/home (existing goldens) |
+| 6 | Settings ▸ Smart Inbox section, with Download My Data (E-01, merged) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsSettingsView.swift:142 (Group styledRow) | InboxSettingsSection.kt |
+| 7 | Learned Rules page and Edit Rule sheet | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxRulesView.swift:59-70,181-183 | InboxRulesPage.kt |
+| 8 | Capture Shortcuts help | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxCaptureHelp.swift:73-90 | InboxCaptureHelpPage.kt |
+| 9 | Trip AI sheet: scope, consent, data preview, questions, progress, done | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsTripAISheet.swift:209,362,398 | TripAiSheet.kt |
+| 10 | Trip AI Edit Suggestion sheet | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsTripAIDraftCard.swift:541-543 | TripAiEditSheet.kt |
+| 11 | Trip AI draft card | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsTripAIDraftCard.swift:187 | TripAiCard.kt:87 |
+| 12 | Range calendar | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsRangeCalendar.swift (accent and text tokens) | RangeCalendar.kt |
+| 13 | Receipt-scan notice dialog | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsReceiptScannerView.swift:120 (confirmationDialog) | ReceiptScannerScreen.kt:290 (AlertDialog) |
+| 14 | "Read with your own Anthropic key" line | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsReceiptReviewView.swift:98 | ReceiptReviewScreen.kt:247 |
+| 15 | Smart Inbox in-app capture: Add button and menu (Files, Photos, Scan Document), "Reading and saving on device…" and result line | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxCapture.swift:100-150 | InboxCaptureViews.kt (goldens `feature/inbox/src/test/screenshots/inbox-capture`: add, saving, saved, menu) |
+
+| Total | | 75 of 75 | 75 of 75 | | |
+
+Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
+
+## What changed
+
+- **iOS.** New `styledCard()` (`UtilitiesStyle.swift`): the style's card radius and, outside Native, a hairline in `theme.separator`. Inbox lists, Learned Rules, Capture Shortcuts and the trip AI lists now use `styledList()` and `styledRow()` as Household and Loyalty do; the empty state uses `styledCanvas()`. The inbox badge text uses `onAccentFill` outside Native, because Ledger's and dark Tint's accent is near-white or near-black; Native keeps white. The trip AI draft card takes `theme.cardRadius` (12 in Native). The range calendar's selected-day text uses `Theme.current.text` (equal to the label colour in Native).
+- **Android.** New `Modifier.styledCard()` (`core/designsystem/.../component/StyledCard.kt`), the port of the above, used by the inbox proposal and expense/split cards, Heads Up rows and (as radius) the trip AI draft card.
+- **Screenshots.** New goldens only; no existing golden changed. Folders: `feature/inbox/src/test/screenshots/inbox-styles` (every-group, empty, heads-up, reconcile-update: 40), `feature/settings/.../inbox-styles` (settings-on, settings-off, rules, rules-empty, capture-shortcuts: 50), `feature/trip/.../trip-ai-sheet-styles` (scope, consent, data-preview, questions, progress, done-ready: 60), `trip-ai-card-styles` (4 states: 40), and `edit-<style>-<mode>` (the Edit Suggestion sheet: 10) in `trip-ai-sheet-styles`, `core/designsystem/.../range-calendar` (range, awaiting-last: 20), `feature/receipts/.../receipts` (`scanner-notice-*` 10, `review-personal-key-*` 10).
+- **iOS gallery.** `-ClearlistGallery inbox | inboxrules | inboxhelp | rangecalendar | tripai` (`UtilitiesStyleGallery.swift`, `ViewsHomeView.swift`, `ViewsTripRootView.swift`); `StylesAndKindsUITests.testNewerScreensShowInEveryStyle` captures each in all five styles. It is not in `check.sh`'s list and needs a simulator, so it has not run.
+
+## Notes and exceptions
+
+- **Row 13, the scan notice.** iOS uses a `confirmationDialog` and Android an `AlertDialog`: system dialogs, acceptable unstyled as for the peers. Android goldens show the sheet beneath it per style.
+- **Share extension result (iOS `ClearlistShare`, Android `InboxShareScreen.kt`).** Not scored. It reproduces Apple's system share sheet chrome (`ShareColors`), which no style touches on either platform.
+- **Row 10, the Edit Suggestion sheet.** Reached on Android through the trip harness (stop, day chip, a draft's Edit) and on iOS through `-ClearlistGallery tripaiedit` (`GalleryTripAIEdit`, the sheet over a sample draft; added to `testNewerScreensShowInEveryStyle`).
+- **Android layout differs by design.** iOS draws the inbox rows as list rows (Tint's row fill is its field grey); Android draws cards straight on the canvas, so in Tint the hairline carries the card edge. Native on both is unchanged.
+- **Range calendar day tiles** keep a 10 pt radius in every style, as the existing event-sheet and stop-sheet goldens pin.
+- **Not verified on screen.** The simulator is blocked, so the iOS look in the four other styles is compile-checked only.

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -259,6 +260,7 @@ internal fun BillTextField(
     style: TextStyle = billText(AppTextStyle.BODY, ClearlistTheme.colors.text),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     textAlign: TextAlign = TextAlign.Start,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val colors = ClearlistTheme.colors
     BasicTextField(
@@ -268,6 +270,7 @@ internal fun BillTextField(
         textStyle = style.copy(textAlign = textAlign),
         singleLine = true,
         keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         cursorBrush = SolidColor(colors.accent),
         decorationBox = { inner ->
             Box(contentAlignment = if (textAlign == TextAlign.End) Alignment.CenterEnd else Alignment.CenterStart) {

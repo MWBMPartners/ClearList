@@ -81,12 +81,10 @@ public data class HomeListSections(
             )
         }
 
-        /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
+        /** "No Results for “…”" replaces the lists while the search box isn't empty and nothing matched. */
         public fun showsNoResults(
             query: String,
             sections: HomeListSections,
         ): Boolean = query.isNotEmpty() && sections.isEmpty
-
-        public fun noResultsTitle(query: String): String = "No results for \"$query\""
     }
 }

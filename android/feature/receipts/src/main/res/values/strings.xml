@@ -1,18 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift:61-292, ViewsComponentsImagePicker.swift:77), word for word. -->
+    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift:67-298, ViewsComponentsImagePicker.swift:77), word for word. -->
     <string name="scanner_title">Scan Receipt</string>
     <string name="scanner_cancel">Cancel</string>
     <string name="scanner_add_receipt">Add Receipt</string>
-    <string name="scanner_add_receipt_message">Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.</string>
+    <string name="scanner_add_receipt_message">Photograph a paper receipt, upload a screenshot, or import a digital receipt.</string>
     <string name="scanner_scan_paper">Scan Paper Receipt</string>
     <string name="scanner_upload_photo">Upload Screenshot or Photo</string>
     <string name="scanner_import_files">Import from Files</string>
     <string name="scanner_analysing">Analysing with AI…</string>
-    <string name="scanner_claude_reading">Claude Vision is reading your receipt</string>
+    <!-- Plain words, not the model's name or "OCR" (ViewsReceiptScannerView.swift:244, :415). -->
+    <string name="scanner_claude_reading">Reading your receipt…</string>
     <string name="scanner_reading">Reading receipt…</string>
     <string name="scanner_extracting">Extracting items, prices, and totals</string>
-    <string name="scanner_ai_unavailable">AI unavailable — used on-device OCR. %1$s</string>
+    <!-- The one-time AI notice (GDPR sweep DEV-01), ServicesAIScanNotice.swift:20. OWNER REVIEW: draft wording. -->
+    <string name="ai_notice_title">Read With AI?</string>
+    <!-- ServicesAIScanNotice.swift:21 (OWNER REVIEW there) -->
+    <string name="ai_notice_message">ClearList sends this photo to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings.</string>
+    <!-- ServicesAIScanNotice.swift:22 -->
+    <string name="ai_notice_continue">Continue</string>
+    <!-- ServicesAIScanNotice.swift:23 -->
+    <string name="ai_notice_on_device">Use On-Device</string>
+    <!-- ServicesAIScanNotice.swift:45 (OWNER REVIEW there): shown on the review when the person\'s own Anthropic key read the receipt (DEV-04). -->
+    <string name="review_personal_key">Read with your own Anthropic key.</string>
+    <!-- The fallback banner (ViewsReceiptScannerView.swift:415-416): %1$s says why, so the lead doesn't guess. -->
+    <string name="scanner_ai_unavailable">The AI didn\'t read this receipt, so your phone did. Check the items. %1$s</string>
+    <string name="scanner_ai_unavailable_bill">The AI didn\'t read this bill, so your phone did. Check the lines. %1$s</string>
     <string name="scanner_no_items">No Items Found</string>
     <string name="scanner_no_items_message">We couldn\'t read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.</string>
     <string name="scanner_try_another">Try Another Photo</string>
@@ -31,111 +44,126 @@
         :393) and iOS's camera usage description (Info.plist:24, NSCameraUsageDescription).
     -->
     <string name="camera_access_needed">Camera Access Needed</string>
-    <string name="camera_usage">Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
+    <string name="camera_usage">ClearList uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
     <string name="camera_open_settings">Open Settings</string>
 
     <!-- The receipt review (iOS ViewsReceiptReviewView.swift:100-198), word for word. -->
     <string name="review_title">Review Receipt</string>
-    <string name="review_store_details">STORE DETAILS</string>
+    <!--
+        Store Details (ViewsReceiptReviewView.swift:143-212). Section titles are in Title Case: SectionLabel shows them in
+        capitals, as iOS's sectionLabel does with `.textCase(.uppercase)` (:616).
+    -->
+    <string name="review_store_details">Store Details</string>
     <string name="review_store">Store</string>
     <string name="review_store_placeholder">Store name</string>
     <string name="review_date">Date</string>
     <string name="review_payment">Payment</string>
     <string name="review_payment_unknown">Unknown</string>
-    <string name="review_card">Card</string>
+    <string name="review_card">Loyalty Card</string>
     <string name="review_card_none">None</string>
-    <string name="review_by">By</string>
+    <string name="review_by">Shopped By</string>
     <string name="review_by_nobody" translatable="false">—</string>
-    <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-487). -->
+    <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-493). -->
     <string name="review_emoji_name">%1$s %2$s</string>
-    <string name="review_items">ITEMS (%1$d)</string>
+    <string name="review_items">Items (%1$d)</string>
     <string name="review_new_item">New Item</string>
-    <string name="review_quantity_at">%1$dx @ %2$s</string>
+    <!-- "2 × £1.20" (ViewsReceiptReviewView.swift:306). -->
+    <string name="review_quantity_at">%1$d × %2$s</string>
     <string name="review_add_missing">Add Missing Item</string>
     <string name="review_name">Name</string>
     <string name="review_name_placeholder">Item name</string>
-    <string name="review_qty">Qty</string>
+    <string name="review_qty">Quantity</string>
     <string name="review_unit_price">Unit Price</string>
     <string name="review_price_placeholder" translatable="false">0.00</string>
     <string name="review_category">Category</string>
     <string name="review_verified">Verified</string>
     <string name="review_remove_item">Remove Item</string>
-    <string name="review_totals">TOTALS</string>
+    <string name="review_totals">Totals</string>
     <string name="review_subtotal">Subtotal</string>
     <string name="review_tax">Tax/VAT</string>
     <string name="review_total">Total</string>
     <string name="review_mismatch">Items total (%1$s) doesn\'t match receipt total (%2$s)</string>
-    <string name="review_add_difference">Add Difference</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review" (ViewsReceiptReviewView.swift:539). -->
+    <string name="review_add_difference">Add as Miscellaneous</string>
+    <!-- iOS inflects "^[\(n) item](inflect: true) to review" (ViewsReceiptReviewView.swift:574). -->
     <plurals name="review_need_review">
-        <item quantity="one">%1$d item needs review</item>
-        <item quantity="other">%1$d items need review</item>
+        <item quantity="one">%1$d item to review</item>
+        <item quantity="other">%1$d items to review</item>
     </plurals>
     <string name="review_mark_all_verified">Mark All Verified</string>
     <string name="review_save">Save Receipt</string>
-    <string name="review_check_off_title">Check off grocery items?</string>
-    <!-- iOS's own words, "Items" whatever the count (ViewsReceiptReviewView.swift:115, :119, :121). -->
-    <string name="review_check_off" tools:ignore="PluralsCandidate">Check Off %1$d Items</string>
+    <!-- Save Receipt's check-off alert (ViewsReceiptReviewView.swift:121, :123, :127, :130-131). %2$s: the grocery list's name. -->
+    <string name="review_check_off_title">Check Off Grocery Items?</string>
+    <plurals name="review_check_off">
+        <item quantity="one">Check Off %1$d Item</item>
+        <item quantity="other">Check Off %1$d Items</item>
+    </plurals>
     <string name="review_skip">Skip</string>
-    <string name="review_check_off_message" tools:ignore="PluralsCandidate">Found %1$d matching items in %2$s.</string>
+    <plurals name="review_check_off_message">
+        <item quantity="one">Found %1$d matching item in %2$s.</item>
+        <item quantity="other">Found %1$d matching items in %2$s.</item>
+    </plurals>
 
-    <!--
-        TalkBack's words where VoiceOver reads a symbol iOS gives no label: the stepper's buttons, as Item Details names
-        them (ViewsItemDetailSheet.swift:407, :428), then, Android only, a price alert's direction and a line's status.
-    -->
+    <!-- The quantity stepper's buttons, as VoiceOver names them (ViewsReceiptReviewView.swift:403, :422). -->
     <string name="review_decrease_quantity">Decrease Quantity</string>
     <string name="review_increase_quantity">Increase Quantity</string>
+    <!--
+        What VoiceOver reads for a price alert, its direction in words, and for a line's status icon
+        (ViewsReceiptReviewView.swift:339, :353).
+    -->
     <string name="review_price_up">Up %1$s</string>
     <string name="review_price_down">Down %1$s</string>
     <string name="review_needs_review">Needs review</string>
 
-    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:598-616), word for word. -->
+    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:599-617), word for word. -->
     <string name="buy_again_title">Buy Again</string>
     <string name="buy_again_cancel">Cancel</string>
-    <string name="buy_again_quantity">Qty: %1$d</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added" (ViewsBuyAgainSheet.swift:211). -->
+    <string name="buy_again_quantity">Quantity: %1$d</string>
+    <!-- iOS inflects "^[\(n) item](inflect: true) added" (ViewsBuyAgainSheet.swift:217). -->
     <plurals name="buy_again_added">
         <item quantity="one">%1$d item added</item>
         <item quantity="other">%1$d items added</item>
     </plurals>
-    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:220-255; ViewsReceiptDetailView.swift:604-610). -->
+    <!-- iOS inflects "Add ^[\(n) Item](inflect: true) to List" (ViewsBuyAgainSheet.swift:226). -->
     <plurals name="buy_again_add">
         <item quantity="one">Add %1$d Item to List</item>
         <item quantity="other">Add %1$d Items to List</item>
     </plurals>
+    <!-- The empty states, each a ContentUnavailableView (ViewsBuyAgainSheet.swift:240-248). -->
     <string name="buy_again_no_receipts">No Receipts Yet</string>
-    <string name="buy_again_no_receipts_message">Scan a receipt to start building\nyour Buy Again suggestions.</string>
-    <string name="buy_again_all_on_list">All items already on list</string>
+    <string name="buy_again_no_receipts_message">Scan a receipt to start building your Buy Again suggestions.</string>
+    <string name="buy_again_all_on_list">Nothing New to Add</string>
+    <string name="buy_again_all_on_list_message">Everything on this receipt is already on the list.</string>
+    <!-- NoBuyAgainListView (ViewsReceiptDetailView.swift:683-692). -->
     <string name="buy_again_no_list">No List to Add To</string>
     <string name="buy_again_no_list_message">Create a shopping list first, then use Buy Again to add this receipt\'s items to it.</string>
     <string name="buy_again_done">Done</string>
 
-    <!-- Scan List, the add bar's Scan text with camera (iOS ViewsOCRScanSheet.swift:54-218), word for word. -->
+    <!-- Scan List, the add bar's Scan text with camera (iOS ViewsOCRScanSheet.swift:55-278), word for word. -->
     <string name="ocr_title">Scan List</string>
     <string name="ocr_cancel">Cancel</string>
     <string name="ocr_rescan">Rescan</string>
     <string name="ocr_pick_title">Scan a List</string>
-    <string name="ocr_pick_message">Take a photo or choose a screenshot\nto import items automatically.</string>
+    <string name="ocr_pick_message">Take a photo or choose a screenshot to import items automatically.</string>
     <string name="ocr_take_photo">Take a Photo</string>
     <string name="ocr_choose_library">Choose from Library</string>
     <string name="ocr_reading">Reading text…</string>
-    <!-- iOS writes "\(items.count) item\(items.count == 1 ? "" : "s") found" (ViewsOCRScanSheet.swift:150). -->
+    <!-- iOS inflects "^[\(items.count) item](inflect: true) found" (ViewsOCRScanSheet.swift:209). -->
     <plurals name="ocr_found">
         <item quantity="one">%1$d item found</item>
         <item quantity="other">%1$d items found</item>
     </plurals>
-    <!-- ViewsOCRScanSheet.swift:155-181. -->
+    <!-- ViewsOCRScanSheet.swift:214, :240. -->
     <string name="ocr_deselect_all">Deselect All</string>
     <string name="ocr_select_all">Select All</string>
     <string name="ocr_select_items">Select Items to Add</string>
-    <!-- iOS writes "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")" (ViewsOCRScanSheet.swift:182). -->
+    <!-- iOS inflects "Add ^[\(selectedCount) Item](inflect: true)" (ViewsOCRScanSheet.swift:241). -->
     <plurals name="ocr_add">
         <item quantity="one">Add %1$d Item</item>
         <item quantity="other">Add %1$d Items</item>
     </plurals>
-    <!-- ViewsOCRScanSheet.swift:211-218. -->
+    <!-- No Text Found, a ContentUnavailableView (ViewsOCRScanSheet.swift:265-279). -->
     <string name="ocr_no_text">No Text Found</string>
-    <string name="ocr_no_text_message">Couldn\'t find any text in that photo.\nTry a clearer image with better lighting.</string>
+    <string name="ocr_no_text_message">Couldn\'t find any text in that photo. Try a clearer image with better lighting.</string>
     <string name="ocr_try_again">Try Again</string>
 
 
@@ -145,39 +173,43 @@
 
 
     <!-- Bills (holiday plan M7): the scanner for a bill. -->
-    <!-- ViewsReceiptScannerView.swift:89 -->
+    <!-- ViewsReceiptScannerView.swift:95 -->
     <string name="scanner_bill_title">Scan Bill</string>
-    <!-- ViewsReceiptScannerView.swift:125 -->
+    <!-- ViewsReceiptScannerView.swift:131 -->
     <string name="scanner_add_bill">Add Bill</string>
-    <!-- ViewsReceiptScannerView.swift:128 -->
+    <!-- ViewsReceiptScannerView.swift:134 -->
     <string name="scanner_add_bill_message">Photograph the bill, or upload a photo or screenshot of it.</string>
-    <!-- ViewsReceiptScannerView.swift:132 -->
+    <!-- ViewsReceiptScannerView.swift:138 -->
+    <string name="scanner_scan_paper_bill">Scan Paper Bill</string>
+    <!-- ViewsReceiptScannerView.swift:140 -->
     <string name="scanner_enter_bill_manually">Enter Bill Manually</string>
-    <!-- ViewsReceiptScannerView.swift:233 -->
+    <!-- ViewsReceiptScannerView.swift:241 -->
     <string name="scanner_reading_bill">Reading your bill…</string>
-    <!-- ViewsReceiptScannerView.swift:236 -->
+    <!-- ViewsReceiptScannerView.swift:244 -->
     <string name="scanner_finding_lines">Finding lines, service and tip</string>
-    <!-- ViewsReceiptScannerView.swift:242 -->
+    <!-- ViewsReceiptScannerView.swift:250 -->
     <string name="scanner_reading_bill_ocr">Reading bill…</string>
-    <!-- ViewsReceiptScannerView.swift:245 -->
+    <!-- ViewsReceiptScannerView.swift:253 -->
     <string name="scanner_extracting_lines">Extracting lines and prices</string>
-    <!-- ViewsReceiptScannerView.swift:272 -->
+    <!-- ViewsReceiptScannerView.swift:280 -->
     <string name="scanner_no_lines">No Lines Found</string>
-    <!-- ViewsReceiptScannerView.swift:274 -->
+    <!-- ViewsReceiptScannerView.swift:282 -->
     <string name="scanner_no_lines_message">We couldn\'t read any lines on this bill. Try a sharper photo, or enter it by hand.</string>
     <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
-    <!-- ViewsGrocerySplitSheet.swift:203 -->
-    <string name="receipt_split_title">Split this shop?</string>
-    <!-- ViewsGrocerySplitSheet.swift:209 -->
-    <string name="receipt_split_message">Items go to whoever they\'re assigned to, or whoever added them. You can check before saving.</string>
-    <!-- ViewsGrocerySplitSheet.swift:204 -->
-    <string name="receipt_split">Split Receipt</string>
-    <!-- ViewsGrocerySplitSheet.swift:206 -->
-    <string name="receipt_split_not_now">Not Now</string>
     <!-- ViewsGrocerySplitSheet.swift:211 -->
-    <string name="receipt_already_split">This receipt is already split.</string>
-    <!-- ViewsGrocerySplitSheet.swift:213 -->
+    <string name="receipt_split_title">Split This Shop?</string>
+    <!-- ViewsGrocerySplitSheet.swift:217 -->
+    <string name="receipt_split_message">Items go to whoever they\'re assigned to, or whoever added them. You can check before saving.</string>
+    <!-- ViewsGrocerySplitSheet.swift:212 -->
+    <string name="receipt_split">Split Receipt</string>
+    <!-- ViewsGrocerySplitSheet.swift:214 -->
+    <string name="receipt_split_not_now">Not Now</string>
+    <!-- ViewsGrocerySplitSheet.swift:219 -->
+    <string name="receipt_already_split">Receipt Already Split</string>
+    <!-- ViewsGrocerySplitSheet.swift:225 -->
+    <string name="receipt_already_split_message">This receipt has a split on this list. Open it to see who had what.</string>
+    <!-- ViewsGrocerySplitSheet.swift:221 -->
     <string name="receipt_open_split">Open Split</string>
-    <!-- ViewsGrocerySplitSheet.swift:215 -->
+    <!-- ViewsGrocerySplitSheet.swift:223 -->
     <string name="receipt_already_split_ok">OK</string>
 </resources>

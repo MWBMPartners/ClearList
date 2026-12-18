@@ -20,7 +20,19 @@ public class ReceiptAiSettings(
     private val allowance: ScanAllowance,
     private val keys: AnthropicKeyStore,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val notice: AiScanNoticeStore? = null,
+    /** The signed-in account's scope, null signed out. */
+    private val accountScope: () -> String? = { null },
 ) {
+    /** Whether this account's "Continue" on the AI notice is remembered (so it can be forgotten). */
+    public fun isAiChoiceRemembered(): Boolean = notice?.let { AiScanNotice.isRemembered(accountScope(), it) } ?: false
+
+    /** Withdraws the remembered "Continue": the notice shows again before the next AI scan. OWNER REVIEW. */
+    public fun forgetAiChoice() {
+        val store = notice ?: return
+        accountScope()?.let { AiScanNotice.forget(it, store) }
+    }
+
     /** The signed-in account's allowance, null until reported (always, signed out): iOS shows the row only then. */
     public val balance: Flow<ScanBalance?> get() = allowance.balance
 
@@ -32,7 +44,7 @@ public class ReceiptAiSettings(
 
     /**
      * Saves [entered], trimmed of spaces and tabs; nothing left removes the key (iOS `saveAPIKey`). Finishes even if
-     * Settings closes. False when it couldn't be stored, so Settings never says "Saved ✓" for a key that wasn't.
+     * Settings closes. False when it couldn't be stored, so Settings never says "Saved" for a key that wasn't.
      */
     public suspend fun saveKey(entered: String): Boolean =
         withContext(io + NonCancellable) {

@@ -23,14 +23,14 @@
 #
 # Import Recipe's other states: CLEARLIST_IOS_PATCH=tools/ios_gallery_recipe.patch sets the sheet's state from the
 # gallery (`#if DEBUG` only), over Groceries:
-#   recipe-error    "example.com/pasta" typed and "No recipe data found on this page." under it
+#   recipe-error    "example.com/pasta" typed and "No recipe found on this page." under it
 #   recipe-preview  Pesto pasta as if just read (4, Prep: 10m, Cook: 15m; six ingredients, all chosen)
 #   recipe-some     four of the six chosen ("4 of 6 selected", Select All, "Add 4 Items to Groceries")
 #   recipe-rows     Groceries after adding three of them through the sheet's own add (once; later launches find them
 #                   and close the sheet): each row's "Pesto pasta" second line
 #
 # Shopping mode's other states: CLEARLIST_IOS_PATCH=tools/ios_gallery_shopping.patch adds them the same way:
-#   shopping-summary  the summary over shopping mode, as Done Shopping opens it ("3 of 4", Scan Receipt, Finish)
+#   shopping-summary  the summary over shopping mode, as Done Shopping opens it ("3 of 4", Scan Receipt…, Finish)
 #   shopping-basket   shopping mode with prices, a budget, notes, amounts, Milk's chosen 🥛, a confident learned route
 #                     and Show Collected open (the basket total, "Sorted by your usual path"); run it last, as it
 #                     leaves the prices in the simulator's store
@@ -74,7 +74,7 @@
 # as if just read (Tesco, 28 Oct 2026, Contactless; five lines coming to £10.75 against a read total of £11.50; the
 # bananas to check; milk 21% dearer and eggs 12% cheaper than their six-month medians), in British English:
 #   review             "Review Receipt" as it opens: Store Details and the items with their price alerts
-#   review-edit        the same with the first line's editor open (Name, Qty, Unit Price, Category, Verified, Remove Item)
+#   review-edit        the same with the first line's editor open (Name, Quantity, Unit Price, Category, Verified, Remove Item)
 #   review-bottom      scrolled to the foot: the totals, "Items total … doesn't match" with Add Difference
 #   review-fallback    the review after the AI read failed: the fallback banner over Store Details
 #   review-checkoff    "Check off grocery items?" as Save Receipt asks it (its count and list set by the patch)
@@ -98,7 +98,7 @@
 #   event-details      the Event sheet on it (medium): Starts, the place, Open in Maps, Remove Event Details
 #   event-shared       the list as an editor's copy Aleesha shared, Sam and Jo on it too (signed out, it's treated as
 #                      this account's; no alerts prompt): the card's "2 going · 1 maybe"
-#   event-rsvp         its Event sheet at the large detent: Who's Coming, Your reply Going, Jo not replied
+#   event-rsvp         its Event sheet at the large detent: Who's Coming, Your Reply Going, Jo not replied
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_buyagain.patch stores receipts beside the gallery's Groceries, replacing them
 # on every launch, in British English: Tesco on 28 Oct 2026 (Semi Skimmed Milk, Sourdough Bread, 2 Free Range Eggs,
 # Bananas, Mature Cheddar, 3 Greek Yoghurt and a Clubcard Price saving of 50p: £12.80), Sainsbury's on 21 Oct (Whole
@@ -140,7 +140,7 @@
 #                          with no cost
 #   basket-empty           no baskets: "Track Basket Costs" and Create Basket
 #   basket-create          the Create Basket sheet as it opens over the tracker, the Quick Start template offered
-#   basket-create-template the same after "Use "Weekly Essentials" template": the name, "Items (10)" and ten chips
+#   basket-create-template the same after "Use “Weekly Essentials” Template": the name, "Items (10)" and ten chips
 #   basket-create-search   "mi" in "Search receipt items...": one match, 🥛 Milk (no keyboard)
 #   basket-detail          Weekly Essentials' detail at the top, 3M: £11.20, up 9% on 18 Aug's £10.24 (like for like:
 #                          the seven items Aldi priced), the chart's four points (£0–£15; 31 Aug to 12 Oct), the items
@@ -206,10 +206,10 @@
 #   shake-added            the first two chips added: "Done · 2 added"
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_schedule.patch sets the LOML list's schedule on every launch before More ▸
 # Schedule & Reminders opens (`schedule` itself needs no patch), in British English:
-#   schedule               nothing set: Repeat Off, Remind me to finish off
+#   schedule               nothing set: Repeat Off, Remind Me to Finish off
 #   schedule-weekly        resetting weekly on Mondays at 08:00, reminding at 07:30, with both footers
 #   schedule-once          a one-time reminder on 2 Nov 2026 at 18:00
-#   schedule-shared        as a member of a shared list sees it: no Recurring reset, the owner-only footnote
+#   schedule-shared        as a member of a shared list sees it: no Recurring Reset, the owner-only footnote
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_stores.patch opens Settings with Store Locations pushed, replacing the stores on
@@ -250,7 +250,7 @@
 # switch from the gallery; nothing is stored), in British English. The Settings ones go in CLEARLIST_IOS_OUT=docs/
 # ios-reference/settings, hint-list in components and hint-analytics in analytics:
 #   settings-aishortcuts       Settings with AI Shortcuts Pack pushed, at the top
-#   settings-aishortcuts-open  the same with AI Meal Planner's "How to set up" open
+#   settings-aishortcuts-open  the same with AI Meal Planner's "How to Set Up" open
 #   settings-aishortcuts-end   the same at its foot (Budget Check)
 #   hint-list                  the LOML list with its AI hint under the header (as after its first five opens: no mic tip)
 #   hint-analytics             the Analytics tab with its AI hint (no receipts)

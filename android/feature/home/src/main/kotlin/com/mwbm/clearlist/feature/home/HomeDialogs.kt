@@ -103,7 +103,7 @@ private fun PromptButton(
 }
 
 /**
- * `Archive "{name}"?` (ViewsHomeView.swift:522-544): a reason from [ClearList.archiveReasons], or none ("Archive"), or
+ * `Archive “{name}”?` (ViewsHomeView.swift:522-544): a reason from [ClearList.archiveReasons], or none ("Archive"), or
  * Cancel, under "Choose a reason (optional) — helps you organise your archive." iOS shows it as an action sheet.
  */
 @Composable
@@ -125,16 +125,20 @@ internal fun ArchiveReasonDialog(
     }
 }
 
-/** "Rename List" with the name in a "List name" field, Save and Cancel (ViewsHomeView.swift:546-556). */
+/**
+ * "Rename List" with the name in a "List name" field, Save and Cancel (ViewsHomeView.swift:546-556); for a template,
+ * from Templates' menu, "Rename Template" and "Template name".
+ */
 @Composable
 internal fun RenameDialog(
     current: String,
+    isTemplate: Boolean,
     onSave: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
     var text by remember { mutableStateOf(current) }
     Prompt(
-        stringResource(R.string.home_rename_title),
+        stringResource(if (isTemplate) R.string.home_rename_template_title else R.string.home_rename_title),
         onCancel,
         buttons = {
             PromptButton(stringResource(R.string.home_cancel), onCancel)
@@ -145,7 +149,7 @@ internal fun RenameDialog(
             value = text,
             onValueChange = { text = it },
             singleLine = true,
-            placeholder = { Text(stringResource(R.string.home_list_name)) },
+            placeholder = { Text(stringResource(if (isTemplate) R.string.home_template_name else R.string.home_list_name)) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave(text) }),
             modifier = Modifier.fillMaxWidth().testTag(RENAME_FIELD_TAG),
@@ -154,7 +158,7 @@ internal fun RenameDialog(
 }
 
 /**
- * "Start from Template" (iOS `StartFromTemplateAlert`, ViewsHomeView.swift:1607-1634): "Creates a new list with
+ * "Start List" (iOS `StartFromTemplateAlert`, ViewsHomeView.swift:1584-1612): "Creates a new list with
  * every item from {template}, ready to tick off.", a "List name" field holding the template's name, Cancel and
  * Start. [templateName] is read when the prompt opens, so it still reads right if sync removes the template.
  */
@@ -166,7 +170,7 @@ internal fun StartFromTemplateDialog(
 ) {
     var text by remember { mutableStateOf(templateName) }
     Prompt(
-        stringResource(R.string.home_start_from_template_title),
+        stringResource(R.string.home_start_list),
         onCancel,
         buttons = {
             PromptButton(stringResource(R.string.home_cancel), onCancel)
@@ -186,7 +190,7 @@ internal fun StartFromTemplateDialog(
     }
 }
 
-/** `Clear collected items from "{name}"?` → "Clear {n} Collected" (destructive) or Cancel (ViewsHomeView.swift:558-573). */
+/** `Clear Collected Items from “{name}”?` → "Clear {n} Collected" (destructive) or Cancel (ViewsHomeView.swift:558-573). */
 @Composable
 internal fun ClearCollectedDialog(
     name: String,

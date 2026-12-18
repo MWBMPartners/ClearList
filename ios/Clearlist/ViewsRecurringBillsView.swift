@@ -74,7 +74,7 @@ struct RecurringBillsView: View {
         let amount = MinorUnits.text(template.amountMinor, code: template.currency)
         let second = template.paused
             ? "\(amount) · \(interval) · Paused"
-            : "\(amount) · \(interval) · next \(BillText.dateText(template.nextDue) ?? template.nextDue)"
+            : "\(amount) · \(interval) · Next \(BillText.dateText(template.nextDue) ?? template.nextDue)"
         return Button { editing = EditorRequest(template: template) } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -120,6 +120,11 @@ struct RecurringBillEditor: View {
                                                 people: QuickExpenseSheet.people(of: list.id)))
     }
 
+    private enum Field: Hashable { case name, amount }
+    @FocusState private var focus: Field?
+    /// The fields the person has been in, so a fresh form isn't red.
+    @State private var visited: Set<Field> = []
+
     private var shared: SharedBills { SharedBills.shared }
     private var canEdit: Bool { template.map(shared.canManage) ?? shared.canCreateRecurrence(listID: list.id) }
 
@@ -140,6 +145,10 @@ struct RecurringBillEditor: View {
                 TextField("Rent", text: $form.name)
                     .accessibilityLabel("Name")
                     .accessibilityIdentifier("recurring-name")
+                    .focused($focus, equals: .name)
+                if problems.contains(.name) && visited.contains(.name) {
+                    FieldHint(text: ExpenseForm.nameHint, id: "recurring-name-hint")
+                }
                 HStack {
                     Text("Amount")
                     Spacer(minLength: 8)
@@ -150,6 +159,10 @@ struct RecurringBillEditor: View {
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Amount")
                         .accessibilityIdentifier("recurring-amount")
+                        .focused($focus, equals: .amount)
+                }
+                if problems.contains(.amount) && (visited.contains(.amount) || !form.amountText.isEmpty) {
+                    FieldHint(text: ExpenseForm.amountHint(currency: form.currency), id: "recurring-amount-hint")
                 }
                 NavigationLink {
                     CurrencyPickerView(selection: $form.currency)
@@ -178,7 +191,7 @@ struct RecurringBillEditor: View {
             .styledRow()
             Section {
                 ForEach($form.people) { $person in personRow($person) }
-                Button { showAddGuest = true } label: { Label("Add Guest", systemImage: "person.badge.plus") }
+                Button { showAddGuest = true } label: { Label("Add Guest…", systemImage: "person.badge.plus") }
                     .accessibilityIdentifier("recurring-add-guest")
                 Picker("Split", selection: $form.byShares) {
                     Text("Equally").tag(false)
@@ -202,6 +215,7 @@ struct RecurringBillEditor: View {
             }
         }
         .styledList()
+        .onChange(of: focus) { old, _ in if let old { visited.insert(old) } }
         .disabled(!canEdit)
         .navigationTitle(template == nil ? "New Recurring Bill" : "Edit Recurring Bill")
         #if canImport(UIKit)
@@ -229,7 +243,7 @@ struct RecurringBillEditor: View {
             }
             Button("Cancel", role: .cancel) { guestName = "" }
         }
-        .alert("Delete this recurring bill?", isPresented: $showDelete) {
+        .alert("Delete This Recurring Bill?", isPresented: $showDelete) {
             Button("Delete", role: .destructive) { delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -318,7 +332,7 @@ struct RecurringBillEditor: View {
             dismiss()
             onDone()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 
@@ -329,7 +343,7 @@ struct RecurringBillEditor: View {
             dismiss()
             onDone()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = ErrorText.message(for: error)
         }
     }
 }

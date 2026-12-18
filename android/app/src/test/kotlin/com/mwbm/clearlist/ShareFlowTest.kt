@@ -44,7 +44,7 @@ import javax.inject.Inject
 
 /**
  * The share target on the app's Hilt graph (M13b; iOS ClearlistShare): text shared from another app reaches
- * "Add to Clearlist", whose Add puts the items on the grocery list in the app's Room store, and a booking's Create
+ * "Add to ClearList", whose Add puts the items on the grocery list in the app's Room store, and a booking's Create
  * Packing List makes the trip and its list.
  */
 @HiltAndroidTest
@@ -130,8 +130,8 @@ class ShareFlowTest {
     fun `shared items go on the grocery list`() {
         scenario = ActivityScenario.launch(share("Milk, Eggs"))
         waitFor { shown("share-add") && shown("share-item-name-1") }
-        // iOS's title (ShareView.swift:183), not the share sheet's "Share List" from another module.
-        assertTrue(shows("Add to Clearlist"))
+        // iOS's title (ShareView.swift:189), not the share sheet's "Share List" from another module.
+        assertTrue(shows("Add to ClearList"))
         compose.onNodeWithTag("share-add").performClick()
         waitFor { runBlocking { store.items(groceries.key) }.size == 3 }
         val added = runBlocking { store.items(groceries.key) }.sortedBy { it.sortOrder }
@@ -175,8 +175,11 @@ class ShareFlowTest {
     fun `a pdf is offered to the app's share target`() {
         val targets = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("application/pdf"), 0)
         assertEquals(listOf(ShareActivity::class.java.name), targets.map { it.activityInfo.name })
-        // A photo isn't: only text, a link and one PDF.
-        assertTrue(context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/jpeg"), 0).isEmpty())
+        // A photo is too, now (the Smart Inbox, A-02): it is saved with smart filing on, and says so when it is off.
+        val photo = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/jpeg"), 0)
+        assertEquals(listOf(ShareActivity::class.java.name), photo.map { it.activityInfo.name })
+        // Other files are not.
+        assertTrue(context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("video/mp4"), 0).isEmpty())
     }
 
     @Test

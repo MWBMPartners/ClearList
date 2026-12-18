@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -47,13 +48,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,10 +89,12 @@ import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
+import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RsvpStatus
@@ -107,6 +112,7 @@ import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.shopping.StartShopping
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -136,6 +142,8 @@ public class ListDetailActions(
     public val clearCollected: () -> Unit = {},
     public val saveBudget: (text: String) -> Unit = {},
     public val removeBudget: () -> Unit = {},
+    /** More ▸ "Rename" (not on a view-only copy): "Rename List"'s Save, trimmed; a blank name changes nothing. */
+    public val renameList: ((name: String) -> Unit)? = null,
     /** The people filter bar's choice (iOS `personFilter`). */
     public val setFilter: (PersonFilter) -> Unit = {},
     /** Gives an item to someone, or to nobody with null (the row's person button, its menu). */
@@ -155,6 +163,8 @@ public class ListDetailActions(
      * when nothing was added (the text is then kept).
      */
     public val addItem: (name: String, category: AisleCategory?, amount: AmountDefault?) -> Boolean = { _, _, _ -> false },
+    /** The add bar's submit, which reads an amount typed with the name (F3 §1); false when nothing was added. */
+    public val addTyped: (text: String) -> Boolean = { addItem(it, null, null) },
     /** The add bar's text changed from the first to the second; a multi-item paste returns its names for Bulk Add. */
     public val typed: (old: String, new: String) -> List<String>? = { _, _ -> null },
     public val addReceiptVariant: (name: String) -> Boolean = { false },
@@ -184,7 +194,7 @@ public class ListDetailActions(
     public val editSchedule: (change: (list: ClearList, now: Instant) -> ClearList) -> Unit = {},
     /** The Event sheet's Done or Remove Event Details, with its form. */
     public val saveEvent: (EventForm) -> Unit = {},
-    /** "Your reply" on a shared list's event; null takes it back. */
+    /** "Your Reply" on a shared list's event; null takes it back. */
     public val replyToEvent: (RsvpStatus?) -> Unit = {},
     /** "Open in Maps": the place, in a maps app. */
     public val openMaps: (place: String) -> Unit = {},
@@ -263,9 +273,15 @@ public fun ListDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onStartFromTemplate: (() -> Unit)? = null,
-    itemDetail: @Composable (listId: UUID, itemId: UUID, renaming: Boolean, onDismiss: () -> Unit) -> Unit =
-        { listId, itemId, renaming, onDismiss ->
-            ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss, startsRenaming = renaming)
+    itemDetail: @Composable (
+        listId: UUID,
+        itemId: UUID,
+        renaming: Boolean,
+        deleteWithUndo: (ListItem) -> Boolean,
+        onDismiss: () -> Unit,
+    ) -> Unit =
+        { listId, itemId, renaming, deleteWithUndo, onDismiss ->
+            ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss, startsRenaming = renaming, deleteWithUndo = deleteWithUndo)
         },
     shareSheet: @Composable (listId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { listId, onDismiss, onLeave ->
         ShareListSheet(shareListViewModel(listId), onDismiss, onLeave)
@@ -313,7 +329,7 @@ public fun ListDetailScreen(
     settlementRoute: @Composable (listId: UUID, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
     /** A bill's claim screen (iOS `BillClaimView(ref:)`): the pick banner's Pick, a saved bill, a notification's. */
     billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
-    /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
+    /** The caller shows something over this screen (the template's Start List prompt): a shake does nothing. */
     callerPresenting: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -335,6 +351,16 @@ public fun ListDetailScreen(
     }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
+    // F3 §17 (iOS `focusAddBar`): a list just made in New List gives its add bar the keyboard, once, after the screen's
+    // entrance settles (as a new trip's agenda does, F2 §1.2).
+    var focusAddBar by remember { mutableStateOf(false) }
+    val openedId = state.content?.list?.id
+    LaunchedEffect(openedId) {
+        if (openedId != null && TripStart.takeFresh(openedId)) {
+            delay(FRESH_FOCUS_DELAY_MILLIS)
+            focusAddBar = true
+        }
+    }
     // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
     // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:560-564).
     AskForNotifications(state.content?.list?.isSharedRemotely == true)
@@ -390,6 +416,7 @@ public fun ListDetailScreen(
                 clearCollected = viewModel::clearCollected,
                 saveBudget = { viewModel.saveBudget(it) },
                 removeBudget = viewModel::removeBudget,
+                renameList = viewModel::renameList,
                 setFilter = viewModel::setFilter,
                 assign = viewModel::assign,
                 assignToSomeoneElse = viewModel::assignToSomeoneElse,
@@ -398,6 +425,7 @@ public fun ListDetailScreen(
                 addPerson = viewModel::addPerson,
                 takeTurns = viewModel::takeTurns,
                 addItem = viewModel::addItem,
+                addTyped = viewModel::addTyped,
                 typed = viewModel::typed,
                 addReceiptVariant = viewModel::addReceiptVariant,
                 addBoughtTogether = viewModel::addBoughtTogether,
@@ -481,6 +509,7 @@ public fun ListDetailScreen(
         shakeSheet = shakeSheet,
         listensForShakes = listensForShakes,
         presentingOver = presentingOver,
+        initialFocus = focusAddBar && state.content?.isReadOnly == false,
         aiHint = aiHint,
         bills = bills,
     )
@@ -488,7 +517,8 @@ public fun ListDetailScreen(
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
         key(itemId) {
-            itemDetail(listId, itemId, renameItemId == itemId.toString()) {
+            // Item Details' Delete Item goes the swipe's way, with the list's Undo toast (iOS `onDelete`).
+            itemDetail(listId, itemId, renameItemId == itemId.toString(), viewModel::deleteItem) {
                 detailItemId = null
                 renameItemId = null
             }
@@ -615,6 +645,8 @@ internal fun ListDetailScreen(
     // Each toast arrives with the success haptic, as iOS's `showTemplateToast` plays it.
     LaunchedEffect(state.toast) { if (state.toast != null) haptics(ClearlistHaptic.SUCCESS) }
     var askingBudget by remember { mutableStateOf(false) }
+    // More ▸ Rename (iOS `showRename`).
+    var renaming by rememberSaveable { mutableStateOf(false) }
     var askingClear by remember { mutableStateOf(false) }
     var askingClearAssignments by remember { mutableStateOf(false) }
     // The item "Someone Else…" was picked for (iOS `itemForNewPerson`).
@@ -695,6 +727,7 @@ internal fun ListDetailScreen(
             showingSchedule ||
             showingLook ||
             askingBudget ||
+            renaming ||
             askingClear ||
             askingClearAssignments ||
             someoneElseFor != null ||
@@ -710,6 +743,7 @@ internal fun ListDetailScreen(
             onTextChange = setText,
             onFocusChange = { focused = it },
             onAdd = { name, category, amount -> if (actions.addItem(name, category, amount)) added() },
+            onSubmit = { if (actions.addTyped(text)) added() },
             onAddReceiptVariant = { if (actions.addReceiptVariant(it)) added() },
             onAddBoughtTogether = { if (actions.addBoughtTogether(it)) haptics(ClearlistHaptic.SUCCESS) },
             onMore = { sheet = AddSheet.More },
@@ -728,6 +762,7 @@ internal fun ListDetailScreen(
                 actions,
                 bills,
                 onSetBudget = { askingBudget = true },
+                onRename = { renaming = true },
                 onClearCollected = { askingClear = true },
                 onClearAssignments = { askingClearAssignments = true },
                 onShareOut = { sharingOut = ShareOutChoices() },
@@ -738,8 +773,12 @@ internal fun ListDetailScreen(
                 initialSortMenuOpen = initialSortMenuOpen,
             )
             ListDetailHeader(content, actions.onShare)
-            // iOS `AIHintBanner` (ViewsListDetailView.swift:433-436): Siri's words, Android's assistant (an owner decision).
-            if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
+            // iOS `AIHintBanner` (ViewsListDetailView.swift:436-442): Siri's words, Android's assistant (an owner decision). The
+            // phrase adds to the grocery list, so only a grocery list this user can add to shows it.
+            val list = content.list
+            if (aiHint && list.listType == ListType.GROCERY && !list.isTemplate && !content.isReadOnly) {
+                AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
+            }
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
@@ -895,6 +934,10 @@ internal fun ListDetailScreen(
             onDismiss = { askingBudget = false },
         )
     }
+    val rename = actions.renameList
+    if (renaming && rename != null) {
+        RenameListAlert(content.list.name, content.list.isTemplate, onSave = rename, onDismiss = { renaming = false })
+    }
     someoneElseFor?.let { itemId ->
         // Giving it out plays the light haptic, as the person button's own choices do (iOS `assign`, :1466-1470).
         SomeoneElseAlert(
@@ -982,6 +1025,7 @@ private fun TopBar(
     actions: ListDetailActions,
     bills: ListBills,
     onSetBudget: () -> Unit,
+    onRename: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
@@ -1049,6 +1093,7 @@ private fun TopBar(
                         actions,
                         bills,
                         onSetBudget,
+                        onRename,
                         onClearCollected,
                         onClearAssignments,
                         onShareOut,
@@ -1076,12 +1121,12 @@ private fun TopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067): Clear Collected, Sort By and Reorder Items, Icon & Colour,
- * Import Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Add Event Details or
- * Event Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns
- * (once two people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a
- * template) or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or
- * Unmute Alerts; Schedule & Reminders (with ✓ once set) before the event.
+ * More (iOS `moreMenu`, ViewsListDetailView.swift:1183-1346): Sort By and Reorder Items, Rename, Icon & Colour, Import
+ * Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Schedule & Reminders ("On" under
+ * it once set) and Add Event Details or Event Details (not on a template or a view-only copy), Share Out Items… (off with
+ * nothing left to get) and Take Turns (once two people have items), Save Copy as Template (not on a template), and
+ * on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts; then, last and on their own,
+ * Clear Collected and Clear Who's Getting What (once anything is someone's).
  */
 @Composable
 private fun MoreMenu(
@@ -1092,6 +1137,7 @@ private fun MoreMenu(
     actions: ListDetailActions,
     bills: ListBills,
     onSetBudget: () -> Unit,
+    onRename: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
@@ -1115,17 +1161,7 @@ private fun MoreMenu(
                 }
         } else {
             buildList {
-                if (content.offersClearCollected) {
-                    add(
-                        MenuEntry(
-                            stringResource(R.string.menu_clear_collected, content.collectedCount),
-                            "checkmark.circle.badge.xmark",
-                            destructive = true,
-                            onClick = onClearCollected,
-                        ),
-                    )
-                }
-                add(MenuEntry(sortTitle, "arrow.up.arrow.down", divided = true, subtitle = content.sortOrder.label) { sorting = true })
+                add(MenuEntry(sortTitle, "arrow.up.arrow.down", subtitle = content.sortOrder.label) { sorting = true })
                 if (content.offersReorder) {
                     add(
                         MenuEntry(stringResource(R.string.menu_reorder), "arrow.up.arrow.down.circle") {
@@ -1133,15 +1169,26 @@ private fun MoreMenu(
                         },
                     )
                 }
-                // Icon & Colour, Import Recipe, Scan Receipt and the budget, one section, not on a view-only copy.
+                // Rename, Icon & Colour, Import Recipe, Scan Receipt and the budget, one section, not on a view-only copy.
                 val lookStart = size
                 if (!content.isReadOnly) {
+                    if (actions.renameList != null) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_rename_list),
+                                "pencil",
+                                divided = true,
+                                tag = "list-rename",
+                                onClick = onRename,
+                            ),
+                        )
+                    }
                     if (actions.setListKind != null && actions.setListColour != null) {
                         add(
                             MenuEntry(
                                 stringResource(R.string.menu_icon_colour),
                                 ListIcon.symbol(content.list.emoji, content.list.listType),
-                                divided = true,
+                                divided = size == lookStart,
                                 onClick = onOpenLook,
                             ),
                         )
@@ -1228,14 +1275,22 @@ private fun MoreMenu(
                 }
                 // Schedule & Reminders and the event, one section.
                 if (content.offersSchedule) {
-                    val title = stringResource(if (content.hasSchedule) R.string.menu_schedule_set else R.string.menu_schedule)
-                    add(MenuEntry(title, "bell.badge", divided = true, onClick = onOpenSchedule))
+                    val on = if (content.hasSchedule) stringResource(R.string.menu_schedule_on) else null
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_schedule),
+                            "bell.badge",
+                            divided = true,
+                            subtitle = on,
+                            onClick = onOpenSchedule,
+                        ),
+                    )
                 }
                 if (content.offersEventDetails) {
                     val title = stringResource(if (content.hasEventDetails) R.string.menu_event else R.string.menu_add_event)
                     add(MenuEntry(title, "calendar", divided = !content.offersSchedule, onClick = onOpenEvent))
                 }
-                // Who's getting what: Share Out, Take Turns and Clear, one section.
+                // Who's getting what: Share Out and Take Turns, one section (its Clear is with the clears, last).
                 if (content.offersShareOut) {
                     add(
                         MenuEntry(
@@ -1249,16 +1304,6 @@ private fun MoreMenu(
                 }
                 if (content.takeTurnsPlan != null) {
                     add(MenuEntry(stringResource(R.string.menu_take_turns), "arrow.triangle.2.circlepath", onClick = actions.takeTurns))
-                }
-                if (content.offersClearAssignments) {
-                    add(
-                        MenuEntry(
-                            stringResource(R.string.menu_clear_assignments),
-                            "person.crop.circle.badge.xmark",
-                            destructive = true,
-                            onClick = onClearAssignments,
-                        ),
-                    )
                 }
                 // "Make This a Trip" and "Add to Trip…" (ViewsListDetailView.swift:1278-1291, `tripActionsShown`, `addToTripShown`).
                 val list = content.list
@@ -1285,23 +1330,10 @@ private fun MoreMenu(
                         add(MenuEntry(stringResource(R.string.list_add_to_trip), "suitcase", tag = "list-add-to-trip", onClick = open))
                     }
                 }
-                // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
+                // A list with items saves a copy; a template starts a list from its banner's Start List, in plain sight.
                 val sectionStart = size
-                val startFromTemplate = actions.onStartFromTemplate
                 val saveCopy = actions.onSaveCopyAsTemplate
-                if (content.list.isTemplate) {
-                    if (startFromTemplate != null) {
-                        add(
-                            MenuEntry(
-                                stringResource(R.string.menu_start_from_template),
-                                "plus.square.on.square",
-                                divided = true,
-                                enabled = !content.isEmpty,
-                                onClick = startFromTemplate,
-                            ),
-                        )
-                    }
-                } else if (saveCopy != null && !content.isEmpty) {
+                if (!content.list.isTemplate && saveCopy != null && !content.isEmpty) {
                     add(MenuEntry(stringResource(R.string.menu_save_as_template), "doc.on.doc", divided = true, onClick = saveCopy))
                 }
                 // The same section on a shared list: its feed, and this member's alerts.
@@ -1325,6 +1357,30 @@ private fun MoreMenu(
                             ) { setMuted(!alertsMuted) },
                         )
                     }
+                }
+                // The clears, last and on their own (ViewsListDetailView.swift:1325-1340): each asks first.
+                val clearsStart = size
+                if (content.offersClearCollected) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_clear_collected, content.collectedCount),
+                            "checkmark.circle.badge.xmark",
+                            divided = true,
+                            destructive = true,
+                            onClick = onClearCollected,
+                        ),
+                    )
+                }
+                if (content.offersClearAssignments) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_clear_assignments),
+                            "person.crop.circle.badge.xmark",
+                            divided = size == clearsStart,
+                            destructive = true,
+                            onClick = onClearAssignments,
+                        ),
+                    )
                 }
             }
         }
@@ -1391,6 +1447,50 @@ private fun GlassButton(
 }
 
 /**
+ * More ▸ Rename (iOS `showRename`, F3 §3): "Rename List" with the name in a "List name" field, Save and Cancel, as the
+ * long press on Lists has it (ViewsHomeView.swift:546-556); on a template, "Rename Template" and "Template name"
+ * (ViewsListDetailView.swift:527-528). Return saves too.
+ */
+@Composable
+private fun RenameListAlert(
+    current: String,
+    isTemplate: Boolean,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    val save = {
+        onSave(name)
+        onDismiss()
+    }
+    val heading = stringResource(if (isTemplate) R.string.rename_template_alert_title else R.string.rename_alert_title)
+    val prompt = stringResource(if (isTemplate) R.string.rename_template_alert_field else R.string.rename_alert_field)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(heading) },
+        text = {
+            OutlinedTextField(
+                name,
+                { name = it },
+                placeholder = { Text(prompt) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                modifier = Modifier.testTag(RENAME_LIST_FIELD_TAG),
+            )
+        },
+        confirmButton = { TextButton(save) { Text(stringResource(R.string.rename_alert_save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The "List name" field of More ▸ Rename. */
+internal const val RENAME_LIST_FIELD_TAG: String = "list-rename-name"
+
+/** A new list's add bar asks for the keyboard once its screen's push has settled (iOS `AddItemPanel`'s 450 ms). */
+private const val FRESH_FOCUS_DELAY_MILLIS = 450L
+
+/**
  * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is
  * one, Cancel.
  */
@@ -1439,7 +1539,7 @@ private fun BudgetAlert(
     )
 }
 
-/** "Clear 3 collected items?" (ViewsListDetailView.swift:598-609), saying whether it's for everyone on the list. */
+/** "Clear Collected Items?" → "Clear 3 Collected" (ViewsListDetailView.swift:614-626), saying whether it's for everyone on the list. */
 @Composable
 private fun ClearCollectedAlert(
     count: Int,
@@ -1450,13 +1550,13 @@ private fun ClearCollectedAlert(
     val red = ClearlistTheme.tokens.system.red
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(pluralStringResource(R.plurals.clear_collected_title, count, count)) },
+        title = { Text(stringResource(R.string.clear_collected_title)) },
         text = { Text(stringResource(if (isShared) R.string.clear_collected_shared else R.string.clear_collected_personal)) },
         confirmButton = {
             TextButton({
                 onConfirm()
                 onDismiss()
-            }) { Text(stringResource(R.string.clear_collected_confirm), color = red) }
+            }) { Text(stringResource(R.string.clear_collected_confirm, count), color = red) }
         },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

@@ -24,7 +24,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.network.DisplayNames
-import com.mwbm.clearlist.core.network.NetworkErrorText
+import com.mwbm.clearlist.core.network.ErrorText
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -131,10 +131,10 @@ class DisplayNamePromptTest {
         compose.onNodeWithTag(NAME_FIELD_TAG).performTextInput("Sam")
         button("Save").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(NetworkErrorText.CONNECTION_LOST).assertIsDisplayed()
+        compose.onNodeWithText(ErrorText.CONNECTION).assertIsDisplayed()
         compose.onNodeWithText("What should others call you?").assertIsDisplayed()
         assertEquals(0, shared)
         compose.onNodeWithTag(NAME_FIELD_TAG).performTextInput("!")
-        compose.onNodeWithText(NetworkErrorText.CONNECTION_LOST).assertDoesNotExist()
+        compose.onNodeWithText(ErrorText.CONNECTION).assertDoesNotExist()
     }
 }

@@ -8,11 +8,12 @@ import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
 import com.mwbm.clearlist.core.featureslogic.ReceiptParser
 import com.mwbm.clearlist.core.featureslogic.ReceiptQuantity
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.BillResponse
-import com.mwbm.clearlist.core.network.ClaudeReceiptError
+import com.mwbm.clearlist.core.network.RedactionAttachment
 import com.mwbm.clearlist.core.network.ScanLimitError
 import com.mwbm.clearlist.core.network.SupabaseBill
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -40,8 +41,9 @@ public data class BillScanOutcome(
  */
 public class BillScanner(
     private val auth: AuthClient,
-    private val parseBill: suspend (base64: String, currencyHint: String?) -> BillResponse,
+    private val parseBill: suspend (base64: String, currencyHint: String?, redaction: RedactionAttachment?) -> BillResponse,
     private val allowance: ScanAllowance,
+    private val redaction: PhotoRedaction,
     /** The device's currency (Settings ▸ Currency): the hint, and OCR's currency. */
     private val currency: () -> String,
     private val clock: () -> Instant = Instant::now,
@@ -57,22 +59,28 @@ public class BillScanner(
      * Reads [photo] as a bill (iOS `scan(image:)`, :90-117): signed in, through parse-receipt's bill mode (recording the
      * allowance it reports), then on-device OCR when that fails; signed out, OCR only.
      */
-    public suspend fun scan(photo: ReceiptPhoto): BillScanOutcome {
+    public suspend fun scan(
+        photo: ReceiptPhoto,
+        onDeviceOnly: Boolean = false,
+    ): BillScanOutcome {
         val code = currency()
         return outcome(
-            signedIn = auth.isAuthenticated,
+            signedIn = auth.isAuthenticated && !onDeviceOnly,
             ai = {
-                val jpeg = photo.uploadJpeg() ?: throw ClaudeReceiptError.ImageEncodingFailed()
-                val lease = auth.accountLease
-                val response =
-                    try {
-                        parseBill(Base64.getEncoder().encodeToString(jpeg), code)
-                    } catch (limit: ScanLimitError) {
-                        allowance.record(limit.balance, lease)
-                        throw limit
-                    }
-                if (response.balance != null) allowance.record(response.balance, lease) else allowance.refreshLater()
-                draft(response.bill, code)
+                // Painted over on the device first (GDPR sweep DV-02): the unpainted bitmap is never encoded or sent, and a
+                // photo that can't be painted ends the AI read, so the device's own text reads the bill.
+                redaction.scan(photo::redactable) { upload ->
+                    val lease = auth.accountLease
+                    val response =
+                        try {
+                            parseBill(Base64.getEncoder().encodeToString(upload.jpeg), code, upload.attachment)
+                        } catch (limit: ScanLimitError) {
+                            allowance.record(limit.balance, lease)
+                            throw limit
+                        }
+                    if (response.balance != null) allowance.record(response.balance, lease) else allowance.refreshLater()
+                    draft(response.bill, code)
+                }
             },
             ocr = {
                 val lines = photo.recognisedLines()
@@ -122,8 +130,8 @@ public class BillScanner(
          * The line shown when the AI path failed and OCR read the bill instead (iOS `fallbackMessage(for:)`,
          * ServicesBillScanService.swift:53-65): a refusal of the bill reader (too large, no lines, declined) as the server
          * wrote it, since it is already written for people, not "Supabase error 422: …"; else the error's own words (a scan
-         * limit's with its reset date, an account being deleted, an older server's `BillScanError.Unavailable`), or the
-         * network's.
+         * limit's with its reset date, an account being deleted, an older server's `BillScanError.Unavailable`), or one
+         * plain sentence for anything that wasn't written for people ([ReceiptScanErrorText]).
          */
         public fun fallbackMessage(error: Throwable): String =
             if (error is SupabaseError.Http &&

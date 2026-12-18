@@ -29,7 +29,7 @@ diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesSt
 +/// AI & Automation's screens, for reference screenshots only (`-ClearlistGallery <screen>`), drawn as with AI &
 +/// Automation on (the hints read the switch from the gallery, nothing is stored):
 +///   settings-aishortcuts       Settings with AI Shortcuts Pack pushed, at the top
-+///   settings-aishortcuts-open  the same with AI Meal Planner's "How to set up" open
++///   settings-aishortcuts-open  the same with AI Meal Planner's "How to Set Up" open
 +///   settings-aishortcuts-end   the same at its foot (Budget Check)
 +///   hint-list                  the LOML list with its AI hint under the header (as after its first five opens: no mic tip)
 +///   hint-analytics             the Analytics tab with its AI hint (no receipts)
@@ -66,8 +66,8 @@ diff -ru a/ios/Clearlist/ViewsAIShortcutsPackView.swift b/ios/Clearlist/ViewsAIS
              }
  
              // Setup steps
--            DisclosureGroup("How to set up") {
-+            DisclosureGroup("How to set up", isExpanded: $expanded) {
+-            DisclosureGroup("How to Set Up") {
++            DisclosureGroup("How to Set Up", isExpanded: $expanded) {
                  VStack(alignment: .leading, spacing: 6) {
                      ForEach(Array(concept.setupSteps.enumerated()), id: \.offset) { i, step in
                          HStack(alignment: .top, spacing: 8) {

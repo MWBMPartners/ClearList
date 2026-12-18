@@ -48,5 +48,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: 'android/**/build/reports/'
+          # The reports, and Roborazzi's actual and compare images for a screenshot that differs (they are recorded
+          # on Linux here, which a Mac can't reproduce for the ar-XB screens).
+          path: |
+            android/**/build/reports/
+            android/**/build/outputs/roborazzi/
           retention-days: 14

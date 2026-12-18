@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -137,7 +138,7 @@ internal class BuyAgainActions(
 /**
  * The sheet for [state]: once read, "No List to Add To" when a receipt's Buy Again has no list to add to, else Buy
  * Again at the medium and large detents with a grabber, Cancel and the inline title (iOS `NavigationStack`): the
- * receipt picker, the lines or "All items already on list", Add; or "No Receipts Yet". [initialDetent] opens it as
+ * receipt picker, the lines or "Nothing New to Add", Add; or "No Receipts Yet". [initialDetent] opens it as
  * screenshots need it.
  */
 @Composable
@@ -255,8 +256,9 @@ private fun BottomClearance(color: Color) {
 }
 
 /**
- * The receipt picker (iOS `receiptPicker`): a row of 80-wide cards scrolling sideways, each the store's emoji, name and
- * date; the chosen one washed and ringed in the accent, the others on the style's field colour.
+ * The receipt picker (iOS `receiptPicker`): a row of cards at least 80 wide (as wide as the store's name needs)
+ * scrolling sideways, each the store's emoji, name and date; the chosen one washed and ringed in the accent, the
+ * others on the style's field colour.
  */
 @Composable
 private fun ReceiptPicker(
@@ -277,12 +279,12 @@ private fun ReceiptPicker(
             val shape = RoundedCornerShape(10.dp)
             Column(
                 Modifier
-                    .width(80.dp)
+                    .widthIn(min = 80.dp)
                     .clip(shape)
                     .background(if (chosen) accent.copy(alpha = 0.12f) else ClearlistTheme.colors.field, shape)
                     .border(1.5.dp, if (chosen) accent else Color.Transparent, shape)
                     .selectable(chosen, interactionSource = null, indication = ripple(), role = Role.Button) { actions.choose(receipt) }
-                    .padding(vertical = 8.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
                     .testTag(BuyAgainTags.receipt(receipt.storeName)),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -296,7 +298,7 @@ private fun ReceiptPicker(
                 )
                 BasicText(
                     dates.format(receipt.receiptDate.atZone(ZoneId.systemDefault())),
-                    style = appText(10f, SystemLabel.secondary()),
+                    style = appText(12f, SystemLabel.secondary()),
                     maxLines = 1,
                 )
             }
@@ -305,8 +307,8 @@ private fun ReceiptPicker(
 }
 
 /**
- * The lines to buy again (iOS `itemsList`): each the line's emoji, name and "Qty: N" when more than one, and its tick
- * (the accent's filled circle, or systemGray4's ring), divided from the next 64 in.
+ * The lines to buy again (iOS `itemsList`): each the line's emoji, name and "Quantity: N" when more than one, and its tick
+ * (the accent's filled circle, or a ring in the secondary text colour), divided from the next 64 in.
  */
 @Composable
 private fun Lines(
@@ -318,7 +320,7 @@ private fun Lines(
 ) {
     val form = state.form
     val available = form.availableItems
-    val gray4 = ClearlistTheme.tokens.system.gray4
+    val ring = ClearlistTheme.colors.textSecondary
     LazyColumn(modifier.fillMaxWidth().testTag(BuyAgainTags.ITEMS), state = list) {
         itemsIndexed(available, key = { _, item -> item.id }) { index, item ->
             val selected = form.isSelected(item)
@@ -342,7 +344,7 @@ private fun Lines(
                 }
                 // iOS swaps the tick inside `withAnimation(.spring(response: 0.25, dampingFraction: 0.7))`: a crossfade.
                 Crossfade(selected, animationSpec = TICK_SPRING, label = "tick") { ticked ->
-                    Symbol(if (ticked) "checkmark.circle.fill" else "circle", 22f, if (ticked) accent else gray4)
+                    Symbol(if (ticked) "checkmark.circle.fill" else "circle", 22f, if (ticked) accent else ring)
                 }
             }
             if (index < available.lastIndex) Divider(Modifier.padding(start = 64.dp))
@@ -353,8 +355,8 @@ private fun Lines(
 private val TICK_SPRING = ClearlistMotion.iosSpring<Float>(0.25, 0.7)
 
 /**
- * The foot (iOS `addButton`) on the style's surface: "N items added" in the accent once added, sliding up and fading
- * in, then "Add N Items to List", greyed and off with nothing ticked.
+ * The foot (iOS `addButton`) on the style's surface: "N items added" in the list's colour as text (`ListColors.ink`) once
+ * added, sliding up and fading in, then "Add N Items to List", greyed and off with nothing ticked.
  */
 @Composable
 private fun AddBar(
@@ -364,6 +366,7 @@ private fun AddBar(
 ) {
     val form = state.form
     val surface = ClearlistTheme.colors.surface
+    val ink = state.target?.accentColorHex?.let { ClearlistTheme.tokens.listColors(it).ink } ?: accent
     Column(Modifier.fillMaxWidth().background(surface)) {
         AnimatedVisibility(
             form.addedCount > 0,
@@ -374,7 +377,7 @@ private fun AddBar(
             BasicText(
                 pluralStringResource(R.plurals.buy_again_added, form.addedCount, form.addedCount),
                 Modifier.padding(bottom = 8.dp),
-                style = appText(13f, accent),
+                style = appText(13f, ink),
             )
         }
         AccentButton(
@@ -391,37 +394,53 @@ private fun AddBar(
 /** iOS `easeInOut(duration: 0.2)` on the added count. */
 private const val ADDED_MILLIS = 200
 
-/** "🧾 No Receipts Yet" (iOS `emptyState`). */
+/** "No Receipts Yet" (iOS `emptyState`, a `ContentUnavailableView`). */
 @Composable
 private fun NoReceipts(modifier: Modifier) {
-    Column(
-        modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        BasicText("🧾", style = appText(48f, SystemLabel.primary()))
-        BasicText(
-            stringResource(R.string.buy_again_no_receipts),
-            Modifier.semantics { heading() },
-            style = appText(18f, SystemLabel.primary(), FontWeight.SemiBold),
-        )
-        BasicText(
-            stringResource(R.string.buy_again_no_receipts_message),
-            style = appText(14f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
-        )
-    }
+    Unavailable(
+        "doc.text.viewfinder",
+        stringResource(R.string.buy_again_no_receipts),
+        stringResource(R.string.buy_again_no_receipts_message),
+        modifier,
+    )
 }
 
-/** "✅ All items already on list" (iOS `alreadyOnListState`). */
+/** "Nothing New to Add": everything on the receipt is on the list (iOS `alreadyOnListState`, a `ContentUnavailableView`). */
 @Composable
 private fun AllOnList(modifier: Modifier) {
+    Unavailable(
+        "checkmark.circle",
+        stringResource(R.string.buy_again_all_on_list),
+        stringResource(R.string.buy_again_all_on_list_message),
+        modifier,
+    )
+}
+
+/**
+ * The sheet's `ContentUnavailableView`s: the symbol, the title (a heading) and the description, centred a little above
+ * the middle, in the system font as SwiftUI sets it (buyagain-nolist-*.png).
+ */
+@Composable
+private fun Unavailable(
+    symbol: String,
+    title: String,
+    message: String,
+    modifier: Modifier,
+) {
     Column(
-        modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 13.dp),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BasicText("✅", style = appText(48f, SystemLabel.primary()))
-        BasicText(stringResource(R.string.buy_again_all_on_list), style = appText(16f, SystemLabel.secondary(), FontWeight.Medium))
+        Symbol(symbol, 46f, SystemLabel.secondary())
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            title,
+            Modifier.semantics { heading() },
+            style = systemFont(22f, SystemLabel.primary(), FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(message, style = systemFont(15f, SystemLabel.primary()).copy(textAlign = TextAlign.Center))
     }
 }
 
@@ -446,24 +465,12 @@ private fun NoListSheet(onDismiss: () -> Unit) {
                 },
             )
             // `ContentUnavailableView` sits a little above the middle (buyagain-nolist-*.png).
-            Column(
-                Modifier.weight(1f).fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 13.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Symbol("cart.badge.questionmark", 46f, SystemLabel.secondary())
-                Spacer(Modifier.height(14.dp))
-                BasicText(
-                    stringResource(R.string.buy_again_no_list),
-                    Modifier.semantics { heading() },
-                    style = systemFont(22f, SystemLabel.primary(), FontWeight.Bold).copy(textAlign = TextAlign.Center),
-                )
-                Spacer(Modifier.height(4.dp))
-                BasicText(
-                    stringResource(R.string.buy_again_no_list_message),
-                    style = systemFont(15f, SystemLabel.primary()).copy(textAlign = TextAlign.Center),
-                )
-            }
+            Unavailable(
+                "cart.badge.questionmark",
+                stringResource(R.string.buy_again_no_list),
+                stringResource(R.string.buy_again_no_list_message),
+                Modifier.weight(1f),
+            )
             BottomClearance(Color.Transparent)
         }
     }

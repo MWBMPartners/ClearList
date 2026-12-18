@@ -44,6 +44,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -67,7 +68,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
  * @param isMine the item is assigned to the user and still to get.
  * @param isCrossedOut the item is crossed out (iOS `ItemRow`, ViewsComponentsItemRow.swift:35-38, :54-100): the name is
  *   struck through in the text colour and everything but the checkbox and [assignControl] fades to [CrossOutFade] (they
- *   are live controls); it is never "mine".
+ *   are live controls), bar "Crossed out by …", which stays readable; it is never "mine".
  * @param link the item's link as a [LinkChip] before the quantity pill (iOS `onOpenLink` and `item.link`,
  *   ViewsComponentsItemRow.swift:90-95); none hides it. Like the checkbox it stays apart from the row's label.
  * @param labelledByRow the row around it has a label of its own ("Milk, details", iOS's `accessibilityLabel`), which
@@ -100,6 +101,8 @@ public fun ItemRow(
     val row = tokens.metrics.itemRow
     val compact = tokens.style == ClearlistStyle.COMPACT
     val base = tokens.listBaseColor(listColorHex)
+    // The list's colour as text, for "Yours" (`ListColors.ink`).
+    val ink = tokens.listColors(listColorHex).ink
     val checkedFade = tween<Color>(ClearlistDurations.ITEM_CHECKED_FADE, easing = ClearlistEasing.EaseInOut)
     val nameColor by animateColorAsState(if (isChecked) colors.textSecondary else colors.text, checkedFade, label = "item name")
     // A crossed-out row fades (0.45, or 0.7 under the system's high-contrast text); the strike carries the meaning.
@@ -185,7 +188,8 @@ public fun ItemRow(
                     )
                 }
             }
-            secondLine?.let { Box(Modifier.alpha(fade)) { SecondLine(it, base, words) } }
+            // The name carries the fade; "Crossed out by Sam" stays readable (faded, it was 1.7:1).
+            secondLine?.let { Box(Modifier.alpha(if (it is ItemSecondLine.CrossedOutBy) 1f else fade)) { SecondLine(it, ink, words) } }
         }
         // SwiftUI's Spacer(minLength: 6) between the text and what follows.
         Spacer(Modifier.width(6.dp))
@@ -216,16 +220,16 @@ public fun ItemRow(
 @Composable
 private fun SecondLine(
     line: ItemSecondLine,
-    base: Color,
+    ink: Color,
     words: Modifier,
 ) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    val red = tokens.system.red
+    val colors = ClearlistTheme.colors
+    // Overdue: orange as text (the system red was 3.6:1 on a card in light mode).
+    val overdue = WarningText.color()
     when (line) {
         is ItemSecondLine.Assignee -> {
             val me = line.person.isMe
-            val color = if (me) base else colors.textSecondary
+            val color = if (me) ink else colors.textSecondary
             val style = appText(12f, color, if (me) FontWeight.SemiBold else FontWeight.Normal)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(line.person, 14.dp)
@@ -240,7 +244,7 @@ private fun SecondLine(
                     BasicText(
                         stringResource(R.string.item_due_beside_person, it),
                         words,
-                        style = style.copy(color = if (line.isOverdue) red else colors.textSecondary),
+                        style = style.copy(color = if (line.isOverdue) overdue else colors.textSecondary),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -249,13 +253,13 @@ private fun SecondLine(
         }
         is ItemSecondLine.DueAndNote ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                line.dueText?.let { LabelText(it, "clock", if (line.isOverdue) red else colors.textSecondary, words) }
+                line.dueText?.let { LabelText(it, "clock", if (line.isOverdue) overdue else colors.textSecondary, words) }
                 if (line.note.isNotEmpty()) {
                     BasicText(
                         stringResource(if (line.dueText == null) R.string.item_note else R.string.item_note_beside_due, line.note),
                         words,
                         style = appText(12f, colors.textSecondary),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -273,7 +277,7 @@ private fun SecondLine(
             BasicText(
                 stringResource(R.string.item_crossed_out_by, line.name),
                 words,
-                style = appText(12f, colors.textTertiary),
+                style = appText(12f, colors.textSecondary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

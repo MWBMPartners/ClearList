@@ -85,7 +85,7 @@ public class AccountDeletion(
     }
 
     /**
-     * Deletes the account with Google's fresh [idToken] for [request]'s nonce. Failing, iOS's "Deletion could not be
+     * Deletes the account with Google's fresh [idToken] for [request]'s nonce. Failing, iOS's "Deletion couldn't be
      * completed…" with the reason (ViewsDeleteAccountView.swift:93-95), personal data named as Android keeps it.
      */
     public fun deleteWithGoogle(
@@ -125,9 +125,9 @@ public class AccountDeletion(
 
     public companion object {
         /**
-         * iOS's "Deletion could not be completed. Your personal device and iCloud data is preserved." Android wording:
+         * iOS's "Deletion couldn't be completed. Your personal device and iCloud data is preserved." Android wording:
          * no iCloud (as Settings' other account texts).
          */
-        public const val NOT_COMPLETED: String = "Deletion could not be completed. Your personal device data is preserved."
+        public const val NOT_COMPLETED: String = "Deletion couldn't be completed. Your personal device data is preserved."
     }
 }

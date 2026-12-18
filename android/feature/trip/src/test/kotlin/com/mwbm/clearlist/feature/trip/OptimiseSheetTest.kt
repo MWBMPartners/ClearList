@@ -83,7 +83,14 @@ class OptimiseSheetTest {
 
     private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
+    /** Optimise Day sits in the Day screen's More menu (`day-more`), as on iOS. */
+    private fun openDayMenu() {
+        compose.onNodeWithTag("day-more").performClick()
+        compose.waitForIdle()
+    }
+
     private fun openOptimise() {
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").performClick()
         compose.waitForIdle()
     }
@@ -98,16 +105,14 @@ class OptimiseSheetTest {
     fun testOptimiseDayShowsSavingAndUndo() {
         val harness = harness()
         show(harness)
+        compose.onNodeWithTag("day-map").assertExists() // next to the More menu
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").assertIsDisplayed()
-        assertEquals(
-            "Three plans can move, so the button shows",
-            "Optimise Day",
-            description(compose.onNodeWithTag("day-optimise").fetchSemanticsNode()),
-        )
-        compose.onNodeWithTag("day-map").assertExists() // next to the Map button
+        assertEquals("Three plans can move, so the menu offers it", "Optimise Day…", text("day-optimise"))
         assertEquals("The day starts in the seeded, deliberately bad order", original, dayOrder(harness))
 
-        openOptimise()
+        compose.onNodeWithTag("day-optimise").performClick()
+        compose.waitForIdle()
         val saved = checkNotNull(harness.optimise?.run).result.saved
         assertEquals("The minutes are floored", "Saves about ${TripText.duration((saved / 60).toInt())} of travel", text("optimise-saving"))
         val saving = text("optimise-saving")
@@ -124,7 +129,7 @@ class OptimiseSheetTest {
         assertNotEquals("The saving comes from a different order", original, proposed)
         assertEquals(original.toSet(), proposed.toSet())
         assertTrue(rows.drop(1).any { description(it)!!.endsWith(", moved") })
-        assertTrue("Untimed plans read any time", rows.drop(1).all { description(it)!!.contains(", any time") })
+        assertTrue("Untimed plans read no time", rows.drop(1).all { description(it)!!.contains(", no time") })
 
         // The footnotes: the rule, and the estimates (some or all of the times are straight-line guesses).
         assertEquals(
@@ -154,7 +159,10 @@ class OptimiseSheetTest {
         assertFalse("The toast goes", has("trip-undo-message"))
     }
 
-    /** iOS testKeepCurrentOrderAndCancelChangeNothing: Keep Current Order and Cancel change nothing. */
+    /**
+     * iOS testKeepCurrentOrderAndCancelChangeNothing: Keep Current Order changes nothing, and with the new order shown it is the way out:
+     * Cancel shows only while travel times load (the loading test below closes the sheet with it).
+     */
     @Test
     fun testKeepCurrentOrderAndCancelChangeNothing() {
         val harness = harness()
@@ -169,36 +177,48 @@ class OptimiseSheetTest {
 
         openOptimise()
         compose.onNodeWithTag("optimise-sheet").assertExists()
-        compose.onNodeWithTag("optimise-close").performClick()
+        compose.onNodeWithTag("optimise-saving").assertExists()
+        assertFalse("Keep Current Order is the way out: no Cancel beside it", has("optimise-close"))
+        compose.onNodeWithTag("optimise-cancel").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("day-optimise").assertExists()
+        compose.onNodeWithTag("day-more").assertExists()
         assertFalse(has("trip-undo-message"))
         assertFalse(has("optimise-sheet"))
         assertEquals(original, dayOrder(harness))
-        assertFalse("Cancelling applies nothing", harness.calls.any { it.startsWith("optimise applied") })
+        assertFalse("Keeping applies nothing", harness.calls.any { it.startsWith("optimise applied") })
     }
 
-    /** iOS testOptimiseButtonIsHiddenWithoutTwoMovablePlans: a day with fewer than two plans that can move has no button. */
+    /**
+     * iOS testOptimiseButtonIsHiddenWithoutTwoMovablePlans: a day with fewer than two plans that can move has no Optimise Day, and
+     * no one-item More menu either: Export Day to Calendar is a button in the bar, one tap.
+     */
     @Test
     fun testOptimiseButtonIsHiddenWithoutTwoMovablePlans() {
         show(harness(), offset = 0)
         compose.onNodeWithTag("day-map").assertExists()
+        compose.onNodeWithTag("day-export-calendar").assertIsDisplayed()
+        assertFalse("No one-item More menu", has("day-more"))
         assertFalse("The first day's plans are all timed, so there is nothing to optimise", has("day-optimise"))
     }
 
     @Test
     fun `the third day has the Optimise Day button`() {
         show(harness(), offset = 2)
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").assertExists()
+        // With two entries the menu stays; Optimise Day… asks (the sheet's choice), Export Day to Calendar opens the share sheet at once.
+        assertEquals("Export Day to Calendar", text("day-export-calendar"))
     }
 
     @Test
-    fun `the button sits between Map and Previous Day`() {
+    fun `the More menu with Optimise Day sits between Map and Previous Day`() {
         show(harness())
         val map = bounds("day-map")
-        val optimise = bounds("day-optimise")
+        val more = bounds("day-more")
         val previous = bounds("day-previous")
-        assertTrue(map.right <= optimise.left && optimise.right <= previous.left)
+        assertTrue(map.right <= more.left && more.right <= previous.left)
+        compose.onNodeWithTag("day-more").assertHeightIsAtLeast(40.dp)
+        openDayMenu()
         compose.onNodeWithTag("day-optimise").assertHeightIsAtLeast(40.dp)
     }
 
@@ -235,7 +255,9 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-close").performClick()
         compose.waitForIdle()
         assertFalse(has("optimise-sheet"))
+        assertFalse(has("trip-undo-message"))
         assertEquals(original, dayOrder(harness))
+        assertFalse("Cancelling applies nothing", harness.calls.any { it.startsWith("optimise applied") })
     }
 
     @Test
@@ -266,6 +288,7 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-already").assertExists()
         assertEquals("Your plans are already in the quickest order.", text("optimise-already"))
         assertFalse(has("optimise-saving") || has("optimise-apply") || has("optimise-cancel") || nodes("optimise-row-").isNotEmpty())
+        assertFalse("Done is the one way out: no Cancel beside it", has("optimise-close"))
         compose.onNodeWithTag("optimise-rules").assertExists()
         compose.onNodeWithTag("optimise-done").performClick()
         compose.waitForIdle()
@@ -352,7 +375,8 @@ class OptimiseSheetTest {
         assertTrue("Full width", apply.width > bounds("optimise-sheet").width * 0.8f)
         assertTrue("One under the other", apply.bottom <= keep.top)
         compose.onNodeWithTag("optimise-apply").assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithTag("optimise-close").assertIsDisplayed()
+        // Cancel shows only while travel times load: Keep Current Order is the way out here.
+        compose.onNodeWithTag("optimise-close").assertDoesNotExist()
         // The rows grow with the text and still read as one element each.
         assertEquals(4, nodes("optimise-row-").size)
     }
@@ -383,7 +407,7 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-apply").assertIsDisplayed()
     }
 
-    /** Right to left: Cancel is at the right edge, Use This Order first (rightmost), and the arrows at the row's start edge. */
+    /** Right to left: Use This Order first (rightmost), and the arrows at the row's start edge. */
     @Test
     fun `the sheet mirrors right to left`() {
         val harness = harness()
@@ -391,7 +415,6 @@ class OptimiseSheetTest {
         openResult()
         val sheet = bounds("optimise-sheet")
         val centre = (sheet.left + sheet.right) / 2
-        assertTrue("Cancel at the leading (right) edge", bounds("optimise-close").left > centre)
         assertTrue("Use This Order is the first, so the right-most", bounds("optimise-apply").left > bounds("optimise-cancel").left)
         val moved = nodes("optimise-moved-").first()
         assertTrue("The arrows are at the trailing (left) edge", moved.boundsInRoot.right < centre)
@@ -405,7 +428,27 @@ class OptimiseSheetTest {
         openResult()
         val sheet = bounds("optimise-sheet")
         val centre = (sheet.left + sheet.right) / 2
-        assertTrue(bounds("optimise-close").right < centre)
         assertTrue(nodes("optimise-moved-").first().boundsInRoot.left > centre)
+    }
+
+    /** Cancel shows only while travel times load; right to left it is at the leading (right) edge. */
+    @Test
+    fun `Cancel is at the right edge right to left while travel times load`() {
+        show(harness(loads = true), rtl = true)
+        openOptimise()
+        compose.onNodeWithTag("optimise-loading").assertExists()
+        val sheet = bounds("optimise-sheet")
+        val centre = (sheet.left + sheet.right) / 2
+        assertTrue("Cancel at the leading (right) edge", bounds("optimise-close").left > centre)
+    }
+
+    @Test
+    fun `Cancel is at the left edge by default while travel times load`() {
+        show(harness(loads = true))
+        openOptimise()
+        compose.onNodeWithTag("optimise-loading").assertExists()
+        val sheet = bounds("optimise-sheet")
+        val centre = (sheet.left + sheet.right) / 2
+        assertTrue(bounds("optimise-close").right < centre)
     }
 }

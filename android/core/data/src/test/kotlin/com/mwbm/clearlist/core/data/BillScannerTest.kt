@@ -9,6 +9,9 @@ import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.OcrLine
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
 import com.mwbm.clearlist.core.featureslogic.ParsedReceiptItem
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
+import com.mwbm.clearlist.core.featureslogic.PhotoRedactionRefused
+import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.BillScanError
@@ -16,6 +19,7 @@ import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.RedactPlan
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanLimitError
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -299,15 +303,26 @@ class BillScannerTest {
 
                     override suspend fun uploadJpeg(): ByteArray? = jpeg
 
+                    // Painted: the same three bytes stand for the painted JPEG; a photo that can't be encoded has no text.
+                    override suspend fun redactable(): RedactablePhoto? =
+                        jpeg?.let {
+                            object : RedactablePhoto {
+                                override val lines: List<String> = listOf("DISHOOM")
+
+                                override suspend fun paint(plan: RedactPlan): ByteArray = it
+                            }
+                        }
+
                     override suspend fun recognisedLines(): List<OcrLine> = emptyList()
                 }
             val hints = mutableListOf<String?>()
             val scanner =
-                BillScanner(auth, { base64, hint ->
+                BillScanner(auth, { base64, hint, redaction ->
                     hints += hint
                     assertEquals("AQID", base64)
-                    rpc.parseBill(base64, hint)
-                }, allowance, { "EUR" })
+                    assertEquals("DISHOOM", redaction?.ocrText)
+                    rpc.parseBill(base64, hint, redaction)
+                }, allowance, PhotoRedaction { RedactPlan(1, emptyList(), "0758d3e6bad84d88a95f4c36403d7d44") }, { "EUR" })
             val read = scanner.scan(photo)
             assertEquals("Dishoom Covent Garden", read.draft.merchant)
             assertNull(read.aiFallbackMessage)
@@ -318,7 +333,7 @@ class BillScannerTest {
             val fallback = scanner.scan(photo)
             assertEquals("EUR", fallback.draft.currency)
             assertEquals(emptyList(), fallback.draft.lines)
-            assertEquals("Could not compress the receipt image for upload.", fallback.aiFallbackMessage)
+            assertEquals(PhotoRedactionRefused.MESSAGE, fallback.aiFallbackMessage)
         }
 
     private fun body(request: Request) = Json.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8())

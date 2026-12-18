@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.ClaudeReceiptService
 import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
@@ -9,6 +10,7 @@ import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomReceiptStore
+import com.mwbm.clearlist.core.featureslogic.PhotoRedaction
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
 import com.mwbm.clearlist.core.network.AuthClient
@@ -48,7 +50,9 @@ object ReceiptScanModule {
         allowance: ScanAllowance,
         keys: AnthropicKeyStore,
         @IoDispatcher io: CoroutineDispatcher,
-    ): ReceiptAiSettings = ReceiptAiSettings(allowance, keys, io)
+        notice: AiScanNoticeStore,
+        auth: AuthClient,
+    ): ReceiptAiSettings = ReceiptAiSettings(allowance, keys, io, notice) { if (auth.isAuthenticated) auth.accountScope else null }
 
     @Provides
     @Singleton
@@ -64,7 +68,16 @@ object ReceiptScanModule {
         allowance: ScanAllowance,
         clock: Clock,
     ): ClaudeReceiptService =
-        ClaudeReceiptService(auth, { rpc.parseReceipt(it) }, keys, anthropic, allowance, clock::instant, ZoneId::systemDefault)
+        ClaudeReceiptService(
+            auth,
+            { image, redaction -> rpc.parseReceipt(image, redaction = redaction) },
+            keys,
+            anthropic,
+            allowance,
+            PhotoRedaction(rpc::redactPlan),
+            clock::instant,
+            ZoneId::systemDefault,
+        )
 
     @Provides
     @Singleton

@@ -1,0 +1,415 @@
+{
+  "note": "SIMULATED replies: what a careful model would return for each fixture. They are written by hand, not recorded from a model, so every number built on them is SIMULATED, not measured. Replace by a live run (BLOCKERS B4).",
+  "extract": {
+    "flight": {
+      "bookings": [
+        {
+          "kind": "flight",
+          "title": "Bluebird Airways",
+          "reference": "ZK4M9P",
+          "number": "BB 108",
+          "start": {
+            "date": "2027-03-20",
+            "time": "08:15",
+            "quote": "Departs: Sat 20 Mar 2027 08:15",
+            "place": "Edinburgh (EDI) Terminal 1",
+            "time_zone": "Europe/London"
+          },
+          "end": {
+            "date": "2027-03-20",
+            "time": "10:50",
+            "quote": "Arrives: Sat 20 Mar 2027 10:50",
+            "place": "Amsterdam Schiphol (AMS) Terminal 2",
+            "time_zone": "Europe/Amsterdam"
+          },
+          "price": {
+            "amount": 89.4,
+            "currency": "GBP",
+            "quote": "Total fare: £89.40"
+          }
+        }
+      ]
+    },
+    "flight-pdf": {
+      "bookings": [
+        {
+          "kind": "flight",
+          "title": "Bluebird Airways",
+          "reference": "ZK4M9P",
+          "number": "BB 108",
+          "start": {
+            "date": "2027-03-20",
+            "time": "08:15",
+            "quote": "Departs: 20 Mar 2027 08:15",
+            "place": "Edinburgh (EDI)",
+            "time_zone": "Europe/London"
+          },
+          "end": {
+            "date": "2027-03-20",
+            "time": "10:50",
+            "quote": "Arrives: 20 Mar 2027 10:50",
+            "place": "Amsterdam Schiphol (AMS)",
+            "time_zone": "Europe/Amsterdam"
+          },
+          "price": {
+            "amount": 89.4,
+            "currency": "GBP",
+            "quote": "Total fare: GBP 89.40"
+          }
+        }
+      ]
+    },
+    "hotel": {
+      "bookings": [
+        {
+          "kind": "hotel",
+          "title": "The Quay House, Falmouth",
+          "reference": "7740215",
+          "number": "",
+          "start": {
+            "date": "2027-04-09",
+            "time": "14:00",
+            "quote": "Check-in: Friday 9 April 2027, from 14:00",
+            "place": "The Quay House, Falmouth",
+            "time_zone": "Europe/London"
+          },
+          "end": {
+            "date": "2027-04-12",
+            "time": "10:30",
+            "quote": "Check-out: Monday 12 April 2027, until 10:30",
+            "place": "The Quay House, Falmouth",
+            "time_zone": "Europe/London"
+          },
+          "price": {
+            "amount": 336,
+            "currency": "GBP",
+            "quote": "Total price: GBP 336.00"
+          }
+        }
+      ]
+    },
+    "train": {
+      "bookings": [
+        {
+          "kind": "train",
+          "title": "Westway Trains",
+          "reference": "WT-71204",
+          "number": "1A24",
+          "start": {
+            "date": "2027-05-05",
+            "time": "11:05",
+            "quote": "Departs 11:05 on 05/05/2027",
+            "place": "Bristol Temple Meads",
+            "time_zone": "Europe/London"
+          },
+          "end": {
+            "date": "",
+            "time": "12:48",
+            "quote": "Arrives 12:48 London Paddington",
+            "place": "London Paddington",
+            "time_zone": "Europe/London"
+          },
+          "price": {
+            "amount": 52.8,
+            "currency": "GBP",
+            "quote": "Price: £52.80"
+          }
+        }
+      ]
+    },
+    "event": {
+      "bookings": [
+        {
+          "kind": "event",
+          "title": "The Paper Moon",
+          "reference": "HLT-31877",
+          "number": "",
+          "start": {
+            "date": "2027-05-14",
+            "time": "19:30",
+            "quote": "Date: Friday 14 May 2027 Doors 19:00, curtain 19:30",
+            "place": "Harbour Lights Theatre, Pier Road, Brightside",
+            "time_zone": "Europe/London"
+          },
+          "end": {
+            "date": "",
+            "time": "",
+            "quote": "",
+            "place": "",
+            "time_zone": ""
+          },
+          "price": {
+            "amount": 27,
+            "currency": "GBP",
+            "quote": "Ticket price: £27.00"
+          }
+        }
+      ]
+    },
+    "amended": {
+      "bookings": [
+        {
+          "kind": "flight",
+          "title": "Bluebird Airways",
+          "reference": "ZK4M9P",
+          "number": "BB 108",
+          "start": {
+            "date": "2027-03-20",
+            "time": "09:40",
+            "quote": "Departs: Sat 20 Mar 2027 09:40",
+            "place": "Edinburgh (EDI) Terminal 1",
+            "time_zone": "Europe/London"
+          },
+          "end": {
+            "date": "2027-03-20",
+            "time": "12:15",
+            "quote": "Arrives: Sat 20 Mar 2027 12:15",
+            "place": "Amsterdam Schiphol (AMS) Terminal 2",
+            "time_zone": "Europe/Amsterdam"
+          },
+          "price": {
+            "amount": 89.4,
+            "currency": "GBP",
+            "quote": "Total fare: £89.40"
+          }
+        }
+      ]
+    },
+    "cancelled": {
+      "bookings": []
+    },
+    "grocery": {
+      "merchant": "FARMGATE FOODS",
+      "date": {
+        "value": "2026-12-03",
+        "quote": "Date: 03/12/2026"
+      },
+      "currency": "GBP",
+      "total": {
+        "amount": 5.95,
+        "quote": "TOTAL £5.95"
+      },
+      "savings": {
+        "amount": 0.35,
+        "quote": "Loyalty saving -0.35"
+      },
+      "items": [
+        {
+          "name": "PASTA PENNE 500G",
+          "quantity": null,
+          "amount": 1.1,
+          "quote": "PASTA PENNE 500G 1.10"
+        },
+        {
+          "name": "PASSATA 690G",
+          "quantity": null,
+          "amount": 0.95,
+          "quote": "PASSATA 690G 0.95"
+        },
+        {
+          "name": "APPLES BRAMLEY",
+          "quantity": 2,
+          "amount": 2.4,
+          "quote": "2 x APPLES BRAMLEY 2.40"
+        },
+        {
+          "name": "OAT MILK 1L",
+          "quantity": null,
+          "amount": 1.85,
+          "quote": "OAT MILK 1L 1.85"
+        }
+      ]
+    },
+    "restaurant": {
+      "merchant": "The Copper Pot Bistro",
+      "date": {
+        "value": "2026-11-27",
+        "quote": "Date: 27/11/2026"
+      },
+      "currency": "GBP",
+      "total": {
+        "amount": 52.8,
+        "quote": "TOTAL £52.80"
+      },
+      "savings": {
+        "amount": null,
+        "quote": ""
+      },
+      "items": [
+        {
+          "name": "SOUP OF THE DAY",
+          "quantity": 1,
+          "amount": 6.5,
+          "quote": "1 x SOUP OF THE DAY 6.50"
+        },
+        {
+          "name": "HOUSE BURGER",
+          "quantity": 2,
+          "amount": 24,
+          "quote": "2 x HOUSE BURGER 24.00"
+        },
+        {
+          "name": "VEGETABLE CURRY",
+          "quantity": 1,
+          "amount": 12.5,
+          "quote": "1 x VEGETABLE CURRY 12.50"
+        },
+        {
+          "name": "SPARKLING WATER",
+          "quantity": 2,
+          "amount": 5,
+          "quote": "2 x SPARKLING WATER 5.00"
+        }
+      ],
+      "kind": "restaurant",
+      "adjustments": [
+        {
+          "kind": "service",
+          "amount": 4.8,
+          "quote": "Service charge (10%) 4.80"
+        }
+      ]
+    },
+    "multipage": {
+      "merchant": "RIVERSIDE HOME STORE",
+      "date": {
+        "value": "2026-12-09",
+        "quote": "Date: 09/12/2026"
+      },
+      "currency": "GBP",
+      "total": {
+        "amount": 41.5,
+        "quote": "TOTAL £41.50"
+      },
+      "savings": {
+        "amount": null,
+        "quote": ""
+      },
+      "items": [
+        {
+          "name": "DESK LAMP",
+          "quantity": null,
+          "amount": 18,
+          "quote": "DESK LAMP 18.00"
+        },
+        {
+          "name": "STORAGE BOX",
+          "quantity": 2,
+          "amount": 14,
+          "quote": "STORAGE BOX x2 14.00"
+        },
+        {
+          "name": "CUSHION COVER",
+          "quantity": null,
+          "amount": 9.5,
+          "quote": "CUSHION COVER 9.50"
+        }
+      ]
+    },
+    "handwritten": {
+      "merchant": "Farm Stand",
+      "date": {
+        "value": "2026-12-14",
+        "quote": "da te 1 4 / 1 2 / 2 O 2 6"
+      },
+      "currency": "GBP",
+      "total": {
+        "amount": 5.5,
+        "quote": "tot al 5.5O"
+      },
+      "savings": {
+        "amount": null,
+        "quote": ""
+      },
+      "items": [
+        {
+          "name": "carots",
+          "quantity": null,
+          "amount": 1.2,
+          "quote": "caro ts 1kg 1.2O"
+        },
+        {
+          "name": "potatoes",
+          "quantity": null,
+          "amount": 2.5,
+          "quote": "potatoes 2kg 2.50"
+        },
+        {
+          "name": "cabbage",
+          "quantity": null,
+          "amount": 1.8,
+          "quote": "cabb age l.80"
+        }
+      ]
+    },
+    "recipe-text": {
+      "title": "Quick Lemon Pasta",
+      "servings": {
+        "value": 2,
+        "quote": "Serves 2."
+      },
+      "ingredients": [
+        "200g spaghetti",
+        "1 lemon, zested and juiced",
+        "2 tbsp butter",
+        "grated parmesan"
+      ],
+      "steps": [
+        "Boil the spaghetti until just tender.",
+        "Melt the butter, add the lemon zest and juice.",
+        "Toss the pasta through the sauce and top with parmesan."
+      ]
+    }
+  },
+  "classify": {
+    "plain-link": null,
+    "shopping-list": {
+      "domain": "unknown",
+      "booking_kind": "none",
+      "sensitive": "none",
+      "evidence": ""
+    },
+    "unknown": {
+      "domain": "unknown",
+      "booking_kind": "none",
+      "sensitive": "none",
+      "evidence": ""
+    },
+    "recipe-text": {
+      "domain": "recipe",
+      "booking_kind": "none",
+      "sensitive": "none",
+      "evidence": "Quick Lemon Pasta"
+    },
+    "handwritten": {
+      "domain": "receipt",
+      "booking_kind": "none",
+      "sensitive": "none",
+      "evidence": "tot al"
+    },
+    "flight-pdf": {
+      "domain": "booking",
+      "booking_kind": "flight",
+      "sensitive": "none",
+      "evidence": "Booking reference: ZK4M9P"
+    },
+    "cancelled": {
+      "domain": "booking",
+      "booking_kind": "train",
+      "sensitive": "none",
+      "evidence": "Booking cancelled"
+    },
+    "restaurant": {
+      "domain": "receipt",
+      "booking_kind": "none",
+      "sensitive": "none",
+      "evidence": "SUBTOTAL"
+    },
+    "multipage": {
+      "domain": "receipt",
+      "booking_kind": "none",
+      "sensitive": "none",
+      "evidence": "TOTAL"
+    }
+  }
+}

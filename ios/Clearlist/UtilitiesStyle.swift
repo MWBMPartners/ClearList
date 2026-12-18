@@ -34,7 +34,7 @@ enum AppStyle: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .native:  return "Familiar iOS lists"
+        case .native:  return "Clean, familiar lists"
         case .ledger:  return "Black and white, editorial"
         case .tint:    return "Every list in its own colour"
         case .soft:    return "Warm, rounded cards"
@@ -268,6 +268,10 @@ struct ListColors {
     let title: Color
     /// What goes on `tile`: white, or the tile's darkest shade in Tint's dark mode.
     let onTile: Color
+    /// Text and icons on `base` (a filled button or chip in the list's colour): white where it reads at 4.5:1,
+    /// else black (`RGB.textOnFill`); Ledger's inverse ink. White on teal, green, orange, amber or coral is 2.4–4.4:1
+    /// in light mode, and on every lightened dark-mode base under 4.5:1.
+    let onBase: Color
 
     /// Palettes already built, by style and hex. Rows, markers and tiles ask for
     /// one on every render, and each shade is a hex round trip into a dynamic
@@ -281,6 +285,7 @@ struct ListColors {
     private init(building hex: String, style: AppStyle) {
         let rgb = RGB(hex: hex)
         base = Self.baseColor(rgb, style: style)
+        onBase = Self.onBaseColor(rgb, style: style)
         onTile = style == .tint ? Color(light: "#FFFFFF", dark: rgb.mixed(with: .black, 0.85).hex) : .white
         switch style {
         case .native:
@@ -315,13 +320,27 @@ struct ListColors {
 
     /// The base shade (checkboxes/dots/bars).
     private static func baseColor(_ rgb: RGB, style: AppStyle) -> Color {
+        guard let shades = baseShades(rgb, style: style) else { return Theme.ledger.accent }
+        return Color(light: shades.light.hex, dark: shades.dark.hex)
+    }
+
+    /// The base shade's light and dark mixes, as drawn (whole bytes); nil for Ledger, whose base is its ink.
+    static func baseShades(_ rgb: RGB, style: AppStyle) -> (light: RGB, dark: RGB)? {
+        let shades: (light: RGB, dark: RGB)
         switch style {
-        case .native:  return Color(light: rgb.mixed(with: .black, 0.22).hex, dark: rgb.mixed(with: .white, 0.15).hex)
-        case .ledger:  return Theme.ledger.accent
-        case .tint:    return Color(light: rgb.mixed(with: .black, 0.28).hex, dark: rgb.mixed(with: .white, 0.18).hex)
-        case .soft:    return Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.3).hex)
-        case .compact: return Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.2).hex)
+        case .native:  shades = (rgb.mixed(with: .black, 0.22), rgb.mixed(with: .white, 0.15))
+        case .ledger:  return nil
+        case .tint:    shades = (rgb.mixed(with: .black, 0.28), rgb.mixed(with: .white, 0.18))
+        case .soft:    shades = (rgb.mixed(with: .black, 0.2), rgb.mixed(with: .white, 0.3))
+        case .compact: shades = (rgb.mixed(with: .black, 0.2), rgb.mixed(with: .white, 0.2))
         }
+        return (RGB(hex: shades.light.hex), RGB(hex: shades.dark.hex))
+    }
+
+    /// Text on the base shade, in each mode.
+    private static func onBaseColor(_ rgb: RGB, style: AppStyle) -> Color {
+        guard let shades = baseShades(rgb, style: style) else { return Theme.ledger.onCTA }
+        return Color(light: shades.light.textOnFill.hex, dark: shades.dark.textOnFill.hex)
     }
 }
 
@@ -353,6 +372,35 @@ struct RGB: Equatable {
         func byte(_ value: Double) -> Int { Int((min(max(value, 0), 1) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", byte(r), byte(g), byte(b))
     }
+
+    /// WCAG 2 relative luminance: 0 for black, 1 for white.
+    var luminance: Double {
+        func linear(_ value: Double) -> Double { value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    /// WCAG 2 contrast ratio with `other`, 1…21.
+    func contrast(with other: RGB) -> Double {
+        let (a, b) = (luminance, other.luminance)
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    /// Text on this colour as a fill: white where it reads at WCAG AA's 4.5:1, else black, which then reads at
+    /// 4.6:1 or more (the two cross at 4.58:1).
+    var textOnFill: RGB { Self.whiteReads(onLuminance: luminance) ? .white : .black }
+
+    /// Whether white text reads at 4.5:1 on a fill of this relative luminance.
+    static func whiteReads(onLuminance luminance: Double) -> Bool { 1.05 / (luminance + 0.05) >= 4.5 }
+}
+
+extension Color {
+    /// `RGB.textOnFill` for this colour as a fill, in the environment's light or dark mode: for a colour that isn't
+    /// a list's (the receipt scanner's teal, a button's colour handed in).
+    func textOnFill(in environment: EnvironmentValues) -> Color {
+        let fill = resolve(in: environment)
+        let luminance = 0.2126 * Double(fill.linearRed) + 0.7152 * Double(fill.linearGreen) + 0.0722 * Double(fill.linearBlue)
+        return RGB.whiteReads(onLuminance: luminance) ? .white : .black
+    }
 }
 
 // MARK: - The five themes
@@ -368,7 +416,8 @@ extension Theme {
         rule: Color(light: "#E5E5EA", dark: "#38383A"),
         text: Color(light: "#000000", dark: "#FFFFFF"),
         textSecondary: Color(light: "#6C6C70", dark: "#8E8E93"),
-        textTertiary: Color(light: "#8A8A8E", dark: "#6C6C70"),
+        // 4.5:1 on the canvas, 5.1:1 on a card (light); 4.9:1 on a card (dark).
+        textTertiary: Color(light: "#6E6E73", dark: "#8A8A8E"),
         accent: Color(light: "#5856D6", dark: "#8C8CFF"),
         accentFill: Color(light: "#5856D6", dark: "#8C8CFF"),
         onAccentFill: Color(light: "#FFFFFF", dark: "#000000"),
@@ -440,7 +489,8 @@ extension Theme {
         rule: Color(light: "#EDEBE6", dark: "#2E2E33"),
         text: Color(light: "#1E1E24", dark: "#EFEFF2"),
         textSecondary: Color(light: "#6B6A70", dark: "#A1A0A8"),
-        textTertiary: Color(light: "#7F7E84", dark: "#85848C"),
+        // 4.6:1 on the canvas (light); 4.8:1 on a card (dark).
+        textTertiary: Color(light: "#6E6D73", dark: "#8E8D95"),
         accent: Color(light: "#5050D0", dark: "#9C9CF5"),
         accentFill: Color(light: "#5050D0", dark: "#9C9CF5"),
         onAccentFill: Color(light: "#FFFFFF", dark: "#15152A"),
@@ -465,7 +515,8 @@ extension Theme {
         text: Color(light: "#16161A", dark: "#ECECEF"),
         textSecondary: Color(light: "#55555E", dark: "#A0A0A8"),
         textTertiary: Color(light: "#6A6A74", dark: "#8C8C96"),
-        accent: Color(light: "#A86A00", dark: "#F5B544"),
+        // Links and toolbar text: 5.1:1 on white, 4.9:1 on the canvas. The mic keeps the brighter amber `accentFill`.
+        accent: Color(light: "#9A6100", dark: "#F5B544"),
         accentFill: Color(light: "#F2B13C", dark: "#F5B544"),
         onAccentFill: Color(light: "#16161A", dark: "#121214"),
         cta: Color(light: "#16161A", dark: "#ECECEF"),
@@ -539,11 +590,31 @@ private struct ScaledAppFont: ViewModifier {
     func body(content: Content) -> some View { content.font(.app(size: size, weight: weight, design: design)) }
 }
 
+/// `Font.appNumber(size:)` that follows Dynamic Type, as `ScaledAppFont` does for `Font.app(size:)`.
+private struct ScaledAppNumberFont: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    let weight: Font.Weight
+
+    init(size: CGFloat, weight: Font.Weight, style: Font.TextStyle?) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style ?? ScaledAppFont.style(for: size))
+        self.weight = weight
+    }
+
+    func body(content: Content) -> some View { content.font(.appNumber(size: size, weight: weight)) }
+}
+
 extension View {
     /// The current style's typeface at `size`, growing with Dynamic Type (use instead of `.font(.app(size:))`).
     func appFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design? = nil,
                  relativeTo style: Font.TextStyle? = nil) -> some View {
         modifier(ScaledAppFont(size: size, weight: weight, design: design, style: style))
+    }
+
+    /// Counts and meta in the style's number face, growing with Dynamic Type (use instead of
+    /// `.font(.appNumber(size:))` beside text that grows; a glyph in a fixed box keeps the fixed font).
+    func appNumberFont(size: CGFloat, weight: Font.Weight = .regular,
+                       relativeTo style: Font.TextStyle? = nil) -> some View {
+        modifier(ScaledAppNumberFont(size: size, weight: weight, style: style))
     }
 
     /// A multicolour weather symbol that stays readable on a white card: the cloud's white gets a thin shade.
@@ -575,6 +646,25 @@ extension View {
     func styledCanvas() -> some View {
         background(Theme.current.canvas.ignoresSafeArea())
     }
+
+    /// A card inside a list row or on the canvas: the style's corner radius, and (outside Native, whose cards stand
+    /// out on their own) a hairline, so Ledger's flat white and Tint's near-white cards still read as cards.
+    func styledCard(fill: Color? = nil) -> some View {
+        modifier(StyledCardModifier(fill: fill))
+    }
+}
+
+private struct StyledCardModifier: ViewModifier {
+    let fill: Color?
+    func body(content: Content) -> some View {
+        let theme = Theme.current
+        let shape = RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
+        content
+            .background(fill ?? theme.surface, in: shape)
+            .overlay {
+                if theme.style != .native { shape.strokeBorder(theme.separator, lineWidth: 1) }
+            }
+    }
 }
 
 private struct AppStyledModifier: ViewModifier {
@@ -592,6 +682,33 @@ private struct StyledListModifier: ViewModifier {
         content
             .scrollContentBackground(.hidden)
             .background(Theme.current.canvas.ignoresSafeArea())
+            .barsStayPut()
+    }
+}
+
+extension View {
+    /// Keeps a screen's navigation bar, and with it Save, Done and Cancel, on screen while its list scrolls.
+    ///
+    /// iOS 27 lets a navigation bar minimise as a list scrolls (`.automatic`). On the closed iPhone Duo's narrow,
+    /// short outer display it does: scroll a form with the keyboard up (a field further down is revealed) and the
+    /// whole bar goes, Save with it, so a person typing can't save until they scroll back to the top. A confirm
+    /// action must always be reachable, so the bar never minimises. Other phones are unchanged.
+    func barsStayPut() -> some View {
+        modifier(BarsStayPutModifier())
+    }
+}
+
+private struct BarsStayPutModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if #available(iOS 27.0, *) {
+            content.toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }
 

@@ -40,6 +40,11 @@ enum RSVPStatus: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The reply's words beside its coloured symbol: green and orange words were 2.2:1 on white.
+    var textColor: Color {
+        self == .maybe ? .warningText : Theme.current.textSecondary
+    }
+
     /// "4 going · 1 maybe", or nil before anyone replies.
     static func summary(_ replies: [String: String]) -> String? {
         let going = replies.values.filter { $0 == RSVPStatus.going.rawValue }.count
@@ -235,7 +240,7 @@ struct ListEventCard: View {
                 if let place = list.eventPlace, !place.isEmpty {
                     HStack(spacing: 6) {
                         Image(systemName: "mappin.and.ellipse")
-                        Text(place).lineLimit(1)
+                        Text(place).lineLimit(2)
                     }
                 }
                 if list.isSharedRemotely, let summary = RSVPStatus.summary(replies) {
@@ -433,7 +438,7 @@ struct ListEventSheet: View {
 
     private var whosComing: some View {
         Section {
-            Picker("Your reply", selection: Binding(get: { myReply }, set: { reply($0) })) {
+            Picker("Your Reply", selection: Binding(get: { myReply }, set: { reply($0) })) {
                 Text("No Reply").tag(RSVPStatus?.none)
                 ForEach(RSVPStatus.allCases) { status in
                     Text(status.label).tag(Optional(status))
@@ -446,10 +451,13 @@ struct ListEventSheet: View {
                     Text(person.displayName)
                     Spacer()
                     if let status {
-                        Label(status.label, systemImage: status.symbol)
-                            .foregroundStyle(status.color)
+                        Label {
+                            Text(status.label).foregroundStyle(status.textColor)
+                        } icon: {
+                            Image(systemName: status.symbol).foregroundStyle(status.color)
+                        }
                     } else {
-                        Text("No reply").foregroundStyle(.tertiary)
+                        Text("No Reply").foregroundStyle(Theme.current.textSecondary)
                     }
                 }
                 .font(.app(.subheadline))
@@ -457,7 +465,7 @@ struct ListEventSheet: View {
         } header: {
             Text("Who's Coming")
         } footer: {
-            if replyFailed { Text("Couldn't save your reply. Check your connection.").foregroundStyle(.red) }
+            if replyFailed { Text("Couldn't save your reply. Check your connection.").foregroundStyle(Color.warningText) }
         }
     }
 

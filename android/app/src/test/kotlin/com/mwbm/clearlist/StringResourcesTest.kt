@@ -58,8 +58,9 @@ class StringResourcesTest {
     private val swiftTexts = mutableMapOf<String, String>()
 
     /**
-     * A Swift file's code, its comment lines blanked (a string quoted in a comment isn't one the app shows) and its
-     * `\u{201C}` escapes written out.
+     * A Swift file's code, its comment lines blanked (a string quoted in a comment isn't one the app shows), its
+     * `\u{201C}` escapes written out, and its automatic grammar agreement (`^[\(n) item](inflect: true)`) read as the
+     * text it inflects (`\(n) item`), whose plural Android's `<plurals>` gives.
      */
     private fun swift(name: String): String? =
         swiftFiles[name]?.let { file ->
@@ -68,6 +69,7 @@ class StringResourcesTest {
                     .readLines()
                     .joinToString("\n") { line -> if (line.trimStart().startsWith("//")) "" else line }
                     .replace(Regex("""\\u\{([0-9A-Fa-f]{1,6})\}""")) { String(Character.toChars(it.groupValues[1].toInt(16))) }
+                    .replace(INFLECTED) { it.groupValues[1] }
             }
         }
 
@@ -341,6 +343,9 @@ class StringResourcesTest {
     private companion object {
         const val TOOLS = "http://schemas.android.com/tools"
 
+        /** Foundation's automatic grammar agreement in a Swift string: group 1 is the text it inflects. */
+        val INFLECTED = Regex("""\^\[([^\]\n]*)\]\(inflect: true\)""")
+
         /** A file of the iOS app a comment cites. */
         val SOURCE_FILE = Regex("""[A-Za-z][\w+-]*\.(?:swift|plist|pbxproj)""")
 
@@ -364,7 +369,7 @@ class StringResourcesTest {
         /**
          * Texts iOS sets as views of their own beside another, the gap or separator in the text (not strings joined to
          * another): Ledger's "Suggested: " before its suggestion links (ViewsComponentsQuickAddChips.swift:49), and
-         * Analytics' "· Tesco" and "· Every 7d" after a name (ViewsAnalyticsView.swift:1035, :1478), and an item row's
+         * Analytics' "· Tesco" and "· Every 7 days" after a name (ViewsAnalyticsView.swift:1031, :1478), and an item row's
          * due date and note beside who's getting it (ViewsComponentsItemRow.swift:193, :207).
          */
         val SET_BESIDE_ANOTHER =
@@ -380,6 +385,8 @@ class StringResourcesTest {
                 "booking_duplicate_label",
                 // The same, for the badge only drawn (ServicesBookingImportService.swift:840, M9b T8).
                 "booking_zone_guessed_label",
+                // And ", near Cape Town: check the stop" for a hotel near another stop than its dates (ServicesBookingImportService.swift:843, F8 §2).
+                "booking_near_stop_label",
             )
 
         /**
@@ -389,6 +396,10 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // A-04: Delete Smart Inbox Data's message is iOS's word for word but for "this iPhone" (ViewsInboxSettingsSection.swift:31).
+                "inbox_settings_delete_message" to
+                    "on our servers and on this iPhone: what you sent, what ClearList read, proposals and learned rules. " +
+                    "Records already filed into your lists and trips stay. This can't be undone.",
                 // Bills: TalkBack's "Double-tap to" starts the hint (ViewsComponentsBillLineRow.swift:75), and the summary text's
                 // pieces are joined as iOS joins them (UtilitiesBillText.swift:200-205).
                 "bill_line_hint" to ".accessibilityHint(\"Double-tap to claim one more.\")",
@@ -401,20 +412,47 @@ class StringResourcesTest {
                 "bill_summary_total_paid_by" to "total += \" · paid by \\(names.name(payer))\"",
                 "bill_summary_put_in" to "row += \" (put in \\(money(cash, currency, locale)))\"",
                 // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:389).
-                "checkbox_action_collect" to "\"Double-tap to mark collected\"",
-                "checkbox_action_uncollect" to "\"Double-tap to mark not collected\"",
+                "checkbox_action_collect" to "\"Double-tap to collect\"",
+                "checkbox_action_uncollect" to "\"Double-tap to uncollect\"",
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
+                // A receipt's card as one line (FL2-S7): iOS interpolates the verified tail, TalkBack takes it whole.
+                "receipt_spoken" to
+                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(receipt.itemCount) item, " +
+                    "\\(receipt.total.asCurrency)",
+                "receipt_spoken_verified" to "\\(receipt.isFullyVerified ? \", verified\" : \"\")",
+                "receipt_shows_hint" to ".accessibilityHint(\"Shows the receipt\")",
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
                 "event_place_hint" to ".accessibilityHint(\"Changes the place\")",
                 "weather_day_hint" to ".accessibilityHint(\"Shows the day's weather\")",
                 // Import Booking's row label: the range's second time is itself an interpolation (ServicesBookingImportService.swift:820).
                 "booking_time_range" to "\"\\(from) to \\(TripText.time(",
+                // F8 §2: iOS appends the near stop to the row's spoken label (ServicesBookingImportService.swift:843); Android has one
+                // string around the label.
+                "booking_near_stop_label" to "text += \", near \\(nearStop): check the stop\"",
+                // The import's toast: iOS inflects the count alone and puts the trip's name around it, outside the Markdown
+                // (ServicesBookingImportService.swift:288-289).
+                "booking_added" to "\"Added \\(plans) to \\(trip)\"",
+                // Save Receipt's check-off message: the count inflected alone, the list's name outside the Markdown
+                // (ViewsReceiptReviewView.swift:130-131).
+                "review_check_off_message" to "\"Found \\(found) in \\(checkOffListName).\"",
                 // Trips (ViewsTripOverviewView.swift, ViewsStopAgendaView.swift): hints worded to follow TalkBack's "Double-tap to".
                 "stop_card_hint" to ".accessibilityHint(\"Opens the stop\")",
                 "day_chip_hint" to ".accessibilityHint(\"Shows the day\")",
                 "stop_chip_ideas_hint" to "hint: \"Shows the ideas\"",
                 "stop_chip_all_hint" to "hint: \"Shows the full itinerary\"",
+                "trip_today_hint" to ".accessibilityHint(\"Opens today's stop\")",
+                "stay_confirm_hint" to ".accessibilityHint(\"Confirms the suggested stop\")",
+                // F8 §4: Undo after a stop is confirmed (ViewsStopDetailsSheet.swift:291).
+                "stay_undo_hint" to ".accessibilityHint(\"Makes the stop a suggestion again\")",
+                // New List's trip rows (F2 §1.1, F5 §1; ViewsNewListSheet.swift:193-249): hints worded to follow TalkBack's
+                // "Double-tap to".
+                "new_trip_place_hint" to ".accessibilityHint(\"Finds the trip's place\")",
+                "new_trip_dates_hide" to "\"Hides the calendar\"",
+                "new_trip_dates_show" to "\"Shows the calendar\"",
+                "new_trip_add_another_place_hint" to ".accessibilityHint(\"Adds a stop to the trip\")",
+                "new_trip_change_place_hint" to ".accessibilityHint(\"Changes the place\")",
+                "new_trip_days_hint" to "\"Changes the place's days\"",
                 // The percentage is its own string (weather_rain_percent), as "%% " would read as a format flag.
                 "weather_rain_chance" to "\"\\(day.precipChance)% chance of rain\"",
                 "weather_temperatures" to
@@ -430,9 +468,7 @@ class StringResourcesTest {
                 // Home's headers, each count's noun worded inline (ViewsHomeView.swift:717-759).
                 "home_summary" to "\"\\(totals.remaining) \\(itemWord) to get across \\(totals.lists) \\(listWord)\"",
                 "home_ledger_summary" to "\"\\(itemWord) to get\\nacross \\(totals.lists) \\(listWord)\"",
-                "home_tint_summary" to
-                    "\"\\(totals.remaining) \\(totals.remaining == 1 ? \"thing\" : \"things\") left across \\(totals.lists) \\(listWord)\"",
-                "home_things" to "totals.remaining == 1 ? \"thing\" : \"things\"",
+                "home_tint_summary" to "\"\\(totals.remaining) \\(itemWord) left across \\(totals.lists) \\(listWord)\"",
                 "home_items" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
                 "home_item_word" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
                 "home_lists" to "let listWord = totals.lists == 1 ? \"list\" : \"lists\"",
@@ -444,21 +480,16 @@ class StringResourcesTest {
                 "home_to_do_count" to "case .todo: return \"to do\"",
                 "home_left_count" to "case .general: return \"left\"",
                 "home_ledger_shared" to "(isShared ? \"Shared · \" : \"\") + list.updatedAt.relativeFormatted",
-                "archive_count" to "\"\\(archived.count) archived \\(archived.count == 1 ? \"list\" : \"lists\")\"",
-                "review_need_review" to
-                    "\"\\(reviewCount) item\\(reviewCount == 1 ? \"\" : \"s\") need\\(reviewCount == 1 ? \"s\" : \"\") review\"",
-                "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"member\")?\"",
+                "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"Member\")?\"",
                 // An item row's note (ViewsComponentsItemRow.swift:207) and a people chip's spoken label (ViewsListDetailView.swift:2092).
                 "item_note" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
                 "item_note_beside_due" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
                 "filter_chip_leader" to "replacingOccurrences(of: \"👑 \", with: \"Leader, \")",
                 "filter_chip_stars" to "replacingOccurrences(of: \"⭐️\", with: \"stars \")",
-                "share_redirected" to
-                    "from Siri or the Share sheet went to \\(fallback.name): the list \\(redirectedCount == 1 ? \"it was\" : \"they were\") sent to was deleted, archived or is read-only.\"",
                 // The scanners' camera notice, finished with the barcode scanner's purpose (ViewsComponentsScannerCamera.swift:40-42,
                 // ViewsBarcodeScannerSheet.swift:78; BarcodeScannerTest reads each in full).
                 "barcode_denied_message" to "\"Allow camera access in Settings to \\(purpose).\"",
-                "barcode_restricted_message" to "\"Camera access is restricted on this device, so you can’t \\(purpose) here.\"",
+                "barcode_restricted_message" to "\"Camera access is restricted on this device, so you can't \\(purpose) here.\"",
                 "barcode_unavailable_message" to "\"This device has no camera to \\(purpose).\"",
             )
 
@@ -475,6 +506,43 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                // The Smart Inbox's original is shown by Quick Look on iOS, which has its own Done and page words.
+                // The Smart Inbox's push (CONTRACT 16.6): its words are the server's (inbox-worker/notify.ts), which iOS shows as the system's alert.
+                "channel_smart_inbox" to "Android notification channel (A-05): iOS has no per-kind notification settings",
+                "channel_smart_inbox_description" to "Android notification channel's description (A-05)",
+                "inbox_notify_title" to "The push's title, written by the server (inbox-worker/notify.ts) and shown by APNs on iOS",
+                "inbox_notify_body" to
+                    "The push's count sentence, written by the server (inbox-worker/notify.ts); Android re-words it so only the count is shown",
+                "inbox_notify_body_generic" to "The count sentence when a push carries no readable count (A-05)",
+                "push_generic_title" to
+                    "The generic alert Google carries for an end-to-end sealed push that won't open (docs/gdpr/PUSH_E2E.md section 5.2); iOS's is the server's",
+                "push_generic_body" to "The generic alert's text, the server's own (docs/gdpr/PUSH_E2E.md section 5.2)",
+                // Settings ▸ Smart Inbox ▸ Capture Shortcuts (A-04): iOS's steps are the Action Button, Back Tap, Siri and Shortcuts, Control
+                // Center and Safari, which Android hasn't. These say what ClearList really has there: the share sheet and the Assistant.
+                "inbox_help_intro" to
+                    "Capture Shortcuts' own words for Android's ways to save (iOS's are its Action Button, Back Tap and Siri)",
+                "inbox_help_share_title" to "Android's share sheet, which is iOS's Share button",
+                "inbox_help_share_note" to "Where the share sheet works on Android",
+                "inbox_help_share_1" to "The share sheet's steps on Android",
+                "inbox_help_share_2" to "The share sheet's steps on Android",
+                "inbox_help_share_3" to "The share sheet's steps on Android",
+                "inbox_help_pin_title" to "Pinning an app in Android's share sheet, which iOS has no counterpart for",
+                "inbox_help_pin_note" to "Where pinning works on Android",
+                "inbox_help_pin_1" to "Pinning's steps on Android",
+                "inbox_help_pin_2" to "Pinning's steps on Android",
+                "inbox_help_assistant_title" to "Google Assistant and Gemini, where iOS has Siri",
+                "inbox_help_assistant_note" to "Which assistants the topic covers",
+                "inbox_help_assistant_1" to "What ClearList's own Assistant phrases do and don't cover",
+                "inbox_help_assistant_2" to "Where to go instead, on Android",
+                "inbox_help_footer" to "Capture Shortcuts' footer: what ClearList has no Android counterpart for, said plainly",
+                // The digest's time: iOS's compact date picker has its own Cancel and time wheel; Android's dialog needs these two words.
+                "inbox_settings_digest_time_title" to "The digest time dialog's title; iOS's compact date picker has none",
+                "inbox_settings_digest_time_save" to "The digest time dialog's button; iOS's compact date picker saves as it changes",
+                "inbox_original_close" to "Quick Look's own Done button, which Android's viewer needs from the app",
+                "inbox_original_page" to "Quick Look's page label, which Android's viewer needs for TalkBack",
+                // A combined shop's current list is always in: iOS's row says "Selected" as its value and "Always included" as its
+                // hint (ViewsCombineShoppingSheet.swift:222-224), which TalkBack has no hint for, so it says both as the state.
+                "start_shopping_always_included" to "iOS's value and hint for the locked row, said together as TalkBack's state",
                 // Words iOS's system controls say for themselves, which Android's own controls need from the app.
                 // Import Booking's Paste button reads the clipboard; iOS's system PasteButton labels itself (M9b design §1.3).
                 "booking_paste" to "The Paste button over the booking text, which iOS's PasteButton labels itself",
@@ -493,21 +561,18 @@ class StringResourcesTest {
                 "bill_currency_no_results" to "iOS's ContentUnavailableView.search(text:), whose words are the system's",
                 "currency_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
                 "back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
+                "ai_sheet_back" to "The data preview's back button, which UIKit's navigation bar labels \"Back\" itself (AI trips A3)",
                 "currency_close_search" to "iOS 26's search field ends a search with its own button",
                 "share_cancel" to "iOS's confirmationDialog adds its own Cancel",
                 "stores_delete" to "iOS's onDelete swipe labels itself \"Delete\"",
                 "reorder_item" to "UIKit's reorder control reads \"Reorder\" and the row itself",
                 "mic_tip_symbol" to "VoiceOver reads the tip's mic from the SF Symbol itself",
                 "receipt_share" to "VoiceOver reads ShareLink's symbol itself",
-                "stores_add" to "VoiceOver reads the toolbar's plus as \"Add\" from the symbol",
                 "settings_name_saved" to "TalkBack's word for the tick after saving the name, a symbol iOS leaves unlabelled",
                 "ai_shortcuts_expanded" to "TalkBack's state for an expanded card (iOS's DisclosureGroup speaks its own)",
                 "chart_point" to "TalkBack's reading of a chart, where Swift Charts read each mark to VoiceOver themselves",
                 "chart_points" to "TalkBack's reading of a chart, where Swift Charts read each mark to VoiceOver themselves",
                 "chart_no_points" to "TalkBack's reading of a chart, where Swift Charts read each mark to VoiceOver themselves",
-                "review_price_up" to "TalkBack's words for a symbol iOS shows unlabelled",
-                "review_price_down" to "TalkBack's words for a symbol iOS shows unlabelled",
-                "review_needs_review" to "TalkBack's words for a symbol iOS shows unlabelled",
                 "credits_library_caption" to "Android's open-source notices in Credits (M12d)",
                 "app_name" to "The app's name, ClearList (owner decision 2026-11-06); iOS's product name is Clearlist",
                 "channel_reminders" to "Android notification channel (M13e): iOS has no per-kind notification settings",
@@ -530,6 +595,7 @@ class StringResourcesTest {
                 "settings_ai_adding_items" to "Android wording: Assistant and shortcuts for Siri and Apple Shortcuts",
                 "settings_ai_footer_on" to "Android wording: Google Assistant and shortcuts for Siri and Apple Shortcuts",
                 "settings_ai_footer_off" to "Android wording: Google Assistant and shortcuts for Siri and Apple Shortcuts",
+                "share_redirected" to "Android has no Siri: the share sheet's own notice",
                 "ai_shortcuts_open_assistant" to "Android has no Shortcuts app (iOS: \"Open Shortcuts App\"), M12o owner decision",
                 "ai_shortcuts_share_data" to "The AI export made on demand (iOS's Shortcuts action returns it), M12o owner decision",
                 "ai_meal_step_1" to "AI Meal Planner's steps worded for Android's share sheet (M12o owner decision)",
@@ -556,6 +622,7 @@ class StringResourcesTest {
                 "stores_background_message" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
                 "stores_background_continue" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
                 "stores_background_not_now" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
+                "watch_waiting_for_phone" to "Android wording: \"your phone\" for iOS's \"your iPhone\" (WatchListDetailView.swift:23)",
                 "watch_empty" to "Android wording: \"your phone\" for iOS's \"your iPhone\" (WatchHomeView.swift:71)",
                 "sheet_collapse" to "TalkBack's action on a sheet's grabber (iOS's sheets collapse by VoiceOver's own escape gesture)",
                 "channel_due_items" to "Android notification channel (M13e): iOS has no per-kind notification settings",
@@ -586,7 +653,6 @@ class StringResourcesTest {
                 "delete_account_body_google" to "Delete Account confirms with Google (M12e), without iOS's iCloud",
                 "delete_account_continue_google" to "Google's branding guidelines' button text (M12e)",
                 "settings_delete_message_google" to "Delete Account confirms with Google (M12e), without iOS's iCloud",
-                "settings_privacy_policy" to "Play's User Data policy (M14d); iOS's About has no such row (owner step)",
                 "camera_take_picture" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
                 "camera_retake" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
                 "camera_use_photo" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
@@ -594,13 +660,12 @@ class StringResourcesTest {
                 "reorder_down" to "TalkBack's actions for moving a row (VoiceOver drags with its own gestures)",
                 "currency_clear" to "The search field's clear button, which iOS's searchable draws itself",
                 "home_search_clear" to "Home's search field's clear button, which iOS's searchable draws itself",
-                "settings_clear_key" to "The field's clear button, which iOS's text field draws itself",
                 "currency_no_results" to "iOS's ContentUnavailableView.search, the system's own words",
                 "currency_no_results_hint" to "iOS's ContentUnavailableView.search, the system's own words",
                 "ai_shortcuts_collapsed" to "TalkBack's state for a collapsed card (iOS's DisclosureGroup speaks its own)",
                 "credits_built_with" to "Android's frameworks in Credits (M12d)",
                 "credits_icons" to "Android's icons in Credits (M12d)",
-                "credits_ocr" to "Android's OCR in Credits (M12d)",
+                "credits_ocr" to "Android's text recognition in Credits (M12d)",
                 "credits_voice" to "Android's speech recognition in Credits (M12d)",
                 "credits_live_updates" to "Android's ongoing notifications in Credits (M12d)",
                 "credits_licenses" to "Android's open-source notices in Credits (M12d)",

@@ -75,7 +75,7 @@ struct ListScheduleSheet: View {
                         }
                     }
                 } else if list.recurrence == .monthly {
-                    Picker("Day of month", selection: $list.recurrenceDay.withDefault(1)) {
+                    Picker("Day of Month", selection: $list.recurrenceDay.withDefault(1)) {
                         ForEach(1...28, id: \.self) { day in Text("\(day)").tag(day) }
                     }
                 }
@@ -83,7 +83,7 @@ struct ListScheduleSheet: View {
                 DatePicker("Time", selection: recurrenceTime, displayedComponents: .hourAndMinute)
             }
         } header: {
-            Label("Recurring reset", systemImage: "arrow.triangle.2.circlepath")
+            Label("Recurring Reset", systemImage: "arrow.triangle.2.circlepath")
         } footer: {
             if list.isRecurring {
                 Text(list.isSharedRemotely
@@ -104,25 +104,28 @@ struct ListScheduleSheet: View {
     @ViewBuilder
     private var reminderSection: some View {
         Section {
-            Toggle("Remind me to finish", isOn: $list.reminderEnabled)
+            Toggle("Remind Me to Finish", isOn: $list.reminderEnabled)
 
             if list.reminderEnabled {
                 if list.isRecurring {
-                    DatePicker("Remind at", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    DatePicker("Remind At", selection: reminderTime, displayedComponents: .hourAndMinute)
                 } else {
-                    DatePicker("Remind at", selection: reminderDate,
+                    DatePicker("Remind At", selection: reminderDate,
                                displayedComponents: [.date, .hourAndMinute])
                 }
             }
         } header: {
-            Label("Completion reminder", systemImage: "bell.badge")
+            Label("Completion Reminder", systemImage: "bell.badge")
         } footer: {
             if list.reminderEnabled {
-                Text("You'll only be alerted if items are still unticked — e.g. a nudge before you leave to check you've packed everything.")
+                Text("You'll only be alerted if items are still to collect — e.g. a nudge before you leave to check you've packed everything.")
             }
         }
         .onChange(of: list.reminderEnabled) { _, newValue in
-            if newValue { requestAuth() }
+            if newValue {
+                requestAuth()
+                Self.armReminder(list)
+            }
             apply()
         }
     }
@@ -177,6 +180,20 @@ struct ListScheduleSheet: View {
     }
 
     // MARK: Side effects
+
+    /// F3 §7: switched on with no date on a list that doesn't repeat, the one-time reminder stores the time its picker
+    /// shows (an hour from now, to the minute), so a reminder left at that time fires. Its hour and minute are kept as
+    /// the repeating reminder's, as the picker's setter keeps them. A date already chosen, and a repeating list (which
+    /// reminds at a time of day), are left as they are.
+    static func armReminder(_ list: ClearList, now: Date = Date(), calendar: Calendar = .current) {
+        guard list.reminderEnabled, !list.isRecurring, list.reminderDate == nil else { return }
+        let later = now.addingTimeInterval(3600)
+        let date = calendar.dateInterval(of: .minute, for: later)?.start ?? later
+        list.reminderDate = date
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        list.reminderHour = c.hour ?? 17
+        list.reminderMinute = c.minute ?? 0
+    }
 
     private func apply() {
         list.markAsUpdated()

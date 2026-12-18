@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What Settings ▸ Shared List Alerts does (iOS `ListAlertsSection`, ViewsComponentsListAlertsSection.swift): the
- * account's two choices, "Items given to me" and "Items others collect", read and saved on the server, and this
+ * account's two choices, "Items Given to Me" and "Items Others Collect", read and saved on the server, and this
  * device registering for alerts once notifications are turned on. A save runs on [scope], the app's (iOS saves in a
  * `Task`, which closing Settings doesn't cancel), so it finishes even if Settings goes.
  */

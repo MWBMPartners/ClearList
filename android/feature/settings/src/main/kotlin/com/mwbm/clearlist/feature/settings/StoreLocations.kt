@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -69,7 +70,6 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
-import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.LocationPermissions
 import com.mwbm.clearlist.core.featureslogic.LocationProblem
@@ -214,7 +214,7 @@ internal fun StoreLocationsRoute(onBack: () -> Unit) {
  * Store Locations, pushed from Settings ▸ Features: "Store Locations" with Back and +; the banner while location isn't
  * allowed ("Location Access Required" / Enable Location) or arrival alerts can't fire ("Arrival Alerts Off" / Turn On
  * Arrival Alerts); then the saved stores ("Saved Stores": a red pin, the name, how long ago it was last visited, and its
- * Linked List picker; a swipe deletes, at once as iOS's `onDelete` does) or "No saved stores". + opens "Add Store",
+ * Linked List picker; a swipe deletes, at once as iOS's `onDelete` does) or "No Saved Stores". + opens "Add Store",
  * which saves where the phone is under the name typed. [initialAdding] and [initialName] open it as screenshots need it.
  */
 @Composable
@@ -377,7 +377,7 @@ private fun bannerSection(
     )
 }
 
-/** "Saved Stores" and their rows, or "No saved stores" (:91-116). */
+/** "Saved Stores" and their rows, or "No Saved Stores" (:91-116). */
 @Composable
 private fun storesSection(
     state: StoreLocationsState,
@@ -393,28 +393,37 @@ private fun storesSection(
     )
 }
 
-/** "No saved stores" (:93-108): `mappin.circle` (36, secondary), the title and the hint (tertiary), centred, 12 apart. */
+/**
+ * "No Saved Stores" (iOS's `ContentUnavailableView` in its row, :93-99): `mappin.circle` (44, secondary), the title (22 bold,
+ * a heading) and the hint (15, secondary), centred, as the app's other empty states draw it.
+ */
 @Composable
 private fun EmptyStores(position: RowPosition) {
     FormRow(position, vertical = EMPTY_ROW_PADDING) {
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Symbol("mappin.circle", 36f, formSecondaryText())
-            BasicText(stringResource(R.string.stores_empty_title), style = textStyle(AppTextStyle.SUBHEADLINE, formSecondaryText()))
+            Symbol("mappin.circle", 44f, formSecondaryText())
+            Spacer(Modifier.height(14.dp))
+            BasicText(
+                stringResource(R.string.stores_empty_title),
+                Modifier.semantics { heading() },
+                style = appText(22f, ClearlistTheme.colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+            )
+            Spacer(Modifier.height(4.dp))
             BasicText(
                 stringResource(R.string.stores_empty_message),
-                style = textStyle(AppTextStyle.CAPTION, formTertiaryLabel()).copy(textAlign = TextAlign.Center),
+                style = appText(15f, formSecondaryText()).copy(textAlign = TextAlign.Center),
             )
         }
     }
 }
 
 /**
- * A saved store (:170-200): `mappin.circle.fill` in red, the name (15 semibold), and the time since its last visit
- * (the caption, tertiary) at the trailing edge; under them, 6 apart, its Linked List picker. A swipe deletes it.
+ * A saved store (:170-200): `mappin.circle.fill` in red, the name (15 semibold, up to two lines), and the time since its
+ * last visit (the caption, in the style's secondary text) at the trailing edge; under them, 6 apart, its Linked List
+ * picker. A swipe deletes it.
  */
 @Composable
 private fun StoreRow(
@@ -444,14 +453,14 @@ private fun StoreRow(
                     store.name,
                     Modifier.weight(1f),
                     style = appText(15f, colors.text, FontWeight.SemiBold),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 store.lastVisitedAt?.let { visited ->
                     Spacer(Modifier.width(8.dp))
                     BasicText(
                         StoreLocations.visitText(visited, state.now, zone),
-                        style = textStyle(AppTextStyle.CAPTION, formTertiaryLabel()),
+                        style = textStyle(AppTextStyle.CAPTION, colors.textSecondary),
                     )
                 }
             }
@@ -462,7 +471,7 @@ private fun StoreRow(
 
 /**
  * "Linked List" (:185-196): iOS 26's menu `Picker`: the title in the caption font, and at the trailing edge the
- * choice in the body font and the accent with `chevron.up.chevron.down`. A tap opens None, the grocery lists, and "Unavailable list"
+ * choice in the body font and the accent with `chevron.up.chevron.down`. A tap opens None, the grocery lists, and "Unavailable List"
  * for a link to any other list, the chosen one ticked.
  */
 @Composable

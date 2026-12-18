@@ -38,7 +38,18 @@ object BookingModule {
         places: PlaceSearch,
         files: BookingFiles,
         clock: Clock,
-    ): BookingBackend = BookingBackend.live(auth, rpc, allowance, places, files::pdfPages, files::firstPageJpeg, clock::instant)
+    ): BookingBackend =
+        BookingBackend.live(
+            auth,
+            rpc,
+            allowance,
+            places,
+            files::pdfPages,
+            files::firstPageJpeg,
+            clock::instant,
+            redactable = files::redactable,
+            pdfText = files::pdfText,
+        )
 
     @Provides
     @Singleton

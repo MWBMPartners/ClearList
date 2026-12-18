@@ -122,7 +122,7 @@ class WatchOutboxTest {
         storage.write(damaged)
         val error = assertFailsWith<WatchInboxException> { outbox.enqueueOrderedToggle(toggle(true), "alice") }
         assertEquals(WatchInboxError.CORRUPT, error.error)
-        assertEquals("Clearlist could not read its pending changes. The saved inbox has been preserved.", error.message)
+        assertEquals("ClearList could not read its pending changes. The saved inbox has been preserved.", error.message)
         assertContentEquals(damaged, storage.read())
         storage.write("""{"version":2,"operations":[]}""".toByteArray())
         assertEquals(WatchInboxError.UNSUPPORTED_VERSION, assertFailsWith<WatchInboxException> { outbox.activeScope() }.error)

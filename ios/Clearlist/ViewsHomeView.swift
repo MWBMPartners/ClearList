@@ -47,6 +47,11 @@ struct HomeView: View {
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
     @State private var showArchive = false
+    /// Smart Inbox: the icon shows once smart filing is on (or the inbox holds something); the sheet is its one surface.
+    @State private var showInbox = false
+    @State private var launchInboxScanner = false
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(InboxSmartFiling.defaultsKey, store: UserDefaults(suiteName: AppGroup.identifier)) private var smartFilingOn = false
     /// The open list: beside Lists on a wide screen, pushed over it on a narrow one.
     @State private var selectedList: ClearList?
     /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
@@ -154,6 +159,10 @@ struct HomeView: View {
 
     /// Written by ContentView when a widget or deep link targets a specific list.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
+    /// Set by "Save to ClearList" when smart filing is off and the user accepts the offer to open Settings.
+    @AppStorage("clearlist.openSettingsRequest") private var openSettingsRequest = false
+    /// A tapped Smart Inbox digest or urgent alert (`InboxNotifyRoute`) asks for the inbox sheet.
+    @AppStorage(InboxNotifyRoute.openKey) private var openInboxRequest = false
 
     // MARK: Body
 
@@ -329,7 +338,9 @@ struct HomeView: View {
             case "settings": showSettings = true
             case "newlist": showNewListSheet = true
             case "archive": showArchive = true
-            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
+            case "inbox": showInbox = true
+            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket", "inboxrules", "inboxhelp", "rangecalendar", "tripaiedit":
+                galleryPage = GalleryPage(id: screen)
             default: break
             }
         }
@@ -341,6 +352,10 @@ struct HomeView: View {
                 case "stores": StoreLocationsView()
                 case "aishortcuts": AIShortcutsPackView()
                 case "receipts": ReceiptsHistoryView()
+                case "inboxrules": InboxRulesView()
+                case "inboxhelp": InboxCaptureHelpView()
+                case "rangecalendar": GalleryRangeCalendar()
+                case "tripaiedit": GalleryTripAIEdit()
                 default: BasketTrackerView()
                 }
             }
@@ -358,7 +373,17 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showArchive) {
-            ArchivedListsView(archived: archivedLists, deleter: deleter)
+            ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
+        }
+        .sheet(isPresented: $showInbox) {
+            InboxSheet(store: InboxStore.shared, openList: { openListID = $0.uuidString.lowercased() },
+                       launchScanner: $launchInboxScanner)
+        }
+        // "Scan with ClearList" leaves a request; read it at launch and on every foreground, then clear it.
+        .onChange(of: scenePhase, initial: true) {
+            guard scenePhase == .active, InboxCaptureRequest.consumeCamera() else { return }
+            launchInboxScanner = true
+            showInbox = true
         }
         .searchable(text: $searchText, prompt: "Search lists and items")
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -368,6 +393,18 @@ struct HomeView: View {
         // onChange, not only the task: a request made while a list covers this
         // screen (a list started from a template, a widget tap) must still open.
         .onChange(of: openListID, initial: true) { openRequestedList() }
+        .onChange(of: openInboxRequest, initial: true) {
+            guard openInboxRequest else { return }
+            _ = InboxNotifyRoute.consume()
+            openInboxRequest = false
+            showInbox = true
+            Task { await InboxStore.shared.refresh() }
+        }
+        .onChange(of: openSettingsRequest, initial: true) {
+            guard openSettingsRequest else { return }
+            openSettingsRequest = false
+            showSettings = true
+        }
         .task(id: openListID) {
             // The list may still be arriving (join import, CloudKit): each save
             // retries, and an unresolved request expires rather than lingering.
@@ -398,7 +435,7 @@ struct HomeView: View {
 
     // MARK: Toolbar
 
-    private func archiveLabel(_ count: Int) -> String { "Archived lists (\(count))" }
+    private func archiveLabel(_ count: Int) -> String { "Archive (\(count))" }
 
     @ToolbarContentBuilder
     private func homeToolbar(_ theme: Theme, archivedCount: Int) -> some ToolbarContent {
@@ -418,6 +455,9 @@ struct HomeView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         if theme.style == .native {
+            if inboxShown {
+                ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
+            }
             if archivedCount > 0 {
                 ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
             }
@@ -426,10 +466,14 @@ struct HomeView: View {
             if theme.style == .compact {
                 // Also at the foot of its lists, which can be a long scroll away.
                 ToolbarItem(placement: .topBarTrailing) {
-                    StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
+                    StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                         .accessibilityIdentifier("new-list")
                 }
                 .sharedBackgroundVisibility(.hidden)
+            }
+            if inboxShown {
+                ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
+                    .sharedBackgroundVisibility(.hidden)
             }
             if archivedCount > 0 {
                 ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
@@ -440,6 +484,9 @@ struct HomeView: View {
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
+        if inboxShown {
+            ToolbarItem(placement: .automatic) { inboxButton(theme) }
+        }
         if archivedCount > 0 {
             ToolbarItem(placement: .automatic) { archiveButton(theme, archivedCount: archivedCount) }
         }
@@ -450,9 +497,10 @@ struct HomeView: View {
     @ViewBuilder
     private func listsRailHeader(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .compact {
-            StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
+            StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
+        if inboxShown { inboxButton(theme) }
         if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
     }
@@ -468,10 +516,33 @@ struct HomeView: View {
         }
     }
 
+    /// Smart Inbox: nothing for someone who hasn't turned it on and has nothing in it.
+    private var inboxShown: Bool {
+        InboxSheetModel.showsToolbarButton(smartFilingEnabled: smartFilingOn, rowCount: InboxStore.shared.rows.count)
+    }
+
+    /// The Archive pattern: an icon that opens a sheet. Its count is what needs the person, and nothing else.
+    @ViewBuilder
+    private func inboxButton(_ theme: Theme) -> some View {
+        let unresolved = InboxStore.shared.unresolvedCount
+        Group {
+            if theme.style == .native {
+                Button { showInbox = true } label: { BarIcon("Inbox", systemImage: "tray") }
+                    .tint(theme.accent)
+                    .accessibilityLabel(InboxSheetModel.buttonLabel)
+            } else {
+                StyleIconButton(systemName: "tray", label: InboxSheetModel.buttonLabel) { showInbox = true }
+            }
+        }
+        .accessibilityValue(InboxSheetModel.buttonValue(unresolved: unresolved) ?? "")
+        .accessibilityIdentifier("inbox-button")
+        .overlay(alignment: .topTrailing) { InboxBadge(count: unresolved) }
+    }
+
     @ViewBuilder
     private func archiveButton(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .native {
-            Button { showArchive = true } label: { BarIcon("Archived Lists", systemImage: "archivebox") }
+            Button { showArchive = true } label: { BarIcon("Archive", systemImage: "archivebox") }
                 .tint(theme.accent)
                 .accessibilityLabel(archiveLabel(archivedCount))
         } else {
@@ -490,7 +561,7 @@ struct HomeView: View {
                 HStack {
                     Button { showNewListSheet = true } label: {
                         Label {
-                            Text("New List").font(.app(size: 17, weight: .semibold))
+                            Text("New List").appFont(size: 17, weight: .semibold)
                         } icon: {
                             Image(systemName: "plus")
                                 .font(.app(size: 13, weight: .bold))
@@ -521,7 +592,7 @@ struct HomeView: View {
         content
             // Archive-reason picker — shown when user archives a list
             .confirmationDialog(
-                "Archive \"\(listToArchive?.name ?? "")\"?",
+                "Archive \u{201C}\(listToArchive?.name ?? "")\u{201D}?",
                 isPresented: .init(
                     get: { listToArchive != nil },
                     set: { if !$0 { listToArchive = nil } }
@@ -543,8 +614,8 @@ struct HomeView: View {
                 Text("Choose a reason (optional) — helps you organise your archive.")
             }
 
-            .alert("Rename List", isPresented: $showRenameAlert) {
-                TextField("List name", text: $renameText)
+            .alert(isRenamingTemplate ? "Rename Template" : "Rename List", isPresented: $showRenameAlert) {
+                TextField(isRenamingTemplate ? "Template name" : "List name", text: $renameText)
                 Button("Save") {
                     if let list = listToRename, isAvailable(list),
                        !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -556,7 +627,7 @@ struct HomeView: View {
             }
             .startFromTemplateAlert($templateStart) { selectedList = $0 }
             .confirmationDialog(
-                "Clear collected items from \"\(listToClearCollected?.name ?? "")\"?",
+                "Clear Collected Items from \u{201C}\(listToClearCollected?.name ?? "")\u{201D}?",
                 isPresented: .init(
                     get: { listToClearCollected != nil },
                     set: { if !$0 { listToClearCollected = nil } }
@@ -580,49 +651,45 @@ struct HomeView: View {
     private func completionNudgeCard(for list: ClearList) -> some View {
         HStack(spacing: 12) {
             Text("🎉")
-                .font(.app(size: 24))
+                .appFont(size: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(list.name) is done!")
-                    .font(.app(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Text("All \(list.checkedCount) items checked off. Ready to archive?")
-                    .font(.app(size: 13))
+                    .appFont(size: 15, weight: .semibold)
+                    .lineLimit(2)
+                Text("All ^[\(list.checkedCount) item](inflect: true) checked off")
+                    .appFont(size: 13)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
 
             Spacer()
 
-            // Archive button
+            // Archive: the card has said why, so it files the list as Completed in one tap (F3 §6). The swipe and the
+            // long press keep the reason dialog.
             Button {
                 withAnimation {
-                    listToArchive = list
                     _ = dismissedNudgeIDs.insert(list.id.uuidString)
+                    performArchive(list, reason: "Completed")
                 }
             } label: {
                 Text("Archive")
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.current.onListColor)
+                    .appFont(size: 12, weight: .semibold)
+                    .foregroundStyle(Theme.current.listColors(list.accentColorHex).onBase)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Theme.current.listBaseColor(list.accentColorHex), in: Capsule())
-            }
-            .buttonStyle(.plain)
-
-            // Dismiss
-            Button {
-                withAnimation { _ = dismissedNudgeIDs.insert(list.id.uuidString) }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 44, height: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.vertical, -10)
-            .accessibilityLabel("Dismiss")
+            // A 44 pt tap target that reaches into the card's padding, as the ✕ beside it does.
+            .padding(.vertical, -9)
+
+            // Dismiss
+            CardDismissButton(label: "Dismiss") {
+                withAnimation { _ = dismissedNudgeIDs.insert(list.id.uuidString) }
+            }
         }
         .padding(12)
         .cardStyle()
@@ -655,13 +722,13 @@ struct HomeView: View {
             } label: {
                 HStack(spacing: 12) {
                     Text("🔄")
-                        .font(.app(size: 24))
+                        .appFont(size: 24)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Buy Again")
-                            .font(.app(size: 15, weight: .semibold))
+                            .appFont(size: 15, weight: .semibold)
                         Text("From \(receipt.storeName) · \(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -672,16 +739,9 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
 
-            Button {
+            CardDismissButton(label: "Dismiss Buy Again") {
                 withAnimation { dismissedBuyAgainReceiptID = receipt.id.uuidString }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 24, height: 24)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss Buy Again")
         }
         .padding(12)
         .cardStyle()
@@ -695,12 +755,12 @@ struct HomeView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(trip.tripType.emoji)
-                    .font(.app(size: 28))
+                    .appFont(size: 28)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Trip to \(trip.destination) detected!")
-                        .font(.app(size: 15, weight: .semibold))
-                        .lineLimit(1)
+                        .appFont(size: 15, weight: .semibold)
+                        .lineLimit(2)
                     HStack(spacing: 4) {
                         Text(trip.startDate.formatted(date: .abbreviated, time: .omitted))
                         Text("–")
@@ -708,22 +768,15 @@ struct HomeView: View {
                         Text("·")
                         Text(trip.tripType.displayName)
                     }
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
-                Button {
+                CardDismissButton(label: "Dismiss trip suggestion") {
                     withAnimation { trip.isDismissed = true }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.app(size: 12, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 24, height: 24)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss trip suggestion")
             }
 
             HStack(spacing: 12) {
@@ -731,7 +784,7 @@ struct HomeView: View {
                     createPackingList(for: trip)
                 } label: {
                     Text("Create Packing List")
-                        .font(.app(size: 14, weight: .semibold))
+                        .appFont(size: 14, weight: .semibold)
                         .foregroundStyle(Theme.current.onCTA)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -774,9 +827,9 @@ struct HomeView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Receipt detected")
-                    .font(.app(size: 15, weight: .semibold))
+                    .appFont(size: 15, weight: .semibold)
                 Text("Found a receipt in your photos")
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(.secondary)
             }
 
@@ -786,26 +839,22 @@ struct HomeView: View {
                 receiptDetector.acceptDetected()
                 showReceiptScanner = true
             } label: {
-                Text("Scan")
-                    .font(.app(size: 14, weight: .semibold))
+                Text("Scan Receipt")
+                    .appFont(size: 14, weight: .semibold)
                     .foregroundStyle(Theme.current.onCTA)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .background(Theme.current.cta, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // A 44 pt target that reaches into the card's padding, as the Archive button's does.
+            .padding(.vertical, -7)
 
-            Button {
+            CardDismissButton(label: "Dismiss detected receipt") {
                 receiptDetector.dismissDetected()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(Color.systemGray4, in: Circle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss detected receipt")
         }
         .padding(12)
         .cardStyle()
@@ -822,7 +871,7 @@ struct HomeView: View {
         case 5..<12:  return "Good morning"
         case 12..<17: return "Good afternoon"
         case 17..<22: return "Good evening"
-        default:      return "Good night"
+        default:      return "Hello"
         }
     }
 
@@ -843,7 +892,7 @@ struct HomeView: View {
             switch theme.style {
             case .native:
                 Text("\(totals.remaining) \(itemWord) to get across \(totals.lists) \(listWord)")
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(theme.textSecondary)
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
             case .ledger:
@@ -854,7 +903,7 @@ struct HomeView: View {
                         .contentTransition(.numericText())
                         .animation(AppTheme.Motion.snappy, value: totals.remaining)
                     Text("\(itemWord) to get\nacross \(totals.lists) \(listWord)")
-                        .font(.app(size: 17))
+                        .appFont(size: 17)
                         .foregroundStyle(theme.textSecondary)
                 }
                 .padding(.top, 12)
@@ -864,11 +913,11 @@ struct HomeView: View {
             case .tint:
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ClearList")
-                        .font(.app(size: 30, weight: .bold))
+                        .appFont(size: 30, weight: .bold)
                         .tracking(-0.6)
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(totals.remaining) \(totals.remaining == 1 ? "thing" : "things") left across \(totals.lists) \(listWord)")
-                        .font(.app(size: 15))
+                    Text("\(totals.remaining) \(itemWord) left across \(totals.lists) \(listWord)")
+                        .appFont(size: 15)
                         .foregroundStyle(theme.textSecondary)
                 }
                 .padding(.bottom, 14)
@@ -877,20 +926,20 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(heroGreeting)
-                            .font(.app(size: 14))
+                            .appFont(size: 14)
                             .foregroundStyle(theme.textSecondary)
-                        Text("Your lists")
-                            .font(.app(size: 28, weight: .bold))
+                        Text("Your Lists")
+                            .appFont(size: 28, weight: .bold)
                             .tracking(-0.5)
                             .accessibilityAddTraits(.isHeader)
                     }
                     HStack {
                         Text("\(Text("\(totals.remaining)").font(.app(size: 22, weight: .bold)).foregroundStyle(theme.text)) \(itemWord) to get across \(totals.lists) \(listWord)")
-                            .font(.app(size: 15))
+                            .appFont(size: 15)
                             .foregroundStyle(theme.textSecondary)
                         Spacer(minLength: 8)
                         Image(systemName: totals.remaining == 0 ? "checkmark.circle" : "cart")
-                            .font(.app(size: 19))
+                            .appFont(size: 19)
                             .foregroundStyle(theme.accent)
                             .accessibilityHidden(true)
                     }
@@ -918,20 +967,9 @@ struct HomeView: View {
                              _ theme: Theme) -> some View {
         Group {
             if !searchText.isEmpty && sections.isEmpty {
-                VStack(spacing: 14) {
-                    Spacer()
-                    Image(systemName: "magnifyingglass")
-                        .font(.app(size: 40, weight: .thin))
-                        .foregroundStyle(.secondary)
-                    Text("No results for \"\(searchText)\"")
-                        .font(.app(size: 17, weight: .semibold))
-                    Text("Try a different list name or item.")
-                        .font(.app(size: 14))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
+                // As the app's other searches say it (Currency): Title Case, the query in curly quotes.
+                ContentUnavailableView("No Results for \u{201C}\(searchText)\u{201D}", systemImage: "magnifyingglass",
+                                       description: Text("Try a different list name or item."))
             } else {
                 // Only Compact highlights the quick-add target; resolve it once per
                 // render instead of re-scanning `lists` for every row.
@@ -959,7 +997,7 @@ struct HomeView: View {
                     }
 
                     if !sections.regular.isEmpty || theme.style == .compact {
-                        listSection(theme.style == .soft ? "All lists" : "Lists", theme: theme,
+                        listSection(theme.style == .soft ? "All Lists" : "Lists", theme: theme,
                                     showsTitle: !sections.pinned.isEmpty || theme.style != .native) {
                             ForEach(Array(sections.regular.enumerated()), id: \.element.persistentModelID) { position, list in
                                 listRow(for: list, position: sections.pinned.count + position,
@@ -1075,8 +1113,8 @@ struct HomeView: View {
     /// Compact puts New list at the foot of its lists.
     private func compactNewListRow(_ theme: Theme) -> some View {
         Button { showNewListSheet = true } label: {
-            Label("New list", systemImage: "plus")
-                .font(.app(size: 15, weight: .semibold))
+            Label("New List", systemImage: "plus")
+                .appFont(size: 15, weight: .semibold)
                 .foregroundStyle(theme.textTertiary)
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .padding(.horizontal, 12)
@@ -1110,15 +1148,15 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(list.name)
-                        .font(.app(size: 14, weight: .semibold))
+                        .appFont(size: 14, weight: .semibold)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
 
                     // Show up to 3 matching item names
                     HStack(spacing: 6) {
                         ForEach(Array(matchingItems.prefix(3)), id: \.persistentModelID) { item in
                             Text(item.name)
-                                .font(.app(size: 13, weight: .medium))
+                                .appFont(size: 13, weight: .medium)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             .padding(.horizontal, 7)
@@ -1127,7 +1165,7 @@ struct HomeView: View {
                         }
                         if matchingItems.count > 3 {
                             Text("+\(matchingItems.count - 3)")
-                                .font(.app(size: 12))
+                                .appFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -1135,7 +1173,7 @@ struct HomeView: View {
 
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.app(size: 12))
+                    .appFont(size: 12)
                     .foregroundStyle(.tertiary)
             }
             .padding(.vertical, 10)
@@ -1214,8 +1252,9 @@ struct HomeView: View {
                 Button {
                     withAnimation { togglePermanent(list) }
                 } label: {
+                    // The menu's words: "Lock" read as if the list couldn't be changed.
                     Label(
-                        list.isPermanent ? "Unlock" : "Lock",
+                        list.isPermanent ? "Remove Permanent" : "Make Permanent",
                         systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill"
                     )
                 }
@@ -1253,7 +1292,7 @@ struct HomeView: View {
                 listToRename = list
                 showRenameAlert = true
             } label: {
-                Label("Rename", systemImage: "pencil")
+                Label("Rename…", systemImage: "pencil")
             }
         }
         Button {
@@ -1268,14 +1307,6 @@ struct HomeView: View {
             } label: {
                 Label(list.isPermanent ? "Remove Permanent" : "Make Permanent",
                       systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill")
-            }
-        }
-        if !list.collectedItems.isEmpty && !list.isSharedViewer {
-            Button(role: .destructive) {
-                listToClearCollected = list
-            } label: {
-                Label("Clear Collected (\(list.collectedItems.count))",
-                      systemImage: "checkmark.circle.badge.xmark")
             }
         }
         Divider()
@@ -1297,15 +1328,31 @@ struct HomeView: View {
         }
         if !list.isPermanent {
             Divider()
+            // No "…": its dialog only confirms (the reason is optional).
             Button {
                 withAnimation { archiveList(list) }
             } label: {
                 Label("Archive", systemImage: "archivebox")
             }
-            Button(role: .destructive) {
-                withAnimation { delete(list) }
-            } label: {
-                Label("Delete", systemImage: "trash")
+        }
+        // The destructive ones, last and on their own.
+        let canClear = !list.collectedItems.isEmpty && !list.isSharedViewer
+        if canClear || !list.isPermanent {
+            Divider()
+            if canClear {
+                Button(role: .destructive) {
+                    listToClearCollected = list
+                } label: {
+                    Label("Clear Collected (\(list.collectedItems.count))",
+                          systemImage: "checkmark.circle.badge.xmark")
+                }
+            }
+            if !list.isPermanent {
+                Button(role: .destructive) {
+                    withAnimation { delete(list) }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
             }
         }
     }
@@ -1324,18 +1371,18 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(template.name)
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text("\(template.totalCount) item\(template.totalCount == 1 ? "" : "s")")
-                        .font(.app(size: 12))
+                        .lineLimit(2)
+                    Text("^[\(template.totalCount) item](inflect: true)")
+                        .appFont(size: 12)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
-                Label("Use", systemImage: "plus")
-                    .font(.app(size: 12, weight: .semibold))
+                Label("Start List", systemImage: "plus")
+                    .appFont(size: 12, weight: .semibold)
                     .foregroundStyle(theme.style == .ledger ? theme.text : colors.ink)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -1362,7 +1409,7 @@ struct HomeView: View {
             Button {
                 templateStart = TemplateStartRequest(template)
             } label: {
-                Label("Start List", systemImage: "plus.square.on.square")
+                Label("Start List…", systemImage: "plus.square.on.square")
             }
             Button { selectedList = template } label: {
                 Label("Edit Template", systemImage: "pencil")
@@ -1372,7 +1419,7 @@ struct HomeView: View {
                 listToRename = template
                 showRenameAlert = true
             } label: {
-                Label("Rename", systemImage: "character.cursor.ibeam")
+                Label("Rename…", systemImage: "pencil")
             }
             Button {
                 withAnimation {
@@ -1466,6 +1513,11 @@ struct HomeView: View {
     /// Dialogs act on a list chosen earlier, which sync may have deleted since.
     private func isAvailable(_ list: ClearList) -> Bool {
         ListViewSafety.isAvailable(list, in: modelContext)
+    }
+
+    /// The rename prompt is for a template (from Templates' menu), so it says "Template", as its other actions do.
+    private var isRenamingTemplate: Bool {
+        listToRename.map { isAvailable($0) && $0.isTemplate } ?? false
     }
 
     /// A saved deletion (here, by sync or CloudKit) detaches retained models;
@@ -1566,15 +1618,15 @@ enum ListDeletion {
                 try await SharedListSyncEngine.shared.deleteList(list)
             } catch is CancellationError {
             } catch {
-                failed("\u{201C}\(name)\u{201D} is still on this device. \(error.localizedDescription)")
+                failed("\u{201C}\(name)\u{201D} is still on this device. \(ErrorText.message(for: error))")
             }
         }
     }
 }
 
-// MARK: - Start from Template
+// MARK: - Start List
 
-/// A "Start from Template" prompt in progress: the template and the name typed so far.
+/// A "Start List" prompt (from a template) in progress: the template and the name typed so far.
 struct TemplateStartRequest {
     let template: ClearList
     /// Captured up front: the prompt must not read a template sync has deleted.
@@ -1596,7 +1648,7 @@ struct TemplateStartRequest {
 }
 
 extension View {
-    /// The one "Start from Template" prompt (Home and the template's own screen):
+    /// The one "Start List" prompt (Home and the template's own screen):
     /// asks for a name, creates the list and hands it to `onStart` to open.
     func startFromTemplateAlert(_ request: Binding<TemplateStartRequest?>,
                                 onStart: @escaping (ClearList) -> Void) -> some View {
@@ -1610,7 +1662,7 @@ private struct StartFromTemplateAlert: ViewModifier {
     @Environment(\.modelContext) private var modelContext
 
     func body(content: Content) -> some View {
-        content.alert("Start from Template", isPresented: .init(
+        content.alert("Start List", isPresented: .init(
             get: { request != nil },
             set: { if !$0 { request = nil } }
         )) {
@@ -1753,11 +1805,11 @@ private struct CompactQuickAdd: View {
         let theme = Theme.current
         HStack(spacing: 8) {
             Image(systemName: "plus")
-                .font(.app(size: 15, weight: .bold))
+                .appFont(size: 15, weight: .bold)
                 .foregroundStyle(theme.accent)
                 .accessibilityHidden(true)
             TextField("Quick add…", text: $text)
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(add)
@@ -1778,20 +1830,23 @@ private struct CompactQuickAdd: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(target.name).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.app(size: 11, weight: .bold))
+                        Image(systemName: "chevron.down").appFont(size: 11, weight: .bold)
                     }
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 10)
-                    .frame(height: 34)
+                    .frame(minHeight: 34)
                     .background(theme.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    // A 44 pt tap target inside the 48 pt bar.
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Add to \(target.name)")
             }
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
-        .frame(height: 48)
+        .frame(minHeight: 48)
         .background(theme.addBar, in: RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous)
             .strokeBorder(theme.separator, lineWidth: 1))
@@ -1813,6 +1868,7 @@ private struct CompactQuickAdd: View {
 private struct EmptyStateView: View {
     let onCreateList: () -> Void
     @State private var bobbing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let theme = Theme.current
@@ -1830,23 +1886,24 @@ private struct EmptyStateView: View {
                         .easeInOut(duration: 1.0).repeatForever(autoreverses: true),
                         value: bobbing
                     )
-                    .onAppear { bobbing = true }
+                    .onAppear { if !reduceMotion { bobbing = true } }
             }
             .padding(.bottom, 24)
 
-            Text("No lists yet")
-                .font(.app(size: 24, weight: .bold))
+            Text("No Lists Yet")
+                .appFont(size: 24, weight: .bold)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 8)
 
-            Text("Create your first list to start\norganising your shopping.")
-                .font(.app(size: 15))
+            Text("Make a list for your shopping, a trip or anything else.")
+                .appFont(size: 15)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 32)
 
             Button(action: onCreateList) {
-                Label("Create a list", systemImage: "plus")
-                    .font(.app(size: 16, weight: .semibold))
+                Label("New List", systemImage: "plus")
+                    .appFont(size: 16, weight: .semibold)
                     .foregroundStyle(theme.onCTA)
                     .padding(.horizontal, 28)
                     .padding(.vertical, 15)

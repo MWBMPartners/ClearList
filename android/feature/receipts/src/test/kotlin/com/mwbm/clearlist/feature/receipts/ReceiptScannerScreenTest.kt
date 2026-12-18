@@ -82,7 +82,7 @@ class ReceiptScannerScreenTest {
         show(ReceiptScannerState(allowance = ReceiptSamples.threeLeft))
         compose.onNodeWithText("Scan Receipt").assert(isHeading())
         compose.onNodeWithText("Add Receipt").assert(isHeading())
-        compose.onNodeWithText("Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.").assertIsDisplayed()
+        compose.onNodeWithText("Photograph a paper receipt, upload a screenshot, or import a digital receipt.").assertIsDisplayed()
         compose.onNodeWithTag("scan-allowance").assertIsDisplayed()
         compose.onNodeWithText("AI scans: 3 of 4 left this month").assertIsDisplayed()
         for (source in listOf("Scan Paper Receipt", "Upload Screenshot or Photo", "Import from Files")) {
@@ -128,7 +128,7 @@ class ReceiptScannerScreenTest {
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("Analysing with AI…").assertIsDisplayed()
-        compose.onNodeWithText("Claude Vision is reading your receipt").assertIsDisplayed()
+        compose.onNodeWithText("Reading your receipt…").assertIsDisplayed()
         compose.onNodeWithText("Reading receipt…").assertDoesNotExist()
 
         state = state.copy(usingAi = false, aiFallbackMessage = ReceiptSamples.LIMIT_MESSAGE)
@@ -137,19 +137,23 @@ class ReceiptScannerScreenTest {
         compose.onNodeWithText("Extracting items, prices, and totals").assertIsDisplayed()
         // TalkBack reads the banner as one line.
         compose
-            .onNodeWithContentDescription("AI unavailable — used on-device OCR. ${ReceiptSamples.LIMIT_MESSAGE}")
-            .assertIsDisplayed()
+            .onNodeWithContentDescription(
+                "The AI didn't read this receipt, so your phone did. Check the items. ${ReceiptSamples.LIMIT_MESSAGE}",
+            ).assertIsDisplayed()
         compose.onNodeWithText("Analysing with AI…").assertDoesNotExist()
     }
 
     @Test
     fun `nothing read offers another photo or the items by hand`() {
-        show(ReceiptScannerState(phase = ScanPhase.NO_ITEMS, aiFallbackMessage = "The request timed out."))
+        show(ReceiptScannerState(phase = ScanPhase.NO_ITEMS, aiFallbackMessage = "Check your connection and try again."))
         compose.onNodeWithText("No Items Found").assert(isHeading())
         compose
             .onNodeWithText("We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("AI unavailable — used on-device OCR. The request timed out.").assertIsDisplayed()
+        compose
+            .onNodeWithContentDescription(
+                "The AI didn't read this receipt, so your phone did. Check the items. Check your connection and try again.",
+            ).assertIsDisplayed()
         compose.onNodeWithText("Try Another Photo").performClick()
         compose.onNodeWithText("Enter Items Manually").performClick()
         assertEquals(listOf("another", "manual"), calls)
@@ -228,7 +232,7 @@ class ReceiptScannerScreenTest {
     fun `a refused camera says why in iOS's words and opens the settings`() {
         camera(CameraAccess.DENIED)
         compose.onNodeWithText("Camera Access Needed").assert(isHeading())
-        compose.onNodeWithText("Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.").assertIsDisplayed()
+        compose.onNodeWithText("ClearList uses the camera to scan barcodes, receipts, handwritten lists and recipes.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Take Picture").assert(
             SemanticsMatcher("disabled") {
                 it.config.getOrNull(SemanticsProperties.Disabled) !=
@@ -261,6 +265,9 @@ class ReceiptScannerScreenTest {
         compose.onNodeWithText("Scan Bill").assertIsDisplayed()
         compose.onNodeWithText("Add Bill").assertIsDisplayed()
         compose.onNodeWithText("Photograph the bill, or upload a photo or screenshot of it.").assertIsDisplayed()
+        // The camera's button names the bill too (TC11).
+        compose.onNodeWithText("Scan Paper Bill").assertHasClickAction()
+        compose.onNodeWithText("Scan Paper Receipt").assertDoesNotExist()
         compose.onNodeWithTag("scanner-bill-manual").assertIsDisplayed()
         compose.onNodeWithText("Enter Bill Manually").performClick()
         assertEquals(listOf("bill-manual"), calls)
@@ -275,9 +282,14 @@ class ReceiptScannerScreenTest {
 
     @Test
     fun `no lines found offers another photo or a bill by hand`() {
-        showBill(ReceiptScannerState(phase = ScanPhase.NO_ITEMS))
+        showBill(ReceiptScannerState(phase = ScanPhase.NO_ITEMS, aiFallbackMessage = "Check your connection and try again."))
         compose.onNodeWithText("No Lines Found").assertIsDisplayed()
         compose.onNodeWithText("We couldn't read any lines on this bill. Try a sharper photo, or enter it by hand.").assertIsDisplayed()
+        // The fallback banner names the bill and its lines (audit M11).
+        compose
+            .onNodeWithContentDescription(
+                "The AI didn't read this bill, so your phone did. Check the lines. Check your connection and try again.",
+            ).assertIsDisplayed()
         compose.onNodeWithTag("scanner-bill-manual").assertIsDisplayed()
     }
 

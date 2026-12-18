@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.TravelDirections
@@ -155,7 +156,7 @@ internal fun TravelGapRow(
     val stale = eta?.isStale == true
     val spoken = TravelText.sentence(minutes, mode, to.name, verdict, leaveClock, stale)
     val hint = stringResource(R.string.travel_hint)
-    val system = ClearlistTheme.tokens.system
+    val warning = WarningText.color()
     val opener = LocalDirectionsOpener.current ?: rememberDirectionsOpener()
     val startsOpen = LocalTravelMenuOpen.current == fromId
     var open by remember { mutableStateOf(startsOpen) }
@@ -190,8 +191,8 @@ internal fun TravelGapRow(
                     )
                     when (verdict) {
                         is TravelMath.Verdict.Late -> {
-                            Symbol("exclamationmark.triangle.fill", 13f, system.orange)
-                            BasicText(TravelText.late(verdict.minutes), style = appText(13f, system.orange, FontWeight.Medium))
+                            Symbol("exclamationmark.triangle.fill", 13f, warning)
+                            BasicText(TravelText.late(verdict.minutes), style = appText(13f, warning, FontWeight.Medium))
                         }
                         is TravelMath.Verdict.LeaveBy ->
                             leaveClock?.let { BasicText("· " + TravelText.leaveBy(it), style = appText(13f, textColor, FontWeight.Medium)) }
@@ -239,7 +240,7 @@ private fun travelMenu(
         add(
             MenuEntry(
                 apple,
-                "map",
+                "arrow.triangle.turn.up.right.diamond",
                 divided = canEdit,
                 tag = "gap-apple-$fromId",
                 onClick = { opener.appleMaps(TravelDirections.appleMaps(request.from, request.to, mode)) },
