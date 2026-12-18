@@ -195,6 +195,8 @@ nonisolated struct InboxDrainReport: Equatable, Sendable {
 }
 
 nonisolated final class InboxUploader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    /// Set by the app's uploader only: reads held files (see `InboxOutbox.enqueueFile(holdForText:)`).
+    nonisolated(unsafe) var prepareHeld: (@Sendable (InboxOutbox, String) async -> Void)?
     static let appSessionIdentifier = "com.mwbm.Clearlist.inbox.app"
     static let sessionIdentifierPrefix = "com.mwbm.Clearlist.inbox."
 
@@ -266,8 +268,13 @@ nonisolated final class InboxUploader: NSObject, URLSessionDataDelegate, @unchec
 
     static func extensionIdentifier() -> String { sessionIdentifierPrefix + "share." + UUID().uuidString.lowercased() }
 
-    /// The app's own uploader, made once per process.
-    static let app: InboxUploader? = background(identifier: appSessionIdentifier)
+    /// The app's own uploader, made once per process. It reads held files (DV-03) before each drain; the extensions'
+    /// uploaders (`background(identifier:)`) never do, so a held file waits for the app.
+    static let app: InboxUploader? = {
+        let uploader = background(identifier: appSessionIdentifier)
+        uploader?.prepareHeld = { outbox, scope in await InboxSidecarBackfill.run(outbox: outbox, scope: scope) }
+        return uploader
+    }()
 
     // MARK: Drain
 
@@ -278,6 +285,9 @@ nonisolated final class InboxUploader: NSObject, URLSessionDataDelegate, @unchec
         var report = InboxDrainReport()
         guard let key = keyProvider(scope) else { report.skipped = .noKey; return report }
         guard !flag.isFlagged(scope: scope) else { report.skipped = .needsRegistration; return report }
+        // The app reads the text of files the share extension held (DV-03) before anything is built. The extension's
+        // own uploader has no such step, so a held file waits there for the app.
+        await prepareHeld?(outbox, scope)
         let now = clock()
         let pending: [InboxOutboxItem]
         do { pending = try outbox.pendingUpload(scope: scope) } catch { report.skipped = .storageUnavailable; return report }

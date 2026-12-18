@@ -124,7 +124,7 @@ nonisolated struct InboxOutbox: Sendable {
     @discardableResult
     func enqueueFile(copying source: URL, name: String? = nil, mimeType: String?, scope: String, captureID: UUID,
                      itemID: UUID = UUID(), channel: String = "ios_share", sidecar: String? = nil,
-                     pages: Int? = nil) throws -> InboxOutboxItem {
+                     pages: Int? = nil, holdForText: Bool = false) throws -> InboxOutboxItem {
         guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
         try prepareDirectories()
         let part = filesDirectory.appendingPathComponent("\(itemID.uuidString).part")
@@ -170,8 +170,17 @@ nonisolated struct InboxOutbox: Sendable {
         if let sidecar, !sidecar.isEmpty {
             wroteSidecar = (try? Data(sidecar.utf8).write(to: sidecarFile, options: Self.writeOptions)) != nil
         }
+        // DV-03: a file whose text the capturing process could not read cheaply (an image, a scanned PDF in the share
+        // extension) is held: it is not sent until the app has read it (`attachSidecar`/`release`), so its bytes never go
+        // to the server as the only copy of what they say when the phone could have read the text.
+        let holdFile = holdURL(forID: itemID)
+        var wroteHold = false
+        if holdForText {
+            wroteHold = FileManager.default.createFile(atPath: holdFile.path, contents: Data(), attributes: Self.fileAttributes)
+        }
         do { return try commit(item, part: part) } catch {
             if wroteSidecar { try? FileManager.default.removeItem(at: sidecarFile) }
+            if wroteHold { try? FileManager.default.removeItem(at: holdFile) }
             throw error
         }
     }
@@ -180,6 +189,29 @@ nonisolated struct InboxOutbox: Sendable {
     func sidecarText(for item: InboxOutboxItem) -> String? {
         guard item.kind == .file, let data = try? Data(contentsOf: sidecarURL(forID: item.id)) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    private func holdURL(forID id: UUID) -> URL { filesDirectory.appendingPathComponent("\(id.uuidString).hold") }
+
+    /// True while the item waits for the app to read its text (see `enqueueFile(holdForText:)`).
+    func isHeld(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: holdURL(forID: id).path) }
+
+    /// Items waiting for the app to read their text, oldest first.
+    func heldItems(scope: String) throws -> [InboxOutboxItem] {
+        try items(scope: scope).filter { $0.status == .localPending && $0.kind == .file && isHeld($0.id) }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Stores the app's reading of a held file (nil: nothing readable) and lets the item go. Without text the file goes
+    /// as it is: the phone could read nothing from it (documented in `docs/gdpr/IMAGE_REDACTION.md`, section 13).
+    func attachSidecar(_ text: String?, pages: Int?, to id: UUID, scope: String) throws {
+        if let text, !text.isEmpty { try? Data(text.utf8).write(to: sidecarURL(forID: id), options: Self.writeOptions) }
+        try access(write: true) { state in
+            guard let index = state.items.firstIndex(where: { $0.id == id && $0.accountScope == scope })
+            else { throw InboxOutboxError.notFound }
+            if let pages { state.items[index].pages = pages }
+        }
+        try? FileManager.default.removeItem(at: holdURL(forID: id))
     }
 
     private func sidecarURL(forID id: UUID) -> URL { filesDirectory.appendingPathComponent("\(id.uuidString).text") }
@@ -213,7 +245,7 @@ nonisolated struct InboxOutbox: Sendable {
 
     /// Items waiting to upload, oldest first.
     func pendingUpload(scope: String) throws -> [InboxOutboxItem] {
-        try items(scope: scope).filter { $0.status == .localPending }.sorted { $0.createdAt < $1.createdAt }
+        try items(scope: scope).filter { $0.status == .localPending && !isHeld($0.id) }.sorted { $0.createdAt < $1.createdAt }
     }
 
     func unresolvedCount(scope: String) throws -> Int {
@@ -259,7 +291,7 @@ nonisolated struct InboxOutbox: Sendable {
             guard let index = state.items.firstIndex(where: { $0.id == id && $0.accountScope == scope }) else { return false }
             state.items.remove(at: index)
             try? FileManager.default.removeItem(at: payloadURL(forID: id))
-            try? FileManager.default.removeItem(at: sidecarURL(forID: id))
+            try? FileManager.default.removeItem(at: sidecarURL(forID: id)); try? FileManager.default.removeItem(at: holdURL(forID: id))
             return true
         }
     }
@@ -269,7 +301,7 @@ nonisolated struct InboxOutbox: Sendable {
         try access(write: true) { state in
             for item in state.items where item.accountScope == scope {
                 try? FileManager.default.removeItem(at: payloadURL(forID: item.id))
-                try? FileManager.default.removeItem(at: sidecarURL(forID: item.id))
+                try? FileManager.default.removeItem(at: sidecarURL(forID: item.id)); try? FileManager.default.removeItem(at: holdURL(forID: item.id))
             }
             state.items.removeAll { $0.accountScope == scope }
         }
@@ -282,7 +314,7 @@ nonisolated struct InboxOutbox: Sendable {
             let stale = state.items.filter { $0.status == .filed && now.timeIntervalSince($0.updatedAt) > age }
             for item in stale {
                 try? FileManager.default.removeItem(at: payloadURL(forID: item.id))
-                try? FileManager.default.removeItem(at: sidecarURL(forID: item.id))
+                try? FileManager.default.removeItem(at: sidecarURL(forID: item.id)); try? FileManager.default.removeItem(at: holdURL(forID: item.id))
             }
             let ids = Set(stale.map(\.id))
             state.items.removeAll { ids.contains($0.id) }

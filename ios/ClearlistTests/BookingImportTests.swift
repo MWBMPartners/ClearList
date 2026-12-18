@@ -503,6 +503,7 @@ private final class BookingStub {
     var places: [String: Place] = [:]
     var asked: [String] = []
     var signedIn = true
+    var pdfText: [String] = []
 
     init(_ script: [Result<SupabaseBookingResponse, Error>]) { self.script = script }
 
@@ -519,6 +520,7 @@ private final class BookingStub {
                 return self.places[query]
             },
             firstPageJPEG: { _ in Data([0xFF, 0xD8, 0xFF, 0xD9]) },
+            pdfPageTexts: { _ in self.pdfText },
             now: { flowNow })
     }
 }
@@ -669,17 +671,40 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         #expect(stub.bodies.isEmpty)
     }
 
-    @Test func pdfOverTenPagesFallsBackToFirstPage() async {
-        #expect(BookingPDF.inspect(makePDF(pages: 10)) == .sendWhole)
-        #expect(BookingPDF.inspect(makePDF(pages: 11)) == .firstPageOnly)
-        let stub = BookingStub([reply(hotelAndDinner())])
-        let outcome = await BookingImportService.read(.pdf(makePDF(pages: 11)), trip: nil, backend: stub.backend, zone: flowLondon)
-        guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
-        #expect(result.firstPageOnly)
-        #expect(stub.bodies[0]["imageBase64"] != nil && stub.bodies[0]["pdfBase64"] == nil)
-        let whole = BookingStub([reply(hotelAndDinner())])
-        _ = await BookingImportService.read(.pdf(makePDF(pages: 3)), trip: nil, backend: whole.backend, zone: flowLondon)
-        #expect(whole.bodies[0]["pdfBase64"] != nil && whole.bodies[0]["imageBase64"] == nil)
+    @Test func pdfWithATextLayerGoesAsTextNeverAsBytes() async {
+        let layer = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
+        for pages in [3, 11] {
+            let stub = BookingStub([reply(hotelAndDinner())])
+            stub.pdfText = [layer]
+            let outcome = await BookingImportService.read(.pdf(makePDF(pages: pages)), trip: nil, backend: stub.backend, zone: flowLondon)
+            guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
+            #expect(!result.firstPageOnly)
+            #expect(stub.bodies[0]["text"] as? String == layer)
+            #expect(stub.bodies[0]["pdfBase64"] == nil && stub.bodies[0]["imageBase64"] == nil)
+        }
+    }
+
+    @Test func pdfWithNoUsableTextGoesAsAPhotoOfPageOne() async {
+        for layer in [[], ["12"], [String(repeating: "* # - ", count: 60)]] {
+            let stub = BookingStub([reply(hotelAndDinner())])
+            stub.pdfText = layer
+            let outcome = await BookingImportService.read(.pdf(makePDF(pages: 3)), trip: nil, backend: stub.backend, zone: flowLondon)
+            guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
+            #expect(result.firstPageOnly)
+            #expect(stub.bodies[0]["imageBase64"] != nil && stub.bodies[0]["pdfBase64"] == nil && stub.bodies[0]["text"] == nil)
+        }
+    }
+
+    @Test func textLayerThresholds() {
+        let ok = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
+        #expect(BookingPDFText.isUsable(ok))
+        #expect(!BookingPDFText.isUsable("Page 1 of 2"))
+        #expect(!BookingPDFText.isUsable(String(repeating: "* # - ", count: 60)))
+        #expect(!BookingPDFText.isUsable(String(repeating: " \n", count: 200)))
+        #expect(BookingPDFText.route(pageTexts: [ok, ""]) == .text(ok))
+        #expect(BookingPDFText.route(pageTexts: ["", ""]) == .firstPagePhoto)
+        // Several short pages add up.
+        #expect(BookingPDFText.route(pageTexts: [String(ok.prefix(60)), String(ok.suffix(60))]) != .firstPagePhoto)
     }
 
     @Test func pdfOverSizeFallsBackToFirstPage() {
@@ -700,15 +725,6 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
             #expect(outcome == .failed(message: "This PDF is locked or damaged, so it can't be read.", refunded: false))
         }
         #expect(stub.bodies.isEmpty)
-    }
-
-    @Test func aPdfTheServerCallsTooLongIsReadAgainFromItsFirstPage() async {
-        let tooLong = SupabaseError.httpError(statusCode: 413, message: "This PDF is too long to read in one scan.")
-        let stub = BookingStub([.failure(tooLong), reply(hotelAndDinner())])
-        let outcome = await BookingImportService.read(.pdf(makePDF(pages: 2)), trip: nil, backend: stub.backend, zone: flowLondon)
-        guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
-        #expect(result.firstPageOnly && stub.bodies.count == 2)
-        #expect(stub.bodies[0]["pdfBase64"] != nil && stub.bodies[1]["imageBase64"] != nil && stub.bodies[1]["pdfBase64"] == nil)
     }
 
     @Test func aFailedOrEmptyReplyBecomesAMessage() async {

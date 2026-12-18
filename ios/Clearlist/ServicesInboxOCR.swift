@@ -26,7 +26,7 @@ nonisolated struct InboxOCRResult: Equatable, Sendable {
 
 nonisolated enum InboxOCR {
     /// PDF pages read for text, one at a time.
-    static let maxPDFPages = 40
+    static let maxPDFPages = InboxPDFTextLayer.maxPages
     /// Pages of a PDF with no text layer rendered and read with Vision (S2-20), one at a time.
     static let maxScannedPDFPages = 5
     /// The longest side, in pixels, of a rendered scanned page: enough for Vision's accurate level, bounded in memory.
@@ -92,24 +92,10 @@ nonisolated enum InboxOCR {
         }
     }
 
-    /// PDFKit's text layer. A scan with no layer gives no text here (see `readPDFWithScanFallback`).
+    /// PDFKit's text layer (shared with the share extension). A scan with no layer gives no text here (see `readPDFWithScanFallback`).
     static func readPDF(_ url: URL) -> InboxOCRResult {
-        // Runs in the caller's child task (off the main thread, see `read`), so cancellation reaches the loop.
-        guard let document = PDFDocument(url: url) else { return InboxOCRResult() }
-        let pages = document.pageCount
-        var collected = ""
-        var scalars = 0
-        for index in 0..<min(pages, maxPDFPages) {
-            if Task.isCancelled { return InboxOCRResult(pages: pages) }
-            let chunk: String? = autoreleasepool { document.page(at: index)?.string }
-            if let chunk, !chunk.isEmpty {
-                collected += chunk + "\n"
-                scalars += chunk.unicodeScalars.count
-            }
-            // Past the cap there is no use reading on.
-            if scalars > InboxTextSidecar.maxCharacters { break }
-        }
-        return InboxOCRResult(text: InboxTextSidecar.bounded(collected), pages: pages > 0 ? pages : nil)
+        let layer = InboxPDFTextLayer.read(url)
+        return InboxOCRResult(text: layer.text, pages: layer.pages)
     }
 
     // MARK: Images
