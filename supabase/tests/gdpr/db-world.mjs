@@ -72,6 +72,8 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await put("clearlist_notification_prefs", { user_id: k });
   await put("clearlist_push_devices", { token: compact(AVA.deviceId).repeat(2), user_id: a, environment: "production", platform: "apns" });
   await put("clearlist_push_devices", { token: compact(KAI.deviceId).repeat(2), user_id: k, environment: "production", platform: "apns" });
+  // Ava's sealed-push key (20261218140000): it must go with her device row.
+  await q("INSERT INTO clearlist_push_device_keys(token, key) VALUES ($1, decode(repeat('07', 32), 'hex'))", [compact(AVA.deviceId).repeat(2)]);
   await put("clearlist_api_usage", { user_id: a, endpoint: "parse-receipt", model: "claude-sonnet-5-5", input_tokens: 900, output_tokens: 120, latency_ms: 800,
     success: false, error_code: `bad_ocr ${email}` });
   await put("clearlist_api_usage", { user_id: k, endpoint: "parse-receipt", model: "claude-sonnet-5-5", input_tokens: 10, output_tokens: 10, latency_ms: 90, success: true });
