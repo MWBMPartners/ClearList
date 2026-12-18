@@ -35,6 +35,9 @@ struct AIScanNoticeTests {
         #expect(AIScanNotice.message.contains("Anthropic"))
         #expect(AIScanNotice.message.contains("90 days"))
         #expect(AIScanNotice.message.contains("on this device"))
+        #expect(AIScanNotice.message.contains("may still be shared with Anthropic"))
+        #expect(AIScanNotice.message.contains("If you continue, you agree"))
+        #expect(!AIScanNotice.message.contains("blacked out"))
         #expect(AIScanNotice.continueButton == "Continue")
         #expect(AIScanNotice.onDeviceButton == "Use On-Device")
     }

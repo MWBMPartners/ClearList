@@ -18,7 +18,7 @@ enum AIScanNotice {
 
     // OWNER REVIEW: notice wording.
     static let title = "Read With AI?"
-    static let message = "To read this photo, ClearList sends it through our server to Anthropic, our AI provider. Personal details it finds, like names, card numbers and booking references, are blacked out before Anthropic sees it. Our server doesn't keep the photo. It keeps a record of the scan (the time, the model and whether it worked) for 90 days. You can read it on this device instead; nothing leaves your phone."
+    static let message = "To read this photo, ClearList sends it through our server to Anthropic, our AI provider. We remove the personal details we can find first, but some information on the photo may still be shared with Anthropic. Our server doesn't keep the photo; it keeps a record of the scan (the time, the model and whether it worked) for 90 days. If you continue, you agree to this. You can read it on this device instead, and nothing leaves your phone."
     static let continueButton = "Continue"
     static let onDeviceButton = "Use On-Device"
 
