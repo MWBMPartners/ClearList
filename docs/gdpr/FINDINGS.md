@@ -31,14 +31,14 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | 3P-05 | S-3P | low | The list name is the alert title | as 3P-04 |
 | 3P-06 | S-3P | medium | Item names and note text (possibly Article 9) go in list alerts | as 3P-04 |
 | 3P-07 | S-3P | low | Bill and settlement alerts carry merchant, payer name and amount | as 3P-04 |
-| AI-01 | S-AI | high | parse-receipt text parts have no scrub: a pharmacy receipt sends the NHS number and medication; booking text sends passport, date of birth and references | open: T-01 (placeholder layer) |
-| AI-02 | S-AI | high | Inbox extract, change, batch and count_tokens send the whole text; only classify blanks anything | open: T-01 |
-| AI-03 | S-AI | high | Article 9 phrases (allergy, wheelchair, halal, pregnancy, medication) reach the provider on every path | open: T-01 |
-| AI-04 | S-AI | medium | Classify blanks only e-mails, links, + phones and 10-digit runs; names, addresses, references, passports, dates of birth and plates go | open: T-01 |
-| AI-05 | S-AI | medium | The extraction `Link:` line carries the URL query (e-mail, `mc_eid`) | open: T-01 |
-| AI-06 | S-AI | medium | trip-ai sends typed names and addresses in plan names; coordinates to 4 decimals; the opted-in needs flags | open: T-01 (names, addresses); needs flags are the feature, under opt-in |
-| AI-07 | S-AI | medium | The sensitive gate holds back a sole trader's invoice (payee IBAN) and a shopping note naming a medication | open: T-01 to check whether placeholders let them through |
-| AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | open: wave 3 (device OCR plus region redaction) |
+| AI-01 | S-AI | high | parse-receipt text parts have no scrub: a pharmacy receipt sends the NHS number and medication; booking text sends passport, date of birth and references | fixed `01c7de0f` (T-01: parse-receipt text placeholdered; the caller's name and e-mail are known names) |
+| AI-02 | S-AI | high | Inbox extract, change, batch and count_tokens send the whole text; only classify blanks anything | fixed `01c7de0f` (every inbox path placeholdered; restore before validation) |
+| AI-03 | S-AI | high | Article 9 phrases (allergy, wheelchair, halal, pregnancy, medication) reach the provider on every path | fixed `cfd1db35` (Article 9 lexicon: `⟦HEALTH_n⟧`, restored) |
+| AI-04 | S-AI | medium | Classify blanks only e-mails, links, + phones and 10-digit runs; names, addresses, references, passports, dates of birth and plates go | fixed `cfd1db35` |
+| AI-05 | S-AI | medium | The extraction `Link:` line carries the URL query (e-mail, `mc_eid`) | fixed `cfd1db35` (query and fragment become `⟦QUERY_n⟧`) |
+| AI-06 | S-AI | medium | trip-ai sends typed names and addresses in plan names; coordinates to 4 decimals; the opted-in needs flags | names and addresses fixed (blanked, never restored); coordinates to 4 decimals and the opted-in needs flags accepted: they are the feature, under its opt-in |
+| AI-07 | S-AI | medium | The sensitive gate holds back a sole trader's invoice (payee IBAN) and a shopping note naming a medication | fixed for the invoice (`01c7de0f`); statements and pharmacy receipts still held, as they should be. Owner: the invoice schema has no payee-bank field |
+| AI-08 | S-AI | medium | Images and PDFs with no text go to the provider as bytes; the server can't scrub them (60 opaque parts in the corpus) | open: DV-01 (on-device redaction of photos, server plan + client painting) |
 | DB-01 | S-DB | medium | A deleted person's display name stays on other people's list items and feed rows | fixed `b6974096` (`20261218150000`: names and ids become NULL; both apps already render NULL) |
 | DB-02 | S-DB | medium | Text a leaver typed into shared trips, lists and bills stays whole with the group, including special-category notes | owner: keep (the group's content), scrub identifiers in it, or offer the leaver a choice |
 | DB-03 | S-DB | low | A deleted person's user id stays in `last_modified_by` on lists and items | fixed `b6974096` |
@@ -50,3 +50,6 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | DB-09 | S-DB | low | Capture-key and plan-grant labels survive "Delete Smart Inbox Data" by design | owner: say so in the sheet's wording |
 | DB-10 | S-DB | info | Supabase Auth internals, Edge logs and backups can't be measured here | owner: ask Supabase |
 | DB-11 | S-DB | info | Ledger rows stay, with no link to the person | accepted: not personal data once unlinked |
+| AI-09 | S-AI | low | Classify's digit rule ate a date next to a phone and blanked a hotel's own phone | fixed `cfd1db35` (dates, times and amounts never join a phone; business labels keep their phone) |
+| AI-10 | S-AI | low | Image and PDF parts are opaque to any server check | as AI-08 |
+| AI-11 | S-AI | low | `count_tokens` is a second full copy of each request | fixed `01c7de0f` (same placeholdered body) |
