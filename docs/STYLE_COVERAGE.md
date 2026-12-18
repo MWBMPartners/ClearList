@@ -34,7 +34,9 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 25 | Review sheet: approve, reject, approve all | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsPendingTicksSheet.swift; gallery `-ClearlistGallery pendingreview` | |
 | 26 | Done and removed history with Restore and Empty history | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsItemHistoryView.swift; gallery `-ClearlistGallery history` | |
 | 27 | Bulk-clear undo toast | ✓ ✓ ✓ ✓ ✓ | not yet built (GI-02) | ViewsListDetailView.swift (`ToastBar`); gallery `-ClearlistGallery cleartoast` | |
-| Total | | 135 of 135 | 80 of 135 | | |
+| 28 | Archive with groups: an archived group and its lists, a live group's archived lists (GI-02) | ✓ ✓ ✓ ✓ ✓ | not yet built | ViewsArchivedListsView.swift (`styledList`, `StyleSectionTitle`, the existing row); gallery `-ClearlistGallery archivegroup` | |
+| 29 | People sheet of a list in a group: "Through {group}" and the note to use the group (GI-02) | ✓ ✓ ✓ ✓ ✓ | not yet built | ViewsShareListSheet.swift (the sheet's own chrome); gallery `-ClearlistGallery grouppeoplelist` | |
+| Total | | 145 of 145 | 80 of 145 | | |
 
 Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
 
@@ -49,6 +51,7 @@ Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 i
 
 - **iOS.** Every screen draws through `styledList`, `styledRow`, `styledCard`, `styledCanvas`, `appFont` and `StyleSectionTitle`; the preset chips take `theme.selection`. The pure views (`ListRulesForm`, `ItemHistoryContent`, `PendingTicksContent`, `ShareChoiceContent`, `GroupCard`) take values, so `UtilitiesGroupGallery.swift` draws them with no server: `-ClearlistGallery groupcard | grouppage | newgroup | movetogroup | sharegroup | grouppeople | listrules | pendingticks | pendingreview | history | cleartoast`, captured in all five styles by `StylesAndKindsUITests.testNewerScreensShowInEveryStyle`.
 - **Compile-checked only.** The simulator is blocked, so none of rows 17-27 has been looked at on screen in any style.
+- **Widgets and Watch (GI-02).** The pending glyph (a clock in place of the circle, read as "Waiting for approval") is the system's own symbol in the widget and Watch rows. Widgets and the Watch draw with system fonts and colours in every style, so they have no per-style cell; the glyph is the same in all five.
 - **Android.** Not part of GI-01: the Android column is left open for the port, which mirrors these screens and adds a Roborazzi golden per style.
 
 ## Notes and exceptions

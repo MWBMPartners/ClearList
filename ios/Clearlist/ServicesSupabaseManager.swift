@@ -334,7 +334,13 @@ struct ShareInvite: Decodable, Identifiable {
     /// The server stores only a hash of the token, so the link exists only on
     /// the device that created the invite.
     @MainActor var joinURLString: String? {
-        InviteTokenStore.token(forInvite: id).map(ShareLinks.listInvite(token:))
+        InviteTokenStore.token(forInvite: id).map { ShareLinks.listInvite(token: $0) }
+    }
+
+    /// The link of an invite to a group: the page says "Join the group (N lists)" (P5). The page makes no request, so the
+    /// count rides in the link (OWNER REVIEW).
+    @MainActor func joinURLString(groupLists: Int?) -> String? {
+        InviteTokenStore.token(forInvite: id).map { ShareLinks.listInvite(token: $0, groupLists: groupLists) }
     }
 }
 
@@ -368,9 +374,12 @@ enum ShareLinks {
     static let privacy = "\(origin)/privacy"
 
     /// Share one list so the other person can join the cooperative list.
-    static func listInvite(token: String) -> String {
+    static func listInvite(token: String, groupLists: Int? = nil) -> String {
         var parts = URLComponents(string: "\(origin)/join")
         parts?.queryItems = [URLQueryItem(name: "token", value: token)]
+        // A group's invite says so (`layout=group&lists=N`); the page shows the count and never asks the server.
+        if let groupLists { parts?.queryItems?.append(contentsOf: [URLQueryItem(name: "layout", value: "group"),
+                                                                    URLQueryItem(name: "lists", value: String(min(max(groupLists, 0), 50)))]) }
         return parts?.string ?? "\(origin)/join?token=\(token)"
     }
 }

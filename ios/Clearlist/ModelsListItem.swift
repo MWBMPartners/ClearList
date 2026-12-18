@@ -100,6 +100,10 @@ final class ListItem {
     var tickPendingBy: String? = nil
     var tickPendingAt: Date? = nil
     var tickPendingName: String? = nil
+    /// This person's tick, asked for and not yet answered: the row shows it as waiting for approval at once (offline
+    /// too), and the next push sends the tick. The server's reply clears it (`takeStoredTick`). CloudKit: deploy
+    /// `CD_tickAsked` with the others.
+    var tickAsked: Bool? = nil
 
     var sortOrder: Int = 0
     var createdAt: Date = Date()

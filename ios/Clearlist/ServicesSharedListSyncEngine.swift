@@ -1302,8 +1302,17 @@ final class SharedListSyncEngine: ObservableObject {
     func itemActor(for list: ClearList) -> ItemActor {
         guard list.isSharedRemotely else { return .personal }
         let state = membersState(of: list.id)
+        let me = myUserID?.lowercased()
         let isAdmin = list.shareRole == "owner" || state?.myRole == "owner" || (state?.canManageMembers ?? false)
+            || state?.member(me)?.isAdmin == true
         return list.itemActor(isAdmin: isAdmin, userID: myUserID)
+    }
+
+    /// Whether this account may add items to `list` under the List Rules (a viewer never; a member only while
+    /// "Members can add items" is on). Smart Inbox, Siri and the companions file only where this is true.
+    func canAdd(to list: ClearList) -> Bool {
+        guard list.isSharedRemotely else { return true }
+        return ItemRules.canAdd(itemActor(for: list), list.rules)
     }
 
     /// Whether this account may remove `item` from its list under the rules (hides Delete when not).
@@ -1332,6 +1341,16 @@ final class SharedListSyncEngine: ObservableObject {
         let name = item.name, emoji = item.emoji
         pushItem(item, listID: listID)
         launch { [self] in await supabase.logActivity(listId: listID.uuidString, action: action, itemName: name, itemEmoji: emoji) }
+    }
+
+    /// A tick this person asked for under approval: the row already waits (`ListItem.askTick`); the tick goes up as
+    /// one, the server's reply settles it, and the feed hears "checked" (the server drops a client row it refused or held).
+    func itemTickAsked(_ item: ListItem, in list: ClearList) {
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
+        let listID = list.id
+        let name = item.name, emoji = item.emoji
+        pushItem(item, listID: listID)
+        launch { [self] in await supabase.logActivity(listId: listID.uuidString, action: "checked", itemName: name, itemEmoji: emoji) }
     }
 
     /// Call right after giving an item to someone, or to nobody.
@@ -2994,7 +3013,14 @@ final class SharedListSyncEngine: ObservableObject {
                 try await supabase.upsertListItemRows([out.fullBody])
             }
             serverFields[out.itemID] = out.fields
-            if matched, let stored { takeStoredTick(stored, sent: out.fields, itemID: out.itemID) }
+            if matched, let stored {
+                takeStoredTick(stored, sent: out.fields, itemID: out.itemID)
+            } else if matched, let item = fetchItem(out.itemID), item.tickAsked == true {
+                // A server that doesn't know about approvals took the tick as sent.
+                item.tickAsked = nil
+                if !item.isChecked { item.isChecked = true }
+                item.tickPendingBy = nil; item.tickPendingAt = nil; item.tickPendingName = nil
+            }
         }
     }
 
@@ -3005,7 +3031,19 @@ final class SharedListSyncEngine: ObservableObject {
         let me = myUserID?.lowercased()
         let reply = TickReply.classify(sentChecked: sent.isChecked, storedChecked: stored.isChecked, pendingBy: stored.pendingBy, me: me)
         let pendingMine = reply == .pending
-        guard reply != .matches else { return }
+        // The server has answered the tick this device showed as waiting.
+        let asked = item.tickAsked == true
+        if asked { item.tickAsked = nil }
+        guard reply != .matches else {
+            if asked, stored.isChecked, !item.isChecked {
+                item.isChecked = true
+                item.tickPendingBy = nil; item.tickPendingAt = nil; item.tickPendingName = nil
+                serverFields[itemID] = SyncedItemFields(item)
+                lastAppliedRemoteHash[itemID] = contentHash(of: item)
+                schedulePersist()
+            }
+            return
+        }
         if stored.isChecked {
             // Refused untick: still ticked.
             if !item.isChecked { item.isChecked = true }
@@ -3030,7 +3068,7 @@ final class SharedListSyncEngine: ObservableObject {
             // A tick waiting for an admin: tell them (kind `pending`), once per tick.
             let listID = list.id
             launch { [self] in _ = try? await supabase.notifyList(listID: listID, kind: "pending", itemIDs: []) }
-            postItemNotice("Waiting for approval", listID: list.id)
+            if !asked { postItemNotice("Waiting for approval", listID: list.id) }
         } else {
             postItemNotice(ItemRules.tickRefusal, listID: list.id)
         }

@@ -408,7 +408,7 @@ struct ShareListSheet: View {
             }
         }
         .contextMenu {
-            if let link = invite.joinURLString {
+            if let link = invite.joinURLString(groupLists: groupListCount) {
                 Button {
                     OutgoingShare.copy(link)
                 } label: {
@@ -459,7 +459,7 @@ struct ShareListSheet: View {
     /// The share sheet with an invite's link, as its row's send button opens it. A new link (Share This List, New
     /// Invite Link) opens it at once (F3 §5); its row stays for sending again.
     private func send(_ invite: ShareInvite) {
-        guard let link = invite.joinURLString, ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        guard let link = invite.joinURLString(groupLists: groupListCount), ListViewSafety.isAvailable(list, in: modelContext) else { return }
         OutgoingShare.present(urlString: link, message: "Tap to join \(list.name) on ClearList:")
     }
 
@@ -470,6 +470,9 @@ struct ShareListSheet: View {
     private var groupOfList: ClearList? {
         list.groupID.flatMap { id in everyList.first { $0.id == id && $0.isGroup } }
     }
+
+    /// A group's invite link carries its list count for the join page (P5).
+    private var groupListCount: Int? { list.isGroup ? GroupTree.lists(in: list.id, from: everyList).count : nil }
 
     /// The people who reach this list through its group, read-only, after the list's own members.
     @ViewBuilder private var throughGroupSection: some View {

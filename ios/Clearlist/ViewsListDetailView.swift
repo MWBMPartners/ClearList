@@ -1086,7 +1086,7 @@ struct ListDetailView: View {
                     }
                 }
                 if item.isTickPending, item.tickPendingBy == syncEngine.myUserIDForRules {
-                    Button { Task { try? await syncEngine.reviewTicks([item], in: list, action: .withdraw) } } label: {
+                    Button { withdrawTick(item) } label: {
                         Label("Withdraw Tick", systemImage: "arrow.uturn.backward")   // OWNER REVIEW
                     }
                 }
@@ -2060,6 +2060,16 @@ struct ListDetailView: View {
         if list.reminderEnabled { NotificationService.shared.cancelReminderIfComplete(list) }
     }
 
+    /// A person takes back their own waiting tick. One the server hasn't heard of is just undone here.
+    private func withdrawTick(_ item: ListItem) {
+        if item.tickAsked == true {
+            withAnimation(.easeInOut(duration: 0.2)) { item.cancelAskedTick(); list.markAsUpdated() }
+            syncEngine.pushItem(item, listID: list.id)
+        } else {
+            Task { try? await syncEngine.reviewTicks([item], in: list, action: .withdraw) }
+        }
+    }
+
     // MARK: Toggle Check (with purchase recording)
 
     /// Toggles an item's checked state; on grocery lists (not templates)
@@ -2076,6 +2086,19 @@ struct ListDetailView: View {
             if item.isTickPending {
                 // Waiting for an admin: an admin's tap approves it; the ticker withdraws from the row's menu.
                 if ruleActor.isAdmin { Task { try? await syncEngine.reviewTicks([item], in: list, action: .confirm) } }
+                return
+            }
+            // Under approval the tick waits at once, offline too: it goes up as a tick, and the server's reply settles it.
+            if !wasChecked, ItemRules.tick(ruleActor, list.rules, item.ruleFacts) == .pending,
+               let me = syncEngine.myUserIDForRules {
+                #if canImport(UIKit)
+                HapticFeedback.impact(.light)
+                #endif
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    item.askTick(userID: me, name: syncEngine.myName)
+                    list.markAsUpdated()
+                }
+                syncEngine.itemTickAsked(item, in: list)
                 return
             }
         }
