@@ -48,9 +48,10 @@ export type ExtractionInput = {
   timeZone: string;
   locale: string;
   structured: StructuredData | null;
-  /** Names (or e-mail addresses) known to belong to people here, such as the owner's display name and e-mail, so the
-   *  placeholders catch them however they are printed (G-D1, `_shared/pii`). Never sent. The worker sets none yet: its
-   *  load doesn't read the owner's profile. */
+  /** Names (or e-mail addresses) known to belong to people here, so the placeholders catch them however they are printed
+   *  (G-D1, `_shared/pii`): the worker sets the owner's display name and e-mail and the display names of the people who
+   *  share a list or trip with the owner (`inbox_worker_load` known_names, 20261218160000; at most 20). Only the detector
+   *  reads them (router.ts `open`, `placeholdered`): never sent, logged, stored or carried. */
   knownNames?: readonly string[];
 };
 
