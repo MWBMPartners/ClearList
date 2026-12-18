@@ -32,7 +32,7 @@ nonisolated struct InboxSafariPage: Equatable, Sendable {
               let parsed = URL(string: link), ["http", "https"].contains(parsed.scheme?.lowercased()),
               parsed.host?.isEmpty == false else { return nil }
         url = link
-        let title = (body["title"] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxTitleLength)) }
+        let title = (body["title"] as? String).map { InboxLimits.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), scalars: Self.maxTitleLength) }
         self.title = title?.isEmpty == false ? title : nil
         let selection = (body["selection"] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxSelectionCharacters)) }
         self.selection = selection?.isEmpty == false ? selection : nil
