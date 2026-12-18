@@ -48,6 +48,8 @@ public data class WatchListSnapshot(
     val items: List<WatchItemSnapshot>,
     val accountScope: String? = null,
     val isReadOnly: Boolean? = null,
+    /** The group the list is in (iOS `WidgetListSnapshot.groupName`, D40); null outside one, and in older snapshots. */
+    val groupName: String? = null,
 ) {
     /** Old snapshots carry no permissions; wait for a fresh phone snapshot (iOS `allowsChanges`). */
     val allowsChanges: Boolean get() = isReadOnly == false
@@ -128,6 +130,7 @@ public object WatchSnapshotJson {
                 put("items", JsonArray(list.items.map(::item)))
                 list.accountScope?.let { put("accountScope", JsonPrimitive(it)) }
                 list.isReadOnly?.let { put("isReadOnly", JsonPrimitive(it)) }
+                list.groupName?.let { put("groupName", JsonPrimitive(it)) }
             },
         )
 
@@ -170,6 +173,7 @@ public object WatchSnapshotJson {
             items = items.map { readItem(it) ?: return null },
             accountScope = (o.optional("accountScope") { it.stringOrNull() } ?: return null).value,
             isReadOnly = (o.optional("isReadOnly", ::jsonBoolean) ?: return null).value,
+            groupName = (o.optional("groupName") { it.stringOrNull() } ?: return null).value,
         )
     }
 

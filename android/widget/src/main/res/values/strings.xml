@@ -9,6 +9,8 @@
     <string name="widget_select_list">Select List</string>
     <string name="widget_select_list_description">Choose which list to display in the widget.</string>
     <string name="widget_list">List</string>
+    <!-- iOS SelectListIntent.swift:25, the subtitle under a list in a group (OWNER REVIEW). -->
+    <string name="widget_in_group">in %1$s</string>
     <!-- iOS ClearlistWidgetViews.swift (ClearlistWidgetViews.swift:55, :228). -->
     <string name="widget_empty">Open ClearList to sync lists</string>
     <string name="widget_budget">budget</string>

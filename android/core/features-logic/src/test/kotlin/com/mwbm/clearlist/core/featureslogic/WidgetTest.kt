@@ -360,4 +360,14 @@ class WidgetTest {
         val data = WidgetSnapshots.of(listOf(group, inside), emptyMap(), emptyMap(), "alice", "")
         assertEquals(listOf("Packing"), data.lists.map { it.name })
     }
+
+    /** iOS `ContentView.widgetSnapshots` carries the group's name for the picker's "in {group}" (D40); a list outside one has none. */
+    @Test
+    fun `a list in a group carries the group's name`() {
+        val group = ClearList(name = "Holiday", layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP)
+        val inside = ClearList(name = "Packing", groupId = group.id)
+        val outside = ClearList(name = "Groceries")
+        val data = WidgetSnapshots.of(listOf(group, inside, outside), emptyMap(), emptyMap(), "alice", "")
+        assertEquals(mapOf("Packing" to "Holiday", "Groceries" to null), data.lists.associate { it.name to it.groupName })
+    }
 }

@@ -123,7 +123,8 @@ public fun PendingTicksBanner(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PendingTickMark()
+        // iOS `Image(systemName: "clock.badge.checkmark")` in the accent colour, not the item's dashed ring.
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Symbol("clock.badge.checkmark", 22f, colors.accent) }
         BasicText(
             pluralStringResource(R.plurals.pending_banner, count, count),
             Modifier.weight(1f),
