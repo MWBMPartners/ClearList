@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -92,6 +95,8 @@ public data class ScannedReceipt(
     val parsed: ParsedReceipt,
     val targetListId: UUID?,
     val aiFallbackMessage: String?,
+    /** The AI that read it was the person's own Anthropic key (GDPR sweep DEV-04): the review says so in one line. */
+    val usedPersonalKey: Boolean = false,
 )
 
 /**
@@ -190,6 +195,9 @@ public fun ReceiptScannerSheet(
                 uploadPhoto = { library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 importFiles = { files.launch(arrayOf("image/*", "application/pdf")) },
                 tryAnotherPhoto = viewModel::tryAnotherPhoto,
+                continueNotice = viewModel::continueNotice,
+                useOnDevice = viewModel::useOnDevice,
+                dismissNotice = viewModel::dismissNotice,
                 enterManually = viewModel::enterManually,
                 enterBillManually = viewModel::enterBillManually,
             )
@@ -216,6 +224,9 @@ internal class ReceiptScannerActions(
     val uploadPhoto: () -> Unit = {},
     val importFiles: () -> Unit = {},
     val tryAnotherPhoto: () -> Unit = {},
+    val continueNotice: () -> Unit = {},
+    val useOnDevice: () -> Unit = {},
+    val dismissNotice: () -> Unit = {},
     val enterManually: () -> Unit = {},
     val enterBillManually: () -> Unit = {},
 )
@@ -274,6 +285,24 @@ internal fun ReceiptScannerFrame(
             close()
         }
     }
+    // The one-time AI notice (GDPR sweep DEV-01; iOS `confirmationDialog(AIScanNotice.title…)`): the photo waits for it.
+    if (state.noticePending) {
+        AlertDialog(
+            onDismissRequest = actions.dismissNotice,
+            title = { Text(stringResource(R.string.ai_notice_title)) },
+            text = { Text(stringResource(R.string.ai_notice_message)) },
+            confirmButton = {
+                TextButton(actions.continueNotice, Modifier.testTag("ai-notice-continue")) {
+                    Text(stringResource(R.string.ai_notice_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(actions.useOnDevice, Modifier.testTag("ai-notice-on-device")) {
+                    Text(stringResource(R.string.ai_notice_on_device))
+                }
+            },
+        )
+    }
     LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = false, containerColor = sheetBackground()) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
@@ -304,7 +333,7 @@ internal fun ReceiptScannerFrame(
                             state.billDraft?.let { draft -> billReview?.Content(draft, state.aiFallbackMessage, close) }
                         } else {
                             state.parsed?.let { parsed ->
-                                review?.Content(ScannedReceipt(parsed, targetListId, state.aiFallbackMessage), close)
+                                review?.Content(ScannedReceipt(parsed, targetListId, state.aiFallbackMessage, state.usedPersonalKey), close)
                             }
                         }
                 }

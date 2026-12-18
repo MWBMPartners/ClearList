@@ -93,10 +93,11 @@ import UIKit
 extension BillScanService {
     /// Reads `image` as a bill (M7 §5.3): signed in, through parse-receipt's bill mode (recording the
     /// allowance it reports), then on-device OCR when that fails; signed out, OCR only.
-    @MainActor static func scan(image: UIImage) async -> BillScanOutcome {
+    /// `onDeviceOnly` skips the AI (the person chose "Use On-Device" in the AI notice).
+    @MainActor static func scan(image: UIImage, onDeviceOnly: Bool = false) async -> BillScanOutcome {
         let manager = SupabaseManager.shared
         let currency = CurrencyFormat.currencyCode
-        return await outcome(signedIn: manager.isAuthenticated, ai: {
+        return await outcome(signedIn: manager.isAuthenticated && !onDeviceOnly, ai: {
             guard let jpeg = await image.receiptUploadJPEG() else { throw ClaudeReceiptError.imageEncodingFailed }
             let lease = manager.accountLease
             let response: SupabaseBillResponse

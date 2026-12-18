@@ -70,6 +70,8 @@ public class InboxShareCapture(
     private val deadline: Duration = DEADLINE,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val nanoTime: () -> Long = System::nanoTime,
+    /** Reads the text of a PDF or image on the device, so the server can skip the image path (DEV-12); null sends none. */
+    private val sidecars: InboxSidecarReader? = null,
 ) {
     private enum class Outcome { SAVED, DUPLICATE, UNSUPPORTED, TOO_LARGE, TIMED_OUT, FAILED }
 
@@ -88,7 +90,7 @@ public class InboxShareCapture(
             val remaining = minOf(providerTimeout, deadline - elapsed).coerceAtLeast(1.seconds)
             val saved = ArrayList<UUID>()
             var outcome =
-                withTimeoutOrNull(remaining) { runInterruptible(io) { save(input, seenText, saved) } } ?: Outcome.TIMED_OUT
+                withTimeoutOrNull(remaining) { runInterruptible(io) { save(input, seenText, saved, remaining) } } ?: Outcome.TIMED_OUT
             // An item written just as the time ran out is in the outbox, so it counts.
             if (outcome == Outcome.TIMED_OUT && saved.isNotEmpty()) outcome = Outcome.SAVED
             report =
@@ -108,11 +110,12 @@ public class InboxShareCapture(
         input: InboxShareInput,
         seenText: MutableSet<String>,
         saved: MutableList<UUID>,
+        window: Duration,
     ): Outcome =
         try {
             when (input) {
                 is InboxShareInput.Text -> saveText(input.text, input.title, seenText, saved)
-                is InboxShareInput.Stream -> saveStream(input, saved)
+                is InboxShareInput.Stream -> saveStream(input, saved, window)
             }
         } catch (e: InboxOutboxException) {
             when (e.error) {
@@ -131,7 +134,9 @@ public class InboxShareCapture(
     private fun saveStream(
         input: InboxShareInput.Stream,
         saved: MutableList<UUID>,
+        window: Duration,
     ): Outcome {
+        val begun = nanoTime()
         val raw = input.open() ?: return Outcome.FAILED
         BufferedInputStream(raw).use { stream ->
             stream.mark(SNIFF_BYTES)
@@ -146,9 +151,34 @@ public class InboxShareCapture(
             val declared = InboxLimits.normalizeMime(input.mimeType)
             val mime = fileMime(declared) ?: sniff(head, read)?.takeIf { declared.isGeneric() }
             if (mime == null) return if (declared == "text/plain") saveTextFile(stream, input, saved) else Outcome.UNSUPPORTED
-            val item = outbox.enqueueFile(stream, fileName(input.name, mime), mime, scope, captureId, channel = channel)
+            val item =
+                outbox.enqueueFile(
+                    stream,
+                    fileName(input.name, mime),
+                    mime,
+                    scope,
+                    captureId,
+                    channel = channel,
+                    sidecar = within(window, begun),
+                )
             saved += item.id
             return Outcome.SAVED
+        }
+    }
+
+    /**
+     * [sidecars] held to what is left of this input's [window] (less a margin to finish saving), so reading the text can
+     * never make the file itself time out; with under a second left it isn't read at all.
+     */
+    private fun within(
+        window: Duration,
+        begun: Long,
+    ): InboxSidecarReader? {
+        val reader = sidecars ?: return null
+        return InboxSidecarReader { file, mime, timeoutMillis ->
+            val left = window - (nanoTime() - begun).nanoseconds - SIDECAR_MARGIN
+            val budget = minOf(timeoutMillis, left.inWholeMilliseconds)
+            if (budget < MIN_SIDECAR_MILLIS) InboxSidecar() else reader.read(file, mime, budget)
         }
     }
 
@@ -221,6 +251,8 @@ public class InboxShareCapture(
 
         /** Inputs looked at, saved or not. */
         public const val MAX_PROVIDERS: Int = 30
+        private val SIDECAR_MARGIN: Duration = 2.seconds
+        private const val MIN_SIDECAR_MILLIS: Long = 1_000
         public val PROVIDER_TIMEOUT: Duration = 15.seconds
         public val DEADLINE: Duration = 25.seconds
         private const val SNIFF_BYTES = 16

@@ -124,7 +124,16 @@ public object InboxEnvelopeBuilder {
             }
             InboxOutboxItem.Kind.FILE -> {
                 val payload = outbox.payloadFile(item)?.takeIf { it.exists() } ?: return Failure("payload_missing")
-                fileItem(item, payload, id, item.fileName ?: "file", InboxLimits.normalizeMime(item.mimeType))
+                val mime = InboxLimits.normalizeMime(item.mimeType)
+                val result = fileItem(item, payload, id, item.fileName ?: "file", mime)
+                // The device's text for a PDF or image (DEV-12; iOS S2-07), when it fits the envelope: the server then skips the
+                // image path. The page count goes whether or not the text does.
+                if (result is Built && mime != "text/plain") {
+                    val text = outbox.sidecarText(item)?.takeIf { InboxTextSidecar.fits(it) }
+                    Built(result.item.copy(text = text, pages = item.pages), result.file)
+                } else {
+                    result
+                }
             }
         }
     }

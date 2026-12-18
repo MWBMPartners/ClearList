@@ -47,6 +47,9 @@ class ReceiptScannerViewModelTest {
     private val activities = ShoppingActivityService(notices) { "user" }
     private val photo = ReceiptSamples.receiptPhoto()
 
+    /** The accounts that have continued past the AI notice; these tests start with "user-sam" past it. */
+    private val accepted = MemoryAiScanNoticeStore().apply { accept("user-sam") }
+
     @After
     fun tearDown() {
         store.clear()
@@ -71,6 +74,8 @@ class ReceiptScannerViewModelTest {
                             images,
                             activities,
                             graph.bills,
+                            graph.auth,
+                            accepted,
                         )
                     }
                 },
@@ -184,6 +189,95 @@ class ReceiptScannerViewModelTest {
                 vm.state.value.parsed
                     ?.storeName,
             )
+            assertNull(vm.state.value.aiFallbackMessage)
+            assertTrue("The review says the personal key read it", vm.state.value.usedPersonalKey)
+        }
+
+    @Test
+    fun `a receipt read through the server doesn't say the personal key read it`() =
+        runTest {
+            val (graph, vm) = scanner(personalKey = "sk-ant-personal")
+            graph.server.reply("/functions/v1/parse-receipt", 200, ReceiptSamples.edgeReceipt)
+            vm.process(photo)
+            runCurrent()
+            assertEquals(ScanPhase.REVIEW, vm.state.value.phase)
+            assertFalse(vm.state.value.usedPersonalKey)
+        }
+
+    @Test
+    fun `the first AI scan waits for the notice, and Continue reads it with AI and remembers the account`() =
+        runTest {
+            accepted.clear()
+            val (graph, vm) = scanner()
+            graph.server.reply("/functions/v1/parse-receipt", 200, ReceiptSamples.edgeReceipt)
+            vm.process(photo)
+            runCurrent()
+            assertTrue(vm.state.value.noticePending)
+            assertEquals(ScanPhase.PICK_SOURCE, vm.state.value.phase)
+            assertTrue("Nothing is sent before the answer", graph.paths().isEmpty())
+            vm.continueNotice()
+            runCurrent()
+            assertFalse(vm.state.value.noticePending)
+            assertEquals(ScanPhase.REVIEW, vm.state.value.phase)
+            assertEquals(listOf("/functions/v1/parse-receipt"), graph.paths())
+            assertTrue(accepted.isAccepted("user-sam"))
+            // The account has seen it: the next photo goes straight to the AI.
+            vm.process(photo)
+            runCurrent()
+            assertFalse(vm.state.value.noticePending)
+        }
+
+    @Test
+    fun `Use On-Device reads the photo on the device, sends nothing and asks again next time`() =
+        runTest {
+            accepted.clear()
+            val (graph, vm) = scanner()
+            images.lines =
+                listOf(
+                    com.mwbm.clearlist.core.featureslogic
+                        .OcrLine("THANK YOU", 1f),
+                )
+            vm.process(photo)
+            runCurrent()
+            assertTrue(vm.state.value.noticePending)
+            vm.useOnDevice()
+            runCurrent()
+            assertFalse(vm.state.value.noticePending)
+            assertTrue("The paths are only the allowance check", graph.paths().none { it.contains("parse-receipt") })
+            assertNull(vm.state.value.aiFallbackMessage)
+            assertFalse(accepted.isAccepted("user-sam"))
+            vm.tryAnotherPhoto()
+            vm.process(photo)
+            runCurrent()
+            assertTrue(vm.state.value.noticePending)
+        }
+
+    @Test
+    fun `dismissing the notice drops the photo`() =
+        runTest {
+            accepted.clear()
+            val (graph, vm) = scanner()
+            vm.process(photo)
+            runCurrent()
+            vm.dismissNotice()
+            runCurrent()
+            assertFalse(vm.state.value.noticePending)
+            assertEquals(ScanPhase.PICK_SOURCE, vm.state.value.phase)
+            assertTrue(graph.paths().isEmpty())
+        }
+
+    @Test
+    fun `a bill photo waits for the notice too, and Use On-Device reads it on the device`() =
+        runTest {
+            accepted.clear()
+            val (graph, vm) = scanner()
+            vm.purpose = ScanPurpose.BILL
+            vm.process(photo)
+            runCurrent()
+            assertTrue(vm.state.value.noticePending)
+            vm.useOnDevice()
+            runCurrent()
+            assertTrue(graph.paths().none { it.contains("parse-receipt") })
             assertNull(vm.state.value.aiFallbackMessage)
         }
 

@@ -3,8 +3,10 @@ package com.mwbm.clearlist.core.data.inbox
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.network.inbox.InboxEnvelope
+import com.mwbm.clearlist.core.network.inbox.InboxLimits
 import com.mwbm.clearlist.core.network.inbox.InboxOutboxError
 import com.mwbm.clearlist.core.network.inbox.InboxOutboxException
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -75,6 +77,8 @@ public data class InboxOutboxItem(
     @Serializable(with = InboxInstantSerializer::class) val updatedAt: Instant,
     /** The envelope `channel`. Null reads as `android_share`. */
     val channel: String? = null,
+    /** Page count of a PDF or scan, sent as the envelope's `pages`. Null when unknown (iOS `pages`). */
+    val pages: Int? = null,
 ) {
     @Serializable
     public enum class Kind {
@@ -191,11 +195,17 @@ public class InboxOutbox(
         captureId: UUID,
         itemId: UUID = UUID.randomUUID(),
         channel: String = InboxEnvelope.CHANNEL_SHARE,
-    ): InboxOutboxItem = copying.inputStream().use { enqueueFile(it, name ?: copying.name, mimeType, scope, captureId, itemId, channel) }
+        sidecar: InboxSidecarReader? = null,
+    ): InboxOutboxItem =
+        copying.inputStream().use { enqueueFile(it, name ?: copying.name, mimeType, scope, captureId, itemId, channel, sidecar) }
 
     /**
      * Streams [source] into the outbox in 64 KiB chunks (hashing as it goes) and stops as soon as it passes the size cap
      * (10 MiB, [InboxOutboxError.TOO_LARGE]); an empty source is [InboxOutboxError.INVALID_INPUT]. The caller closes [source].
+     *
+     * [sidecar], when given, reads the text of the stored file (a PDF or an image, after its metadata is stripped, so the OCR
+     * reads what the server will hold) and keeps it beside the file for the envelope (GDPR sweep DEV-12; iOS's `sidecar:`
+     * and `pages:` come from the same read). A read that fails or finds nothing leaves the file going without one.
      */
     public fun enqueueFile(
         source: InputStream,
@@ -205,6 +215,7 @@ public class InboxOutbox(
         captureId: UUID,
         itemId: UUID = UUID.randomUUID(),
         channel: String = InboxEnvelope.CHANNEL_SHARE,
+        sidecar: InboxSidecarReader? = null,
     ): InboxOutboxItem {
         prepareDirectories()
         val part = File(filesDirectory, "$itemId.part")
@@ -240,6 +251,11 @@ public class InboxOutbox(
             part.delete()
             throw e
         }
+        // The device's text for the stored file (DEV-12), read after the strip and before anything commits, so an upload never
+        // sees the file without it. A sidecar that can't be written is dropped: the file still goes.
+        val read = readSidecar(sidecar, part, mimeType)
+        val sidecarFile = sidecarFile(itemId)
+        val wroteSidecar = read.text?.let { runCatching { sidecarFile.writeBytes(it.encodeToByteArray()) }.isSuccess } == true
         val now = clock()
         val item =
             InboxOutboxItem(
@@ -255,9 +271,43 @@ public class InboxOutbox(
                 createdAt = now,
                 updatedAt = now,
                 channel = channel,
+                pages = read.pages,
             )
-        return commit(item, part)
+        return try {
+            commit(item, part)
+        } catch (e: Throwable) {
+            if (wroteSidecar) sidecarFile.delete()
+            throw e
+        }
     }
+
+    private fun readSidecar(
+        reader: InboxSidecarReader?,
+        file: File,
+        mimeType: String?,
+    ): InboxSidecar {
+        val mime = InboxLimits.normalizeMime(mimeType)
+        if (reader == null || (mime != "application/pdf" && !mime.startsWith("image/"))) return InboxSidecar()
+        return try {
+            reader.read(file, mime, InboxTextSidecar.TIMEOUT_MILLIS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            InboxSidecar()
+        }
+    }
+
+    /** The device-read text stored beside a file item, if any (never more than the contract's sidecar bound is written). */
+    public fun sidecarText(item: InboxOutboxItem): String? =
+        if (item.kind !=
+            InboxOutboxItem.Kind.FILE
+        ) {
+            null
+        } else {
+            runCatching { sidecarFile(item.id).takeIf { it.exists() }?.readText() }.getOrNull()
+        }
+
+    private fun sidecarFile(id: UUID): File = File(filesDirectory, "$id.text")
 
     private fun commit(
         item: InboxOutboxItem,
@@ -353,13 +403,17 @@ public class InboxOutbox(
             if (index < 0) return@access false
             items.removeAt(index)
             payloadFile(id).delete()
+            sidecarFile(id).delete()
             true
         }
 
     /** Sign-out or account deletion: drops every item (and its bytes) for [scope]. */
     public fun removeAccountData(scope: String) {
         access(write = true) { items ->
-            items.filter { it.accountScope == scope }.forEach { payloadFile(it.id).delete() }
+            items.filter { it.accountScope == scope }.forEach {
+                payloadFile(it.id).delete()
+                sidecarFile(it.id).delete()
+            }
             items.removeAll { it.accountScope == scope }
         }
     }
@@ -375,7 +429,10 @@ public class InboxOutbox(
                     it.status == InboxStatus.FILED &&
                         now.toEpochMilli() - it.updatedAt.toEpochMilli() > age.inWholeMilliseconds
                 }
-            stale.forEach { payloadFile(it.id).delete() }
+            stale.forEach {
+                payloadFile(it.id).delete()
+                sidecarFile(it.id).delete()
+            }
             val ids = stale.mapTo(HashSet()) { it.id }
             items.removeAll { it.id in ids }
             stale.size

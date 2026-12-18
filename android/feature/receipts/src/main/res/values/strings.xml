@@ -13,6 +13,16 @@
     <string name="scanner_claude_reading">Reading your receipt…</string>
     <string name="scanner_reading">Reading receipt…</string>
     <string name="scanner_extracting">Extracting items, prices, and totals</string>
+    <!-- The one-time AI notice (GDPR sweep DEV-01), ServicesAIScanNotice.swift:20. OWNER REVIEW: draft wording. -->
+    <string name="ai_notice_title">Read With AI?</string>
+    <!-- ServicesAIScanNotice.swift:21 (OWNER REVIEW there) -->
+    <string name="ai_notice_message">To read this photo, ClearList sends it through our server to Anthropic, our AI provider. Our server doesn\'t keep the photo. It keeps a record of the scan (the time, the model and whether it worked) for 90 days. You can read it on this device instead; nothing leaves your phone.</string>
+    <!-- ServicesAIScanNotice.swift:22 -->
+    <string name="ai_notice_continue">Continue</string>
+    <!-- ServicesAIScanNotice.swift:23 -->
+    <string name="ai_notice_on_device">Use On-Device</string>
+    <!-- ServicesAIScanNotice.swift:45 (OWNER REVIEW there): shown on the review when the person\'s own Anthropic key read the receipt (DEV-04). -->
+    <string name="review_personal_key">Read with your own Anthropic key.</string>
     <!-- The fallback banner (ViewsReceiptScannerView.swift:415-416): %1$s says why, so the lead doesn't guess. -->
     <string name="scanner_ai_unavailable">The AI didn\'t read this receipt, so your phone did. Check the items. %1$s</string>
     <string name="scanner_ai_unavailable_bill">The AI didn\'t read this bill, so your phone did. Check the lines. %1$s</string>

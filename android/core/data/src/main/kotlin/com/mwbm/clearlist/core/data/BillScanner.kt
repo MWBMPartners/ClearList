@@ -57,10 +57,13 @@ public class BillScanner(
      * Reads [photo] as a bill (iOS `scan(image:)`, :90-117): signed in, through parse-receipt's bill mode (recording the
      * allowance it reports), then on-device OCR when that fails; signed out, OCR only.
      */
-    public suspend fun scan(photo: ReceiptPhoto): BillScanOutcome {
+    public suspend fun scan(
+        photo: ReceiptPhoto,
+        onDeviceOnly: Boolean = false,
+    ): BillScanOutcome {
         val code = currency()
         return outcome(
-            signedIn = auth.isAuthenticated,
+            signedIn = auth.isAuthenticated && !onDeviceOnly,
             ai = {
                 val jpeg = photo.uploadJpeg() ?: throw ClaudeReceiptError.ImageEncodingFailed()
                 val lease = auth.accountLease
