@@ -51,8 +51,9 @@ export async function keyedHash(owner: string, kind: RefKind, value: string): Pr
 export const normalizeReference = (value: string): string => value.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const MIN_REFERENCE = 5;
 
-// "Booking reference: ZK4M9P", "Order ref: HLT-31877", "Confirmation number: 7740215", "Ticket no. WT-71204".
-const LABELLED_REF = /\b(?:booking|reservation|confirmation|ticket|pnr|order|receipt|transaction|invoice)(?:\s+(?:reference|ref\.?|number|no\.?|code|id))?\s*(?:[:#]|\bno\.)\s*#?\s*([A-Za-z0-9][A-Za-z0-9-]{3,24})(?![A-Za-z0-9-])/giu;
+// "Booking reference: ZK4M9P", "Order ref: HLT-31877", "Confirmation number: 7740215", "Ticket no. WT-71204". The "#" owns
+// the whitespace after it (S2-H1): "\s*#?\s*" split a long run of spaces every possible way.
+const LABELLED_REF = /\b(?:booking|reservation|confirmation|ticket|pnr|order|receipt|transaction|invoice)(?:\s+(?:reference|ref\.?|number|no\.?|code|id))?\s*(?:[:#]|\bno\.)\s*(?:#\s*)?([A-Za-z0-9][A-Za-z0-9-]{3,24})(?![A-Za-z0-9-])/giu;
 // "Refund for order RH-55120", "booking ZK4M9P has been changed": unlabelled, so a digit is required.
 const NAMED_REF = /\b(?:[Oo]rder|[Bb]ooking|[Rr]eservation|[Tt]icket)\s+(?:no\.?\s*|number\s*|#\s*)?([A-Z0-9][A-Z0-9-]{3,24})(?![A-Za-z0-9-])/gu;
 // "Flight BB 108", "Train service 1A24": a leg's number, labelled.
