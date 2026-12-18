@@ -2,7 +2,7 @@
 
 GDPR sweep P-01, 18 December 2026. Closes findings 3P-04 to 3P-07 (`BASELINE_3P_LOGS.md` section 3) for every device that runs an app built to this spec.
 
-**Status.** The backend is built and tested: migration `20261218140000_push_e2e_keys` (not applied to any database), `supabase/functions/_shared/push-e2e.ts`, `list-notify` and the Smart Inbox notifier (`inbox-worker/notify.ts`). The iOS and Android halves are still to be written, from sections 4 to 6.
+**Status.** The backend is built and tested: migration `20261218140000_push_e2e_keys` (not applied to any database), `supabase/functions/_shared/push-e2e.ts`, `list-notify` and the Smart Inbox notifier (`inbox-worker/notify.ts`). The iOS and Android halves are written to sections 4 to 6 (branch `local/gdpr-push-clients`): the iPhone's `ClearlistNotificationService` extension and `PushKeyRing`, and Android's `ClearlistMessagingService`, `PushKeyRing` and `KeystorePushKeyVault`. Neither has run on a device yet; section 10 lists what the owner must do first.
 
 ## 1. What changes, in one paragraph
 
@@ -316,3 +316,13 @@ Rollback: section "End-to-end push alerts" in `ROLLOUT.md`.
   - `gdpr-logs.test.mjs`: a keyed driver; the test keys are `KNOWN_SECRETS`.
   - `list-notify.test.mjs` and `edge-secrets.test.mjs`: the new signature and secret.
 - **Contract.** `android/docs/API_CONTRACT.md` sections 2.9, 3.4, 3.12, 3.13 and the Smart Inbox push paragraph.
+
+## 10. Owner checklist
+
+- [ ] **Apple Developer portal, before an iOS build can be signed with the new target.**
+  - Register the App ID `com.mwbm.Clearlist.NotificationService` (the Notification Service Extension, `ClearlistNotificationService`). It needs no capability beyond the keychain access group below.
+  - Give the app (`com.mwbm.Clearlist`) and the extension the keychain access group `Y5XK559SV9.com.mwbm.Clearlist.push` (Keychain Sharing; the entitlement is `$(AppIdentifierPrefix)com.mwbm.Clearlist.push`, and the app also lists its own `$(AppIdentifierPrefix)com.mwbm.Clearlist` first so its existing Keychain items stay where they are). No other target gets it.
+  - With automatic signing, Xcode registers both on the first signed build; with manual profiles, regenerate the app's and the extension's profiles.
+- [ ] Build and run the new targets on a device (the simulator was not available): send a sealed alert, check the lock screen shows today's text, a tap routes, and with the extension disabled the generic text still routes.
+- [ ] Apply the migration and deploy the two functions (section 8) before shipping builds that send keys; until then a build retries without the key on `PGRST202` and works as today.
+
