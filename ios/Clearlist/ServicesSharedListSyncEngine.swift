@@ -1944,12 +1944,20 @@ final class SharedListSyncEngine: ObservableObject {
             // Keying on metadataPushesInFlight was racy: the PATCH's await clears
             // that flag before the postgres_changes echo arrives, so a second
             // local edit in that gap could be rebased onto a stale remote baseline.
-            if let mine = myUserID, remote.lastModifiedBy == mine { return }
+            // A group's row is touched when a list joins or leaves it (GB-02), so it pulls on our own echo too
+            // (another device of this account may have moved a list; DESIGN §5.2).
+            if let mine = myUserID, remote.lastModifiedBy == mine {
+                if Self.pullsGroupOnRootEvent(isGroup: fetchList(listID)?.isGroup == true) {
+                    launch { [self] in await syncGroupIfGroup(listID) }
+                }
+                return
+            }
             guard let list = fetchList(listID) else { return }
             let ownerMoved = list.shareOwnerId != nil && list.shareOwnerId?.lowercased() != remote.userId.lowercased()
             applyRemoteList(remote, to: list)
             if ownerMoved { launch { [self] in try? await refreshMembers(listID: listID) } }   // a handover: our own role moved too
             rebindTreeChannelIfNeeded(listID)   // the list may have become a trip, or stopped being one
+            if list.isGroup { launch { [self] in await syncGroupIfGroup(listID) } }
 
         case .activity:
             // A tree's feed is its root's: every list's entries (M5 §6.3 Activity).
@@ -3443,6 +3451,9 @@ final class SharedListSyncEngine: ObservableObject {
     private func importGroupLists(groupID: UUID, groupRole: String) async {
         await syncGroupLists(groupID: groupID, groupRole: groupRole)
     }
+
+    /// Whether a root-row event pulls the group (own echo included, DESIGN §5.2).
+    static func pullsGroupOnRootEvent(isGroup: Bool) -> Bool { isGroup }
 
     private func syncGroupIfGroup(_ listID: UUID) async {
         guard let list = fetchList(listID), list.isGroup, list.isSharedRemotely, list.shareRole != "revoked" else { return }
