@@ -164,7 +164,13 @@ private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.captureAi(
     }
     val mode = if (dark) "dark" else "light"
     val file =
-        if (style == ClearlistStyle.NATIVE && suffix != STYLED) "trip-ai-card/${shot.raw}$suffix-$mode.png" else "trip-ai-card-styles/${shot.raw}-${style.raw}-$mode.png"
+        if (style == ClearlistStyle.NATIVE &&
+            suffix != STYLED
+        ) {
+            "trip-ai-card/${shot.raw}$suffix-$mode.png"
+        } else {
+            "trip-ai-card-styles/${shot.raw}-${style.raw}-$mode.png"
+        }
     captureRoot("src/test/screenshots/$file")
 }
 

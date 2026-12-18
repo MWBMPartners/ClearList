@@ -103,8 +103,18 @@ class InboxStylesScreenshotTest(
         shoot("heads-up") {
             InboxHeadsUpGroup(
                 listOf(
-                    finding("overlap:t1", "urgent", "trip", "Walking tour and Lunch at Time Out overlap by 30 minutes on Lisbon. Check the times."),
-                    finding("duplicate_receipt:r1+r2", "digest", "receipt", "Pret on 9 Mar looks recorded twice for £8.45. Delete the extra if it's a repeat."),
+                    finding(
+                        "overlap:t1",
+                        "urgent",
+                        "trip",
+                        "Walking tour and Lunch at Time Out overlap by 30 minutes on Lisbon. Check the times.",
+                    ),
+                    finding(
+                        "duplicate_receipt:r1+r2",
+                        "digest",
+                        "receipt",
+                        "Pret on 9 Mar looks recorded twice for £8.45. Delete the extra if it's a repeat.",
+                    ),
                     finding("recipe_suggestion:c1", "digest", "recipe", "Dal: 1 of 3 ingredients seems to be on a shopping list already."),
                 ),
                 canOpen = { it.link.kind != "recipe" },
@@ -133,7 +143,11 @@ class InboxStylesScreenshotTest(
                                     "id" to text(flight),
                                     "changes" to
                                         array(
-                                            obj("field" to text("title"), "from" to text("BA 501 to Lisbon"), "to" to text("BA 501 (gate B7)")),
+                                            obj(
+                                                "field" to text("title"),
+                                                "from" to text("BA 501 to Lisbon"),
+                                                "to" to text("BA 501 (gate B7)"),
+                                            ),
                                             obj("field" to text("place"), "from" to text("Heathrow"), "to" to text("Heathrow T5")),
                                         ),
                                 ),
@@ -170,7 +184,14 @@ class InboxStylesScreenshotTest(
         severity: String,
         kind: String,
         message: String,
-    ) = InboxFinding(id, id.substringBefore(':'), severity, message, InboxFinding.Link(kind, id.substringAfter(':')), listOf(id.substringAfter(':')))
+    ) = InboxFinding(
+        id,
+        id.substringBefore(':'),
+        severity,
+        message,
+        InboxFinding.Link(kind, id.substringAfter(':')),
+        listOf(id.substringAfter(':')),
+    )
 
     companion object {
         @JvmStatic

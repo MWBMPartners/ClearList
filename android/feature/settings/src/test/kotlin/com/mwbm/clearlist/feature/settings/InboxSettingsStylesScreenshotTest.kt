@@ -46,14 +46,23 @@ class InboxSettingsStylesScreenshotTest(
         content: @Composable () -> Unit,
     ) {
         compose.setContentForCapture {
-            ClearlistTheme(style = style, darkMode = dark) { Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) { content() } }
+            ClearlistTheme(
+                style = style,
+                darkMode = dark,
+            ) { Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) { content() } }
         }
         compose.captureRoot("src/test/screenshots/inbox-styles/$name-${style.raw}-$mode.png")
     }
 
     private fun section(state: InboxSettingsState): @Composable () -> Unit =
         {
-            Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 12.dp),
+            ) {
                 FormSections(listOf(inboxSettingsSection(state, InboxSettingsActions(), {}, {})))
             }
         }

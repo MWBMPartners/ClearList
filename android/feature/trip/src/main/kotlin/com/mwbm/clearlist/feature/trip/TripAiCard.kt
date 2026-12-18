@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.TripAiStamp
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -86,7 +87,8 @@ internal fun TripAiDraftCard(
 ) {
     val colors = ClearlistTheme.colors
     val radius = ClearlistTheme.metrics.cardRadius
-    val shape = RoundedCornerShape(radius)
+    // Native keeps the shape its goldens pin (12 percent of the card, drawn since A2); the other styles take their radius in dp.
+    val shape = if (ClearlistTheme.style == ClearlistStyle.NATIVE) RoundedCornerShape(NATIVE_CORNER_PERCENT) else RoundedCornerShape(radius)
     val uuid = TripAiStamp.lower(draft.id)
     val discarded = draft.statusValue == TripAiSuggestionStatus.DISCARDED
     Column(
@@ -107,6 +109,7 @@ internal fun TripAiDraftCard(
     }
 }
 
+private const val NATIVE_CORNER_PERCENT = 12
 private const val SURFACE_ALPHA = 0.55f
 
 /** The dashed outline: 1.5 dp in [color], the dash 6 on and 4 off (iOS's strokeBorder with its dash). */

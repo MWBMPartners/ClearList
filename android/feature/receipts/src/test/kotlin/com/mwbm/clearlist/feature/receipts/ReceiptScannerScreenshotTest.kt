@@ -58,7 +58,14 @@ class ReceiptScannerScreenshotTest(
     @Test
     fun aiNotice() {
         compose.showForCapture(style, dark) {
-            ReceiptScannerSheet(ReceiptScannerState(allowance = ReceiptSamples.threeLeft, noticePending = true), ReceiptScannerActions(), true, null, null) {}
+            ReceiptScannerSheet(
+                ReceiptScannerState(allowance = ReceiptSamples.threeLeft, noticePending = true),
+                ReceiptScannerActions(),
+                true,
+                null,
+                null,
+            ) {
+            }
         }
         compose.mainClock.advanceTimeBy(2_000)
         compose.captureScreen("src/test/screenshots/receipts/scanner-notice-${style.raw}-${if (dark) "dark" else "light"}.png")
