@@ -2,15 +2,15 @@
 
 ## Summary
 
-53 rows. Counted from each row's Status column as it stands on this branch. A status that reads "as 3P-04" or "as AI-08" takes the referenced row's status (fixed).
+54 rows. Counted from each row's Status column as it stands on this branch. A status that reads "as 3P-04" or "as AI-08" takes the referenced row's status (fixed).
 
 | Status | Rows | high | medium | low-medium | low | info |
 | --- | --- | --- | --- | --- | --- | --- |
-| fixed | 41 | 6 | 18 | 2 | 15 | 0 |
+| fixed | 42 | 6 | 19 | 2 | 15 | 0 |
 | open | 0 | 0 | 0 | 0 | 0 | 0 |
 | accepted | 5 | 0 | 0 | 0 | 4 | 1 |
 | owner | 7 | 1 | 2 | 0 | 3 | 1 |
-| **Total** | **53** | **7** | **20** | **2** | **22** | **2** |
+| **Total** | **54** | **7** | **21** | **2** | **22** | **2** |
 
 - Eight fixed rows still carry an owner step (DEV-01, DEV-02, DEV-06, DEV-08, 3P-04, AI-07, DB-05, DB-07). They count as fixed; the steps are in `docs/gdpr/OWNER_CHECKLIST.md`.
 - AI-06 counts as fixed for its names and addresses; its coordinates and opted-in flags are accepted.
@@ -73,4 +73,4 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | DEV-14 | S-DEV | medium | Bytes still go to the model unredacted in two places: a booking PDF read whole, and Smart Inbox files captured by the iOS share extension or App Intents (no OCR sidecar there) | fixed `1e827233` (DV-03): booking PDFs go as placeholdered text or a painted page 1, never bytes; iOS share and App Intent files get a sidecar (PDFKit text; photos read by the app before upload). Raw bytes remain only for unreadable files and the signed-out own-key path. Follow-up: read photos in the extension or background refresh, so shares are not delayed |
 | RT-2 | S-AI | high | Red team round 2 (42 unseen documents, blind): 59 of 153 canaries in clear (67 unique leaks: 41 fixable, 19 inherent, 7 design) and 10 losses. Names under foreign labels, postcodes after a masked street, local ID labels and checksums, Wi-Fi passwords, bracketed values, chat and iCal names; booking scans had no sensitive gate | fixed `be0927fc` (T-04): on holdout 2, fixable and design leaks 48 → 0; 14 inherent residue left with known names (18 without). Strict mode for sensitive booking scans; SECRET kind (never restored). One deliberate "loss": a medicine on a receipt is placeholdered as HEALTH and restored |
 | CON-01 | S-DEV | medium | The AI scan notice promised removal and had no way to withdraw the remembered "Continue" | fixed `ebb3d725` (TXT-02): short notice ("some may still be shared… By continuing, you agree… You can change this in Settings") and Settings ▸ Receipt AI ▸ Forget AI Scan Choice on both apps |
-| DEV-15 | S-DB | medium | Android does not stop Smart Inbox uploads already in flight when the person deletes their inbox data, signs out or deletes the account (iOS does), so a capture can still reach the server after erasure | open: AC-01 |
+| DEV-15 | S-DB | medium | Android does not stop Smart Inbox uploads already in flight when the person deletes their inbox data, signs out or deletes the account (iOS does), so a capture can still reach the server after erasure | fixed `06e9f4b9` (AC-01: `InboxUploader.cancelAll(scope)` before delete, sign-out and account deletion; the three iOS tests ported) |
