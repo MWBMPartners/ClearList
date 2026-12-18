@@ -23,6 +23,10 @@
 //   receipt.grocery / .bill / .booking      parse-receipt with the document as OCR text or booking text
 //   receipt.grocery_image / .booking_image / .booking_pdf    the same with an opaque image or PDF
 //   receipt.booking_count     the PDF pre-check's count_tokens request
+//   receipt.grocery_redacted / .bill_redacted / .booking_redacted    a photo the device redacted first
+//                             (docs/gdpr/IMAGE_REDACTION.md): the plan, the painted photo and the same OCR text. The
+//                             photo is simulated as its painted lines (gdpr/redact-device.mjs), scanned as pixels, and
+//                             stands in the recorded request as a "redacted image" stub
 //   trip.generate             trip-ai's candidates() for a trip whose plan names carry the document's text
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,6 +48,7 @@ import { TRIP_AI_SYSTEM } from "../functions/trip-ai/anthropic.ts";
 import { allowedQuota, claudeMessage, receiptHarness } from "./receipt-harness.mjs";
 import { anthropicStub, stubbedGenerator } from "./trip-ai-harness.mjs";
 import { POLICY, SONNET } from "./inbox-replies.mjs";
+import { imageOf, pixelsOf, REDACTED_IMAGE, redactedScan, stubImage } from "./gdpr/redact-device.mjs";
 
 // ---------------------------------------------------------------- the ratchet
 
@@ -307,6 +312,7 @@ await quiet(async () => {
 // ---------------------------------------------------------------- parse-receipt
 
 const PDF_B64 = `JVBERi0xLjQK${"A".repeat(2000)}`;
+const REDACTED_PATHS = ["receipt.grocery_redacted", "receipt.bill_redacted", "receipt.booking_redacted"];
 const KINDS = { receipt: ["receipt"], bill: ["bill"], booking: ["booking", "email", "change"] };
 
 await quiet(async () => {
@@ -328,6 +334,34 @@ await quiet(async () => {
     record(path, doc, asRequests(h.requests), { keeps, restored: body.mode === "booking" && keeps ? leaves(reply.booking ?? null) : undefined });
     if (count) record(count, doc, asRequests(h.counts), { keeps: false });
   };
+  // A photo the device redacted first: plan, paint, then the painted photo with the same OCR text. The stubbed model
+  // sees only the photo, and copies each label it can see there into a booking entry's reference.
+  const runRedacted = async (path, doc, extra) => {
+    const h = receiptHarness({ quota: allowedQuota({ free_remaining: 3 }) });
+    const { painted, body } = await redactedScan(h, doc.text.split("\n"), extra);
+    h.provider = () => {
+      if (body.mode !== "booking") return Response.json(claudeMessage({}));
+      const seen = placeholdersIn(pixelsOf(imageOf(h.requests[h.requests.length - 1].body)) ?? "");
+      const place = { name: "", address: "", city: "", country: "", code: "", timeZone: "" };
+      const entries = seen.map(reference => ({ kind: "hotel", title: "Stay", number: "", reference, startDate: "", startTime: "",
+        startPlace: place, endDate: "", endTime: "", endPlace: place, priceAmount: null, priceCurrency: "", details: "" }));
+      return Response.json(claudeMessage({ entries }));
+    };
+    const res = await h.handler(h.request(body));
+    const reply = await res.json().catch(() => ({}));
+    const requests = h.requests.map(c => ({ url: c.url, headers: c.init.headers, body: stubImage(c.body) }));
+    const r = record(path, doc, requests, { restored: body.mode === "booking" ? leaves(reply.booking ?? null) : undefined });
+    // What the provider would see on the photo, if the device painted every run: scanned like the request.
+    r.pixels = painted.join("\n");
+    r.painted = h.requests.length > 0 && h.requests.every(c => imageOf(c.body) === body.imageBase64);
+    r.stubs = requests.filter(q => imageOf(q.body) === REDACTED_IMAGE).length;
+    for (const l of findLeaks(r.pixels, { canaries: ALL_CANARIES }).leaks) r.leaks.add(`${l.persona}/${l.kind}`);
+  };
+  for (const d of DOCUMENTS) {
+    if (KINDS.receipt.includes(d.kind)) await runRedacted("receipt.grocery_redacted", d, {});
+    if (KINDS.bill.includes(d.kind)) await runRedacted("receipt.bill_redacted", d, { mode: "bill", currencyHint: "GBP" });
+    if (KINDS.booking.includes(d.kind)) await runRedacted("receipt.booking_redacted", d, { mode: "booking", today: "2026-12-18", locale: "en-GB" });
+  }
   for (const d of DOCUMENTS) {
     if (KINDS.receipt.includes(d.kind)) {
       await run("receipt.grocery", d, { ocrText: d.text });
@@ -440,7 +474,8 @@ test("the corpus: about twenty-five documents, each honest about the canaries it
 
 test("every path built at least one real request (a path that sends nothing would pass for the wrong reason)", () => {
   for (const p of ["inbox.classify", "inbox.extract.text", "inbox.extract.sidecar", "inbox.extract.file", "inbox.change", "inbox.batch", "inbox.count",
-    "receipt.grocery", "receipt.grocery_image", "receipt.bill", "receipt.booking", "receipt.booking_image", "receipt.booking_pdf", "receipt.booking_count", "trip.generate"]) {
+    "receipt.grocery", "receipt.grocery_image", "receipt.bill", "receipt.booking", "receipt.booking_image", "receipt.booking_pdf", "receipt.booking_count",
+    ...REDACTED_PATHS, "trip.generate"]) {
     assert.ok([...(RESULTS.get(p) ?? new Map()).values()].some(r => r.sent), `${p} sent nothing`);
   }
   const opaque = path => [...RESULTS.get(path).values()].reduce((n, r) => n + r.opaque, 0);
@@ -471,7 +506,7 @@ test("the exceptions are exactly the needed identifiers no reply field can carry
 });
 
 test("an identifier keep goes as a placeholder and comes back: absent in clear, present after restore", () => {
-  for (const path of ["inbox.extract.text", "inbox.batch", "receipt.booking"]) {
+  for (const path of ["inbox.extract.text", "inbox.batch", "receipt.booking", "receipt.booking_redacted"]) {
     for (const d of DOCUMENTS.filter(x => x.keep.some(k => k.identifier) && !Object.keys(EXCEPTIONS).some(e => e.startsWith(`${x.id}::`)))) {
       const r = RESULTS.get(path)?.get(d.id);
       if (!r?.sent) continue;
@@ -506,7 +541,7 @@ test("every request: only the API key in the headers, no metadata, no user, devi
     assert.ok(!("metadata" in q.body) && !("user" in q.body) && !("user_id" in q.body), `${at}: metadata or user`);
     const systems = q.url.endsWith("/batches") ? q.body.requests.map(r => r.params.system) : q.body.system === undefined ? [] : [q.body.system];
     for (const system of systems) {
-      if (at === "receipt.grocery" || at === "receipt.grocery_image") grocery.add(system); else assert.ok(FIXED.has(system), `${at}: the system prompt is not one of the fixed constants`);
+      if (at.startsWith("receipt.grocery")) grocery.add(system); else assert.ok(FIXED.has(system), `${at}: the system prompt is not one of the fixed constants`);
       assert.deepEqual(findLeaks(system, { canaries: ALL_CANARIES }).leaks, [], `${at}: a canary in the system prompt`);
     }
     if (q.url.endsWith("/batches")) for (const r of q.body.requests) {
@@ -517,4 +552,30 @@ test("every request: only the API key in the headers, no metadata, no user, devi
   }
   assert.equal(grocery.size, 1, "the receipt prompt is one constant");
   assert.ok(ALL_REQUESTS.some(q => q.url.endsWith("/batches")), "a batch request was inspected");
+});
+
+// ---------------------------------------------------------------- redacted photos (docs/gdpr/IMAGE_REDACTION.md)
+
+test("redacted photos: the provider gets the device's painted photo (a stub here) and placeholdered OCR text; nothing opaque, no leak", () => {
+  for (const path of REDACTED_PATHS) {
+    const docs = [...(RESULTS.get(path) ?? new Map())];
+    assert.ok(docs.length >= 1 && docs.every(([, r]) => r.sent), `${path}: every document was sent`);
+    for (const [id, r] of docs) {
+      assert.ok(r.painted, `${path} ${id}: the photo sent is the one the device painted`);
+      assert.equal(r.stubs, r.requests, `${path} ${id}: each request's photo is the redacted image`);
+      assert.equal(r.opaque, 0, `${path} ${id}: an unreadable part`);
+      assert.deepEqual([...r.leaks], [], `${path} ${id}: a canary in the OCR text or on the painted photo`);
+    }
+  }
+  const sent = path => [...RESULTS.get(path).values()].length;
+  assert.deepEqual(REDACTED_PATHS.map(sent), [5, 1, 10], "every receipt, bill and booking document of the corpus");
+});
+
+test("redacted photos: painting hides no needed value (each keep is still on the photo) and every reference is painted", () => {
+  for (const path of REDACTED_PATHS) for (const [id, r] of RESULTS.get(path)) {
+    for (const k of DOCUMENTS.find(d => d.id === id).keep) {
+      if (k.identifier) assert.ok(!present(r.pixels, k.value), `${path} ${id}: ${k.field} is still on the photo`);
+      else assert.ok(present(r.pixels, k.value), `${path} ${id}: ${k.field} (${k.value}) was painted over`);
+    }
+  }
 });

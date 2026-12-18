@@ -390,11 +390,27 @@ function labelled(c: Ctx, label: RegExp, value: RegExp, kind: PiiKind, accept: (
   for (const m of matches(label, c.text)) {
     const end = m.index + m[0].length;
     const colon = m.groups?.colon !== undefined;
-    if (!colon && !/[ \t]$/.test(m[0])) continue;
-    const v = at(value, c.text, end);
-    if (!v) continue;
-    const n = accept(v[0], colon);
-    if (n > 0) push(c, end, end + n, kind, 80);
+    if (colon || /[ \t]$/.test(m[0])) {
+      const v = at(value, c.text, end);
+      const n = v ? accept(v[0], colon) : 0;
+      if (n > 0) { push(c, end, end + n, kind, 80); continue; }
+    }
+    // A label alone at the end of its line (OCR splits "Booking reference" from the value printed under it): the next
+    // line, when it holds the value and nothing else. Without a colon the label must also start its line.
+    if (!endsLine(c.text, end)) continue;
+    const ln = c.lines.of(m.index);
+    if (ln + 1 >= c.lines.count) continue;
+    if (!colon && !/^[ \t]{0,3}$/.test(c.text.slice(c.lines.start(ln), m.index))) continue;
+    const next = c.lines.line(ln + 1);
+    const lead = next.length - next.trimStart().length;
+    const start = c.lines.start(ln + 1) + lead;
+    const v = at(value, c.text, start);
+    const n = v ? accept(v[0], colon) : 0;
+    if (n === 0 || n !== next.trim().length) continue;
+    // A word before a number on that line is another field ("Points 14"), unless it is a short capital prefix ("PA 123456").
+    const head = v![0].slice(0, n).split(" ")[0];
+    if (head.length < n && !/\d/.test(head) && !/^[A-Z]{1,3}$/.test(head)) continue;
+    push(c, start, start + n, kind, 80);
   }
 }
 
@@ -552,8 +568,8 @@ function names(c: Ctx) {
     const lineStart = m.index - c.lines.start(ln) <= 3 && /^[ \t]*$/.test(text.slice(c.lines.start(ln), m.index));
     if (!colon && !lineStart) continue;
     let span = nameAt(c, end);
-    // "Bill to:" with the name on the next line, alone.
-    if (!span && colon && endsLine(text, end) && ln + 1 < c.lines.count) {
+    // "Bill to:" with the name on the next line, alone; or a label alone on its line ("PASSENGER" above the name).
+    if (!span && endsLine(text, end) && ln + 1 < c.lines.count) {
       const next = nameAt(c, c.lines.start(ln + 1));
       if (next && endsLine(text, next[1])) span = next;
     }

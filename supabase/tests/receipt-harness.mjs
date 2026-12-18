@@ -16,12 +16,13 @@ export const claudeMessage = (payload, overrides = {}) => ({
 /**
  * The handler under test with a recording store. Set h.providerBody (a JSON reply) or h.provider (a function returning a
  * Response, or throwing) for the Claude call, h.counter for count_tokens, h.quota for the reservation, h.failReserve and
- * h.failFinish for store outages. Records h.reservations, h.outcomes, h.requests and h.counts.
+ * h.failFinish for store outages. Records h.reservations, h.outcomes, h.requests and h.counts. [knownNames] are the
+ * caller's names as Auth gives them; [config] adds to the handler's config (a redaction plan limiter).
  */
-export function receiptHarness({ quota = allowedQuota(), provider = null, counter = () => Response.json({ input_tokens: 9000 }) } = {}) {
+export function receiptHarness({ quota = allowedQuota(), provider = null, counter = () => Response.json({ input_tokens: 9000 }), knownNames, config = {} } = {}) {
   const h = { reservations: 0, outcomes: [], requests: [], counts: [], quota, providerBody: null, provider, counter, failFinish: false, failReserve: false };
   const store = {
-    async user(jwt) { return jwt === "test" ? { id: "test-user" } : null; },
+    async user(jwt) { return jwt === "test" ? { id: "test-user", ...(knownNames ? { knownNames } : {}) } : null; },
     async reserve(userID) {
       assert.equal(userID, "test-user");
       h.reservations++;
@@ -35,7 +36,7 @@ export function receiptHarness({ quota = allowedQuota(), provider = null, counte
       if (h.failFinish) throw new Error("database unavailable");
     },
   };
-  h.handler = createReceiptHandler(store, { anthropicKey: "test-only" }, async (url, init) => {
+  h.handler = createReceiptHandler(store, { anthropicKey: "test-only", ...config }, async (url, init) => {
     const call = { url, init, body: JSON.parse(init.body) };
     if (url.endsWith("/count_tokens")) { h.counts.push(call); return h.counter(); }
     h.requests.push(call);

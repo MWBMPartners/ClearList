@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { inspect } from "node:util";
 import { detect } from "../functions/_shared/pii/detect.ts";
-import { blank, maskCard, PiiMap, restore, restoreJson, tokenise } from "../functions/_shared/pii/tokenise.ts";
+import { blank, maskCard, PiiMap, placeholders, restore, restoreJson, tokenise } from "../functions/_shared/pii/tokenise.ts";
 
 /** The spans of [kind] in [text], as values. */
 const found = (text, kind, ctx) => detect(text, ctx).filter((s) => !kind || s.kind === kind).map((s) => s.value);
@@ -235,6 +235,23 @@ test("spans are UTF-16 ranges of the input, in order, never overlapping", () => 
   assert.deepEqual(detect(""), []);
 });
 
+test("a label alone at the end of its line, its value alone on the next (OCR splits a label from the value under it)", () => {
+  finds("BOOKING REF\nK8DPQ2\nCheck-in 12/02/2027", "ref", "K8DPQ2");
+  finds("Booking reference:\n  K8DPQ2", "ref", "K8DPQ2");
+  finds("Membership\n12345678", "ref", "12345678");
+  finds("Passport\nP1234567", "id", "P1234567");
+  finds("Date of birth\n14/03/1987", "dob", "14/03/1987");
+  finds("PASSENGER\nVOSS/LENA MS\nFLIGHT BA0117", "name", "VOSS/LENA MS");
+  finds("Passenger name\nLena Voss\nSeat 32A", "name", "Lena Voss");
+  // Never the next line when it holds more than the value, when the label is inside a sentence, or a word before a number.
+  keeps("Order\n2 x Peroni 16.50", "2 x Peroni 16.50");
+  keeps("Please quote your booking reference\nK8DPQ2", "K8DPQ2");
+  keeps("Order number\nTotal 12.40", "Total 12.40");
+  keeps("Clubcard\nPoints 14", "Points 14");
+  keeps("Ticket\nAdult", "Adult");
+  keeps("Customer\nMERCHANT COPY", "MERCHANT COPY");
+});
+
 test("held-out formats: a rental stay, a ride, a delivery, letters in four languages, a boarding pass, a free-text note", () => {
   const cases = [
     ["Your stay at Lisbon Loft with Joana Ferreira is confirmed.", "Your stay at Lisbon Loft with ⟦NAME_1⟧ is confirmed."],
@@ -278,6 +295,15 @@ Your booking ⟦REF_1⟧ is confirmed.`);
   assert.equal(again.map.get("⟦NAME_1⟧"), t.map.get("⟦NAME_1⟧"));
   assert.equal(tokenise("").text, "");
   assert.equal(tokenise("Nothing personal here: 2 eggs, 1.65").text, "Nothing personal here: 2 eggs, 1.65");
+});
+
+test("placeholders: tokenise's text and map, with each span's label (its placeholder, or a card's mask)", () => {
+  const p = placeholders(SAMPLE);
+  const t = tokenise(SAMPLE);
+  assert.equal(p.text, t.text);
+  assert.deepEqual([...p.spans.map((s) => s.label)], ["⟦NAME_1⟧", "⟦REF_1⟧", "⟦NAME_1⟧", "⟦PHONE_1⟧", "•••• 1111", "⟦REF_1⟧"]);
+  for (const s of p.spans) assert.equal(SAMPLE.slice(s.start, s.end), s.value);
+  assert.deepEqual(placeholders("").spans, []);
 });
 
 test("tokenise: a placeholder already in the input is neutralised, so it can't be forged", () => {
