@@ -502,6 +502,9 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                // The Smart Inbox's original is shown by Quick Look on iOS, which has its own Done and page words.
+                "inbox_original_close" to "Quick Look's own Done button, which Android's viewer needs from the app",
+                "inbox_original_page" to "Quick Look's page label, which Android's viewer needs for TalkBack",
                 // A combined shop's current list is always in: iOS's row says "Selected" as its value and "Always included" as its
                 // hint (ViewsCombineShoppingSheet.swift:222-224), which TalkBack has no hint for, so it says both as the state.
                 "start_shopping_always_included" to "iOS's value and hint for the locked row, said together as TalkBack's state",

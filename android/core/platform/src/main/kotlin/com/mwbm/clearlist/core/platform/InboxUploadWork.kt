@@ -23,14 +23,25 @@ public object InboxUploadRuntime {
     @Volatile
     private var provider: (() -> InboxUploader)? = null
 
+    @Volatile
+    private var afterDrain: suspend () -> Unit = {}
+
     public fun install(provider: () -> InboxUploader) {
         this.provider = provider
+    }
+
+    /** [block] runs once the worker has sent what it could: the inbox reads its state again (they may have been received). */
+    public fun onDrained(block: suspend () -> Unit) {
+        afterDrain = block
     }
 
     /** Forgets the uploader (tests). */
     public fun reset() {
         provider = null
+        afterDrain = {}
     }
+
+    internal suspend fun drained() = afterDrain()
 
     internal fun uploader(): InboxUploader? = provider?.invoke()
 }
@@ -58,6 +69,8 @@ public class InboxUploadWorker(
                 InboxDrainReport.Skip.NO_KEY, InboxDrainReport.Skip.NEEDS_REGISTRATION -> Unit
             }
         }
+        // Whatever it sent, the inbox reads its state again; a failure there is the next poll's.
+        runCatching { InboxUploadRuntime.drained() }
         return if (again) Result.retry() else Result.success()
     }
 }

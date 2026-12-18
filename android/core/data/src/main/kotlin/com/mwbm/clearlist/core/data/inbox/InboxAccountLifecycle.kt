@@ -27,6 +27,8 @@ public class InboxAccountLifecycle(
     private val outbox: InboxOutbox,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** The store of the account's rows (A-03): it drops its cache, pending acknowledgements and ledger as an account leaves. */
+    private val state: () -> InboxStateForgetter? = { null },
 ) {
     /** The signed-in account's scope, or null (guest). */
     private val current: String? get() =
@@ -69,5 +71,6 @@ public class InboxAccountLifecycle(
         // Local and best effort (iOS `try?`): a deletion or sign-out never waits on a file that can't be removed.
         withContext(io) { runCatching { outbox.removeAccountData(account) }.onFailure { if (it !is IOException) throw it } }
         keys.forget(account)
+        state()?.forget(account)
     }
 }

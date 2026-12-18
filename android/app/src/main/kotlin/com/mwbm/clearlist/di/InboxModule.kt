@@ -1,22 +1,39 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyManager
+import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
+import com.mwbm.clearlist.core.data.inbox.InboxMarkers
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
+import com.mwbm.clearlist.core.data.inbox.RecipeStore
+import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomInboxMarkers
+import com.mwbm.clearlist.core.database.RoomRecipeStore
 import com.mwbm.clearlist.core.datastore.EncryptedInboxCaptureKeyStore
 import com.mwbm.clearlist.core.datastore.EncryptedSecretStore
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.inbox.InboxApi
 import com.mwbm.clearlist.core.network.inbox.InboxCaptureKeyStore
 import com.mwbm.clearlist.core.network.inbox.InboxHttp
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalFetcher
+import com.mwbm.clearlist.core.network.inbox.InboxOriginalLinks
+import com.mwbm.clearlist.core.network.inbox.OkHttpInboxDownload
 import com.mwbm.clearlist.core.network.inbox.OkHttpInboxHttp
 import com.mwbm.clearlist.core.network.inbox.SupabaseInboxTransport
 import com.mwbm.clearlist.core.platform.InboxUploadScheduler
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.feature.inbox.InboxOriginals
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -85,7 +102,83 @@ object InboxModule {
         keys: InboxCaptureKeyManager,
         outbox: InboxOutbox,
         @ApplicationScope scope: CoroutineScope,
-    ): InboxAccountLifecycle = InboxAccountLifecycle(auth.account, keys, outbox, scope)
+        store: Provider<InboxStore>,
+    ): InboxAccountLifecycle = InboxAccountLifecycle(auth.account, keys, outbox, scope, state = { store.get() })
+
+    // A-03: the state store, the exactly-once applier and what they keep.
+
+    /** The markers of what this device applied (`applied_inbox_operations`, under `inbox:<account>`), so an Undo survives a relaunch. */
+    @Provides
+    @Singleton
+    fun inboxMarkers(db: ClearlistDatabase): InboxMarkers = RoomInboxMarkers(db)
+
+    /** Recipes on the device, the inbox's with no list. */
+    @Provides
+    @Singleton
+    fun recipeStore(db: ClearlistDatabase): RecipeStore = RoomRecipeStore(db)
+
+    @Provides
+    @Singleton
+    fun inboxApplier(
+        api: InboxApi,
+        auth: AuthClient,
+        prefs: PreferenceStore,
+        lists: ListStore,
+        repository: ListRepository,
+        receipts: ReceiptStore,
+        recipes: RecipeStore,
+        markers: InboxMarkers,
+    ): InboxApplier =
+        InboxApplier(api, { auth.accountScope }, { InboxDeviceId.current(prefs) }, lists, repository, receipts, recipes, markers, prefs)
+
+    /** The inbox's rows and count; its cache is in the app's cache folder (a relaunch resumes from it, the system may clear it). */
+    @Provides
+    @Singleton
+    fun inboxStore(
+        @ApplicationContext context: Context,
+        api: InboxApi,
+        auth: AuthClient,
+        applier: InboxApplier,
+        outbox: InboxOutbox,
+        prefs: PreferenceStore,
+        keys: InboxCaptureKeyManager,
+        trigger: InboxUploadTrigger,
+    ): InboxStore =
+        InboxStore(
+            api,
+            { auth.accountScope },
+            applier,
+            { outbox },
+            File(context.cacheDir, "inbox"),
+            prefs,
+            keys,
+            drain = { trigger.kick() },
+        )
+
+    /** An import's original: its signed link, fetched from the project's own storage host into a private cache file. */
+    @Provides
+    @Singleton
+    fun inboxOriginals(
+        @ApplicationContext context: Context,
+        rpc: SupabaseRpc,
+        client: OkHttpClient,
+        config: SupabaseConfig,
+    ): InboxOriginals {
+        val folder = File(context.cacheDir, "inbox-original")
+        val download = OkHttpInboxDownload(client, folder)
+        val fetcher =
+            InboxOriginalFetcher(
+                java.net
+                    .URI(config.url)
+                    .host
+                    .orEmpty(),
+                download = { url ->
+                    download.download(url)
+                },
+                directory = folder,
+            )
+        return InboxOriginals(InboxOriginalLinks { name, body -> rpc.edgeFunction(name, body, SupabaseRpc.NOTIFY_TIMEOUT) }, fetcher)
+    }
 }
 
 /** How the uploader reaches `inbox-ingest`: its own module, so tests never reach the server. */

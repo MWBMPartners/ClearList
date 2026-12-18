@@ -1,0 +1,571 @@
+package com.mwbm.clearlist.core.data.inbox
+
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.network.inbox.InboxActionReply
+import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.network.inbox.InboxApi
+import com.mwbm.clearlist.core.network.inbox.InboxApiError
+import com.mwbm.clearlist.core.network.inbox.InboxImportRow
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+
+/*
+ * The Smart Inbox as the device sees it (iOS `InboxStore`, ServicesInboxStore.swift; the review sheet binds to this). One store,
+ * per signed-in account:
+ *
+ * - POLL. [InboxStore.refresh] calls `inbox_state` with the opaque cursor and calls again straight away while `more` is true.
+ *   Rows can repeat, so imports and actions are upserted by id. The cursor and the rows are cached per account
+ *   (`<cache>/inbox/<scope>.json`), so a relaunch starts from where it stopped. Triggers: the app coming to the foreground
+ *   ([InboxStore.foreground]), after an upload ([InboxStore.afterUpload]), and on demand.
+ * - RECONCILE. Each outbox item that has an import (the id recorded at upload, else its `item_id`) takes that import's status; an
+ *   import that was dismissed, undone or merged as a duplicate drops its outbox item.
+ * - APPLY. Approved actions go to [InboxApplier]; an undone one is compensated by fingerprint. Replies update the held rows.
+ * - DECIDE. [InboxStore.decide] sends the version the person saw. A `stale_version` refusal fetches the state again and answers
+ *   [InboxDecisionOutcome.Stale]; nothing is retried blind.
+ * - ACCOUNT. Everything is keyed by the account scope. A reply that comes back after the account changed is dropped, and another
+ *   account's rows never reach the applier.
+ *
+ * Use from one thread (the main thread, as the repositories it drives): the state it holds is not locked.
+ * Logs hold no text bodies, names or URLs; only counts and codes.
+ */
+
+/** What a person decides about a proposed action. */
+public sealed interface InboxDecision {
+    public data object Confirm : InboxDecision
+
+    public data class Correct(
+        val payload: JsonElement,
+    ) : InboxDecision
+
+    public data object Dismiss : InboxDecision
+}
+
+/** How a `decide` or `undo` ended. */
+public sealed interface InboxDecisionOutcome {
+    /** The server accepted it; the action as it now stands. */
+    public data class Done(
+        val action: InboxActionRow,
+    ) : InboxDecisionOutcome
+
+    /** The action had moved (another device, the worker): the state was fetched again, so the rows are current. */
+    public data object Stale : InboxDecisionOutcome
+
+    /** Another device holds the apply lease (an undo meanwhile is refused until it finishes). */
+    public data object Busy : InboxDecisionOutcome
+
+    public data class Failed(
+        val error: InboxApiError,
+    ) : InboxDecisionOutcome
+}
+
+/** One line of the inbox: a server import with its live actions, or an item still on this device. */
+public data class InboxRow(
+    /** The import id, or the outbox item id for an item the server hasn't confirmed (lower case). */
+    val id: String,
+    val importId: String? = null,
+    /** The outbox item (`item_id`) behind this row on this device, if any. */
+    val outboxItemId: String? = null,
+    val kind: String? = null,
+    val channel: String? = null,
+    /** The server's status word (`ready`, `duplicate`, `dismissed`, `undone`... included). */
+    val serverStatus: String? = null,
+    /**
+     * The device status: null for the server statuses with no row of their own (`ready`, `duplicate`, `dismissed`, `undone`).
+     * `ready` reads as being filed.
+     */
+    val status: InboxStatus? = null,
+    val title: String? = null,
+    val url: String? = null,
+    val textPreview: String? = null,
+    val capturedAt: String? = null,
+    val lastError: String? = null,
+    /** `{attachment_id, mime, byte_size, page_count}` while the server still keeps the original document. */
+    val original: JsonObject? = null,
+    /** The live (not superseded) actions, in order. */
+    val actions: List<InboxActionRow> = emptyList(),
+) {
+    val isLocalOnly: Boolean get() = importId == null
+
+    /** Counts toward the toolbar number. */
+    val isUnresolved: Boolean get() = status?.isUnresolved ?: false
+
+    /** Something here waits for the person (a proposal to confirm, correct or dismiss). */
+    val hasProposal: Boolean get() = actions.any { it.state == "proposed" }
+}
+
+/** What the screens read. */
+public data class InboxStoreState(
+    /** The inbox, newest first. Includes items still on this device ([InboxRow.isLocalOnly]). */
+    val rows: List<InboxRow> = emptyList(),
+    /** The toolbar number: what needs the person (the server's `unresolved`, plus items that failed before reaching it). */
+    val unresolvedCount: Int = 0,
+    val isRefreshing: Boolean = false,
+    val lastError: InboxApiError? = null,
+    /** Records an undo kept because they were edited since ("You've changed this since; it was kept"), by action id. */
+    val keptByUndo: Map<String, List<UUID>> = emptyMap(),
+    /** Recipe suggestions as applied on this device, by action id: on a list or not. */
+    val suggestionsByAction: Map<String, List<InboxSuggestedItem>> = emptyMap(),
+)
+
+public class InboxStore(
+    public val api: InboxApi,
+    private val scopeProvider: () -> String,
+    public val applier: InboxApplier,
+    private val outbox: () -> InboxOutbox? = { null },
+    private val cacheDirectory: File,
+    private val prefs: PreferenceStore,
+    private val keys: InboxCaptureKeyManager? = null,
+    private val pageSize: Int = 100,
+    /** Sends what the outbox holds (the uploader's `drain`, or a request for the upload worker). */
+    private val drain: suspend (scope: String) -> Unit = {},
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : InboxStateForgetter {
+    private val mutable = MutableStateFlow(InboxStoreState())
+
+    /** What the toolbar icon, the badge and the sheet read. */
+    public val state: StateFlow<InboxStoreState> = mutable.asStateFlow()
+
+    public val rows: List<InboxRow> get() = mutable.value.rows
+    public val unresolvedCount: Int get() = mutable.value.unresolvedCount
+    public val keptByUndo: Map<String, List<UUID>> get() = mutable.value.keptByUndo
+    public val lastError: InboxApiError? get() = mutable.value.lastError
+
+    private var scope = ClearList.GUEST_SCOPE
+    private var cursor: String? = null
+    private val imports = LinkedHashMap<String, InboxImportRow>()
+    private val actions = LinkedHashMap<String, InboxActionRow>()
+    private var serverUnresolved = 0
+    private var flight: Job? = null
+    private var refreshAgain = false
+
+    // MARK: Lifecycle
+
+    /**
+     * The app is in front: register a key if none is stored or the server refused it, send what the outbox holds, and read the
+     * state. The upload worker calls [afterUpload] once it has sent something (they may have been received).
+     */
+    public suspend fun foreground(scope: String? = null) {
+        val account = scope ?: scopeProvider()
+        if (account == ClearList.GUEST_SCOPE) {
+            activate(ClearList.GUEST_SCOPE)
+            return
+        }
+        activate(account)
+        keys?.ensureRegistered(account)
+        refresh()
+        drain(account)
+    }
+
+    /** Reads the state after an upload finished. */
+    public suspend fun afterUpload(): Unit = refresh()
+
+    /**
+     * Before sign-out, while the session is still valid: revokes this device's capture key and drops the account's cached rows and
+     * pending acknowledgements. Local records the inbox created stay (they are the person's own).
+     */
+    public suspend fun willSignOut() {
+        val account = if (scope == ClearList.GUEST_SCOPE) scopeProvider() else scope
+        keys?.revoke(account)
+        forget(account)
+    }
+
+    /**
+     * Sign-out (normal or forced), account deletion or an account switch: nothing of [scope] stays in memory, in the cache, in the
+     * outbox (shared documents waiting to send) or in the key store (the capture key). Local only, no network, safe to call twice.
+     * The records the inbox filed stay: they are the person's own.
+     */
+    override suspend fun forget(scope: String) {
+        withContext(io) {
+            runCatching { cacheFile(scope).delete() }
+            runCatching { outbox()?.removeAccountData(scope) }.onFailure { if (it !is IOException) throw it }
+        }
+        InboxPendingAcks.removeAll(scope, prefs)
+        InboxAppliedLedger.removeAll(scope, prefs)
+        keys?.forget(scope)
+        if (this.scope == scope) activate(ClearList.GUEST_SCOPE)
+    }
+
+    /** Makes [account] the one the store shows; the previous account's rows leave memory. */
+    private suspend fun activate(account: String) {
+        if (account == scope) return
+        scope = account
+        cursor = null
+        imports.clear()
+        actions.clear()
+        serverUnresolved = 0
+        mutable.update { it.copy(keptByUndo = emptyMap(), suggestionsByAction = emptyMap(), lastError = null) }
+        if (account != ClearList.GUEST_SCOPE) loadCache()
+        rebuild()
+    }
+
+    // MARK: Refresh
+
+    /**
+     * Reads every page of the state, reconciles the outbox, applies what is approved, and rebuilds the rows. Calls that arrive
+     * while one is running are folded into one more pass.
+     */
+    public suspend fun refresh() {
+        val running = flight
+        if (running != null) {
+            refreshAgain = true
+            running.join()
+            return
+        }
+        coroutineScope {
+            val job =
+                launch {
+                    do {
+                        refreshAgain = false
+                        refreshOnce()
+                    } while (refreshAgain)
+                }
+            flight = job
+            mutable.update { it.copy(isRefreshing = true) }
+            try {
+                job.join()
+            } finally {
+                flight = null
+                mutable.update { it.copy(isRefreshing = false) }
+            }
+        }
+    }
+
+    private suspend fun refreshOnce() {
+        val account = scopeProvider()
+        activate(account)
+        if (account == ClearList.GUEST_SCOPE) return
+        var applyNeeded = false
+        for (page in 0 until MAX_PAGES) {
+            val reply =
+                try {
+                    api.state(cursor, pageSize)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    val error = InboxApiError.from(e)
+                    if (scopeProvider() == account) mutable.update { it.copy(lastError = error) }
+                    break
+                }
+            if (scopeProvider() != account || scope != account) return
+            mutable.update { it.copy(lastError = null) }
+            for (row in reply.imports) imports[row.id] = row
+            for (row in reply.actions) actions[row.id] = row.copy(accountScope = account)
+            cursor = reply.cursor ?: cursor
+            serverUnresolved = reply.unresolved
+            applyNeeded = true
+            if (!reply.more) break
+        }
+        if (scopeProvider() != account) return
+        saveCache()
+        reconcileOutbox(account)
+        rebuild()
+        if (applyNeeded) applyApproved(account)
+    }
+
+    // MARK: Apply
+
+    private suspend fun applyApproved(account: String) {
+        val todo = actions.values.filter { it.accountScope == account }
+        val results = applier.process(todo)
+        if (scopeProvider() != account || scope != account) return
+        var changed = false
+        val suggestions = HashMap<String, List<InboxSuggestedItem>>()
+        for (result in results) {
+            result.reply?.let {
+                absorb(it, account)
+                changed = true
+            }
+            val outcome = result.outcome
+            if (outcome is InboxApplyOutcome.Applied && outcome.suggestions.isNotEmpty()) {
+                suggestions[result.actionId.toString().lowercase()] = outcome.suggestions
+            }
+        }
+        // `process` compensated the undone actions this device had applied; what it kept is the person's to see.
+        val kept = HashMap<String, List<UUID>>()
+        for ((id, report) in applier.undoReports) if (report.kept.isNotEmpty()) kept[id.toString().lowercase()] = report.kept
+        if (suggestions.isNotEmpty() || kept.isNotEmpty()) {
+            mutable.update { it.copy(suggestionsByAction = it.suggestionsByAction + suggestions, keptByUndo = it.keptByUndo + kept) }
+            changed = true
+        }
+        if (changed) {
+            saveCache()
+            rebuild()
+        }
+    }
+
+    /** Keeps a writer's answer: the action, its import and the account's unresolved count. */
+    private fun absorb(
+        reply: InboxActionReply,
+        account: String,
+    ) {
+        actions[reply.action.id] = reply.action.copy(accountScope = account)
+        reply.import?.let { imports[it.id] = it }
+        reply.unresolved?.let { serverUnresolved = it }
+    }
+
+    // MARK: Decide and undo
+
+    /** Confirms, corrects or dismisses a proposal with the version the person saw. */
+    public suspend fun decide(
+        action: InboxActionRow,
+        decision: InboxDecision,
+    ): InboxDecisionOutcome {
+        val account = scopeProvider()
+        if (account == ClearList.GUEST_SCOPE ||
+            action.accountScope != account
+        ) {
+            return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
+        }
+        val id = Ids.parse(action.id) ?: return InboxDecisionOutcome.Failed(InboxApiError.Malformed)
+        val result =
+            try {
+                when (decision) {
+                    InboxDecision.Confirm -> api.decide(id, InboxApi.Decision.CONFIRM, version = action.version)
+                    is InboxDecision.Correct -> api.decide(id, InboxApi.Decision.CORRECT, decision.payload, action.version)
+                    InboxDecision.Dismiss -> api.decide(id, InboxApi.Decision.DISMISS, version = action.version)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                return failure(InboxApiError.from(e))
+            }
+        if (scopeProvider() != account) return InboxDecisionOutcome.Failed(InboxApiError.Cancelled)
+        absorb(result, account)
+        saveCache()
+        reconcileOutbox(account)
+        rebuild()
+        // An approved action is applied now, without waiting for the next poll.
+        if (result.action.state == "approved") applyApproved(account)
+        return InboxDecisionOutcome.Done(actions[action.id] ?: result.action)
+    }
+
+    /**
+     * Undoes an applied action: the server records the intent, then this device removes what it inserted and the person hasn't
+     * edited. [keptByUndo] lists what was kept.
+     */
+    public suspend fun undo(action: InboxActionRow): InboxDecisionOutcome {
+        val account = scopeProvider()
+        if (account == ClearList.GUEST_SCOPE ||
+            action.accountScope != account
+        ) {
+            return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
+        }
+        val id = Ids.parse(action.id) ?: return InboxDecisionOutcome.Failed(InboxApiError.Malformed)
+        val result =
+            try {
+                api.undo(id, action.version)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                return failure(InboxApiError.from(e))
+            }
+        if (scopeProvider() != account) return InboxDecisionOutcome.Failed(InboxApiError.Cancelled)
+        absorb(result, account)
+        applier.compensate(actions[action.id] ?: result.action.copy(accountScope = account))
+        applier.undoReports[id]?.takeIf { it.kept.isNotEmpty() }?.let { report ->
+            mutable.update { it.copy(keptByUndo = it.keptByUndo + (action.id.lowercase() to report.kept)) }
+        }
+        saveCache()
+        reconcileOutbox(account)
+        rebuild()
+        return InboxDecisionOutcome.Done(actions[action.id] ?: result.action)
+    }
+
+    private suspend fun failure(error: InboxApiError): InboxDecisionOutcome {
+        if (error is InboxApiError.Refused) {
+            when (error.hint) {
+                InboxApiError.Hint.STALE_VERSION, InboxApiError.Hint.NOT_FOUND, InboxApiError.Hint.INVALID_STATE -> {
+                    refresh()
+                    return InboxDecisionOutcome.Stale
+                }
+                InboxApiError.Hint.CLAIMED -> {
+                    refresh()
+                    return InboxDecisionOutcome.Busy
+                }
+                else -> Unit
+            }
+        }
+        return InboxDecisionOutcome.Failed(error)
+    }
+
+    // MARK: Outbox
+
+    /** Gives each outbox item the status of its import. */
+    private suspend fun reconcileOutbox(account: String) {
+        val box = outbox() ?: return
+        withContext(io) {
+            val items = runCatching { box.items(account) }.getOrNull().orEmpty()
+            if (items.isEmpty()) return@withContext
+            val byItem = HashMap<String, InboxImportRow>()
+            for (row in imports.values) row.itemId?.let { byItem.putIfAbsent(it.lowercase(), row) }
+            for (item in items) {
+                val row = item.importId?.let { imports[it.toString()] } ?: byItem[item.id.toString().lowercase()] ?: continue
+                when (row.status) {
+                    "duplicate", "dismissed", "undone" -> {
+                        // Resolved without a filing: nothing more for this device to keep.
+                        runCatching { box.remove(item.id, account) }
+                    }
+                    else -> {
+                        val target = statusOf(row.status)
+                        val importId = Ids.parse(row.id)
+                        if (target == null || target == item.status || !item.status.canMove(target)) {
+                            if (item.importId == null && item.status.isConfirmedByServer) {
+                                runCatching { box.move(item.id, account, item.status, item.lastError, importId) }
+                            }
+                            continue
+                        }
+                        runCatching { box.move(item.id, account, target, row.lastError, importId) }
+                    }
+                }
+            }
+            runCatching { box.sweepFiled() }
+        }
+    }
+
+    // MARK: Rows
+
+    private fun statusOf(server: String): InboxStatus? =
+        InboxStatus.fromServerStatus(server) ?: if (server == "ready") InboxStatus.PROCESSING else null
+
+    private suspend fun rebuild() {
+        if (scope == ClearList.GUEST_SCOPE) {
+            mutable.update { it.copy(rows = emptyList(), unresolvedCount = 0) }
+            return
+        }
+        val live =
+            actions.values
+                .filter { it.isLive && it.accountScope == scope }
+                .groupBy { it.importId }
+                .mapValues { (_, rows) -> rows.sortedWith(compareBy({ it.ordinal ?: 0 }, { it.createdAt.orEmpty() })) }
+        val items = outbox()?.let { box -> withContext(io) { runCatching { box.items(scope) }.getOrNull().orEmpty() } }.orEmpty()
+        val itemsByImport = HashMap<String, InboxOutboxItem>()
+        for (item in items) {
+            val importId =
+                item.importId?.toString() ?: imports.values.firstOrNull { it.itemId?.lowercase() == item.id.toString().lowercase() }?.id
+            if (importId != null) itemsByImport[importId] = item
+        }
+        val built = ArrayList<Pair<String, InboxRow>>()
+        for (row in imports.values) {
+            val item = itemsByImport[row.id]
+            built +=
+                (row.capturedAt ?: row.createdAt ?: "") to
+                InboxRow(
+                    id = row.id.lowercase(),
+                    importId = row.id,
+                    outboxItemId = item?.id?.toString() ?: row.itemId,
+                    kind = row.kind,
+                    channel = row.channel,
+                    serverStatus = row.status,
+                    status = statusOf(row.status),
+                    title = (row.source as? JsonObject)?.get("title").text() ?: item?.title ?: item?.fileName,
+                    url = row.url ?: (row.source as? JsonObject)?.get("url").text(),
+                    textPreview = row.textPreview,
+                    capturedAt = row.capturedAt,
+                    lastError = row.lastError,
+                    original = row.original as? JsonObject,
+                    actions = live[row.id].orEmpty(),
+                )
+        }
+        val known = itemsByImport.values.mapTo(HashSet()) { it.id }
+        var localUnresolved = 0
+        for (item in items) {
+            if (item.id in known) continue
+            if (item.status.isUnresolved) localUnresolved += 1
+            val stamp =
+                java.time.format.DateTimeFormatter.ISO_INSTANT.format(
+                    item.createdAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS),
+                )
+            built +=
+                stamp to
+                InboxRow(
+                    id = item.id.toString(),
+                    outboxItemId = item.id.toString(),
+                    kind = item.kind.name.lowercase(),
+                    channel = item.channel ?: "android_share",
+                    status = item.status,
+                    title = item.title ?: item.fileName,
+                    url = item.url,
+                    capturedAt = stamp,
+                    lastError = item.lastError,
+                )
+        }
+        val sorted = built.sortedByDescending { it.first }.map { it.second }
+        mutable.update { it.copy(rows = sorted, unresolvedCount = serverUnresolved + localUnresolved) }
+    }
+
+    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    // MARK: Cache
+
+    @Serializable
+    private class Cache(
+        val version: Int = 1,
+        val cursor: String? = null,
+        val unresolved: Int = 0,
+        val imports: List<InboxImportRow> = emptyList(),
+        val actions: List<InboxActionRow> = emptyList(),
+    )
+
+    private fun cacheFile(account: String): File {
+        val safe = account.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+        return File(cacheDirectory, "$safe.json")
+    }
+
+    private suspend fun loadCache() {
+        val cache =
+            withContext(io) {
+                runCatching { Json.decodeFromString<Cache>(cacheFile(scope).readText()) }.getOrNull()
+            } ?: return
+        if (cache.version != 1) return
+        cursor = cache.cursor
+        serverUnresolved = cache.unresolved
+        for (row in cache.imports) imports[row.id] = row
+        for (row in cache.actions) actions[row.id] = row.copy(accountScope = scope)
+    }
+
+    private suspend fun saveCache() {
+        if (scope == ClearList.GUEST_SCOPE) return
+        val cache = Cache(1, cursor, serverUnresolved, imports.values.toList(), actions.values.toList())
+        val file = cacheFile(scope)
+        withContext(io) {
+            runCatching {
+                cacheDirectory.mkdirs()
+                val partial = File(cacheDirectory, file.name + ".part")
+                partial.writeText(Json.encodeToString(Cache.serializer(), cache))
+                if (!partial.renameTo(file)) {
+                    partial.copyTo(file, overwrite = true)
+                    partial.delete()
+                }
+            }
+        }
+    }
+
+    public companion object {
+        /** Most pages one refresh will read (a runaway `more` can't loop forever). */
+        public const val MAX_PAGES: Int = 50
+    }
+}
+
+/** What the account lifecycle tells when an account leaves (the store drops its cache and what it kept for it). */
+public fun interface InboxStateForgetter {
+    public suspend fun forget(scope: String)
+}

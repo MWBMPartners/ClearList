@@ -27,6 +27,10 @@ public interface AppliedInboxOperationDao {
         ids: Collection<UUID>,
     ): Int
 
+    /** How many markers are held, whoever's (a test asks that none was written). */
+    @Query("SELECT COUNT(*) FROM applied_inbox_operations")
+    public suspend fun count(): Int
+
     /** Every marker of an account (its data was removed). */
     @Query("DELETE FROM applied_inbox_operations WHERE accountScope = :accountScope")
     public suspend fun deleteScope(accountScope: String): Int

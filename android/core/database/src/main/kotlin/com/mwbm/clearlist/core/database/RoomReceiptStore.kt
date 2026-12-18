@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.database
 
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.database.entity.itemEntities
+import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import java.util.UUID
@@ -17,6 +18,12 @@ public class RoomReceiptStore(
     }
 
     override suspend fun contains(id: UUID): Boolean = dao.exists(id)
+
+    override suspend fun receipt(id: UUID): Receipt? = dao.receipt(id)?.toDomain()
+
+    override suspend fun delete(id: UUID) {
+        dao.delete(id)
+    }
 
     override suspend fun setNutrition(
         id: UUID,

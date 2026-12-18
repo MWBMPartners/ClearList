@@ -37,6 +37,10 @@ public interface RecipeDao {
         toListId: UUID,
     ): Int
 
+    /** Every recipe, those kept with a list and those with none. */
+    @Query("SELECT * FROM recipes")
+    public suspend fun all(): List<RecipeEntity>
+
     @Query("DELETE FROM recipes WHERE id = :id")
     public suspend fun delete(id: UUID): Int
 }

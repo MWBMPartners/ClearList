@@ -3,6 +3,9 @@ package com.mwbm.clearlist
 import android.app.Application
 import android.content.res.Configuration
 import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
@@ -11,6 +14,7 @@ import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.ErrorText
@@ -53,6 +57,9 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var inboxAccounts: InboxAccountLifecycle
 
+    // Built when first used: the foreground poll and an upload's end read the state, and apply what is approved.
+    @Inject lateinit var inboxStore: Lazy<InboxStore>
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -66,8 +73,13 @@ class ClearlistApp : Application() {
         ErrorText.log = { Log.w("ClearlistErrors", it) }
         // The Smart Inbox's background upload (WorkManager makes its worker by class name) finds the uploader here.
         InboxUploadRuntime.install { inboxUploader.get() }
+        InboxUploadRuntime.onDrained { inboxStore.get().afterUpload() }
         // Signed in: this device's capture key is registered (and again after a 401); an account that leaves takes its outbox and key.
         inboxAccounts.follow()
+        // The app in front reads the inbox's state (iOS ContentView, scenePhase .active): register a key, send the outbox, poll.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) scope.launch { inboxStore.get().foreground() } },
+        )
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
         // The kinds of notification, each with its own switch in Android's settings.

@@ -280,6 +280,7 @@ dependencies {
     implementation(project(":widget"))
     // The share target: "Add to Clearlist" over the app that shared.
     implementation(project(":feature:share"))
+    implementation(project(":feature:inbox"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

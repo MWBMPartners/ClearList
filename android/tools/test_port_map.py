@@ -284,6 +284,8 @@ plannerUpdatesWhenTheDateMovesAndLeavesAnUnchangedOneAlone = N activity
 plannerRestartsWhenTheFixedAttributesDiffer = N activity
 ## FoldLayout
 * = N fold
+## InboxContractVector
+everySharedActionVectorGetsTheServersAnswerFromTheSwiftValidator = P InboxContractVectorTest › every shared action vector gets the servers answer from the Kotlin validator
 ## InboxOutbox
 captureKeyRoundTripsInTheKeychain = P EncryptedInboxCaptureKeyStoreTest › capture key round trips in the Keystore
 ## IntentPerform
