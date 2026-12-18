@@ -387,9 +387,11 @@ struct AcceptInviteResult: Decodable {
     let accentColorHex: String?
     let budget:         Double?
     let ownerId:        String?
+    /// The root's layout: `nil`, `"itinerary"` or `"group"` (servers before 20261219100000 send none).
+    var layout:         String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case success, error, role, budget
+        case success, error, role, budget, layout
         case listId         = "list_id"
         case listName       = "list_name"
         case listEmoji      = "list_emoji"

@@ -297,6 +297,40 @@ extension ListItem {
 
 /// Pure queries over a fetched array of lists (tests pass arrays).
 enum GroupTree {
+    /// A group's realtime channel (`realtime:coop:<G>`, DESIGN §4 §5.23): the group's own row, the rows of the lists in
+    /// it (so a list added to a shared group appears live), its memberships and its feed. No item binding: the lists
+    /// keep their own channels while they are open.
+    static func channelBindings(groupID: UUID) -> [RealtimePostgresBinding] {
+        let group = groupID.uuidString.lowercased()
+        return [RealtimePostgresBinding(event: "*", table: "grocery_lists", filter: "id=eq.\(group)"),
+                RealtimePostgresBinding(event: "*", table: "grocery_lists", filter: "group_id=eq.\(group)"),
+                RealtimePostgresBinding(event: "*", table: "list_shares", filter: "list_id=eq.\(group)"),
+                RealtimePostgresBinding(event: "INSERT", table: "list_activity", filter: "list_id=eq.\(group)")]
+    }
+
+    /// The group pull's path (§5.23): the group's live lists and the tombstones of the lists already known.
+    static func pullPath(groupID: UUID, known: [UUID]) -> String {
+        let group = groupID.uuidString.lowercased()
+        let ids = Set(known.map { $0.uuidString.lowercased() }).sorted()
+        let filter = ids.isEmpty ? "deleted_at.is.null" : "deleted_at.is.null,id.in.(\(ids.joined(separator: ",")))"
+        return "/rest/v1/grocery_lists?group_id=eq.\(group)&or=(\(filter))&select=*&order=id.asc&limit=100"
+    }
+
+    /// Whether a realtime row on `grocery_lists` is one of the group's lists (its `group_id`, new or old).
+    static func isGroupListEvent(record: [String: Any], oldRecord: [String: Any], groupID: UUID) -> Bool {
+        let group = groupID.uuidString.lowercased()
+        return (record["group_id"] as? String)?.lowercased() == group || (oldRecord["group_id"] as? String)?.lowercased() == group
+    }
+
+    /// Lists held only through `groupID`: not the group, not owned here, and with no membership of their own. These
+    /// go (revoked or removed) when the group does, or when the list leaves it (§5.2 Revocation).
+    static func heldOnlyThrough(_ groupID: UUID, in lists: [ClearList], ownMemberships: Set<UUID>) -> [ClearList] {
+        lists.filter {
+            !$0.isDeleted && $0.groupID == groupID && !$0.isGroup && $0.id != groupID && $0.isSharedRemotely
+                && $0.shareRole != "owner" && !ownMemberships.contains($0.id)
+        }
+    }
+
     /// The live lists in `groupID`, by name then id.
     static func lists(in groupID: UUID, from lists: [ClearList]) -> [ClearList] {
         lists.filter { !$0.isDeleted && $0.groupID == groupID && !$0.isGroup && $0.id != groupID }

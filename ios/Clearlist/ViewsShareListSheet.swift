@@ -59,6 +59,9 @@ struct ShareListSheet: View {
     /// A trip admin change waiting for its confirmation (AI trips I3).
     @State private var adminChange: AdminChange?
     @State private var showRevokeConfirm = false
+    /// A leave or hand-over the server sent to the group (`in_group`): its words, and the group's own sheet to open.
+    @State private var inGroupMessage: String?
+    @State private var groupSheet: ClearList?
 
     private struct AdminChange: Identifiable {
         let member: ListShareMember
@@ -139,6 +142,13 @@ struct ShareListSheet: View {
             AuthView(returnToListID: list.id)
         }
         .displayNamePrompt(before: $shareAfterNamePrompt)
+        .alert("Do it on the group", isPresented: .init(get: { inGroupMessage != nil }, set: { if !$0 { inGroupMessage = nil } })) {
+            if let group = groupOfList { Button("Open \(group.name)") { groupSheet = group } }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(inGroupMessage ?? "")
+        }
+        .sheet(item: $groupSheet) { group in ShareListSheet(list: group, onLeave: { dismiss(); onLeave() }) }
         .alert(errorTitle, isPresented: .init(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -544,6 +554,8 @@ struct ShareListSheet: View {
             do {
                 try await engine.transferOwnership(to: member, in: list)
                 invites = []
+            } catch let error as MembershipError where error.refusal == .inGroup {
+                inGroupMessage = error.message
             } catch {
                 fail(LocalizedStringKey(MembershipText.couldntTransfer), error)
             }
@@ -825,7 +837,18 @@ struct ShareListSheet: View {
                                 : "All members lose access. You keep this list; members keep a read-only copy in their Archive.")
                 }
             }
-            if leaveMode != .hidden {
+            if leaveMode == .viaGroup {
+                // The owner of a list in a group leaves or hands over the group, not the list (OWNER REVIEW).
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(GroupText.leaveViaGroup).appFont(size: 13).foregroundStyle(Theme.current.textSecondary)
+                    if let group = groupOfList {
+                        Button { groupSheet = group } label: {
+                            Label(GroupText.openGroupPeople(group.name), systemImage: "person.2")
+                        }
+                        .accessibilityIdentifier("share-open-group")
+                    }
+                }
+            } else if leaveMode != .hidden {
                 Button(role: .destructive) {
                     startLeave()
                 } label: {
@@ -847,6 +870,8 @@ struct ShareListSheet: View {
                             } catch let error as MembershipError where error.refusal == .soleMember {
                                 // The server's backstop: nobody else is on it, so leaving means deleting.
                                 showDeleteConfirm = true
+                            } catch let error as MembershipError where error.refusal == .inGroup {
+                                inGroupMessage = error.message
                             } catch {
                                 fail(LocalizedStringKey(MembershipText.couldntLeave(isTrip: isTrip)), error)
                             }
@@ -897,7 +922,7 @@ struct ShareListSheet: View {
             switch leaveMode {
             case .available: showLeaveConfirm = true
             case .deletes: showDeleteConfirm = true
-            case .hidden: break
+            case .hidden, .viaGroup: break
             }
         }
     }
