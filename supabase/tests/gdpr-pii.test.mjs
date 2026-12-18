@@ -171,6 +171,23 @@ test("known names: the caller's own, and names spelled by an e-mail address in t
   keeps("Mail info@shop.example for Info Desk hours", "Info Desk");
 });
 
+test("a known name that is also a common word is placeholdered only in a person context", () => {
+  const ctx = { knownNames: ["Rose Marchetti", "Bill Okonkwo", "Mark Ellery", "Ottilie Brandt"] };
+  // Kept: an ordinary word, a brand, a bill.
+  assert.deepEqual(found("Rose wine for the table", "name", ctx), []);
+  assert.deepEqual(found("Bill total is 42.10", "name", ctx), []);
+  assert.deepEqual(found("Mark the date in the diary", "name", ctx), []);
+  // Found: after a verb or preposition, before a surname, after a label or a greeting, alone on a line.
+  assert.deepEqual(found("Remind Rose about the gate", "name", ctx), ["Rose"]);
+  assert.deepEqual(found("Dinner with Mark Ellery on Friday", "name", ctx), ["Mark Ellery"]);
+  assert.deepEqual(found("Dinner with Bill", "name", ctx), ["Bill"]);
+  assert.deepEqual(found("Guest: Rose", "name", ctx), ["Rose"]);
+  assert.deepEqual(found("Hi Bill,\nsee you soon", "name", ctx), ["Bill"]);
+  assert.deepEqual(found("Notes\nRose\nrose wine", "name", ctx), ["Rose"]);
+  // Any other known name is found everywhere, as before.
+  assert.deepEqual(found("A gift for the shed, Ottilie said so", "name", ctx), ["Ottilie"]);
+});
+
 test("addresses: labelled, units, postcodes (UK, IE, US, DE, ES, FR, NL); cities and countries and business streets stay", () => {
   finds("Home address: 22 Rowan Close, Leeds LS6 2AB, UK", "address", "22 Rowan Close");
   finds("Home address: 22 Rowan Close, Leeds LS6 2AB, UK", "postcode", "LS6 2AB");

@@ -1080,6 +1080,19 @@ function loosePart(part: string): string {
 
 const CAP_WORD = /\p{Lu}[\p{L}\p{M}'’-]{0,30}/gu;
 
+// A person context right before a known name that is also a common word: a name label, a greeting, or one of a few verbs
+// and prepositions that take a person.
+const PERSON_BEFORE = rx(`${B0}(?:${ci(L.NAME_LABELS)}|${ci(L.NAME_LABELS_COLON)}|${ci(L.GREETINGS)}|${ci("with|w\\/|from|for|ask|remind|call|text|ring|tell|meet|thanks|thank you|cheers")})${B1}[ \\t]{0,3}[:：,–—-]?[ \\t]{0,3}$`, "u");
+
+/** Whether the known name at [start, end) reads as a person: see `L.COMMON_WORD_NAMES`. */
+function personContext(c: Ctx, start: number, end: number): boolean {
+  const ls = c.lines.start(c.lines.of(start));
+  if (PERSON_BEFORE.test(c.text.slice(Math.max(ls, start - 40), start))) return true;
+  if (extendName(c, end) > end) return true; // a capitalised surname follows
+  const before = c.text.slice(ls, start), after = c.text.slice(end, c.lines.end(c.lines.of(start)));
+  return /^[ \t]*$/.test(before) && /^[ \t]{0,2}[,.:!;]?[ \t]*$/.test(after); // the whole line
+}
+
 function knownNames(c: Ctx) {
   const parts = new Set<string>(), fulls: string[][] = [], tokens = new Set<string>();
   // A name found once (a label, a greeting) is found everywhere else in the text: "Dear Lena Voss" … "(Lena Voss)".
@@ -1114,7 +1127,11 @@ function knownNames(c: Ctx) {
   if (parts.size) {
     // A part found alone takes the name words after it: "Ana" known, "Ana Ruiz-Vidal's guests" in the text.
     const re = rx(`${B0}(?:${[...parts].slice(0, 100).map(loosePart).join("|")})${B1}`);
-    for (const m of matches(re, c.text)) if (capitalised(m.index)) addName(c, m.index, extendName(c, m.index + m[0].length));
+    for (const m of matches(re, c.text)) {
+      if (!capitalised(m.index)) continue;
+      if (L.COMMON_WORD_NAMES.has(fold(m[0])) && !personContext(c, m.index, m.index + m[0].length)) continue;
+      addName(c, m.index, extendName(c, m.index + m[0].length));
+    }
   }
   if (tokens.size === 0) return;
   // Runs of up to four capitalised words whose letters spell an e-mail token.

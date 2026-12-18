@@ -18,13 +18,13 @@ Before a model call the outgoing text goes through `tokenise(text, ctx)`. Each p
 
 | Path | Sent | Restored |
 | --- | --- | --- |
-| inbox classify | the placeholdered text, suspect lines dropped, links blanked, at most 2,000 characters (`prompts.ts` `minimalText`) | the quote is checked against the excerpt with its placeholders restored |
+| inbox classify | the placeholdered text, suspect lines dropped, links kept as scheme, host and path (the query and fragment are `⟦QUERY_n⟧`, a labelled personal website stays a placeholder; only `javascript:`, `data:`, `tel:`, `mailto:` and similar links are blanked), at most 2,000 characters (`prompts.ts` `minimalText`, `trip-ai/sanitize.ts` `withHosts`) | the quote is checked against the excerpt with its placeholders restored |
 | inbox extract: text, sidecar, guided one-pass | the placeholdered `Title:`, `Link:` and text (`router.ts` `extractionContent`) | `router.ts` `interpret`, before `validateDraft` |
 | inbox change | the same | `routeChange`, before `validateChange` |
 | inbox overnight batch | the same body in Message Batches | `resumeOvernight` rebuilds the map from the stored item (nothing is kept). The state carries `pii`, a 64-bit digest of what was sent. If the rebuilt text differs (a deploy changed a detector), nothing is restored: the import goes to review, uncharged. |
 | inbox `count_tokens` | the same body as the call it prices | n/a |
 | parse-receipt (grocery, bill, booking) | `ocrText` or `text`, placeholdered (`mode-scan.ts` `placeholderBody`). The caller's Auth e-mail and display name are known names. | `scanWithMode`, before the mode's parser |
-| inbox known names (all inbox paths above) | the owner's display name and e-mail, and the display names of the people who share a live list or trip with the owner (`inbox_worker_load` `known_names`, `20261218160000`, at most 20), as `knownNames`. Only `detect` reads them: never sent, logged, stored or carried. A member's bare first name in a note ("Remind Ottilie …") becomes a placeholder. | as above |
+| inbox known names (all inbox paths above) | the owner's display name and e-mail, and the display names of the people who share a live list or trip with the owner (`inbox_worker_load` `known_names`, `20261218160000`, at most 20), as `knownNames`. Only `detect` reads them: never sent, logged, stored or carried. A member's bare first name in a note ("Remind Ottilie …") becomes a placeholder. A known name that is also an ordinary word or brand (`lexicon.ts` `COMMON_WORD_NAMES`, about 60: Mark, Rose, Olive, Will, Grace, Amber, Jack, Bill, Art, Summer, Apple…) is a placeholder only in a person context: after a name label, a greeting or "with / from / for / ask / remind / call / text / ring", before a capitalised surname, or alone on its line. "Rose wine" and "Bill total" are kept; "Remind Rose" and "Dinner with Mark Ellery" are not. A full known name ("Rose Marchetti") is always a placeholder. | as above |
 | parse-receipt, a photo the device redacted | the photo with the plan's runs painted on the device, and its `ocrText` placeholdered as above (`IMAGE_REDACTION.md`) | as above; a label the model copies off the photo is restored too |
 | trip-ai | trip, stop, place and plan names, every span blanked as "…" before the old rules (`sanitize.ts` `outgoing`) | nothing: the reply proposes new places and needs no value from the trip. Restoring could only put a name into a reason every member reads. The `PERSONAL` filter on reasons stays. |
 
@@ -86,7 +86,6 @@ Measured on the red team's hold-out corpus (`gdpr-holdout.test.mjs`, 51 document
 | A nickname in running text | 6 | 1 | "text Darek when we land" |
 | A lower-case name with no label | 6 | 1 | a note titled "fern okoro lisbon weekend" |
 | A number spoken as words | 7 | 1 | "oh seven seven double oh nine double oh one two four" |
-| Classify's excerpt blanks a link-shaped merchant (`prompts.ts` `minimalText`, not this layer) | 1 loss | 1 | "Amazon.co.uk" |
 
 Not chased, because every rule that would catch them would also placeholder ordinary words a feature needs:
 
@@ -95,7 +94,7 @@ Not chased, because every rule that would catch them would also placeholder ordi
 - Free-text health beyond the lexicon and the body-part rule ("my back is bad" is found; "I've not been well lately" is not).
 - An unlabelled street is personal unless a business name, a business label or a place someone visits ("museum at", "meeting point", "Dinner at", "the flat is at") comes before it, or it is a letterhead. A business address in a note is sometimes placeholdered: it is restored, but the model reads less. "Dinner at 12 Elm Road" is kept even when it is a friend's home.
 - A person's own business (a sole trader's trading name) reads as a business, and its letterhead street is kept unless it carries a unit ("Fflat 2, …").
-- A known name part that is also a common word ("Olive", "Mark", "Rose") is placeholdered wherever it is capitalised. It is restored, but the model reads less.
+- A known name part that is a common word (`COMMON_WORD_NAMES`) is placeholdered only in a person context. So "Rose" in a plain sentence with no cue ("Rose arrived late") is sent as written: the price of keeping "Rose wine" readable. Names off the list are still found wherever they are capitalised.
 - Values split across lines are found only where a rule allows it: labelled phones, cards, an e-mail broken at its `@`, a check letter under an id, a name label's next line (and the line after it for a surname), and a labelled value alone on the line under a label that ends its own line.
 - A detector change between an overnight submit and its result sends that import to review (the digest check) instead of risking a wrong restore. So does a change in the owner's co-members (the inbox's known names).
 - Cold start: the first call compiles the patterns (about 0.5 to 1 s per isolate). Each stage then takes under 500 ms of CPU on 1 MB of hostile input (tested, about 60 shapes; typically 100 to 300 ms).
