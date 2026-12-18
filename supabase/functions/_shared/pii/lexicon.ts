@@ -401,8 +401,39 @@ export const HEALTH = {
     "insulin", "seizures?", "hepatitis", "tuberculosis", "COPD", "mental health", "psychiatric", "antidepressants?", "methadone",
     "IVF", "miscarriage", "diab[ée]tic[oa]|diabetiker(?:in)?|diab[ée]tique", "epilepsi[ae]|epilessia", "asma|asthme",
     "c[áa]ncer|krebs|cancro",
+    // R-02: conditions a record, a booking note or a form names
+    "sickle[ -]cell(?: (?:trait|disease|an(?:a)?emia))?", "thalass(?:a)?emia", "ha?emophilia", "cystic fibrosis", "crohn['’]?s",
+    "(?:ulcerative )?colitis", "lupus", "(?:rheumatoid |psoriatic )?arthritis", "fibromyalgia", "endometriosis", "PCOS",
+    "migraines?", "glaucoma", "macular degeneration", "(?:chronic )?kidney disease", "liver disease", "cirrhosis",
+    "heart (?:failure|disease|attack)", "angina", "hypertension", "high blood pressure", "eating disorder", "anorexia",
+    "bulimia", "OCD", "dyslexi[ac]", "dyspraxia", "down['’]?s syndrome", "cerebral palsy", "spina bifida", "tourette['’]?s",
+    "slipped dis[ck]", "herniated dis[ck]", "sciatica", "(?:chronic|lower) back pain", "learning disabilit(?:y|ies)",
+    "sichelzell(?:an[äa]mie|krankheit)", "dr[ée]panocytose", "drepanocitosi", "anemia falciforme",
+  ],
+  // R-02: named medicines whose name alone says a person takes them (prescription-only, unambiguous words). Common
+  // over-the-counter ones (paracetamol, ibuprofen, omeprazole, cetirizine) are not here: a receipt prints them.
+  medication: [
+    "warfarin", "coumadin", "metformin", "insulin(?: (?:pump|pen|injections?))?", "levothyroxine", "methotrexate", "tamoxifen",
+    "letrozole", "anastrozole", "clopidogrel", "apixaban", "rivaroxaban", "dabigatran", "edoxaban", "heparin", "enoxaparin",
+    "digoxin", "amiodarone", "prednisolone", "prednisone", "hydroxychloroquine", "sertraline", "fluoxetine", "citalopram",
+    "escitalopram", "mirtazapine", "venlafaxine", "duloxetine", "amitriptyline", "nortriptyline", "quetiapine", "olanzapine",
+    "risperidone", "aripiprazole", "clozapine", "lithium carbonate", "lamotrigine", "levetiracetam", "sodium valproate",
+    "carbamazepine", "phenytoin", "gabapentin", "pregabalin", "tramadol", "morphine", "oxycodone", "buprenorphine",
+    "naloxone", "salbutamol", "ventolin", "symbicort", "seretide", "montelukast", "atorvastatin", "simvastatin", "ramipril",
+    "lisinopril", "amlodipine", "bisoprolol", "furosemide", "antiretrovirals?", "truvada", "HRT", "sildenafil",
+    "(?:on|takes?|taking) (?:blood thinners|anticoagulants|steroids|chemo)",
+  ],
+  // R-02: devices and needs that say someone has a condition
+  need: [
+    "latex[ -]free", "nitrile (?:gloves )?only", "inhaler", "CPAP(?: machine)?", "oxygen (?:tank|cylinder|concentrator)",
+    "catheter", "insulin pump", "glucose monitor", "hearing aids?", "prosthe(?:sis|tic)", "colostomy bag", "feeding tube",
   ],
 };
+
+/** Body parts and states for "my back is bad", "a bad knee", "her hip is sore": a cheap, bounded rule for the most common
+ *  free-text health complaint. Anything else in free text ("I've been unwell") is residue (PII_LAYER.md, "Limits"). */
+export const BODY_PARTS = "back|knee|knees|hip|hips|shoulder|neck|ankle|wrist|elbow|leg|foot|feet|spine|heart|chest|lungs?";
+export const BODY_STATES = "bad|injured|broken|sore|hurt|hurting|weak|dodgy|playing up|fractured|sprained|damaged|painful|in pain";
 
 /** Drug-class suffixes: a word ending in one, with a dose, is a medication (sertraline 50mg, ramipril 5 mg). */
 export const DRUG_SUFFIXES = alt([

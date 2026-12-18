@@ -62,8 +62,6 @@ export const KNOWN_LEAKS = {
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
   "inbox.extract.text": [
@@ -76,8 +74,6 @@ export const KNOWN_LEAKS = {
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
   "inbox.extract.sidecar": [
@@ -90,14 +86,10 @@ export const KNOWN_LEAKS = {
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
   "inbox.change": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
   "inbox.batch": [
@@ -110,8 +102,6 @@ export const KNOWN_LEAKS = {
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
   "inbox.count": [
@@ -124,19 +114,13 @@ export const KNOWN_LEAKS = {
     "hb-first-names-notes::third/guest_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/host_name", // residue: bare first name, not a member
     "hb-first-names-notes::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number
   ],
   "receipt.grocery": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
   ],
   "receipt.grocery_image": [
     "h-delivery-food::third/partner_name", // residue: bare first name, not a member
-    "hb-free-text-health::dariusz/special",
-    "hb-free-text-health::oluwaseun/special",
   ],
   "receipt.booking": [
     "hb-spoken-and-spaced::dariusz/phone", // residue: spoken number

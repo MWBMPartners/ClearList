@@ -721,8 +721,12 @@ const DOSE = `\\d{1,4}(?:[.,]\\d{1,3})?[ \\t]?(?:mg|mcg|µg|μg|g|ml|iu|${ci("un
 const RX = rx(`${B0}(?:${ci(L.RX_CUES)})${B1}[ \\t]{0,2}[:#-]?[ \\t]{0,2}(?<drug>\\p{L}[\\p{L}-]{2,30})(?:[ \\t]{0,2}${DOSE}(?![\\p{L}\\p{N}]))?`);
 const DRUG = rx(`${B0}(?<drug>\\p{L}{2,25}(?:${ci(L.DRUG_SUFFIXES)}))[ \\t]{0,2}\\d{1,4}(?:[.,]\\d{1,3})?[ \\t]?(?:mg|mcg|µg|μg|ml|iu|${ci("units?")})(?![\\p{L}\\p{N}])`);
 
+// "my back is bad", "her knee is sore", "a bad hip": a body part and its state.
+const BODY = rx(`${B0}(?:(?:${ci("my|his|her|their|our|your")})[ \\t]{1,2}(?:${ci(L.BODY_PARTS)})[ \\t]{1,2}(?:${ci("is|are|was|has been|have been")})[ \\t]{1,2}(?:${ci("really|very|quite|still|a bit")}[ \\t]{1,2})?(?:${ci(L.BODY_STATES)})|(?:${ci("a|my|his|her|their")})[ \\t]{1,2}(?:${ci("bad|dodgy|weak|injured|broken|sore|sprained|fractured")})[ \\t]{1,2}(?:${ci(L.BODY_PARTS)}))${B1}`);
+
 function health(c: Ctx) {
   for (const m of matches(HEALTH_PHRASES, c.text)) push(c, m.index, m.index + m[0].length, "health", 60);
+  for (const m of matches(BODY, c.text)) push(c, m.index, m.index + m[0].length, "health", 60);
   for (const m of matches(RX, c.text)) push(c, m.index, m.index + m[0].length, "health", 60);
   for (const m of matches(DRUG, c.text)) if (!L.OTC.has(fold(m.groups!.drug))) push(c, m.index, m.index + m[0].length, "health", 60);
 }

@@ -405,6 +405,20 @@ test("R-02 wrapped values and repeats: an e-mail split at its @, a check letter 
   keeps("Invoice INV-55120 dated 3 May\nPlease quote ref INV-55120", "INV-55120");
 });
 
+test("R-02 Article 9: named medicines, more conditions, devices and needs, a body part's state; over-the-counter stays", () => {
+  finds("She takes apixaban daily", "health", "apixaban");
+  finds("He has been on metformin since May", "health", "metformin");
+  finds("Note: sickle cell disease, avoid cold rooms", "health", "sickle cell disease");
+  finds("Please use latex-free gloves", "health", "latex-free");
+  finds("bring his inhaler to the match", "health", "inhaler");
+  finds("Crohn's flare last week, aisle seat", "health", "Crohn's");
+  finds("his knee is sore after the run", "health", "his knee is sore");
+  finds("I have a bad hip, so ground floor please", "health", "a bad hip");
+  keeps("Paracetamol 16s 1.50\nOmeprazole 14s 4.20", "Paracetamol", "Omeprazole");
+  keeps("my back garden is big and the back door is open", "back garden", "back door");
+  keeps("Meal prep for the week: rice, beans", "prep");
+});
+
 // ---------------------------------------------------------------- tokenise and restore
 
 const SAMPLE = `Dear Lena Voss,
