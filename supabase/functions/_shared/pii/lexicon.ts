@@ -9,7 +9,9 @@ const alt = (words: readonly string[]) => words.join("|");
 
 /** Field labels whose value is a person's name. A label is followed by ":" (or "-"), or starts a line with the name. */
 export const NAME_LABELS = alt([
-  // EN
+  // EN (a longer label before its prefix: "name on account" before "name")
+  "name on (?:the )?(?:booking|account|card|reservation|ticket|order|file|policy|passport|licen[cs]e)",
+  "name of (?:the )?(?:guest|passenger|traveller|account holder|patient|tenant|payee|recipient)",
   "full name", "name", "first name", "last name", "surname", "given names?", "guest(?: name)?", "lead guest", "main guest",
   "passenger(?: name)?", "pax", "lead passenger", "lead travell?er", "travell?er", "customer(?: name)?", "client", "card ?holder",
   "account (?:holder|name)", "holder", "ticket ?holder", "bill(?:ed)? to", "ship(?:ped)? to", "sold to", "deliver(?:ed)? to",
@@ -28,11 +30,52 @@ export const NAME_LABELS = alt([
   // IT
   "nome(?: completo)?", "cognome", "ospite", "passegger[oa]", "viaggiat(?:ore|rice)", "titolare", "intestatari[oa]",
   "conducente", "paziente", "cassier[ea]", "camerier[ea]",
+  // NL
+  "naam", "volledige naam", "voornaam", "achternaam", "klant", "reiziger", "passagier", "houder", "rekeninghouder",
+  // CJK: お客様 (customer), 氏名 / お名前 (name), ご宿泊者名 (staying guest), 予約者 (booker), 受取人 (recipient)
+  "氏名", "ご?氏名", "お名前", "名前", "お客様(?:名)?", "ご?宿泊者(?:名|様)?", "ご?予約者(?:名|様)?", "代表者(?:名)?", "受取人", "受取人名",
 ]);
+
+/** Labels whose value is a person only after a colon (they are also everyday words): roles and relations, plural lists. */
+export const NAME_LABELS_COLON = alt([
+  "liable person", "parent(?: ?\\/ ?guardian)?", "guardian", "pupil", "student(?: name)?", "child(?:'s name)?", "landlord",
+  "landlady", "tenant", "occupier", "owner(?: name)?", "employee(?: name)?", "next of kin", "emergency contact",
+  "(?:your )?(?:courier|rider|guide|instructor|tutor|teacher|waiter|waitress|vet|dentist|doctor|nurse|therapist|stylist|cleaner|nanny|photographer)",
+  "guests", "attendees", "travell?ers", "passengers", "names", "people", "members", "children", "party",
+  "assur[ée](?:\\(e\\)|e)?", "propri[ée]taire", "[ée]l[èe]ve", "[ée]tudiant(?:e)?", "propietari[oa]", "inquilin[oa]",
+  "alumn[oa]", "eigent[üu]mer(?:in)?", "vermieter(?:in)?", "sch[üu]ler(?:in)?", "proprietari[oa]", "studente", "alunn[oa]",
+  "huurder", "verhuurder", "eigenaar", "leerling",
+]);
+
+/** Labels after which a lower-case value is still a name ("first name: haruto"), when it is a whole field of name words. */
+export const LOWER_NAME_LABELS = alt([
+  "full name", "name", "first name", "last name", "surname", "given names?", "guest(?: name)?", "lead guest",
+  "passenger(?: name)?", "lead passenger", "lead travell?er", "customer name", "client", "card ?holder", "account holder",
+  "bill(?:ed)? to", "booked by", "booking name", "contact name", "member name", "patient name",
+  "nombre(?: completo)?", "apellidos?", "nom(?: complet)?", "pr[ée]nom", "nome(?: completo)?", "cognome", "vorname",
+  "nachname", "naam", "voornaam", "achternaam", "employee", "member", "student", "pupil", "tenant", "landlord", "owner",
+  "traveller", "attendee", "patient", "guests", "passengers", "names",
+]);
+
+/** Lower-case words that fill a name field without being a name ("name: n/a", "customer: walk in"). */
+export const NOT_LOWER_NAMES = new Set([
+  "none", "unknown", "tbc", "tba", "same", "see", "below", "above", "yes", "no", "me", "myself", "self", "anonymous", "walk",
+  "mr", "mrs", "ms", "miss", "mx", "dr", "sir", "madam", "test", "null", "undefined", "not", "provided", "given", "required",
+]);
+
+/** Words a person introduces themselves with. "my name is" names whoever follows; "I'm" only before "your host". */
+export const INTRO_STRONG = "my name is|me llamo|mi nombre es|je m['’]appelle|ich hei(?:ß|ss)e|mein name ist|mi chiamo|mijn naam is";
+export const INTRO_WEAK = "i['’]m|i am|this is|it['’]s|je suis|ich bin|sono|soy|ik ben";
+/** The role after a weak introduction: "I'm Ana, your host". */
+export const INTRO_ROLES = "host|driver|guide|courier|landlord|landlady|agent|instructor|tutor|teacher|vet|doctor|nurse|contact|manager|cleaner|nanny|server|waiter|waitress|chef|photographer|owner|neighbour|neighbor|rider|captain|concierge";
+
+/** Animals: a name label's value followed by one of these is a pet ("Patient: Biscuit (dog, 3y)"). */
+export const SPECIES = "cat|dog|kitten|puppy|rabbit|hamster|guinea pig|horse|pony|parrot|bird|ferret|tortoise|feline|canine|chat|chien|chienne|perro|perra|gato|gata|hund|katze|kater|gatto|gatta|cane|kat";
 
 /** Phrases a name follows in running text, with no colon: "served by", "booked under", "in the name of". */
 export const NAME_PHRASES = alt([
-  "served by", "you were served by", "booked (?:under|by|for)",
+  "served by", "you were served by", "booked (?:under|by|for)", "seen by", "treated by", "examined by", "signed by",
+  "received (?:with thanks )?from", "accompanied by", "on behalf of",
   "(?:your )?(?:server|host|driver|guide|agent|courier|rider|instructor|therapist|stylist|cleaner|nanny|tutor)(?: today)? (?:is|was|will be)",
   "your (?:server|host|driver|guide|agent|courier)",
   "reserved (?:under|by|for)", "under the name(?: of)?", "in the name of", "attn\\.?", "c\\/o", "care of", "prepared by",
@@ -58,8 +101,10 @@ export const HONORIFICS = alt([
 /** Airline passenger titles after SURNAME/GIVEN (upper case as printed). */
 export const PAX_TITLES = "MR|MRS|MS|MISS|MSTR|MX|DR|PROF|CHD|INF";
 
-/** Lowercase particles inside a name ("de la", "van der", "Ní" is capitalised and is a name word). */
-export const PARTICLES = "de|del|della|dei|di|da|das|dos|do|du|des|la|le|lo|van|von|der|den|ter|ten|y|e|i|bin|ibn|al|el|zu|af|av";
+/** Lowercase particles inside a name ("de la", "van der", "ap", "ní"; "Ní" capitalised is a name word). */
+export const PARTICLES = "de|del|della|dei|di|da|das|dos|do|du|des|la|le|lo|van|von|der|den|ter|ten|y|e|i|bin|binti|bint|ibn|al|el|zu|af|av|ap|ab|ferch|verch|n[íi]|nic|mac|bat|ben";
+/** Particles joined to the next word by a hyphen: "al-Rashid", "el-Amin", "bin-Laden". */
+export const HYPHEN_PARTICLES = "al|el|ad|an|as|ash|at|az|bin|ibn|abu|abd|ul|ud";
 
 /** Lines that close a letter: the next line is a signature. */
 export const CLOSINGS = alt([
@@ -103,6 +148,38 @@ export const NOT_NAMES = new Set([
   "sauce", "bread", "salad", "chips", "fries", "rice", "cheese", "cream", "butter", "sugar", "lemon", "chocolate", "garlic",
   "chicken", "beef", "pork", "fish", "potato", "potatoes", "sweet", "fresh", "free", "range", "milk", "eggs", "tea", "coffee",
   "wine", "beer", "water", "drizzle", "traybake", "cake",
+  // more businesses, services and things that follow "with", "by" or "to"
+  "adventures", "clinic", "veterinary", "vets", "surgery", "dental", "kiosk", "pay", "parcel", "parcels", "studio",
+  "studios", "tuition", "photography", "photographie", "sarl", "sas", "bv", "nv", "ag", "srl", "spa", "co", "gym",
+  "council", "university", "college", "school", "academy", "insurance", "assurance", "energy", "motors", "agency",
+  "solutions", "consulting", "logistics", "couriers", "delivery", "deliveries", "self", "hospital", "pharmacie", "farmacia",
+  // family words: "Mum's birthday" names nobody
+  "mum", "mom", "dad", "mother", "father", "brother", "sister", "grandma", "grandpa", "granny", "nan", "nana", "gran",
+  "uncle", "aunt", "auntie", "wife", "husband", "son", "daughter", "baby", "boss", "teacher", "neighbour", "neighbor",
+]);
+
+/**
+ * Words that end a business's name: a name followed by one is the business's, not a person's ("Thomas Cook Travel",
+ * "Wild Wales Adventures", "Apple Pay", "Cardiff Airport Terminal"). Not surnames that are also places ("Hall", "Park").
+ */
+export const BUSINESS_WORDS = new Set([
+  "ltd", "limited", "inc", "llc", "plc", "gmbh", "sarl", "sas", "bv", "nv", "ag", "srl", "spa", "co", "company", "corp",
+  "travel", "tours", "adventures", "holidays", "cruises", "ferries", "airways", "airlines", "airline", "railway", "railways",
+  "rail", "hotel", "hotels", "hostel", "resort", "suites", "restaurant", "bistro", "cafe", "café", "pub", "kitchen", "grill",
+  "museum", "gallery", "theatre", "theater", "cinema", "arena", "stadium", "centre", "center", "station", "airport",
+  "terminal", "store", "stores", "shop", "supermarket", "pharmacy", "express", "taxi", "taxis", "hire", "rental", "rentals",
+  "pay", "kiosk", "clinic", "veterinary", "vets", "surgery", "dental", "studio", "studios", "photography", "photographie",
+  "tuition", "services", "service", "solutions", "consulting", "logistics", "parcel", "parcels", "couriers", "delivery",
+  "energy", "council", "university", "college", "school", "academy", "insurance", "assurance", "motors", "garage", "salon",
+  "bakery", "books", "gym", "fitness", "agency", "associates", "foundation", "church", "cathedral", "hospital", "medical",
+  "estates", "lettings", "properties", "bank", "group",
+]);
+
+/** Car makes and models: "Your driver was Toyota Prius" names a car. Not makes that are common surnames (Ford, Morgan). */
+export const VEHICLES = new Set([
+  "toyota", "honda", "nissan", "hyundai", "kia", "skoda", "volkswagen", "vw", "renault", "peugeot", "citroen", "fiat",
+  "vauxhall", "opel", "dacia", "mazda", "subaru", "mitsubishi", "tesla", "bmw", "audi", "mercedes", "volvo", "suzuki", "lexus",
+  "prius", "corolla", "yaris", "octavia", "golf", "polo", "passat", "qashqai",
 ]);
 
 // ---------------------------------------------------------------- references and identifiers
@@ -116,6 +193,8 @@ export const REF_LABELS = alt([
   "member (?:number|no|id)", "frequent fl(?:y|i)er(?: number| no)?", "ff(?: no)?", "(?:[\\p{L}]{1,12} )?rewards(?: number| no)?",
   "points card", "clubcard(?: number| no)?", "nectar(?: card)?", "avios(?: number)?", "customer (?:number|no|id)",
   "policy (?:number|no)", "claim (?:number|no)", "voucher(?: code)?", "booking", "reservation", "boarding pass",
+  "item (?:number|no|id)", "tracking(?: number| no| id| code)?", "parcel(?: number| no| id| ref(?:erence)?)?",
+  "shipment(?: number| no| id)?", "consignment(?: number| no)?",
   // ES
   "localizador", "c[óo]digo de (?:reserva|confirmaci[óo]n)", "n[úu]mero de (?:reserva|pedido|billete|socio|confirmaci[óo]n)",
   "n[º°o]\\.? de (?:reserva|pedido)", "referencia", "pedido", "billete", "socio", "tarjeta de fidelizaci[óo]n",
@@ -128,7 +207,15 @@ export const REF_LABELS = alt([
   // IT
   "codice (?:di prenotazione|pnr|cliente)", "numero (?:di prenotazione|d'ordine|biglietto|socio|di conferma)", "prenotazione",
   "riferimento", "ordine", "biglietto", "tessera",
+  // NL, CJK (予約番号: booking number, 確認番号: confirmation number, 注文番号: order number)
+  "boekingsnummer", "reserveringsnummer", "bestelnummer", "ご?予約番号", "予約コード", "確認番号", "受付番号", "注文番号",
 ]);
+
+/** Labels whose value a merchant issued (an order, item, parcel or tracking number): a long number after one is the
+ *  merchant's, kept for the model ("Order # 204-7731850-6620913"); a short code with letters is still a reference. */
+export const MERCHANT_LABEL = "order|item|parcel|tracking|shipment|consignment|package|pedido|bestellung|bestellnummer|auftragsnummer|commande|ordine|bestelnummer|注文番号";
+/** A merchant's word earlier on a "ref" label's line: "your parcel from ASOS (ref 3320 8841 77)". */
+export const MERCHANT_CONTEXT = "order|item|parcel|package|shipment|consignment|tracking|delivery|dispatch(?:ed)?|courier";
 
 /** Labels whose value is a passport, identity, licence or tax number. */
 export const ID_LABELS = alt([
@@ -139,7 +226,26 @@ export const ID_LABELS = alt([
   "pasaporte", "dni", "nie", "nif", "documento(?: de identidad)?", "reisepass(?:nummer)?", "pass-?nr", "personalausweis(?:nummer)?",
   "ausweis(?:nummer)?", "steuer-?id", "passeport", "carte d'identit[ée]", "cni", "passaporto", "carta d'identit[àa]",
   "codice fiscale",
+  // more national and institutional numbers: Irish PPS, Dutch BSN, French INSEE / NIR, student, patient and hospital
+  "ppsn?(?: no| number)?", "personal public service(?: number| no)?", "bsn", "burgerservicenummer", "sofi-?nummer",
+  "insee", "nir", "n[º°o]\\.? (?:insee|de s[ée]curit[ée] sociale)", "num[ée]ro de s[ée]curit[ée] sociale", "s[ée]curit[ée] sociale",
+  "student (?:id|no|number|card)", "matric(?:ulation)?(?: number| no)?", "enrol?ment (?:number|no)",
+  "(?:hospital|patient|medical record|case|clinic)(?: ?\\/ ?(?:hospital|patient))? (?:no|number|id|ref)", "mrn",
+  "pass (?:no|number)", "dl(?: no| number)", "driver'?s? licen[cs]e", "licen[cs]e", "patente(?: di guida)?",
+  "permis(?: de conduire)?", "f[üu]hrerschein(?:nummer)?", "permiso de conducir", "carn[ée] de conducir", "rijbewijs(?:nummer)?",
+  "paspoort(?:nummer)?", "identiteitsbewijs", "identiteitskaart", "id(?: checked| verified| seen| scanned)?",
+  "device id", "mac(?: address)?",
 ]);
+
+/** Labels whose value is an entry code: a gate, door, lockbox or key safe (its digits open someone's home). */
+export const ACCESS_CODE = "gate|door|front door|entry|entrance|access|key ?safe|lock ?box|key ?box|alarm|building|intercom|buzzer|garage|padlock";
+
+/** Labels for a personal website or social account: the value after one is the person's. */
+export const WEBSITE_LABELS = "portfolio|website|web ?site|site|homepage|home page|blog|my site|personal site|linktree|contact";
+export const SOCIAL_LABELS = "ig|insta(?:gram)?|twitter|tiktok|snap(?:chat)?|telegram|threads|bluesky|bsky|mastodon|facebook|fb|linkedin|youtube|twitch|discord|github|handle|username|user ?name";
+
+/** Words that make a wallet-shaped string a wallet when its checksum can't be read cheaply (base58). */
+export const CRYPTO_CUES = "btc|bitcoin|eth|ether|ethereum|wallet|crypto|usdt|usdc|sats|lightning|ltc|litecoin|deposit|address";
 
 /** Labels whose value is a date of birth. */
 export const DOB_LABELS = alt([
@@ -161,7 +267,7 @@ export const MONTHS = alt([
 export const PHONE_LABELS = alt([
   "tel(?:ephone)?", "phone", "mobile", "mob", "cell(?:phone)?", "call", "contact", "direct", "fax", "whatsapp", "sms", "text",
   "ring", "tel[ée]fono", "tfno", "tlf", "m[óo]vil", "telefon", "handy", "mobil", "rufnummer", "t[ée]l(?:[ée]phone)?",
-  "portable", "cellulare", "cell",
+  "portable", "cellulare", "cell", "telefoon", "mobiel", "電話(?:番号)?", "お電話", "携帯(?:電話)?", "連絡先",
 ]);
 
 /** A business qualifier right before a phone label: "Hotel tel:", "Reception:". Its phone is the business's, kept. */
@@ -176,8 +282,9 @@ export const PLATE_LABELS = alt([
 /** Labels for bank details: [label, value] kinds. */
 export const SORT_CODE_LABELS = "sort ?code|bsb|routing(?: number| no)?|aba(?: number)?";
 export const ACCOUNT_LABELS = alt([
-  "account(?: number| no)?", "acct(?: no)?", "a\\/c(?: no)?", "kontonummer", "konto", "n[úu]mero de cuenta", "cuenta",
-  "num[ée]ro de compte", "compte", "numero di conto", "conto",
+  "(?:customer |utility |energy |water |gas )?account(?: number| no| ref(?:erence)?)?", "acct(?: no)?", "acc\\.?", "a\\/c(?: no)?",
+  "kontonummer", "konto", "n[úu]mero de cuenta", "cuenta", "num[ée]ro de compte", "compte", "numero di conto", "conto",
+  "rekeningnummer", "klantnummer", "meter point(?: \\(mpan\\))?", "mpan", "mprn", "meter (?:number|no|serial)",
 ]);
 
 // ---------------------------------------------------------------- addresses
@@ -193,7 +300,21 @@ export const STREET_TYPES = alt([
   "rue", "bd", "all[ée]e", "chemin", "impasse", "quai", "cours", "route", "passage",
   "via", "viale", "piazza", "corso", "vicolo", "largo", "lungomare", "strada",
   "straat", "laan", "gracht", "plein", "kade", "steeg", "singel", "dijk",
-  "rua", "travessa", "pra[çc]a",
+  "rua", "travessa", "pra[çc]a", "estrada", "alameda", "carrer", "rambla", "pasaje",
+  // Welsh, Irish, Scots, more English
+  "ffordd", "stryd", "heol", "l[ôo]n", "rhodfa", "cilgant", "teras", "clos", "sr[áa]id", "b[óo]thar", "ascaill", "brae",
+  "vennel", "approach", "chase", "croft", "mount", "circus",
+]);
+
+/** Street types that come before the street's name ("Calle Mayor", "Via Roma 12", "Stryd y Castell", "rue des Lilas"),
+ *  so names after them belong to the street. An English type ("Lane", "Green") ends its name: "Green Fields Festival"
+ *  is not a street. "via" only with its number after ("Via Roma 12"), as "£68.85 via PayPal" is a payment. */
+export const FIRST_TYPES = alt([
+  "calle", "c\\/", "avenida", "avda", "av", "paseo", "camino", "carrera", "ronda", "traves[íi]a", "glorieta", "callej[óo]n",
+  "carrer", "rambla", "pasaje", "plaza", "rua", "travessa", "pra[çc]a", "estrada", "alameda", "largo", "viale", "piazza",
+  "corso", "vicolo", "lungomare", "strada", "rue", "bd", "boulevard", "blvd", "avenue", "all[ée]e", "chemin", "impasse",
+  "quai", "cours", "route", "passage", "place", "ffordd", "stryd", "heol", "l[ôo]n", "rhodfa", "cilgant", "teras", "clos",
+  "sr[áa]id", "b[óo]thar", "ascaill",
 ]);
 
 /** Compound German and Dutch street names end in a street type: "Hauptstraße", "Prinsengracht". */
@@ -202,7 +323,7 @@ export const STREET_SUFFIXES = "stra(?:ß|ss)e|weg|allee|platz|gasse|ring|damm|u
 /** Flat or unit designators: a street line with one is a home, not a business. */
 export const UNITS = alt([
   "apt\\.?", "apartment", "flat", "unit", "piso", "pta\\.?", "puerta", "esc\\.?", "escalera", "bajo", "wohnung", "whg\\.?",
-  "etage", "app\\.?", "appartement", "b[âa]t\\.?", "b[âa]timent", "interno", "int\\.", "scala",
+  "etage", "app\\.?", "appartement", "b[âa]t\\.?", "b[âa]timent", "interno", "int\\.", "scala", "fflat", "árasán",
 ]);
 
 /** Labels whose value is the person's own address. A plain "Address:" counts: privacy comes first. */
@@ -210,11 +331,33 @@ export const ADDRESS_LABELS = alt([
   "(?:home|billing|delivery|shipping|postal|mailing|correspondence|residential|permanent|your|my|our) address",
   "address", "addr\\.?", "deliver(?:ed|y)? to", "ship(?:ped)? to", "send to", "post to", "bill to", "lives at", "live at",
   "address is", "anschrift", "wohnort", "wohnadresse", "lieferadresse", "rechnungsadresse", "adresse", "domicile",
-  "direcci[óo]n", "domicilio", "indirizzo", "residenza", "adres", "morada",
+  "direcci[óo]n", "domicilio", "indirizzo", "residenza", "adres", "morada", "home(?=[ \\t]{0,2}[:：])",
+  // CJK: 住所 (address), お届け先 / 届け先 / 送付先 / 配送先 (deliver to)
+  "ご?住所", "お届け先", "届け先", "送付先", "配送先", "お住まい",
 ]);
 
 /** A business address label: its street is kept ("Hotel address:", "Venue:"). */
-export const BUSINESS_ADDRESS = "(?:hotel|property|venue|restaurant|store|shop|office|branch|museum|meeting point|station|airport)";
+export const BUSINESS_ADDRESS = "(?:hotel|venue|restaurant|store|shop|office|branch|museum|meeting point|station|airport)";
+
+/**
+ * Words right before an unlabelled street that say it is a place someone visits, not a home: "meeting point 1 Castle
+ * Street", "museum at 1 Cathedral Road", "Dinner at 34 Elm Road", "the flat is at Rua das Flores 88" (a rental). Not
+ * after "my", "our", "home" or a person's possessive (lexicon BUSINESS_LEAD_NOT).
+ */
+export const BUSINESS_LEAD = alt([
+  "meeting point", "meeting place", "venue", "museum", "gallery", "restaurant", "h[ôo]tel", "hostel", "hostal", "auberge",
+  "albergo", "b&b", "guest ?house", "the (?:flat|apartment|house|property|villa|cottage|cabin|room|studio|rental|place)",
+  "branch", "office", "clinic", "surgery", "practice", "theatre", "theater", "cinema", "church", "cathedral", "stadium",
+  "arena", "shop", "store", "bar", "pub", "caf[ée]", "dinner", "lunch", "breakfast", "brunch", "drinks", "concert", "gig",
+  "show", "class", "tour (?:starts|leaves|departs)", "exhibition", "market",
+]);
+export const BUSINESS_LEAD_NOT = "my|our|his|her|their|home|mum['’]?s|mom['’]?s|dad['’]?s|nan['’]?s|gran['’]?s|friend['’]?s|parents['’]?";
+
+/** Places a postcode or street on the same line belongs to, not a home: "Cardiff Airport, Rhoose, CF62 3BD". */
+export const VENUE_WORDS = new Set([
+  "airport", "station", "terminal", "hotel", "hostel", "hospital", "university", "college", "museum", "stadium", "arena",
+  "theatre", "theater", "cinema", "gallery", "cathedral", "church", "campus", "centre", "center", "marina", "castle",
+]);
 
 // ---------------------------------------------------------------- Article 9 (health, disability, pregnancy, religion)
 

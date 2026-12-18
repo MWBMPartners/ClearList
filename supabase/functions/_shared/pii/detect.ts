@@ -4,8 +4,11 @@
 // view count them.
 //
 // Every detector is general: labels, shapes, checksums and a bounded Article 9 lexicon, in English, Spanish, German,
-// French and Italian. None knows any person. Business details a feature needs are kept: a hotel's own phone, a
-// restaurant's street, a city or country, dates, times, amounts, flight and train numbers, seats and currencies.
+// French and Italian, with Dutch, Welsh, Irish and Japanese labels and street words (red team R-01, docs/gdpr/
+// REDTEAM_1.md). None knows any person. The text is folded first (invisible characters out, NFKC), and every span maps
+// back to the original. Business details a feature needs are kept: a hotel's own phone, a restaurant's street, a venue's
+// postcode, a merchant's order number, a city or country, dates, times, amounts, flight and train numbers, seats and
+// currencies.
 // Every pattern is bounded (no unbounded repetition), so a megabyte of hostile text stays linear. Pure TypeScript: no
 // Deno or Node API, no network, no logs.
 
@@ -63,8 +66,16 @@ const B0 = "(?<![\\p{L}\\p{N}_])";
 const B1 = "(?![\\p{L}\\p{N}_])";
 /** A capitalised name word: "Okonkwo-Hale", "O'Neill", "Ní", "Nguyễn", an initial "A.". */
 const NW = "\\p{Lu}[\\p{L}\\p{M}'’]{0,24}(?:-\\p{L}[\\p{L}\\p{M}'’]{0,24}){0,2}\\.?";
-/** One to five name words, with lowercase particles between them ("José Ángel Martínez Ruiz", "Ludwig van Beethoven"). */
-const NAMESEQ = `${NW}(?:[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NW}){0,4}`;
+/** A name word after the first, which may carry a hyphenated particle ("al-Rashid", "el-Amin"). */
+const NWP = `(?:(?:${L.HYPHEN_PARTICLES})-)?${NW}`;
+/** One to five name words, with lowercase particles between them ("José Ángel Martínez Ruiz", "Ludwig van Beethoven",
+ *  "Gwilym ap Rhys", "Omar al-Rashid"). */
+const NAMESEQ = `${NW}(?:[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NWP}){0,4}`;
+/** A name in Han, Kana or Hangul: "中村 陽翔", an optional honorific suffix (様, さま, 殿, さん, 씨) and a reading in
+ *  brackets ("(ナカムラ ハルト)"). */
+const CJK_NAME = "(?:[\\p{Script=Han}]{1,4}(?:[ \\t\\u3000][\\p{Script=Han}]{1,4})?|[\\p{Script=Katakana}ー]{2,12}(?:[ \\t\\u3000・][\\p{Script=Katakana}ー]{2,12})?|[\\p{Script=Hangul}]{2,4}(?:[ \\t][\\p{Script=Hangul}]{1,4})?)(?:[ \\t\\u3000]?(?:様|さま|殿|さん|씨|님))?(?:[ \\t\\u3000]?[(（][\\p{Script=Katakana}\\p{Script=Hiragana}ー・ \\t\\u3000]{2,24}[)）])?";
+/** A lower-case name in a labelled field: "first name: haruto", "naam: fern okoro". */
+const LOWER_NAME = "\\p{Ll}[\\p{Ll}\\p{M}'’-]{1,24}(?:[ \\t]{1,2}\\p{Ll}[\\p{Ll}\\p{M}'’-]{0,24}){0,3}";
 /** SURNAME/GIVEN, as airlines print a passenger. */
 const AIRLINE = `\\p{Lu}[\\p{L}'’-]{1,30}(?: \\p{Lu}[\\p{L}'’-]{1,30})?\\/\\p{Lu}[\\p{L}'’-]{0,30}(?: (?!(?:${L.PAX_TITLES})(?![\\p{L}]))\\p{Lu}[\\p{L}'’-]{0,30}){0,2}(?: (?:${L.PAX_TITLES}))?`;
 const HONORIFIC = `(?:${L.HONORIFICS})\\.?[ \\t]{1,2}`;
@@ -89,6 +100,55 @@ function at(re: RegExp, text: string, index: number): RegExpExecArray | null {
 }
 
 const ascii = (s: string) => { for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) return false; return true; };
+
+// ---------------------------------------------------------------- normalisation
+
+/** Characters that print nothing: zero-width spaces and joiners, bidi controls, word joiners, the BOM, a soft hyphen.
+ *  "07700​900124" is a phone, so they go before anything is detected. */
+const INVISIBLE = /[­᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/;
+/** Compatibility characters NFKC would fold but a detector reads as they are: Spanish ordinals ("4º B", "Nº"). */
+const KEEP_AS_IS = new Set(["º", "ª"]);
+
+/** [text] as the detectors read it: invisible characters removed and every other character NFKC-folded (fullwidth
+ *  "０９０－５５５０" is "090-5550", a non-breaking space a space), with "‐" and "‑" as "-". `start[i]` and `end[i]` are the
+ *  original range of the normalised text's code unit i, so a span maps back to the original text. Null when nothing
+ *  changes (the common case: no copy, no map). */
+function normalise(text: string): { text: string; start: Int32Array; end: Int32Array } | null {
+  const cache = new Map<string, string>();
+  /** What [ch] (one code point, not ASCII) becomes. */
+  const foldChar = (ch: string, code: number) => {
+    if (INVISIBLE.test(ch)) return "";
+    if (code === 0x2010 || code === 0x2011) return "-";
+    if (KEEP_AS_IS.has(ch)) return ch;
+    let n = cache.get(ch);
+    if (n === undefined) { n = ch.normalize("NFKC"); if (cache.size < 4096) cache.set(ch, n); }
+    return n;
+  };
+  // The first character that changes, if any (most texts have none: no copy, no map).
+  let first = -1;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) continue;
+    const cp = text.codePointAt(i)!;
+    const ch = cp > 0xffff ? text.slice(i, i + 2) : text[i];
+    if (foldChar(ch, cp) !== ch) { first = i; break; }
+    if (cp > 0xffff) i++;
+  }
+  if (first < 0) return null;
+  const parts: string[] = [text.slice(0, first)];
+  const from: number[] = [], to: number[] = [];
+  for (let i = 0; i < first; i++) { from.push(i); to.push(i + 1); }
+  for (let i = first; i < text.length;) {
+    const code = text.codePointAt(i)!;
+    const width = code > 0xffff ? 2 : 1;
+    const ch = width === 2 ? text.slice(i, i + 2) : text[i];
+    const out = code < 0x80 ? ch : foldChar(ch, code);
+    for (let k = 0; k < out.length; k++) { from.push(i); to.push(i + width); }
+    parts.push(out);
+    i += width;
+  }
+  return { text: parts.join(""), start: Int32Array.from(from), end: Int32Array.from(to) };
+}
 const fold = (s: string) => ascii(s) ? s.toLowerCase() : s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const translit = (s: string) => s.replace(/[äÄ]/g, "ae").replace(/[öÖ]/g, "oe").replace(/[üÜ]/g, "ue").replace(/ß/g, "ss");
 const letters = (s: string) => fold(s).replace(/[^\p{L}]/gu, "");
@@ -168,11 +228,16 @@ const URL_QUERY = /(?<![\p{L}\p{N}@./])(?:https?:\/\/|www\.)[^\s?#<>"'`]{1,2000}
 
 const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}(?![\p{L}\p{N}-])/gu;
 // "name [at] host [dot] org", "name(at)host(dot)org", "name at host dot org".
-const EMAIL_OBFUSCATED = rx(`(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}._%+-]{1,64}[ \\t]{0,2}(?:[\\[({<][ \\t]{0,2}(?:${ci("at")}|@)[ \\t]{0,2}[\\])}>]|[ \\t]${ci("at")}[ \\t])[ \\t]{0,2}[\\p{L}\\p{N}-]{1,63}(?:[ \\t]{0,2}(?:[\\[({<][ \\t]{0,2}(?:${ci("dot")}|\\.)[ \\t]{0,2}[\\])}>]|[ \\t]${ci("dot")}[ \\t]|\\.)[ \\t]{0,2}[\\p{L}\\p{N}-]{1,63}){1,6}`);
+// The local part may be spelled out too: "ana dot ruiz at host dot com", "ana [dot] ruiz [at] host [dot] com".
+const SPOKEN_DOT = `(?:[ \\t]{0,2}[\\[({<][ \\t]{0,2}${ci("dot")}[ \\t]{0,2}[\\])}>][ \\t]{0,2}|[ \\t]${ci("dot")}[ \\t])`;
+const EMAIL_OBFUSCATED = rx(`(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}._%+-]{1,64}(?:${SPOKEN_DOT}[\\p{L}\\p{N}._%+-]{1,64}){0,3}[ \\t]{0,2}(?:[\\[({<][ \\t]{0,2}(?:${ci("at")}|@)[ \\t]{0,2}[\\])}>]|[ \\t]${ci("at")}[ \\t])[ \\t]{0,2}[\\p{L}\\p{N}-]{1,63}(?:[ \\t]{0,2}(?:[\\[({<][ \\t]{0,2}(?:${ci("dot")}|\\.)[ \\t]{0,2}[\\])}>]|[ \\t]${ci("dot")}[ \\t]|\\.)[ \\t]{0,2}[\\p{L}\\p{N}-]{1,63}){1,6}`);
 const TLD = /^(?:com|org|net|edu|gov|io|co|uk|ie|es|de|fr|it|nl|eu|info|biz|me|us|ca|au|example|test)$/i;
+// An address broken across two lines at its "@": "ana.ruiz@\nhost.example" or "ana.ruiz\n@host.example".
+const EMAIL_WRAPPED = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}(?:@[ \t]{0,3}\r?\n[ \t]{0,3}|[ \t]{0,3}\r?\n[ \t]{0,3}@)(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}(?![\p{L}\p{N}-])/gu;
 
 function emails(c: Ctx) {
   for (const m of matches(EMAIL, c.text)) push(c, m.index, m.index + m[0].length, "email", 90);
+  for (const m of matches(EMAIL_WRAPPED, c.text)) push(c, m.index, m.index + m[0].length, "email", 91);
   for (const m of matches(EMAIL_OBFUSCATED, c.text)) {
     const s = m[0];
     const bracketed = /[\[({<]\s{0,2}(?:at|@)\s{0,2}[\])}>]/i.test(s);
@@ -366,6 +431,128 @@ function nationalIds(c: Ctx) {
     if (d[0] !== "0" && nhs(d)) push(c, m.index, m.index + m[0].length, "id", 75);
   }
   for (const m of matches(CODICE_FISCALE, c.text)) push(c, m.index, m.index + m[0].length, "id", 75);
+  for (const m of matches(PPSN, c.text)) if (ppsn(m[1], m[2], m[3] ?? "")) push(c, m.index, m.index + m[0].length, "id", 75);
+  for (const m of matches(BSN_SPACED, c.text)) if (elfproef(m[0].replace(/\D/g, ""))) push(c, m.index, m.index + m[0].length, "id", 75);
+  for (const m of matches(INSEE, c.text)) if (insee(m[0])) push(c, m.index, m.index + m[0].length, "id", 81);
+  for (const m of matches(UK_LICENCE, c.text)) {
+    const month = Number(m[2].slice(1, 3));
+    if ((month >= 1 && month <= 12) || (month >= 51 && month <= 62)) push(c, m.index, m.index + m[0].length, "id", 75);
+  }
+}
+
+// Irish PPS number: seven digits, a check letter (mod 23, weights 8 to 2, a second letter weighs 9 with W = 0).
+const PPSN = /(?<![A-Za-z0-9])(\d{7})[ ]?([A-W])([A-IW])?(?![A-Za-z0-9])/g;
+function ppsn(digits: string, check: string, second: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < 7; i++) sum += (digits.charCodeAt(i) - 48) * (8 - i);
+  if (second) sum += 9 * (second === "W" ? 0 : second.charCodeAt(0) - 64);
+  const r = sum % 23;
+  return (r === 0 ? "W" : String.fromCharCode(64 + r)) === check;
+}
+// Dutch BSN as printed "1234 56 782": nine digits passing the eleven-test. Labelled ("BSN 123456782"), any grouping.
+const BSN_SPACED = /(?<!\d)(?<!\d )\d{4} \d{2} \d{3}(?! ?\d)/g;
+function elfproef(d: string): boolean {
+  if (d.length !== 9) return false;
+  let sum = 0;
+  for (let i = 0; i < 8; i++) sum += (d.charCodeAt(i) - 48) * (9 - i);
+  sum -= d.charCodeAt(8) - 48;
+  return sum % 11 === 0 && sum > 0;
+}
+// French social security number (NIR / INSEE): sex, year, month, department (2A, 2B in Corsica), commune, order, then the
+// key 97 - (the first thirteen digits mod 97). One span, so no phone rule takes its tail.
+const INSEE = /(?<![\dA-Za-z])[12][ ]?\d{2}[ ]?(?:0[1-9]|1[0-2]|[2-9]\d)[ ]?(?:\d{2}|2[AB])[ ]?\d{3}[ ]?\d{3}[ ]?\d{2}(?![\dA-Za-z])/g;
+function insee(value: string): boolean {
+  const s = value.replace(/ /g, "").toUpperCase();
+  const body = s.slice(0, 13).replace("2A", "19").replace("2B", "18");
+  let r = 0;
+  for (const ch of body) r = (r * 10 + ch.charCodeAt(0) - 48) % 97;
+  return 97 - r === Number(s.slice(13));
+}
+// UK driving licence: five letters of the surname (9 pads), six digits (the month is 51-62 for women), two initials,
+// a digit, two letters.
+const UK_LICENCE = /(?<![A-Za-z0-9])([A-Z9]{5})[ ]?(\d{6})[ ]?[A-Z9]{2}\d[ ]?[A-Z]{2}(?:[ ]?\d{2})?(?![A-Za-z0-9])/g;
+
+// Crypto wallets. Bech32 ("bc1…", checked when cheap: polymod) and Ethereum ("0x" and forty hex digits) by shape; a
+// bech32 or base58 ("1…", "3…") string whose checksum fails or can't be read here counts beside a crypto word.
+const BECH32 = /(?<![A-Za-z0-9])(?:bc|tb|ltc)1[02-9ac-hj-np-z]{11,87}(?![A-Za-z0-9])|(?<![A-Za-z0-9])(?:BC|TB|LTC)1[02-9AC-HJ-NP-Z]{11,87}(?![A-Za-z0-9])/g;
+const ETH = /(?<![A-Za-z0-9])0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g;
+const BASE58 = /(?<![A-Za-z0-9])[13][a-km-zA-HJ-NP-Z1-9]{25,34}(?![A-Za-z0-9])/g;
+const CRYPTO_CUE = rx(`${B0}(?:${ci(L.CRYPTO_CUES)})${B1}`, "u");
+const BECH32_CHARS = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function bech32(value: string): boolean {
+  const s = value.toLowerCase();
+  const p = s.lastIndexOf("1");
+  const G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  const step = (x: number) => {
+    const b = chk >>> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ x;
+    for (let i = 0; i < 5; i++) if ((b >>> i) & 1) chk ^= G[i];
+  };
+  for (let i = 0; i < p; i++) step(s.charCodeAt(i) >> 5);
+  step(0);
+  for (let i = 0; i < p; i++) step(s.charCodeAt(i) & 31);
+  for (let i = p + 1; i < s.length; i++) step(BECH32_CHARS.indexOf(s[i]));
+  const r = chk >>> 0;
+  return r === 1 || r === 0x2bc830a3;
+}
+// A MAC address: six hex pairs by colons or hyphens (one hex letter at least, or a MAC label), or three groups of four.
+const MAC = /(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\1[0-9A-Fa-f]{2}){4}(?![0-9A-Fa-f:-])|(?<![0-9A-Fa-f.])[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}(?![0-9a-f.])/g;
+const MAC_LABEL = rx(`${B0}${ci("mac|wi-?fi|device|hardware|ethernet|bluetooth")}${B1}`, "u");
+
+function wallets(c: Ctx) {
+  const cued = (i: number) => CRYPTO_CUE.test(c.text.slice(Math.max(c.lines.start(c.lines.of(i)), i - 60), i));
+  for (const m of matches(BECH32, c.text)) if (m[0].length >= 14 && (bech32(m[0]) || cued(m.index))) push(c, m.index, m.index + m[0].length, "bank", 86);
+  for (const m of matches(ETH, c.text)) push(c, m.index, m.index + m[0].length, "bank", 86);
+  for (const m of matches(BASE58, c.text)) if (/\d/.test(m[0]) && /[a-z]/.test(m[0]) && /[A-Z]/.test(m[0]) && cued(m.index)) push(c, m.index, m.index + m[0].length, "bank", 86);
+  for (const m of matches(MAC, c.text)) {
+    const before = c.text.slice(Math.max(c.lines.start(c.lines.of(m.index)), m.index - 30), m.index);
+    if (/[A-Fa-f]/.test(m[0]) || MAC_LABEL.test(before)) push(c, m.index, m.index + m[0].length, "id", 84);
+  }
+}
+
+// A social handle: "@name" (not an e-mail's "@"), or a bare handle after a network's name ("tiktok ana_ruiz") when it has
+// a digit, "_" or "." in it or a colon before it.
+const HANDLE = /(?<![\p{L}\p{N}._%+@-])@[A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?(?![\p{L}\p{N}@-]|\.[\p{L}\p{N}])/gu;
+const SOCIAL = rx(`${B0}(?:${ci(L.SOCIAL_LABELS)})${B1}[ \\t]{0,2}(?<colon>[:：])?[ \\t]{0,2}(?:${ci("is")}[ \\t]{1,2})?@?(?<handle>[A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?)(?![\\p{L}\\p{N}@])`);
+// A personal website after its label: the whole link or bare host, path included ("Portfolio: https://ana.example/work").
+const WEBSITE = rx(`${B0}(?:${ci(L.WEBSITE_LABELS)})${B1}[ \\t]{0,2}(?<colon>[:：])?[ \\t]{0,2}(?<url>(?:${ci("https?")}:\\/\\/)?(?:${ci("www")}\\.)?[\\p{L}\\p{N}][\\p{L}\\p{N}-]{0,62}(?:\\.[\\p{L}\\p{N}-]{1,63}){1,5}(?:\\/[^\\s<>"'\`]{0,300})?)`, "dgu");
+
+const WEB_TLD = /^(?:com|org|net|edu|gov|io|co|uk|ie|es|de|fr|it|nl|be|ch|at|pt|pl|se|dk|no|fi|eu|info|biz|me|us|ca|au|nz|jp|app|dev|site|online|store|shop|blog|art|photo|photography|studio|design|page|link|xyz|space|world|travel|example|test)$/i;
+// CSS at-rules in an HTML e-mail's style block are not handles.
+const CSS_AT = /^@(?:media|import|font-face|charset|keyframes|supports|page|namespace|layer|container|-webkit-keyframes)$/i;
+
+function handles(c: Ctx) {
+  for (const m of matches(HANDLE, c.text)) {
+    if (/[A-Za-z]/.test(m[0]) && m[0].length >= 3 && !CSS_AT.test(m[0])) push(c, m.index, m.index + m[0].length, "name", 88);
+  }
+  for (const m of matches(SOCIAL, c.text)) {
+    const h = m.groups!.handle;
+    if (h.length < 3 || (!m.groups!.colon && !/[\d_.]/.test(h))) continue;
+    const s = m.index + m[0].length - h.length;
+    push(c, s, s + h.length, "name", 88);
+  }
+  for (const m of matches(WEBSITE, c.text)) {
+    const [us, ue] = m.indices!.groups!.url!;
+    // The link's query is the query rule's; an e-mail spelled out ("ana.ruiz [at] …") is no website.
+    const url = m.groups!.url.split(/[?#]/)[0].replace(/[.,;:!?)\]}'"]+$/u, "");
+    if (/^[ \t]{0,2}(?:[\[({<][ \t]{0,2})?(?:@|at\b|\(at\))/i.test(c.text.slice(ue, ue + 8))) continue;
+    const bare = !/^(?:[a-z]+:\/\/|www\.)/i.test(url);
+    const tld = url.replace(/^[a-z]+:\/\//i, "").split("/")[0].split(".").pop() ?? "";
+    // "Contact:" is generic: only a link or a host after its colon. A bare host needs a known top-level domain.
+    if (!/^\p{L}{2,24}$/u.test(tld) || (bare && !WEB_TLD.test(tld))) continue;
+    if (/^contact$/i.test(m[0].trim().split(/[\s:：]/)[0]) && !m.groups!.colon) continue;
+    push(c, us, us + url.length, "id", 89);
+  }
+}
+
+// An entry code after "gate", "door", "lockbox" and the like: "gate code 4821", "the lockbox by the door is code 7392".
+const ACCESS = rx(`${B0}(?:${ci(L.ACCESS_CODE)})${B1}[^\\n\\d]{0,30}?${B0}(?:${ci("code|pin|combination|combo|passcode")})${B1}[ \\t]{0,2}[:：#=-]?[ \\t]{0,2}(?:${ci("is")}[ \\t]{1,2})?(?<v>[#*]?\\d{3,8}[#*]?)(?![\\p{L}\\p{N}])`, "dgu");
+function accessCodes(c: Ctx) {
+  for (const m of matches(ACCESS, c.text)) {
+    const [vs, ve] = m.indices!.groups!.v!;
+    push(c, vs, ve, "id", 82);
+  }
 }
 
 // Labelled values: the label is case-insensitive, the value keeps its case rules (sticky, at the label's end).
@@ -374,8 +561,14 @@ const labelRe = (labels: string) => rx(`${B0}(?:${ci(labels)})${B1}${SEP}`, "dgu
 
 const REF_LABEL = labelRe(L.REF_LABELS);
 const REF_VALUE = sticky(`(?:[A-Z]{2,3}[ ](?=\\d))?[A-Za-z0-9][A-Za-z0-9/_-]{1,29}(?:[ ]\\d{2,6}){0,3}`);
+const MERCHANT_LABEL = rx(`(?:${ci(L.MERCHANT_LABEL)})`, "u");
+const MERCHANT_CONTEXT = rx(`${B0}(?:${ci(L.MERCHANT_CONTEXT)})${B1}`, "u");
 const ID_LABEL = labelRe(L.ID_LABELS);
+// "Passport scanned at check-in: TK4429815", "Student ID checked: BU-2210847": a few words between the label and its colon.
+const ID_LABEL_LOOSE = rx(`${B0}(?:${ci(L.ID_LABELS)})${B1}(?:[ \\t]{1,2}[\\p{L}'’-]{2,14}){1,4}[ \\t]{0,2}(?<colon>[:：])[ \\t]{0,3}`, "dgu");
 const ID_VALUE = sticky(`[A-Za-z0-9]{1,16}(?:[ -][A-Za-z0-9]{1,8}){0,4}`);
+/** Markup between a label and its value: "<td>Guest:</td><td>Ana Ruiz</td>", "Reference:</td><td><span>K8DPQ2". */
+const MARKUP = sticky(`(?:[ \\t]{0,3}<[^<>\\n]{0,80}>){1,6}[ \\t]{0,3}`);
 const DOB_LABEL = labelRe(L.DOB_LABELS);
 const MONTH = ci(L.MONTHS);
 const DOB_VALUE = sticky(`(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:${ci("of")}[ \\t]{1,2})?(?:${ci("de")}[ \\t]{1,2})?(?:${MONTH})\\.?,?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?\\d{4}|(?:${MONTH})\\.?[ \\t]{1,2}\\d{1,2}(?:st|nd|rd|th)?,?[ \\t]{1,2}\\d{4})(?![\\p{L}\\p{N}])`);
@@ -384,15 +577,20 @@ const PLATE_VALUE = sticky(`[A-Za-z0-9]{1,8}(?:[ -][A-Za-z0-9]{1,4}){0,2}(?![\\p
 const SORT_LABEL = labelRe(L.SORT_CODE_LABELS);
 const SORT_VALUE = sticky(`\\d{2}[- ]?\\d{2}[- ]?\\d{2}(?:\\d{3})?(?!\\d)`);
 const ACCOUNT_LABEL = labelRe(L.ACCOUNT_LABELS);
-const ACCOUNT_VALUE = sticky(`\\d(?:[ -]?\\d){5,11}(?![\\d])`);
+// A customer account may carry a short letter prefix: "Account no: SE-48820937".
+const ACCOUNT_VALUE = sticky(`(?:[A-Z]{1,3}[- ]?)?\\d(?:[ -]?\\d){5,11}(?![\\d])`);
 
-function labelled(c: Ctx, label: RegExp, value: RegExp, kind: PiiKind, accept: (v: string, colon: boolean) => number) {
+/** [label]'s values, as [kind]. [accept] gives the value's length (0: not a value) and sees the label's text. A value may
+ *  sit after markup ("Reference:</td><td>K8DPQ2"). */
+function labelled(c: Ctx, label: RegExp, value: RegExp, kind: PiiKind, accept: (v: string, colon: boolean, label: string) => number) {
   for (const m of matches(label, c.text)) {
-    const end = m.index + m[0].length;
+    let end = m.index + m[0].length;
     const colon = m.groups?.colon !== undefined;
+    const tags = colon ? at(MARKUP, c.text, end) : null;
+    if (tags) end += tags[0].length;
     if (colon || /[ \t]$/.test(m[0])) {
       const v = at(value, c.text, end);
-      const n = v ? accept(v[0], colon) : 0;
+      const n = v ? accept(v[0], colon, m[0]) : 0;
       if (n > 0) { push(c, end, end + n, kind, 80); continue; }
     }
     // A label alone at the end of its line (OCR splits "Booking reference" from the value printed under it): the next
@@ -405,7 +603,7 @@ function labelled(c: Ctx, label: RegExp, value: RegExp, kind: PiiKind, accept: (
     const lead = next.length - next.trimStart().length;
     const start = c.lines.start(ln + 1) + lead;
     const v = at(value, c.text, start);
-    const n = v ? accept(v[0], colon) : 0;
+    const n = v ? accept(v[0], colon, m[0]) : 0;
     if (n === 0 || n !== next.trim().length) continue;
     // A word before a number on that line is another field ("Points 14"), unless it is a short capital prefix ("PA 123456").
     const head = v![0].slice(0, n).split(" ")[0];
@@ -414,7 +612,29 @@ function labelled(c: Ctx, label: RegExp, value: RegExp, kind: PiiKind, accept: (
   }
 }
 
+const MERCHANT_GAP = /^(?:[ \t]|<[^<>\n]{0,80}>)*(?:\r?\n[ \t]*)?$/;
+/** A merchant's number: mostly digits ("204-7731850-6620913", "88213-C", "3320 8841 77"), not a short code with letters. */
+const merchantNumber = (v: string) => (v.match(/\d/g) ?? []).length >= 5 && (v.match(/[A-Za-z]/g) ?? []).length <= 2;
+
+// An invoice's own number is the supplier's, never a reference, wherever else it is printed ("ref INV-20931").
+const INVOICE_LABEL = labelRe("invoice(?: number| no)?|inv|factura|facture|rechnung(?:snummer)?|fattura|folio");
+
 function refs(c: Ctx) {
+  const invoices = new Set<string>();
+  for (const m of matches(INVOICE_LABEL, c.text)) {
+    let end = m.index + m[0].length;
+    const tags = at(MARKUP, c.text, end);
+    if (tags) end += tags[0].length;
+    const v = at(REF_VALUE, c.text, end);
+    if (v && /\d/.test(v[0])) invoices.add(v[0].replace(/[-/_.,]+$/, ""));
+  }
+  // An order, item, parcel or tracking number is the merchant's: kept, so the model can match a later notice. So is a
+  // "ref" on a line about a parcel or an order. A booking code with letters ("Order K3WP7D") stays a reference.
+  const lineBefore = (i: number) => c.text.slice(Math.max(c.lines.start(c.lines.of(i)), i - 60), i);
+  const merchants: [number, number][] = [];
+  for (const m of matches(REF_LABEL, c.text)) {
+    if (MERCHANT_LABEL.test(m[0]) || (/^(?:ref|reference)\b/i.test(m[0]) && MERCHANT_CONTEXT.test(lineBefore(m.index)))) merchants.push([m.index, m.index + m[0].length]);
+  }
   labelled(c, REF_LABEL, REF_VALUE, "ref", (v, colon) => {
     const s = v.replace(/[-/_]+$/, "");
     const digit = /\d/.test(s);
@@ -422,16 +642,24 @@ function refs(c: Ctx) {
     if (/[a-z]/.test(s) && (s.match(/\d/g) ?? []).length < 2) return 0;
     return s.length >= 3 ? s.length : 0;
   });
+  // The merchant's numbers: the value right after a merchant label (markup or a line break between) is kept instead.
+  for (const f of c.out) {
+    if (f.kind !== "ref") continue;
+    const owned = merchants.some(([, e]) => e <= f.start && f.start - e <= 400 && MERCHANT_GAP.test(c.text.slice(e, f.start)));
+    if (owned && merchantNumber(c.text.slice(f.start, f.end))) { f.kind = "keep"; f.priority = 99; }
+    const v = c.text.slice(f.start, f.end);
+    if (f.kind === "ref" && (invoices.has(v) || /^INV[-/ ]?\d/i.test(v))) { f.kind = "keep"; f.priority = 99; }
+  }
   // Protected values (a date, a time, an amount) never become a reference.
   c.out = c.out.filter((f) => f.kind !== "ref" || !isProtected(c, f.start, f.end));
 }
 
 function ids(c: Ctx) {
-  labelled(c, ID_LABEL, ID_VALUE, "id", (v) => {
+  const accept = (v: string) => {
     const chunks = v.split(/(?<=[ -])/);
-    // The value starts with a digit-bearing chunk, or a short capital prefix before one ("PA 123456"); never a word.
+    // The value starts with a digit-bearing chunk, or a short letter prefix before one ("PA 123456", "u-2024-30715").
     const head = chunks[0].replace(/[ -]$/, "");
-    if (!/\d/.test(head) && !(/^[A-Z]{1,3}$/.test(head) && /\d/.test(chunks[1] ?? ""))) return 0;
+    if (!/\d/.test(head) && !(/^(?:[A-Z]{1,3}|[a-z]{1,3})$/.test(head) && /\d/.test(chunks[1] ?? ""))) return 0;
     let n = 0;
     for (const chunk of chunks) {
       const bare = chunk.replace(/[ -]$/, "");
@@ -441,7 +669,17 @@ function ids(c: Ctx) {
     const s = v.slice(0, n).replace(/[ -]+$/, "");
     const alnum = s.replace(/[^A-Za-z0-9]/g, "");
     return alnum.length >= 5 && alnum.length <= 20 && /\d/.test(alnum) ? s.length : 0;
-  });
+  };
+  labelled(c, ID_LABEL, ID_VALUE, "id", accept);
+  labelled(c, ID_LABEL_LOOSE, ID_VALUE, "id", accept);
+  // A check letter wrapped onto the next line, alone: "PPS 4829173" / "OA".
+  for (const f of c.out) {
+    if (f.kind !== "id" || !/^\d{7}$/.test(c.text.slice(f.start, f.end)) || !endsLine(c.text, f.end)) continue;
+    const ln = c.lines.of(f.start);
+    if (ln + 1 >= c.lines.count) continue;
+    const next = c.lines.line(ln + 1);
+    if (/^[ \t]{0,3}[A-W][A-IW]?[ \t]*$/.test(next)) f.end = c.lines.start(ln + 1) + next.trimEnd().length;
+  }
 }
 
 function dobs(c: Ctx) { labelled(c, DOB_LABEL, DOB_VALUE, "dob", (v) => v.length); }
@@ -491,8 +729,28 @@ function health(c: Ctx) {
 
 // ---------------------------------------------------------------- names
 
-const NAME_LABEL = rx(`${B0}(?:${ci(L.NAME_LABELS)})${B1}[ \\t]{0,3}(?:\\([^()\\n]{1,24}\\)[ \\t]{0,3})?(?<colon>[:：–—-])?[ \\t]{0,3}`);
-const NAME_PHRASE = rx(`${B0}(?:${ci(L.NAME_PHRASES)})${B1}[ \\t]{1,2}`);
+// "Guest: …", "Guest 2: …", "Name (as on passport): …", "<b>Guest</b>: …". A label of NAME_LABELS_COLON needs its colon.
+const NAME_LABEL = rx(`${B0}(?<label>(?<loose>${ci(L.NAME_LABELS)})|${ci(L.NAME_LABELS_COLON)})${B1}(?:[ \\t]{1,2}#?[ \\t]?\\d{1,2})?[ \\t]{0,3}(?:\\([^()\\n]{1,24}\\)[ \\t]{0,3})?(?:<[^<>\\n]{0,80}>){0,3}(?<colon>[:：–—-])?[ \\t]{0,3}`);
+const LOWER_LABEL = rx(`^(?:${ci(L.LOWER_NAME_LABELS)})$`, "u");
+const PLURAL_LABEL = /^(?:guests|attendees|travell?ers|passengers|names|people|members|children|party)$/i;
+const NAME_PHRASE = rx(`${B0}(?:${ci(L.NAME_PHRASES)})${B1}[ \\t]{0,2}(?<colon>:)?[ \\t]{1,2}`);
+// "My name is Ana Ruiz"; "I'm Ana Ruiz, your host" (a weak introduction needs the role after it).
+const INTRO = rx(`${B0}(?:(?<strong>${ci(L.INTRO_STRONG)})|${ci(L.INTRO_WEAK)})[ \\t]{1,2}`);
+const INTRO_ROLE = rx(`^,?[ \\t]{1,2}(?:${ci("your|the|ihr|votre|ton|tu|su|il tuo|la tua|uw|je")})[ \\t]{1,2}(?:${ci(L.INTRO_ROLES)})${B1}`, "u");
+// A thank-you that starts its line: "cheers Ana for the lift", "Thanks Ana!" (as a greeting does).
+const THANKS_LINE = rx(`(?<![^\\n])[ \\t]{0,3}(?:${ci("thanks|thank you|cheers|ta|gracias|danke|merci|grazie|bedankt")})[ \\t]{1,2}`);
+// A name with a Japanese honorific and a space between its parts: "中村 陽翔 様", with its reading after it.
+const CJK_HONORIFIC = /(?<![\p{Script=Han}])[\p{Script=Han}]{1,3}[ \t　][\p{Script=Han}]{1,3}[ \t　]?(?:様|さま|殿)(?:[ \t　]?[(（][\p{Script=Katakana}ー・ \t　]{2,24}[)）])?/gu;
+const CJK_VALUE = sticky(CJK_NAME);
+const LOWER_VALUE = sticky(LOWER_NAME);
+const LIST_JOIN = sticky(`[ \\t]{0,2}(?:,|&|\\+|${ci("and|y|et|und|e|en")}(?![\\p{L}]))[ \\t]{1,2}`);
+const COMMA_GIVEN = sticky(`,[ \\t]{1,2}`);
+const PET = rx(`^[ \\t]{0,2}[(,][ \\t]{0,2}(?:${ci(L.SPECIES)})${B1}`, "u");
+const NEXT_NAME_WORD = sticky(`[ \\t]${NWP}`);
+/** English days and months: names too ("Sunday Adebanjo", "April May") after a label and a colon, when another name
+ *  word goes with them and no date follows. */
+const SOFT = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february",
+  "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]);
 const GREETING = rx(`(?<![^\\n])[ \\t]{0,3}(?:${ci(L.GREETINGS)})${B1},?[ \\t]{1,2}`);
 const HONOR = rx(`${B0}${HONORIFIC}`);
 // "Thanks for riding, Priya": a thank-you addressed to someone.
@@ -519,39 +777,100 @@ function endsLine(text: string, i: number): boolean {
   return true;
 }
 
-/** The name words of [value], cut at the first word that is not a name ("Relations Manager", "Airways"). */
-function nameLength(value: string): number {
+/** A word's key for the word lists: folded, without a trailing full stop, apostrophe or possessive "'s". */
+const keyOf = (w: string) => fold(w.trim().replace(/[.'’]+$/, "")).replace(/['’]s$/, "");
+
+/** The name words of [value], cut at the first word that is not a name ("Relations Manager", "Airways"). With [soft],
+ *  days and months count as name words. */
+function nameLength(value: string, soft = false): number {
   const words = value.split(/(?<=[ \t])/);
   let n = 0;
   for (const w of words) {
     const bare = w.trim().replace(/[.'’]+$/, "");
     const key = fold(bare).replace(/'s$/, "");
     // An initial ("A.") is a name word, whatever word it spells.
-    if ((bare.length > 1 && L.NOT_NAMES.has(key)) || /^\d/.test(bare)) break;
+    if ((bare.length > 1 && L.NOT_NAMES.has(key) && !(soft && SOFT.has(key))) || /^\d/.test(bare)) break;
     n += w.length;
   }
   return value.slice(0, n).trimEnd().length;
 }
 const wordsIn = (s: string) => s.trim().split(/[ \t]+/).filter((w) => /\p{L}{2}/u.test(w));
 
-/** A name at [index] (after an optional honorific), or null: [min] words at least, cut at a non-name word. */
-function nameAt(c: Ctx, index: number, min = 1): [number, number] | null {
+/** Whether the word right after [end] ends a business's name ("Thomas Cook Travel", "Apple Pay", "Cathays Vet Ltd"). */
+function businessAfter(text: string, end: number): boolean {
+  const m = /^[ \t]{1,2}([\p{L}][\p{L}&'’.-]{0,20})/u.exec(text.slice(end, end + 26));
+  return m !== null && L.BUSINESS_WORDS.has(keyOf(m[1]));
+}
+
+/** A name at [index] (after an optional honorific), or null: [min] words at least, cut at a non-name word. A name that
+ *  runs into a business word ("Wild Wales Adventures") or starts with a car make ("Toyota Prius") is no person. With
+ *  [soft] (a labelled field), days and months may be name words ("Guest: Sunday Adebanjo"). */
+function nameAt(c: Ctx, index: number, min = 1, soft = false): [number, number] | null {
   const m = at(VALUE, c.text, index);
   if (!m) return null;
   let start = index;
   const hon = HON_START.exec(m[0]);
   if (hon) start += hon[0].length;
   const body = c.text.slice(start, index + m[0].length);
-  let n = body.includes("/") ? body.length : nameLength(body);
+  let n = body.includes("/") ? body.length : nameLength(body, soft);
   // A full stop after a whole word ends the sentence, not an initial: "Your driver was Kwame."
   if (n > 2 && body[n - 1] === "." && /\p{L}{2}\.$/u.test(body.slice(0, n))) n -= 1;
   if (n <= 0) return null;
   const value = body.slice(0, n);
-  if (wordsIn(value).length < min && !value.includes("/")) return null;
+  const words = wordsIn(value);
+  if (words.length < min && !value.includes("/")) return null;
   if (!/\p{L}{2}/u.test(value)) return null;
   // Three capital letters alone is a code (an airport, a currency), not a name.
   if (/^\p{Lu}{2,3}$/u.test(value)) return null;
+  if (!value.includes("/") && (businessAfter(c.text, start + n) || L.VEHICLES.has(keyOf(words[0] ?? "")))) return null;
+  // A day or a month is a name word only beside another name word, and never before a date ("Guest: Friday 12 March").
+  if (soft && words.some((w) => SOFT.has(keyOf(w)))) {
+    if (words.length < 2 || /^[ \t]{0,2}\d/.test(c.text.slice(start + n, start + n + 4))) return null;
+    if (words.every((w) => SOFT.has(keyOf(w))) && !endsLine(c.text, start + n)) return null;
+  }
   return [start, start + n];
+}
+
+/** A lower-case name filling a labelled field ("first name: haruto", "Client: ana ruiz  @ana"), or null: every word a
+ *  possible name word, and the field ending right after it. */
+function lowerNameAt(c: Ctx, index: number): [number, number] | null {
+  const m = at(LOWER_VALUE, c.text, index);
+  if (!m) return null;
+  const words = m[0].split(/[ \t]+/);
+  if (words.some((w) => L.NOT_NAMES.has(keyOf(w)) || L.NOT_LOWER_NAMES.has(keyOf(w)) || SOFT.has(keyOf(w)) || letters(w).length < 2)) return null;
+  const end = index + m[0].length;
+  if (!/^(?:[ \t]*(?:\r?\n|$)|[ \t]*[,;|(<@]|[ \t]{2})/.test(c.text.slice(end, end + 3))) return null;
+  return [index, end];
+}
+
+/** A name in Han, Kana or Hangul at [index] ("中村 陽翔 様 (ナカムラ ハルト)"), or null. */
+function cjkNameAt(c: Ctx, index: number): [number, number] | null {
+  const m = at(CJK_VALUE, c.text, index);
+  return m && m[0].trim() ? [index, index + m[0].trimEnd().length] : null;
+}
+
+/** [s] moved back over a given name that starts its field ("Ana" before "Ruiz" found from "a.ruiz@…", at a line start
+ *  or after "|", ":" or ","), never a business word or a greeting ("Dear", "Thanks"). */
+function extendBack(c: Ctx, s: number): number {
+  const ls = c.lines.start(c.lines.of(s));
+  const m = /(?:^|[|:;,(\t]|[ ]{2})[ \t]{0,3}(\p{Lu}[\p{L}\p{M}'’-]{1,24}) $/u.exec(c.text.slice(Math.max(ls, s - 40), s));
+  if (!m) return s;
+  const key = keyOf(m[1]);
+  if (L.NOT_NAMES.has(key) || L.BUSINESS_WORDS.has(key) || SOFT.has(key) || NOT_A_GIVEN_NAME.test(m[1])) return s;
+  return s - m[1].length - 1;
+}
+const NOT_A_GIVEN_NAME = rx(`^(?:${ci(L.GREETINGS)}|${ci(L.CLOSINGS)}|${ci(L.HONORIFICS)}|${ci("thanks|cheers|ta|ask|call|text|meet|remind|tell|pick|see|from|to|cc|attn")})$`, "u");
+
+/** [e] moved past up to two more name words ("Ana" found, "Ana Ruiz-Vidal's" in the text), never a business word. */
+function extendName(c: Ctx, e: number): number {
+  for (let k = 0; k < 2; k++) {
+    const m = at(NEXT_NAME_WORD, c.text, e);
+    if (!m) break;
+    const key = keyOf(m[0]);
+    if (key.length < 2 || L.NOT_NAMES.has(key) || L.BUSINESS_WORDS.has(key) || SOFT.has(key)) break;
+    e += m[0].length;
+  }
+  return e;
 }
 
 function addName(c: Ctx, start: number, end: number) {
@@ -562,37 +881,97 @@ function names(c: Ctx) {
   const text = c.text;
   // Labelled fields: "Guest: …", "Passenger: …"; with no colon only when the label starts the line and the name ends it.
   for (const m of matches(NAME_LABEL, text)) {
-    const end = m.index + m[0].length;
+    let end = m.index + m[0].length;
     const colon = m.groups?.colon !== undefined;
+    const label = m.groups!.label.toLowerCase().replace(/\s+/g, " ");
+    const loose = m.groups?.loose !== undefined;
     const ln = c.lines.of(m.index);
     const lineStart = m.index - c.lines.start(ln) <= 3 && /^[ \t]*$/.test(text.slice(c.lines.start(ln), m.index));
-    if (!colon && !lineStart) continue;
-    let span = nameAt(c, end);
+    if (!colon && (!lineStart || !loose)) continue;
+    const tags = colon ? at(MARKUP, text, end) : null;
+    if (tags) end += tags[0].length;
+    let span = nameAt(c, end, 1, colon) ?? (colon ? cjkNameAt(c, end) : null);
+    if (!span && colon && LOWER_LABEL.test(label)) span = lowerNameAt(c, end);
+    let nextLine = false;
     // "Bill to:" with the name on the next line, alone; or a label alone on its line ("PASSENGER" above the name).
     if (!span && endsLine(text, end) && ln + 1 < c.lines.count) {
-      const next = nameAt(c, c.lines.start(ln + 1));
-      if (next && endsLine(text, next[1])) span = next;
+      const next = nameAt(c, c.lines.start(ln + 1), 1, colon) ?? cjkNameAt(c, c.lines.start(ln + 1));
+      if (next && endsLine(text, next[1])) { span = next; nextLine = true; }
     }
     if (!span) continue;
     let [s, e] = span;
+    // A pet: "Patient: Biscuit (dog, 3y)".
+    if (PET.test(text.slice(e, e + 40))) continue;
     const eol = endsLine(text, e);
     if (!colon && !eol) continue;
-    // An OCR line break inside the name: "Customer Siobh" / "án Ní Bhriain".
-    if (eol && ln + 1 < c.lines.count) {
+    if (colon && !nextLine && wordsIn(text.slice(s, e)).length === 1) {
+      // "Guest: Schröder, Matthias": a surname, a comma, the given names, and the field ends.
+      const comma = at(COMMA_GIVEN, text, e);
+      const given = comma ? nameAt(c, e + comma[0].length, 1, true) : null;
+      if (given && wordsIn(text.slice(given[0], given[1])).length <= 2 && /^(?:[ \t]*(?:\r?\n|$)|[ \t]{2}|[ \t]*[(<|])/.test(text.slice(given[1], given[1] + 3))) e = given[1];
+    }
+    if (nextLine && wordsIn(text.slice(s, e)).length === 1 && c.lines.of(s) + 1 < c.lines.count) {
+      // A given name and a surname on lines of their own, under a label that ends its line.
+      const after = nameAt(c, c.lines.start(c.lines.of(s) + 1));
+      if (after && endsLine(text, after[1]) && wordsIn(text.slice(after[0], after[1])).length <= 2) e = after[1];
+    } else if (eol && ln + 1 < c.lines.count) {
+      // An OCR line break inside the name: "Customer Siobh" / "án Ní Bhriain".
       const k = at(CONTINUATION, text, c.lines.start(ln + 1));
       if (k && k[0].trim()) e = c.lines.start(ln + 1) + k[0].trimEnd().length;
     }
     addName(c, s, e);
+    // More people in the same field: "Guests: Ana Ruiz and Tom Lee", "Names: Ana Ruiz, Tom Lee".
+    for (let k = 0; colon && k < 6; k++) {
+      const join = at(LIST_JOIN, text, e);
+      if (!join || (join[0].includes(",") && !PLURAL_LABEL.test(label))) break;
+      const more = nameAt(c, e + join[0].length, 1, true);
+      if (!more) break;
+      addName(c, more[0], more[1]);
+      e = more[1];
+    }
   }
   for (const m of matches(NAME_PHRASE, text)) {
-    const phrase = m[0].trim().toLowerCase();
-    const span = nameAt(c, m.index + m[0].length, /for$/.test(phrase) ? 2 : 1);
+    const phrase = m[0].replace(/[:\s]+$/, "").toLowerCase();
+    const end = m.index + m[0].length;
+    // "for" and "from" take a full name: "cake for Lemon Drizzle", "received from HMRC" name no one.
+    const span = nameAt(c, end, /(?:for|from)$/.test(phrase) ? 2 : 1) ?? (m.groups?.colon ? lowerNameAt(c, end) : null);
     if (span) addName(c, span[0], span[1]);
+  }
+  for (const m of matches(INTRO, text)) {
+    const span = nameAt(c, m.index + m[0].length);
+    if (span && (m.groups?.strong !== undefined || INTRO_ROLE.test(text.slice(span[1], span[1] + 40)))) addName(c, span[0], span[1]);
   }
   for (const m of matches(THANKS, text)) {
     const span = nameAt(c, m.index + m[0].length);
     if (span && /^[ \t]*(?:[,!.;]|\r?\n|$)/.test(text.slice(span[1], span[1] + 3))) addName(c, span[0], span[1]);
   }
+  for (const m of matches(THANKS_LINE, text)) {
+    const span = nameAt(c, m.index + m[0].length);
+    if (span && /^(?:[ \t]*(?:[,!.;]|\r?\n|$)|[ \t]{1,2}(?:for|x{1,3})(?![\p{L}]))/iu.test(text.slice(span[1], span[1] + 6))) addName(c, span[0], span[1]);
+  }
+  for (const m of matches(CJK_HONORIFIC, text)) addName(c, m.index, m.index + m[0].length);
+  // A life event: "candles for Ana's birthday", "Tom Lee's wedding".
+  for (const m of matches(LIFE_EVENT, text)) {
+    const name = m.groups!.name;
+    if (!name.split(/[ \t]+/).some((w) => L.NOT_NAMES.has(keyOf(w)) || L.BUSINESS_WORDS.has(keyOf(w)))) addName(c, m.index, m.index + name.length);
+  }
+  // An account holder beside their bank details: "From: IE29 AIBK … Ana Ruiz", or "To: Ana Ruiz" above "IBAN: …".
+  for (const f of c.out) {
+    if (f.kind !== "iban" && f.kind !== "bank") continue;
+    const after = /^[ \t]{1,6}/.exec(text.slice(f.end, f.end + 6));
+    if (after) {
+      const span = nameAt(c, f.end + after[0].length, 2);
+      if (span && endsLine(text, span[1])) addName(c, span[0], span[1]);
+    }
+    const ln = c.lines.of(f.start);
+    if (ln === 0) continue;
+    const above = HOLDER_LINE.exec(c.lines.line(ln - 1));
+    if (above) {
+      const span = nameAt(c, c.lines.start(ln - 1) + above[0].length, 2);
+      if (span && endsLine(text, span[1])) addName(c, span[0], span[1]);
+    }
+  }
+  tables(c);
   for (const m of matches(GREETING, text)) {
     const span = nameAt(c, m.index + m[0].length);
     if (span && /^[ \t]*(?:[,!:;]|\r?\n|$)/.test(text.slice(span[1], span[1] + 3))) addName(c, span[0], span[1]);
@@ -620,6 +999,7 @@ function names(c: Ctx) {
     const s = at(SEQ, text, m.index + m[0].length);
     if (!s) continue;
     const n = nameLength(s[0]);
+    if (n < s[0].length && L.BUSINESS_WORDS.has(keyOf(s[0].slice(n).trim().split(/[ \t]/)[0]))) continue;
     if (n > 0 && /^[ \t]{0,2}</.test(text.slice(m.index + m[0].length + n, m.index + m[0].length + n + 3))) {
       addName(c, m.index + m[0].length, m.index + m[0].length + n);
     }
@@ -654,6 +1034,30 @@ function names(c: Ctx) {
     addName(c, m.index, m.index + s.length);
   }
   knownNames(c);
+}
+
+const LIFE_EVENT = rx(`${B0}(?<name>${NW}(?:[ \\t]${NWP})?)['’]s[ \\t]{1,2}(?:${ci("birthday|bday|wedding|hen do|stag do|hen party|stag party|anniversary|funeral|retirement|leaving do|graduation|christening|baptism|baby shower|engagement|memorial|bar mitzvah|bat mitzvah")})${B1}`);
+const HOLDER_LINE = rx(`^[ \\t]{0,3}(?:${ci("to|from|payee|beneficiary|recipient|account name|name")})[ \\t]{0,2}:[ \\t]{0,3}`, "u");
+const TABLE_NAME = rx(`^(?:${ci("names?|full name|guests?|guest name|passengers?|passenger name|travell?ers?|members?|attendees?|employees?|students?|nombre|nom|nome|naam|vorname|nachname|who")})$`, "u");
+
+/** A table (cells split by "|" or tabs) with a name column: each row's cell in that column is a name. */
+function tables(c: Ctx) {
+  let column = -1, sep = "";
+  for (let ln = 0, rows = 0; ln < c.lines.count && rows < 2000; ln++) {
+    const line = c.lines.line(ln);
+    const s = line.includes("|") ? "|" : line.includes("\t") ? "\t" : "";
+    if (!s || line.split(s).length < 3) { column = -1; continue; }
+    rows++;
+    const cells = line.split(s);
+    const header = cells.findIndex((cell) => TABLE_NAME.test(cell.trim()));
+    if (header >= 0) { column = header; sep = s; continue; }
+    if (column < 0 || s !== sep || column >= cells.length) continue;
+    let start = c.lines.start(ln);
+    for (let k = 0; k < column; k++) start += cells[k].length + 1;
+    const lead = cells[column].length - cells[column].trimStart().length;
+    const span = nameAt(c, start + lead, 1);
+    if (span && span[1] - start - lead === cells[column].trim().length) addName(c, span[0], span[1]);
+  }
 }
 
 /** Accent- and case-insensitive source for one name part: "Jürgensen" also matches "Jurgensen" and "Juergensen". */
@@ -704,8 +1108,9 @@ function knownNames(c: Ctx) {
     for (const m of matches(re, c.text)) addName(c, m.index, m.index + m[0].length);
   }
   if (parts.size) {
+    // A part found alone takes the name words after it: "Ana" known, "Ana Ruiz-Vidal's guests" in the text.
     const re = rx(`${B0}(?:${[...parts].slice(0, 100).map(loosePart).join("|")})${B1}`);
-    for (const m of matches(re, c.text)) if (capitalised(m.index)) addName(c, m.index, m.index + m[0].length);
+    for (const m of matches(re, c.text)) if (capitalised(m.index)) addName(c, m.index, extendName(c, m.index + m[0].length));
   }
   if (tokens.size === 0) return;
   // Runs of up to four capitalised words whose letters spell an e-mail token.
@@ -717,7 +1122,7 @@ function knownNames(c: Ctx) {
       joined += words[j][0];
       const plain = letters(joined.replace(/['’]s$/u, "")), german = letters(translit(joined));
       if ((tokens.has(plain) || tokens.has(german)) && !L.NOT_NAMES.has(plain)) {
-        addName(c, words[i].index!, words[j].index! + words[j][0].length);
+        addName(c, extendBack(c, words[i].index!), words[j].index! + words[j][0].length);
       }
     }
   }
@@ -726,7 +1131,7 @@ function knownNames(c: Ctx) {
 // ---------------------------------------------------------------- addresses and postcodes
 
 const WORD = "\\p{Lu}[\\p{L}\\p{M}'’.-]{0,30}";
-const PART = `(?:${L.PARTICLES}|${ci("de la|de los|de las|des|du|della|delle|dei|degli|das|do|dos")})`;
+const PART = `(?:${L.PARTICLES}|${ci("de la|de los|de las|des|du|della|delle|dei|degli|das|do|dos|an|na|yr|ar")})`;
 const TYPE = `(?:${ci(L.STREET_TYPES)})`;
 const NUM = "\\d{1,5}[A-Za-z]?(?:[-–/]\\d{1,5}[A-Za-z]?)?";
 // A street is found from its type word ("Lane", "Calle", "Weg") or a compound ("Hauptstraße"), then the house number
@@ -736,6 +1141,10 @@ const COMPOUND = rx(`${B0}\\p{Lu}[\\p{L}-]{2,40}${B1}`);
 const SUFFIX_WORDS = L.STREET_SUFFIXES.replace("stra(?:ß|ss)e", "straße|strasse").split("|");
 const hasSuffix = (w: string) => { const l = w.toLowerCase(); return SUFFIX_WORDS.some((x) => l.endsWith(x)); };
 const TYPE_ONLY = rx(`^${TYPE}$`, "u");
+const FIRST_TYPE = rx(`^(?:${ci(L.FIRST_TYPES)})\\.?$`, "u");
+const VIA = /^vi[aá]$/i;
+/** A currency or a price right before a number: "£68", "EUR 412", "68.85" is never a house number. */
+const CURRENCY_BEFORE = /(?:[£$€¥₹]|\b(?:EUR|GBP|USD|CHF|JPY|eur|gbp|usd))[ \t]?$/;
 const WINDOW = 140;
 // Before a type word: "14 " (a house number, read from a short slice that ends at it).
 const NUM_BEFORE = rx(`(?<![\\p{L}\\p{N}])${NUM},?[ \\t]{1,2}$`, "u");
@@ -767,11 +1176,16 @@ function wordsBefore(text: string, end: number, floor: number): number[] {
   return starts;
 }
 
-/** The start of a house number ending right before [at] (then a space or two), or -1. */
-function numberBefore(text: string, at: number, floor: number): number {
+/** The start of a house number ending right before [at] (then a space or two), or -1. A date, a time, an amount or a
+ *  price is never one ("Total paid: £68.85 via PayPal"). */
+function numberBefore(c: Ctx, at: number, floor: number): number {
   const from = Math.max(floor, at - 16);
-  const m = NUM_BEFORE.exec(text.slice(from, at));
-  return m ? from + m.index : -1;
+  const m = NUM_BEFORE.exec(c.text.slice(from, at));
+  if (!m) return -1;
+  const start = from + m.index;
+  const digits = /^\d+/.exec(c.text.slice(start, at))!;
+  if (isProtected(c, start, start + digits[0].length) || CURRENCY_BEFORE.test(c.text.slice(Math.max(0, start - 5), start))) return -1;
+  return start;
 }
 // After a type word: " Raspail" (names); " del Membrillo 23" (names then number); " 19" (number).
 const NAMES_AFTER = sticky(`[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}(?:[ \\t]{1,2}(?:${PART}[ \\t]{1,2}){0,2}${WORD}){0,2}`);
@@ -789,11 +1203,17 @@ function streetAround(c: Ctx, ts: number, te: number, compound: boolean): [numbe
   }
   // "14 Quillfeather Lane": a number before the names before the type word (the most names that have one).
   for (let k = words.length - 1; k >= 0; k--) {
-    const num = numberBefore(c.text, words[k], ls);
+    const num = numberBefore(c, words[k], ls);
     if (num >= 0) return [num, te];
   }
-  // "45 Boulevard Raspail"
-  const num = numberBefore(c.text, ts, ls);
+  // Names after the type word only when the type comes first in its language ("Green Fields Festival 2027" is no street).
+  const word = c.text.slice(ts, te);
+  if (!FIRST_TYPE.test(word)) {
+    if (farthest >= 0) { const n = at(NUM_AFTER, c.text, te); if (n) return [farthest, te + n[0].length]; }
+    return null;
+  }
+  // "45 Boulevard Raspail" (but "Via Roma 12" only: "£68.85 via PayPal" is a payment)
+  const num = VIA.test(word) ? -1 : numberBefore(c, ts, ls);
   if (num >= 0) { const a = at(NAMES_AFTER, c.text, te); if (a) return [num, te + a[0].length]; }
   // "Calle del Membrillo 23"
   const b = at(NAMES_NUM_AFTER, c.text, te);
@@ -830,10 +1250,20 @@ const UNIT_BEFORE = rx(`${UNIT},?[ \\t]{1,2}$`, "u");
 const ADDRESS_LABEL = rx(`${B0}(?:${ci(L.ADDRESS_LABELS)})${B1}`);
 const ADDRESS_LABEL_ANY = rx(`${B0}(?:${ci(L.ADDRESS_LABELS)})${B1}`, "u");
 const BUSINESS_LABEL = rx(`${B0}${ci(L.BUSINESS_ADDRESS)}[^:\\n]{0,20}[:：]`, "u");
-const BLOCK_LABEL = rx(`^[ \\t]{0,3}(?:${ci(L.ADDRESS_LABELS)}|${ci("bill(?:ed)? to|ship(?:ped)? to|sold to|account holder|customer|card ?holder|guest|name|recipient|addressee|patient|titular|cliente|gast|kunde|client|destinataire|intestatario")})${B1}`, "u");
+const BLOCK_LABEL = rx(`^[ \\t]{0,3}(?:${ci(L.ADDRESS_LABELS)}|${ci("bill(?:ed)? to|ship(?:ped)? to|sold to|account holder|customer|card ?holder|guest|name|recipient|addressee|patient|titular|cliente|gast|kunde|client|destinataire|intestatario|liable person|owner|tenant|occupier|employee|student|pupil|member|landlord")})${B1}`, "u");
 // A business name and a comma right before the street: "Hôtel Lutetia, 45 Boulevard Raspail" (its last word is enough).
-const BUSINESS_PREFIX = rx(`(?:^|[\\s(])(?:${WORD}|${PART}),[ \\t]{0,2}$`, "u");
+const BUSINESS_PREFIX = rx(`(?:^|[\\s(])(?<word>${WORD}|${PART}),[ \\t]{0,2}$`, "du");
 const HEADER_LINE = rx(`^[ \\t]{0,3}(?:${ci("title|link|subject|from|to|date|sent|re|fwd")})[ \\t]{0,2}:`, "u");
+// A place someone visits, right before the street: "meeting point 1 Castle Street", "museum at 1 Cathedral Road".
+const BUSINESS_LEAD = rx(`(?:^|[\\s(,;:])(?<lead>${ci(L.BUSINESS_LEAD)})(?:[ \\t]{1,2}(?:${ci("is|are")}))?(?:[ \\t]{1,2}(?:${ci("at|in|on")}|@))?[ \\t]{0,2}[:,–—-]?[ \\t]{0,3}$`, "du");
+const BUSINESS_LEAD_NOT = rx(`${B0}(?:${ci(L.BUSINESS_LEAD_NOT)})${B1}`, "u");
+// A practitioner's rooms: "Dr Lemaire, 14 place Bellecour".
+const PRACTICE = rx(`(?:^|[\\s(])(?:Dr|Dra|DR|Prof|Dott|Dott\\.ssa|Doctor|Docteur|Doktor|Dottore)\\.?[ \\t]{1,2}${NAMESEQ},[ \\t]{0,2}$`, "u");
+// A Japanese address: prefecture, city or ward, district, block numbers, and a building and room.
+const JP_ADDRESS = /(?:[\p{Script=Han}]{2,3}[都道府県])?[\p{Script=Han}]{1,6}[市区町村郡][\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{0,10}\d{1,4}(?:(?:-|丁目|番地?|号)\d{1,4}){1,3}号?(?:[ \t　][\p{Script=Katakana}\p{Script=Han}ーA-Za-z]{1,20}[ \t　]?\d{1,5}(?:号室|号|室)?)?/gu;
+const JP_POSTCODE = /〒[ \t　]?\d{3}-?\d{4}(?!\d)/gu;
+/** A venue word, capitalised: "Cardiff Airport", "CENTRAL STATION". */
+const VENUE = new RegExp(`(?<![\\p{L}])(?:${[...L.VENUE_WORDS].map((w) => `${w[0].toUpperCase()}${w.slice(1)}|${w.toUpperCase()}`).join("|")})(?![\\p{L}])`, "u");
 
 const POSTCODES: [RegExp, "strong" | "weak"][] = [
   // UK
@@ -854,18 +1284,56 @@ function addresses(c: Ctx) {
   const text = c.text;
   const nameSpans = c.names;
   const streets: Street[] = [];
-  const headerLines = (ln: number) => {
-    // A letterhead: the street sits in the first lines, under a business name with no digits and no label.
+  /** A business name: short, no digits or colon, every word capitalised but a few connectors. Commas are allowed only
+   *  when [commas] ("THE LANGHAM, LONDON"). A " - " ends the name: "Penrhyn Dental Care - appointment reminder". */
+  const businessName = (raw: string, commas: boolean) => {
+    const l = raw.split(/[ \t]+[-–—|][ \t]+/)[0].trim();
+    if (!l || /[\d:]/.test(l) || (!commas && l.includes(",")) || l.length > 50) return false;
+    return l.split(/[\s,]+/).filter(Boolean).every((w) => /^[\p{Lu}&'’.-]/u.test(w) || /^(?:of|the|and|de|la|le|du|des|del|da|di|y|e|et|und|&)$/i.test(w));
+  };
+  const nameIn = (s: number, e: number) => c.names.some((n) => n.start < e && s < n.end);
+  /** The text before [s] on its line, when the line is short enough to be a letterhead (else ""). */
+  const prefixOf = (s: number) => { const ls = c.lines.start(c.lines.of(s)); return c.lines.of(s) <= 2 && s - ls <= 120 ? text.slice(ls, s) : ""; };
+  const headerLines = (ln: number, prefix = "") => {
+    // A letterhead: the street sits in the first lines, under a business name with no digits and no label, or after
+    // one on its own line ("THE LANGHAM, LONDON   1C Portland Place").
     if (ln > 6) return false;
     let real = 0;
     for (let k = 0; k < ln; k++) {
       const l = c.lines.line(k).slice(0, 200);
       if (HEADER_LINE.test(l) || !l.trim()) continue;
-      // A business name: short, no digits, colon or comma, every word capitalised but a few connectors.
-      if (/[\d:,]/.test(l) || l.length > 50 || l.trim().split(/\s+/).some((w) => !/^[\p{Lu}&'’.-]/u.test(w) && !/^(?:of|the|and|de|la|le|du|des|del|da|di|y|e|et|und|&)$/i.test(w))) return false;
+      if (!businessName(l, false)) return false;
       real++;
     }
+    const ls = c.lines.start(ln);
+    // The prefix is set apart as a letterhead sets it: a comma in it or at its end, a wide gap or a dash after it, or two
+    // capitalised words ("THE LANGHAM, LONDON   1C …"; not "Order K7Q2ZP").
+    const apart = /(?:,|[ \t]{2,}|[ \t][-–—|])[ \t]*$/.test(prefix) || prefix.includes(",") || (prefix === prefix.toUpperCase() && wordsIn(prefix).length >= 2);
+    if (prefix.trim() && ln <= 2 && apart && businessName(prefix, true) && !nameIn(ls, ls + prefix.length)) real++;
     return real >= 1 && real <= 3;
+  };
+  /** A place someone visits right before [s] on its line, not "my"/"our"/a person's. */
+  const businessLead = (s: number) => {
+    const before = lineBefore(s, 80);
+    const m = BUSINESS_LEAD.exec(before);
+    if (!m) return false;
+    const [ls] = m.indices!.groups!.lead!;
+    return !BUSINESS_LEAD_NOT.test(before.slice(Math.max(0, ls - 25), ls + m.groups!.lead.length));
+  };
+  /** A business name and a comma right before [s], when that name is not a person's. */
+  const businessPrefix = (s: number) => {
+    const before = lineBefore(s);
+    const m = BUSINESS_PREFIX.exec(before);
+    if (!m) return false;
+    const [ws, we] = m.indices!.groups!.word!;
+    const base = s - before.length;
+    return !nameIn(base + ws, base + we);
+  };
+  /** A venue word earlier on [s]'s line ("Cardiff Airport, Rhoose, CF62 3BD"), with no person named before it. */
+  const venueBefore = (s: number) => {
+    if (!VENUE.test(lineBefore(s, 80))) return false;
+    const ls = c.lines.start(c.lines.of(s));
+    return !(namesByLine.get(c.lines.of(s)) ?? []).some((n) => n.start >= ls && n.end <= s);
   };
   const blockOpen = (ln: number) => {
     for (let k = ln - 1; k >= Math.max(0, ln - 2); k--) if (BLOCK_LABEL.test(c.lines.line(k).slice(0, 80))) return true;
@@ -888,11 +1356,37 @@ function addresses(c: Ctx) {
     if (u) { s -= before.length - u.index; unit = true; }
     const prefix = lineBefore(s);
     let personal: boolean;
-    if (personalLabelBefore(s) || unit || blockOpen(ln)) personal = true;
-    else if (BUSINESS_LABEL.test(prefix)) personal = false;
+    if (personalLabelBefore(s) || unit) personal = true;
+    else if (BUSINESS_LABEL.test(prefix) || businessLead(s)) personal = false;
+    else if (blockOpen(ln)) personal = true;
+    else if (businessPrefix(s) || PRACTICE.test(prefix)) personal = false;
     else if ((namesByLine.get(ln) ?? []).some((n) => n.end <= s)) personal = true;
-    else personal = !(BUSINESS_PREFIX.test(prefix) || headerLines(ln));
+    else personal = !(headerLines(ln, prefixOf(s)) || venueBefore(s));
     streets.push({ start: s, end: e, personal });
+  }
+  // A name alone on the line above a personal address is its addressee: "Ana Ruiz" / "12 Elm Road, Leeds".
+  const addressees = new Set<string>();
+  for (const st of streets) {
+    const ln = c.lines.of(st.start);
+    if (!st.personal || ln === 0 || addressees.size >= 10) continue;
+    const ls = c.lines.start(ln - 1), line = c.lines.line(ln - 1);
+    const lead = line.length - line.trimStart().length;
+    const seq = at(SEQ, text, ls + lead);
+    if (!seq || seq[0].trimEnd().length !== line.trim().length || HEADER_LINE.test(line)) continue;
+    const words = wordsIn(seq[0]);
+    if (words.length < 2 || words.length > 4 || nameLength(seq[0]) !== seq[0].trimEnd().length || businessAfter(text, ls + lead + seq[0].length)) continue;
+    addressees.add(seq[0].trimEnd());
+  }
+  for (const v of addressees) {
+    for (let i = text.indexOf(v), k = 0; i !== -1 && k < 50; i = text.indexOf(v, i + v.length), k++) {
+      if (!/[\p{L}\p{N}]/u.test(text[i - 1] ?? " ") && !/[\p{L}\p{N}]/u.test(text[i + v.length] ?? " ")) push(c, i, i + v.length, "name", 55);
+    }
+  }
+  // Japanese addresses: personal unless a letterhead.
+  for (const m of matches(JP_ADDRESS, text)) {
+    const ln = c.lines.of(m.index);
+    const personal = !headerLines(ln, prefixOf(m.index)) || personalLabelBefore(m.index) || blockOpen(ln);
+    streets.push({ start: m.index, end: m.index + m[0].length, personal });
   }
   for (const st of streets) push(c, st.start, st.end, st.personal ? "address" : "keep", st.personal ? 50 : 98);
 
@@ -927,11 +1421,19 @@ function addresses(c: Ctx) {
       const ln = c.lines.of(s);
       const onLine = streetsByLine.get(ln) ?? [];
       let personal: boolean;
-      if (onLine.some((st) => st.personal) || personalLabelBefore(s) || blockOpen(ln)) personal = true;
-      else if (onLine.length > 0 || headerLines(ln)) personal = false;
-      else personal = strength === "strong" && !BUSINESS_LABEL.test(lineBefore(s));
+      // The line under a personal street ends the same address: "9 rue des Tisserands" / "69001 Lyon, France".
+      const under = () => onLine.length === 0 && (streetsByLine.get(ln - 1) ?? []).some((st) => st.personal) && !venueBefore(s);
+      if (onLine.some((st) => st.personal) || personalLabelBefore(s) || blockOpen(ln) || under()) personal = true;
+      else if (onLine.length > 0 || headerLines(ln, prefixOf(s))) personal = false;
+      else personal = strength === "strong" && !BUSINESS_LABEL.test(lineBefore(s)) && !venueBefore(s);
       push(c, s, e, personal ? "postcode" : "keep", personal ? 50 : 98);
     }
+  }
+  for (const m of matches(JP_POSTCODE, text)) {
+    const ln = c.lines.of(m.index);
+    const onLine = streetsByLine.get(ln) ?? [];
+    const personal = onLine.some((st) => st.personal) || !(onLine.length > 0 || headerLines(ln, prefixOf(m.index)));
+    push(c, m.index, m.index + m[0].length, personal ? "postcode" : "keep", personal ? 50 : 98);
   }
 }
 
@@ -939,18 +1441,47 @@ function addresses(c: Ctx) {
 
 /** The personal values in [text], as non-overlapping spans in order. [timings], when given, gets each stage's time in
  *  milliseconds by [clock] (the ReDoS bound is tested per stage, on CPU time). */
-export function detect(text: string, context: PiiContext = {}, timings?: Record<string, number>, clock: () => number = () => performance.now()): Span[] {
-  if (typeof text !== "string" || text.length === 0) return [];
+/** A value found once (a reference, an id, a wallet, a handle, a website's host) is the same value wherever else it is
+ *  printed: "Reference: K8DPQ2" … "https://hotel.example/b/K8DPQ2". At most 50 values; exact text, whole words. */
+function repeats(c: Ctx) {
+  const values = new Map<string, PiiKind>();
+  for (const f of c.out) {
+    if (values.size >= 50) break;
+    if (f.kind !== "ref" && f.kind !== "id" && f.kind !== "bank" && !(f.kind === "name" && c.text[f.start] === "@")) continue;
+    let v = c.text.slice(f.start, f.end);
+    if (f.kind === "name") v = v.slice(1);
+    // A website: its host, wherever it is printed bare.
+    else if (/^(?:https?:\/\/)?(?:www\.)?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/iu.test(v) && /\.\p{L}{2,}/u.test(v)) v = v.replace(/^[a-z]+:\/\//i, "").replace(/^www\./i, "").split("/")[0];
+    if (v.length < 5 || v.length > 80 || /\s/.test(v) || (!/\d/.test(v) && f.kind !== "name" && !v.includes("."))) continue;
+    if (!values.has(v)) values.set(v, f.kind as PiiKind);
+  }
+  for (const [v, kind] of values) {
+    let hits = 0;
+    for (let i = c.text.indexOf(v); i !== -1 && hits < 200; i = c.text.indexOf(v, i + v.length)) {
+      const before = c.text[i - 1] ?? " ", after = c.text[i + v.length] ?? " ";
+      if (/[\p{L}\p{N}_]/u.test(before) || /[\p{L}\p{N}_]/u.test(after)) continue;
+      push(c, i, i + v.length, kind, 45);
+      hits++;
+    }
+  }
+}
+
+export function detect(original: string, context: PiiContext = {}, timings?: Record<string, number>, clock: () => number = () => performance.now()): Span[] {
+  if (typeof original !== "string" || original.length === 0) return [];
   const t0 = timings ? clock() : 0;
+  // Fullwidth digits, zero-width characters and the like are folded first; spans map back to the original's indices.
+  const folded = normalise(original);
+  const text = folded ? folded.text : original;
   const c: Ctx = { text, lines: new Lines(text), mask: protectedMask(text), out: [], names: [], context };
   let groups: Group[] = [];
   const stages: [string, () => void][] = [
     ["ids", () => { for (const m of matches(UUID, text)) push(c, m.index, m.index + m[0].length, "id", 100); }],
     ["queries", () => queries(c)], ["emails", () => emails(c)], ["ibans", () => ibans(c)], ["groups", () => { groups = groupsOf(c); }],
     ["cards", () => cards(c, groups)], ["phones", () => phones(c, groups)], ["nationalIds", () => nationalIds(c)],
+    ["wallets", () => wallets(c)], ["handles", () => handles(c)], ["access", () => accessCodes(c)],
     ["refs", () => refs(c)], ["documents", () => ids(c)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
     ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
-    ["addresses", () => addresses(c)], ["numbers", () => numbers(c, groups)],
+    ["addresses", () => addresses(c)], ["numbers", () => numbers(c, groups)], ["repeats", () => repeats(c)],
   ];
   if (timings) timings.setup = clock() - t0;
   for (const [name, run] of stages) {
@@ -981,5 +1512,9 @@ export function detect(text: string, context: PiiContext = {}, timings?: Record<
     else merged.push({ ...s });
   }
   if (timings) timings.resolve = clock() - tr;
-  return merged.map((s) => ({ start: s.start, end: s.end, kind: s.kind, value: text.slice(s.start, s.end) }));
+  if (!folded) return merged.map((s) => ({ start: s.start, end: s.end, kind: s.kind, value: text.slice(s.start, s.end) }));
+  return merged.map((s) => {
+    const start = folded.start[s.start], end = folded.end[s.end - 1];
+    return { start, end, kind: s.kind, value: original.slice(start, end) };
+  });
 }

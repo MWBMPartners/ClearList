@@ -259,7 +259,9 @@ test("held-out formats: a rental stay, a ride, a delivery, letters in four langu
     ["Thanks for riding, Priya\nPickup: 221B Baker Street, London NW1 6XE", "Thanks for riding, ⟦NAME_1⟧\nPickup: ⟦ADDRESS_1⟧, London ⟦POSTCODE_1⟧"],
     ["Your driver was Kwame. Total 12.40", "Your driver was ⟦NAME_1⟧. Total 12.40"],
     ["Deliver to: Ms K. Brown, 3 Holly Close, Bath BA2 4QS", "Deliver to: Ms ⟦NAME_1⟧, ⟦ADDRESS_1⟧, Bath ⟦POSTCODE_1⟧"],
-    ["Order no. 204-5551234-7766021", "Order no. ⟦REF_1⟧"],
+    // A merchant's long order number is kept for the model (REDTEAM_1, over-redaction); a booking code is a reference.
+    ["Order no. 204-5551234-7766021", "Order no. 204-5551234-7766021"],
+    ["Order no. K7Q2ZP", "Order no. ⟦REF_1⟧"],
     ["Rechnung an: Herr Thomas Müller, Gartenstraße 5, 80331 München", "Rechnung an: Herr ⟦NAME_1⟧, ⟦ADDRESS_1⟧, ⟦POSTCODE_1⟧ München"],
     ["Madame Claire Dubois, 8 avenue Victor Hugo, 75116 Paris", "Madame ⟦NAME_1⟧, ⟦ADDRESS_1⟧, ⟦POSTCODE_1⟧ Paris"],
     ["Gentile Sig. Marco Bianchi,", "Gentile Sig. ⟦NAME_1⟧,"],
@@ -271,6 +273,136 @@ test("held-out formats: a rental stay, a ride, a delivery, letters in four langu
       "I'm ⟦HEALTH_1⟧ and use a ⟦HEALTH_2⟧. My passport number is ⟦ID_1⟧ and my DOB is ⟦DOB_1⟧."],
   ];
   for (const [text, want] of cases) assert.equal(tokenise(text).text, want, text);
+});
+
+// ---------------------------------------------------------------- red team round 1 (docs/gdpr/REDTEAM_1.md)
+// Each rule below has its own invented example, never a hold-out document's (gdpr/holdout-documents.mjs).
+
+test("R-02 over-redaction: prices, event titles, business names, merchant numbers, venues, airports and pets stay", () => {
+  keeps("Amount charged: £42.10 via Stripe (receipt to you)", "42.10", "via Stripe");
+  keeps("Transfer €310.00 via Wise by Friday", "310.00", "via Wise");
+  keeps("HIGH MEADOW GREEN FAIR 2028 - day ticket", "HIGH MEADOW GREEN FAIR 2028");
+  finds("Indirizzo: Via Nizza 34, 10125 Torino", "address", "Via Nizza 34");
+  keeps("Booked with Sunset Coast Tours for Monday", "Sunset Coast Tours");
+  keeps("Settled with Google Pay at the desk", "Google Pay");
+  keeps("Shuttle transfer to Bristol Airport Terminal at 06:10", "Bristol Airport Terminal");
+  keeps("Your driver was Skoda Octavia, grey", "Skoda Octavia");
+  keeps("Pay by bank transfer to Riverside Vets Ltd, ref INV-55120\nRiverside Veterinary Hospital", "Riverside Veterinary Hospital", "INV-55120");
+  keeps("From: Hermes Parcel <alerts@hermes.example>", "Hermes Parcel");
+  keeps("Order # 112-9934721-0045512\nItem number: 285117390042", "112-9934721-0045512", "285117390042");
+  keeps("Your parcel from Zalando (ref 7741 2290 18) arrives today", "7741 2290 18");
+  finds("Order K7Q2ZP is confirmed", "ref", "K7Q2ZP");
+  finds("Booking reference 4418827731", "ref", "4418827731");
+  keeps("Drop-off 07:10  Bristol Airport, Lulsgate, BS48 3DY", "BS48 3DY");
+  keeps("museum at 4 Abbey Road 11:00\nmeeting point 7 Market Street, Ludlow\nDinner at 18 Harbour Road at 7",
+    "4 Abbey Road", "7 Market Street", "18 Harbour Road");
+  keeps("The apartment is at Rua do Norte 31, check-in from 16:00", "Rua do Norte 31");
+  finds("My flat is at 22 Rowan Close, ring twice", "address", "22 Rowan Close");
+  keeps("Consultation - Dr Ferrand, 9 rue Mercière, 69002 Lyon", "9 rue Mercière");
+  keeps("GRAND HOTEL, BRIGHTON   97 Kings Road, Brighton BN1 2FW\nFolio 5521", "97 Kings Road", "BN1 2FW");
+  keeps("Patient: Biscuit (dog, 3y, spayed)", "Biscuit");
+  finds("Patient: Lowri Bevan (adult)", "name", "Lowri Bevan");
+});
+
+test("R-02 names: more labels, markup, lists, possessives, particles, surname first, days and months, lower case, CJK", () => {
+  finds("Tenant: Ilse Brandvold", "name", "Ilse Brandvold");
+  finds("Parent/guardian: Rhodri Pugh", "name", "Rhodri Pugh");
+  finds("Guests: Ilse Brandvold and Tomasz Lis", "name", "Ilse Brandvold", "Tomasz Lis");
+  finds("<tr><td>Passenger:</td><td>Ilse Brandvold</td></tr>", "name", "Ilse Brandvold");
+  finds("Name on card\nIlse Brandvold\nExpires 09/29", "name", "Ilse Brandvold");
+  finds("Name on account:\nIlse\nBrandvold\nSort code 20-00-00", "name", "Ilse\nBrandvold");
+  finds("Seen by Hamish Corrie BVSc today", "name", "Hamish Corrie BVSc");
+  finds("Received from Ilse Brandvold the sum of £300.00", "name", "Ilse Brandvold");
+  finds("Hello! I'm Hamish Corrie, your guide for the day.", "name", "Hamish Corrie");
+  finds("My name is Ilse Brandvold and I booked a table", "name", "Ilse Brandvold");
+  keeps("I'm Spanish, so the menu was easy", "Spanish");
+  finds("Hello Ilse!\nTell Ilse Brandvold's sister the room is ready", "name", "Ilse Brandvold's");
+  finds("Guest 2: Monday Eze", "name", "Monday Eze");
+  finds("Passenger: June Okafor", "name", "June Okafor");
+  keeps("Guest: Friday 12 March, late arrival", "Friday");
+  finds("Guest: Rhys ab Owain", "name", "Rhys ab Owain");
+  finds("Guest: Salma al-Haddad", "name", "Salma al-Haddad");
+  finds("Passenger: Lindqvist, Sara", "name", "Lindqvist, Sara");
+  finds("first name: ilse\nguest name: brandvold ilse", "name", "ilse", "brandvold ilse");
+  keeps("name: n/a\ncustomer: walk in", "n/a", "walk in");
+  finds("お客様: 佐藤 花子 様", "name", "佐藤 花子 様");
+  finds("氏名: 鈴木 一郎", "name", "鈴木 一郎");
+  finds("thanks Wilhelmina for the flowers", "name", "Wilhelmina");
+  finds("presents for Wilhelmina's birthday", "name", "Wilhelmina");
+  keeps("cake for Mum's birthday", "Mum");
+  finds("Name | Phone | Paid\nIlse Brandvold | 07700 900461 | 20.00", "name", "Ilse Brandvold");
+  finds("From: GB33BUKB20201555555555   Ilse Brandvold", "name", "Ilse Brandvold");
+  finds("To: Tomasz Lis\nIBAN: GB33BUKB20201555555555", "name", "Tomasz Lis");
+  finds("Statement 3 May\nIlse Brandvold\n4 Rowan Close, Leeds LS6 2AB", "name", "Ilse Brandvold");
+});
+
+test("R-02 addresses: Welsh and Irish street types, a Japanese address and postcode, an address's last line", () => {
+  finds("Delivered to: 8 Heol y Felin, Pontypridd", "address", "8 Heol y Felin");
+  finds("Collect from 3 Stryd Fawr at noon", "address", "3 Stryd Fawr");
+  finds("Fflat 1, 14 Lôn Las, Bangor", "address", "Fflat 1, 14 Lôn Las");
+  finds("Seoladh: 12 Sráid an Droichid, Gaillimh", "address", "12 Sráid an Droichid");
+  finds("ご住所: 〒100-0005 東京都千代田区丸の内1-9-1 グラン1201", "address");
+  finds("お届け先\n〒100-0005 東京都千代田区丸の内1-9-1 グラン1201", "postcode", "〒100-0005");
+  finds("Ship to\nAna Ruiz\n7 rue des Lilas\n69003 Lyon, France", "postcode", "69003");
+});
+
+test("R-02 new shapes: crypto wallets (bech32 checksum), MAC addresses, handles, personal sites, entry codes", () => {
+  finds("Send it to bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq today", "bank", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
+  finds("BTC wallet: bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdx", "bank", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdx");
+  keeps("Code bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdx printed", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdx");
+  finds("Refund to 0x52908400098527886E0F7030069857D2E4169EE7", "bank", "0x52908400098527886E0F7030069857D2E4169EE7");
+  finds("router mac 3C-22-FB-7A-91-0E", "id", "3C-22-FB-7A-91-0E");
+  finds("device id 3C22FB7A910E", "id", "3C22FB7A910E");
+  finds("Instagram: @ilse.travels and find me on tiktok ilse_b88", "name", "@ilse.travels", "ilse_b88");
+  keeps("@media screen { td { padding: 0 } }", "@media");
+  assert.deepEqual(found("Contact: ilse.b [at] example [dot] org", "id"), []);
+  finds("Portfolio: https://ilse-makes.example.net/work?ref=x\nsite: ilse-makes.example.net", "id", "https://ilse-makes.example.net/work", "ilse-makes.example.net");
+  keeps("site: tbc, see the venue page", "tbc");
+  finds("Key safe code: 5512. The gate code is 0923#", "id", "5512", "0923#");
+  finds("entry pin 4471 then lift to 3", "id", "4471");
+  keeps("Postcode 4471 and promo code 2244", "4471", "2244");
+});
+
+test("R-02 ids: PPSN, BSN (eleven-test), INSEE (key), UK driving licence, student, patient, account, pass and DL numbers", () => {
+  finds("PPS No. 7654321G", "id", "7654321G");
+  finds("Number on file 1234567FA", "id", "1234567FA");
+  keeps("SKU 1234567FB", "1234567FB");
+  finds("BSN 271828183", "id", "271828183");
+  finds("sofinummer 2718 28 183", "id", "2718 28 183");
+  keeps("Order 3141 59 267", "3141 59 267");
+  finds("Sécurité sociale 1 85 05 78 006 084 91", "id", "1 85 05 78 006 084 91");
+  finds("lic MORGA753116SM9IJ", "id", "MORGA753116SM9IJ");
+  finds("Student number: s-2023-11842\nMatriculation no. EDN-4410982", "id", "s-2023-11842", "EDN-4410982");
+  finds("Patient ID: K8812043\nHospital no. RM-5532091", "id", "K8812043", "RM-5532091");
+  finds("Account no: GB-77120934", "bank", "GB-77120934");
+  finds("Pass no PX5521093\nDL no MORGA753116SM9IJ", "id", "PX5521093", "MORGA753116SM9IJ");
+  finds("Passport checked at the desk: PX5521093 (NZL)", "id", "PX5521093");
+});
+
+test("R-02 obfuscation: invisible characters and fullwidth forms are folded first; spans stay on the original text", () => {
+  const zw = "Tel: 07700​900461 please";
+  const [phone] = detect(zw);
+  assert.equal(phone.kind, "phone");
+  assert.equal(phone.value, "07700​900461");
+  assert.equal(zw.slice(phone.start, phone.end), phone.value);
+  const wide = "電話 ０９０－４４１２－７７０１";
+  finds(wide, "phone", "０９０－４４１２－７７０１");
+  finds("Mail: ilse​.brand​vold@example.org", "email", "ilse​.brand​vold@example.org");
+  finds("write to ilse dot brandvold at example dot org", "email", "ilse dot brandvold at example dot org");
+  // A fullwidth value round trips exactly: the original comes back, not its folded form.
+  const t = tokenise(`Tel ${"０７７００ ９００４６１"} or ${zw}`);
+  assert.ok(!/[０-９]/.test(t.text), t.text);
+  assert.equal(restore(t.text, t.map), `Tel ${"０７７００ ９００４６１"} or ${zw}`);
+  keeps("Piso 4º B, Nº 12", "4º");
+});
+
+test("R-02 wrapped values and repeats: an e-mail split at its @, a check letter under its number, a reference printed twice", () => {
+  finds("Email: ilse.b\n@example.org", "email", "ilse.b\n@example.org");
+  finds("receipt to ilse.b@\nexample.org", "email", "ilse.b@\nexample.org");
+  finds("PPS 7654321\nG", "id", "7654321\nG");
+  const html = "<td>Reference:</td><td><b>QX7T2M</b></td>\n<a href=\"https://hotel.example/manage/QX7T2M\">manage</a>";
+  assert.equal(found(html, "ref").length, 2, JSON.stringify(detect(html)));
+  keeps("Invoice INV-55120 dated 3 May\nPlease quote ref INV-55120", "INV-55120");
 });
 
 // ---------------------------------------------------------------- tokenise and restore
@@ -359,6 +491,12 @@ test("ReDoS: a megabyte of hostile input takes under 500 ms of CPU in every dete
     refs: rep("Booking reference: "), health: rep("severe peanut "), honorifics: rep("Dr. "), units: rep("Flat 1, "), postcodes: rep("EH3 9QW "),
     obfuscated: rep("a [at] b [dot] "), phones: rep("Tel 07700 "), cards: rep("4539 "), closings: rep("Best regards,\n"), compounds: rep("Aaaweg 1 "),
     mixed: rep("Passenger: SMITH/JOHN MR Booking ref: AB12CD Tel +44 7700 900123 "),
+    // R-02: folded characters, new shapes and labels.
+    zeroWidth: rep("1​"), fullwidth: rep("０"), nbsp: rep("Aa "), bech: rep("bc1q"), hex40: rep(`0x${"a".repeat(40)} `),
+    handles: rep("@a_ "), macs: rep("aa:"), sites: rep("site: a."), access: rep("gate code "), cjk: rep("東京都渋谷区1-"),
+    cjkNames: rep("中村 様 "), pipes: rep("Name | "), lowerLabels: rep("name: aa "), lists: rep("Guests: Aa and "),
+    lifeEvents: rep("Aa's birthday "), intros: rep("I'm Aa, your "), bodies: rep("my back is "), idWords: rep("Passport aa aa aa aa "),
+    venues: rep("museum at 1 Aa Street "), letterhead: `THE AA, AA   ${rep("1 Aa Road, ")}`,
     // Thousands of different names: each found name is looked for again everywhere.
     manyNames: Array.from({ length: 60_000 }, (_, i) => `Guest: Ab${i.toString(36)} Cd${(i * 7).toString(36)}\n`).join("").slice(0, MB),
   };
