@@ -396,6 +396,10 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // A-04: Delete Smart Inbox Data's message is iOS's word for word but for "this iPhone" (ViewsInboxSettingsSection.swift:31).
+                "inbox_settings_delete_message" to
+                    "on our servers and on this iPhone: what you sent, what ClearList read, proposals and learned rules. " +
+                    "Records already filed into your lists and trips stay. This can't be undone.",
                 // Bills: TalkBack's "Double-tap to" starts the hint (ViewsComponentsBillLineRow.swift:75), and the summary text's
                 // pieces are joined as iOS joins them (UtilitiesBillText.swift:200-205).
                 "bill_line_hint" to ".accessibilityHint(\"Double-tap to claim one more.\")",
@@ -510,6 +514,27 @@ class StringResourcesTest {
                 "inbox_notify_body" to
                     "The push's count sentence, written by the server (inbox-worker/notify.ts); Android re-words it so only the count is shown",
                 "inbox_notify_body_generic" to "The count sentence when a push carries no readable count (A-05)",
+                // Settings ▸ Smart Inbox ▸ Capture Shortcuts (A-04): iOS's steps are the Action Button, Back Tap, Siri and Shortcuts, Control
+                // Center and Safari, which Android hasn't. These say what ClearList really has there: the share sheet and the Assistant.
+                "inbox_help_intro" to
+                    "Capture Shortcuts' own words for Android's ways to save (iOS's are its Action Button, Back Tap and Siri)",
+                "inbox_help_share_title" to "Android's share sheet, which is iOS's Share button",
+                "inbox_help_share_note" to "Where the share sheet works on Android",
+                "inbox_help_share_1" to "The share sheet's steps on Android",
+                "inbox_help_share_2" to "The share sheet's steps on Android",
+                "inbox_help_share_3" to "The share sheet's steps on Android",
+                "inbox_help_pin_title" to "Pinning an app in Android's share sheet, which iOS has no counterpart for",
+                "inbox_help_pin_note" to "Where pinning works on Android",
+                "inbox_help_pin_1" to "Pinning's steps on Android",
+                "inbox_help_pin_2" to "Pinning's steps on Android",
+                "inbox_help_assistant_title" to "Google Assistant and Gemini, where iOS has Siri",
+                "inbox_help_assistant_note" to "Which assistants the topic covers",
+                "inbox_help_assistant_1" to "What ClearList's own Assistant phrases do and don't cover",
+                "inbox_help_assistant_2" to "Where to go instead, on Android",
+                "inbox_help_footer" to "Capture Shortcuts' footer: what ClearList has no Android counterpart for, said plainly",
+                // The digest's time: iOS's compact date picker has its own Cancel and time wheel; Android's dialog needs these two words.
+                "inbox_settings_digest_time_title" to "The digest time dialog's title; iOS's compact date picker has none",
+                "inbox_settings_digest_time_save" to "The digest time dialog's button; iOS's compact date picker saves as it changes",
                 "inbox_original_close" to "Quick Look's own Done button, which Android's viewer needs from the app",
                 "inbox_original_page" to "Quick Look's page label, which Android's viewer needs for TalkBack",
                 // A combined shop's current list is always in: iOS's row says "Selected" as its value and "Always included" as its

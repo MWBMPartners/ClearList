@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
@@ -11,6 +12,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyManager
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
 import com.mwbm.clearlist.core.data.inbox.InboxMarkers
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
@@ -26,9 +28,15 @@ import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.inbox.InboxApi
 import com.mwbm.clearlist.core.network.inbox.InboxCaptureKeyStore
+import com.mwbm.clearlist.core.network.inbox.InboxExportApi
+import com.mwbm.clearlist.core.network.inbox.InboxExportOriginals
 import com.mwbm.clearlist.core.network.inbox.InboxHttp
+import com.mwbm.clearlist.core.network.inbox.InboxNotifyApi
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalFetcher
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalLinks
+import com.mwbm.clearlist.core.network.inbox.InboxRulesApi
+import com.mwbm.clearlist.core.network.inbox.InboxSettingsApi
+import com.mwbm.clearlist.core.network.inbox.InboxTransport
 import com.mwbm.clearlist.core.network.inbox.OkHttpInboxDownload
 import com.mwbm.clearlist.core.network.inbox.OkHttpInboxHttp
 import com.mwbm.clearlist.core.network.inbox.SupabaseInboxTransport
@@ -41,10 +49,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 import javax.inject.Provider
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The Smart Inbox's device side (A-01): the outbox in the app's no-backup storage (a capture waits there until the server
@@ -93,7 +104,13 @@ object InboxModule {
         keys: InboxCaptureKeyStore,
         prefs: PreferenceStore,
         uploader: Provider<InboxUploader>,
-    ): InboxCaptureKeyManager = InboxCaptureKeyManager(api, keys, prefs) { scope -> uploader.get().drain(scope) }
+        settings: AppSettings,
+        outbox: InboxOutbox,
+    ): InboxCaptureKeyManager =
+        InboxCaptureKeyManager(api, keys, prefs, { scope -> uploader.get().drain(scope) }) { scope ->
+            // P1-L5: a key only once smart filing is on, or while a capture waits to be sent.
+            InboxSmartFiling.isEnabled(settings) || outbox.items(scope).isNotEmpty()
+        }
 
     /** Registers the capture key on sign-in and after a 401, and forgets an account's outbox and key when it leaves (`follow` is called by `ClearlistApp`). */
     @Provides
@@ -104,7 +121,16 @@ object InboxModule {
         outbox: InboxOutbox,
         @ApplicationScope scope: CoroutineScope,
         store: Provider<InboxStore>,
-    ): InboxAccountLifecycle = InboxAccountLifecycle(auth.account, keys, outbox, scope, state = { store.get() })
+        originals: Provider<InboxOriginals>,
+    ): InboxAccountLifecycle =
+        InboxAccountLifecycle(
+            auth.account,
+            keys,
+            outbox,
+            scope,
+            state = { store.get() },
+            removeOriginals = { originals.get().removeAll() },
+        )
 
     // A-03: the state store, the exactly-once applier and what they keep.
 
@@ -156,6 +182,7 @@ object InboxModule {
         prefs: PreferenceStore,
         keys: InboxCaptureKeyManager,
         trigger: InboxUploadTrigger,
+        settings: AppSettings,
     ): InboxStore =
         InboxStore(
             api,
@@ -166,7 +193,59 @@ object InboxModule {
             prefs,
             keys,
             drain = { trigger.kick() },
+            // P1-M2: every sign-out, forced sign-out, account switch and deletion turns the device's switch off.
+            clearSmartFiling = { InboxSmartFiling.setEnabled(settings, false) },
         )
+
+    // A-04: Settings ▸ Smart Inbox, Learned Rules, Export and Delete.
+
+    /** The device RPCs as the signed-in session; the settings, notification, rules and export clients share it. */
+    @Provides
+    @Singleton
+    fun inboxTransport(rest: SupabaseRest): InboxTransport = SupabaseInboxTransport(rest)
+
+    @Provides
+    @Singleton
+    fun inboxSettingsApi(transport: InboxTransport): InboxSettingsApi = InboxSettingsApi(transport)
+
+    @Provides
+    @Singleton
+    fun inboxNotifyApi(transport: InboxTransport): InboxNotifyApi = InboxNotifyApi(transport)
+
+    @Provides
+    @Singleton
+    fun inboxRulesApi(transport: InboxTransport): InboxRulesApi = InboxRulesApi(transport)
+
+    /** `inbox-api` `op: export` pages and `inbox_delete_my_data`; a page of 25 imports with signed links can take a while to build. */
+    @Provides
+    @Singleton
+    fun inboxExportApi(
+        transport: InboxTransport,
+        rpc: SupabaseRpc,
+    ): InboxExportApi = InboxExportApi(transport) { name, body -> rpc.edgeFunction(name, body, 60.seconds) }
+
+    /**
+     * How the export reaches the originals: only the project's own storage host (the same check as the preview's), each into a scratch
+     * file in the app's cache that the export deletes as it goes.
+     */
+    @Provides
+    @Singleton
+    fun inboxExportOriginals(
+        @ApplicationContext context: Context,
+        client: OkHttpClient,
+        config: SupabaseConfig,
+    ): InboxExportOriginals {
+        val folder = File(context.cacheDir, "inbox-export-download")
+        val download = OkHttpInboxDownload(client, folder)
+        val host =
+            java.net
+                .URI(config.url)
+                .host
+                .orEmpty()
+        val checker =
+            InboxOriginalFetcher(host, download = { throw UnsupportedOperationException("only isAllowed is used") }, directory = folder)
+        return InboxExportOriginals(checker::isAllowed) { url -> withContext(Dispatchers.IO) { download.download(url) } }
+    }
 
     /** An import's original: its signed link, fetched from the project's own storage host into a private cache file. */
     @Provides

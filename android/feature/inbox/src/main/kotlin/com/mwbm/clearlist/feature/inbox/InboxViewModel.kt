@@ -28,10 +28,13 @@ import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalFetcher
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalLinks
+import com.mwbm.clearlist.core.network.inbox.InboxRulesApi
+import com.mwbm.clearlist.core.network.inbox.InboxRulesText
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -103,6 +106,7 @@ public class InboxViewModel
         private val lists: ListStore,
         private val receipts: ReceiptStore,
         private val recipes: RecipeStore,
+        private val rules: InboxRulesApi,
     ) : ViewModel() {
         public val state: StateFlow<InboxStoreState> = store.state
 
@@ -186,6 +190,17 @@ public class InboxViewModel
 
                 // A recipe the inbox makes belongs to no list on this device, so there is nowhere to open.
                 override fun canOpenHeadsUp(finding: InboxFinding): Boolean = finding.link.kind != "recipe"
+
+                override val supportsRules: Boolean = true
+
+                override suspend fun alwaysDo(action: InboxActionRow): InboxAlwaysOutcome =
+                    try {
+                        val id = Ids.parse(action.id) ?: return InboxAlwaysOutcome.Failed(InboxRulesText.SAVE_FAILED)
+                        val rule = rules.fromAction(id, fields = InboxRulesText.fieldsFor(action))
+                        InboxAlwaysOutcome.Saved(rule.explanation.ifEmpty { InboxRulesText.SAVED_DEFAULT })
+                    } catch (error: InboxApiError) {
+                        InboxAlwaysOutcome.Failed(InboxRulesText.message(error))
+                    }
 
                 override fun relative(time: Instant): String =
                     DateUtils

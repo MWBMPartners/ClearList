@@ -48,11 +48,23 @@ class InboxStoreTest {
         scope: TestScope,
         pageSize: Int = 100,
         keys: InboxCaptureKeyManager? = null,
+        clearSwitch: suspend () -> Unit = {},
     ) {
         val phone = InboxPhone(scope).also { phones += it }
         val outbox = InboxOutbox(directory("inbox-box"))
         val cache = directory("inbox-cache")
-        val store = InboxStore(phone.api, { phone.account }, phone.applier, { outbox }, cache, phone.prefs, keys, pageSize)
+        val store =
+            InboxStore(
+                phone.api,
+                { phone.account },
+                phone.applier,
+                { outbox },
+                cache,
+                phone.prefs,
+                keys,
+                pageSize,
+                clearSmartFiling = clearSwitch,
+            )
     }
 
     private fun link() = obj("new_ids" to obj("item" to uuidString()), "url" to text("https://example.com/a"))
@@ -97,6 +109,50 @@ class InboxStoreTest {
             // Another account's data is not touched.
             assertEquals(1, rig.outbox.items(BOB).size)
             assertNotNull(keystore.load(BOB))
+        }
+
+    // P1-M2 (S2-18; iOS InboxStoreTests): the switch is the signed-in account's opt-in, so an account that leaves turns it off.
+    @Test
+    fun `forgetting an account turns the device switch off unless it stays signed in`() =
+        runTest {
+            var switch = true
+            val rig = Rig(this, clearSwitch = { switch = false })
+            rig.store.forget(ALICE, keepSwitch = true)
+            assertTrue(switch)
+            rig.store.forget(ALICE)
+            assertFalse(switch)
+            // Delete Smart Inbox Data keeps it: the account stays signed in and its server setting stays on.
+            switch = true
+            rig.store.forgetCurrentAccount()
+            assertTrue(switch)
+        }
+
+    // A-04: "Delete Smart Inbox Data" clears this device's copy after the server's (iOS `forgetCurrentAccount`).
+    @Test
+    fun `forgetting the current account clears the signed in accounts data and nothing for a guest`() =
+        runTest {
+            val rig = Rig(this)
+            rig.outbox.enqueueText("shared text", ALICE, UUID.randomUUID())
+            rig.phone.server.addImport("needs_review")
+            rig.store.refresh()
+            // The server's import and the capture still waiting in the outbox.
+            assertEquals(2, rig.store.rows.size)
+
+            rig.store.forgetCurrentAccount()
+
+            assertTrue(rig.outbox.items(ALICE).isEmpty())
+            assertTrue(rig.store.rows.isEmpty())
+            assertTrue(
+                rig.cache
+                    .list()
+                    .orEmpty()
+                    .isEmpty(),
+            )
+            // As a guest there is nothing of an account to forget.
+            rig.outbox.enqueueText("guest text", "guest", UUID.randomUUID())
+            rig.phone.account = "guest"
+            rig.store.forgetCurrentAccount()
+            assertEquals(1, rig.outbox.items("guest").size)
         }
 
     @Test

@@ -141,6 +141,8 @@ public class InboxStore(
     /** Sends what the outbox holds (the uploader's `drain`, or a request for the upload worker). */
     private val drain: suspend (scope: String) -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Turns this device's smart-filing switch off (P1-M2, iOS `forget(scope:keepSwitch:)`): the next account starts with it off. */
+    private val clearSmartFiling: suspend () -> Unit = {},
 ) : InboxStateForgetter {
     private val mutable = MutableStateFlow(InboxStoreState())
 
@@ -192,11 +194,31 @@ public class InboxStore(
     }
 
     /**
+     * After "Delete Smart Inbox Data" succeeded on the server (iOS `forgetCurrentAccount`): forgets the signed-in account's inbox data on
+     * this device. Local only; nothing happens for a guest.
+     */
+    public suspend fun forgetCurrentAccount() {
+        val account = if (scope == ClearList.GUEST_SCOPE) scopeProvider() else scope
+        if (account == ClearList.GUEST_SCOPE) return
+        forget(account, keepSwitch = true)
+    }
+
+    /**
      * Sign-out (normal or forced), account deletion or an account switch: nothing of [scope] stays in memory, in the cache, in the
      * outbox (shared documents waiting to send) or in the key store (the capture key). Local only, no network, safe to call twice.
      * The records the inbox filed stay: they are the person's own.
      */
-    override suspend fun forget(scope: String) {
+    override suspend fun forget(scope: String): Unit = forget(scope, keepSwitch = false)
+
+    /**
+     * [forget], and (unless [keepSwitch]) the device's smart-filing switch goes off: it is the signed-in account's opt-in, and it comes
+     * back only from the account's own settings or its own toggle. Deleting Smart Inbox Data keeps it: the account stays signed in.
+     */
+    public suspend fun forget(
+        scope: String,
+        keepSwitch: Boolean,
+    ) {
+        if (!keepSwitch) clearSmartFiling()
         withContext(io) {
             runCatching { cacheFile(scope).delete() }
             runCatching { outbox()?.removeAccountData(scope) }.onFailure { if (it !is IOException) throw it }

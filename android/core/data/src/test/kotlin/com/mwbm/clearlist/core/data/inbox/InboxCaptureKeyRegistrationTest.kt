@@ -152,4 +152,28 @@ class InboxCaptureKeyRegistrationTest {
             assertNotEquals(null, rig.keys.load("alice"))
             assertTrue(rig.flag.isFlagged("alice"))
         }
+
+    // P1-L5: a key only once smart filing is on, or while a capture waits.
+    @Test
+    fun `no key is registered while smart filing is off and nothing waits`() =
+        runBlocking {
+            val rig = Rig()
+            val manager =
+                InboxCaptureKeyManager(InboxApi(rig.server), rig.keys, rig.flag, { rig.device }, "Android", {}, wanted = { false })
+            assertEquals(InboxCaptureKeyManager.Result.NotWanted, manager.ensureRegistered("alice"))
+            assertEquals(0, rig.server.registrations)
+            assertNull(rig.keys.load("alice"))
+        }
+
+    @Test
+    fun `a key is registered once the account wants one`() =
+        runBlocking {
+            val rig = Rig()
+            var on = false
+            val manager = InboxCaptureKeyManager(InboxApi(rig.server), rig.keys, rig.flag, { rig.device }, "Android", {}, wanted = { on })
+            assertEquals(InboxCaptureKeyManager.Result.NotWanted, manager.ensureRegistered("alice"))
+            on = true
+            assertEquals(InboxCaptureKeyManager.Result.Registered, manager.ensureRegistered("alice"))
+            assertNotNull(rig.keys.load("alice"))
+        }
 }

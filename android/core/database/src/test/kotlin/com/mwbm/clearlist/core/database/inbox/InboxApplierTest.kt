@@ -302,6 +302,26 @@ class InboxApplierTest {
             assertEquals(2, phone.allLists().size)
         }
 
+    // P1-I3: the applier refuses what CONTRACT section 8 refuses; a line count is not clamped to 99,999.
+    @Test
+    fun `a receipt line count outside 1 to 999 is refused not clamped`() =
+        runTest {
+            val phone = phone()
+            val payload =
+                obj(
+                    "new_ids" to obj("receipt" to uuidString(), "items" to array(uuidString())),
+                    "merchant" to text("Corner Shop"),
+                    "purchased_on" to text("2026-12-17"),
+                    "currency" to text("GBP"),
+                    "total_minor" to number(650),
+                    "items" to array(obj("name" to text("Milk"), "quantity" to number(5000), "total_minor" to number(650))),
+                )
+            val id = phone.server.addAction("receipt.create", payload)
+            val result = phone.applier.apply(phone.row(id))
+            assertIs<InboxApplyOutcome.InvalidPayload>(result.outcome, "${result.outcome}")
+            assertTrue(phone.allReceipts().isEmpty())
+        }
+
     @Test
     fun `receipt create writes one receipt with its lines`() =
         runTest {

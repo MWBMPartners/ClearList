@@ -21,11 +21,14 @@ import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.InboxUploadRuntime
 import com.mwbm.clearlist.di.ApplicationScope
+import com.mwbm.clearlist.feature.inbox.InboxOriginals
+import com.mwbm.clearlist.feature.settings.removeStaleInboxExports
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import com.mwbm.clearlist.widget.WidgetUpdates
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -60,6 +63,8 @@ class ClearlistApp : Application() {
     // Built when first used: the foreground poll and an upload's end read the state, and apply what is approved.
     @Inject lateinit var inboxStore: Lazy<InboxStore>
 
+    @Inject lateinit var inboxOriginals: Lazy<InboxOriginals>
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -76,6 +81,12 @@ class ClearlistApp : Application() {
         InboxUploadRuntime.onDrained { inboxStore.get().afterUpload() }
         // Signed in: this device's capture key is registered (and again after a 401); an account that leaves takes its outbox and key.
         inboxAccounts.follow()
+        // A Smart Inbox export left in the cache when the app was closed with the share sheet open (it holds the person's data).
+        scope.launch(Dispatchers.IO) {
+            removeStaleInboxExports(this@ClearlistApp)
+            // P1-L4: a previewed original a closed app left in the cache.
+            inboxOriginals.get().removeAll()
+        }
         // The app in front reads the inbox's state (iOS ContentView, scenePhase .active): register a key, send the outbox, poll.
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) scope.launch { inboxStore.get().foreground() } },

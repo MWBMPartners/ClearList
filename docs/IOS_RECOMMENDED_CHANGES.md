@@ -97,6 +97,7 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 3.10 | A full swipe on an invite link revokes it with no question and no undo (ViewsShareListSheet.swift:341-355). | Ask first, or offer Undo. | parity audit |
 | 3.11 | Combined shopping (several lists at once) has no Tell everyone, Scan Receipt, Save Store Location or "shopping now" (ViewsCombinedShoppingModeView.swift:97-198). | Bring it in line with single-list shopping. | parity audit |
 | 3.12 | Any other app on the phone can open `clearlist://addItems` (and, on Android, the shortcut links) to add items, create lists or check items off, limited only by the AI & Automation switches. | Accept links that write only from the system's own surfaces (Siri/Shortcuts, the launcher, Assistant), or ask before writing. | parity audit; Android task M14h |
+| 3.13 | `InboxSheetModelTests.theFirstSwitchOnRecordsConsentBeforeTurningFilingOnAndTheDeviceFollows` expects the device flag to be set `[false, true, true]`, but its fake answers `inbox_grant_consent` with `smart_filing` still false and `InboxSettingsModel.adopt` follows each answer, so the code gives `[false, false, true]`. The Android port asserts what the code does. | Correct the expectation to `[false, false, true]` (or have `agreeAndEnable` not set the device flag until smart filing is on). | A-04 |
 
 ## 4. iOS project setup
 

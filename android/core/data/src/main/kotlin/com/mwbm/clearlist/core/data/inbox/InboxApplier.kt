@@ -661,13 +661,22 @@ public class InboxApplier(
             done(InboxApplyOutcome.Failed(InboxApiError.from(e)), null)
         }
 
+    /**
+     * P1-I3: a receipt is applied only if CONTRACT section 8 says it is valid, as iOS refuses it: a line count outside 1 to 999 is
+     * refused rather than clamped to 99,999 (the readers stay kind for what is already stored).
+     */
+    private fun strictReceipt(payload: JsonElement): JsonElement {
+        InboxPayloads.validate(InboxActionKind.RECEIPT_CREATE.raw, payload)?.let { throw InboxPayloadException(it) }
+        return payload
+    }
+
     private fun validate(
         kind: InboxActionKind,
         payload: JsonElement,
     ) {
         when (kind) {
             InboxActionKind.TRIP_ADD_PLANS -> InboxPayloads.trip(payload)
-            InboxActionKind.RECEIPT_CREATE -> InboxPayloads.receipt(payload)
+            InboxActionKind.RECEIPT_CREATE -> InboxPayloads.receipt(strictReceipt(payload))
             InboxActionKind.RECIPE_CREATE -> InboxPayloads.recipe(payload)
             InboxActionKind.LIST_ADD_LINK -> InboxPayloads.link(payload)
             InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS, InboxActionKind.RECEIPT_REFUND ->
@@ -719,7 +728,7 @@ public class InboxApplier(
         val written =
             when (kind) {
                 InboxActionKind.TRIP_ADD_PLANS -> writeTrip(InboxPayloads.trip(payload), account, actionId)
-                InboxActionKind.RECEIPT_CREATE -> writeReceipt(InboxPayloads.receipt(payload))
+                InboxActionKind.RECEIPT_CREATE -> writeReceipt(InboxPayloads.receipt(strictReceipt(payload)))
                 InboxActionKind.RECIPE_CREATE -> writeRecipe(InboxPayloads.recipe(payload), account)
                 InboxActionKind.LIST_ADD_LINK -> writeLink(InboxPayloads.link(payload), account)
                 InboxActionKind.EXPENSE_CREATE -> writeExpense(InboxPayloads.expense(payload))

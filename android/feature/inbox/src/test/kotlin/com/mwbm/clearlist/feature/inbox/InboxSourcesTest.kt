@@ -100,4 +100,24 @@ class InboxSourcesTest {
         assertTrue(ids.contains("\"inbox-option-\\(trip.id.uuidString.lowercased())\""))
         assertTrue(ids.contains("\"inbox-field-\\(id)-\\(field.id)\""))
     }
+
+    @Test
+    fun `always do this and the rule note are iOS's`() {
+        // S2-02: the button after Open and before Undo, the note under the flags, and the sentence once the rule is made.
+        for (id in listOf("inbox-rules-note-\\(id)", "inbox-rules-always-\\(id)", "inbox-rules-saved-\\(id)")) {
+            assertTrue(id, "accessibilityIdentifier(\"$id\")" in row)
+        }
+        assertTrue("Button(\"Always Do This\")" in row && "AccessibilityNotification.Announcement(\"Rule saved\")" in row)
+        assertTrue("rule.explanation.isEmpty ? \"Saved as a rule.\" : rule.explanation" in row)
+        assertTrue(
+            row.indexOf("destination.buttonTitle") < row.indexOf("Always Do This") &&
+                row.indexOf("Always Do This") < row.indexOf("Button(\"Undo\")"),
+        )
+        assertTrue(row.indexOf("flagNotes(action, id: id)") < row.indexOf("InboxRulesText.ruleNote(action)"))
+        val android = File("src/main/kotlin/com/mwbm/clearlist/feature/inbox/InboxSheet.kt").readText()
+        assertTrue(
+            "\"inbox-rules-note-\$id\"" in android && "\"inbox-rules-always-\$id\"" in android && "\"inbox-rules-saved-\$id\"" in android,
+        )
+        assertTrue(com.mwbm.clearlist.core.network.inbox.InboxRulesText.SAVED_DEFAULT == "Saved as a rule.")
+    }
 }

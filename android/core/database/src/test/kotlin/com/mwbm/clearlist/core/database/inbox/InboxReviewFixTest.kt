@@ -171,18 +171,12 @@ class InboxReviewFixTest {
                     "total_minor" to number(300),
                     "items" to array(obj("name" to text("Gum"), "quantity" to JsonPrimitive(1e300), "total_minor" to number(300))),
                 )
+            // P1-I3 (S2-18): the applier now refuses what CONTRACT section 8 refuses, as iOS does, so a count outside 1 to 999 is refused
+            // before anything is written, not clamped to 99,999. It still never traps (the readers above stay clamped for stored data).
             val id = phone.server.addAction("receipt.create", payload)
             val result = phone.applier.apply(phone.row(id))
-            assertIs<InboxApplyOutcome.Applied>(result.outcome, "${result.outcome}")
-            assertEquals(
-                99_999,
-                phone
-                    .allReceipts()
-                    .single()
-                    .items
-                    .first()
-                    .quantity,
-            )
+            assertIs<InboxApplyOutcome.InvalidPayload>(result.outcome, "${result.outcome}")
+            assertTrue(phone.allReceipts().isEmpty())
         }
 
     // S1-L5

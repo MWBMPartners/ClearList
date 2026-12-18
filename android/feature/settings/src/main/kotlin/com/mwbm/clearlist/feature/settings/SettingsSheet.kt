@@ -202,6 +202,12 @@ internal enum class SettingsPage {
 
     /** AI & Automation ▸ AI Shortcuts Pack. */
     AI_SHORTCUTS,
+
+    /** Smart Inbox ▸ Learned Rules. */
+    INBOX_RULES,
+
+    /** Smart Inbox ▸ Capture Shortcuts. */
+    INBOX_SHORTCUTS,
     ;
 
     /** The stack that shows this page: from Settings, through Credits for its own pages. */
@@ -209,7 +215,11 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS, AI_SHORTCUTS -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS, AI_SHORTCUTS, INBOX_RULES, INBOX_SHORTCUTS ->
+                    listOf(
+                        MAIN,
+                        this,
+                    )
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
@@ -229,6 +239,12 @@ internal class SettingsSubpages(
     val aiShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> AiShortcutsRoute(onBack) },
     /** Payments (signed in only; M8 §9.8), after Shared List Alerts: its own view model, so tests and screenshots give none. */
     val payments: @Composable (signedIn: Boolean) -> FormSection? = { null },
+    /** Smart Inbox (signed in only; A-04), after Payments: its own view model and dialogs, so tests and screenshots give none. */
+    val inbox: @Composable (signedIn: Boolean, onRules: () -> Unit, onShortcuts: () -> Unit) -> FormSection? = { _, _, _ -> null },
+    /** Smart Inbox ▸ Learned Rules. */
+    val inboxRules: @Composable (onBack: () -> Unit) -> Unit = { onBack -> InboxRulesRoute(onBack) },
+    /** Smart Inbox ▸ Capture Shortcuts. */
+    val inboxShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> InboxCaptureHelpPage(onBack) },
 )
 
 /**
@@ -356,7 +372,11 @@ public fun SettingsSheet(
         notificationAccess = access,
         calendarAccess = calendarAccess,
         leaveRemindersRefused = leaveRefused,
-        subpages = SettingsSubpages(payments = { signedIn -> rememberPaymentLinksSection(signedIn) }),
+        subpages =
+            SettingsSubpages(
+                payments = { signedIn -> rememberPaymentLinksSection(signedIn) },
+                inbox = { signedIn, onRules, onShortcuts -> rememberInboxSettingsSection(signedIn, onRules, onShortcuts) },
+            ),
     )
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
@@ -450,6 +470,8 @@ internal fun SettingsSheet(
                         onResumeDeletion = { deletingAccount = true },
                         onBackUpUnassigned = { confirmingBackup = true },
                         onAiShortcuts = { push(SettingsPage.AI_SHORTCUTS) },
+                        onInboxRules = { push(SettingsPage.INBOX_RULES) },
+                        onInboxShortcuts = { push(SettingsPage.INBOX_SHORTCUTS) },
                         subpages = subpages,
                     )
                 SettingsPage.CURRENCY ->
@@ -490,6 +512,8 @@ internal fun SettingsSheet(
                 SettingsPage.HOUSEHOLD -> subpages.household(pop)
                 SettingsPage.STORE_LOCATIONS -> subpages.storeLocations(pop)
                 SettingsPage.AI_SHORTCUTS -> subpages.aiShortcuts(pop)
+                SettingsPage.INBOX_RULES -> subpages.inboxRules(pop)
+                SettingsPage.INBOX_SHORTCUTS -> subpages.inboxShortcuts(pop)
             }
         }
     }
@@ -606,10 +630,13 @@ private fun SettingsContent(
     onResumeDeletion: () -> Unit,
     onBackUpUnassigned: () -> Unit,
     onAiShortcuts: () -> Unit,
+    onInboxRules: () -> Unit,
+    onInboxShortcuts: () -> Unit,
     subpages: SettingsSubpages,
 ) {
     val title = stringResource(R.string.settings_title)
     val payments = subpages.payments(state.alerts.isShown)
+    val inbox = subpages.inbox(state.alerts.isShown, onInboxRules, onInboxShortcuts)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, BAR_HEIGHT, BAR_CENTRE, trailing = {
             SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = onDone)
@@ -636,6 +663,7 @@ private fun SettingsContent(
                     calendarAccess,
                     leaveRemindersRefused,
                     payments,
+                    inbox,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

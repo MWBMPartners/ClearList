@@ -127,6 +127,9 @@ public object InboxChecks {
     private const val TOTAL_TOLERANCE_FLOOR_MINOR = 50
     private const val RECIPE_WINDOW_DAYS = 7
     private const val RECIPE_MIN_INGREDIENTS = 3
+
+    /** S2-18 (P1-M1): the nights check walks a trip night by night only when it spans at most this many days (CHECK_LIMITS.nightsSpanDays). */
+    private const val NIGHTS_SPAN_DAYS = 366
     private const val TITLE_CHARS = 40
 
     // MARK: Dates and times
@@ -535,7 +538,7 @@ public object InboxChecks {
                     val b = s.endDay
                     a != null && b != null && b > a
                 }
-        if (known) {
+        if (known && v.last - v.first <= NIGHTS_SPAN_DAYS) {
             val nights = ArrayList<Int>()
             var d = v.first
             while (d < v.last) {
@@ -551,8 +554,10 @@ public object InboxChecks {
             }
             val runStart = nights.firstOrNull()
             if (runStart != null) {
-                var runEnd = runStart
-                while ((runEnd + 1) in nights) runEnd += 1
+                // The first run of consecutive nights: `nights` is ascending, so walk it (a search per night was quadratic).
+                var k = 0
+                while (k + 1 < nights.size && nights[k + 1] == nights[k] + 1) k += 1
+                val runEnd = nights[k]
                 val whereText =
                     if (runStart ==
                         runEnd

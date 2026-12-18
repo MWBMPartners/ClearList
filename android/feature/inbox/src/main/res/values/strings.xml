@@ -39,6 +39,9 @@
     <string name="inbox_open_receipt">Open Receipt</string>
     <!-- ViewsInboxRow.swift:308 -->
     <string name="inbox_undo">Undo</string>
+    <!-- ViewsInboxRow.swift:403, :466 -->
+    <string name="inbox_rules_always">Always Do This</string>
+    <string name="inbox_rules_saved_announce">Rule saved</string>
     <!-- ViewsInboxRow.swift:330 -->
     <string name="inbox_announce_dismissed">Dismissed</string>
     <!-- ViewsInboxRow.swift:330 -->

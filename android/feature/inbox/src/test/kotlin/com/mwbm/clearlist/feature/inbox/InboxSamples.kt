@@ -190,7 +190,17 @@ class FakeInboxHost(
     private val candidates: Map<String, List<InboxApplier.TripCandidate>> = emptyMap(),
     private val destinations: Map<String, InboxApplier.Destination> = emptyMap(),
     private val outcome: InboxDecisionOutcome = InboxDecisionOutcome.Done(action("receipt.create", receiptPayload)),
+    /** Whether this host makes rules (the app's does; the screenshots' doesn't, so "Always Do This" stays out of them). */
+    override val supportsRules: Boolean = false,
+    var always: InboxAlwaysOutcome = InboxAlwaysOutcome.Saved("You said to always file links from example.com."),
 ) : InboxHost {
+    val alwaysAsked = ArrayList<String>()
+
+    override suspend fun alwaysDo(action: InboxActionRow): InboxAlwaysOutcome {
+        alwaysAsked += action.id
+        return always
+    }
+
     val decided = ArrayList<Pair<String, InboxDecision>>()
     val answered = ArrayList<Pair<String, InboxTripChoice>>()
     val undone = ArrayList<String>()
