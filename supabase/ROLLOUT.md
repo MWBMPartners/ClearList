@@ -116,7 +116,7 @@
 > 18 December 2026): end-to-end encrypted push alert text. One service-only key table, a fourth argument (`p_key`,
 > defaulted) on `clearlist_register_push_device` and the notifiers' service-role lookup `clearlist_push_keys_for`. It
 > needs `20261027120000_android_push_devices` only. Push it, then deploy `list-notify` and `inbox-worker` from the same
-> commit, before any app build that sends a key ships (an app sending `p_key` to a server without it gets `PGRST202`);
+> commit, before app builds that send a key ship (such a build falls back to a keyless registration on `PGRST202`);
 > see "End-to-end push alerts" below.
 >
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
@@ -1923,8 +1923,9 @@ findings 3P-04 to 3P-07). It needs `20261027120000_android_push_devices` only.
   `(text, text, text, text)` (the new `p_key` defaults to null, so today's two- and three-argument calls resolve to it
   unchanged) and adds `clearlist_push_keys_for(text[])`, service role only.
 - **Order.** Push the migration, then deploy `list-notify` and `inbox-worker` from the same commit (they call
-  `clearlist_push_keys_for`; the deployed versions don't, and keep sending plaintext, which is safe). Only then ship app
-  builds that send `p_key`: before the migration such a call answers `PGRST202` and the device isn't registered.
+  `clearlist_push_keys_for`; the deployed versions don't, and keep sending plaintext, which is safe). Then ship app
+  builds that send `p_key`. Against a server without the migration such a call answers `PGRST202`; the apps then
+  register again without the key (PUSH_E2E.md section 5), so the order is a preference, not a hazard.
 - **Transition.** A device that sends no key keeps today's plaintext alert. Once the owner decides old builds no longer
   matter (the keyed builds have been out long enough), set `PUSH_LEGACY_PLAINTEXT=off` on both functions
   (`supabase secrets set PUSH_LEGACY_PLAINTEXT=off`): such devices then get "ClearList" / "New activity", still opening

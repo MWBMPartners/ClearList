@@ -58,6 +58,8 @@ All alerts carry `listID` (and `billID` or `settlementID`): opaque UUIDs the app
 
 The device token and user id are never in a body (APNs: token only in the URL; FCM: token only as `message.token`).
 
+**After P-01 (`PUSH_E2E.md`).** The table above now describes only devices that registered no key (older apps), while `PUSH_LEGACY_PLAINTEXT` is not `off`. A device with a key gets "ClearList" / "New activity", the category (`list` or `inbox`) and an AES-256-GCM envelope. Every text and routing id is inside the envelope. The third-party test scans these with the base64 fields decoded and finds no canary.
+
 ## 4. Fixed
 
 - `14bd5ad6`, `dd2adb22`: the two tests.

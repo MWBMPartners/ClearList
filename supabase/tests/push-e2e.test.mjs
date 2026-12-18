@@ -152,7 +152,7 @@ test("sizes: an oversized alert is cut by graphemes before sealing, and both pay
   const plain = { category: "list", title: "🎉 Party", body: "Bob collected Cake", thread: listID, data: { listID } };
   assert.deepEqual(fitAlert(plain), { title: plain.title, body: plain.body, thread: listID, data: { listID } });
   // A lone surrogate (from stored text) becomes U+FFFD, so every device's JSON parser takes it.
-  assert.equal(fitAlert({ ...plain, body: "Bob \uD800 x" }).body, "Bob � x");
+  assert.equal(fitAlert({ ...plain, body: "Bob \uD800 x" }).body, "Bob \uFFFD x");
 });
 
 test("padding and freshness: short alerts are the same length to Apple and Google; every seal has a new nonce and id", async () => {

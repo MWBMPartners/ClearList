@@ -1,6 +1,6 @@
 /** End-to-end encrypted push alert text (docs/gdpr/PUSH_E2E.md; GDPR findings 3P-04 to 3P-07).
  *
- *  A device registers a random 256-bit key with its push token (`clearlist_register_push_device(…, p_key)`). For a device
+ *  A device registers a random 256-bit key with its push token (`clearlist_register_push_device(..., p_key)`). For a device
  *  with a key, every notifier seals what the person sees (title, body, thread and the routing ids) with AES-256-GCM, so
  *  Apple (APNs) and Google (FCM) carry only ciphertext and a generic "ClearList" / "New activity". The iPhone's
  *  Notification Service Extension and the Android app's FirebaseMessagingService open it and show today's text.
@@ -135,7 +135,7 @@ export function aadText(category: string, id: string, version: number = E2E_VERS
 // ── The plaintext ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Lone UTF-16 surrogates become U+FFFD, so the plaintext is valid UTF-8 a device's JSON parser accepts. */
-const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, "�");
+const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, "\uFFFD");
 const sealedJSON = (o: OpenedAlert) => JSON.stringify({ title: o.title, body: o.body, thread: o.thread, data: o.data });
 const byteLength = (text: string) => encoder.encode(text).length;
 
@@ -143,7 +143,7 @@ const byteLength = (text: string) => encoder.encode(text).length;
 function cut(text: string, n: number): string {
   const parts = graphemes(text);
   if (parts.length <= n) return text;
-  return n <= 0 ? "" : `${parts.slice(0, n - 1).join("").trimEnd()}…`;
+  return n <= 0 ? "" : `${parts.slice(0, n - 1).join("").trimEnd()}\u2026`;
 }
 
 /** The largest n in [0, max] with fits(n), fits being monotone; 0 when none. */
