@@ -43,3 +43,9 @@ val recipeVectors = rootProject.layout.projectDirectory.file("../supabase/tests/
 tasks.withType<Test>().configureEach {
     inputs.file(recipeVectors).withPropertyName("recipeJsonLdVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// InboxUrlSanitizerTest reads the shared link-cleaner vectors from the backend's tests folder (never a copy).
+val urlSanitizeVectors = rootProject.layout.projectDirectory.file("../supabase/tests/url-sanitize-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(urlSanitizeVectors).withPropertyName("urlSanitizeVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

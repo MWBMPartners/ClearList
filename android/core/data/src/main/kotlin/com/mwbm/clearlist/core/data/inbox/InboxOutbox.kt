@@ -150,15 +150,19 @@ public class InboxOutbox(
         return commit(item, part)
     }
 
-    /** Saves an http or https link of at most 2,048 characters. */
+    /**
+     * Saves an http or https link of at most 2,048 characters, without its fragment or its tracking and secret parameters
+     * ([InboxUrlSanitizer], GDPR sweep DEV-07).
+     */
     public fun enqueueUrl(
-        url: String,
+        link: String,
         scope: String,
         captureId: UUID,
         title: String? = null,
         itemId: UUID = UUID.randomUUID(),
         channel: String = InboxEnvelope.CHANNEL_SHARE,
     ): InboxOutboxItem {
+        val url = InboxUrlSanitizer.clean(link)
         val scheme = runCatching { URI(url).scheme?.lowercase() }.getOrNull()
         if (url.length > MAX_URL || (scheme != "http" && scheme != "https")) throw InboxOutboxException(InboxOutboxError.INVALID_INPUT)
         val now = clock()
