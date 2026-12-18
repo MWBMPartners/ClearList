@@ -203,7 +203,7 @@ export function toPlace(result: unknown): Record<string, unknown> | null {
   return out;
 }
 
-/** The ETAs in the order of [to]. Apple's entries are matched to destinations by their echoed coordinate (6 dp);
+/** The ETAs in the order of [to]. Apple's entries are matched to destinations by their echoed coordinate (4 dp, as sent);
  *  if none matches and the counts are equal, by index. SMOKE TEST: the coordinate echo and transit ETAs. */
 export function toEta(body: unknown, to: { lat: number; lng: number }[]): ({ seconds: number; meters: number } | null)[] {
   const entries = isObject(body) && Array.isArray(body.etas) ? body.etas : [];
@@ -220,7 +220,7 @@ export function toEta(body: unknown, to: { lat: number; lng: number }[]): ({ sec
   });
   const used = new Set<number>();
   const matched = to.map(t => {
-    const at = echoed.findIndex((c, i) => !used.has(i) && c !== null && c.lat === round(t.lat, 6) && c.lng === round(t.lng, 6));
+    const at = echoed.findIndex((c, i) => !used.has(i) && c !== null && round(c.lat, 4) === round(t.lat, 4) && round(c.lng, 4) === round(t.lng, 4));
     if (at >= 0) used.add(at);
     return at;
   });

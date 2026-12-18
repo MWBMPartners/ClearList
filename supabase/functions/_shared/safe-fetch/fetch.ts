@@ -5,6 +5,7 @@
  */
 
 import { isPublicAddress, normalizeLink, parseIP } from "./address.ts";
+import { sanitizeFetchUrl } from "./sanitize-url.ts";
 
 export interface Conn { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array>; close(): void }
 export interface Net {
@@ -318,7 +319,9 @@ export async function safeFetch(net: Net, link: string, options: FetchOptions): 
   aborted.catch(() => {});
   const guard = <T>(p: Promise<T>): Promise<T> => Promise.race([p, aborted]);
 
-  let current = link;
+  // 3P-01: the person's link goes out without its fragment, tracking and token parameters. Redirect targets are the
+  // remote site's own and are followed as given.
+  let current = sanitizeFetchUrl(link);
   for (let hop = 0; hop <= options.maxRedirects; hop++) {
     if (signal.aborted) throw new FetchError("timeout");
     let url: URL;

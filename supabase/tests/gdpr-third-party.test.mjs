@@ -70,14 +70,11 @@ test("Apple Maps: query text and coordinates go out as typed, other fields never
   for (const c of out) assert.deepEqual(Object.keys(c.headers), ["authorization"], "only the Maps token is sent as a header");
   const found = new Set();
   for (const c of out) for (const l of leaksOf(asText(stripAuth(c)))) found.add(`maps: ${l}`);
-  // Precision: autocomplete's bias point is rounded to 1 place (~11 km), ETA's origin and destinations keep 6 (~0.1 m).
+  // Precision: autocomplete's bias point is rounded to 1 place (~11 km), ETA's origin and destinations are rounded to 4 (~11 m).
   assert.deepEqual(ac.url.searchParams.get("searchLocation").split(",").map(x => decimals(x)), [1, 1]);
   const etaPlaces = Math.max(...[eta.url.searchParams.get("origin"), ...eta.url.searchParams.get("destinations").split("|")].flatMap(s => s.split(",")).map(decimals));
   if (etaPlaces > 4) found.add("maps: eta coordinates finer than 4 places");
-  ratchet(found, new Set([
-    // 3P-03: places eta sends the person's origin to 6 decimal places (about 0.1 m); trip-ai's own eta rounds to 4. Pinned by places-handler.test.mjs.
-    "maps: eta coordinates finer than 4 places",
-  ]), "maps");
+  ratchet(found, new Set(), "maps");
 });
 
 test("WeatherKit: coordinates to 2 places (about 1 km), a time zone and a language, no identifier", async () => {
@@ -134,11 +131,7 @@ test("link fetches: a browser-like request with no cookie, credential or identif
   assert.ok(!raw.includes(P.ava.userId) && !raw.includes("session=secret") && !raw.includes(val("ava", "ip")) && !raw.includes("Bearer"));
   for (const l of leaksOf(raw)) found.add(`link: ${l}`);
   for (const q of ["email=", "mc_eid=", "utm_source=", "token="]) if (raw.includes(q)) found.add(`link: ${q} forwarded`);
-  ratchet(found, new Set([
-    // 3P-01: the page is fetched at the exact URL the person shared, so a tracking or login parameter in it (e-mail address,
-    // newsletter id, token) reaches that site. Stripping parameters can break a fetch, so this stays a finding (owner decision).
-    "link: ava/email", "link: ava/name", "link: email= forwarded", "link: mc_eid= forwarded", "link: utm_source= forwarded", "link: token= forwarded",
-  ]), "link");
+  ratchet(found, new Set(), "link");
 });
 
 // ── Push: APNs and FCM ──────────────────────────────────────────────────────────────────────────────────────────────
