@@ -1134,6 +1134,19 @@ None blocks the build: every decision above has a safe default. The lead should 
 
 ---
 
+
+### Lead decisions on the proposals (18 Dec 2026)
+
+| # | Decision | Note |
+| --- | --- | --- |
+| P1 | Accepted | Already designed in. It closes the "not needed" way round Chores. |
+| P2 | Accepted | Build delegated admins on plain shared lists: the same `trip_admins` table with the layout condition dropped. The owner's item rules and List Rules speak of "admins" on every shared list. |
+| P3 | Accepted, 50 members per root | It applies to new joins only. An existing membership is never removed; a join over the cap is refused with a clear message. |
+| P4 | Accepted | Already designed in. |
+| P5 | Accepted | The web invite page says "Join the group … (N lists)". The copy follows the no-promises rule and is marked OWNER REVIEW. |
+| P6 | Accepted | The person who ticked gets a "reviewed" alert when an admin confirms or rejects, with a new list-notify kind. |
+| P7 | Rejected | Not asked for. Sharing stays by invite link, as today. SCOPE lines 5–6 read "invite link". |
+
 ## 9. Scope line → design section
 
 | Scope | Design |

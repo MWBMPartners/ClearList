@@ -9,8 +9,8 @@ This is everything the owner asked for or accepted on 18 Dec 2026, in one list. 
 4. Personal (unshared) groups sync like personal lists: CloudKit on iOS, and Room plus the Supabase backup on Android.
 
 ## B. Sharing
-5. Sharing the group gives access to all its lists, present and future, by direct share or invite link.
-6. A single list inside a group can be shared on its own, by direct share or invite link.
+5. Sharing the group gives access to all its lists, present and future, by invite link, as sharing works today.
+6. A single list inside a group can be shared on its own, by invite link, as sharing works today.
 7. A person's role on a list is the higher of their group role and their list role.
 8. Someone who has only one list doesn't see the group's name or its other lists. To them it looks like a normal list.
 9. Owners and admins add lists to a shared group and remove them from it. The design says what happens to access and to the list's own shares when a list moves in or out.
