@@ -77,7 +77,7 @@ class InboxAppCaptureTest {
         }
 
     @Test
-    fun `a capture reads a file only after the size check`() =
+    fun `a file over the limit is turned away before it is read`() =
         runBlocking {
             val box = outbox()
             val picks = directory("picks")

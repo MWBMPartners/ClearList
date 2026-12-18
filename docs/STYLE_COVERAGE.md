@@ -20,8 +20,9 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 12 | Range calendar | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsRangeCalendar.swift (accent and text tokens) | RangeCalendar.kt |
 | 13 | Receipt-scan notice dialog | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsReceiptScannerView.swift:120 (confirmationDialog) | ReceiptScannerScreen.kt:290 (AlertDialog) |
 | 14 | "Read with your own Anthropic key" line | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsReceiptReviewView.swift:98 | ReceiptReviewScreen.kt:247 |
+| 15 | Smart Inbox in-app capture: Add button and menu (Files, Photos, Scan Document), "Reading and saving on device…" and result line | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxCapture.swift:100-150 | InboxCaptureViews.kt (goldens `feature/inbox/src/test/screenshots/inbox-capture`: add, saving, saved, menu) |
 
-| Total | | 70 of 70 | 70 of 70 | | |
+| Total | | 75 of 75 | 75 of 75 | | |
 
 Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
 

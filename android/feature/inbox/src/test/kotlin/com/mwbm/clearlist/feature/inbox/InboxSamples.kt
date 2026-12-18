@@ -193,6 +193,8 @@ class FakeInboxHost(
     /** Whether this host makes rules (the app's does; the screenshots' doesn't, so "Always Do This" stays out of them). */
     override val supportsRules: Boolean = false,
     var always: InboxAlwaysOutcome = InboxAlwaysOutcome.Saved("You said to always file links from example.com."),
+    /** The in-app capture (the Add button and its status line); none in the older screenshots. */
+    override val capture: InboxCaptureModel? = null,
 ) : InboxHost {
     val alwaysAsked = ArrayList<String>()
 

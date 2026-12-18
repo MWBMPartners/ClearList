@@ -8,6 +8,10 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
+import com.mwbm.clearlist.core.data.inbox.InboxOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
+import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxCheckInputBuilder
 import com.mwbm.clearlist.core.data.inbox.InboxChecks
@@ -107,11 +111,32 @@ public class InboxViewModel
         private val receipts: ReceiptStore,
         private val recipes: RecipeStore,
         private val rules: InboxRulesApi,
+        private val outbox: InboxOutbox,
+        private val settings: AppSettings,
+        private val sidecars: InboxSidecarReader,
+        private val upload: InboxUploadTrigger,
     ) : ViewModel() {
+        // The in-app capture (iOS `InboxCaptureModel`): Files, Photos and the camera, saved to the outbox as `android_app`.
+        private val captureModel =
+            InboxCaptureModel(
+                viewModelScope,
+                capture = {
+                    InboxAppCapture(
+                        outbox,
+                        scope = { auth.accountScope.takeIf { auth.isAuthenticated } ?: InboxAppCapture.GUEST_SCOPE },
+                        smartFilingEnabled = { InboxSmartFiling.isEnabled(settings) },
+                        sidecars = sidecars,
+                    )
+                },
+                afterSave = { runCatching { upload.kick() } },
+            )
+
         public val state: StateFlow<InboxStoreState> = store.state
 
         public val host: InboxHost =
             object : InboxHost {
+                override val capture: InboxCaptureModel = captureModel
+
                 override suspend fun refresh() = store.refresh()
 
                 override suspend fun decide(

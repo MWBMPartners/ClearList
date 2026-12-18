@@ -9,6 +9,8 @@ android {
 dependencies {
     // Money in a receipt's lines (CurrencyFormat) and the payload rules (InboxPayloads, in :core:data).
     implementation(project(":core:features-logic"))
+    // The camera behind Scan Document (the receipt scanner's, CameraX), so the inbox adds no camera code of its own.
+    implementation(project(":feature:receipts"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     // The sheet's rows over a real Room store (the view model's tests) and the fake device RPCs.
@@ -26,4 +28,8 @@ iosSourceInputs(
     "Clearlist/ViewsInboxReconcile.swift",
     "Clearlist/UtilitiesInboxReconcileText.swift",
     "Clearlist/ViewsHomeView.swift",
+    // The in-app capture entry (Add: Files, Photos, Scan Document) and what it says.
+    "Clearlist/ViewsInboxCapture.swift",
+    "Clearlist/ServicesInboxAppCapture.swift",
+    "Clearlist/ServicesInboxIntentCapture.swift",
 )
