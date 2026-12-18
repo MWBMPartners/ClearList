@@ -75,7 +75,13 @@ class AppStartupSteps
             val lease = auth.accountLease
             scope.launch(AccountOperation(lease)) {
                 try {
-                    PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader(rest::upsertListRows, rest::upsertListItemRows))
+                    PersonalBackup.syncAll(
+                        auth,
+                        store,
+                        prefs,
+                        PersonalBackup.Uploader(rest::upsertListRows, rest::upsertListItemRows),
+                        PersonalBackup.Pruner(rest::backupPrune),
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

@@ -1,6 +1,7 @@
 import { readRequestBody, parseReceiptJson, RequestValidationError, type GroceryBody, type RequestBody } from "./validation.ts";
 import { receiptRequest } from "./anthropic.ts";
-import { error as jsonError, json, postHandler } from "../_shared/http.ts";
+import { error as jsonError, fail, json, postHandler } from "../_shared/http.ts";
+import { PlanLimiter, redactionDigest, redactPlan } from "./redact-plan.ts";
 import { BILL_MODE } from "./bill-scan.ts";
 import { BOOKING_MODE } from "./booking-scan.ts";
 import { scanWithMode, UNEXPECTED_FORMAT, type ModeSpec } from "./mode-scan.ts";
@@ -114,9 +115,14 @@ function denied(q: ScanQuota): Response {
   }, 402);
 }
 
-export interface ReceiptConfig { anthropicKey: string }
+export interface ReceiptConfig {
+  anthropicKey: string;
+  /** The redaction plans' abuse limit (a fresh one per handler when absent). */
+  planLimiter?: PlanLimiter;
+}
 
 export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig, fetcher: typeof fetch = fetch) {
+  const planLimiter = config.planLimiter ?? new PlanLimiter();
   return postHandler(async req => {
     // ── 1. Authenticate ──────────────────────────────────────────────────
     const user = await authenticate(req, jwt => store.user(jwt));
@@ -129,6 +135,24 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
     } catch (error) {
       if (error instanceof RequestValidationError) return jsonError(error.status, error.message);
       return jsonError(400, "Could not read receipt request");
+    }
+    // The caller's names help the placeholders find them; a plan and its scan use the same (G-D1).
+    const pii = { knownNames: user.knownNames };
+
+    // ── A redaction plan (docs/gdpr/IMAGE_REDACTION.md): no model, no scan used; nothing logged or stored ──
+    if (body.mode === "redact-plan") {
+      const wait = planLimiter.take(user.id);
+      if (wait !== null) {
+        const res = fail(429, "rate_limited", "Too many redaction requests. Please try again shortly.", { retryAfter: wait });
+        res.headers.set("Retry-After", String(wait));
+        return res;
+      }
+      return json(await redactPlan(body.lines, pii));
+    }
+    // A redacted photo's labels are trusted only when this server places the same ones in its OCR text; otherwise
+    // the device plans again (a deploy between the two calls, or other text). Before any reservation: nothing is used.
+    if (body.redaction && await redactionDigest(body.ocrText!, pii) !== body.redaction.digest) {
+      return fail(409, "REDACTION_STALE", "The photo's redaction is out of date. Please try again.");
     }
     if (!config.anthropicKey) {
       return jsonError(500, "ANTHROPIC_API_KEY is not configured on the server");
@@ -145,7 +169,7 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
     if (!q.allowed) return denied(q);
 
     const run = <B>(spec: ModeSpec<B>, mode: B) =>
-      scanWithMode(store, user.id, q, mode, config.anthropicKey, fetcher, spec, { knownNames: user.knownNames });
+      scanWithMode(store, user.id, q, mode, config.anthropicKey, fetcher, spec, pii);
     if (body.mode === "bill") return await run(BILL_MODE, body);
     if (body.mode === "booking") return await run(BOOKING_MODE, body);
     return await run(GROCERY_MODE, body);

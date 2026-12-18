@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.network.inbox
 import com.mwbm.clearlist.core.network.HttpResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -26,6 +27,10 @@ import kotlin.coroutines.cancellation.CancellationException
  * still keeps is downloaded through its signed link (valid 600 seconds, so right after its page) into `originals/` of one zip beside
  * the JSON and a short README. The signed links themselves are dropped before anything is written, and nothing here logs the export's
  * content or a link. The zip is handed to the share sheet and its folder removed when the sheet closes.
+ *
+ * GDPR sweep E-01, "Download My Data": the export first pages `clearlist_account_export` (API_CONTRACT §12) into
+ * `clearlist-account-export.json`, then adds the inbox files above when the account has the inbox. A server without the RPC
+ * (`404 PGRST202`, before the migration) gets today's inbox-only zip, and the README says the account data isn't there yet.
  *
  * Delete calls `inbox_delete_my_data()` (migration 20261218120300), then clears this device's inbox data. It never touches the lists and
  * trips the inbox already filed into. If the server call fails, the device's copy stays, so the person can try again.
@@ -60,6 +65,40 @@ public class InboxExportApi(
         return obj
     }
 
+    /**
+     * One page of the account export (`clearlist_account_export`, API_CONTRACT §12). A server without the migration answers
+     * `404 PGRST202`: that is [AccountExportUnavailable], not a failure.
+     */
+    public suspend fun accountPage(
+        cursor: String?,
+        limit: Int,
+    ): JsonObject {
+        val reply =
+            try {
+                transport.rpc(
+                    "clearlist_account_export",
+                    buildJsonObject {
+                        put("p_cursor", cursor?.let { JsonPrimitive(it) } ?: JsonNull)
+                        put("p_limit", limit)
+                    },
+                )
+            } catch (e: Throwable) {
+                throw InboxApiError.from(e)
+            }
+        if (reply.status == 404 && errorCode(reply.body) == "PGRST202") {
+            throw AccountExportUnavailable()
+        }
+        if (reply.status !in 200..299) throw InboxApiError.from(reply.status, reply.body)
+        val obj = runCatching { Json.parseToJsonElement(reply.body) as? JsonObject }.getOrNull()
+        if (obj == null || obj["sections"] !is JsonObject) throw InboxApiError.Malformed
+        return obj
+    }
+
+    private fun errorCode(body: String): String? {
+        val code = runCatching { (Json.parseToJsonElement(body) as? JsonObject)?.get("code") }.getOrNull()
+        return (code as? JsonPrimitive)?.contentOrNull
+    }
+
     /** Removes the person's server-side inbox data (`inbox_delete_my_data`). */
     public suspend fun deleteMyData() {
         val reply =
@@ -69,6 +108,72 @@ public class InboxExportApi(
                 throw InboxApiError.from(e)
             }
         if (reply.status !in 200..299) throw InboxApiError.from(reply.status, reply.body)
+    }
+}
+
+/** The account export is not on this server yet (`PGRST202`, before the migration is applied). */
+public class AccountExportUnavailable : Exception("clearlist_account_export is not on this server")
+
+/** Pages `clearlist_account_export` and joins the pages into one document. */
+public object AccountExportBuilder {
+    public const val PAGE_SIZE: Int = 500
+
+    /** A stop against a server that never ends the list. */
+    public const val MAX_PAGES: Int = 2000
+
+    /** [inboxEnabled]: the account has the Smart Inbox (a beta row, or imports), so the inbox export is part of the download. */
+    public class Built(
+        public val json: ByteArray,
+        public val pages: Int,
+        public val rows: Int,
+        public val inboxEnabled: Boolean,
+    )
+
+    private val PRETTY = Json { prettyPrint = true }
+
+    /** Every page, joined: sections' rows are appended in page order, unknown sections kept, `account` from the first page. */
+    public suspend fun build(api: InboxExportApi): Built {
+        var cursor: String? = null
+        var first = JsonObject(emptyMap())
+        val sections = LinkedHashMap<String, ArrayList<JsonElement>>()
+        var rows = 0
+        for (page in 0 until MAX_PAGES) {
+            val obj = api.accountPage(cursor, PAGE_SIZE)
+            if (page == 0) first = obj
+            for ((name, value) in (obj["sections"] as? JsonObject).orEmpty().entries.sortedBy { it.key }) {
+                val list = value as? JsonArray ?: continue
+                sections.getOrPut(name) { ArrayList() }.addAll(list)
+                rows += list.size
+            }
+            if ((obj["more"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull != true) {
+                val account = first["account"] ?: JsonNull
+                val document =
+                    JsonObject(
+                        mapOf(
+                            "v" to (first["v"] ?: JsonPrimitive(1)),
+                            "generated_at" to (first["generated_at"] ?: JsonPrimitive(Instant.now().toString())),
+                            "user_id" to (first["user_id"] ?: JsonNull),
+                            "account" to account,
+                            "sections" to JsonObject(sections.mapValues { JsonArray(it.value) }),
+                        ),
+                    )
+                val json = PRETTY.encodeToString(JsonObject.serializer(), document).toByteArray(Charsets.UTF_8)
+                return Built(json, page + 1, rows, inboxEnabled(account))
+            }
+            // The next cursor must move, or the loop would never end.
+            val next = (obj["cursor"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            if (next.isNullOrEmpty() || next == cursor) throw InboxApiError.Malformed
+            cursor = next
+        }
+        throw InboxApiError.Malformed
+    }
+
+    public fun inboxEnabled(account: JsonElement): Boolean {
+        val obj = account as? JsonObject ?: return false
+        val beta = (obj["betas"] as? JsonObject)?.get("smart_inbox")
+        if (beta != null && beta !is JsonNull) return true
+        val imports = ((obj["inbox"] as? JsonObject)?.get("imports") as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 0.0
+        return imports > 0
     }
 }
 
@@ -276,16 +381,74 @@ public class InboxExportFiles(
         directory.deleteRecursively()
     }
 
+    /** What a download holds, for its README (iOS `InboxExportFiles.Parts`). */
+    public data class Parts(
+        val account: Boolean = false,
+        val inbox: Boolean = true,
+        /** The server has no account export yet (`PGRST202`), so only the inbox files are here. */
+        val accountUnavailable: Boolean = false,
+        val missing: List<InboxExportMissing> = emptyList(),
+    )
+
     public companion object {
         public const val FOLDER_PREFIX: String = "clearlist-inbox-export-"
         public const val JSON_NAME: String = "clearlist-smart-inbox-export.json"
         public const val README_NAME: String = "README.txt"
 
-        /** The folder the zip holds (and so the zip's own name). */
-        public const val CONTENT_NAME: String = "ClearList Smart Inbox export"
+        public const val ACCOUNT_JSON_NAME: String = "clearlist-account-export.json"
+
+        /** The folder the zip holds (and so the zip's own name). OWNER REVIEW: name of the download. */
+        public const val CONTENT_NAME: String = "ClearList data export"
         public const val ZIP_NAME: String = "$CONTENT_NAME.zip"
 
-        /** One short note that travels with the file. [missing] adds the originals that couldn't be included. */
+        /** One short note that travels with the files, saying what each is. OWNER REVIEW: wording. */
+        public fun readme(parts: InboxExportFiles.Parts): String {
+            val text = StringBuilder("ClearList data export")
+            if (parts.account) {
+                text.append(
+                    "\n\nclearlist-account-export.json is plain JSON: a copy of the data ClearList holds for your account. " +
+                        "\"account\" is your profile, sign-in details, notification settings, devices (without their tokens), " +
+                        "plans and betas. \"sections\" holds your lists, trips, items, activity, bills, recipes, trip planning " +
+                        "and usage records, each as the rows stored for you. Other people appear only where you already see them on your own rows.",
+                )
+            }
+            if (parts.accountUnavailable) {
+                text.append(
+                    "\n\nYour account data (lists, items, bills and so on) isn't included, because ClearList's server " +
+                        "can't produce it yet. " +
+                        "Only your Smart Inbox data is here. Download again later to get the rest.",
+                )
+            }
+            if (parts.inbox) {
+                text.append(
+                    "\n\nclearlist-smart-inbox-export.json is plain JSON: the Smart Inbox data ClearList holds for your " +
+                        "account, which is what you sent, what ClearList read from it, what it proposed and what you decided, " +
+                        "your Smart Inbox settings and the rules it learned. \"imports\" lists everything you sent. " +
+                        "\"originals\" lists the files ClearList still keeps. Each one " +
+                        "saved here has a \"file\" path inside the \"originals\" folder next to it.\n\n" +
+                        "Records already filed into your lists and trips are not part of the Smart Inbox file; they are in the account file.",
+                )
+            }
+            text.append(
+                "\n\nKeep these files somewhere private. They can contain personal details" +
+                    (if (parts.inbox) ", the full text of what you sent and your original files." else "."),
+            )
+            appendMissing(text, parts.missing)
+            return text.toString()
+        }
+
+        private fun appendMissing(
+            text: StringBuilder,
+            missing: List<InboxExportMissing>,
+        ) {
+            if (missing.isEmpty()) return
+            text.append(
+                "\n\nOriginals not included (${missing.size}). Each is marked \"not_included\" in the JSON. Download again later to try once more.\n",
+            )
+            for (item in missing) text.append("\n- import ${item.importId}, attachment ${item.attachmentId}: ${item.reason.text}")
+        }
+
+        /** The inbox-only note (before the account export existed). [missing] adds the originals that couldn't be included. */
         public fun readme(missing: List<InboxExportMissing> = emptyList()): String {
             val text =
                 StringBuilder(
@@ -299,12 +462,7 @@ public class InboxExportFiles(
                         "Records already filed into your lists and trips are not part of this file; they stay in ClearList.\n\n" +
                         "Keep this file somewhere private. It can contain the full text of what you sent, and your original files.",
                 )
-            if (missing.isNotEmpty()) {
-                text.append(
-                    "\n\nOriginals not included (${missing.size}). Each is marked \"not_included\" in the JSON. Export again later to try once more.\n",
-                )
-                for (item in missing) text.append("\n- import ${item.importId}, attachment ${item.attachmentId}: ${item.reason.text}")
-            }
+            appendMissing(text, missing)
             return text.toString()
         }
 
@@ -315,6 +473,21 @@ public class InboxExportFiles(
             base: File,
             build: suspend (zip: ZipOutputStream, prefix: String) -> InboxExportBuilder.Built,
         ): Pair<InboxExportFiles, InboxExportBuilder.Built> {
+            val (files, built) = writeDownload(base, accountJson = null, accountUnavailable = false) { zip, prefix -> build(zip, prefix) }
+            return files to built!!
+        }
+
+        /**
+         * The whole download: [accountJson] (when the account export came) and what [build] gives for the inbox (null for an
+         * account without it), with a README that says what is there. With neither [accountJson] nor [accountUnavailable] the
+         * README is the inbox-only note.
+         */
+        public suspend fun writeDownload(
+            base: File,
+            accountJson: ByteArray?,
+            accountUnavailable: Boolean,
+            build: suspend (zip: ZipOutputStream, prefix: String) -> InboxExportBuilder.Built?,
+        ): Pair<InboxExportFiles, InboxExportBuilder.Built?> {
             val directory = File(base, FOLDER_PREFIX + UUID.randomUUID())
             if (!directory.mkdirs()) throw IOException("couldn't make $directory")
             try {
@@ -323,11 +496,32 @@ public class InboxExportFiles(
                 val built =
                     ZipOutputStream(zip.outputStream().buffered()).use { out ->
                         val built = build(out, prefix)
-                        out.putNextEntry(ZipEntry(prefix + JSON_NAME))
-                        out.write(built.json)
-                        out.closeEntry()
+                        if (accountJson != null) {
+                            out.putNextEntry(ZipEntry(prefix + ACCOUNT_JSON_NAME))
+                            out.write(accountJson)
+                            out.closeEntry()
+                        }
+                        if (built != null) {
+                            out.putNextEntry(ZipEntry(prefix + JSON_NAME))
+                            out.write(built.json)
+                            out.closeEntry()
+                        }
+                        val missing = built?.missing.orEmpty()
+                        val note =
+                            if (accountJson == null && !accountUnavailable) {
+                                readme(missing)
+                            } else {
+                                readme(
+                                    InboxExportFiles.Parts(
+                                        account = accountJson != null,
+                                        inbox = built != null,
+                                        accountUnavailable = accountUnavailable,
+                                        missing = missing,
+                                    ),
+                                )
+                            }
                         out.putNextEntry(ZipEntry(prefix + README_NAME))
-                        out.write(readme(built.missing).toByteArray(Charsets.UTF_8))
+                        out.write(note.toByteArray(Charsets.UTF_8))
                         out.closeEntry()
                         built
                     }
@@ -379,14 +573,23 @@ public class InboxDataModel(
         try {
             InboxExportFiles.removeStale(tempDirectory)
             tempDirectory.mkdirs()
+            // The account export first; a server without it (PGRST202) falls back to the inbox-only download.
+            val account =
+                try {
+                    AccountExportBuilder.build(api)
+                } catch (_: AccountExportUnavailable) {
+                    null
+                }
+            val withInbox = account?.inboxEnabled ?: true
             val (files, built) =
-                InboxExportFiles.write(
-                    tempDirectory,
-                ) { zip, prefix -> InboxExportBuilder.build(api, originals, zip, prefix) }
+                InboxExportFiles.writeDownload(tempDirectory, account?.json, accountUnavailable = account == null) { zip, prefix ->
+                    if (withInbox) InboxExportBuilder.build(api, originals, zip, prefix) else null
+                }
             shareFiles = files
-            if (built.missing.isNotEmpty()) {
+            val missing = built?.missing.orEmpty()
+            if (missing.isNotEmpty()) {
                 isFailure = true
-                message = missingNote(built.missing.size)
+                message = missingNote(missing.size)
             }
         } catch (e: CancellationException) {
             throw e

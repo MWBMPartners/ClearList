@@ -85,12 +85,20 @@ export const RECEIPT_SCHEMA = {
   additionalProperties: false,
 };
 
-/** The photo (with any OCR text as a supplement) or the OCR text alone: grocery and bill content. */
-export function photoOrOcr(body: { imageBase64?: string; ocrText?: string }, supplement: string, intro: string): unknown {
+/** The OCR supplement's heading when the device redacted the photo (docs/gdpr/IMAGE_REDACTION.md): what the black boxes
+ *  and their labels are. The system prompts stay as they are. */
+export const REDACTED_SUPPLEMENT = "Black boxes in the photo hide personal details. A label in a box, such as ⟦REF_1⟧ " +
+  "(or •••• 1234 for a card), stands for the value it hides. The photo's on-device OCR text follows, with the same " +
+  "labels in the same places: use it for any unclear or hidden region. Where a hidden value belongs in your answer, " +
+  "copy its label exactly, brackets included. Never invent one.";
+
+/** The photo (with any OCR text as a supplement) or the OCR text alone: grocery and bill content. A redacted photo's
+ *  supplement says what its boxes are. */
+export function photoOrOcr(body: { imageBase64?: string; ocrText?: string; redaction?: unknown }, supplement: string, intro: string): unknown {
   return body.imageBase64
     ? [
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: body.imageBase64 } },
-      ...(body.ocrText ? [{ type: "text", text: `${supplement}\n\n${body.ocrText}` }] : []),
+      ...(body.ocrText ? [{ type: "text", text: `${body.redaction ? REDACTED_SUPPLEMENT : supplement}\n\n${body.ocrText}` }] : []),
     ]
     : `${intro}\n\n${body.ocrText}`;
 }

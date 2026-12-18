@@ -22,6 +22,12 @@
  *        "today": "YYYY-MM-DD" (required), "locale"?: "en-GB", "tripStart"?/"tripEnd"?: "YYYY-MM-DD" (together) }
  *       (a booking, ticket or confirmation email to add to a trip; one of the same 4 scans, refunded on failure)
  *
+ *   or { "mode": "redact-plan", "version": 1, "lines": ["OCR line", …] }  (docs/gdpr/IMAGE_REDACTION.md)
+ *       the spans of the device's OCR lines to paint over before it sends a photo. No model call and no scan used;
+ *       nothing logged or stored; 30 a minute per account (429 rate_limited).
+ *   Any photo scan may add "ocrText" (the same lines joined by "\n") and "redaction": { "version": 1, "digest": "<plan digest>" }
+ *       when the device painted the plan over the photo. Booking mode reads ocrText only then.
+ *
  * RESPONSE 200
  *   { "receipt": { ... },
  *     "scansUsedToday": <AI scans this month>, "scansRemaining": 3,
@@ -34,16 +40,18 @@
  *     end: { date, time, place } | null, costMinor, currency, details }], truncated },
  *     "freeScansRemaining", "freeScansPerMonth", "resetsAt" }  (place: { name, address, city, country, code, timeZone };
  *     every optional value is null when absent; at most 20 entries; no links, international phone numbers, emails or card numbers)
+ *   redact-plan: { "version": 1, "spans": [{ line, start, end, kind, label, draw: "label" | "fill" }], "digest": "<32 hex>" }
  *
  * ERRORS
  *   401 missing or invalid JWT
  *   402 the month's scans are used: { error, code: "scan_limit",
  *       freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt }
  *   403 account unavailable (deletion pending or deleted)
+ *   409 REDACTION_STALE: the photo's plan digest isn't this server's for its OCR text (before any reservation; plan again)
  *   413/422 invalid request (before any reservation)
  *   413 booking mode: a PDF over 100,000 input tokens, code PDF_TOO_LONG (refunded)
  *   422 Claude declined to read the receipt, or found no bill lines or booking in it (refunded)
- *   429 20 failed attempts in a rolling 24 h
+ *   429 20 failed attempts in a rolling 24 h; redact-plan: rate_limited, with Retry-After
  *   502/504 Anthropic error or unusable reply (refunded)
  *   500 unexpected internal error
  */
