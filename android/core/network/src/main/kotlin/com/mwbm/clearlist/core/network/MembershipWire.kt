@@ -109,6 +109,12 @@ public data class MembersState(
     /** Who would take over if the owner left now; null when nobody could. Never computed on the device. */
     val successorId: UUID?,
     val members: List<MembersStateMember>,
+    /** The list is a group's root (docs/groups/DESIGN.md §3.1 11): its members are the whole group's. */
+    val isGroup: Boolean = false,
+    /** For a grouped list, its group's id when the caller has a role there; null otherwise (a list-only member never sees it, D8). */
+    val groupId: UUID? = null,
+    /** For a grouped list, the people who reach it through the group, by name and role ("Through {group}"). */
+    val groupMembers: List<MembersStateMember> = emptyList(),
 ) {
     public fun member(userId: String?): MembersStateMember? = members.firstOrNull { it.userId == userId?.lowercase() }
 
@@ -287,8 +293,9 @@ public object MembershipWire {
         val obj = objectOf(body)
         val listId = id(obj["listId"]) ?: bad("listId")
         val ownerId = id(obj["ownerId"]) ?: bad("ownerId")
-        val members =
-            (obj["members"] as? JsonArray).orEmpty().mapNotNull { element ->
+
+        fun people(key: String): List<MembersStateMember> =
+            (obj[key] as? JsonArray).orEmpty().mapNotNull { element ->
                 val row = element as? JsonObject ?: return@mapNotNull null
                 val userId = id(row["userId"]) ?: return@mapNotNull null
                 MembersStateMember(
@@ -299,6 +306,7 @@ public object MembershipWire {
                     isAdmin = flag(row["isAdmin"]),
                 )
             }
+        val members = people("members")
         return MembersState(
             listId = listId,
             ownerId = ownerId,
@@ -309,6 +317,9 @@ public object MembershipWire {
             canTransfer = flag(obj["canTransfer"]),
             successorId = id(obj["successorId"]),
             members = members,
+            isGroup = flag(obj["isGroup"]),
+            groupId = id(obj["groupId"]),
+            groupMembers = people("groupMembers"),
         )
     }
 
