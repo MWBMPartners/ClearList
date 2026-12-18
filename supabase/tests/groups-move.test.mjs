@@ -89,6 +89,13 @@ test("every refusal of D13: trip, stop, group, children, other group, not a grou
     refused(assert, await add(f, O, G, G2), "23514", ...tree("group_top_level"));
     refused(assert, await add(f, O, G, T2), "23514", ...tree("has_children"));
     refused(assert, await add(f, O, G2, A), "23514", ...tree("in_other_group"));
+    // Into someone else's group, where Olive is an admin: refused before any handover could take A out of G.
+    const G3 = id(293);
+    await f.db.query("INSERT INTO grocery_lists(id,user_id,name,layout) VALUES ($1,$2,'Gail''s group','group')", [G3, GA]);
+    await f.db.query("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'owner','Gail'),($1,$3,'editor','Olive')", [G3, GA, O]);
+    await f.db.query("INSERT INTO trip_admins(trip_id,user_id,granted_by) VALUES ($1,$2,$3)", [G3, O, GA]);
+    refused(assert, await add(f, O, G3, A), "23514", ...tree("in_other_group"));
+    assert.deepEqual(await f.row("grocery_lists", A, "user_id, group_id"), { user_id: O, group_id: G });
     refused(assert, await add(f, O, A, Q), "23514", ...tree("not_a_group"));
     // Bills (live or deleted) pin a list: bill access follows list access.
     await f.db.query("INSERT INTO bills(id,list_id,created_by,source,currency,merchant,deleted_at) VALUES (gen_random_uuid(),$1,$2,'manual','GBP','Old',now())", [P, O]);
@@ -199,7 +206,11 @@ test("deleting a group keeps its lists (they leave it); deleting them first dele
     // Group-only members lost A; its own members kept it.
     assert.equal(await reads(f, GE, A), false);
     assert.equal(await reads(f, LE, A), true);
-    // Moving into a deleted group is refused.
+    // Moving into a deleted group is refused; a list a device created there offline is kept, outside the group.
     refused(assert, await add(f, O, G, Q), "23514", /^clearlist_tree: /, "group_missing");
+    refused(assert, await f.attempt(O, "UPDATE grocery_lists SET group_id=$2 WHERE id=$1", [Q, G]), "23514", /^clearlist_tree: /, "group_missing");
+    const offline = id(295);
+    assert.deepEqual((await f.attempt(O, "INSERT INTO grocery_lists(id,user_id,name,group_id) VALUES ($1,$2,'Offline',$3) RETURNING group_id", [offline, O, G])).rows,
+      [{ group_id: null }]);
   } finally { await f.db.close(); }
 });

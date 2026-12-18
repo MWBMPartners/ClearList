@@ -1012,6 +1012,12 @@ Delegated admins now exist on plain shared lists and on groups (lead decision P2
 on any live top-level list outside a group), and a new join is refused once a list or group has 50
 memberships (P3; nobody already on one is removed).
 
+Before the push, in staging (two sessions, the races PGlite can't stage): a tick and a removal of one item at
+once, in both orders (the outcome must be one of the two serial ones: `item-rules.test.mjs`, "race safety"); a
+group's transfer racing a member's change on one of its lists; a list moved into a group while the group's rules
+change. Each must end with one owner per group (`SELECT g.id FROM grocery_lists g JOIN grocery_lists l ON l.group_id
+= g.id WHERE l.user_id <> g.user_id;` returns nothing) and no deadlock left unresolved.
+
 Rollback: none needed for the apps (every change is additive for them). To stop the purge only:
 `SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'purge-item-history';`.
 

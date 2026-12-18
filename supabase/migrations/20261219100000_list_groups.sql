@@ -139,8 +139,9 @@ GRANT EXECUTE ON FUNCTION public.clearlist_set_rsvp(uuid, text) TO authenticated
 -- 5. A list in a group is never a trip or a stop.
 -- 6. Its group is a live top-level group of the same owner (a handover writing the whole group at once names
 --    it in clearlist.owner_transfer).
--- 7. On a move (an INSERT, or group_id changed): not straight from another group, not into a deleted group,
---    not with stops, not with bills (UPDATE), and at most 50 live lists per group.
+-- 7. On a move (an INSERT, or group_id changed): not straight from another group, not into a deleted group (an
+--    INSERT there is kept outside the group instead), not with stops, not with bills (UPDATE), and at most 50
+--    live lists per group.
 -- A client's move out of a group with bills is refused too (clearlist_group_remove_list checks it itself).
 -- Every refusal is 23514 'clearlist_tree: …' with a HINT, as the tree guard's: both apps drop the structure
 -- part of a refused write and snap back.
@@ -185,8 +186,10 @@ BEGIN
   IF NEW.parent_list_id IS NOT NULL OR NEW.layout IS NOT DISTINCT FROM 'itinerary' THEN
     RAISE EXCEPTION 'clearlist_tree: a list in a group can''t be a trip or a stop' USING ERRCODE = '23514', HINT = 'in_group';
   END IF;
-  -- A handover writes the group and its lists in one statement, in no set order: nothing to check.
-  IF NOT v_moved AND current_setting('clearlist.owner_transfer', true) IS NOT DISTINCT FROM NEW.group_id::text THEN
+  -- Staying in its group with the same owner: nothing more to check (and the group row isn't locked). A handover
+  -- writes the group and its lists in one statement, in no set order: nothing to check either.
+  IF NOT v_moved AND (v_owner IS NOT DISTINCT FROM OLD.user_id
+                      OR current_setting('clearlist.owner_transfer', true) IS NOT DISTINCT FROM NEW.group_id::text) THEN
     RETURN NEW;
   END IF;
 
@@ -205,6 +208,12 @@ BEGIN
       RAISE EXCEPTION 'clearlist_tree: take the list out of its group first' USING ERRCODE = '23514', HINT = 'in_other_group';
     END IF;
     IF v_group.deleted_at IS NOT NULL THEN
+      -- A row a device created offline in a group deleted meanwhile (or re-sends after that) is kept, outside the
+      -- group, as the group's delete left its other lists. Moving an existing list in is refused.
+      IF TG_OP = 'INSERT' THEN
+        NEW.group_id := NULL;
+        RETURN NEW;
+      END IF;
       RAISE EXCEPTION 'clearlist_tree: the group is gone' USING ERRCODE = '23514', HINT = 'group_missing';
     END IF;
     IF EXISTS (SELECT 1 FROM public.grocery_lists c WHERE c.parent_list_id = NEW.id) THEN
@@ -920,6 +929,10 @@ BEGIN
   END IF;
   IF v_list.deleted_at IS NOT NULL THEN
     RAISE EXCEPTION 'clearlist_tree: the list was deleted' USING ERRCODE = '23514', HINT = 'deleted';
+  END IF;
+  -- Checked before the handover, which would take a grouped list out of its group.
+  IF v_list.group_id IS NOT NULL THEN
+    RAISE EXCEPTION 'clearlist_tree: take the list out of its group first' USING ERRCODE = '23514', HINT = 'in_other_group';
   END IF;
 
   IF v_group.user_id <> v_uid THEN
