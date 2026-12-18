@@ -141,7 +141,8 @@ public class InboxAppCapture(
                 tooLarge += 1
                 continue
             }
-            inputs += InboxShareInput.Stream(item.name ?: item.file.name, item.mimeType) { runCatching { item.file.inputStream() }.getOrNull() }
+            inputs +=
+                InboxShareInput.Stream(item.name ?: item.file.name, item.mimeType) { runCatching { item.file.inputStream() }.getOrNull() }
         }
         val report =
             InboxShareCapture(

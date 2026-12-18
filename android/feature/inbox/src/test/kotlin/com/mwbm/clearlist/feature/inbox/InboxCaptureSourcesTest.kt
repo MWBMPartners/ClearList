@@ -33,19 +33,21 @@ class InboxCaptureSourcesTest {
 
     @Test
     fun `the results lines are the iOS ones`() {
-        for (line in
-            listOf(
-                InboxAppResult.SMART_FILING_OFF,
-                InboxAppResult.SIGN_IN,
-                InboxAppResult.UNAVAILABLE,
-                InboxAppResult.TOO_LARGE,
-                InboxAppResult.UNSUPPORTED,
-                InboxAppResult.FAILED,
-                "Saved on device.",
-                "Saved \\(savedCount) items on device.",
-                " ClearList sends \\(savedCount == 1 ? \"it\" : \"them\") when it can.",
-                " \\(missed) not saved.",
-            )) {
+        for (
+        line in
+        listOf(
+            InboxAppResult.SMART_FILING_OFF,
+            InboxAppResult.SIGN_IN,
+            InboxAppResult.UNAVAILABLE,
+            InboxAppResult.TOO_LARGE,
+            InboxAppResult.UNSUPPORTED,
+            InboxAppResult.FAILED,
+            "Saved on device.",
+            "Saved \\(savedCount) items on device.",
+            " ClearList sends \\(savedCount == 1 ? \"it\" : \"them\") when it can.",
+            " \\(missed) not saved.",
+        )
+        ) {
             assertTrue(line, (result + outbox).contains(line))
         }
     }

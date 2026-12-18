@@ -274,7 +274,10 @@ public class InboxShareCapture(
          * bytes then decide). The in-app capture ([InboxAppCapture]) turns every other type away, text included.
          */
         internal fun takesFileType(declared: String): Boolean =
-            fileMime(declared) != null || declared.isEmpty() || declared == "application/octet-stream" || declared == "*/*" ||
+            fileMime(declared) != null ||
+                declared.isEmpty() ||
+                declared == "application/octet-stream" ||
+                declared == "*/*" ||
                 declared == "image/*"
 
         /** A file's type from its first bytes, for a sender that gave no usable one (the server checks them again). */

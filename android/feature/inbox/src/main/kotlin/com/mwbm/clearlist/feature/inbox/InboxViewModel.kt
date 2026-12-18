@@ -9,9 +9,6 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
-import com.mwbm.clearlist.core.data.inbox.InboxOutbox
-import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
-import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxCheckInputBuilder
 import com.mwbm.clearlist.core.data.inbox.InboxChecks
@@ -21,14 +18,17 @@ import com.mwbm.clearlist.core.data.inbox.InboxFinding
 import com.mwbm.clearlist.core.data.inbox.InboxHeadsUpDismissals
 import com.mwbm.clearlist.core.data.inbox.InboxListChoices
 import com.mwbm.clearlist.core.data.inbox.InboxListMatcher
+import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReports
+import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
+import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow

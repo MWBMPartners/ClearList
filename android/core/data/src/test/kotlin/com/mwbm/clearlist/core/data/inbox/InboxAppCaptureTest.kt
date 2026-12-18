@@ -29,7 +29,9 @@ class InboxAppCaptureTest {
         directory: File,
         name: String,
         vararg tail: Int,
-    ) = File(directory, name).also { file -> file.writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, *tail.map { it.toByte() }.toByteArray())) }
+    ) = File(directory, name).also { file ->
+        file.writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, *tail.map { it.toByte() }.toByteArray()))
+    }
 
     /** The files a reader was asked about, by their bytes (the reader sees the outbox's own copy). */
     private class ReadLog(
@@ -81,7 +83,12 @@ class InboxAppCaptureTest {
         runBlocking {
             val box = outbox()
             val picks = directory("picks")
-            val big = File(picks, "big.pdf").also { java.io.RandomAccessFile(it, "rw").use { f -> f.setLength(InboxOutbox.MAX_FILE_BYTES + 1) } }
+            val big =
+                File(picks, "big.pdf").also {
+                    java.io.RandomAccessFile(it, "rw").use { f ->
+                        f.setLength(InboxOutbox.MAX_FILE_BYTES + 1)
+                    }
+                }
             val small = png(picks, "small.png", 1)
             val reader = ReadLog()
             val result =
@@ -96,7 +103,14 @@ class InboxAppCaptureTest {
     @Test
     fun `the launch sweep removes leftover captures and only those`() {
         val directory = directory("inbox-sweep")
-        for (name in listOf("inbox-photo-1.jpg", "inbox-scan-2.jpg", "inbox-file-3.pdf", "other.txt")) File(directory, name).writeBytes(byteArrayOf(1))
+        for (name in listOf(
+            "inbox-photo-1.jpg",
+            "inbox-scan-2.jpg",
+            "inbox-file-3.pdf",
+            "other.txt",
+        )) {
+            File(directory, name).writeBytes(byteArrayOf(1))
+        }
         InboxCaptureTemp.sweep(directory)
         assertEquals(listOf("other.txt"), directory.list()!!.toList())
     }
@@ -117,7 +131,12 @@ class InboxAppCaptureTest {
     fun `smart filing off saves nothing`() =
         runBlocking {
             val box = outbox()
-            val result = InboxAppCapture(box, { "alice" }, { false }).save(listOf(InboxAppFile(File("/nonexistent.png"), null, "image/png")))
+            val result =
+                InboxAppCapture(
+                    box,
+                    { "alice" },
+                    { false },
+                ).save(listOf(InboxAppFile(File("/nonexistent.png"), null, "image/png")))
             assertTrue(result.smartFilingOff && result.savedCount == 0)
             assertTrue(box.pendingUpload("alice").isEmpty())
         }
