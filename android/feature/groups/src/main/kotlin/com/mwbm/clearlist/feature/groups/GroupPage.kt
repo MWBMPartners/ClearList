@@ -1,0 +1,173 @@
+package com.mwbm.clearlist.feature.groups
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormActionRow
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.ListMarker
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListType
+import java.util.UUID
+
+/** A list inside the group as the group page shows it: its mark, name and what's left to get. */
+public data class GroupPageList(
+    val id: UUID,
+    val name: String,
+    val emoji: String,
+    val listType: ListType,
+    val accentColorHex: String,
+    val remaining: Int,
+)
+
+/** What the group page shows (§5.3 3). */
+public data class GroupPageState(
+    val group: ClearList,
+    val lists: List<GroupPageList>,
+    /** Members' names when the group is shared (the People row says how many). */
+    val memberNames: List<String> = emptyList(),
+    val isShared: Boolean = false,
+    /** The person may add and remove lists, and share: the owner or an admin (D13). */
+    val canManage: Boolean = true,
+    /** Items on the group root itself (D4): shown only when there are some. */
+    val otherItems: List<String> = emptyList(),
+    val rulesPresetName: String,
+)
+
+/**
+ * The group page (§5.3 3): its lists with "New list in this group", People (when shared), List Rules and Share, then "Other items"
+ * only when there are some. Opening a list, a list's menu and the group feed are the host's.
+ */
+@Composable
+public fun GroupPage(
+    state: GroupPageState,
+    onDone: () -> Unit,
+    onOpenList: (UUID) -> Unit,
+    onNewList: () -> Unit,
+    onAddLists: () -> Unit,
+    onRemoveList: (UUID) -> Unit,
+    onPeople: () -> Unit,
+    onRules: () -> Unit,
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClearlistTheme.colors
+    GroupsPage(
+        title = state.group.name,
+        modifier = modifier.testTag("group-page"),
+        trailing = { BarButton(stringResource(R.string.groups_done), onDone, bold = true) },
+    ) {
+        SectionLabel(stringResource(R.string.groups_page_lists))
+        Column {
+            val rows = state.lists.size + if (state.canManage) 2 else 0
+            if (state.lists.isEmpty()) Footnote(stringResource(R.string.groups_empty_card))
+            state.lists.forEachIndexed { index, list ->
+                FormRow(
+                    FormRowPosition.of(index, rows),
+                    Modifier.clickable(role = Role.Button) { onOpenList(list.id) }.testTag("group-list-${list.id}"),
+                    separatorStart = 16.dp + 30.dp + 12.dp,
+                ) {
+                    ListMarker(list.accentColorHex, list.emoji, list.listType, size = 30.dp)
+                    BasicText(list.name, Modifier.weight(1f).padding(start = 12.dp), style = formBody(colors.text), maxLines = 1)
+                    if (list.remaining > 0) BasicText(list.remaining.toString(), style = formBody(formSecondaryText()))
+                    Box(Modifier.padding(start = 8.dp)) { Symbol("chevron.right", 17f, formTertiaryLabel()) }
+                }
+            }
+            if (state.canManage) {
+                FormActionRow(
+                    FormRowPosition.of(state.lists.size, rows),
+                    stringResource(R.string.groups_page_new_list),
+                    onNewList,
+                    Modifier.testTag("group-new-list"),
+                    symbol = "plus",
+                )
+                FormActionRow(
+                    FormRowPosition.of(state.lists.size + 1, rows),
+                    stringResource(R.string.groups_page_add_lists),
+                    onAddLists,
+                    Modifier.testTag("group-add-lists"),
+                    symbol = "square.on.square",
+                )
+            }
+        }
+
+        Column(Modifier.padding(top = 24.dp)) {
+            val rows = if (state.isShared) 3 else 2
+            var index = 0
+            if (state.isShared) {
+                FormActionRow(
+                    FormRowPosition.of(index++, rows),
+                    stringResource(R.string.groups_page_people),
+                    onPeople,
+                    Modifier.testTag("group-people"),
+                    symbol = "person.2",
+                    value = state.memberNames.size.toString(),
+                    chevron = true,
+                )
+            }
+            FormActionRow(
+                FormRowPosition.of(index++, rows),
+                stringResource(R.string.groups_page_rules),
+                onRules,
+                Modifier.testTag("group-rules"),
+                symbol = "slider.horizontal.3",
+                value = state.rulesPresetName,
+                chevron = true,
+            )
+            FormActionRow(
+                FormRowPosition.of(index, rows),
+                stringResource(R.string.groups_page_share),
+                onShare,
+                Modifier.testTag("group-share"),
+                symbol = "square.and.arrow.up",
+            )
+        }
+        if (state.otherItems.isNotEmpty()) {
+            SectionLabel(stringResource(R.string.groups_page_other_items))
+            Column {
+                state.otherItems.forEachIndexed { index, name ->
+                    FormRow(FormRowPosition.of(index, state.otherItems.size)) {
+                        BasicText(name, Modifier.weight(1f), style = formBody(colors.text), maxLines = 1)
+                    }
+                }
+            }
+            Footnote(stringResource(R.string.groups_page_other_items_footer))
+        }
+        Footnote(
+            pluralStringResource(R.plurals.groups_list_count, state.lists.size, state.lists.size),
+            Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/** A list's count line under the cards: exposed so Home and the group page say it the same way. */
+@Composable
+public fun groupCountText(count: Int): String = pluralStringResource(R.plurals.groups_list_count, count, count)
+
+@Composable
+internal fun MemberInitials(
+    names: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+        names.take(3).forEach { Initials(it, Modifier.size(22.dp), 22.dp) }
+    }
+}
