@@ -1,5 +1,21 @@
 # GDPR sweep: findings
 
+## Summary
+
+51 rows. Counted from each row's Status column as it stands on this branch. A status that reads "as 3P-04" or "as AI-08" takes the referenced row's status (fixed).
+
+| Status | Rows | high | medium | low-medium | low | info |
+| --- | --- | --- | --- | --- | --- | --- |
+| fixed | 39 | 5 | 17 | 2 | 15 | 0 |
+| open | 0 | 0 | 0 | 0 | 0 | 0 |
+| accepted | 5 | 0 | 0 | 0 | 4 | 1 |
+| owner | 7 | 1 | 2 | 0 | 3 | 1 |
+| **Total** | **51** | **6** | **19** | **2** | **22** | **2** |
+
+- Eight fixed rows still carry an owner step (DEV-01, DEV-02, DEV-06, DEV-08, 3P-04, AI-07, DB-05, DB-07). They count as fixed; the steps are in `docs/gdpr/OWNER_CHECKLIST.md`.
+- AI-06 counts as fixed for its names and addresses; its coordinates and opted-in flags are accepted.
+- The seven owner rows: WEB-01 (high); WEB-02 and DB-02 (medium); WEB-04, WEB-05 and DB-09 (low); DB-10 (info).
+
 One row per finding. Severity: **high** (personal data reaches a third party or survives erasure with no need), **medium** (more than the feature needs, or a right not fully met), **low** (hardening, wording). Status: open, fixed (commit), accepted (reason), owner (needs the owner's or a lawyer's answer).
 
 | Id | Surface | Severity | Finding | Status |
