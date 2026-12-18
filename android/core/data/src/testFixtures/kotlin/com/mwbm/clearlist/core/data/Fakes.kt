@@ -306,6 +306,26 @@ public class FakeBackend : SharedListBackend {
         return TreeRows(rows, SupabaseRest.isCompletePull(rows.size))
     }
 
+    /** Every group pull asked for: the group and the known ids. */
+    public val groupFetches: MutableList<Pair<UUID, List<UUID>>> = mutableListOf()
+
+    override suspend fun fetchGroupLists(
+        groupId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows {
+        reachable()
+        calls += "group"
+        groupFetches += groupId to knownIds
+        val group = groupId.toString()
+        val rows =
+            remoteLists.values
+                .filter {
+                    it.groupId?.lowercase() == group &&
+                        (it.deletedAt == null || knownIds.any { id -> id.toString() == it.id.lowercase() })
+                }.sortedBy { it.id.lowercase() }
+        return TreeRows(rows, SupabaseRest.isCompletePull(rows.size))
+    }
+
     override suspend fun fetchListRows(ids: List<UUID>): List<RemoteList> {
         reachable()
         calls += "listRows"

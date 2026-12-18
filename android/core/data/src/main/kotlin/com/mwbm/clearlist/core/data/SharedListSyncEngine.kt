@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.ItemActor
 import com.mwbm.clearlist.core.featureslogic.ItemRuleText
 import com.mwbm.clearlist.core.featureslogic.ItemRules
@@ -2177,12 +2178,32 @@ public class SharedListSyncEngine(
         reconcileAllRunner.run {
             withContext(AccountOperation(lease)) {
                 if (!isCurrentOperation()) return@withContext
-                importRemoteSharedLists()
+                val direct = importRemoteSharedLists()
                 if (!isCurrentOperation()) return@withContext
+                if (direct != null) {
+                    importGroupLists(direct)
+                    if (!isCurrentOperation()) return@withContext
+                }
                 rebuildSharedListCache()
                 // A tree is reconciled once, through its root (M5 §4.1).
                 for (rootId in sharedRootIds.toList()) reconcileUnit(rootId)
+                if (direct != null && isCurrentOperation()) revokeEndedGroupAccess(direct)
             }
+        }
+    }
+
+    /**
+     * Access through a group that ended (the group's copy was revoked by its pull): a list held only through it goes read-only and
+     * archived, as for any revocation. A list with a membership of its own in [direct] stays, at that role.
+     */
+    private suspend fun revokeEndedGroupAccess(direct: Map<UUID, ShareRole>) {
+        for (list in store.sharedLists(accountScope)) {
+            val groupId = list.groupId ?: continue
+            if (list.shareRole == ShareRole.REVOKED || list.shareRole == ShareRole.OWNER) continue
+            val group = store.list(groupId, accountScope) ?: continue
+            if (!group.isGroup || group.shareRole != ShareRole.REVOKED) continue
+            val own = direct[list.id]
+            if (own == null) handleRevocation(list.id) else setShareRole(own, list)
         }
     }
 
@@ -2192,24 +2213,27 @@ public class SharedListSyncEngine(
      * membership was granted again. A local list stays private unless it's
      * already shared.
      */
-    private suspend fun importRemoteSharedLists() {
-        if (!auth.isAuthenticated) return
+    private suspend fun importRemoteSharedLists(): Map<UUID, ShareRole>? {
+        if (!auth.isAuthenticated) return null
         val shares =
             try {
                 backend.fetchMyShares()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                return
+                return null
             }
-        if (!isCurrentOperation()) return
+        if (!isCurrentOperation()) return null
+        val direct = HashMap<UUID, ShareRole>()
         for (share in shares) {
             val listId = runCatching { UUID.fromString(share.listId) }.getOrNull() ?: continue
             val role = ShareRole.fromRaw(share.role) ?: ShareRole.EDITOR
+            direct[listId] = role
             val existing = store.list(listId, accountScope)
             if (existing != null && existing.shareRole != ShareRole.REVOKED) {
-                // Memberships exist only on a trip's root; its role is every stop's (M5 §4.7).
-                if (existing.isSharedRemotely) setTreeShareRole(role, existing)
+                // Memberships exist only on a trip's root; its role is every stop's (M5 §4.7). A grouped list's role is the higher of
+                // its own and its group's (D6), so a pass never lowers what the group gives.
+                if (existing.isSharedRemotely) setTreeShareRole(effectiveRole(existing, role), existing)
                 continue
             }
             val remote =
@@ -2221,7 +2245,7 @@ public class SharedListSyncEngine(
                     null
                 }
             if (remote == null || remote.deletedAt != null) continue
-            if (!isCurrentOperation()) return
+            if (!isCurrentOperation()) return null
             // A join or another pass may have created the copy meanwhile.
             val current = store.list(listId, accountScope)
             if (current != null) {
@@ -2240,6 +2264,96 @@ public class SharedListSyncEngine(
                     budget = ServerBounds.amount(remote.budget),
                 )
             activateSharedCopy(created, role, remote.userId, SyncedListMetadata.from(remote))
+        }
+        return direct
+    }
+
+    /**
+     * The higher of [direct] and the role the group gives [list] (D6): the group's copy here, when it is live. A list whose group
+     * can't be read here has only [direct].
+     */
+    private suspend fun effectiveRole(
+        list: ClearList,
+        direct: ShareRole?,
+    ): ShareRole {
+        val group = list.groupId?.let { store.list(it, accountScope) }?.takeIf { it.isGroup && it.shareRole != ShareRole.REVOKED }
+        return GroupLogic.higher(direct, group?.shareRole) ?: direct ?: ShareRole.EDITOR
+    }
+
+    /**
+     * A shared group's lists (docs/groups/DESIGN.md §5.2, §5.23): each live list in the group is imported as a shared copy with the
+     * higher of the group role and any list-level role; a list that left the group, or whose group access ended, is revoked unless it
+     * has a membership of its own (then it stays, with that role). A list-level membership whose group can't be read is a normal
+     * list: it never reaches here. [direct] is this account's own list-level roles.
+     */
+    private suspend fun importGroupLists(direct: Map<UUID, ShareRole>) {
+        val local = store.sharedLists(accountScope)
+        val groups = local.filter { it.isGroup && it.shareRole != ShareRole.REVOKED }
+        for (group in groups) {
+            val groupRole = group.shareRole ?: ShareRole.EDITOR
+            val here = local.filter { it.groupId == group.id }
+            val rows =
+                try {
+                    backend.fetchGroupLists(group.id, here.map { it.id })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    continue
+                }
+            if (!isCurrentOperation()) return
+            val live = HashSet<UUID>()
+            for (remote in rows.rows) {
+                val id = runCatching { UUID.fromString(remote.id) }.getOrNull() ?: continue
+                val existing = store.list(id, accountScope)
+                if (remote.deletedAt != null) {
+                    // Deleted by its owner: nobody keeps it, as a revoked list.
+                    if (existing != null &&
+                        existing.shareRole != ShareRole.OWNER &&
+                        existing.shareRole != ShareRole.REVOKED
+                    ) {
+                        handleRevocation(id)
+                    }
+                    continue
+                }
+                live += id
+                val role = GroupLogic.higher(direct[id], groupRole) ?: groupRole
+                val metadata = SyncedListMetadata.from(remote)
+                when {
+                    existing == null ->
+                        activateSharedCopy(
+                            ServerRules.apply(
+                                remote,
+                                ClearList(
+                                    id = id,
+                                    name = remote.name,
+                                    listType = ListType.fromRaw(remote.listType),
+                                    emoji = remote.emoji,
+                                    accentColorHex = remote.accentColorHex,
+                                    budget = ServerBounds.amount(remote.budget),
+                                ),
+                            ),
+                            role,
+                            remote.userId,
+                            metadata,
+                        )
+                    existing.shareRole == ShareRole.REVOKED -> activateSharedCopy(existing, role, remote.userId, metadata)
+                    else -> if (existing.isSharedRemotely) setShareRole(role, existing)
+                }
+            }
+            // A page that wasn't full tells us what's gone: a list of this group that isn't there any more left it (D14).
+            if (rows.complete) {
+                for (stale in here) {
+                    if (stale.id in live || stale.shareRole == ShareRole.REVOKED || stale.shareRole == ShareRole.OWNER) continue
+                    if (direct[stale.id] == null) handleRevocation(stale.id) else setShareRole(direct.getValue(stale.id), stale)
+                }
+            }
+        }
+        // Losing a list-level membership while still in the group only lowers the role (D6).
+        for ((id, _) in direct) {
+            val list = store.list(id, accountScope) ?: continue
+            if (list.shareRole == ShareRole.REVOKED || !list.isSharedRemotely) continue
+            val group = list.groupId?.let { store.list(it, accountScope) } ?: continue
+            if (group.isGroup && group.shareRole != ShareRole.REVOKED) setShareRole(effectiveRole(list, direct[id]), list)
         }
     }
 
