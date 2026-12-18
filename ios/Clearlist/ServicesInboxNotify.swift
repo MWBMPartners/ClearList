@@ -173,10 +173,15 @@ enum InboxBackgroundRefresh {
     }
 
     /// Asks for the next run; a refusal (Background App Refresh off) is fine, the foreground read still happens.
+    /// Soon (15 min) when a file the share extension held still waits to be read; otherwise `interval`. Only the app can
+    /// schedule it: the extension's own requests would run in the extension and need its own plist identifier, and the
+    /// app's handler (Vision, the drain) is not in its process. The app schedules on every background and every run.
     static func schedule(enabled: Bool = InboxSmartFiling.isEnabled) {
         guard enabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
+        let scope = try? AppGroupService.activeAccountScope()
+        let held = scope.flatMap { scope in (try? InboxOutbox.appGroup()?.heldItems(scope: scope))?.isEmpty == false } ?? false
+        request.earliestBeginDate = Date(timeIntervalSinceNow: InboxReadPolicy.refreshInterval(hasHeldItems: held))
         try? BGTaskScheduler.shared.submit(request)
     }
 
@@ -184,7 +189,12 @@ enum InboxBackgroundRefresh {
         schedule()
         let work = Task { @MainActor in
             let scope = try? AppGroupService.activeAccountScope()
-            let ran = await pull(enabled: InboxSmartFiling.isEnabled, scope: scope) { await InboxStore.shared.refresh() }
+            // Files the share extension held are read now (Vision) and then everything waiting is sent, before the pull.
+            // A cancelled task leaves a held file held; nothing unread is uploaded.
+            let ran = await pull(enabled: InboxSmartFiling.isEnabled, scope: scope) {
+                if let scope { _ = await InboxUploader.app?.drain(scope: scope) }
+                await InboxStore.shared.refresh()
+            }
             task.setTaskCompleted(success: ran && !Task.isCancelled)
         }
         task.expirationHandler = { work.cancel() }
