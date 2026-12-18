@@ -393,7 +393,7 @@ private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
         let deleted = refusal(#"{"code":"23514","hint":"deleted","message":"clearlist_tree: deleted"}"#)
         #expect(deleted == .structure("deleted") && GroupWire.message(for: deleted) == "That list was deleted.")
         for hint in ["not_a_group", "group_missing", "in_other_group", "has_bills", "too_many", "other_owner", "group_top_level"] {
-            #expect(GroupWire.message(for: .structure(hint)) != GroupWire.message(for: .structure("nonsense")), hint)
+            #expect(GroupWire.message(for: .structure(hint)) != GroupWire.message(for: .structure("nonsense")), Comment(rawValue: hint))
         }
     }
 }
