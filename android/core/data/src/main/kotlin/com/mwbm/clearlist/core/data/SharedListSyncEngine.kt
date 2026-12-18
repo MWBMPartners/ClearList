@@ -2444,7 +2444,11 @@ public class SharedListSyncEngine(
             TreeRoute.Root -> {
                 val remote = decodeRecord(change.record, RemoteList.serializer()) ?: return
                 // Our own echo, always: a later local edit must never be rebased onto it.
-                if (isMine(remote.lastModifiedBy)) return
+                if (isMine(remote.lastModifiedBy)) {
+                    // A group's row is touched when a list joins or leaves it, also by another device of this account (DESIGN 5.2).
+                    if (isGroupChannel) requestGroupPull(listId)
+                    return
+                }
                 val list = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
                 applyRemoteList(remote, list)
                 // A group's rules or name changed: its lists follow, so the group is pulled (the follower rows arrive on their own).

@@ -845,6 +845,14 @@ theBoxIsBlackAndNothingOutsideItChanges = P PhotoRedactorTest › a shape is fil
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------
+
+# GE-01 (docs/groups/DESIGN.md 5.2): a group's own row pulls the group on this account's echo too.
+MANUAL += """
+## GroupsClientRegression
+theGroupsOwnRowPullsTheGroupEvenOnOurOwnEcho = P GroupRealtimeTest › the group's own row pulls the group even when this account wrote it
+"""
+
+
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
     return [t for t in re.split(r"[^A-Za-z0-9]+", name.lower()) if t]
@@ -1107,3 +1115,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
