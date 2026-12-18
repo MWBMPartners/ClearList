@@ -138,7 +138,9 @@ GRANT EXECUTE ON FUNCTION public.clearlist_set_rsvp(uuid, text) TO authenticated
 -- 4. A group stays at the top level, and a list with stops never becomes one.
 -- 5. A list in a group is never a trip or a stop.
 -- 6. Its group is a live top-level group of the same owner (a handover writing the whole group at once names
---    it in clearlist.owner_transfer).
+--    it in clearlist.owner_transfer). The group row is locked FOR NO KEY UPDATE, the lock the touch below
+--    takes on a move: under a share lock, two moves into one group would deadlock at their touches, and could
+--    both pass the count of 7.
 -- 7. On a move (an INSERT, or group_id changed): not straight from another group, not into a deleted group (an
 --    INSERT there is kept outside the group instead), not with stops, not with bills (UPDATE), and at most 50
 --    live lists per group.
@@ -194,7 +196,7 @@ BEGIN
   END IF;
 
   SELECT g.id, g.user_id, g.layout, g.parent_list_id, g.deleted_at INTO v_group
-  FROM public.grocery_lists g WHERE g.id = NEW.group_id FOR SHARE;
+  FROM public.grocery_lists g WHERE g.id = NEW.group_id FOR NO KEY UPDATE;
   IF NOT FOUND OR v_group.layout IS DISTINCT FROM 'group' OR v_group.parent_list_id IS NOT NULL THEN
     RAISE EXCEPTION 'clearlist_tree: not a group' USING ERRCODE = '23514', HINT = 'not_a_group';
   END IF;
@@ -277,6 +279,44 @@ DROP TRIGGER IF EXISTS grocery_lists_group_release ON public.grocery_lists;
 CREATE TRIGGER grocery_lists_group_release AFTER UPDATE OF group_id ON public.grocery_lists
   FOR EACH ROW WHEN (OLD.group_id IS NOT NULL AND NEW.group_id IS DISTINCT FROM OLD.group_id)
   EXECUTE FUNCTION public.grocery_lists_group_release();
+
+-- ── The group's channel hears every move (GB-02) ────────────────────────────
+
+-- A list that joins or leaves a live group touches the group's row in the same transaction, so the group's
+-- channel (realtime:coop:<G>, binding id=eq.G) carries an UPDATE of G that every member of G may read. The
+-- list's own row can't tell them: once it has left, its new row fails the binding group_id=eq.G and the read
+-- policy of anyone who reached it only through G, and grocery_lists keeps no old row (replica identity
+-- default). Every path: clearlist_group_add_list / _remove_list, an owner's direct write, a handover taking a
+-- grouped list out, a list created in a group, a hard delete. A soft delete or an archive keeps group_id, so
+-- that row still arrives through group_id=eq.G; a deleted group isn't touched (its own row was the event).
+-- The touch names no column the triggers here watch, so it fires nothing further: no loop. last_modified_by
+-- is the mover, or null on a server path, so no member's app drops the event as its own echo. To an older
+-- app the group is a plain list whose row was saved with nothing visible changed.
+CREATE OR REPLACE FUNCTION public.grocery_lists_group_touch() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_groups uuid[];
+BEGIN
+  v_groups := CASE TG_OP WHEN 'INSERT' THEN ARRAY[NEW.group_id] WHEN 'DELETE' THEN ARRAY[OLD.group_id]
+                         ELSE ARRAY[OLD.group_id, NEW.group_id] END;
+  UPDATE public.grocery_lists g SET updated_at = now(), last_modified_by = auth.uid()
+  WHERE g.id = ANY (v_groups) AND g.deleted_at IS NULL;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.grocery_lists_group_touch() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS grocery_lists_group_touch ON public.grocery_lists;
+CREATE TRIGGER grocery_lists_group_touch AFTER UPDATE ON public.grocery_lists
+  FOR EACH ROW WHEN (NEW.group_id IS DISTINCT FROM OLD.group_id)
+  EXECUTE FUNCTION public.grocery_lists_group_touch();
+DROP TRIGGER IF EXISTS grocery_lists_group_touch_insert ON public.grocery_lists;
+CREATE TRIGGER grocery_lists_group_touch_insert AFTER INSERT ON public.grocery_lists
+  FOR EACH ROW WHEN (NEW.group_id IS NOT NULL)
+  EXECUTE FUNCTION public.grocery_lists_group_touch();
+DROP TRIGGER IF EXISTS grocery_lists_group_touch_delete ON public.grocery_lists;
+CREATE TRIGGER grocery_lists_group_touch_delete AFTER DELETE ON public.grocery_lists
+  FOR EACH ROW WHEN (OLD.group_id IS NOT NULL)
+  EXECUTE FUNCTION public.grocery_lists_group_touch();
 
 -- ── Admins (D9, P2) ─────────────────────────────────────────────────────────
 
